@@ -208,11 +208,12 @@ type rerunOptions struct {
 	timeZone string
 	asOf     string
 	live     bool
+	model    modelFlag
 	noWait   bool
 	timeout  time.Duration
 }
 
-func (o rerunOptions) body() (map[string]any, error) {
+func (o rerunOptions) body(cmd *cobra.Command) (map[string]any, error) {
 	switch {
 	case o.timeout <= 0:
 		return nil, usagef("--timeout must be positive")
@@ -235,8 +236,11 @@ func (o rerunOptions) body() (map[string]any, error) {
 	case o.asOf != "":
 		body["as_of"] = o.asOf
 	}
+	if err := o.model.apply(cmd, body); err != nil {
+		return nil, err
+	}
 	if len(body) == 0 {
-		return nil, usagef("a re-run changes something: give --from and --to, --as-of, --live or --time-zone")
+		return nil, usagef("a re-run changes something: give --from and --to, --as-of, --live, --time-zone, --model or --effort")
 	}
 	return body, nil
 }
@@ -245,9 +249,9 @@ func (a *app) rerunCommand() *cobra.Command {
 	var opts rerunOptions
 	cmd := &cobra.Command{
 		Use:   "rerun <request-id>",
-		Short: "Ask a finished question again over another window, time or time zone",
-		Long: "rerun asks a finished question of yours again in the same chat, over another window, as of another time or in another time zone, so you can compare the answers; it waits like a prompt does.\n" +
-			"A part you leave out keeps the original's, and the datasources and services always stay. --live runs on the live clock instead of the original's replay time.\n" +
+		Short: "Ask a finished question again over another window, time, time zone, model or effort",
+		Long: "rerun asks a finished question of yours again in the same chat, over another window, as of another time, in another time zone, on another model or with another effort, so you can compare the answers; it waits like a prompt does.\n" +
+			"A part you leave out keeps the original's, the model and effort included, and the datasources and services always stay. --live runs on the live clock instead of the original's replay time.\n" +
 			"Only the person who asked can re-run a question, an ask from Home or a chat or an investigation; a replay time needs the Admin role.",
 		Example: "  observe rerun <request-id> --from now-24h --to now\n  observe rerun <request-id> --time-zone Asia/Kolkata\n  observe rerun <request-id> --live",
 		Args:    exactArgs(1, "one request id"),
@@ -256,7 +260,7 @@ func (a *app) rerunCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			body, err := opts.body()
+			body, err := opts.body(cmd)
 			if err != nil {
 				return err
 			}
@@ -282,6 +286,7 @@ func (a *app) rerunCommand() *cobra.Command {
 	flags.StringVar(&opts.timeZone, "time-zone", "", "the IANA time zone the answer writes times in, such as Asia/Kolkata")
 	flags.StringVar(&opts.asOf, "as-of", "", "Admin only: the time to replay as of, as epoch milliseconds or an RFC 3339 time in the past")
 	flags.BoolVar(&opts.live, "live", false, "run on the live clock instead of the original's replay time")
+	opts.model.add(cmd)
 	flags.BoolVar(&opts.noWait, "no-wait", false, "print the new request id and exit without waiting")
 	flags.DurationVar(&opts.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")
 	a.addOpenFlag(cmd)

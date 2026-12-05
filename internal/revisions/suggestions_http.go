@@ -24,6 +24,7 @@ type suggestionRequest struct {
 	Prompt  *string         `json:"prompt"`
 	Panel   json.RawMessage `json:"panel"`
 	Model   *string         `json:"model"`
+	Effort  *string         `json:"effort"`
 }
 
 type suggestionJSON struct {
@@ -88,12 +89,12 @@ func (s *Service) createSuggestion(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "panel must be a JSON object or null")
 		return
 	}
-	model, err := s.checkModel(req.Model)
+	ctx, err := s.WithRequestedChoice(c.Request.Context(), req.Model, req.Effort)
 	if err != nil {
-		httpapi.AbortError(c, http.StatusBadRequest, CodeModelNotAllowed, err.Error())
+		code, _ := ChoiceCode(err)
+		httpapi.AbortError(c, http.StatusBadRequest, code, err.Error())
 		return
 	}
-	ctx := withModel(c.Request.Context(), model)
 	row, err := s.SubmitSuggestion(ctx, dashboardID, *req.Version, *req.PanelID, prompt, draft, httpapi.Caller(c))
 	if err != nil {
 		s.failSuggestion(c, "enqueue suggestion", err, dashboardAttr(dashboardID))

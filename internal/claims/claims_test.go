@@ -17,6 +17,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -39,7 +40,7 @@ func newWorld(t *testing.T, edit func(*Config)) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithModels([]string{"claude", "haiku"}))
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})))
 	c := Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger}
 	if edit != nil {
 		edit(&c)
@@ -155,9 +156,9 @@ func TestOnlyTheBuiltInOfferCarriesTheModelAndAgentSettings(t *testing.T) {
 		c.Agent = agent
 	})
 	ada := w.user("Ada")
-	haiku := "haiku"
+	haiku, low := "haiku", "low"
 	req := prompt("Why is checkout slow?")
-	req.Model = &haiku
+	req.Model, req.Effort = &haiku, &low
 	from, to := "now-1h", "now"
 	req.From, req.To = &from, &to
 	row := w.ask(ada, req)
@@ -167,7 +168,7 @@ func TestOnlyTheBuiltInOfferCarriesTheModelAndAgentSettings(t *testing.T) {
 	if run.ID != row.ID.String() || run.Attempt != 1 || run.ClaimEpoch != 1 || run.Kind != "build" || run.Intent != "ask" || run.Prompt != "Why is checkout slow?" || run.From == nil || run.To == nil || run.DashboardID != nil || run.BaseVersion != nil || run.RequestedBy.Name != "Ada" {
 		t.Errorf("offered run = %+v", run)
 	}
-	if offer.Model == nil || offer.Model.Model != "haiku" || offer.Model.APIKey != "sk-secret" || fmt.Sprint(asked) != "[false]" {
+	if offer.Model == nil || offer.Model.Model != "haiku" || offer.Model.Effort != "low" || offer.Model.APIKey != "sk-secret" || fmt.Sprint(asked) != "[false]" {
 		t.Errorf("model = %+v, asked %v", offer.Model, asked)
 	}
 	offer.Agent.TaskCalls["build"] = 99
@@ -206,6 +207,20 @@ func TestOnlyTheBuiltInOfferCarriesTheModelAndAgentSettings(t *testing.T) {
 	}
 	if _, err := w.svc.ClaimedRun(t.Context(), w.svc.BuiltIn(), row.ID.String(), 1, 1); !errors.Is(err, ErrNotYourRun) {
 		t.Errorf("a gone requester's run = %v", err)
+	}
+}
+
+func TestARunWithNoChoiceIsOfferedTheCatalogueDefaultsOverTheProcessSettings(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) {
+		c.Model = func(bool) *ModelSettings {
+			return &ModelSettings{Provider: "anthropic", Model: "from-process", Effort: "max"}
+		}
+	})
+	w.ask(w.user("Ada"), prompt("Why is checkout slow?"))
+	offer := w.offer(w.svc.BuiltIn())
+	if offer.Model == nil || offer.Model.Model != "claude" || offer.Model.Effort != "medium" {
+		t.Errorf("model = %+v", offer.Model)
 	}
 }
 

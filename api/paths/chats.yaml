@@ -200,7 +200,7 @@ chats-id-queued-turn:
       Archiving the chat removes it.
       Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
       The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`).
-      A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does.
+      A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does, and an `effort` its model does not take 400 `effort_not_allowed`.
       Each call is recorded in the audit trail as `chat.queue_turn`.
     requestBody:
       required: true

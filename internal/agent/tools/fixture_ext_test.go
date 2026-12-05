@@ -42,6 +42,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/livetext"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/public"
@@ -225,8 +226,9 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Provider:           "anthropic",
 		Model:              "claude",
 	}
+	models := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})
 	runs := revisions.NewService(d.DB, logger,
-		revisions.WithPanels(dash), revisions.WithSpecs(dash), revisions.WithPrincipals(principals), revisions.WithAccess(access),
+		revisions.WithCatalogue(models), revisions.WithPanels(dash), revisions.WithSpecs(dash), revisions.WithPrincipals(principals), revisions.WithAccess(access),
 		revisions.WithThreads(threads.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0),
 		revisions.WithObservations(runObservations{obs}), revisions.WithBuilds(buildStore{dash}),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
@@ -256,6 +258,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Annotations:    notes,
 		Activity:       activity.NewStore(d.DB, access),
 		Audit:          trail.NewReader(d.DB, logger),
+		Models:         models,
 		Runs:           revisions.NewRunDesk(runs, observe),
 		RunControls:    runs,
 		Claims:         claimService,

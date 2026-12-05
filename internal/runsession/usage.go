@@ -25,6 +25,7 @@ func cleanUsage(u revisions.Usage) revisions.Usage {
 	clean := revisions.Usage{
 		Provider:            claims.CleanText(u.Provider, maxUsageTextRunes),
 		Model:               claims.CleanText(u.Model, maxUsageTextRunes),
+		Effort:              claims.CleanText(u.Effort, maxUsageTextRunes),
 		InputTokens:         max(u.InputTokens, 0),
 		OutputTokens:        max(u.OutputTokens, 0),
 		CacheReadTokens:     max(u.CacheReadTokens, 0),
@@ -68,6 +69,9 @@ func (s *State) noteModel(u revisions.Usage) {
 	}
 	if u.Model != "" {
 		have.Model = u.Model
+	}
+	if u.Effort != "" {
+		have.Effort = u.Effort
 	}
 	have.InputTokens = max(have.InputTokens, u.InputTokens)
 	have.OutputTokens = max(have.OutputTokens, u.OutputTokens)

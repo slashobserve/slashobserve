@@ -60,6 +60,9 @@ func (s *Service) modelFor(c Claimer, req revisions.Request) *ModelSettings {
 	if settings != nil && req.Model != "" {
 		settings.Model = req.Model
 	}
+	if settings != nil && req.Effort != "" {
+		settings.Effort = req.Effort
+	}
 	return settings
 }
 

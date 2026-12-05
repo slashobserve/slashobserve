@@ -8,7 +8,7 @@ agent:
     description: >-
       Clients check this before offering the chat composer.
       Without a configured LLM provider `available` is false, `provider` and `model` are null and `models` is empty.
-      `model` is the default model, and `models` lists every model a run may pick with `model` on `POST /observe`, the default first: `SLASHOBSERVE_LLM_MODEL` and the ones an Admin adds in `SLASHOBSERVE_LLM_MODELS`.
+      `model` is the default model, and `models` lists every model a run may pick with `model` on `POST /observe`, the default first: `SLASHOBSERVE_LLM_MODEL` and the ones an Admin adds in `SLASHOBSERVE_LLM_MODELS`; `GET /models` adds each one's efforts and price.
       For an Admin it also answers `today_cost_usd`, what the built-in agent's runs cost since midnight UTC, finished runs and the live cost of running ones (connected agents are not counted), and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else.
       Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC.
       When the server cannot read today's cost at that claim, the request ends the same way with `daily_spend_unread`.
@@ -178,7 +178,10 @@ observe:
       In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`.
       `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`.
       `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope.
-      `model` runs the request on one of `models` from `GET /agent`, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model. The request records the model it runs on as `model`, and a retry, re-run, continue or resume keeps it, or takes the default when an Admin has since taken it off the list.
+      `model` runs the request on one of the models of `GET /models`, by its `id` in `provider/model` form or its bare name, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model.
+      `effort` sets the reasoning effort, one of the `efforts` of the chosen model (the default model when `model` is left out), and any other answers 400 `effort_not_allowed`, naming the ones the model takes; without it the model's default, which for a question or investigation is `SLASHOBSERVE_LLM_QUESTION_EFFORT` when set.
+      The request records the model it runs on as `model`, and the `effort` only when one was picked, so a request with none runs on the default in force when it is claimed.
+      A retry, re-run, continue or resume keeps them, or takes the defaults when an Admin has since taken the model off the list or the model no longer takes the effort.
       The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text.
       Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`).
       A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`).
@@ -269,7 +272,10 @@ observe:
                 description: The block of `observation_id` the turn is about; with `anchor`, the block the anchor sits on, without it the whole block.
               model:
                 type: string
-                description: The model the built-in agent runs the request on, one of `models` from `GET /agent`; without it the default model.
+                description: The model the built-in agent runs the request on, one of `GET /models` by `id` or bare name; without it the default model.
+              effort:
+                type: string
+                description: The effort the request runs with, one the model takes (`GET /models`); without it the model's default.
     responses:
       "200":
         description: The `client_id` was already sent with this prompt, or a request of yours already applies `applies_finding_id`; that request, with `replayed` true.
@@ -1043,8 +1049,9 @@ observe-id-rerun:
       Starts a new request in the same chat with the same prompt and kind as the finished request, reading another window, at another `as_of` or with another time zone, so the person can compare the answers.
       Only the requester may call it, on a request that is `succeeded`, `failed` or `canceled` and belongs to a chat, and only on an ask from Home or a chat, or an investigation; a revise, a suggestion, a comment and an ask in a thread answer 409 `invalid_transition` with the `allowed_actions` the caller has, where `rerun` is listed when the call would be taken.
       Anyone else gets 403 `forbidden`, and a request hidden from the caller 404 `not_found`.
-      Send at least one of the window, `as_of` and `time_zone`; a body that changes none of them answers 400 `invalid_request`.
-      A part the body leaves out keeps the original's value: its window as given (so `now-1h` resolves again at the new start), its `as_of`, its time zone, and always its datasources and services.
+      Send at least one of the window, `as_of`, `time_zone`, `model` and `effort`; a body that changes none of them answers 400 `invalid_request`.
+      A part the body leaves out keeps the original's value: its window as given (so `now-1h` resolves again at the new start), its `as_of`, its time zone, its `model` and `effort`, and always its datasources and services.
+      `model` and `effort` follow the rules of `POST /observe` (400 `model_not_allowed` or `effort_not_allowed`).
       `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (403 `forbidden_role`), and a caller who is no longer an Admin gets the same 403 for a request whose `as_of` the body keeps.
       The window follows the rules of `POST /observe`: both of `from` and `to`, at most 400 days, and not after `as_of`.
       The new request names the question's first request as `rerun_of`, so every re-run of a question shares one root, and `GET /observe/{id}` lists them all as `versions`.
@@ -1077,6 +1084,12 @@ observe-id-rerun:
                 type: string
                 maxLength: 64
                 description: The IANA time zone the answer writes times in; leave it out to keep the original's.
+              model:
+                type: string
+                description: The model to run the new request on, one of `GET /models`; leave it out to keep the original's.
+              effort:
+                type: string
+                description: The effort to run the new request with, one the model takes; leave it out to keep the original's.
     responses:
       "202":
         description: The queued re-run.

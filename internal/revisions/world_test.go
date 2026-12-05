@@ -21,12 +21,23 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
 
 var builtin = Claimant{Kind: AssignBuiltin}
+
+func testCatalogue(models ...string) catalogue.Catalogue {
+	return catalogue.New(catalogue.Input{
+		Provider:       "anthropic",
+		Models:         models,
+		Efforts:        []string{"low", "medium", "high", "xhigh", "max"},
+		Effort:         "medium",
+		QuestionEffort: "high",
+	})
+}
 
 type world struct {
 	t    *testing.T

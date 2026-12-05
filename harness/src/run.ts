@@ -818,10 +818,11 @@ class RunLoop {
   }
 
   private baseUsage(): Usage {
-    const { provider, model } = this.claimed.model
+    const { provider, model, effort } = this.claimed.model
     return {
       provider,
       model: model !== "" ? model : provider,
+      ...(effort !== "" ? { effort } : {}),
       input_tokens: this.inputTokens,
       output_tokens: this.outputTokens,
       cache_read_tokens: this.cacheReadTokens,

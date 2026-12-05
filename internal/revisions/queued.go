@@ -67,6 +67,7 @@ type QueueTurnInput struct {
 	Prompt *string `json:"prompt"`
 	Kind   *string `json:"kind"`
 	Model  *string `json:"model"`
+	Effort *string `json:"effort"`
 }
 
 func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
@@ -117,7 +118,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		return fmt.Errorf("chat owner: %w", err)
 	}
 	originKind, _ := origin.From(ctx).Columns()
-	model, err := s.checkModel(in.Model)
+	choice, err := s.checkChoice(in.Model, in.Effort)
 	if err != nil {
 		return err
 	}
@@ -136,7 +137,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		if !chat.Active {
 			return ErrNoActiveTurn
 		}
-		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: model, Valid: model != ""}})
+		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: choice.Model, Valid: choice.Model != ""}, Effort: pgtype.Text{String: choice.Effort, Valid: choice.Effort != ""}})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrQueuedTurnStarting
@@ -332,8 +333,12 @@ func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsql
 func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
 	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
 	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID}
-	if model := s.runModel(turn.Model.String); turn.Model.Valid && model != "" {
+	model := s.catalogue.RunModel(turn.Model.String)
+	if turn.Model.Valid && model != "" {
 		req.Model = &model
+	}
+	if turn.Effort.Valid && s.catalogue.Takes(model, turn.Effort.String) {
+		req.Effort = &turn.Effort.String
 	}
 	if chat.DashboardID.Valid {
 		dashboard := chat.DashboardID.String()

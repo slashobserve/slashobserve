@@ -111,6 +111,13 @@ var llmEfforts = map[string][]string{
 	LLMProviderOpenAI:    {"none", "minimal", "low", "medium", "high", "xhigh"},
 }
 
+func LLMEfforts(provider string) []string {
+	if provider == LLMProviderReplay {
+		provider = LLMProviderAnthropic
+	}
+	return slices.Clone(llmEfforts[provider])
+}
+
 var emailDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
 const (

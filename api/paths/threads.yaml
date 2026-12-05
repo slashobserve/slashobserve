@@ -151,7 +151,10 @@ threads:
                 description: The IANA time zone the person reads times in, such as `Asia/Kolkata`; a run this message starts writes its times in it, labelled. Without it, with `UTC`, or with a zone the server does not know, they are UTC; the message is posted either way.
               model:
                 type: string
-                description: The model the built-in agent runs on when this message asks `@observe`, one of `models` from `GET /agent`; any other answers 400 `model_not_allowed` and posts nothing. Without it, or when the message asks no one or another agent, the default model.
+                description: The model the built-in agent runs on when this message asks `@observe`, one of `GET /models` by `id` or bare name; any other answers 400 `model_not_allowed` and posts nothing. Without it, or when the message asks no one or another agent, the default model.
+              effort:
+                type: string
+                description: The effort the built-in agent runs with when this message asks `@observe`, one the model takes; any other answers 400 `effort_not_allowed` and posts nothing. Without it the model's default.
     responses:
       "200":
         description: The message `client_id` names was already posted; it is returned as it was, with `replayed` true and the `message.run` or `message.run_refusal` it was first answered with.
@@ -240,7 +243,10 @@ threads-threadid-messages:
                 description: The IANA time zone the person reads times in, such as `Asia/Kolkata`; a run this message starts writes its times in it, labelled. Without it, with `UTC`, or with a zone the server does not know, they are UTC; the message is posted either way.
               model:
                 type: string
-                description: The model the built-in agent runs on when this message asks `@observe`, one of `models` from `GET /agent`; any other answers 400 `model_not_allowed` and posts nothing. Without it, or when the message asks no one or another agent, the default model.
+                description: The model the built-in agent runs on when this message asks `@observe`, one of `GET /models` by `id` or bare name; any other answers 400 `model_not_allowed` and posts nothing. Without it, or when the message asks no one or another agent, the default model.
+              effort:
+                type: string
+                description: The effort the built-in agent runs with when this message asks `@observe`, one the model takes; any other answers 400 `effort_not_allowed` and posts nothing. Without it the model's default.
     responses:
       "200":
         description: The message `client_id` names was already posted; it is returned as it was, with `replayed` true and the `message.run` or `message.run_refusal` it was first answered with.

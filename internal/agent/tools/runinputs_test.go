@@ -73,6 +73,7 @@ func TestARunOrChatInputIsRefusedNamingTheFieldToFix(t *testing.T) {
 		{"list_chats with every filter", chats(listChatsInput{Scope: "mine", Q: text("latency"), DashboardID: id, ObservationID: id})},
 		{"continue_run with a note", continues(continueRunInput{ID: id, Note: text("look at the cart too")})},
 		{"rerun_run clearing as_of", reruns(rerunRunInput{ID: id, AsOf: []byte(` null `)})},
+		{"rerun_run with a model and effort", reruns(rerunRunInput{ID: id, Model: text("anthropic/haiku"), Effort: text("low")})},
 		{"rerun_run at a time", reruns(rerunRunInput{ID: id, AsOf: []byte(`"2026-12-01T00:00:00Z"`), TimeZone: text("UTC")})},
 		{"set_chat_scope with names", scopes(setChatScopeInput{ID: id, From: text("now-1h"), To: text("now"), DatasourceUIDs: names(2, "prom"), Services: names(1, "cart")})},
 	} {

@@ -7,6 +7,26 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
+func TestTheModelToolsListTheCatalogueAndRunsTakeAModelAndEffortFromIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+
+	listed := w.ok(w.viewer, "list_models", nil)
+	models := listed.list("models")
+	if listed.str("default_model") != "anthropic/claude" || len(models) != 2 {
+		t.Fatalf("list_models = %s", listed.raw)
+	}
+	wantIn(t, listed, `"id":"anthropic/haiku"`, `"efforts":["low","medium","high"]`, `"default_effort":"medium"`)
+	wantCode(t, w.call(w.viewer, "list_models", map[string]any{"x": 1}), "invalid_request")
+
+	started := w.ok(w.editor, "start_run", map[string]any{"prompt": "why is checkout slow", "model": "anthropic/haiku", "effort": "low"})
+	if started.str("model") != "haiku" || started.str("effort") != "low" {
+		t.Errorf("start_run = %s", started.raw)
+	}
+	wantCode(t, w.call(w.editor, "start_run", map[string]any{"prompt": "x", "model": "gpt-9"}), "model_not_allowed")
+	wantCode(t, w.call(w.editor, "start_run", map[string]any{"prompt": "x", "effort": "max"}), "effort_not_allowed")
+}
+
 func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)

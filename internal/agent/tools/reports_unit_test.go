@@ -85,14 +85,14 @@ func TestReportedUsageIsCheckedBeforeItIsNoted(t *testing.T) {
 		{runUsage{StageAtSave: "dream"}, "usage.stage_at_save must be one of orient, hypothesize, test, conclude"},
 		{runUsage{Stage: "dream"}, "usage.stage must be one of orient, hypothesize, test, conclude"},
 		{runUsage{Focus: strings.Repeat("f", maxHypothesisID+1)}, fmt.Sprintf("usage.focus must be at most %d characters", maxHypothesisID)},
-		{runUsage{Model: "m", Stage: "test", Focus: "h1", Hypotheses: []hypothesisInput{{ID: "h1", Text: "The cache is cold.", Status: "open"}}}, "ok"},
+		{runUsage{Model: "m", Effort: "low", Stage: "test", Focus: "h1", Hypotheses: []hypothesisInput{{ID: "h1", Text: "The cache is cold.", Status: "open"}}}, "ok"},
 	} {
 		got, res, ok := tc.usage.reported()
 		msg := messageOf(res)
 		if ok {
 			msg = "ok"
-			if got.Model != tc.usage.Model {
-				t.Errorf("reported model = %q", got.Model)
+			if got.Model != tc.usage.Model || got.Effort != tc.usage.Effort {
+				t.Errorf("reported model and effort = %q %q", got.Model, got.Effort)
 			}
 		}
 		if !strings.HasPrefix(msg, tc.want) {

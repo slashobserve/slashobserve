@@ -347,6 +347,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
 `cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
+`list_models` lists the models a run may use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
 ## Take runs as an agent
@@ -491,7 +492,7 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 `report_run` also takes, all optional:
 
 - `text`, at most 4,000 characters: the end of what the model is writing, shown on the run as live text while the run is running and never stored.
-- `usage`: the agent's model use so far, cumulative, with `provider`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `model_calls`, `failed_calls`, `retries`, `compactions`, `renewals`, `model_ms` and `max_save_output_tokens`.
+- `usage`: the agent's model use so far, cumulative, with `provider`, `model`, `effort`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `model_calls`, `failed_calls`, `retries`, `compactions`, `renewals`, `model_ms` and `max_save_output_tokens`.
   An agent that keeps guards of its own may add their counts: `nudges`, `save_now_refusals`, `stalled_turns`, `one_panel_refusals` and `repair_rounds`, `hypotheses` (its ledger, as `note_hypotheses` takes it, at most 6 and 4 KiB), `call_limit` and `stage_at_save` (`orient`, `hypothesize`, `test` or `conclude`).
   An investigation may also send `call_ceiling` (the most its call limit can grow to), `calls_used` (model calls counted against the limit), `stage` (the stage it is in now) and `focus` (the id of the hypothesis it is testing now, at most 16 characters).
   The run stores the larger of each count and the server's own, the latest `stage`, `focus` and `calls_used`, and the server's ledger and stage when it has them.
@@ -644,6 +645,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_mcp_sources` | Viewer |
 | `list_mentionable_people` | Viewer |
 | `list_metrics` | Viewer |
+| `list_models` | Viewer |
 | `list_observations` | Viewer |
 | `list_pinned_dashboards` | Viewer |
 | `list_proposals` | Viewer |
@@ -1718,6 +1720,15 @@ They act as the person who connected the client, with their role and folder acce
 `conclude_run` and `set_chat_scope` are a person's controls over their own runs and chats, so no run gets them either.
 The built-in agent has the reads, and renames, pins, unpins and archives only runs of its own chat.
 
+#### `list_models`
+
+Lists the models the built-in agent may run on, the default first.
+
+- It takes no arguments and changes nothing.
+- Each model has its `id` in `provider/model` form, which `model` of `start_run` and `rerun_run` takes, its `provider`, `model` and `label`, the `efforts` it takes, its `default_effort` (null when the provider picks), and `priced`, whether the server can compute a run's cost on it.
+- `default_model` is the `id` a run without `model` uses; with no model provider on the server `models` is empty and `default_model` is null.
+- No run gets it, because a run's model and effort are its requester's choice.
+
 #### `start_run`
 
 Queues a run of the built-in agent and answers with it at once.
@@ -1734,9 +1745,11 @@ Follow it with `get_run`.
   - `datasource_uids`, the only datasources the run may read, and `services`, the services it is told to focus on, at most 20 each.
   - `from` and `to`, the window an `ask` about no dashboard or observation reads, relative like `now-6h` or epoch milliseconds; any other run refuses them with `invalid_request`.
   - `time_zone`, the IANA time zone the answer writes times in.
-  - `model`, the model the built-in agent runs on, one of those an Admin allows; without it the default.
+  - `model`, the model the built-in agent runs on, one of `list_models` by its `id` (`provider/model`) or its bare name; without it the default.
     Any other answers `model_not_allowed`, naming the allowed ones.
     It sets only the built-in agent's model: a connected agent's own session runs on its own.
+  - `effort`, the reasoning effort, one of the `efforts` of the model it runs on; without it the model's default.
+    Any other answers `effort_not_allowed`, naming the ones the model takes.
 - In a chat with a scope (`set_chat_scope`), each part of the scope the call leaves out comes from the chat, and a revise takes no window and no `as_of`.
 - Without a `dashboard_id`, an `ask` builds a new dashboard or answers in the chat.
   `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.
@@ -1811,10 +1824,11 @@ Starts a succeeded, failed or canceled run again with the same prompt as a new r
 
 #### `rerun_run`
 
-Asks a finished question of yours again over another window, at another `as_of` or in another time zone, as a new run in the same chat, so the answers can be compared.
+Asks a finished question of yours again over another window, at another `as_of`, in another time zone, on another model or with another effort, as a new run in the same chat, so the answers can be compared.
 
-- It takes the run's `id` and at least one of `from` and `to` (together), `as_of` and `time_zone`; a call that changes none of them answers `invalid_request`.
-- A part it leaves out keeps the original's, and the datasources and services always stay.
+- It takes the run's `id` and at least one of `from` and `to` (together), `as_of`, `time_zone`, `model` and `effort`; a call that changes none of them answers `invalid_request`.
+- `model` and `effort` follow the rules of `start_run` (`model_not_allowed`, `effort_not_allowed`).
+- A part it leaves out keeps the original's, the model and effort included, and the datasources and services always stay.
 - `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (`forbidden_role`), and so is keeping one.
 - It works on your own ask from Home or a chat that `succeeded`, `failed` or was `canceled`; anything else answers `invalid_transition` with the `allowed_actions` you have.
 - The new run names the question's first run as `rerun_of`, and `get_run` lists every re-run as `versions`.

@@ -20,10 +20,12 @@ type RerunParams struct {
 	TimeZone  *string
 	AsOf      *string
 	ClearAsOf bool
+	Model     *string
+	Effort    *string
 }
 
 func (p RerunParams) changesNothing() bool {
-	return p.From == nil && p.To == nil && p.TimeZone == nil && p.AsOf == nil && !p.ClearAsOf
+	return p.From == nil && p.To == nil && p.TimeZone == nil && p.AsOf == nil && !p.ClearAsOf && p.Model == nil && p.Effort == nil
 }
 
 type rerunKey struct{}
@@ -61,6 +63,9 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
+	if again, err = s.rerunChoice(again, p); err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
 	assignee := assigneeOf(row)
 	if assignee.builtin() && !s.Available() {
 		return dbsqlc.AgentRequest{}, ErrUnavailable
@@ -71,9 +76,28 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 	return s.resubmit(ctx, again, by, assignee, pgtype.UUID{}, continuation{})
 }
 
+func (s *Service) rerunChoice(again dbsqlc.AgentRequest, p RerunParams) (dbsqlc.AgentRequest, error) {
+	model := p.Model
+	if model == nil && p.Effort != nil && again.Model.Valid && s.Available() {
+		kept := s.catalogue.RunModel(again.Model.String)
+		model = &kept
+	}
+	choice, err := s.checkChoice(model, p.Effort)
+	if err != nil {
+		return again, err
+	}
+	if choice.Model != "" {
+		again.Model = pgtype.Text{String: choice.Model, Valid: true}
+	}
+	if choice.Effort != "" {
+		again.Effort = pgtype.Text{String: choice.Effort, Valid: true}
+	}
+	return again, nil
+}
+
 func rerunRow(row dbsqlc.AgentRequest, by auth.Principal, p RerunParams, now time.Time) (dbsqlc.AgentRequest, error) {
 	if p.changesNothing() {
-		return row, refused("a re-run takes a new from and to, as_of or time_zone")
+		return row, refused("a re-run takes a new from and to, as_of, time_zone, model or effort")
 	}
 	scope := RunScopeOf(row)
 	asOf, err := rerunAsOf(row, by, p, now)

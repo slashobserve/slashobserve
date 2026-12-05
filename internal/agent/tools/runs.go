@@ -40,7 +40,8 @@ const (
 		`"time_zone":{"type":"string","description":"IANA zone for times, like Asia/Kolkata."},` +
 		`"datasource_uids":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"The only datasources it may read."},` +
 		`"services":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"Services to focus on."},` +
-		`"model":{"type":"string","description":"A model the server allows, else model_not_allowed names them; the default without it."}},"additionalProperties":false}`
+		`"model":{"type":"string","description":"A model id from list_models, like anthropic/claude-sonnet-5-5, else model_not_allowed names them; the default without it."},` +
+		`"effort":{"type":"string","description":"An effort that model takes, from list_models, else effort_not_allowed; the default without it."}},"additionalProperties":false}`
 	schemaRunTarget = `{"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The run id, from {run_starter}get_run or list_activity."}},"required":["id"],"additionalProperties":false}`
 
 	runStepLimit = 20
@@ -130,6 +131,7 @@ type startRunInput struct {
 	DatasourceUIDs *[]string `json:"datasource_uids"`
 	Services       *[]string `json:"services"`
 	Model          *string   `json:"model"`
+	Effort         *string   `json:"effort"`
 }
 
 func (in startRunInput) check() (Result, bool) {
@@ -168,7 +170,7 @@ func (r *Registry) startRun(ctx context.Context, input json.RawMessage) (Result,
 	raw, err := r.deps.Runs.Start(ctx, principal, revisions.StartRequest{
 		Prompt: in.Prompt, DashboardID: in.DashboardID, BaseVersion: in.BaseVersion, ChatID: in.ChatID, NewChat: in.NewChat, ClientID: in.ClientID,
 		Anchor: in.Anchor, BlockID: in.BlockID, Kind: in.Kind, ObservationID: in.ObservationID, AppliesFindingID: in.AppliesFindingID, AsOf: in.AsOf,
-		From: in.From, To: in.To, TimeZone: in.TimeZone, DatasourceUIDs: in.DatasourceUIDs, Services: in.Services, Model: in.Model,
+		From: in.From, To: in.To, TimeZone: in.TimeZone, DatasourceUIDs: in.DatasourceUIDs, Services: in.Services, Model: in.Model, Effort: in.Effort,
 	})
 	if err != nil {
 		r.recordRefusedStart(ctx, err)
@@ -275,8 +277,9 @@ func runFailure(ctx context.Context, err error) (Result, error) {
 		return refusedTransition(refusal), nil
 	case errors.Is(err, revisions.ErrAnchoredNeedsMine):
 		return invalid("%s", err.Error()), nil
-	case errors.Is(err, revisions.ErrModelNotAllowed):
-		return toolError(revisions.CodeModelNotAllowed, err.Error()), nil
+	case errors.Is(err, revisions.ErrModelNotAllowed), errors.Is(err, revisions.ErrEffortNotAllowed):
+		code, _ := revisions.ChoiceCode(err)
+		return toolError(code, err.Error()), nil
 	case errors.Is(err, revisions.ErrUnavailable):
 		return toolError("agent_unavailable", "no model is configured on this server, so the built-in agent cannot run"), nil
 	case errors.Is(err, revisions.ErrTooManyRevisions):

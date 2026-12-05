@@ -119,6 +119,7 @@ type AgentRequest struct {
 	ConcludeRequestedAt    pgtype.Timestamptz
 	ExtraCalls             int32
 	Model                  pgtype.Text
+	Effort                 pgtype.Text
 }
 
 type AgentRequestBuild struct {
@@ -249,6 +250,7 @@ type ChatQueuedTurn struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	Model           pgtype.Text
+	Effort          pgtype.Text
 }
 
 type Dashboard struct {
