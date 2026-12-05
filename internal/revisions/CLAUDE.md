@@ -1,7 +1,7 @@
 # Run queue
 
 `revisions` holds agent requests (runs): enqueue, claim, lease, settle, cancel, retry and continue.
-It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserve-server/main.go`) and findings, observations and threads through interfaces (`Threads`) and `ObserveOptions` funcs.
+It takes builds through its `Builds` interface (`buildStore` in `internal/app/app.go`) and findings, observations and threads through interfaces (`Threads`) and `ObserveOptions` funcs.
 
 ## State and claims
 

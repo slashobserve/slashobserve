@@ -3,7 +3,7 @@
 The claim, report and offer side of agent runs.
 
 - `BuiltIn()` is the server's own sidecar; `eligible` accepts it only with this server's instance id.
-- Only an offer to the built-in claimer carries `model` (provider key included) and `agent` (`agentSettingsOf` in `cmd/slashobserve-server/agentruntime.go`); no log line, error or other offer may carry a `ModelSettings`.
+- Only an offer to the built-in claimer carries `model` (provider key included) and `agent` (`agentSettingsOf` in `internal/app/agentruntime.go`); no log line, error or other offer may carry a `ModelSettings`.
   Its `model.model` is the run's own (`revisions.Request.Model`, resolved at admit), and every other setting stays the server's.
 - The server applies none of the run loop settings itself; they reach the harness only through that offer.
 - `ReleaseHeld` requeues the built-in claimer's running runs when its child exits.

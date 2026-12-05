@@ -79,6 +79,11 @@ func (s *Scheduler) Register(name string, every time.Duration, fn func(context.C
 	s.metrics.JobRegistered(name, outcomes)
 }
 
+func (s *Scheduler) Registered(name string) bool {
+	_, ok := s.jobs[name]
+	return ok
+}
+
 func (s *Scheduler) Run(ctx context.Context) {
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()

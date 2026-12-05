@@ -29,7 +29,11 @@ Package rules live next to the code and load when a file there is read.
 
 Only packages whose purpose the name does not make obvious.
 
-- `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`).
+- `app`: `Run(ctx, extension.Set)` assembles and serves the server; `cmd/slashobserve-server` only dispatches the subcommands and hands over the build version.
+  An edition's jobs register before the scheduler starts and its loops stop together with the server; a failing `Configure` or `Start` is logged by code only, never its text.
+  A job, mount path or readiness name the server already uses, or a route it already serves, stops startup as `extension_invalid` (`newHandler`).
+  The edition gets a copy of the public URL.
+- `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`; an edition gets only `SLASHOBSERVE_EE_*` through `config.EditionLookup`).
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
@@ -75,7 +79,7 @@ Only packages whose purpose the name does not make obvious.
 
 ## Import boundaries
 
-- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `cmd/slashobserve-server/main.go`.
+- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
 - `threads` and `search` never import `findings`.
 - `auth` never imports `mcpauth`, and `public` never imports `queryproxy/proxyhttp`.
 
@@ -133,7 +137,7 @@ Only packages whose purpose the name does not make obvious.
 - The `asset fetch failed` and `action run` lines never hold URLs, paths, queries, bodies or action inputs.
 - A failure is a fixed message plus `logattrs.Failure(code, err, ids...)`, never `err.Error()`; a panic is logged by its type only.
 - `sloglint` forbids the keys `error` and `err`; review keys built through a variable or helper by hand.
-- A fatal startup error keeps its text only through `described` in `cmd/slashobserve-server/main.go`; never echo a URL setting.
+- A fatal startup error keeps its text only through `described` in `internal/app/app.go`; never echo a URL setting.
 - Pass an error through `clientgone.Handle` before logging at ERROR or answering 500.
 - `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS` is the one exception that lets the harness log a scrubbed provider message.
 

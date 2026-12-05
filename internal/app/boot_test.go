@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
 type booted struct {
@@ -96,7 +97,7 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 	})
 
 	done := make(chan error, 1)
-	go func() { done <- run() }()
+	go func() { done <- Run(t.Context(), extension.Set{}) }()
 	b := booted{t: t, base: "http://" + addr, key: key}
 	eventually(t, "readiness", done, func() bool {
 		resp, err := http.Get(b.base + "/readyz") //nolint:noctx // a probe loop
@@ -106,7 +107,7 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode == http.StatusOK
 	})
-	if code := healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": addr})); code != 0 {
+	if code := Healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": addr})); code != 0 {
 		t.Errorf("healthcheck against the running server = %d", code)
 	}
 

@@ -36,8 +36,9 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 
 ## Layout
 
-- `cmd/`: the server (its `healthcheck` subcommand backs the Docker health check) and the `observe` CLI, whose client is `internal/cli/`.
-- `pkg/spec/`: ObserveSpec types, `Parse`, `Diff`, query macros; `pkg/grafana/`: the importer, its corpus and conformance catalogs; `pkg/extension/`: planned.
+- `cmd/`: the server (a thin main over `internal/app`; its `healthcheck` subcommand backs the Docker health check) and the `observe` CLI, whose client is `internal/cli/`.
+- `pkg/spec/`: ObserveSpec types, `Parse`, `Diff`, query macros; `pkg/grafana/`: the importer, its corpus and conformance catalogs; `pkg/extension/`: the edition contract.
+  A `Set` (`Name`, `Configure` over the settings lookup `config.Load` uses, `Start`) returns API registrars (through `auth.Routes`, so the auth wrappers apply), mounts (never under `/api`), scheduler jobs, background loops and readiness checks that `internal/app` `Run` adds to the core ones; the zero `Set` is the open-source server.
 - `spec/`: the schema, `defaults.json` and `examples/` (with `invalid/` fixtures), shared by Go, TS and e2e tests.
 - `api/`: OpenAPI for `/api/v1`; a feature adds `paths/<feature>.yaml` and one `$ref` in `openapi.yaml`.
 - `benchmarks/`: Harbor adapters for external benchmarks; see `benchmarks/README.md`.
