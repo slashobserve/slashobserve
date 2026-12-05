@@ -1,143 +1,193 @@
-# SlashObserve
+<p align="center">
+  <img src="web/public/favicon.svg" alt="" width="72" height="72">
+</p>
 
-SlashObserve is an open-source observability workspace where a team and its agents work questions together and keep what they learn.
-It runs on the stores you already have: Prometheus, ClickHouse, Loki, Tempo, Jaeger, Elasticsearch and OpenSearch.
-Type `/observe checkout health by pod, last 6h` and the built-in agent builds a dashboard whose queries the server has run, which you then refine in plain language.
-Ask why something changed and it investigates, then saves a finding checked against what it read.
-Agents you already use, such as Claude Code, connect over MCP and act as the person who connected them.
+<h1 align="center">SlashObserve</h1>
 
-Website and docs: https://slashobserve.com.
+<p align="center">
+  <strong>The open-source observability workspace for humans and agents.</strong>
+</p>
+
+<p align="center">
+  <a href="https://slashobserve.com">Website</a> ·
+  <a href="https://slashobserve.com/docs/">Docs</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/slashobserve/slashobserve/actions/workflows/ci.yml"><img src="https://github.com/slashobserve/slashobserve/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/slashobserve/slashobserve/releases"><img src="https://img.shields.io/github/v/release/slashobserve/slashobserve?sort=semver" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+</p>
+
+---
+
+SlashObserve is where a team and its agents work through questions about their systems and keep what they learn.
+Describe a dashboard and the built-in Observe Agent builds it, with every query run by the server before it saves.
+Ask why something changed and it investigates, then writes a finding that is checked against what it read.
+Agents you already use, such as Claude Code, connect over MCP and work with the same tools and the same checks.
+
+It reads the stores you already run, so your telemetry stays where it is.
+
+| Metrics | Logs | Traces |
+| --- | --- | --- |
+| Prometheus, ClickHouse | Loki, Elasticsearch, OpenSearch, ClickHouse | Tempo, Jaeger, ClickHouse |
+
+## Contents
+
+- [Quick start](#quick-start)
+- [What you can do](#what-you-can-do)
+- [How it works](#how-it-works)
+- [Run it yourself](#run-it-yourself)
+- [CLI and MCP](#cli-and-mcp)
+- [LLM providers](#llm-providers)
+- [Privacy and security](#privacy-and-security)
+- [Stability](#stability)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Quick start
 
 You need Docker with Compose v2.24.4 or newer, `git`, `curl`, `jq` and `openssl`.
 
-    git clone https://github.com/slashobserve/slashobserve && cd slashobserve
-    export SLASHOBSERVE_LLM_PROVIDER=anthropic SLASHOBSERVE_LLM_API_KEY=<your Anthropic API key>
-    make demo
+```sh
+git clone https://github.com/slashobserve/slashobserve && cd slashobserve
+export SLASHOBSERVE_LLM_PROVIDER=anthropic SLASHOBSERVE_LLM_API_KEY=<your Anthropic API key>
+make demo
+```
 
-`make demo` runs the published SlashObserve image beside the OpenTelemetry Astronomy Shop, so nothing compiles on your machine.
+`make demo` runs the published image beside the [OpenTelemetry Astronomy Shop](https://opentelemetry.io/docs/demo/), so nothing compiles on your machine.
 The first run pulls about 12 GB of images and needs about 4 GiB of memory.
 
 1. Open http://localhost:58080 and sign in as `admin@example.com` with the password `password`.
-2. On Home, in the **Ask Observe Agent** tab, type a prompt such as `checkout health by service, last hour`.
-3. Break something to investigate: `make demo-fault FLAG=paymentFailure VARIANT=50%` switches on one of the shop's faults, and `make demo-fault-reset` sets every flag back to the shop's default.
-4. Stop the stack with `make demo-down`, or remove its data too with `make demo-reset`.
+2. On **Home**, ask something like `checkout health by service, last hour`.
+3. Break something: `make demo-fault FLAG=paymentFailure VARIANT=50%`, then ask why checkout is failing.
+4. Reset the faults with `make demo-fault-reset`, stop with `make demo-down`, or remove all data with `make demo-reset`.
 
-The shop itself is at http://localhost:58081.
-`make demo-code` also lets the agent read the shop's source code, and `make demo-build` builds the server from your checkout.
-Without an LLM provider the demo still starts, and prompts answer `503 agent_unavailable`.
-[The demo](docs/operate/demo.md) page covers the rest.
+`make demo-code` also lets the agent read the shop's source code.
+Without an LLM provider the demo still starts, with the agent off.
 
-The demo is for your machine only.
-It has fixed logins (`admin@example.com`, `editor@example.com`, `commenter@example.com` and `viewer@example.com`, all with the password `password`), a fixed Postgres password and a fixed OIDC client secret, and every port it publishes binds to 127.0.0.1.
-Do not expose it to a network or run it on a cloud VM.
-For a real deployment, follow [Run your own deployment](docs/get-started/install.md).
+> [!WARNING]
+> The demo has fixed passwords and secrets and binds only to 127.0.0.1.
+> Do not expose it to a network.
+> For a real deployment, follow [Run your own deployment](docs/get-started/install.md).
 
 ## What you can do
 
-### Build dashboards by describing them
+### Ask, and get a dashboard or an answer
 
-- Ask for a dashboard in the web app, with the `observe` CLI or from an MCP client.
-  Before it saves, the server runs every panel query itself and refuses a panel whose query fails or returns nothing.
-- Follow-up prompts revise the same dashboard, and every change is a saved version you can compare and restore.
-- Someone who can only comment, or an agent in propose mode, saves a proposal, which an Editor reviews and merges with a choice per conflict.
-- Edit queries, settings and JSON yourself in the panel editor.
-- Use 21 data panel types, among them time series, stat, table, heatmap, logs, traces, geomap and canvas, plus text, dashboard list, news and rows, with variables that include ad hoc filters and group-by.
-- Import Grafana dashboards from JSON or from a running Grafana, with a report of what carried over and what did not.
+- Ask in plain words on Home, from the `observe` CLI or from an MCP client.
+  A pinned scope (time window, datasources, services) applies to every run in the chat.
+- A request for a dashboard saves one; every panel query is run by the server first, and a panel that fails or returns nothing is refused.
+- A question gets an answer whose claims cite numbered evidence, with what was checked and what was not.
+- Follow up to revise, re-run and compare versions, or continue an investigation that hit its limit.
 
 ### Investigate
 
-- Ask why something happened, and the built-in agent works it as an investigation:
-  - it sorts the question into a task type with its own tools;
-  - it sweeps your datasources before its first model call;
-  - it keeps a ledger of hypotheses as it reads.
-- Its finding states ranked causes with their confidence.
-  Every figure, trace id and onset in it is checked against what the run read: a finding that does not match is sent back once, and what still does not match is marked unverified.
-- An Admin can investigate a past incident as of a given time.
-- A finding goes into an observation, a page of text, live panels and frozen snapshots, which you can publish as an unchanging root cause analysis and share read-only.
-- An Admin can register other MCP servers as MCP sources, such as a code server, and approve the read tools the agent may call during an investigation.
+- The agent sweeps your datasources, keeps a ledger of hypotheses, and gets more calls only while it makes progress.
+- Its finding ranks causes with their confidence, and every figure, trace id and onset in it is checked against what the run read.
+- Findings go into observations: pages of text, live panels and frozen snapshots that you can publish as a root cause analysis.
+- An Admin can register MCP servers as sources, such as a code server, and approve the read-only tools the agent may call.
+
+### Build and keep dashboards
+
+- 21 data panel types, among them time series, stat, table, heatmap, logs, traces, geomap and canvas, with variables, ad hoc filters and group-by.
+- Every change is a version you can compare and restore.
+  Commenters and agents in propose mode send proposals, which an Editor previews with live data and merges.
+- A dashboard is one JSON document in the [ObserveSpec](docs/concepts/observespec.md) format, validated against a schema, so it works as code.
+- Import Grafana dashboards from JSON or from a running Grafana, with a report of what carried over.
 
 ### Work as a team
 
-- Comment on dashboards, observations, annotations and proposals.
-  Mention `@observe`, one of your connected agents or a service account to hand it the work, and the answer comes back in the thread.
-- The Inbox gathers what needs you: proposals to review, requested blocks, mentions, replies and failed runs.
-- One activity log records who changed what, and an Admin can send it to signed webhooks.
-- One search covers dashboards, observations, annotations, comments and saved searches, from the command palette, the CLI and MCP.
+- Comment on dashboards, observations and proposals, and mention `@observe` or a connected agent to hand it the work.
+- The Inbox gathers proposals to review, mentions, replies and failed runs.
+- One activity log and an audit trail record who changed what, people and agents alike.
+- OIDC sign-in, four roles, folders with access lists, and read-only public links.
 - Explore logs, traces and metrics, and save searches the team can reuse.
-- Sign in through your OIDC provider, with four roles and folders that have access lists.
-- Share a dashboard read-only with a public link.
-
-### Bring your own agent
-
-- MCP clients such as Claude Code, OpenCode and Cursor connect over OAuth and act as the person who approved them, or over a service-account key for bots.
-  They use the same tools and the same server checks, and their changes are recorded under that person's name.
-- An outside agent can take the runs assigned to it with `claim_run`.
-  It brings its own guards, and the server keeps each run's build, write scope, cost limit and lease.
-- The `/observe` guide for outside agents is an MCP prompt and an agent skill that `observe skill install` installs.
-- `show_panel` draws a chart inside an MCP client that supports MCP Apps.
-- The Agents page shows the built-in agent, your connected agents and the service accounts that take runs, with the estimated cost of their runs, and a server setting can cap what one run spends.
 
 The [known limitations](docs/get-started/known-limitations.md) list what is missing, starting with alerting.
 
-## How it differs
+## How it works
 
-From Grafana.
-You describe a dashboard instead of assembling it panel by panel, and the result is one JSON document that the server validates against a schema before it saves it.
-SlashObserve is not a Grafana fork or plugin.
-It reads seven datasource types and imports Grafana dashboards.
-Grafana supports many more datasources and has alerting, which SlashObserve does not.
+```
+  Web app ── HTTP API ─┐
+  observe CLI ─────────┤                      ┌── Prometheus, ClickHouse, Loki,
+  MCP clients ─ MCP ───┼── SlashObserve ──────┤   Tempo, Jaeger, Elasticsearch,
+  Observe Agent ───────┘    server (Go)       │   OpenSearch
+  (harness process)             │             └── MCP sources you approve
+                                │
+                            Postgres
+                   (dashboards, runs, findings,
+                    comments, audit; no telemetry)
+```
 
-From chat-with-your-metrics tools.
-The answer is a saved dashboard or observation, not a chat reply: it has an address, comment threads and folder access, and a dashboard keeps refreshing from your datasources after the conversation ends.
-The agent can only save a dashboard definition or a finding, and the server checks either before it keeps it.
-You can also bring your own agent, which uses the same tools and checks.
+- **One server** written in Go serves the web app, the HTTP API and the MCP endpoint, and is the only thing that talks to your datasources.
+- **Postgres** holds only what SlashObserve creates: dashboards, versions, runs, findings, threads and the audit trail.
+  Your metrics, logs and traces stay in your stores.
+- **The Observe Agent** runs in its own process and is just another MCP client of the server, so the built-in agent and the agents you bring use the same tools, checks and limits.
+- **Every save is checked**: the server validates a dashboard against the schema and runs its queries, and checks a finding against what the run read, before it keeps either.
+
+## Run it yourself
+
+| Option | Where to start |
+| --- | --- |
+| Docker image `ghcr.io/slashobserve/slashobserve` | [Run your own deployment](docs/get-started/install.md) |
+| Kubernetes with the Helm chart | [Kubernetes](docs/operate/kubernetes.md) |
+| Production checklist | [Production](docs/operate/production.md) |
+| Dashboards from files | [Provisioning](docs/operate/provisioning.md) |
+
+Release images and checksums are signed with cosign and ship with SBOMs.
+
+## CLI and MCP
+
+The `observe` command is a thin client of the public API.
+
+```sh
+curl -fsSL https://slashobserve.com/install.sh | sh
+observe login --server http://localhost:58080
+observe "checkout p99 latency, last 6h"
+observe investigate why did checkout errors rise after 10:00
+```
+
+MCP clients such as Claude Code, OpenCode and Cursor connect over OAuth and act as the person who approved them, or use a service-account key for bots.
+`observe skill install` gives your coding agents the `/observe` guide.
+See [CLI](docs/use/cli.md) and [MCP](docs/use/mcp.md).
 
 ## LLM providers
 
-The agent needs a model provider; without one the server runs with the agent off.
-`anthropic` is the default, and `openai` works with OpenAI and with any server that implements the Chat Completions API with tool calling, including a local Ollama.
+The agent needs a model provider; without one, the server runs with the agent off.
+`anthropic` comes with a default model, and `openai` works with OpenAI and any Chat Completions server with tool calling, including a local Ollama.
 The agent sends what its tools return, such as metric names, label values and sampled rows, to the provider, so pick one that fits your data.
-See [LLM providers](docs/connect/llm-providers.md) for the settings and [Local models](docs/connect/local-models.md) for what to expect from a small model.
+Per-run and daily spend limits cap what the agent costs.
+See [LLM providers](docs/connect/llm-providers.md) and [Local models](docs/connect/local-models.md).
 
-## Privacy
+## Privacy and security
 
-SlashObserve sends no telemetry and checks for no updates.
-The server calls only the datasources, identity provider, LLM provider and MCP sources you configure, plus the domains on an outbound allowlist that starts empty.
-The web app loads nothing from other sites.
-See the [security model](docs/operate/security-model.md).
+- No telemetry and no update checks.
+- The server calls only the datasources, identity provider, LLM provider and MCP sources you configure, plus an outbound allowlist that starts empty.
+- The web app loads nothing from other sites.
 
-## CLI
-
-The `observe` command is a thin client of the public API.
-Install it with the script below, download it from the [releases page](https://github.com/slashobserve/slashobserve/releases), or build it with `make cli`.
-
-    curl -fsSL https://raw.githubusercontent.com/slashobserve/slashobserve/main/install.sh | sh
-
-An Admin creates a service-account key on the **API keys** page, which the Agents page links to.
-Then:
-
-    observe login --server http://localhost:58080
-    observe "checkout p99 latency, last 6h"
-    observe investigate why did checkout errors rise after 10:00
-
-Run `observe skill install` to give your coding agents the `/observe` guide.
-See [CLI](docs/use/cli.md) and [MCP](docs/use/mcp.md).
+See the [security model](docs/operate/security-model.md), and report a vulnerability privately as [SECURITY.md](SECURITY.md) describes.
 
 ## Stability
 
 SlashObserve is pre-1.0.
 Between releases, the ObserveSpec format (version `0`), the HTTP API under `/api/v1`, the settings and the database schema can change in ways that need action from you.
-[CHANGELOG.md](CHANGELOG.md) lists each release's changes and what to do.
-Back up Postgres before every upgrade; see [Upgrades and backups](docs/operate/upgrades-and-backups.md).
+[CHANGELOG.md](CHANGELOG.md) lists each release's changes and what to do, and [Upgrades and backups](docs/operate/upgrades-and-backups.md) says what is supported.
+Back up Postgres before every upgrade.
 
 ## Contributing
 
-Bug reports, feature requests and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
-Report a security problem privately, as [SECURITY.md](SECURITY.md) describes.
+Bug reports, feature requests and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md).
 This project follows a [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+SlashObserve is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE).
+
+Grafana is a trademark of Grafana Labs.
+Elasticsearch is a trademark of Elasticsearch B.V.
+OpenSearch is a trademark of LF Projects, LLC.
+SlashObserve is not affiliated with them.
