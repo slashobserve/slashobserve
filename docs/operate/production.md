@@ -136,7 +136,7 @@ GRANT slashobserve_app TO <login>;
 
 The server then grants the table privileges itself, because your login owns the tables.
 
-At start the server measures whether row-level security applies to a pooled statement, logs `row security` with `enforced` set to `true` or `false`, and shows `row_security` as `enforced` or `not_enforced` in the `/readyz` `details`.
+At start the server measures whether row-level security applies to a pooled statement, logs `row security` with `enforced` set to `true` or `false`, and shows `row_security` as `enforced` or `not_enforced` in the `/readyz` `details`, or `unknown` when the measurement itself fails.
 If it cannot create or grant the role, it logs one warning, `app_role_unavailable` with the `step` that failed, and runs as before with `row_security` `not_enforced`.
 With one workspace, nothing else changes.
 

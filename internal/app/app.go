@@ -209,6 +209,7 @@ func rowSecurity(ctx context.Context, database *db.DB, logger *slog.Logger) stri
 	enforced, err := database.RowSecurityEnforced(ctx)
 	if err != nil {
 		logger.WarnContext(ctx, "row security not measured", logattrs.Failure("row_security_unmeasured", err)...)
+		return "unknown"
 	}
 	logger.InfoContext(ctx, "row security", slog.Bool("enforced", enforced))
 	if enforced {
