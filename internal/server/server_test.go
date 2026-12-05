@@ -108,15 +108,24 @@ type publicFunc func(*gin.RouterGroup)
 
 func (f publicFunc) RegisterPublic(g *gin.RouterGroup) { f(g) }
 
-func newServer(t *testing.T, opts Options) http.Handler {
-	t.Helper()
+var testWorkspace = workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+
+func testOptions(opts Options) Options {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
 	if opts.Auth == nil {
 		opts.Auth = fakeAuth{}
 	}
-	h, err := New(opts)
+	if opts.Workspace == (workspace.Workspace{}) {
+		opts.Workspace = testWorkspace
+	}
+	return opts
+}
+
+func newServer(t *testing.T, opts Options) http.Handler {
+	t.Helper()
+	h, err := New(testOptions(opts))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -245,7 +254,7 @@ func TestEveryRequestRunsInTheServersWorkspaceWithItsAuditScope(t *testing.T) {
 	t.Parallel()
 	inner, lines := newLogger()
 	logger := slog.New(workspace.LogHandler(inner.Handler()))
-	w := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	w := workspace.Workspace{ID: uuid.New()}
 	var mu sync.Mutex
 	seen := map[string]bool{}
 	note := func(ctx context.Context, name string) {
@@ -284,7 +293,7 @@ func TestEveryRequestRunsInTheServersWorkspaceWithItsAuditScope(t *testing.T) {
 		t.Fatalf("request lines = %v", entries)
 	}
 	for _, line := range entries {
-		if line["workspace_id"] != workspace.DefaultID {
+		if line["workspace_id"] != w.ID.String() {
 			t.Errorf("a request line without the workspace: %v", line)
 		}
 	}
@@ -437,9 +446,18 @@ func TestRequestsAreObservedByRouteTemplate(t *testing.T) {
 	}
 }
 
+func TestNewRefusesAServerWithoutAWorkspace(t *testing.T) {
+	t.Parallel()
+	opts := testOptions(Options{})
+	opts.Workspace = workspace.Workspace{}
+	if _, err := New(opts); !errors.Is(err, errNoWorkspace) {
+		t.Fatalf("err = %v, want errNoWorkspace", err)
+	}
+}
+
 func TestNewRefusesAnInvalidTrustedProxy(t *testing.T) {
 	t.Parallel()
-	_, err := New(Options{Logger: slog.New(slog.DiscardHandler), Auth: fakeAuth{}, TrustedProxies: []netip.Prefix{{}}})
+	_, err := New(testOptions(Options{TrustedProxies: []netip.Prefix{{}}}))
 	if err == nil || !strings.HasPrefix(err.Error(), "trust proxies: ") {
 		t.Fatalf("err = %v", err)
 	}

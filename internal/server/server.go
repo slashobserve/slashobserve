@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -71,7 +72,12 @@ type Options struct {
 	ContractCheck bool
 }
 
+var errNoWorkspace = errors.New("the server needs the workspace its requests run in")
+
 func New(opts Options) (http.Handler, error) {
+	if opts.Workspace.ID == uuid.Nil {
+		return nil, errNoWorkspace
+	}
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {

@@ -24,7 +24,7 @@ func With(ctx context.Context, w Workspace) context.Context {
 
 func From(ctx context.Context) (Workspace, bool) {
 	w, ok := ctx.Value(contextKey{}).(Workspace)
-	return w, ok
+	return w, ok && w.ID != uuid.Nil
 }
 
 func LoadDefault(ctx context.Context, q *dbsqlc.Queries) (Workspace, error) {

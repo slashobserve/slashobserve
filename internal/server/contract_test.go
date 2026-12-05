@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -123,7 +122,7 @@ func serveRecorded(h http.Handler, req *http.Request) *httptest.ResponseRecorder
 func TestNewWithTheContractCheckRefusesUnimplementedOperations(t *testing.T) {
 	t.Parallel()
 	logger, lines := newLogger()
-	_, err := New(Options{Logger: logger, Auth: fakeAuth{}, ContractCheck: true})
+	_, err := New(testOptions(Options{Logger: logger, ContractCheck: true}))
 	if err == nil || !strings.HasPrefix(err.Error(), "api contract: undocumented routes [], unimplemented operations [") {
 		t.Fatalf("err = %v", err)
 	}
@@ -141,7 +140,7 @@ func TestNewContractReportsAnUnloadableDocument(t *testing.T) {
 	loaded := loadAPIDocument
 	t.Cleanup(func() { loadAPIDocument = loaded })
 	loadAPIDocument = func(context.Context) (*openapi3.T, error) { return nil, errors.New("no file") }
-	_, err := New(Options{Logger: slog.New(slog.DiscardHandler), Auth: fakeAuth{}, ContractCheck: true})
+	_, err := New(testOptions(Options{ContractCheck: true}))
 	if err == nil || err.Error() != "load api document: no file" {
 		t.Fatalf("err = %v", err)
 	}

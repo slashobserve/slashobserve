@@ -29,6 +29,9 @@ func TestTheContextCarriesTheWorkspaceItWasGiven(t *testing.T) {
 	if !ok || got != w {
 		t.Errorf("From = %v %v, want %v", got, ok, w)
 	}
+	if got, ok := workspace.From(workspace.With(t.Context(), workspace.Workspace{})); ok {
+		t.Errorf("the zero workspace counts as one: %v", got)
+	}
 }
 
 func TestLogLinesNameTheWorkspaceOfTheirContextOnly(t *testing.T) {
@@ -37,15 +40,17 @@ func TestLogLinesNameTheWorkspaceOfTheirContextOnly(t *testing.T) {
 	logger := slog.New(workspace.LogHandler(inner.Handler())).With(slog.String("component", "test")).WithGroup("detail")
 	w := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
 	ctx := workspace.With(t.Context(), w)
-	logger.InfoContext(ctx, "in the workspace")
+	logger.InfoContext(ctx, "in the workspace", slog.Int("n", 1))
 	logger.InfoContext(context.Background(), "outside any workspace")
+	logger.InfoContext(workspace.With(t.Context(), workspace.Workspace{}), "in the zero workspace")
 	logger.Info("without a context")
 
 	in := logs.Find(t, "in the workspace")
-	if detail, _ := in["detail"].(map[string]any); detail["workspace_id"] != workspace.DefaultID || in["component"] != "test" {
+	detail, _ := in["detail"].(map[string]any)
+	if in["workspace_id"] != workspace.DefaultID || in["component"] != "test" || detail["n"] != float64(1) || detail["workspace_id"] != nil {
 		t.Errorf("a line in the workspace = %v", in)
 	}
-	for _, msg := range []string{"outside any workspace", "without a context"} {
+	for _, msg := range []string{"outside any workspace", "in the zero workspace", "without a context"} {
 		if record := logs.Find(t, msg); record["detail"] != nil || record["workspace_id"] != nil {
 			t.Errorf("%q named a workspace: %v", msg, record)
 		}
