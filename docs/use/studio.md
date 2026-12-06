@@ -133,6 +133,11 @@ It reports how often the trigger would have woken the agent, honoring the cooldo
 A rule backtest also shows the series against the threshold.
 It reads the same server-built series as a live rule and counts at most 1000 events.
 
+A trigger can also be backtested before its agent exists, which is how a Describe draft shows its rules.
+You give the trigger, the datasources the agent would read and its budget per run, and the reads are made as you.
+There is no estimate, since the agent has no runs yet, only the upper bound from the budget.
+It needs an Editor, saves nothing and starts no run.
+
 ### Triggers and a real model provider
 
 On a server whose model provider is not `replay`, a new trigger starts `paused`, so nothing calls a model until a person sets it `active`.
@@ -160,9 +165,9 @@ Deleting an agent keeps its observation and findings.
 The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run and delete, with `GET /api/v1/saved-agent-tools` listing the tools an owner may allow, and `?agent_id=` giving the list of that agent's owner when an Admin edits someone else's agent.
 The MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and for triggers `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes`.
 No MCP tool deletes, and an agent inside a run cannot call any of them.
-The trigger routes are `GET` and `POST /api/v1/saved-agents/{id}/triggers`, `POST .../triggers/backtest`, `PATCH` and `DELETE .../triggers/{trigger_id}` and `GET .../wakes`.
+The trigger routes are `GET` and `POST /api/v1/saved-agents/{id}/triggers`, `POST .../triggers/backtest`, `POST /api/v1/saved-agents/backtest` for an agent that is not saved yet, `PATCH` and `DELETE .../triggers/{trigger_id}` and `GET .../wakes`.
 The CLI has `observe agents list`, `get`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all` and `resume-all`; `create` and `update` take `--budget` and `--monthly-budget`.
-`observe agents triggers` has `list`, `create`, `update`, `backtest` and `delete`, and `observe agents wakes` lists when triggers woke the agent and why a wake was refused; `triggers create --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5 --hold 300` adds a rule.
+`observe agents triggers` has `list`, `create`, `update`, `backtest` (without an id and with `--agent-datasource` and `--budget` for an agent that is not saved yet) and `delete`, and `observe agents wakes` lists when triggers woke the agent and why a wake was refused; `triggers create --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5 --hold 300` adds a rule.
 Every create, change, pause, resume, stop, run, delete, budget pause, Pause all or Resume all, trigger change and wake is written to the [audit trail](../reference/audit-queries.md).
 
 ## In the web app

@@ -120,6 +120,13 @@ func TestTriggersOfASavedAgentAreManagedFromMCP(t *testing.T) {
 	wantCode(t, w.call(w.editor, "backtest_agent_trigger", map[string]any{"id": "nope", "kind": "schedule"}), "invalid_request")
 	wantCode(t, w.call(w.viewer, "backtest_agent_trigger", draft), "not_found")
 
+	unsaved := map[string]any{"kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}, "cost_cap_usd": 2.0}
+	wantIn(t, w.ok(w.editor, "backtest_agent_trigger", unsaved), `"would_wake":168`, `"upper_bound_spend_usd":336`)
+	wantCode(t, w.call(w.editor, "backtest_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}, "cost_cap_usd": 2.0}), "invalid_request")
+	if got := w.call(w.viewer, "backtest_agent_trigger", unsaved); got.code() == "" {
+		t.Errorf("a viewer backtested a trigger of an unsaved agent: %s", got.raw)
+	}
+
 	created := w.ok(w.editor, "create_agent_trigger", draft)
 	triggerID := created.str("id")
 	if triggerID == "" || created.str("kind") != "schedule" {

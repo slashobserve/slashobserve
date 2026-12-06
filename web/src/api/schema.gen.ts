@@ -3642,6 +3642,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/backtest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a trigger of an agent that is not saved yet over the last 7 days.
+         * @description The same replay as a saved agent's trigger backtest, for a draft that has no agent yet. Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run. A rule must name one of the given datasources. The caller is the owner: the reads are made as the caller, who must be able to create saved agents. `estimated_spend_usd` is always null, since a draft has no past runs; `upper_bound_spend_usd` is `would_wake` times the given per-run budget, or the default budget when none is given.
+         */
+        post: operations["backtestDraftSavedAgentTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-agents/pause-all": {
         parameters: {
             query?: never;
@@ -9302,6 +9322,11 @@ export interface components {
             cooldown_seconds?: number;
             /** @enum {string} */
             state?: "active" | "paused";
+        };
+        BacktestDraftSavedAgentTriggerRequest: {
+            trigger: components["schemas"]["CreateSavedAgentTriggerRequest"];
+            datasource_uids?: string[];
+            cost_cap_usd?: number;
         };
         UpdateSavedAgentTriggerRequest: {
             event?: components["schemas"]["SavedAgentEventFilter"];
@@ -20470,6 +20495,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    backtestDraftSavedAgentTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestDraftSavedAgentTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description The replay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentTriggerBacktest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The draft breaks a rule or the caller cannot read what it names, with the codes of a new trigger. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

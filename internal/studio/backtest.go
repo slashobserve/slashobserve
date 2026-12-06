@@ -12,6 +12,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/signals"
 )
 
@@ -47,6 +48,41 @@ func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtyp
 	if err != nil {
 		return Backtest{}, &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone", Cause: err}
 	}
+	out, err := s.replay(ctx, owner, row, in)
+	if err != nil {
+		return Backtest{}, err
+	}
+	out.UpperBoundUSD = row.CostCapUsd * float64(out.WouldWake)
+	return s.estimated(ctx, agentID, out)
+}
+
+type DraftBacktestInput struct {
+	Trigger        TriggerInput
+	DatasourceUIDs []string
+	CostCapUSD     *float64
+}
+
+func (s *Service) BacktestDraft(ctx context.Context, by auth.Principal, in DraftBacktestInput) (Backtest, error) {
+	if !by.Role.AtLeast(auth.RoleEditor) {
+		return Backtest{}, forbiddenFor(ActionCreate)
+	}
+	datasources, err := cleanList("datasource_uids", in.DatasourceUIDs, MaxDatasources)
+	if err != nil {
+		return Backtest{}, err
+	}
+	costCap, err := cleanCostCap(in.CostCapUSD)
+	if err != nil {
+		return Backtest{}, err
+	}
+	out, err := s.replay(ctx, by, dbsqlc.Agent{DatasourceUids: datasources}, in.Trigger)
+	if err != nil {
+		return Backtest{}, err
+	}
+	out.UpperBoundUSD = costCap * float64(out.WouldWake)
+	return out, nil
+}
+
+func (s *Service) replay(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, in TriggerInput) (Backtest, error) {
 	clean, err := s.cleanTriggerOf(ctx, owner, row, in.Kind, in.Event, in.Rule, in.Schedule, in.CooldownSeconds, in.State, nil)
 	if err != nil {
 		return Backtest{}, err
@@ -66,14 +102,10 @@ func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtyp
 	case KindRule:
 		err = s.backtestRule(ctx, owner, *clean.rule, cooldown, &out)
 	}
-	if err != nil {
-		return Backtest{}, err
-	}
-	return s.priced(ctx, row.CostCapUsd, agentID, out)
+	return out, err
 }
 
-func (s *Service) priced(ctx context.Context, perRun float64, agentID pgtype.UUID, out Backtest) (Backtest, error) {
-	out.UpperBoundUSD = perRun * float64(out.WouldWake)
+func (s *Service) estimated(ctx context.Context, agentID pgtype.UUID, out Backtest) (Backtest, error) {
 	costs, err := s.store.db.Queries().AgentRunCosts(ctx, agentID.String())
 	if err != nil {
 		return out, fmt.Errorf("read what past runs of the agent cost: %w", err)

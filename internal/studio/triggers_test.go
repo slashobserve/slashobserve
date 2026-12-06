@@ -931,6 +931,55 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 	wantInvalid(t, err, CodeInvalidTrigger)
 }
 
+func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
+	e := newTriggerEnv(t)
+	runsBefore := e.scalar(`SELECT count(*)::text FROM agent_requests`)
+	agentsBefore := e.scalar(`SELECT count(*)::text FROM agents`)
+	e.rules.value = func(_ string, at time.Time) float64 {
+		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
+			return 9
+		}
+		return 1
+	}
+	budget := 2.0
+	draft := DraftBacktestInput{Trigger: ruleInput("checkout", 5), DatasourceUIDs: []string{"prom"}, CostCapUSD: &budget}
+	got, err := e.service.BacktestDraft(t.Context(), e.people["Ed"], draft)
+	if err != nil || got.Threshold == nil || len(got.Series) == 0 || got.WouldWake < 3 || got.WouldWake > 4 {
+		t.Fatalf("draft rule backtest %+v %v, want the series and a few episodes", got, err)
+	}
+	if got.EstimatedUSD != nil || got.UpperBoundUSD != budget*float64(got.WouldWake) {
+		t.Errorf("draft cost %+v, want no estimate and the draft's budget as the upper bound", got)
+	}
+
+	draft.CostCapUSD = nil
+	if got, err := e.service.BacktestDraft(t.Context(), e.people["Ed"], draft); err != nil || got.UpperBoundUSD != DefaultCostCapUSD*float64(got.WouldWake) {
+		t.Errorf("draft without a budget %+v %v, want the default budget as the upper bound", got, err)
+	}
+
+	hour := 3600
+	every := schedule(3600)
+	every.CooldownSeconds = &hour
+	if got, err := e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: every}); err != nil || got.WouldWake != 168 {
+		t.Errorf("draft schedule backtest %+v %v, want 168 wakes", got, err)
+	}
+
+	_, err = e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: ruleInput("checkout", 5), DatasourceUIDs: []string{"loki"}})
+	wantInvalid(t, err, CodeInvalidTrigger)
+	zero := 0.0
+	_, err = e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: every, CostCapUSD: &zero})
+	wantInvalid(t, err, CodeInvalid)
+	if _, err := e.service.BacktestDraft(t.Context(), e.people["Vic"], draft); err == nil {
+		t.Error("a viewer ran a draft backtest")
+	}
+
+	if after := e.scalar(`SELECT count(*)::text FROM agent_requests`); after != runsBefore || len(e.runs.started) != 0 {
+		t.Errorf("draft backtests changed runs from %s to %s or started %d", runsBefore, after, len(e.runs.started))
+	}
+	if after := e.scalar(`SELECT count(*)::text FROM agents`); after != agentsBefore {
+		t.Errorf("draft backtests changed saved agents from %s to %s", agentsBefore, after)
+	}
+}
+
 func TestTheTriggerAPISavesListsBacktestsAndDeletes(t *testing.T) {
 	e := newTriggerEnv(t)
 	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"x"}`), http.StatusCreated)
@@ -1099,6 +1148,13 @@ func TestTheTriggerAPIShowsRulesEventsLastFiringsAndWhyAWakeWasRefused(t *testin
 	if back["threshold"] != 5.0 || len(back["series"].([]any)) == 0 || back["would_wake"] != 1.0 {
 		t.Errorf("rule backtest %v, want the series and one episode", back["would_wake"])
 	}
+	const draftRule = `{"trigger":{"kind":"rule","cooldown_seconds":0,"rule":{"datasource_uid":"prom","signal":"error_rate","service":"checkout","comparison":"above","threshold":5,"interval_seconds":60}},"datasource_uids":["prom"],"cost_cap_usd":2}`
+	draft := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/backtest", draftRule), http.StatusOK)
+	if draft["threshold"] != 5.0 || draft["would_wake"] != 1.0 || draft["estimated_spend_usd"] != nil || draft["upper_bound_spend_usd"] != 2.0 {
+		t.Errorf("draft backtest %v, want the series, one episode and the draft's budget as the bound", draft)
+	}
+	decodeBody(t, e.do("Vic", http.MethodPost, "/saved-agents/backtest", draftRule), http.StatusForbidden)
+	decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/backtest", `{"trigger":{"kind":"rule"}}`), http.StatusUnprocessableEntity)
 }
 
 func TestAnEventTriggerWithACooldownWakesOncePerPageOfEvents(t *testing.T) {

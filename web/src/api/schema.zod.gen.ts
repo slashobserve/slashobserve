@@ -245,6 +245,7 @@ const schemaSavedAgentWake = z.strictObject({ id: z.string(), trigger_id: z.stri
 const schemaSavedAgentWakes = z.strictObject({ wakes: z.array(schemaSavedAgentWake), next_cursor: z.nullable(z.string()) })
 const schemaSavedAgentTrigger = z.strictObject({ id: z.string(), agent_id: z.string(), kind: z.enum(["event","rule","schedule"]), state: z.enum(["active","paused"]), cooldown_seconds: z.number(), event: z.nullable(schemaSavedAgentEventFilter), rule: z.nullable(schemaSavedAgentRuleFilter), schedule: z.nullable(schemaSavedAgentScheduleFilter), rule_status: z.nullable(schemaSavedAgentRuleStatus), next_due_at: z.nullable(z.string()), last_woke_at: z.nullable(z.string()), last_firing: z.nullable(schemaSavedAgentWake), created_at: z.string(), updated_at: z.string() })
 const schemaSavedAgentTriggers = z.strictObject({ triggers: z.array(schemaSavedAgentTrigger) })
+const schemaBacktestDraftSavedAgentTriggerRequest = z.strictObject({ trigger: schemaCreateSavedAgentTriggerRequest, datasource_uids: z.exactOptional(z.array(z.string())), cost_cap_usd: z.exactOptional(z.number()) })
 const schemaUpdateSavedAgentTriggerRequest = z.strictObject({ event: z.exactOptional(schemaSavedAgentEventFilter), rule: z.exactOptional(schemaSavedAgentRuleFilter), schedule: z.exactOptional(schemaSavedAgentScheduleFilter), cooldown_seconds: z.exactOptional(z.number()), state: z.exactOptional(z.enum(["active","paused"])) })
 const schemaSavedAgentTriggerBacktest = z.strictObject({ kind: z.enum(["event","rule","schedule"]), from: z.string(), to: z.string(), matching: z.number(), would_wake: z.number(), truncated: z.boolean(), no_data: z.boolean(), series: z.array(z.strictObject({ at: z.string(), value: z.number() })), threshold: z.nullable(z.number()), estimated_spend_usd: z.nullable(z.number()), upper_bound_spend_usd: z.number() })
 const schemaSavedSearch = z.strictObject({ id: z.string(), kind: z.enum(["logs","traces","metrics"]), title: z.string(), datasource_uid: z.string(), query: z.nullable(z.string()), filters: schemaSavedSearchFilters, from: z.string(), to: z.string(), folder: schemaDashboardFolder, permissions: schemaPermissions, actor: schemaActor, created_at: z.string(), updated_at: z.string(), url: z.string() })
@@ -610,6 +611,7 @@ export const componentSchemas = {
   SavedAgentWakes: schemaSavedAgentWakes,
   SavedAgentTrigger: schemaSavedAgentTrigger,
   SavedAgentTriggers: schemaSavedAgentTriggers,
+  BacktestDraftSavedAgentTriggerRequest: schemaBacktestDraftSavedAgentTriggerRequest,
   UpdateSavedAgentTriggerRequest: schemaUpdateSavedAgentTriggerRequest,
   SavedAgentTriggerBacktest: schemaSavedAgentTriggerBacktest,
   SavedSearch: schemaSavedSearch,
@@ -896,6 +898,7 @@ export const responseSchemas = {
   "/observations/{id}/public-links/{link_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/saved-agents": { get: { 200: schemaSavedAgentList, 400: schemaError, 401: schemaError, 500: schemaError }, post: { 201: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agent-tools": { get: { 200: schemaSavedAgentTools, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/saved-agents/backtest": { post: { 200: schemaSavedAgentTriggerBacktest, 400: schemaError, 401: schemaError, 403: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/pause-all": { post: { 200: schemaSavedAgentsMoved, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/saved-agents/resume-all": { post: { 200: schemaSavedAgentsMoved, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/saved-agents/{id}": { get: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },

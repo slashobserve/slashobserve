@@ -22,7 +22,7 @@ const (
 	descListAgentTriggers    = "List the triggers of a saved agent: events, rules and schedules that wake it. Each has its filter, state (active or paused), cooldown, last firing and, for a rule, its rule_status (ok, pending, firing, no_data or error; no_data and error never wake the agent)."
 	descCreateAgentTrigger   = "Add a trigger that wakes a saved agent as its owner, through the same run as run_saved_agent. kind event: activity of the given event types, optionally on one dashboard, folder or observation the owner can see. kind rule: one signal of one service on a Prometheus datasource, held for hold_seconds past the threshold. kind schedule: every interval_seconds (at least 60). The agent's own writes never wake it, a cooldown follows every wake, and a wake the agent cannot take (paused, over budget, owner lost access) is recorded and shown instead of run. On a server with a real model provider a new trigger starts paused until update_agent_trigger sets it active. Needs the agent's owner or an Admin. Use backtest_agent_trigger first to see how often it would have woken."
 	descUpdateAgentTrigger   = "Change a trigger: send event, rule or schedule to replace that filter whole, cooldown_seconds, or state active or paused. A changed filter or a resume restarts it: an event trigger reads from now on and a rule goes back to ok. Needs the agent's owner or an Admin."
-	descBacktestAgentTrigger = "Replay a draft trigger over the last 7 days and save nothing. A rule reads one bounded series as the owner and replays its hold time and cooldown; an event trigger counts matching events the owner can see. Returns how many times it would have woken the agent and an estimate and upper bound of the model spend. Needs the agent's owner or an Admin."
+	descBacktestAgentTrigger = "Replay a draft trigger over the last 7 days and save nothing. A rule reads one bounded series as the owner and replays its hold time and cooldown; an event trigger counts matching events the owner can see. Returns how many times it would have woken the agent and an estimate and upper bound of the model spend. Send id to test a trigger on a saved agent (needs its owner or an Admin), or send datasource_uids and cost_cap_usd instead of id to test a trigger for an agent that is not saved yet, as the caller (needs an Editor); that form has no estimate, only the upper bound."
 	descListAgentWakes       = "List when triggers woke a saved agent and when a wake was refused and why (paused, over budget, owner lost access, cooldown, duplicate or the hop limit of 3), newest first. Page with next_cursor."
 
 	propTriggerFilters = `"event":{"type":"object","properties":{` +
@@ -39,8 +39,12 @@ const (
 		`"cooldown_seconds":{"type":"integer","minimum":0,"maximum":604800,"description":"Quiet time after a wake. Default 1800 (0 for a schedule)."},` +
 		`"state":{"type":"string","enum":["active","paused"]}`
 
-	schemaTriggerItem        = `{"type":"object","properties":{"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["kind"],"additionalProperties":false}`
-	schemaCreateAgentTrigger = `{"type":"object","properties":{` + propAgentID + `,"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["id","kind"],"additionalProperties":false}`
+	schemaTriggerItem          = `{"type":"object","properties":{"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["kind"],"additionalProperties":false}`
+	schemaCreateAgentTrigger   = `{"type":"object","properties":{` + propAgentID + `,"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["id","kind"],"additionalProperties":false}`
+	schemaBacktestAgentTrigger = `{"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"A saved agent from list_saved_agents. Leave out to test a trigger for an agent that is not saved yet."},` +
+		`"datasource_uids":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"Without id: the datasources the unsaved agent would read. A rule must name one of them."},` +
+		`"cost_cap_usd":{"type":"number","exclusiveMinimum":0,"description":"Without id: the unsaved agent's budget per run, for the upper bound. Default 1."},` +
+		`"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["kind"],"additionalProperties":false}`
 	schemaUpdateAgentTrigger = `{"type":"object","properties":{` + propAgentID + `,"trigger_id":{"type":"string","format":"uuid","description":"From list_agent_triggers."},` + propTriggerFilters + `},"required":["id","trigger_id"],"additionalProperties":false}`
 	schemaListAgentWakes     = `{"type":"object","properties":{` + propAgentID + `,` +
 		`"trigger_id":{"type":"string","format":"uuid","description":"Only this trigger's wakes."},` +
@@ -55,7 +59,7 @@ func (r *Registry) agentTriggerEntries() []entry {
 		{Tool{Name: nameListAgentTriggers, Description: descListAgentTriggers, InputSchema: json.RawMessage(schemaSavedAgentID), ReadOnly: true, MinRole: auth.RoleViewer}, r.listAgentTriggers},
 		{Tool{Name: nameCreateAgentTrigger, Description: descCreateAgentTrigger, InputSchema: json.RawMessage(schemaCreateAgentTrigger), MinRole: auth.RoleViewer}, r.createAgentTrigger},
 		{Tool{Name: nameUpdateAgentTrigger, Description: descUpdateAgentTrigger, InputSchema: json.RawMessage(schemaUpdateAgentTrigger), Destructive: true, MinRole: auth.RoleViewer}, r.updateAgentTrigger},
-		{Tool{Name: nameBacktestAgentTrigger, Description: descBacktestAgentTrigger, InputSchema: json.RawMessage(schemaCreateAgentTrigger), ReadOnly: true, MinRole: auth.RoleViewer}, r.backtestAgentTrigger},
+		{Tool{Name: nameBacktestAgentTrigger, Description: descBacktestAgentTrigger, InputSchema: json.RawMessage(schemaBacktestAgentTrigger), ReadOnly: true, MinRole: auth.RoleViewer}, r.backtestAgentTrigger},
 		{Tool{Name: nameListAgentWakes, Description: descListAgentWakes, InputSchema: json.RawMessage(schemaListAgentWakes), ReadOnly: true, MinRole: auth.RoleViewer}, r.listAgentWakes},
 	}
 }
@@ -160,20 +164,35 @@ func (r *Registry) updateAgentTrigger(ctx context.Context, input json.RawMessage
 	return success("Updated trigger "+updated.ID, studio.TriggerJSONOf(updated)), nil
 }
 
+type backtestAgentTriggerInput struct {
+	createAgentTriggerInput
+	DatasourceUIDs []string `json:"datasource_uids"`
+	CostCapUSD     *float64 `json:"cost_cap_usd"`
+}
+
 func (r *Registry) backtestAgentTrigger(ctx context.Context, input json.RawMessage) (Result, error) {
 	if r.deps.SavedAgents == nil {
 		return Result{}, errSavedAgentsNotConfigured
 	}
-	var in createAgentTriggerInput
+	var in backtestAgentTriggerInput
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	id, res, ok := savedAgentID(in.ID)
-	if !ok {
-		return res, nil
-	}
 	principal, _ := auth.FromContext(ctx)
-	result, err := r.deps.SavedAgents.Backtest(ctx, principal, id, in.Input())
+	var result studio.Backtest
+	var err error
+	switch {
+	case in.ID == "":
+		result, err = r.deps.SavedAgents.BacktestDraft(ctx, principal, studio.DraftBacktestInput{Trigger: in.Input(), DatasourceUIDs: in.DatasourceUIDs, CostCapUSD: in.CostCapUSD})
+	case in.DatasourceUIDs != nil || in.CostCapUSD != nil:
+		return invalid("send id for a saved agent, or datasource_uids and cost_cap_usd for one that is not saved yet, not both"), nil
+	default:
+		id, res, ok := savedAgentID(in.ID)
+		if !ok {
+			return res, nil
+		}
+		result, err = r.deps.SavedAgents.Backtest(ctx, principal, id, in.Input())
+	}
 	if err != nil {
 		return savedAgentFailure(ctx, err)
 	}

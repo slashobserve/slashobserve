@@ -332,6 +332,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents"
   /saved-agent-tools:
     $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/backtest:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-backtest"
   /saved-agents/pause-all:
     $ref: "./paths/saved-agents.yaml#/saved-agents-pause-all"
   /saved-agents/resume-all:
@@ -8424,6 +8426,23 @@ components:
         state:
           type: string
           enum: [active, paused]
+    BacktestDraftSavedAgentTriggerRequest:
+      type: object
+      additionalProperties: false
+      required: [trigger]
+      properties:
+        trigger:
+          $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        datasource_uids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        cost_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 10000
     UpdateSavedAgentTriggerRequest:
       type: object
       additionalProperties: false

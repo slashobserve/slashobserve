@@ -214,6 +214,7 @@ func (h *Handler) registerTriggers(api auth.Routes) {
 	api.GET("/saved-agents/:id/triggers", auth.RoleViewer, h.listTriggers)
 	api.POST("/saved-agents/:id/triggers", auth.RoleViewer, h.createTrigger)
 	api.POST("/saved-agents/:id/triggers/backtest", auth.RoleViewer, h.backtest)
+	api.POST("/saved-agents/backtest", auth.RoleEditor, h.backtestDraft)
 	api.PATCH("/saved-agents/:id/triggers/:trigger_id", auth.RoleViewer, h.updateTrigger)
 	api.DELETE("/saved-agents/:id/triggers/:trigger_id", auth.RoleViewer, h.removeTrigger)
 	api.GET("/saved-agents/:id/wakes", auth.RoleViewer, h.wakes)
@@ -266,6 +267,29 @@ func (h *Handler) backtest(c *gin.Context) {
 	result, err := h.service.Backtest(c.Request.Context(), httpapi.Caller(c), id, req.Input())
 	if err != nil {
 		h.fail(c, "backtest trigger of a saved agent", err)
+		return
+	}
+	c.JSON(http.StatusOK, BacktestJSONOf(result))
+}
+
+type DraftBacktestRequest struct {
+	Trigger        TriggerRequest `json:"trigger"`
+	DatasourceUIDs []string       `json:"datasource_uids"`
+	CostCapUSD     *float64       `json:"cost_cap_usd"`
+}
+
+func (r DraftBacktestRequest) Input() DraftBacktestInput {
+	return DraftBacktestInput{Trigger: r.Trigger.Input(), DatasourceUIDs: r.DatasourceUIDs, CostCapUSD: r.CostCapUSD}
+}
+
+func (h *Handler) backtestDraft(c *gin.Context) {
+	var req DraftBacktestRequest
+	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
+		return
+	}
+	result, err := h.service.BacktestDraft(c.Request.Context(), httpapi.Caller(c), req.Input())
+	if err != nil {
+		h.fail(c, "backtest trigger of a draft saved agent", err)
 		return
 	}
 	c.JSON(http.StatusOK, BacktestJSONOf(result))
