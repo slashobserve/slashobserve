@@ -67,6 +67,10 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A workspace is created, suspended, resumed or deleted, and a deleted workspace's rows are purged once no server serves it; its audit events stay until audit retention removes them.
   In multi mode, sign-ins and workspace changes go to an install-level audit, which audit retention also prunes.
   Single mode is unchanged.
+- In multi-workspace mode each workspace has its own address, `/w/<slug>/`, for its pages, `/api/v1` and `/mcp`; a workspace you are not a member of answers 404, the same as one that does not exist, and the refusal is recorded at install level as `auth.workspace_refused`.
+  `GET /api/v1/me/workspaces` lists your workspaces and their addresses, and sign-in, sign-out and your workspace list answer only at the root.
+  A run or OAuth token used on another workspace's `/mcp` address is refused with 401, and the built-in agent's token works only on `/mcp` at the root.
+  Single mode is unchanged at the root, and a page under the first workspace's address redirects to the same page at the root.
 - Saved agents in the new Agent Studio, the Agents page renamed.
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
