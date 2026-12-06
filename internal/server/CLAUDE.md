@@ -7,7 +7,7 @@
 - A precompressed `.br` twin under `assets/` is served only for its original name.
 - `workspacePaths` (`workspacepath.go`) serves a workspace's base `/w/<slug>`: it reads the slug from the escaped path, answers 404 to an unclean path, and passes only `/api/v1` (not `/api/v1/auth`), mounts with `InWorkspace` and web pages; everything else under a base, built from `Options.Mounts`, the health routes, the server prefixes and the web files, answers 404.
   It adds the base to a root-relative `Location`, so every redirect under a base stays in the workspace.
-  In single mode a web page under the first workspace's base answers 302 to the root path; in multi mode a web page at the root with a session answers 302 to the person's home (`auth.Home`).
+  In single mode a web page under the first workspace's base answers 302 to the root path; in multi mode a web page at the root with a session answers 302 to the person's home (`Landing.Home`), and a same-site GET of a page under a served workspace's base remembers that workspace for the next landing (`Landing.RememberWorkspace`, the `so_last_workspace` cookie), only for a signed-in active member, so the response never tells anyone else that the slug exists.
 - `server.Phases` moves only through `server.PhaseMachine`; a new boot or shutdown step that needs its own word is a phase in the machine, never free log text.
 
 ## `/mcp`

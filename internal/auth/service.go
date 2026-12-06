@@ -55,6 +55,7 @@ type Service struct {
 	secureCookies bool
 	sessionCookie string
 	loginCookie   string
+	lastWorkspace string
 	loginLimit    *ratelimit.Window
 	keyMissLimit  *ratelimit.Window
 	links         links.Base
@@ -91,12 +92,13 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 		secureCookies: secure,
 		sessionCookie: CookieName("so_session", secure),
 		loginCookie:   CookieName("so_login", secure),
-		loginLimit:    ratelimit.New(loginsPerAddressPerMinute, time.Minute, nil),
-		keyMissLimit:  ratelimit.New(keyMissesPerAddressPerMinute, time.Minute, nil),
+		lastWorkspace: CookieName(lastWorkspaceCookie, secure),
+		loginLimit:    ratelimit.NewShared(loginsPerAddressPerMinute, time.Minute, nil),
+		keyMissLimit:  ratelimit.NewShared(keyMissesPerAddressPerMinute, time.Minute, nil),
 		links:         links.NewBase(cfg.PublicURL, cfg.Served, cfg.Multi),
 
 		cliBrowserCookie: CookieName(cliBrowserCookieBase, secure),
-		cliTokenLimit:    ratelimit.New(cliTokensPerAddressPerMinute, time.Minute, nil),
+		cliTokenLimit:    ratelimit.NewShared(cliTokensPerAddressPerMinute, time.Minute, nil),
 	}
 	return s, nil
 }

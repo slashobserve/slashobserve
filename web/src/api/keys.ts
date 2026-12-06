@@ -207,6 +207,10 @@ export const instanceKeys = {
   info: () => ["instance"] as const,
 }
 
+export const myWorkspaceKeys = {
+  list: () => ["me", "workspaces"] as const,
+}
+
 export const importKeys = {
   all: ["imports"] as const,
   preview: (sourceId: number, mapping: Record<string, string>) =>

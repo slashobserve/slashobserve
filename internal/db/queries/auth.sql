@@ -44,3 +44,9 @@ RETURNING nonce, code_verifier, return_to;
 
 -- name: DeleteExpiredLoginStates :exec
 DELETE FROM oidc_login_states WHERE expires_at <= now();
+
+-- name: ListInstallAdminContacts :many
+SELECT name, email FROM users
+WHERE install_admin_source IS NOT NULL AND deactivated_at IS NULL
+ORDER BY created_at, id
+LIMIT @row_limit;

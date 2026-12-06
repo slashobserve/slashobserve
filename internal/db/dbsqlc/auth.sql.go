@@ -141,6 +141,38 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 	return i, err
 }
 
+const listInstallAdminContacts = `-- name: ListInstallAdminContacts :many
+SELECT name, email FROM users
+WHERE install_admin_source IS NOT NULL AND deactivated_at IS NULL
+ORDER BY created_at, id
+LIMIT $1
+`
+
+type ListInstallAdminContactsRow struct {
+	Name  string
+	Email string
+}
+
+func (q *Queries) ListInstallAdminContacts(ctx context.Context, rowLimit int32) ([]ListInstallAdminContactsRow, error) {
+	rows, err := q.db.Query(ctx, listInstallAdminContacts, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInstallAdminContactsRow
+	for rows.Next() {
+		var i ListInstallAdminContactsRow
+		if err := rows.Scan(&i.Name, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPersonWorkspaces = `-- name: ListPersonWorkspaces :many
 SELECT w.id, w.slug, w.name, w.state, m.role FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id

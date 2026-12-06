@@ -37,7 +37,7 @@ func New(limit int, window time.Duration, share func(total int) int) *Window {
 	}
 }
 
-// A total over every caller of the process counts every workspace together, as the fleet-wide total it divides.
+// A total over every caller of the process, or a sign-in limit that is the install's, counts every workspace together.
 func NewShared(limit int, window time.Duration, share func(total int) int) *Window {
 	w := New(limit, window, share)
 	w.shared = &bucket{counts: map[string]int{}}

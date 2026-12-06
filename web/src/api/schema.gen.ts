@@ -259,7 +259,7 @@ export interface paths {
         };
         /**
          * List the workspaces the caller belongs to, with each one's base.
-         * @description A person gets every active and suspended workspace they are a member of; a service-account key gets its one workspace. This is an install operation: it answers only at the root, never under a workspace's base.
+         * @description A person gets every active and suspended workspace they are a member of; a service-account key gets its one workspace. A person with no active membership in a served workspace also gets `ask`, the install Admins who can invite them. This is an install operation: it answers only at the root, never under a workspace's base.
          */
         get: operations["listMyWorkspaces"];
         put?: never;
@@ -5767,6 +5767,12 @@ export interface components {
         };
         MemberWorkspaces: {
             workspaces: components["schemas"]["MemberWorkspace"][];
+            /** @description Up to three active install Admins, oldest first, for a person who has no active membership in a served workspace to ask for an invite. Empty whenever the caller has such a membership, is a key, or the server serves one workspace. */
+            ask: components["schemas"]["InstallAdminContact"][];
+        };
+        InstallAdminContact: {
+            name: string;
+            email: string;
         };
         MemberWorkspace: {
             slug: string;
