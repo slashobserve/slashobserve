@@ -269,7 +269,7 @@ func TestObservationsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 34); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 32); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
@@ -358,7 +358,7 @@ func TestTakingTheObservationMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *
 		t.Fatal(err)
 	}
 
-	if err := db.MigrateDownTo(t.Context(), raw.DB, 34); err != nil {
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 32); err != nil {
 		t.Fatal(err)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM observations`); n != 1 {
