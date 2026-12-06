@@ -1,4 +1,4 @@
-package mcpauth
+package pkce
 
 import (
 	"crypto/sha256"
@@ -12,7 +12,7 @@ const (
 	maxVerifierLength = 128
 )
 
-func pkceMatches(verifier, challenge string) bool {
+func Matches(verifier, challenge string) bool {
 	if len(verifier) < minVerifierLength || len(verifier) > maxVerifierLength {
 		return false
 	}
@@ -26,7 +26,7 @@ func pkceMatches(verifier, challenge string) bool {
 	return subtle.ConstantTimeCompare([]byte(want), []byte(challenge)) == 1
 }
 
-func validChallenge(challenge string) bool {
+func ValidChallenge(challenge string) bool {
 	if len(challenge) != challengeLength {
 		return false
 	}
