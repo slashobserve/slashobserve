@@ -14,6 +14,7 @@ import { readAuditSearch } from "@/audit/search"
 import { AppearanceSection } from "@/settings/appearance-card"
 import { HomeDashboardSection } from "@/settings/home-dashboard-section"
 import { GrafanaSettings } from "@/settings/grafana/grafana-settings"
+import { ModelsSettings } from "@/settings/models/models-settings"
 import { OutboundAccessSection } from "@/settings/outbound-access-card"
 import {
   isMovedAuditLog,
@@ -157,6 +158,13 @@ function SelectedSection({
             })
           }
           panelOpen={panel?.kind === "grafana-add"}
+          onPanel={onPanel}
+        />
+      )
+    case "models":
+      return (
+        <ModelsSettings
+          panelOpen={panel?.kind === "model-provider-add"}
           onPanel={onPanel}
         />
       )

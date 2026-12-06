@@ -226,6 +226,11 @@ export const grafanaKeys = {
     ["grafana", connectionId, "imports", syncId] as const,
 }
 
+export const modelProviderKeys = {
+  all: ["model-providers"] as const,
+  list: () => ["model-providers", "list"] as const,
+}
+
 export const mcpSourceKeys = {
   all: ["mcp-sources"] as const,
   list: () => ["mcp-sources", "list"] as const,

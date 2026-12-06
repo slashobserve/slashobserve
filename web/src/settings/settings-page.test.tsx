@@ -215,6 +215,7 @@ describe("Settings page", () => {
         "Sign-in",
         "Outbound access",
         "Agent access",
+        "Models",
         "Grafana connection",
         "Webhooks",
       ],

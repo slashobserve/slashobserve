@@ -26,7 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { effortName, providerName } from "@/settings/format"
+import { effortName } from "@/settings/format"
 
 import {
   kindUnavailableText,
@@ -222,9 +222,7 @@ export function ModelControl({ compact }: { compact: boolean }) {
         >
           {providerGroups(models).map((group) => (
             <DropdownMenuGroup key={group.provider}>
-              <DropdownMenuLabel>
-                {providerName(group.provider)}
-              </DropdownMenuLabel>
+              <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
               {group.models.map((entry) => (
                 <DropdownMenuRadioItem
                   key={entry.id}
