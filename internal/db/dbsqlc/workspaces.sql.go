@@ -49,6 +49,36 @@ func (q *Queries) GetWorkspaceSlug(ctx context.Context, id pgtype.UUID) (string,
 	return slug, err
 }
 
+const listLiveWorkspaces = `-- name: ListLiveWorkspaces :many
+SELECT id, slug, state FROM workspaces WHERE state <> 'deleting' ORDER BY created_at, id
+`
+
+type ListLiveWorkspacesRow struct {
+	ID    pgtype.UUID
+	Slug  string
+	State string
+}
+
+func (q *Queries) ListLiveWorkspaces(ctx context.Context) ([]ListLiveWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listLiveWorkspaces)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveWorkspacesRow
+	for rows.Next() {
+		var i ListLiveWorkspacesRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const renameOwnWorkspace = `-- name: RenameOwnWorkspace :execrows
 UPDATE workspaces SET name = $1, updated_at = now() WHERE id = current_setting('slashobserve.workspace_id')::uuid
 `

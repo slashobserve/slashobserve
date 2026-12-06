@@ -604,7 +604,7 @@ func TestInstanceDescribesSignInWithoutSecrets(t *testing.T) {
 	e.svc.cfg.IssuerURL = "https://user:pass@idp.example/realm"
 	body := decode(t, e.do(req{path: "/api/v1/instance", header: bearer(token)}))
 	if body["oidc_issuer_url"] != "https://idp.example/realm" || body["mcp_url"] != "http://so.test/mcp" || body["any_email_domain"] != true ||
-		len(body["allowed_email_domains"].([]any)) != 0 || body["session_ttl_seconds"] != float64(3600) || body["version"] != "test" {
+		len(body["allowed_email_domains"].([]any)) != 0 || body["session_ttl_seconds"] != float64(3600) || body["version"] != "test" || body["workspace_mode"] != "single" {
 		t.Errorf("instance = %v", body)
 	}
 	if !e.svc.EmailMaySignIn("x@anything.example") || e.svc.SignInURL() != "http://so.test/login" {

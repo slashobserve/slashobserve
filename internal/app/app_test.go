@@ -373,6 +373,28 @@ func TestTheCatalogueListsTheConfiguredModelsWithTheProvidersEfforts(t *testing.
 	}
 }
 
+func TestASingleWorkspaceServerRefusesToStartWhileAnotherWorkspaceExists(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	for _, mode := range []config.WorkspacesMode{config.WorkspacesSingle, config.WorkspacesMulti} {
+		if err := refuseOtherWorkspaces(t.Context(), d.Queries(), mode); err != nil {
+			t.Errorf("%s with only the first workspace = %v", mode, err)
+		}
+	}
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'gone', 'Gone', 'deleting')`)
+	if err := refuseOtherWorkspaces(t.Context(), d.Queries(), config.WorkspacesSingle); err != nil {
+		t.Errorf("single with a workspace being deleted = %v", err)
+	}
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'paused', 'Paused', 'suspended')`)
+	record, _ := exitRecord(t, refuseOtherWorkspaces(t.Context(), d.Queries(), config.WorkspacesSingle))
+	if record["error_code"] != "workspaces_refused" || record["detail"] != "SLASHOBSERVE_WORKSPACES is single, but 2 workspaces exist; set it to multi to serve them" {
+		t.Errorf("refusal = %v", record)
+	}
+	if err := refuseOtherWorkspaces(t.Context(), d.Queries(), config.WorkspacesMulti); err != nil {
+		t.Errorf("multi with two workspaces = %v", err)
+	}
+}
+
 func TestGroupRolesMapOntoInstanceRoles(t *testing.T) {
 	t.Parallel()
 	policy, err := rolePolicyOf(config.Config{AdminEmails: []string{"a@x.test"}, OIDCGroupRoles: []config.GroupRoleSetting{{Group: "sre", Role: "editor"}}})

@@ -38,6 +38,13 @@ const (
 	LogFormatText LogFormat = "text"
 )
 
+type WorkspacesMode string
+
+const (
+	WorkspacesSingle WorkspacesMode = "single"
+	WorkspacesMulti  WorkspacesMode = "multi"
+)
+
 const ipv4InIPv6Bits = 96
 
 const (
@@ -183,6 +190,8 @@ const (
 	envAgentRunMaxModelCalls   = "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS"
 	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
+	envWorkspaces = "SLASHOBSERVE_WORKSPACES"
+
 	envProvisionDir = "SLASHOBSERVE_PROVISION_DIR"
 	envMetrics      = "SLASHOBSERVE_METRICS"
 	envSecretKey    = "SLASHOBSERVE_SECRET_KEY"
@@ -196,7 +205,7 @@ var serverEnvNames = []string{
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
-	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile,
+	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envWorkspaces,
 }
 
 type GroupRoleSetting struct {
@@ -279,10 +288,12 @@ type Config struct {
 	ProvisionDir string
 	Metrics      bool
 	SecretKey    datasource.Secret
+
+	Workspaces WorkspacesMode
 }
 
 func Load(lookup func(string) (string, bool)) (Config, error) {
-	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, AuditRetention: defaultAuditRetention, Workspace: DefaultWorkspaceSettings()}
+	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, AuditRetention: defaultAuditRetention, Workspace: DefaultWorkspaceSettings(), Workspaces: WorkspacesSingle}
 	var errs []error
 
 	httpAddr, err := HTTPAddr(lookup)
@@ -310,6 +321,14 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		default:
 			errs = append(errs, fmt.Errorf("%s: must be json or text, got %q", envLogFormat, v))
 		}
+	}
+
+	switch mode := WorkspacesMode(get(lookup, envWorkspaces)); mode {
+	case "":
+	case WorkspacesSingle, WorkspacesMulti:
+		cfg.Workspaces = mode
+	default:
+		errs = append(errs, fmt.Errorf("%s: must be %s or %s, got %q", envWorkspaces, WorkspacesSingle, WorkspacesMulti, mode))
 	}
 
 	errs = append(errs, loadURLs(lookup, &cfg)...)
@@ -635,6 +654,7 @@ func loadGroupRoles(lookup func(string) (string, bool), cfg *Config) []error {
 			continue
 		}
 		group, role := strings.TrimSpace(item[:cut]), strings.ToLower(strings.TrimSpace(item[cut+1:]))
+
 		if len(group) < 1 || len(group) > maxGroupNameBytes || strings.ContainsFunc(group, unicode.IsControl) {
 			errs = append(errs, fmt.Errorf("%s: entry %d needs a group name of 1 to %d bytes without control characters", envOIDCGroupRoles, i+1, maxGroupNameBytes))
 			continue

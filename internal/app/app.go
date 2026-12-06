@@ -209,6 +209,20 @@ func checkDatabase(ctx context.Context, q *dbsqlc.Queries, sources []config.Data
 	return ws, nil
 }
 
+func refuseOtherWorkspaces(ctx context.Context, q *dbsqlc.Queries, mode config.WorkspacesMode) error {
+	if mode == config.WorkspacesMulti {
+		return nil
+	}
+	live, err := q.ListLiveWorkspaces(ctx)
+	if err != nil {
+		return withheld("workspace_lookup_failed", err)
+	}
+	if len(live) > 1 {
+		return described("workspaces_refused", fmt.Errorf("SLASHOBSERVE_WORKSPACES is single, but %d workspaces exist; set it to multi to serve them", len(live)))
+	}
+	return nil
+}
+
 func rowSecurity(ctx context.Context, database *db.DB, logger *slog.Logger) string {
 	enforced, err := database.RowSecurityEnforced(ctx)
 	if err != nil {
@@ -329,6 +343,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		ProviderName:        cfg.AuthProviderName,
 		RolePolicy:          rolePolicy,
 		Version:             Version,
+		Multi:               cfg.Workspaces == config.WorkspacesMulti,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -1188,6 +1203,9 @@ func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacese
 	}
 	ws, err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger)
 	if err != nil {
+		return applied, workspace.Workspace{}, err
+	}
+	if err := refuseOtherWorkspaces(ctx, database.Queries(), cfg.Workspaces); err != nil {
 		return applied, workspace.Workspace{}, err
 	}
 	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {

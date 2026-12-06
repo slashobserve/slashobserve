@@ -5380,6 +5380,11 @@ export interface components {
             session_ttl_seconds: number;
             /** @description The server's release version, `dev` for a local build. */
             version: string;
+            /**
+             * @description `multi` when SLASHOBSERVE_WORKSPACES lets the install serve several workspaces, `single` otherwise.
+             * @enum {string}
+             */
+            workspace_mode: "single" | "multi";
         };
         SessionState: {
             authenticated: boolean;

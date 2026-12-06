@@ -35,6 +35,7 @@ type Config struct {
 	ProviderName        string
 	RolePolicy          RolePolicy
 	Version             string
+	Multi               bool
 }
 
 type Service struct {
