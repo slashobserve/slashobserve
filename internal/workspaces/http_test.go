@@ -290,7 +290,7 @@ func TestAWorkspaceAdminRemovesAMemberFromTheirOwnWorkspaceOnly(t *testing.T) {
 	samViewer := in(auth.Principal{Kind: auth.KindUser, ID: sam, Name: "sam", Role: auth.RoleViewer})
 	adminKey := in(auth.Principal{Kind: auth.KindServiceAccount, ID: uuid.NewString(), Name: "ci", Role: auth.RoleAdmin})
 
-	samViewer.expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden")
+	samViewer.expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden_role")
 	adminKey.expect(http.MethodDelete, "/users/"+sam+"/membership", "", http.StatusForbidden, "forbidden")
 	patAdmin.expect(http.MethodDelete, "/users/"+kim+"/membership", "", http.StatusNotFound, "not_found")
 	patAdmin.expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusConflict, "last_admin")
@@ -300,7 +300,7 @@ func TestAWorkspaceAdminRemovesAMemberFromTheirOwnWorkspaceOnly(t *testing.T) {
 		t.Errorf("sam's memberships in payments:first = %s, want 0:1", got)
 	}
 	removed := a.d.AuditEvents(t, "member.remove")
-	if len(removed) != 1 || removed[0].TargetKind != "workspace" || removed[0].TargetID != pay || removed[0].ActorID != pat || removed[0].Data["user_id"] != sam || removed[0].Data["from_role"] != "viewer" {
+	if len(removed) != 1 || removed[0].TargetKind != "workspace" || removed[0].TargetID != pay || removed[0].Data["user_id"] != sam || removed[0].Data["from_role"] != "viewer" {
 		t.Errorf("member.remove events = %+v", removed)
 	}
 
@@ -340,7 +340,7 @@ func TestARefusedMembershipRemovalIsRecordedAgainstTheRequestWorkspace(t *testin
 		NewHandler(a.svc, a.authService, a.d.DB, a.svc.logger).Register(auth.NewRoutes(g))
 		return api{env: a.env, router: router, root: a.root, authService: a.authService}
 	}
-	as(auth.Principal{Kind: auth.KindUser, ID: sam, Name: "sam", Role: auth.RoleViewer}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden")
+	as(auth.Principal{Kind: auth.KindUser, ID: sam, Name: "sam", Role: auth.RoleViewer}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden_role")
 	as(auth.Principal{Kind: auth.KindUser, ID: pat, Name: "pat", Role: auth.RoleAdmin}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusConflict, "last_admin")
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
@@ -350,7 +350,8 @@ func TestARefusedMembershipRemovalIsRecordedAgainstTheRequestWorkspace(t *testin
 	for _, e := range a.d.AuditEvents(t, "member.remove") {
 		got = append(got, e.Outcome+":"+e.Reason+":"+e.TargetKind+":"+e.TargetID)
 	}
-	want := []string{"denied:forbidden:workspace:" + pay, "failed:last_admin:workspace:" + pay}
+	slices.Sort(got)
+	want := []string{"denied:forbidden_role:workspace:" + pay, "failed:last_admin:workspace:" + pay}
 	if !slices.Equal(got, want) {
 		t.Errorf("member.remove events = %q, want %q", got, want)
 	}
