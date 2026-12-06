@@ -383,6 +383,24 @@ func TestAnEventTriggerWakesOnlyOnEventsAfterItWasMade(t *testing.T) {
 	}
 }
 
+func TestAnEventTriggerMadeWithItsAgentIsNotWokenByThatAgentsOwnObservation(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", withTriggers(basic("Checkout watcher"), eventInput(activity.TypeObservationCreated)))
+
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Fatalf("the agent was woken %d times by the observation made with it", len(e.runs.started))
+	}
+	made, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "After"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if got := e.wakes(agent); len(got) != 1 || !strings.Contains(got[0].Summary, made.ID) {
+		t.Errorf("wakes %+v, want one for the later observation", got)
+	}
+}
+
 func TestAnEventTriggerReadsOnlyWhatItsOwnerMaySee(t *testing.T) {
 	e := newTriggerEnv(t)
 	agent := e.create("Ed", basic("Checkout watcher"))
