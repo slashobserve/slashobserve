@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 func PruneJob(database *db.DB) func(context.Context) error {
@@ -23,15 +24,30 @@ func PruneJob(database *db.DB) func(context.Context) error {
 		if err != nil {
 			return err
 		}
-		clients, err := pruneAll(ctx, q.PruneOAuthClients)
-		if err != nil {
-			return err
-		}
 		if err := q.DeleteExpiredOAuthRequests(ctx); err != nil {
 			return err
 		}
 		slog.InfoContext(ctx, "oauth prune finished",
-			slog.Int64("codes", codes), slog.Int64("tokens", tokens), slog.Int64("grants", grants), slog.Int64("clients", clients))
+			slog.Int64("codes", codes), slog.Int64("tokens", tokens), slog.Int64("grants", grants))
+		return nil
+	}
+}
+
+func PruneClientsJob(database *db.DB) func(context.Context) error {
+	return func(ctx context.Context) error {
+		clients, err := pruneAll(ctx, func(ctx context.Context) (int64, error) {
+			var n int64
+			err := database.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
+				var err error
+				n, err = q.PruneOAuthClients(ctx)
+				return err
+			})
+			return n, err
+		})
+		if err != nil {
+			return err
+		}
+		slog.InfoContext(ctx, "oauth client prune finished", slog.Int64("clients", clients))
 		return nil
 	}
 }

@@ -12,6 +12,7 @@ type Unconverted struct {
 
 var coreUnconverted = Unconverted{
 	Shared: []string{
+		"oauth_clients",
 		"workspaces",
 	},
 	NotYetInAWorkspace: []string{
@@ -24,11 +25,6 @@ var coreUnconverted = Unconverted{
 		"inbox_item_states",
 		"instance",
 		"jobs",
-		"oauth_clients",
-		"oauth_codes",
-		"oauth_grants",
-		"oauth_requests",
-		"oauth_tokens",
 		"oidc_login_states",
 		"server_instances",
 		"sessions",

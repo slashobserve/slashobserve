@@ -133,11 +133,34 @@ func (s *Server) exchangeCode(ctx context.Context, f tokenForm) (tokenResponse, 
 		return resp, errInvalidGrant
 	}
 	hash := opaquetoken.Hash(f.code)
+	resp, held, err := inHoldingWorkspace(ctx, s.served, func(wctx context.Context) (tokenResponse, bool, error) {
+		return heldUnlessMissing(s.exchangeCodeIn(wctx, f, hash))
+	})
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	if !held {
+		return tokenResponse{}, errInvalidGrant
+	}
+	return resp, nil
+}
+
+var errNotHeld = errors.New("not held in this workspace")
+
+func heldUnlessMissing[T any](v T, err error) (T, bool, error) {
+	if errors.Is(err, errNotHeld) {
+		return v, false, nil
+	}
+	return v, true, err
+}
+
+func (s *Server) exchangeCodeIn(ctx context.Context, f tokenForm, hash []byte) (tokenResponse, error) {
+	var resp tokenResponse
 	var committed *oauthError
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		code, err := q.GetOAuthCode(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errInvalidGrant
+			return errNotHeld
 		}
 		if err != nil {
 			return err
@@ -215,11 +238,25 @@ func (s *Server) refresh(ctx context.Context, f tokenForm) (tokenResponse, error
 		return resp, errInvalidGrant
 	}
 	hash := opaquetoken.Hash(f.refreshToken)
+	resp, held, err := inHoldingWorkspace(ctx, s.served, func(wctx context.Context) (tokenResponse, bool, error) {
+		return heldUnlessMissing(s.refreshIn(wctx, f, hash))
+	})
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	if !held {
+		return tokenResponse{}, errInvalidGrant
+	}
+	return resp, nil
+}
+
+func (s *Server) refreshIn(ctx context.Context, f tokenForm, hash []byte) (tokenResponse, error) {
+	var resp tokenResponse
 	var committed error
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		row, err := q.GetOAuthRefresh(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errInvalidGrant
+			return errNotHeld
 		}
 		if err != nil {
 			return err

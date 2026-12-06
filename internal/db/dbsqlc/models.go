@@ -709,6 +709,7 @@ type OauthCode struct {
 	ExpiresAt     pgtype.Timestamptz
 	UsedAt        pgtype.Timestamptz
 	GrantID       pgtype.UUID
+	WorkspaceID   pgtype.UUID
 }
 
 type OauthGrant struct {
@@ -723,6 +724,7 @@ type OauthGrant struct {
 	RevokedReason pgtype.Text
 	RevokedBy     pgtype.UUID
 	Mode          string
+	WorkspaceID   pgtype.UUID
 }
 
 type OauthRequest struct {
@@ -734,14 +736,16 @@ type OauthRequest struct {
 	Resource      string
 	ExpiresAt     pgtype.Timestamptz
 	BrowserHash   []byte
+	WorkspaceID   pgtype.UUID
 }
 
 type OauthToken struct {
-	TokenHash []byte
-	GrantID   pgtype.UUID
-	Kind      string
-	ExpiresAt pgtype.Timestamptz
-	RotatedAt pgtype.Timestamptz
+	TokenHash   []byte
+	GrantID     pgtype.UUID
+	Kind        string
+	ExpiresAt   pgtype.Timestamptz
+	RotatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Observation struct {

@@ -309,7 +309,7 @@ func (w *world) proposal(t *testing.T, by auth.Principal, dashboard pgtype.UUID)
 func (w *world) grant(t *testing.T, owner auth.Principal, client string) pgtype.UUID {
 	t.Helper()
 	w.exec(t, `INSERT INTO oauth_clients (id, name, redirect_uris) VALUES ($1, $1, ARRAY['https://client.example.com/cb'])`, client)
-	return w.uuid(t, `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'https://observe.example.com/mcp', now() + interval '1 day') RETURNING id`, client, owner.ID)
+	return w.uuid(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'https://observe.example.com/mcp', now() + interval '1 day') RETURNING id`, client, owner.ID)
 }
 
 func (w *world) runner(t *testing.T, name string) pgtype.UUID {

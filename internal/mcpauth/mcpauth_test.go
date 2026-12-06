@@ -15,6 +15,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/grantmode"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMetadataDescribesThisServerAsIssuerAndItsMCPURLAsTheResource(t *testing.T) {
@@ -584,7 +585,7 @@ func TestAuthenticateTakesOnlyALiveBearerAccessTokenForThisServer(t *testing.T) 
 		t.Errorf("a lower-case scheme was refused: %v", err)
 	}
 	u, _ := url.Parse("https://elsewhere.example")
-	elsewhere := New(Config{PublicURL: u}, e.d.DB, nil)
+	elsewhere := New(Config{PublicURL: u, Served: workspace.NewServed(workspace.Default())}, e.d.DB, nil)
 	if _, ok, err := elsewhere.Authenticate(t.Context(), "Bearer "+c.tokens.AccessToken); ok || err != nil {
 		t.Errorf("a token for another resource authenticated: %v", err)
 	}
@@ -749,7 +750,7 @@ func TestApprovingA21stClientAnswers409AndKeepsTheRequest(t *testing.T) {
 	ana := e.person("Ana", auth.RoleEditor)
 	kept := e.connect("Ana")
 	e.d.Exec(t, `WITH c AS (INSERT INTO oauth_clients (name, redirect_uris) SELECT 'c' || i, ARRAY['https://a.example/cb'] FROM generate_series(1, 19) i RETURNING id)
-		INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) SELECT id, $1, $2, now() + interval '1 day' FROM c`, ana.ID, resourceURL)
+		INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) SELECT '00000000-0000-0000-0000-000000000001', id, $1, $2, now() + interval '1 day' FROM c`, ana.ID, resourceURL)
 	id, cookie := e.pending(e.register("Twenty-first", callback))
 	wantBody(t, e.api("Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie), http.StatusConflict,
 		`{"error":"You have 20 connected agents. Disconnect one in Settings, then try again.","code":"too_many_grants"}`)
@@ -811,13 +812,16 @@ func TestPruneJobRemovesOnlyStaleRows(t *testing.T) {
 	e.pending(live.clientID)
 	stale := e.register("Stale", callback)
 	e.d.Exec(t, `UPDATE oauth_clients SET registered_at = now() - interval '2 days' WHERE id = $1`, stale)
-	e.d.Exec(t, `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at, created_at, revoked_at, revoked_reason) VALUES ($1, $2, $3, now() + interval '1 day', now() - interval '40 days', now() - interval '31 days', 'person')`, live.clientID, ana.ID, resourceURL)
-	e.d.Exec(t, `INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() - interval '11 minutes')`,
+	e.d.Exec(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at, created_at, revoked_at, revoked_reason) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, now() + interval '1 day', now() - interval '40 days', now() - interval '31 days', 'person')`, live.clientID, ana.ID, resourceURL)
+	e.d.Exec(t, `INSERT INTO oauth_codes (workspace_id, code_hash, client_id, user_id, redirect_uri, code_challenge, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, now() - interval '11 minutes')`,
 		sha("old code"), live.clientID, ana.ID, callback, challengeOf(verifier), resourceURL)
-	e.d.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash) VALUES ($1, $2, $3, $4, now() - interval '1 second', $5)`,
+	e.d.Exec(t, `INSERT INTO oauth_requests (workspace_id, client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, now() - interval '1 second', $5)`,
 		live.clientID, callback, challengeOf(verifier), resourceURL, sha("browser"))
 	e.d.Exec(t, `UPDATE oauth_tokens SET expires_at = now() - interval '1 second' WHERE kind = 'access'`)
 	if err := PruneJob(e.d.DB)(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := PruneClientsJob(e.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	got := e.scalar(`SELECT concat_ws(' ', (SELECT count(*) FROM oauth_clients), (SELECT count(*) FROM oauth_grants), (SELECT count(*) FROM oauth_codes), (SELECT count(*) FROM oauth_tokens), (SELECT count(*) FROM oauth_requests))`)

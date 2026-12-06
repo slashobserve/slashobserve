@@ -107,7 +107,9 @@ A scheduled run that succeeds records none, and neither does a job stopped by a 
 | `activity_prune` | 1 hour | Deletes old [activity](../use/activity.md#retention) events. |
 | `webhook_deliveries_prune` | 1 hour | Deletes [webhook](../use/webhooks.md#attempts) attempts older than 7 days. |
 | `oauth_prune` | 1 hour | Deletes expired OAuth data. |
-| `run_tokens_prune` | 1 hour | Deletes expired run tokens and stale agent worker records. |
+| `oauth_clients_prune` | 1 hour | Deletes OAuth clients that no workspace uses. |
+| `run_tokens_prune` | 1 hour | Deletes expired run tokens. |
+| `agent_workers_prune` | 1 hour | Deletes stale agent worker records. |
 | `agent_requests_sweep` | 1 minute | Settles stuck agent requests. |
 | `query_terms_backfill` | 1 minute | Indexes the metrics, services and tables of up to 200 dashboards and 200 observations that have no index yet, so [agents find them](agent.md) before building something new. |
 | `audit_partitions` | 24 hours | Keeps the audit table's partitions. |
@@ -122,12 +124,19 @@ Details of `oauth_prune`:
 
 - It deletes expired OAuth codes, tokens and sign-in requests.
 - It deletes grants that expired or were revoked more than 30 days ago.
+
+Details of `oauth_clients_prune`:
+
 - It deletes clients that registered over 24 hours ago and never signed in, which [MCP](../use/mcp.md) clients leave behind.
+- It counts a client as used when any workspace holds a grant, code or request for it.
 
 Details of `run_tokens_prune`:
 
 - It deletes expired run tokens.
-- It deletes the records of agent workers whose service account is gone or whose grant is gone, revoked or expired.
+
+Details of `agent_workers_prune`:
+
+- It deletes the records of agent workers whose service account is gone or whose grant is gone, revoked or expired, in any workspace.
 
 Details of `agent_requests_sweep`:
 

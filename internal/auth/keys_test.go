@@ -449,7 +449,7 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 		ids[email] = u
 	}
 	client := e.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', '{http://127.0.0.1/cb}') RETURNING id`)
-	e.d.Exec(t, `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'r', now() + interval '1 day')`, client, ids["pat@example.com"])
+	e.d.Exec(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'r', now() + interval '1 day')`, client, ids["pat@example.com"])
 	root := Principal{Kind: KindUser, ID: ids["root@example.com"].String(), Name: "root", Role: RoleAdmin}
 	run := func(fn func(q *dbsqlc.Queries) error) error { return e.d.InTx(t.Context(), fn) }
 

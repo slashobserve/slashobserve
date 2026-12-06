@@ -1,6 +1,7 @@
 package mcpauth
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -41,10 +42,17 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) revokeToken(r *http.Request, token, clientID string) error {
-	ctx := r.Context()
-	row, err := s.db.Queries().GetOAuthTokenGrant(ctx, opaquetoken.Hash(token))
+	hash := opaquetoken.Hash(token)
+	_, _, err := inHoldingWorkspace(r.Context(), s.served, func(ctx context.Context) (struct{}, bool, error) {
+		return heldUnlessMissing(struct{}{}, s.revokeTokenIn(ctx, hash, clientID))
+	})
+	return err
+}
+
+func (s *Server) revokeTokenIn(ctx context.Context, hash []byte, clientID string) error {
+	row, err := s.db.Queries().GetOAuthTokenGrant(ctx, hash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return errNotHeld
 	}
 	if err != nil {
 		return err

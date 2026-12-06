@@ -28,6 +28,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -79,7 +80,7 @@ func newEnvAt(t *testing.T, public string) *env {
 		t.Fatal(err)
 	}
 	mw, flush := audittest.Middleware(t, d)
-	e := &env{t: t, d: d, srv: New(Config{PublicURL: u, Logger: logger}, d.DB, people), engine: gin.New(), people: map[string]auth.Principal{}, logs: logs, flush: flush}
+	e := &env{t: t, d: d, srv: New(Config{PublicURL: u, Logger: logger, Served: workspace.NewServed(workspace.Default())}, d.DB, people), engine: gin.New(), people: map[string]auth.Principal{}, logs: logs, flush: flush}
 	e.engine.Use(mw)
 	for _, path := range e.srv.Paths() {
 		e.engine.Any(path, gin.WrapH(e.srv))
