@@ -121,6 +121,7 @@ func runPathServer(t *testing.T, mode string, prepare func(*dbtest.Database)) pa
 	t.Setenv("SLASHOBSERVE_OIDC_ISSUER_URL", "http://127.0.0.1:1")
 	t.Setenv("SLASHOBSERVE_OIDC_CLIENT_ID", "slashobserve")
 	t.Setenv("SLASHOBSERVE_OIDC_CLIENT_SECRET", "client-secret-value")
+	t.Setenv("SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS", "*")
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, extension.Set{}) }()
