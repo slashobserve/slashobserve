@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 )
 
@@ -68,6 +69,8 @@ type Input struct {
 	ProviderLabel  string
 	Record         bool
 	Models         []string
+	Fetched        []listing.Model
+	Hidden         []string
 	Efforts        []string
 	Effort         string
 	QuestionEffort string
@@ -97,24 +100,41 @@ func Merge(parts ...Catalogue) Catalogue {
 	return merged
 }
 
+func (in Input) offered() []listing.Model {
+	offered := make([]listing.Model, 0, len(in.Models)+len(in.Fetched))
+	for _, model := range in.Models {
+		label := model
+		if i := slices.IndexFunc(in.Fetched, func(f listing.Model) bool { return f.ID == model }); i >= 0 {
+			label = in.Fetched[i].Label
+		}
+		offered = append(offered, listing.Model{ID: model, Label: label})
+	}
+	for _, f := range in.Fetched {
+		if slices.Contains(in.Hidden, f.ID) || slices.Contains(in.Models, f.ID) {
+			continue
+		}
+		offered = append(offered, f)
+	}
+	if len(offered) == 0 && !in.Record {
+		offered = append(offered, listing.Model{ID: in.Provider, Label: in.Provider})
+	}
+	return offered
+}
+
 func New(in Input) Catalogue {
 	var c Catalogue
 	if in.Provider == "" {
 		return c
 	}
-	models := in.Models
-	if len(models) == 0 {
-		models = []string{in.Provider}
-	}
-	for _, model := range models {
-		price, found := in.Prices.Lookup(model)
+	for _, model := range in.offered() {
+		price, found := in.Prices.Lookup(model.ID)
 		c.entries = append(c.entries, Entry{
-			ID:             in.Provider + "/" + model,
+			ID:             in.Provider + "/" + model.ID,
 			Provider:       in.Provider,
 			ProviderLabel:  in.ProviderLabel,
 			Environment:    !in.Record,
-			Model:          model,
-			Label:          model,
+			Model:          model.ID,
+			Label:          model.Label,
 			Efforts:        slices.Clone(in.Efforts),
 			DefaultEffort:  textOrNil(in.Effort),
 			Priced:         found && price.Complete(),
