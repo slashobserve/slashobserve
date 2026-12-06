@@ -29,6 +29,7 @@ function provider(overrides: Partial<Provider> = {}) {
     key_set: false,
     models: ["llama", "qwen"],
     default_effort: null,
+    provisioned: false,
     ...overrides,
   })
 }
@@ -167,6 +168,24 @@ describe("Models settings", () => {
     expect(
       screen.getByRole("button", { name: "Add provider" })
     ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("marks a provider from the file and leaves it unchangeable", async () => {
+    modelsPage({
+      "GET /model-providers": {
+        environment,
+        providers: [provider({ provisioned: true, key_set: true })],
+      },
+    })
+    expect(
+      await screen.findByText("Set by the model providers file")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Edit Local vLLM" })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "Remove Local vLLM" })
+    ).toBeDisabled()
   })
 
   it("adds a provider with a write-only key", async () => {
