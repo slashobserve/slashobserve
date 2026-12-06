@@ -22,9 +22,10 @@ import (
 const (
 	maxClaimsPerCall = 8
 
-	actsForAnotherMessage = "this agent acts for another person"
-	noObservationMessage  = "No observation to write into; the answer stays on this run"
-	noSaveMessage         = "the agent finished without saving a dashboard"
+	actsForAnotherMessage    = "this agent acts for another person"
+	modelProviderGoneMessage = "the model provider this run asked for no longer exists"
+	noObservationMessage     = "No observation to write into; the answer stays on this run"
+	noSaveMessage            = "the agent finished without saving a dashboard"
 
 	messageWroteUnanswered = "the agent made the change it was asked for but ended without an answer naming it"
 )
@@ -139,6 +140,10 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 		if err != nil {
 			s.logger.ErrorContext(ctx, "read the model catalogue of an agent request", logattrs.Failure("agent_catalogue_failed", err, logAttrs(row)...)...)
 			return Request{}, s.checkFailedAdmission(ctx, row, checkModelCatalogue, err)
+		}
+		if models.Lost(row.Model.String) {
+			s.finishLogged(ctx, row, outcome{message: modelProviderGoneMessage, code: "agent_model_provider_gone", failure: FailureProviderError})
+			return Request{}, settled
 		}
 		req.Model = models.RunModel(row.Model.String)
 		req.Effort = models.RunEffort(req.Model, row.Effort.String, req.Investigates())

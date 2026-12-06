@@ -296,3 +296,25 @@ func TestAModelOrEffortOfAnotherProviderIsRefusedNamingWhatThatProviderTakes(t *
 	}
 	w.noClaim(builtin)
 }
+
+func TestARunOnAProviderThatWentAwayFailsAtClaimInsteadOfMovingToTheDefaultModel(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(twoProviders()))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "prov-aaaaaaaa/llama"})["id"].(string)
+	bare := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "claude"})["id"].(string)
+
+	w.svc.catalogue = testCatalogue("claude", "haiku")
+	held := w.claim(builtin)
+	if held.Request.Model != "claude" || held.Row.ID.String() != bare {
+		t.Errorf("claimed %s as %q, want the run on the default provider", held.Row.ID, held.Request.Model)
+	}
+	w.noClaim(builtin)
+	got := w.get(ada, id)
+	if got["state"] != "failed" || got["failure_code"] != string(FailureProviderError) || got["error"] != "the model provider this run asked for no longer exists" {
+		t.Errorf("run = %v", got)
+	}
+	if w.get(ada, bare)["state"] == "failed" {
+		t.Error("a bare model name failed instead of keeping the fallback")
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 )
 
 const (
@@ -23,19 +23,15 @@ const (
 	KindOpenAI           = "openai"
 	KindOpenAICompatible = "openai_compatible"
 
-	MaxProviders     = 20
-	maxModels        = 50
-	maxLabelRunes    = 60
-	maxModelRunes    = 100
-	maxBaseURLBytes  = 2000
-	maxAPIKeyBytes   = 4096
-	uidPrefix        = "prov-"
-	uidRandomLetters = 8
+	MaxProviders    = 20
+	maxModels       = 50
+	maxLabelRunes   = 60
+	maxModelRunes   = 100
+	maxBaseURLBytes = 2000
+	maxAPIKeyBytes  = 4096
 )
 
 var Kinds = []string{KindAnthropic, KindOpenAI, KindOpenAICompatible}
-
-var storedModel = regexp.MustCompile(`^(` + uidPrefix + `[a-z2-7]{` + fmt.Sprint(uidRandomLetters) + `})/(.+)$`)
 
 var (
 	ErrNotFound              = errors.New("model provider not found")
@@ -112,13 +108,7 @@ func providerOf(row dbsqlc.ModelProvider) Provider {
 
 func StoredModel(uid, model string) string { return uid + "/" + model }
 
-func parseStored(stored string) (uid, model string, ok bool) {
-	m := storedModel.FindStringSubmatch(stored)
-	if m == nil {
-		return "", "", false
-	}
-	return m[1], m[2], true
-}
+func parseStored(stored string) (uid, model string, ok bool) { return catalogue.RecordModel(stored) }
 
 func harnessProvider(kind string) string {
 	if kind == KindAnthropic {

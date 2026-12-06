@@ -288,3 +288,21 @@ func TestARunOnARecordTakesTheRecordsEffortDefaults(t *testing.T) {
 		t.Errorf("an empty catalogue = %q", got)
 	}
 }
+
+func TestOnlyAModelOfAProviderThatIsGoneIsLost(t *testing.T) {
+	t.Parallel()
+	c := merged()
+	for ask, want := range map[string]bool{
+		"prov-aaaaaaaa/llama":   false,
+		"claude-haiku-5-5":      false,
+		"llama":                 false,
+		"prov-zzzzzzzz/llama":   true,
+		"prov-aaaaaaaa/missing": true,
+		"unknown-bare-name":     false,
+		"":                      false,
+	} {
+		if got := c.Lost(ask); got != want {
+			t.Errorf("Lost(%q) = %v, want %v", ask, got, want)
+		}
+	}
+}

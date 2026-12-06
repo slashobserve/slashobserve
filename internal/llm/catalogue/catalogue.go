@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -14,6 +15,21 @@ const (
 	CodeModelNotAllowed  = "model_not_allowed"
 	CodeEffortNotAllowed = "effort_not_allowed"
 )
+
+const (
+	UIDPrefix  = "prov-"
+	UIDLetters = 8
+)
+
+var recordModel = regexp.MustCompile(`^(` + UIDPrefix + `[a-z2-7]{` + fmt.Sprint(UIDLetters) + `})/(.+)$`)
+
+func RecordModel(stored string) (uid, model string, ok bool) {
+	m := recordModel.FindStringSubmatch(stored)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
 
 var (
 	ErrModelNotAllowed  = errors.New("model is not one the agent may run on")
@@ -219,6 +235,14 @@ func (c Catalogue) RunModel(chosen string) string {
 		return e.stored()
 	}
 	return c.DefaultModel()
+}
+
+func (c Catalogue) Lost(chosen string) bool {
+	if _, found := c.entry(chosen); found {
+		return false
+	}
+	_, _, record := RecordModel(chosen)
+	return record
 }
 
 func (c Catalogue) Takes(model, effort string) bool {

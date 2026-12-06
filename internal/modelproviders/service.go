@@ -113,7 +113,7 @@ func newID() pgtype.UUID {
 func newUID() string {
 	raw := make([]byte, 5)
 	_, _ = rand.Read(raw)
-	return uidPrefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw))
+	return catalogue.UIDPrefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw))
 }
 
 func textOrNull(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
