@@ -3,8 +3,8 @@ title: Outbound access
 description: Control which domains the server may fetch from or call, including the feeds in news panels, the images and GeoJSON files that panels show and the requests that canvas actions send.
 ---
 
-SlashObserve can show content that dashboards fetch from other sites, such as the feeds in news panels.
-The server fetches it only from domains on the allowlist.
+This page helps an Admin control which domains the server may fetch from or call, including the feeds in news panels, the images and GeoJSON files that panels show and the requests that canvas actions send.
+The server fetches content from other sites only from domains on the allowlist.
 The list starts empty, so a new deployment makes no such request until an Admin allows a domain.
 
 These calls are not part of the list:
@@ -17,6 +17,11 @@ A provider an Admin adds in **Settings**, **Models** is held to the list: its do
 See [Models and providers](models-and-providers.md).
 
 A datasource an Admin adds in the app is held to the list in a narrower way, described in [Add datasources in the app](../connect/datasources-in-the-app.md#addresses).
+
+## Before you start
+
+- The Admin role, because only an Admin can allow or remove a domain.
+- Access to the server's environment, if you want to fix the list in configuration instead.
 
 ## Allow a domain
 
@@ -50,7 +55,7 @@ The setting never seeds the Settings list.
 To switch back, unset it and restart, and the Settings list is what it was before.
 On Kubernetes, the chart value `outboundDomains` sets it.
 
-## Rules every fetch follows
+## Know the rules every fetch follows
 
 Every fetch follows these rules, whatever the domain:
 
@@ -231,3 +236,10 @@ The line never holds the address, a header, the body, a variable value or an inp
 
 - The server logs every change at INFO as `allowed an outbound domain` or `removed an outbound domain`, with the person's id (`actor_id`) and the domain.
 - The table also keeps who added each entry and when, but a removed entry leaves only the log line.
+
+## See also
+
+- [Models and providers](models-and-providers.md) and [MCP sources](mcp-sources.md) add domains when you save them.
+- [Webhooks](../use/webhooks.md) post to a domain on the list.
+- [Security model](security-model.md#outbound-requests-and-the-browser) lists the limits of these checks.
+- [Configuration](../reference/configuration.md#outbound-access) lists `SLASHOBSERVE_OUTBOUND_DOMAINS`.

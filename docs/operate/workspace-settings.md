@@ -3,9 +3,15 @@ title: Workspace settings
 description: Change a workspace's name, agent limits, activity retention and outbound domains as an Admin, see which settings the server's environment fixes, and the limits an install puts on a workspace.
 ---
 
-An Admin changes a workspace's own settings in the web app, with the CLI or with the API.
+This page helps an Admin change a workspace's name, agent limits, activity retention and outbound domains, and see which settings the server's environment fixes and which limits the install puts on a workspace.
+An Admin changes them in the web app, with the CLI or with the API.
 Each workspace keeps its settings apart, so a change in one workspace does not reach another.
 Every change is recorded in the [audit log](audit.md).
+
+## Before you start
+
+- The Admin role in the workspace, signed in or with an Admin service-account key.
+- A setting that the server's environment does not already fix; see [Settings the environment gives](#settings-the-environment-gives).
 
 ## Change a setting in the app
 
@@ -63,4 +69,11 @@ observe workspace rename "Platform"
 The calls are `GET` and `PATCH /api/v1/workspace/settings` and `PATCH /api/v1/workspace`, for an Admin signed in or with an Admin service-account key.
 They are audited as `workspace.settings_update`, which records the keys changed and never the values, and `workspace.rename`.
 No agent or MCP tool reads or changes workspace settings or limits.
-The [CLI guide](../use/cli.md#workspace) lists every command.
+
+## See also
+
+- [The CLI guide](../use/cli.md#workspace) lists every command.
+- [Outbound access](outbound-access.md) edits the allowed domains.
+- [Run several workspaces](workspaces.md) covers the install Admin's controls.
+- [Configuration](../reference/configuration.md#process-and-workspace-settings) lists the variables that are workspace settings.
+

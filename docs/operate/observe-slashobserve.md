@@ -3,18 +3,23 @@ title: Observe SlashObserve
 description: The internals dashboard that watches the server itself, what each row answers, and how compose and the Helm chart provision it.
 ---
 
-The internals dashboard shows the server's own [metrics](metrics.md): its API, the agent and the model provider, the query proxy, the database pool, the scheduler and the fleet.
+This page helps an operator add the internals dashboard, which watches the server itself.
+The dashboard shows the server's own [metrics](metrics.md): its API, the agent and the model provider, the query proxy, the database pool, the scheduler and the fleet.
 Use it to see whether the server is answering quickly, whether agent runs succeed, and whether several servers share the work.
 It is an ordinary provisioned dashboard titled SlashObserve internals, in the folder SlashObserve.
 
+## Before you start
+
+- A datasource with uid `prom` that is a Prometheus scraping the server's `/metrics`.
+  [Scrape it](metrics.md#scrape-it) shows the scrape job.
+- A [provisioning directory](provisioning.md) on the server, unless you run the Helm chart, which provisions the dashboard by default.
+
 ## Add the dashboard to your server
 
-1. Make sure a datasource with uid `prom` is a Prometheus that scrapes the server's `/metrics`.
-   [Scrape it](metrics.md#scrape-it) shows the scrape job.
-2. Put `internals.json` in a `SlashObserve` directory of the server's [provisioning directory](provisioning.md).
+1. Put `internals.json` in a `SlashObserve` directory of the server's [provisioning directory](provisioning.md).
    Copy it from `deploy/helm/slashobserve/dashboards/SlashObserve/internals.json`.
    On Kubernetes, the Helm chart does this for you; see [Add it with the Helm chart](#add-it-with-the-helm-chart).
-3. Wait for the first scrapes.
+2. Wait for the first scrapes.
    The dashboard appears in the folder SlashObserve within a minute or two of the first scrape.
 
 Until Prometheus has scraped the server a few times, the panels return no data and the dashboard is not saved yet.
@@ -65,3 +70,9 @@ The top line holds six stats:
 
 A server with no model configured shows zero agent runs and model calls rather than empty panels.
 The scheduler panels group by `exported_job`, because Prometheus renames the `job` label of the scheduler series when it clashes with the scrape job; see [Labels](metrics.md#labels).
+
+## See also
+
+- [Metrics](metrics.md) lists every series the panels query.
+- [Provisioning](provisioning.md) explains how the server turns files into dashboards.
+- [Run on Kubernetes](kubernetes.md) installs the chart that provisions the dashboard.

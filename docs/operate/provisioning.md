@@ -3,12 +3,18 @@ title: Provisioning
 description: Keep dashboards as ObserveSpec files in a directory, for example a git checkout, and let the server turn each file into a dashboard at startup and whenever the file changes.
 ---
 
-Provisioning turns a directory of ObserveSpec JSON files into dashboards.
-Use it to keep dashboards in a git repository, review changes to them like code, and have the server pick them up without anyone clicking Save.
+This page helps an operator keep dashboards as ObserveSpec files in a directory, for example a git checkout, and have the server turn each file into a dashboard at startup and whenever the file changes.
+Use it to review changes to dashboards like code, without anyone clicking Save.
+
+## Before you start
+
+- A directory the server can read, holding one [ObserveSpec](../concepts/observespec.md) JSON file for each dashboard.
+- Access to the server's environment, to set `SLASHOBSERVE_PROVISION_DIR` and restart.
+- The Admin role or an Admin service-account key, to read the provisioning status.
 
 ## Provision a directory
 
-1. Write one [ObserveSpec](../concepts/observespec.md) JSON file for each dashboard, and put the files in a directory.
+1. Put the ObserveSpec files in the directory.
    A file directly in the directory goes to General, and a file in a subdirectory goes to a folder:
 
    ```text
@@ -274,3 +280,10 @@ The server provisions them itself, so they are read-only and a change is refused
   An Admin who wants a changed one duplicates it, and the copy is ordinary.
 - A starter does not list a panel that returned no data as unverified, because the audit starters can be empty on a fresh install.
   Its copy lists it like any dashboard.
+
+## See also
+
+- [Observe SlashObserve](observe-slashobserve.md) is a provisioned dashboard you can add.
+- [Run on Kubernetes](kubernetes.md#provision-dashboards) provisions dashboards with the chart.
+- [ObserveSpec](../concepts/observespec.md) describes the file format.
+- [Configuration](../reference/configuration.md#dashboard-provisioning) lists the provisioning settings.

@@ -3,9 +3,16 @@ title: Audit export
 description: Send every audit event to an OpenTelemetry collector or any OTLP/HTTP logs receiver, in order and at least once, with the settings, the record layout and the metric to watch.
 ---
 
-The audit trail can be copied as it grows to a log pipeline you already run.
+This page helps an operator copy the audit trail, as it grows, to a log pipeline they already run.
 Set `SLASHOBSERVE_AUDIT_OTLP_ENDPOINT` and the server posts each audit event as an OTLP log record, so a collector, a SIEM or a log store can keep a copy of the trail.
 Nothing is sent while the setting is unset.
+
+## Before you start
+
+- An OTLP/HTTP logs receiver that the server can reach, such as an OpenTelemetry collector.
+- A file of request headers, if the receiver needs a token.
+- Access to the server's environment, to set the variables and restart the server.
+- A retention period longer than the longest receiver outage you accept; see [Know what is guaranteed](#know-what-is-guaranteed).
 
 ## Send the audit trail to a collector
 
@@ -196,3 +203,10 @@ Details of the settings:
 | Time limit of one post | 30 seconds |
 | Events skipped in a row before the export stops skipping | 3 |
 | How often a server reads the lag | 15 seconds |
+
+## See also
+
+- [Audit trail](audit.md) covers what is recorded, retention and write pressure.
+- [Metrics](metrics.md) lists the audit export series.
+- [Audit queries](../reference/audit-queries.md) searches the same events in the app, the CLI and MCP.
+- [Configuration](../reference/configuration.md#audit) lists the audit settings with the rest of the server's.

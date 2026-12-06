@@ -7,10 +7,16 @@ The built-in agent runs on a model provider.
 The server's own provider comes from the `SLASHOBSERVE_LLM_*` environment variables, and it stays the default of every workspace.
 An Admin can add more providers to a workspace, such as a second Anthropic account, OpenAI, or a server of your own like vLLM, Ollama or a gateway.
 
-This page covers adding providers, how their models are named and what protects the key and the address.
+This page helps an Admin add model providers to a workspace, pick their models for a run and know how a provider's key and address are protected.
 [LLM providers](../connect/llm-providers.md) covers turning the agent on in the first place.
 
-## The server's own provider
+## Before you start
+
+- The Admin role in the workspace.
+- The built-in agent turned on, with `SLASHOBSERVE_LLM_PROVIDER` set, because adding a provider answers `409 no_environment_provider` otherwise.
+- The provider's kind (`anthropic`, `openai` or `openai_compatible`), its API key and, for `openai_compatible`, its base URL.
+
+## Know the server's own provider
 
 The provider that `SLASHOBSERVE_LLM_PROVIDER` names is shown in **Settings**, **Models** as "Set by the server's environment".
 It is read only: the page and the API cannot change it, and the server does not store it.
@@ -101,7 +107,7 @@ The model picker in the chat box groups the models by provider.
 A model that is not listed fails with `model_not_allowed`, and an effort the model's kind does not take with `effort_not_allowed`, each naming what is allowed.
 A run that names no effort on an added provider uses the provider's default effort, and otherwise what the kind uses by default.
 
-## Prices and cost limits
+## Check prices and cost limits
 
 A model of an `anthropic` or `openai` provider is priced by its name from the server's [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table).
 A model of an `openai_compatible` provider is always unpriced, because the same name can mean a different model on every server, so the table is never consulted for it.
@@ -136,6 +142,13 @@ Finished runs keep showing the model they ran on.
 
 A run that claims a provider that was removed meanwhile, or whose key cannot be read, fails as a provider error with a plain reason, and does not retry.
 
-## Replay in tests
+## Replay a provider in tests
 
 With `SLASHOBSERVE_LLM_PROVIDER=replay`, a run on an added provider's model is recorded with that provider's model and effort and replays the same script, so tests exercise the picker and the catalogue without calling a real provider.
+
+## See also
+
+- [LLM providers](../connect/llm-providers.md) turns the agent on and prices a model that is not in the table.
+- [Outbound access](outbound-access.md) controls the domains a provider's base URL may use.
+- [Security model](security-model.md#how-stored-secrets-are-sealed) describes how a provider key is sealed.
+- [Configuration](../reference/configuration.md#llm) lists the `SLASHOBSERVE_LLM_*` settings.

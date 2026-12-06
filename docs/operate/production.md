@@ -3,8 +3,15 @@ title: Run in production
 description: Put TLS in front of the server, set the public URL and trusted proxies, keep live streams open, check the health endpoints, grant the database role and run behind a connection pooler.
 ---
 
-Use this page when you put SlashObserve behind a reverse proxy or load balancer for real users.
+This page helps an operator put SlashObserve behind a reverse proxy or load balancer for real users.
 It applies to every install; [Run on Kubernetes](kubernetes.md) covers the Helm chart, and [Observe SlashObserve](observe-slashobserve.md) covers the dashboard that watches the server.
+
+## Before you start
+
+- A reverse proxy or load balancer that terminates TLS, because the server speaks plain HTTP.
+- The address people will use, for example `https://observe.example.com`.
+- An OIDC identity provider where you can register a redirect URI, for browser sign-in.
+- Access to the server's environment, and for the database role steps a Postgres login that can grant a role.
 
 ## Put TLS in front
 
@@ -196,3 +203,10 @@ It ends at the first ping after its session or key stops being valid, or after t
 The image carries `slashobserve-harness` at `/usr/local/bin/slashobserve-harness` beside `slashobserve-server`.
 The server starts `slashobserve-harness` whenever a model provider is configured.
 The base is `distroless/base-nossl`, which has glibc for the `slashobserve-harness` binary and still runs as the non-root user `nonroot`.
+
+## See also
+
+- [Run on Kubernetes](kubernetes.md) installs the chart with the same settings.
+- [Run more than one server](scaling.md) covers several servers behind one pooler.
+- [Upgrades and backups](upgrades-and-backups.md) covers backups and shutdown.
+- [Configuration](../reference/configuration.md#server-and-logging) lists `SLASHOBSERVE_PUBLIC_URL`, `SLASHOBSERVE_TRUSTED_PROXIES` and the database URLs.

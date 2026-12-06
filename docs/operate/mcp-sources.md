@@ -11,7 +11,14 @@ The server speaks the streamable HTTP transport of MCP.
 When a source refuses that and serves the older HTTP with SSE transport at the registered address, the server uses SSE instead, with the same outbound domain rules, secret header and size limit.
 Register an SSE server by the address of its event stream, which usually ends in `/sse`.
 
-This page covers registering a source, approving its tools and what the agent may do with them.
+This page helps an Admin register an MCP source, approve its tools and know what the agent may do with them.
+
+## Before you start
+
+- The Admin role, or an Admin key for the CLI, because every source route needs an Admin.
+- The source's `https` MCP address, with a domain name.
+  The server reaches it through the [outbound allowlist](outbound-access.md).
+- If the source needs a credential, `SLASHOBSERVE_SECRET_KEY` set on the server, because a source can be registered without a secret only when that key is missing.
 
 ## Register a source
 
@@ -50,7 +57,7 @@ observe mcp-sources approve docs --all-read-only
 
 An Admin key is needed for every `observe mcp-sources` command.
 
-## The outbound allowlist
+## Know how the outbound allowlist applies
 
 Every connection to a source goes through the [outbound allowlist](outbound-access.md), on any port, and follows its address rules: a public domain name over `https`, never an IP address or `localhost`.
 A redirect is never followed.
@@ -63,7 +70,7 @@ When `SLASHOBSERVE_OUTBOUND_DOMAINS` fixes the list, nothing is added.
 A source whose domain is not on the list is refused with `403 outbound_domain_not_allowed`.
 A source whose domain is removed later reports `unreachable` with the failure `outbound_domain_not_allowed` at its next discovery.
 
-## Secrets
+## Store a secret for a source
 
 The secret is sealed with `SLASHOBSERVE_SECRET_KEY` before it is stored, and the server sends it in the header you named.
 Without that key, a source can be registered only without a secret, and the API answers `409 secret_key_missing` otherwise.
@@ -175,7 +182,7 @@ mcpSources:
 
 At most 50 sources can exist; a 51st answers `422 too_many_mcp_sources`.
 
-## API and records
+## Call the API and read the records
 
 | Request | Does |
 | --- | --- |
@@ -193,7 +200,7 @@ The MCP server has no tool for them, because an agent that could register a sour
 A refused invalid request answers `422 invalid_mcp_source` with a `fields` list.
 Approving a refused tool answers `409 tool_refused` with the `refusal`.
 
-## What the agent does with a source
+## Know what the agent does with a source
 
 An approved tool of a source can be used by the agent in an investigation or a question, and by an outside agent over MCP, through three tools: `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool`.
 They are not offered when a dashboard is built or revised.
@@ -218,3 +225,9 @@ A value whose name looks like a secret, such as a token or a password, is masked
 
 Every change is recorded in the [audit trail](audit.md) with the source as its target: `mcp_source.create`, `mcp_source.update`, `mcp_source.delete`, `mcp_source.discover`, `mcp_source.approve` and `mcp_source.revoke`.
 Each event carries the host and never the secret; see [Event data](../reference/audit-queries.md#event-data).
+
+## See also
+
+- [Outbound access](outbound-access.md) controls the domains the server may call.
+- [Configuration](../reference/configuration.md#mcp-sources) lists the sources file settings.
+- [Audit queries](../reference/audit-queries.md) searches the records each change leaves.

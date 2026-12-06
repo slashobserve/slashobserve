@@ -4,10 +4,13 @@ description: What the audit trail records and leaves out, where it is stored, ho
 ---
 
 The audit trail is the server's record of who did what, through what, to what and how it ended.
-This page is for the person who runs the server: how long it keeps events, what to watch, who can read it and how to back it up.
+This page helps the person who runs the server check that the trail is healthy, choose how long it keeps events, decide who reads it and back it up.
 
-For reading and searching the trail, see [Audit queries](../reference/audit-queries.md) and [Activity](../use/activity.md#audit-log).
-For copying it to another system, see [Audit export](audit-export.md).
+## Before you start
+
+- Access to the server's environment, to change a setting and restart.
+- The Admin role, or an Admin service-account key, to read the trail.
+- A Prometheus that scrapes the server's [metrics](metrics.md), to watch the signals below.
 
 ## Check that the trail is healthy
 
@@ -244,3 +247,10 @@ The writer's limits are fixed in the code and have no setting.
 | Write timeout | 5 seconds |
 | Repeated reads | Recorded once in 10 minutes, 10,000 remembered for each kind |
 | Partitions kept ahead | 14 days |
+
+## See also
+
+- [Audit queries](../reference/audit-queries.md) and [Activity](../use/activity.md#audit-log) read and search the trail.
+- [Audit export](audit-export.md) copies the trail to another system.
+- [Metrics](metrics.md) lists every audit series.
+- [Upgrades and backups](upgrades-and-backups.md) covers backing up Postgres.
