@@ -39,7 +39,7 @@ The page leaves out the workspace's address and the install Admin's controls ove
 
 ## Settings the environment gives
 
-A setting you give in the server's environment, such as `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, is the value of the first workspace on every start.
+A setting you give in the server's environment, such as `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, is the value of every workspace the server serves, on every start.
 The page shows it read-only as `Set by the server's environment` and names the variable, and the API refuses a change with `409` and the code `set_by_environment`.
 To change it, change the variable and restart, or remove the variable to hand the setting to the workspace.
 Which variables are workspace settings is listed in [Process and workspace settings](../reference/configuration.md#process-and-workspace-settings).
