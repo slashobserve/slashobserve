@@ -3,6 +3,7 @@ package studio
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,6 +18,8 @@ import (
 )
 
 type fakeRuns struct {
+	mu      sync.Mutex
+	onStart func(revisions.AgentScope)
 	by      []auth.Principal
 	started []revisions.StartRequest
 	scopes  []revisions.AgentScope
@@ -28,13 +31,24 @@ func (f *fakeRuns) Start(ctx context.Context, by auth.Principal, req revisions.S
 	if f.failure != nil {
 		return revisions.Started{}, f.failure
 	}
+	agent, _ := revisions.AgentScopeOf(ctx)
+	if f.onStart != nil {
+		f.onStart(agent)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.by = append(f.by, by)
 	f.started = append(f.started, req)
-	agent, _ := revisions.AgentScopeOf(ctx)
 	f.scopes = append(f.scopes, agent)
 	var id pgtype.UUID
 	_ = id.Scan("0190a5c0-0000-7000-8000-000000000001")
 	return revisions.Started{AgentRequest: dbsqlc.AgentRequest{ID: id, State: string(revisions.StateQueued)}}, nil
+}
+
+func (f *fakeRuns) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.started)
 }
 
 func (f *fakeRuns) SavedAgentRuns(context.Context, string, int) ([]revisions.SavedAgentRun, error) {

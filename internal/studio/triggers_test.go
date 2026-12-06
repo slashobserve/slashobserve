@@ -439,6 +439,9 @@ func TestAWakeFollowsTheBrakesInOrder(t *testing.T) {
 		"an agent over its monthly budget": {0, []step{{key: "a", reason: ReasonBudgetSpent, before: func(e *triggerEnv, a Agent) {
 			e.spend(a, "succeeded", `{"cost_usd":1000,"model_calls":3}`, "", e.base.Add(-time.Minute))
 		}}}},
+		"an agent whose month is held by queued runs": {0, []step{{key: "a", reason: ReasonBudgetSpent, before: func(e *triggerEnv, a Agent) {
+			e.run(a, runSpec{status: "queued", created: e.base.Add(-time.Minute), cap: DefaultMonthlyCapUSD})
+		}}}},
 		"an agent whose model has no price": {0, []step{{key: "a", reason: ReasonModelUnpriced, before: func(e *triggerEnv, _ Agent) { e.unpriced = true }}}},
 		"an agent whose owner lost access":  {0, []step{{key: "a", reason: string(StateStoppedLostAccess), before: func(e *triggerEnv, _ Agent) { e.hidden["loki"] = true }}}},
 	} {

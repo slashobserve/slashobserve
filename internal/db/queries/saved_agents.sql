@@ -67,13 +67,20 @@ RETURNING *;
 -- name: SavedAgentSpendSince :many
 SELECT a.id AS agent_id,
   coalesce(sum(CASE
-    WHEN r.run_usage IS NOT NULL THEN coalesce((r.run_usage->>'cost_usd')::float8,
-      CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN a.cost_cap_usd END, 0)
-    WHEN s.state->'live' IS NOT NULL THEN coalesce((s.state->'live'->>'cost_usd')::float8,
-      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN a.cost_cap_usd END, 0)
-    ELSE 0 END), 0)::float8 AS cost_usd
+    WHEN r.run_usage IS NOT NULL THEN
+      CASE WHEN r.finished_at >= @since THEN coalesce((r.run_usage->>'cost_usd')::float8,
+        CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+      ELSE 0 END
+    WHEN r.status IN ('queued', 'running') THEN coalesce((s.state->'live'->>'cost_usd')::float8,
+      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+    ELSE 0 END), 0)::float8 AS cost_usd,
+  coalesce(sum(CASE
+    WHEN r.run_usage IS NULL AND r.status IN ('queued', 'running')
+      AND (s.state->'live'->>'cost_usd') IS NULL AND coalesce((s.state->'live'->>'model_calls')::int, 0) = 0
+    THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd)
+    ELSE 0 END), 0)::float8 AS held_usd
 FROM agents a
-LEFT JOIN agent_requests r ON r.scope #>> '{agent,id}' = a.id::text AND r.created_at >= @since
+LEFT JOIN agent_requests r ON r.scope #>> '{agent,id}' = a.id::text AND r.created_at >= @created_since
 LEFT JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts AND r.run_usage IS NULL AND r.status = 'running'
 WHERE a.id = ANY(@agent_ids::uuid[])
 GROUP BY a.id;

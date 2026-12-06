@@ -177,10 +177,7 @@ func TestTheAPIPausesAndResumesEveryAgentForAdminsOnly(t *testing.T) {
 	if got := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/pause-all", ""), http.StatusOK); got["changed"] != 1.0 {
 		t.Errorf("pause all %v", got)
 	}
-	run := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/"+id+"/run", ""), http.StatusConflict)
-	if run["state"] != "paused_admin" || run["reason"] == "" || !strings.Contains(run["error"].(string), "paused by an Admin") {
-		t.Errorf("run on an admin-paused agent %v, want 409 naming why", run)
-	}
+	decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/"+id+"/run", ""), http.StatusAccepted)
 	if got := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/resume-all", ""), http.StatusOK); got["changed"] != 1.0 {
 		t.Errorf("resume all %v", got)
 	}

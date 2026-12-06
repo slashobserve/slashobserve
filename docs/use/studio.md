@@ -35,6 +35,7 @@ Its findings land there, and it follows the rules of every [observation](observa
   The server's own limit per run still applies, and the lower of the two ends the run.
 - **Budget per month**: the most the agent's runs may cost in a calendar month (UTC), 50 US dollars by default and at most 100000.
   The budget per run may not be above it.
+  Agents saved before monthly budgets existed start at 50 US dollars, or at their budget per run when that is higher.
   See [Budgets](#budgets).
 - **Activation**: `manual`.
   What wakes the agent by itself is its [triggers](#triggers), which you add on its page.
@@ -46,7 +47,7 @@ Its findings land there, and it follows the rules of every [observation](observa
 | `active` | Ready: Run now starts a run. |
 | `paused` | Switched off by the owner or an Admin. Run now is refused until it is resumed. |
 | `paused_budget` | The agent used its monthly budget. It runs again when the month turns or its budget is raised. |
-| `paused_admin` | An Admin paused every saved agent. Nothing runs it until an Admin resumes them all. |
+| `paused_admin` | An Admin paused every saved agent. Only a person's Run now starts it until an Admin resumes them all. |
 | `stopped_lost_access` | Stopped because the owner can no longer read a datasource or folder in the scope. |
 
 The server checks the scope when a run is queued and again when a worker claims it.
@@ -57,9 +58,11 @@ The [states reference](../reference/states.md) lists every move.
 ## Budgets
 
 The cost of a run is the `cost_usd` the server records for it, and that is the only cost source.
-The agent's spend this month is the sum over its runs started since the month began in UTC, with a run still going counted at its cost so far.
-A run whose model had no price is counted at the agent's budget per run, never as zero.
-A run is capped at the smaller of the agent's budget per run and what is left of its monthly budget, so the month's budget is the most the agent's runs can add up to, apart from runs in flight together, which each keep to their own cap.
+The agent's spend this month is the sum of the runs that finished since the month began in UTC, plus the cost so far of every run still going, whenever it started.
+A run whose model had no price is counted at the budget per run it was given, never as zero, so editing the agent's budget later does not change what past runs cost.
+A run that is queued or has not made a model call yet holds its budget per run until it has a cost, and Run now counts those holds against what is left of the month.
+A run is capped at the smaller of the agent's budget per run and what is left of its monthly budget, so the month's budget is the most the agent's runs can add up to, even when several are started at once.
+Run now says when what is left is held by runs still going, and works again when they finish.
 
 When the spend reaches the monthly budget the agent moves to `paused_budget`.
 A job checks every minute, and Run now and a worker claiming a queued run check too, so a run over the budget starts nothing and says so: Run now answers 409 `saved_agent_budget_spent`, and a queued run ends as failed with `saved_agent_refused`.
@@ -71,6 +74,7 @@ The workspace's own daily and per-run limits still apply on top of every agent's
 
 An Admin can pause every saved agent in the workspace at once, for example when spend is running away.
 **Pause all** in Agent Studio, `POST /api/v1/saved-agents/pause-all` and `observe agents pause-all` move every `active` and `paused_budget` agent to `paused_admin`; agents their owners paused and agents stopped for lost access stay as they are.
+A person can still press Run now on a `paused_admin` agent; its budgets still apply.
 **Resume all**, `POST /api/v1/saved-agents/resume-all` and `observe agents resume-all` return every `paused_admin` agent to `active`, and the budget check then pauses again any that has used its month.
 Only an Admin, signed in or with an Admin service-account key, can do this.
 There is no MCP tool for it, and no agent or trigger can call it.

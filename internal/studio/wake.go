@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -71,7 +72,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 		return dbsqlc.AgentTriggerFiring{}, err
 	}
 	hop := c.Hop + 1
-	reason, owner, remaining, err := s.admit(ctx, row, c, hop)
+	reason, owner, err := s.admit(ctx, row, c, hop)
 	if err != nil {
 		return dbsqlc.AgentTriggerFiring{}, err
 	}
@@ -81,11 +82,9 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 	}
 	var run revisions.Started
 	if reason == "" {
-		run, err = s.queueRun(ctx, owner, row, remaining, runVia{triggerID: c.Trigger.ID.String(), hop: hop})
+		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), hop: hop, still: stillWakeable})
 		if err != nil {
-			s.Logger.WarnContext(ctx, "trigger could not queue its run",
-				slog.String("saved_agent_id", row.ID.String()), slog.String("trigger_id", c.Trigger.ID.String()), slog.Any("cause", err))
-			reason = ReasonStartFailed
+			reason = s.queueRefusal(ctx, row, c.Trigger, err)
 		}
 	}
 	params := dbsqlc.InsertAgentTriggerFiringParams{
@@ -101,17 +100,17 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 	return s.recordFiring(ctx, owner, row, c, params, now)
 }
 
-func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, float64, error) {
+func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, error) {
 	switch {
 	case hop > MaxHops:
-		return ReasonHopLimit, auth.Principal{}, 0, nil
-	case noRunReasons[State(row.State)] != "":
-		return row.State, auth.Principal{}, 0, nil
+		return ReasonHopLimit, auth.Principal{}, nil
+	case noWakeReason(State(row.State)) != "":
+		return row.State, auth.Principal{}, nil
 	}
 	now := s.now()
 	if c.Trigger.LastWokeAt.Valid && c.Trigger.CooldownSeconds > 0 &&
 		now.Before(c.Trigger.LastWokeAt.Time.Add(time.Duration(c.Trigger.CooldownSeconds)*time.Second)) {
-		return ReasonCooldown, auth.Principal{}, 0, nil
+		return ReasonCooldown, auth.Principal{}, nil
 	}
 	if c.Key != "" {
 		dup, err := s.store.db.Queries().AgentTriggerWokeSince(ctx, dbsqlc.AgentTriggerWokeSinceParams{
@@ -119,20 +118,48 @@ func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int)
 		})
 		switch {
 		case err != nil:
-			return "", auth.Principal{}, 0, fmt.Errorf("check for a duplicate wake: %w", err)
+			return "", auth.Principal{}, fmt.Errorf("check for a duplicate wake: %w", err)
 		case dup:
-			return ReasonDuplicate, auth.Principal{}, 0, nil
+			return ReasonDuplicate, auth.Principal{}, nil
 		}
 	}
-	owner, remaining, err := s.prepareRun(ctx, auth.Principal{}, row)
+	owner, err := s.prepareRun(ctx, auth.Principal{}, row)
 	if err != nil {
 		reason, known := preparationRefusal(err)
 		if !known {
-			return "", auth.Principal{}, 0, err
+			return "", auth.Principal{}, err
 		}
-		return reason, auth.Principal{}, 0, nil
+		return reason, auth.Principal{}, nil
 	}
-	return "", owner, remaining, nil
+	return "", owner, nil
+}
+
+func noWakeReason(state State) string {
+	if state == StatePausedAdmin {
+		return "is paused by an Admin, so only a person's Run now starts it"
+	}
+	return noRunReasons[state]
+}
+
+func stillWakeable(current dbsqlc.Agent) error {
+	why := noWakeReason(State(current.State))
+	if why == "" {
+		return nil
+	}
+	return &lifecycle.Refusal{Machine: Machine.Name, State: current.State, Action: string(ActionRun), Reason: why, Cause: errors.New(current.Name + " " + why)}
+}
+
+func (s *Service) queueRefusal(ctx context.Context, row dbsqlc.Agent, trigger dbsqlc.AgentTrigger, err error) string {
+	var refusal *lifecycle.Refusal
+	if errors.As(err, &refusal) {
+		return refusal.State
+	}
+	if reason, known := preparationRefusal(err); known {
+		return reason
+	}
+	s.Logger.WarnContext(ctx, "trigger could not queue its run",
+		slog.String("saved_agent_id", row.ID.String()), slog.String("trigger_id", trigger.ID.String()), slog.Any("cause", err))
+	return ReasonStartFailed
 }
 
 func preparationRefusal(err error) (string, bool) {

@@ -30,11 +30,11 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if err := permit(by, row, ActionRun); err != nil {
 		return Started{}, err
 	}
-	owner, remaining, err := s.prepareRun(ctx, by, row)
+	owner, err := s.prepareRun(ctx, by, row)
 	if err != nil {
 		return Started{}, err
 	}
-	run, err := s.queueRun(ctx, owner, row, remaining, runVia{})
+	run, err := s.queueRun(ctx, owner, row, runVia{still: func(current dbsqlc.Agent) error { return permit(by, current, ActionRun) }})
 	if err != nil {
 		return Started{}, err
 	}
@@ -50,44 +50,69 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 type runVia struct {
 	triggerID string
 	hop       int
+	still     func(current dbsqlc.Agent) error
 }
 
-func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, float64, error) {
+func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, error) {
 	owner, err := s.ownerOf(ctx, by, row)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone):
-		return auth.Principal{}, 0, s.stop(ctx, row, "its owner no longer exists", err)
+		return auth.Principal{}, s.stop(ctx, row, "its owner no longer exists", err)
 	case err != nil:
-		return auth.Principal{}, 0, err
+		return auth.Principal{}, err
 	}
 	if err := s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds); err != nil {
 		var lost *InvalidInputError
 		if errors.As(err, &lost) {
-			return auth.Principal{}, 0, s.stop(ctx, row, lost.Message, err)
+			return auth.Principal{}, s.stop(ctx, row, lost.Message, err)
 		}
-		return auth.Principal{}, 0, err
+		return auth.Principal{}, err
 	}
 	if !s.Priced(textPtr(row.Model)) {
-		return auth.Principal{}, 0, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
+		return auth.Principal{}, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
 	}
-	remaining, within, err := s.withinBudget(ctx, row)
-	switch {
+	switch within, err := s.withinBudget(ctx, row); {
 	case err != nil:
-		return auth.Principal{}, 0, err
+		return auth.Principal{}, err
 	case !within:
-		return auth.Principal{}, 0, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetSpentMessage(row)}
+		return auth.Principal{}, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetSpentMessage(row)}
 	}
-	return owner, remaining, nil
+	return owner, nil
 }
 
-func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, remaining float64, via runVia) (revisions.Started, error) {
+func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, via runVia) (revisions.Started, error) {
 	observation, err := s.observationOf(ctx, owner, row)
 	if err != nil {
 		return revisions.Started{}, err
 	}
-	scope := scopeOf(row, remaining)
-	scope.TriggerID, scope.Hop = via.triggerID, via.hop
-	return s.Runs.Start(revisions.WithAgent(ctx, scope), owner, requestFor(row, observation))
+	var run revisions.Started
+	err = s.store.exclusive(ctx, row.ID, func(current dbsqlc.Agent) error {
+		if err := via.still(current); err != nil {
+			return err
+		}
+		remaining, err := s.remainingOf(ctx, current)
+		switch {
+		case err != nil:
+			return err
+		case remaining <= 0:
+			return errOverBudget
+		}
+		scope := scopeOf(current, remaining)
+		scope.TriggerID, scope.Hop = via.triggerID, via.hop
+		run, err = s.Runs.Start(revisions.WithAgent(ctx, scope), owner, requestFor(current, observation))
+		return err
+	})
+	if !errors.Is(err, errOverBudget) {
+		return run, err
+	}
+	within, err := s.withinBudget(ctx, row)
+	switch {
+	case err != nil:
+		return run, err
+	case within:
+		return run, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetHeldMessage(row)}
+	}
+	return run, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetSpentMessage(row)}
 }
 
 func scopeOf(row dbsqlc.Agent, remaining float64) revisions.AgentScope {
@@ -179,7 +204,7 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 	if why, blocked := noRunReasons[State(row.State)]; blocked {
 		return &revisions.SavedAgentRefusal{Message: row.Name + " " + why}
 	}
-	if _, within, err := s.withinBudget(ctx, row); err != nil {
+	if within, err := s.withinBudget(ctx, row); err != nil {
 		return err
 	} else if !within {
 		return &revisions.SavedAgentRefusal{Message: budgetSpentMessage(row) + ", so this run did not start"}

@@ -238,7 +238,7 @@ saved-agents-pause-all:
     description: >-
       Admin only, signed in or with an Admin service-account key; no agent, MCP tool or trigger can call it.
       Every `active` and `paused_budget` agent moves to `paused_admin`; agents their owners paused and agents stopped for lost access stay as they are.
-      Nothing runs a `paused_admin` agent until Resume all, and a run already queued for one ends as failed with `saved_agent_refused` when a worker claims it.
+      Until Resume all, only a person's Run now starts a `paused_admin` agent.
     responses:
       "200":
         description: How many agents moved.

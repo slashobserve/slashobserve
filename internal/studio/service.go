@@ -18,6 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -136,7 +137,6 @@ func permit(by auth.Principal, row dbsqlc.Agent, a Action) error {
 var noRunReasons = map[State]string{
 	StatePaused:            "is paused, so this run did not start",
 	StatePausedBudget:      "has used its monthly budget, so this run did not start; it runs again when the month turns (UTC) or its budget is raised",
-	StatePausedAdmin:       "was paused by an Admin together with every saved agent, so this run did not start",
 	StateStoppedLostAccess: "is stopped because its owner lost access to part of its scope, so this run did not start",
 }
 
@@ -397,8 +397,11 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if updated.Name != row.Name {
 		s.rename(ctx, by, updated)
 	}
-	if updated, err = s.resettle(ctx, updated, changed); err != nil {
-		return Agent{}, err
+	if settled, err := s.resettle(ctx, updated, changed); err != nil {
+		s.Logger.WarnContext(ctx, "saved agent budget state was not settled after a change",
+			logattrs.Failure("saved_agent_settle_failed", err, slog.String("saved_agent_id", id.String()))...)
+	} else {
+		updated = settled
 	}
 	s.Logger.InfoContext(ctx, "saved agent updated", slog.String("actor_id", by.ID), slog.String("saved_agent_id", id.String()))
 	return s.one(ctx, by, updated)

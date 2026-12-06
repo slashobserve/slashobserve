@@ -151,6 +151,19 @@ func (s *store) locked(ctx context.Context, id pgtype.UUID, verify verifyFunc, w
 	return nil
 }
 
+func (s *store) exclusive(ctx context.Context, id pgtype.UUID, hold func(current dbsqlc.Agent) error) error {
+	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		current, err := q.LockSavedAgent(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return hold(current)
+	})
+}
+
 type change struct {
 	in      checked
 	changed []string
