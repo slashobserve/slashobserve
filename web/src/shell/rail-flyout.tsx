@@ -1,5 +1,4 @@
 import type { ReactElement, ReactNode } from "react"
-import type { LucideIcon } from "lucide-react"
 
 import {
   DropdownMenu,
@@ -50,12 +49,12 @@ export function RailTip({
 
 export function RailFlyout({
   label,
-  icon: Icon,
+  icon,
   active,
   children,
 }: {
   label: string
-  icon: LucideIcon
+  icon: ReactNode
   active: boolean
   children: ReactNode
 }) {
@@ -72,7 +71,7 @@ export function RailFlyout({
             />
           }
         >
-          <Icon aria-hidden="true" className="size-4" strokeWidth={1.8} />
+          {icon}
         </DropdownMenuTrigger>
       </RailTip>
       <DropdownMenuContent

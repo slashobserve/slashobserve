@@ -41,6 +41,7 @@ import { RailFlyout, RailTip, railItemClass } from "./rail-flyout"
 import { SidebarSheet } from "./sidebar-sheet"
 import { sidebarChordKey, sidebarKeyShortcuts } from "./sidebar-shortcut"
 import { useSidebarStore } from "./sidebar-store"
+import { RailWorkspaceSwitcher } from "./workspace-switcher"
 
 export const navIcons: Record<NavPath, LucideIcon> = {
   "/": HouseIcon,
@@ -192,11 +193,14 @@ export function RailContent({ forced }: { forced: boolean }) {
       const active = isNavItemActive(item.to, pathname)
       const flyout = flyouts[item.to]
       if (flyout !== undefined) {
+        const Icon = navIcons[item.to]
         return (
           <RailFlyout
             key={item.to}
             label={item.label}
-            icon={navIcons[item.to]}
+            icon={
+              <Icon aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            }
             active={active}
           >
             {flyout}
@@ -231,6 +235,7 @@ export function RailContent({ forced }: { forced: boolean }) {
           <Mark size={22} />
         </Link>
       </RailTip>
+      <RailWorkspaceSwitcher />
       <div className="mt-1.5 mb-2">
         <RailTip
           label="Search or jump to"

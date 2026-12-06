@@ -12,6 +12,7 @@ colors:
   surface-raised: "#ffffff"
   surface-nav-active: "#ffffff"
   surface-chrome: "#f5f5f7"
+  surface-workspace-mark: "#e9e9ee"
   surface-canvas: "#fafafb"
   surface-muted: "#f1f1f4"
   on-surface: "#0d0d12"
@@ -53,6 +54,7 @@ colors:
   surface-raised-dark: "#1a1b1f"
   surface-nav-active-dark: "#212327"
   surface-chrome-dark: "#0b0c0e"
+  surface-workspace-mark-dark: "#25272c"
   surface-canvas-dark: "#0f1012"
   surface-muted-dark: "#25272c"
   on-surface-dark: "#ececf1"
@@ -600,18 +602,19 @@ Use the accent for one filled button per page or card, the send button in a comp
 
 ### Surfaces and text
 
-| Token                | Light     | Dark      | Use                                                                                        |
-| -------------------- | --------- | --------- | ------------------------------------------------------------------------------------------ |
-| `surface`            | `#ffffff` | `#131417` | The page                                                                                   |
-| `surface-raised`     | `#ffffff` | `#1a1b1f` | Cards, panels, menus, outline buttons. Same as the page in light, one step lighter in dark |
-| `surface-chrome`     | `#f5f5f7` | `#0b0c0e` | The sidebar                                                                                |
-| `surface-nav-active` | `#ffffff` | `#212327` | The active sidebar item                                                                    |
-| `surface-canvas`     | `#fafafb` | `#0f1012` | Inset areas: code, a hovered row                                                           |
-| `surface-muted`      | `#f1f1f4` | `#25272c` | Active tab, hover fill                                                                     |
-| `on-surface`         | `#0d0d12` | `#ececf1` | Text                                                                                       |
-| `on-surface-muted`   | `#5d5d68` | `#a0a2ae` | Hints and secondary text                                                                   |
-| `outline`            | `#e4e4e9` | `#2e3036` | Every 1px border                                                                           |
-| `chart-grid`         | `#ececf0` | `#26282d` | Chart gridlines                                                                            |
+| Token                    | Light     | Dark      | Use                                                                                        |
+| ------------------------ | --------- | --------- | ------------------------------------------------------------------------------------------ |
+| `surface`                | `#ffffff` | `#131417` | The page                                                                                   |
+| `surface-raised`         | `#ffffff` | `#1a1b1f` | Cards, panels, menus, outline buttons. Same as the page in light, one step lighter in dark |
+| `surface-chrome`         | `#f5f5f7` | `#0b0c0e` | The sidebar                                                                                |
+| `surface-nav-active`     | `#ffffff` | `#212327` | The active sidebar item                                                                    |
+| `surface-workspace-mark` | `#e9e9ee` | `#25272c` | The square behind a workspace's letter                                                     |
+| `surface-canvas`         | `#fafafb` | `#0f1012` | Inset areas: code, a hovered row                                                           |
+| `surface-muted`          | `#f1f1f4` | `#25272c` | Active tab, hover fill                                                                     |
+| `on-surface`             | `#0d0d12` | `#ececf1` | Text                                                                                       |
+| `on-surface-muted`       | `#5d5d68` | `#a0a2ae` | Hints and secondary text                                                                   |
+| `outline`                | `#e4e4e9` | `#2e3036` | Every 1px border                                                                           |
+| `chart-grid`             | `#ececf0` | `#26282d` | Chart gridlines                                                                            |
 
 Body text on any surface meets WCAG AA (4.5:1). Hints use `on-surface-muted`, which also meets AA on `surface`, `surface-chrome` and `surface-muted`.
 

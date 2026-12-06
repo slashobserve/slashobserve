@@ -12,6 +12,7 @@ import { PaletteButton } from "./palette-button"
 import { useRouteHasPhoneHeader } from "./phone-header"
 import { phoneTitle } from "./phone-title"
 import { SidebarSheet } from "./sidebar-sheet"
+import { useWorkspaceSubtitle } from "./workspace-switcher"
 
 const iconButton =
   "grid size-11 flex-none place-items-center rounded-control text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
@@ -31,6 +32,7 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
       : "logs"
   const source = useRouteSource(exploreKind).current
   const ownHeader = useRouteHasPhoneHeader()
+  const workspaceName = useWorkspaceSubtitle()
   if (ownHeader) return null
   return (
     <header className="sticky top-0 z-10 hidden h-14 flex-none items-center gap-0.5 border-b bg-background px-1 narrow:flex">
@@ -70,6 +72,11 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
             <span className="truncate text-base leading-5 font-semibold">
               {title.label}
             </span>
+            {workspaceName === null ? null : (
+              <span className="truncate text-xs leading-4 text-muted-foreground">
+                {workspaceName}
+              </span>
+            )}
           </div>
         )}
       </div>
