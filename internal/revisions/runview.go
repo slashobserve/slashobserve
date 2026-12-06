@@ -161,6 +161,7 @@ func (r *RunDesk) Start(ctx context.Context, caller auth.Principal, req StartReq
 func (r *RunDesk) renderStarted(ctx context.Context, started Started, caller auth.Principal) (agentRequestJSON, error) {
 	out, err := r.render(ctx, started.AgentRequest, caller, false)
 	out.Replayed = started.Replayed
+	out.ContextDropped = started.ContextDropped
 	return out, err
 }
 

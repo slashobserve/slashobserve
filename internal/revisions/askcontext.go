@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -104,32 +103,55 @@ func ContextOf(raw []byte) []ContextRef {
 	return decodeContext(raw)
 }
 
+type droppedKey struct{}
+
+func ContextDroppedOf(ctx context.Context) int {
+	n, _ := ctx.Value(droppedKey{}).(int)
+	return n
+}
+
 func (s *Service) WithRequestedContext(ctx context.Context, by auth.Principal, refs []ContextRef) (context.Context, error) {
-	checked, err := s.CheckContext(ctx, by, refs)
-	if err != nil || len(checked) == 0 {
+	checked, dropped, err := s.CheckContext(ctx, by, refs)
+	if err != nil {
 		return ctx, err
+	}
+	if dropped > 0 {
+		ctx = context.WithValue(ctx, droppedKey{}, dropped)
+	}
+	if len(checked) == 0 {
+		return ctx, nil
 	}
 	return WithContext(ctx, checked), nil
 }
 
-func (s *Service) CheckContext(ctx context.Context, by auth.Principal, refs []ContextRef) ([]ContextRef, error) {
+func (s *Service) CheckContext(ctx context.Context, by auth.Principal, refs []ContextRef) ([]ContextRef, int, error) {
+	return s.checkContext(ctx, by, refs, false)
+}
+
+func (s *Service) checkContext(ctx context.Context, by auth.Principal, refs []ContextRef, lenient bool) ([]ContextRef, int, error) {
 	if len(refs) > MaxContextRefs {
-		return nil, refused("context takes at most %d references", MaxContextRefs)
+		return nil, 0, refused("context takes at most %d references", MaxContextRefs)
 	}
 	checked := make([]ContextRef, 0, len(refs))
+	dropped := 0
 	for _, ref := range refs {
 		named, err := s.checkRef(ctx, by, ref)
+		var malformed *StartError
+		if errors.Is(err, errLeftOut) || (lenient && errors.As(err, &malformed)) {
+			dropped++
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if !slices.Contains(checked, named) {
 			checked = append(checked, named)
 		}
 	}
 	if n := countKind(checked, ContextTimeRange); n > 1 {
-		return nil, refused("context takes one time_range")
+		return nil, 0, refused("context takes one time_range")
 	}
-	return checked, nil
+	return checked, dropped, nil
 }
 
 func countKind(refs []ContextRef, kind string) int {
@@ -142,9 +164,7 @@ func countKind(refs []ContextRef, kind string) int {
 	return n
 }
 
-func unreadable(ref ContextRef) error {
-	return refused("context: the %s %q is not something you can read", strings.ReplaceAll(ref.Kind, "_", " "), ref.ID)
-}
+var errLeftOut = errors.New("a context reference the requester cannot read or that no longer exists is left out")
 
 func (s *Service) checkRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
 	switch ref.Kind {
@@ -161,7 +181,7 @@ func (s *Service) checkRef(ctx context.Context, by auth.Principal, ref ContextRe
 	case ContextService:
 		return s.checkServiceRef(ctx, by, ref)
 	case ContextTimeRange:
-		return checkTimeRangeRef(ref)
+		return checkTimeRangeRef(ctx, ref)
 	case ContextPerson:
 		return s.checkPersonRef(ctx, by, ref)
 	case ContextAgent:
@@ -181,7 +201,7 @@ func contextUUID(ref ContextRef, id string) (pgtype.UUID, error) {
 func (s *Service) dashboardTitle(ctx context.Context, by auth.Principal, ref ContextRef, id pgtype.UUID) (string, error) {
 	if _, err := s.dashboardAccess(ctx, id, by); err != nil {
 		if errors.Is(err, ErrDashboardNotFound) || errors.Is(err, ErrForbidden) {
-			return "", unreadable(ref)
+			return "", errLeftOut
 		}
 		return "", err
 	}
@@ -225,7 +245,7 @@ func (s *Service) checkPanelRef(ctx context.Context, by auth.Principal, ref Cont
 	}
 	entry, ok := dash.FindPanel(ref.ID)
 	if !ok {
-		return ContextRef{}, refused("context: the dashboard has no panel %q", ref.ID)
+		return ContextRef{}, errLeftOut
 	}
 	name := entry.Panel.Title
 	if name == "" {
@@ -241,7 +261,7 @@ func (s *Service) checkObservationRef(ctx context.Context, by auth.Principal, re
 	}
 	if _, _, err := s.observationAccess(ctx, id, by); err != nil {
 		if errors.Is(err, ErrObservationNotFound) || errors.Is(err, ErrForbidden) {
-			return ContextRef{}, unreadable(ref)
+			return ContextRef{}, errLeftOut
 		}
 		return ContextRef{}, err
 	}
@@ -259,14 +279,14 @@ func (s *Service) checkSavedSearchRef(ctx context.Context, by auth.Principal, re
 	}
 	row, err := s.db.Queries().GetSavedSearch(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ContextRef{}, unreadable(ref)
+		return ContextRef{}, errLeftOut
 	}
 	if err != nil {
 		return ContextRef{}, fmt.Errorf("read the saved search of a context reference: %w", err)
 	}
 	if _, abilities, err := s.access.Folder(ctx, by, row.FolderID); err != nil || !abilities.View {
 		if err == nil || errors.Is(err, folders.ErrNotFound) || errors.Is(err, folders.ErrNoAccess) || errors.Is(err, folders.ErrForbidden) {
-			return ContextRef{}, unreadable(ref)
+			return ContextRef{}, errLeftOut
 		}
 		return ContextRef{}, err
 	}
@@ -276,7 +296,7 @@ func (s *Service) checkSavedSearchRef(ctx context.Context, by auth.Principal, re
 func (s *Service) checkDatasourceRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
 	uids, err := s.checkDatasources(ctx, by, []string{ref.ID})
 	if err != nil {
-		return ContextRef{}, unreadable(ref)
+		return ContextRef{}, errLeftOut
 	}
 	return ContextRef{Kind: ref.Kind, ID: uids[0], Name: uids[0]}, nil
 }
@@ -290,7 +310,7 @@ func (s *Service) checkServiceRef(ctx context.Context, by auth.Principal, ref Co
 	if ref.ParentID != "" {
 		parent, err := s.checkDatasources(ctx, by, []string{ref.ParentID})
 		if err != nil {
-			return ContextRef{}, unreadable(ContextRef{Kind: ContextDatasource, ID: ref.ParentID})
+			return ContextRef{}, errLeftOut
 		}
 		out.ParentID = parent[0]
 	}
@@ -304,14 +324,14 @@ func (s *Service) checkPersonRef(ctx context.Context, by auth.Principal, ref Con
 	}
 	on, ok := contextSubject(ctx)
 	if !ok || s.mentionables == nil {
-		return ContextRef{}, unreadable(ref)
+		return ContextRef{}, errLeftOut
 	}
 	name, ok, err := s.mentionables.Person(ctx, by, id, on)
 	if err != nil {
 		return ContextRef{}, fmt.Errorf("read the person of a context reference: %w", err)
 	}
 	if !ok {
-		return ContextRef{}, unreadable(ref)
+		return ContextRef{}, errLeftOut
 	}
 	return ContextRef{Kind: ref.Kind, ID: id.String(), Name: name}, nil
 }
@@ -321,21 +341,22 @@ func (s *Service) checkAgentRef(ctx context.Context, by auth.Principal, ref Cont
 		return ContextRef{}, refused("context: an agent needs its id")
 	}
 	if s.mentionables == nil {
-		return ContextRef{}, unreadable(ref)
+		return ContextRef{}, errLeftOut
 	}
 	name, ok, err := s.mentionables.Agent(ctx, by, ref.ID)
 	if err != nil {
 		return ContextRef{}, fmt.Errorf("read the agent of a context reference: %w", err)
 	}
 	if !ok {
-		return ContextRef{}, unreadable(ref)
+		return ContextRef{}, errLeftOut
 	}
 	return ContextRef{Kind: ref.Kind, ID: ref.ID, Name: name}, nil
 }
 
-func checkTimeRangeRef(ref ContextRef) (ContextRef, error) {
+func checkTimeRangeRef(ctx context.Context, ref ContextRef) (ContextRef, error) {
 	from, to := strings.TrimSpace(ref.From), strings.TrimSpace(ref.To)
-	if _, _, err := investigateWindow(&from, &to, time.Now(), false); err != nil {
+	_, pinned := asOfOf(ctx)
+	if _, _, err := investigateWindow(&from, &to, clockOf(ctx), pinned); err != nil {
 		return ContextRef{}, refused("context time_range: %s", err.Error())
 	}
 	return ContextRef{Kind: ref.Kind, From: from, To: to}, nil
@@ -361,18 +382,16 @@ func contextServices(refs []ContextRef) []string {
 	return names
 }
 
-func contextWindow(refs []ContextRef) (from, to *time.Time) {
-	for _, ref := range refs {
-		if ref.Kind != ContextTimeRange {
-			continue
-		}
-		start, end, err := investigateWindow(&ref.From, &ref.To, time.Now(), false)
-		if err != nil {
-			return nil, nil
-		}
-		return start, end
+func windowOrContext(ctx context.Context, from, to *string) (*string, *string) {
+	if from != nil || to != nil {
+		return from, to
 	}
-	return nil, nil
+	for _, ref := range contextFrom(ctx) {
+		if ref.Kind == ContextTimeRange {
+			return &ref.From, &ref.To
+		}
+	}
+	return from, to
 }
 
 func unionNames(scoped, named []string) []string {

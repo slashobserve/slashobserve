@@ -2,10 +2,13 @@ package revisions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -80,38 +83,52 @@ func TestARunRecordsItsContextAndTheClaimCarriesIt(t *testing.T) {
 	}
 }
 
-func TestAReferenceTheRequesterCannotReadIsRefusedWithAPlainReason(t *testing.T) {
+func TestAReferenceTheRequesterCannotReadIsLeftOutTheSameWayWhateverTheReason(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t, readableExcept("secret"))
+	w := newWorld(t, readableExcept("secret"), WithSpecs(specReader{}))
 	ada, root := w.user("Ada", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
 	hidden := w.dashboard("Payroll", w.restrictedFolder(root))
+	visible := w.dashboard("Checkout", pgtype.UUID{})
 	nothing := "00000000-0000-0000-0000-000000000000"
 
 	for name, ref := range map[string]map[string]any{
-		"datasource":     {"kind": "datasource", "id": "secret"},
-		"service":        {"kind": "service", "id": "cart", "parent_id": "secret"},
-		"hidden board":   {"kind": "dashboard", "id": hidden.String()},
-		"missing board":  {"kind": "dashboard", "id": nothing},
-		"hidden panel":   {"kind": "panel", "id": "p1", "parent_id": hidden.String()},
-		"observation":    {"kind": "observation", "id": nothing},
-		"saved search":   {"kind": "saved_search", "id": nothing},
-		"unknown kind":   {"kind": "person", "id": "x"},
-		"panel no board": {"kind": "panel", "id": "p1"},
-		"bad window":     {"kind": "time_range", "from": "now", "to": "now-1h"},
+		"datasource":    {"kind": "datasource", "id": "secret"},
+		"service":       {"kind": "service", "id": "cart", "parent_id": "secret"},
+		"hidden board":  {"kind": "dashboard", "id": hidden.String()},
+		"missing board": {"kind": "dashboard", "id": nothing},
+		"hidden panel":  {"kind": "panel", "id": "p1", "parent_id": hidden.String()},
+		"stale panel":   {"kind": "panel", "id": "gone", "parent_id": visible.String()},
+		"observation":   {"kind": "observation", "id": nothing},
+		"saved search":  {"kind": "saved_search", "id": nothing},
 	} {
-		got := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "context": []map[string]any{ref}}, http.StatusBadRequest)
-		if got["code"] != "invalid_request" {
-			t.Errorf("%s = %v", name, got)
+		view := w.start(w.user("asker "+name, auth.RoleEditor), map[string]any{"prompt": "x", "context": []map[string]any{ref, {"kind": "service", "id": "cart"}}})
+		if got := contextRefs(t, view); len(got) != 1 || got[0]["id"] != "cart" {
+			t.Errorf("%s: the run records %v", name, got)
 		}
-		if message, _ := got["error"].(string); !strings.HasPrefix(message, "context") {
-			t.Errorf("%s refusal text = %q", name, message)
+		if view["context_dropped"] != float64(1) {
+			t.Errorf("%s: context_dropped = %v", name, view["context_dropped"])
 		}
 	}
-	w.noClaim(builtin)
 
-	hiddenBody := map[string]any{"prompt": "x", "context": []map[string]any{{"kind": "dashboard", "id": hidden.String()}}}
-	if got := w.want(ada, http.MethodPost, "/observe", hiddenBody, http.StatusBadRequest); got["error"] != fmt.Sprintf("context: the dashboard %q is not something you can read", hidden.String()) {
-		t.Errorf("a hidden dashboard is refused with the plain reason: %v", got)
+	for name, ref := range map[string]map[string]any{
+		"unknown kind":    {"kind": "team", "id": "x"},
+		"panel no board":  {"kind": "panel", "id": "p1"},
+		"bad window":      {"kind": "time_range", "from": "now", "to": "now-1h"},
+		"board not uuid":  {"kind": "dashboard", "id": "checkout"},
+		"service no name": {"kind": "service", "id": ""},
+	} {
+		got := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "context": []map[string]any{ref}}, http.StatusBadRequest)
+		if message, _ := got["error"].(string); got["code"] != "invalid_request" || !strings.HasPrefix(message, "context") {
+			t.Errorf("%s = %v", name, got)
+		}
+	}
+
+	only := w.start(w.user("only", auth.RoleEditor), map[string]any{"prompt": "x", "context": []map[string]any{{"kind": "dashboard", "id": hidden.String()}}})
+	if len(contextRefs(t, only)) != 0 || only["context_dropped"] != float64(1) {
+		t.Errorf("a hidden dashboard alone leaves a run with no references: %v", only)
+	}
+	if view := w.start(w.user("plain", auth.RoleEditor), map[string]any{"prompt": "x"}); view["context_dropped"] != nil {
+		t.Errorf("a run with nothing left out reports %v", view["context_dropped"])
 	}
 }
 
@@ -170,21 +187,18 @@ func TestAReviseTakesNoWindowFromAContextTimeRange(t *testing.T) {
 	}
 }
 
-func TestAQueuedTurnKeepsItsContextAndRefusesAnUnreadableOne(t *testing.T) {
+func TestAQueuedTurnKeepsItsContextAndLeavesOutAnUnreadableOne(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, readableExcept("secret"))
 	ada := w.user("Ada", auth.RoleEditor)
 	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["chat_id"].(string)
 	path := "/chats/" + chat + "/queued-turn"
 
-	refused := map[string]any{"prompt": "Then compare", "context": []map[string]any{{"kind": "datasource", "id": "secret"}}}
-	if got := w.want(ada, http.MethodPut, path, refused, http.StatusBadRequest); got["code"] != "invalid_request" {
-		t.Errorf("an unreadable reference on a queued turn = %v", got)
-	}
-	kept := map[string]any{"prompt": "Then compare", "context": []map[string]any{{"kind": "service", "id": "cart"}}}
-	queued := w.want(ada, http.MethodPut, path, kept, http.StatusOK)["queued_turn"].(map[string]any)
-	if got := contextRefs(t, queued); len(got) != 1 || got[0]["id"] != "cart" {
-		t.Errorf("the queued turn shows %v", got)
+	kept := map[string]any{"prompt": "Then compare", "context": []map[string]any{{"kind": "datasource", "id": "secret"}, {"kind": "service", "id": "cart"}}}
+	put := w.want(ada, http.MethodPut, path, kept, http.StatusOK)
+	queued := put["queued_turn"].(map[string]any)
+	if got := contextRefs(t, queued); len(got) != 1 || got[0]["id"] != "cart" || put["context_dropped"] != float64(1) {
+		t.Errorf("the queued turn shows %v and drops %v", got, put["context_dropped"])
 	}
 	held := w.claim(builtin)
 	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
@@ -220,11 +234,94 @@ func TestAPersonOrAnAgentIsReferencedOnlyWhenTheRequesterMaySeeThem(t *testing.T
 		"unseen person":    {"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "person", "id": unseen}}},
 		"person no target": {"prompt": "x", "context": []map[string]any{{"kind": "person", "id": seen}}},
 		"unknown agent":    {"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "agent", "id": unseen}}},
-		"person not uuid":  {"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "person", "id": "ann"}}},
 	} {
-		got := w.want(ada, http.MethodPost, "/observe", body, http.StatusBadRequest)
-		if message, _ := got["error"].(string); got["code"] != "invalid_request" || !strings.HasPrefix(message, "context") {
-			t.Errorf("%s = %v", name, got)
+		got := w.start(w.user("asker "+name, auth.RoleEditor), body)
+		if len(contextRefs(t, got)) != 0 || got["context_dropped"] != float64(1) {
+			t.Errorf("%s: the run records %v and drops %v", name, got["context"], got["context_dropped"])
 		}
+	}
+
+	body := map[string]any{"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "person", "id": "ann"}}}
+	got := w.want(ada, http.MethodPost, "/observe", body, http.StatusBadRequest)
+	if message, _ := got["error"].(string); got["code"] != "invalid_request" || !strings.HasPrefix(message, "context") {
+		t.Errorf("a person id that is no uuid = %v", got)
+	}
+}
+
+func TestARelativeTimeRangeIsResolvedOnceWhenTheRunIsAccepted(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+
+	view := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "context": []map[string]any{{"kind": "time_range", "from": "now-6h", "to": "now"}}})
+	row := w.row(view["id"].(string))
+	if !row.ContextFrom.Valid || !row.ContextTo.Valid || row.ContextTo.Time.Sub(row.ContextFrom.Time) != 6*time.Hour {
+		t.Fatalf("the accepted run stores window %v to %v", row.ContextFrom, row.ContextTo)
+	}
+	if view["from"] == nil || view["to"] == nil {
+		t.Errorf("the run view shows the resolved window: %v %v", view["from"], view["to"])
+	}
+	held := w.claim(builtin)
+	if held.Request.From == nil || !held.Request.From.Equal(row.ContextFrom.Time) || !held.Request.To.Equal(row.ContextTo.Time) {
+		t.Errorf("the claim reads the stored window %v %v, not a new now", held.Request.From, held.Request.To)
+	}
+}
+
+func TestATimeRangeEndingAfterTheRunsAsOfIsRefused(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	asOf := time.Now().Add(-48 * time.Hour)
+	ctx := WithAsOf(t.Context(), asOf)
+
+	later := []ContextRef{{Kind: ContextTimeRange, From: asOf.Add(-time.Hour).Format(time.RFC3339), To: asOf.Add(time.Hour).Format(time.RFC3339)}}
+	if _, _, err := w.svc.CheckContext(ctx, ada, later); !errors.Is(err, errWindowAfterAsOf) && (err == nil || !strings.Contains(err.Error(), errWindowAfterAsOf.Error())) {
+		t.Errorf("a window ending after as_of = %v", err)
+	}
+	if refs, _, err := w.svc.CheckContext(ctx, ada, []ContextRef{{Kind: ContextTimeRange, From: "now-6h", To: "now"}}); err != nil || len(refs) != 1 {
+		t.Errorf("now under a pinned as_of is the as_of: %v, %v", refs, err)
+	}
+	before := []ContextRef{{Kind: ContextTimeRange, From: asOf.Add(-6 * time.Hour).Format(time.RFC3339), To: asOf.Add(-time.Hour).Format(time.RFC3339)}}
+	if refs, _, err := w.svc.CheckContext(ctx, ada, before); err != nil || len(refs) != 1 {
+		t.Errorf("a window ending before as_of = %v, %v", refs, err)
+	}
+}
+
+func TestAQueuedTurnKeepsAPersonNamedInTheChatsDashboard(t *testing.T) {
+	t.Parallel()
+	seen := uuid.NewString()
+	w := newWorld(t, WithMentionables(namedMentionables{seen: map[string]string{seen: "Ann"}}))
+	ada := w.user("Ada", auth.RoleEditor)
+	dashboard := w.dashboard("Checkout", pgtype.UUID{})
+	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dashboard.String()})["chat_id"].(string)
+
+	turn := map[string]any{"prompt": "Then ask Ann", "context": []map[string]any{{"kind": "person", "id": seen}}}
+	put := w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", turn, http.StatusOK)
+	if got := contextRefs(t, put["queued_turn"].(map[string]any)); len(got) != 1 || got[0]["name"] != "Ann" || put["context_dropped"] != nil {
+		t.Errorf("the queued turn of a dashboard chat shows %v and drops %v", got, put["context_dropped"])
+	}
+}
+
+type readability struct{ hidden atomic.Value }
+
+func (r *readability) option() Option {
+	return WithDatasourceCheck(func(_ context.Context, _ auth.Principal, uid string) bool { return uid != r.hidden.Load() })
+}
+
+func TestARetryDropsWhatTheRequesterCanNoLongerRead(t *testing.T) {
+	t.Parallel()
+	access := &readability{}
+	access.hidden.Store("")
+	w := newWorld(t, access.option())
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "context": []map[string]any{
+		{"kind": "service", "id": "cart"}, {"kind": "datasource", "id": "prom"},
+	}})["id"].(string)
+	w.failWith(id, FailureProviderError)
+
+	access.hidden.Store("prom")
+	retried := w.want(ada, http.MethodPost, "/observe/"+id+"/retry", nil, http.StatusAccepted)["request"].(map[string]any)
+	if got := contextRefs(t, retried); len(got) != 1 || got[0]["id"] != "cart" {
+		t.Errorf("a retry after the datasource became unreadable records %v", got)
 	}
 }

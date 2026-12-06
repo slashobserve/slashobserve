@@ -155,6 +155,8 @@ type sentEnvelopeJSON struct {
 	Message  messageJSON `json:"message"`
 	To       string      `json:"to"`
 	Replayed bool        `json:"replayed"`
+
+	ContextDropped int `json:"context_dropped,omitempty"`
 }
 
 type openThreadRequest struct {
@@ -329,7 +331,7 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	th.respondSent(c, sent)
+	th.respondSent(c, sent, revisions.ContextDroppedOf(ctx))
 }
 
 func (th *Threads) reply(c *gin.Context) {
@@ -362,7 +364,7 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	th.respondSent(c, sent)
+	th.respondSent(c, sent, revisions.ContextDroppedOf(ctx))
 }
 
 func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string, refs []revisions.ContextRef, subject func() (string, pgtype.UUID, error)) (context.Context, bool) {
@@ -397,7 +399,7 @@ func withRequestZone(ctx context.Context, zone *string) context.Context {
 	return revisions.WithTimeZone(ctx, checked)
 }
 
-func (th *Threads) respondSent(c *gin.Context, sent Sent) {
+func (th *Threads) respondSent(c *gin.Context, sent Sent, contextDropped int) {
 	threads, err := th.threadsJSON(c, []Thread{sent.Thread})
 	if err != nil {
 		th.fail(c, "read thread", err)
@@ -407,7 +409,7 @@ func (th *Threads) respondSent(c *gin.Context, sent Sent) {
 	if sent.Replayed {
 		status = http.StatusOK
 	}
-	c.JSON(status, sentEnvelopeJSON{Thread: threads[0], Message: withRun(newMessageJSON(sent.Message), sent.Run, sent.Refusal), To: string(sent.To), Replayed: sent.Replayed})
+	c.JSON(status, sentEnvelopeJSON{Thread: threads[0], Message: withRun(newMessageJSON(sent.Message), sent.Run, sent.Refusal), To: string(sent.To), Replayed: sent.Replayed, ContextDropped: contextDropped})
 }
 
 func (th *Threads) edit(c *gin.Context) {
@@ -470,7 +472,7 @@ func (th *Threads) apply(c *gin.Context) {
 		th.failApply(c, err)
 		return
 	}
-	th.respondSent(c, sent)
+	th.respondSent(c, sent, 0)
 }
 
 func (th *Threads) failApply(c *gin.Context, err error) {

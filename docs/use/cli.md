@@ -293,8 +293,8 @@ Three flags scope any prompt:
   They exit 2 with `--dashboard`, or one without the other.
 
 `--context <kind>:<reference>` attaches a typed reference the question is about, and repeats for more, at most 20: `dashboard:<id>`, `panel:<dashboard id>/<panel id>`, `observation:<id>`, `saved_search:<id>`, `datasource:<uid>`, `service:<name>` or `service:<datasource uid>/<name>`, one `time_range:<from>..<to>`, `person:<user id>` and `agent:<observe, connection id or service account id>`.
-A person works only with a dashboard or observation they can view.
-The server refuses a reference you cannot read with a plain reason, and `observe status` lists the references a run carries.
+A person is kept only with a dashboard or observation they can view.
+The server leaves out a reference you cannot read or that no longer exists and says how many in `context_dropped`, and `observe status` lists the references a run carries.
 
 `--model <name>` runs the prompt on another model of the built-in agent, its `ID` from `observe models` or the bare model name; without it the run uses the server's default.
 `--effort <effort>` sets the reasoning effort, one the model takes; without it the run uses the model's default.

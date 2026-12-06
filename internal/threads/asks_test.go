@@ -2,6 +2,7 @@ package threads_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -217,7 +218,15 @@ func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/x/messages", `{"body":"x"}`), http.StatusBadRequest, "invalid_request", "")
 }
 
-func TestAnAskCarriesItsContextAndRefusesAReferenceTheAskerCannotRead(t *testing.T) {
+func wantLeftOut(t *testing.T, rec *httptest.ResponseRecorder, count int) {
+	t.Helper()
+	got := decode[map[string]any](t, rec)
+	if rec.Code != http.StatusCreated || got["context_dropped"] != float64(count) {
+		t.Errorf("got %d %s, want 201 leaving out %d", rec.Code, rec.Body, count)
+	}
+}
+
+func TestAnAskCarriesItsContextAndLeavesOutAReferenceTheAskerCannotRead(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, true)
 	ed := w.user(t, "ed", auth.RoleEditor)
@@ -235,10 +244,11 @@ func TestAnAskCarriesItsContextAndRefusesAReferenceTheAskerCannotRead(t *testing
 	if got := w.text(t, `SELECT coalesce(context::text, '-') FROM agent_requests WHERE id = $1`, plain.Message.Run.ID); got != "-" {
 		t.Errorf("a reply with no context stored %q", got)
 	}
-	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"dashboard","id":"00000000-0000-0000-0000-000000000000"}]}`), http.StatusBadRequest, "invalid_request", "")
+	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"dashboard","id":"00000000-0000-0000-0000-000000000000"}]}`), 1)
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"team","id":"x"}]}`), http.StatusBadRequest, "invalid_request", "")
 }
 
-func TestAnAskNamesAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) {
+func TestAnAskKeepsAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, true)
 	ed := w.user(t, "ed", auth.RoleEditor, "ops")
@@ -260,9 +270,9 @@ func TestAnAskNamesAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) 
 	}
 
 	hidden := `[{"kind":"person","id":"` + bob.ID + `"}]`
-	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":`+hidden+`}`), http.StatusBadRequest, "invalid_request", "")
-	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", body(hidden)), http.StatusBadRequest, "invalid_request", "")
+	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":`+hidden+`}`), 1)
+	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads", body(hidden)), 1)
 	for _, ref := range []string{`{"kind":"agent","id":"00000000-0000-0000-0000-000000000000"}`, `{"kind":"agent","id":"not-an-agent"}`, `{"kind":"person","id":"00000000-0000-0000-0000-000000000000"}`} {
-		wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[`+ref+`]}`), http.StatusBadRequest, "invalid_request", "")
+		wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[`+ref+`]}`), 1)
 	}
 }

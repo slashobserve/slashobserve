@@ -156,6 +156,7 @@ type agentRequestJSON struct {
 
 	ObservationRename SharedTitle      `json:"observation_rename,omitempty"`
 	Replayed          bool             `json:"replayed,omitempty"`
+	ContextDropped    int              `json:"context_dropped,omitempty"`
 	Versions          []runVersionJSON `json:"versions,omitempty"`
 }
 

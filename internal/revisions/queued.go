@@ -114,25 +114,38 @@ func checkQueueTurn(in QueueTurnInput, chat dbsqlc.GetOwnChatForQueueRow) (strin
 	return prompt, kind, nil
 }
 
-func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, in QueueTurnInput) error {
+func (s *Service) withChatSubject(ctx context.Context, id pgtype.UUID, by auth.Principal, ownerID pgtype.UUID) context.Context {
+	chat, err := s.db.Queries().GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
+	switch {
+	case err != nil:
+		return ctx
+	case chat.ObservationID.Valid:
+		return WithContextSubject(ctx, "observation", chat.ObservationID)
+	case chat.DashboardID.Valid:
+		return WithContextSubject(ctx, "dashboard", chat.DashboardID)
+	}
+	return ctx
+}
+
+func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, in QueueTurnInput) (int, error) {
 	ownerID, err := db.ParseUUID(by.ID)
 	if err != nil {
-		return fmt.Errorf("chat owner id: %w", err)
+		return 0, fmt.Errorf("chat owner id: %w", err)
 	}
 	columns, err := actor.In(ctx, by, "").Columns()
 	if err != nil {
-		return fmt.Errorf("chat owner: %w", err)
+		return 0, fmt.Errorf("chat owner: %w", err)
 	}
 	originKind, _ := origin.From(ctx).Columns()
 	choice, err := s.checkChoice(in.Model, in.Effort)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	refs, err := s.CheckContext(ctx, by, in.Context)
+	refs, dropped, err := s.CheckContext(s.withChatSubject(ctx, id, by, ownerID), by, in.Context)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	return dropped, s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		chat, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):

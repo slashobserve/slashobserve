@@ -359,9 +359,6 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 	scope := decodeScope(row.Scope)
 	refs := decodeContext(row.Context)
 	from, to := optionalTime(row.ContextFrom), optionalTime(row.ContextTo)
-	if from == nil && to == nil && row.Intent != string(IntentApply) {
-		from, to = contextWindow(refs)
-	}
 	return Request{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),

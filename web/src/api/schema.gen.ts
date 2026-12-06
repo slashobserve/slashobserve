@@ -7202,6 +7202,8 @@ export interface components {
             to: "agent" | "everyone";
             /** @description True when `client_id` named a message already posted, which is returned as it was and starts nothing. */
             replayed: boolean;
+            /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
+            context_dropped?: number;
         };
         Field: {
             name: string;
@@ -8210,6 +8212,8 @@ export interface components {
             observation_rename?: "renamed" | "kept";
             /** @description Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent, or whose `applies_finding_id` a request of yours already applies; the request is the one started first and nothing new was queued. */
             replayed?: boolean;
+            /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
+            context_dropped?: number;
         };
         /** @description One run of a question, the root or one of its re-runs. */
         RunVersion: {
@@ -8352,6 +8356,8 @@ export interface components {
             scope: components["schemas"]["Scope"] | null;
             /** @description The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none. */
             queued_turn: components["schemas"]["QueuedTurn"] | null;
+            /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
+            context_dropped?: number;
         };
         /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {
@@ -14621,7 +14627,7 @@ export interface operations {
                     model?: string;
                     /** @description The effort the built-in agent runs with when this message asks `@observe`, one the model takes; any other answers 400 `effort_not_allowed` and posts nothing. Without it the model's default. */
                     effort?: string;
-                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`), `person` (`id` the user id) or `agent` (`id` `observe`, one of your connections or a service account that takes runs). A person is accepted only on a dashboard or observation they can view. Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
+                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`), `person` (`id` the user id) or `agent` (`id` `observe`, one of your connections or a service account that takes runs). A person is accepted only on a dashboard or observation they can view. A reference you cannot read, or that no longer exists, is left out the same way whichever it is, and the answer's `context_dropped` says how many; a malformed one answers 400 `invalid_request`, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
                     context?: components["schemas"]["ContextRefInput"][];
                 };
             };
@@ -14734,7 +14740,7 @@ export interface operations {
                     model?: string;
                     /** @description The effort the built-in agent runs with when this message asks `@observe`, one the model takes; any other answers 400 `effort_not_allowed` and posts nothing. Without it the model's default. */
                     effort?: string;
-                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`), `person` (`id` the user id) or `agent` (`id` `observe`, one of your connections or a service account that takes runs). A person is accepted only on a dashboard or observation they can view. Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
+                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`), `person` (`id` the user id) or `agent` (`id` `observe`, one of your connections or a service account that takes runs). A person is accepted only on a dashboard or observation they can view. A reference you cannot read, or that no longer exists, is left out the same way whichever it is, and the answer's `context_dropped` says how many; a malformed one answers 400 `invalid_request`, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
                     context?: components["schemas"]["ContextRefInput"][];
                 };
             };
@@ -17841,7 +17847,7 @@ export interface operations {
                     model?: string;
                     /** @description The effort the request runs with, one the model takes (`GET /models`); without it the model's default. */
                     effort?: string;
-                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`), `person` (`id` the user id) or `agent` (`id` `observe`, one of your connections or a service account that takes runs). A person is accepted only on a dashboard or observation they can view. Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
+                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`), `person` (`id` the user id) or `agent` (`id` `observe`, one of your connections or a service account that takes runs). A person is accepted only on a dashboard or observation they can view. A reference you cannot read, or that no longer exists, is left out the same way whichever it is, and the answer's `context_dropped` says how many; a malformed one answers 400 `invalid_request`, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
                     context?: components["schemas"]["ContextRefInput"][];
                 };
             };

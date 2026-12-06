@@ -1761,8 +1761,8 @@ Follow it with `get_run`.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
   - `datasource_uids`, the only datasources the run may read, and `services`, the services it is told to focus on, at most 20 each.
   - `from` and `to`, the window an `ask` about no dashboard or observation reads, relative like `now-6h` or epoch milliseconds; any other run refuses them with `invalid_request`.
-  - `context`, at most 20 typed references the question is about: `dashboard`, `panel` (`id` the panel, `parent_id` its dashboard), `observation`, `saved_search`, `datasource`, `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`, at most one), `person` (`id` the user id, accepted only with a `dashboard_id` or `observation_id` the person can also view) or `agent` (`id` `observe`, one of your connections or a service account that takes runs).
-    Each must be something you can read, else `invalid_request`, and a repeat is merged; the run records them and `get_run_brief` returns them as `request.context`.
+  - `context`, at most 20 typed references the question is about: `dashboard`, `panel` (`id` the panel, `parent_id` its dashboard), `observation`, `saved_search`, `datasource`, `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`, at most one), `person` (`id` the user id, kept only with a `dashboard_id` or `observation_id` the person can also view) or `agent` (`id` `observe`, one of your connections or a service account that takes runs).
+    One you cannot read, or that no longer exists, is left out and the answer's `context_dropped` counts them, a malformed one answers `invalid_request`, and a repeat is merged; the run records them and `get_run_brief` returns them as `request.context`.
   - `time_zone`, the IANA time zone the answer writes times in.
   - `model`, the model the built-in agent runs on, one of `list_models` by its `id` (`provider/model`) or its bare name; without it the default.
     Any other answers `model_not_allowed`, naming the allowed ones.

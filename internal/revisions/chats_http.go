@@ -47,6 +47,8 @@ type chatJSON struct {
 	ReadOnly       bool            `json:"read_only"`
 	Scope          *scopeJSON      `json:"scope"`
 	QueuedTurn     *queuedTurnJSON `json:"queued_turn"`
+
+	ContextDropped int `json:"context_dropped,omitempty"`
 }
 
 type queuedTurnJSON struct {
@@ -162,7 +164,8 @@ func (r *RunDesk) SetChatScope(ctx context.Context, caller auth.Principal, id pg
 }
 
 func (r *RunDesk) QueueTurn(ctx context.Context, caller auth.Principal, id pgtype.UUID, in QueueTurnInput) (json.RawMessage, error) {
-	if err := r.service.QueueTurn(ctx, caller, id, in); err != nil {
+	dropped, err := r.service.QueueTurn(ctx, caller, id, in)
+	if err != nil {
 		return nil, err
 	}
 	chat, _, err := r.service.Chat(ctx, caller, id)
@@ -173,6 +176,7 @@ func (r *RunDesk) QueueTurn(ctx context.Context, caller auth.Principal, id pgtyp
 	if err != nil {
 		return nil, err
 	}
+	shown.ContextDropped = dropped
 	return marshalChat(shown)
 }
 

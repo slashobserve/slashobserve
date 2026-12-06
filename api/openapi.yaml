@@ -4419,6 +4419,10 @@ components:
         replayed:
           type: boolean
           description: True when `client_id` named a message already posted, which is returned as it was and starts nothing.
+        context_dropped:
+          type: integer
+          minimum: 1
+          description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
     Field:
       type: object
       additionalProperties: false
@@ -6287,6 +6291,10 @@ components:
         replayed:
           type: boolean
           description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent, or whose `applies_finding_id` a request of yours already applies; the request is the one started first and nothing new was queued.
+        context_dropped:
+          type: integer
+          minimum: 1
+          description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
     RunVersion:
       type: object
       additionalProperties: false
@@ -6545,6 +6553,10 @@ components:
           allOf:
             - $ref: "#/components/schemas/QueuedTurn"
           description: The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none.
+        context_dropped:
+          type: integer
+          minimum: 1
+          description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
     QueuedTurn:
       type: object
       additionalProperties: false
