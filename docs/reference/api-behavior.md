@@ -18,6 +18,7 @@ curl -H "Authorization: Bearer $OBSERVE_TOKEN" https://observe.example.com/w/pay
 The workspace's MCP server is at `/w/<slug>/mcp`, and its pages are under `/w/<slug>/`.
 A service-account key belongs to one workspace, so it answers `401` under another workspace's base.
 `GET /api/v1/me/workspaces`, called at the root, lists the workspaces you belong to with each one's base in `url`.
+When you belong to no active workspace, its `ask` lists up to three install Admins who can invite you.
 
 A server in single mode answers at the root as before, and also under the first workspace's base.
 

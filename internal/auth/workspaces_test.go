@@ -367,14 +367,18 @@ func TestMyWorkspacesListsAPersonsMembershipsAndAKeysOneWorkspace(t *testing.T) 
 	if got.Code != http.StatusOK {
 		t.Fatalf("my workspaces = %d %s", got.Code, got.Body)
 	}
-	if want := `{"workspaces":[{"slug":"payments","name":"Payments","role":"viewer","state":"active","url":"http://so.test/w/payments"}]}`; got.Body.String() != want {
+	if want := `{"ask":[],"workspaces":[{"slug":"payments","name":"Payments","role":"viewer","state":"active","url":"http://so.test/w/payments"}]}`; got.Body.String() != want {
 		t.Errorf("my workspaces = %s, want %s", got.Body, want)
+	}
+	lee := w.signIn("lee@example.com")
+	if want := `{"ask":[{"name":"root","email":"root@example.com"}],"workspaces":[]}`; w.do(req{path: "/api/v1/me/workspaces", cookies: []*http.Cookie{lee}}).Body.String() != want {
+		t.Errorf("a person without a membership was not given %s", want)
 	}
 	token, hash, _ := opaquetoken.New("sok_")
 	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'editor', $1) RETURNING id`, workspace.DefaultID)
 	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, workspace.DefaultID)
 	got = w.do(req{path: "/api/v1/me/workspaces", header: map[string]string{"Authorization": "Bearer " + token}})
-	if want := `{"workspaces":[{"slug":"default","name":"Default","role":"editor","state":"active","url":"http://so.test/w/default"}]}`; got.Body.String() != want {
+	if want := `{"ask":[],"workspaces":[{"slug":"default","name":"Default","role":"editor","state":"active","url":"http://so.test/w/default"}]}`; got.Body.String() != want {
 		t.Errorf("a key's workspaces = %d %s, want %s", got.Code, got.Body, want)
 	}
 }

@@ -88,6 +88,7 @@ Each request runs in one workspace, picked before the route runs:
   The server looks for the key in the first workspace and then in the served workspaces, at most 64 in all.
 - **A person token** from `observe login --browser` lands in the first workspace; it reaches only routes that act on the whole install, so it needs no other.
 - **No membership** lands in the first workspace with no role, so every workspace route answers 403.
+  The app then names up to three install Admins, oldest first, whom the person can ask for an invite.
 
 Switching between workspaces in the app comes in a later release.
 

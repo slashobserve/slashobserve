@@ -760,12 +760,29 @@ components:
     MemberWorkspaces:
       type: object
       additionalProperties: false
-      required: [workspaces]
+      required: [workspaces, ask]
       properties:
         workspaces:
           type: array
           items:
             $ref: "#/components/schemas/MemberWorkspace"
+        ask:
+          type: array
+          maxItems: 3
+          description: >-
+            Up to three active install Admins, oldest first, for a person who has no active membership in a served workspace to ask for an invite.
+            Empty whenever the caller has such a membership, is a key, or the server serves one workspace.
+          items:
+            $ref: "#/components/schemas/InstallAdminContact"
+    InstallAdminContact:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
     MemberWorkspace:
       type: object
       additionalProperties: false
