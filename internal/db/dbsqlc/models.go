@@ -281,6 +281,7 @@ type DashboardHealth struct {
 	CheckedAt   pgtype.Timestamptz
 	Skipped     string
 	Issues      []byte
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardHealthStatus struct {
@@ -336,18 +337,21 @@ type DashboardView struct {
 	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
 	ViewedAt    pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardViewDay struct {
 	DashboardID pgtype.UUID
 	UserID      pgtype.UUID
 	Day         pgtype.Date
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardViewer struct {
 	DashboardID pgtype.UUID
 	UserID      pgtype.UUID
 	SeenAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Datasource struct {
