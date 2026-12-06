@@ -4,7 +4,9 @@ import {
   apiBaseOf,
   base,
   baseOf,
+  inWorkspace,
   leavesBase,
+  routerPath,
 } from "./workspace-base"
 
 describe("baseOf", () => {
@@ -53,5 +55,52 @@ describe("leavesBase", () => {
     expect(leavesBase("/w/payments/d/1", "/w/payments")).toBe(false)
     expect(leavesBase("/d/1", "/w/payments")).toBe(false)
     expect(leavesBase("/d/1", "")).toBe(false)
+  })
+})
+
+describe("inWorkspace", () => {
+  it("puts a root-relative link under the base", () => {
+    expect(inWorkspace("/d/1/checkout?from=now-1h#p", "/w/payments")).toBe(
+      "/w/payments/d/1/checkout?from=now-1h#p"
+    )
+  })
+
+  it("keeps a link that already names a workspace", () => {
+    expect(inWorkspace("/w/other/d/1", "/w/payments")).toBe("/w/other/d/1")
+  })
+
+  it("keeps links that are not root-relative", () => {
+    for (const href of [
+      "https://example.com/d/1",
+      "//example.com/d/1",
+      "/\\example.com",
+      "mailto:ops@example.com",
+      "d/1",
+      "#panel",
+    ]) {
+      expect(inWorkspace(href, "/w/payments")).toBe(href)
+    }
+  })
+
+  it("changes nothing without a base", () => {
+    expect(inWorkspace("/d/1", "")).toBe("/d/1")
+  })
+})
+
+describe("routerPath", () => {
+  it("strips the origin, the current base and the hash", () => {
+    expect(
+      routerPath(`${location.origin}/w/payments/d/1?from=now-1h`, "/w/payments")
+    ).toBe("/d/1?from=now-1h")
+    expect(routerPath("/w/payments", "/w/payments")).toBe("/")
+    expect(routerPath("/d/1#x", "/w/payments")).toBe("/d/1")
+  })
+
+  it("keeps another workspace's base", () => {
+    expect(routerPath("/w/other/d/1", "/w/payments")).toBe("/w/other/d/1")
+  })
+
+  it("strips only the origin without a base", () => {
+    expect(routerPath(`${location.origin}/o/7`, "")).toBe("/o/7")
   })
 })

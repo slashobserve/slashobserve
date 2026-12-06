@@ -62,6 +62,8 @@ Signing out yourself shows no such note.
 
 A server that serves several workspaces puts each workspace's pages under its own base, `/w/<slug>`.
 Every address on this page then starts with that base: a dashboard is `/w/<slug>/d/<dashboard id>/<slug>` and Home is `/w/<slug>/`.
+Links the app copies for you, such as a dashboard's share link, an observation's link or a trace link, carry the base, so whoever opens them lands in the same workspace.
+A link that starts with `/` in a text panel, a comment, a finding or an annotation, and a dashboard or data link in a dashboard, opens in the workspace you are in, unless it already starts with `/w/`.
 
 Opening the server's root address takes you to your first workspace.
 Signing in from a page in a workspace brings you back to that page.

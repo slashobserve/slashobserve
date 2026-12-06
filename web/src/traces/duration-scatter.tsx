@@ -14,6 +14,7 @@ import { traceLink, traceUrl } from "@/lib/links"
 import { useObservationOrigin } from "@/observations/origin"
 import { timeLabel } from "@/lib/time-ticks"
 import { cn } from "@/lib/utils"
+import { appPath } from "@/lib/workspace-base"
 
 import {
   durationScale,
@@ -389,12 +390,14 @@ export function DurationScatter({
               return (
                 <a
                   key={point.traceId}
-                  href={traceUrl(
-                    row.traceId,
-                    datasourceUid,
-                    range,
-                    undefined,
-                    observation
+                  href={appPath(
+                    traceUrl(
+                      row.traceId,
+                      datasourceUid,
+                      range,
+                      undefined,
+                      observation
+                    )
                   )}
                   aria-label={openTraceLabel(row)}
                   tabIndex={-1}
