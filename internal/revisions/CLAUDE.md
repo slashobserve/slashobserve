@@ -84,6 +84,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 - `Service.recordEnded` is the one place a terminal move records its activity and calls `Threads.RunEnded`, inside a savepoint.
 - A chat holds at most one queued turn (`chat_queued_turns`, keyed by `chat_id`), written only by `queued.go`; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
+  The kick carries the ending run's workspace and starts the turn in it; the loop's periodic pass runs once in each served workspace (`scheduler.PerWorkspace`).
   Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, so a start retried after a crash replays instead of adding a turn.
   A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`) in the transaction that deletes the queued row; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
   Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.

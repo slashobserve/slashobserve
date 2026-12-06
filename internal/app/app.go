@@ -605,7 +605,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopClaims()
 	stopLiveText := startBackground(ctx, "live text listener", liveText.Run, logger)
 	defer stopLiveText()
-	stopQueuedTurns := startBackground(ctx, "queued chat turns", revisionsService.RunQueuedTurns, logger)
+	stopQueuedTurns := startBackground(ctx, "queued chat turns", func(ctx context.Context) { revisionsService.RunQueuedTurns(ctx, served) }, logger)
 	defer stopQueuedTurns()
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
@@ -1043,7 +1043,7 @@ func (m mcpCredentials) Authenticate(ctx context.Context, header string) (mcp.Cr
 		return cred, ok, err
 	}
 	if run, ok, err := m.runs.Authenticate(ctx, header); err != nil || ok {
-		return mcp.Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode}, ok, err
+		return mcp.Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode, Workspace: &run.Workspace}, ok, err
 	}
 	access, ok, err := m.oauth.Authenticate(ctx, header)
 	if err != nil || !ok {

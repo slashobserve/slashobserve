@@ -145,6 +145,7 @@ type AgentRequest struct {
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
 	BuildNew               bool
+	WorkspaceID            pgtype.UUID
 }
 
 type AgentRequestBuild struct {
@@ -160,6 +161,7 @@ type AgentRequestBuild struct {
 	UpdatedAt      pgtype.Timestamptz
 	PlannedPanels  int32
 	FolderID       pgtype.UUID
+	WorkspaceID    pgtype.UUID
 }
 
 type AgentTrigger struct {
@@ -301,6 +303,7 @@ type Chat struct {
 	CreatedAt     pgtype.Timestamptz
 	LastTurnAt    pgtype.Timestamptz
 	Scope         []byte
+	WorkspaceID   pgtype.UUID
 }
 
 type ChatQueuedTurn struct {
@@ -317,6 +320,7 @@ type ChatQueuedTurn struct {
 	UpdatedAt       pgtype.Timestamptz
 	Model           pgtype.Text
 	Effort          pgtype.Text
+	WorkspaceID     pgtype.UUID
 }
 
 type Dashboard struct {
@@ -857,6 +861,7 @@ type Proposal struct {
 	UpdatedAt    pgtype.Timestamptz
 	CloseReason  pgtype.Text
 	Awaits       string
+	WorkspaceID  pgtype.UUID
 }
 
 type ProposalRevision struct {
@@ -868,6 +873,7 @@ type ProposalRevision struct {
 	CreatedAt      pgtype.Timestamptz
 	CheckedPanels  pgtype.Int4
 	PanelsWithData pgtype.Int4
+	WorkspaceID    pgtype.UUID
 }
 
 type ProvisionError struct {
@@ -931,6 +937,7 @@ type RunSession struct {
 	Attempt        int32
 	State          []byte
 	UpdatedAt      pgtype.Timestamptz
+	WorkspaceID    pgtype.UUID
 }
 
 type RunToken struct {
@@ -940,6 +947,7 @@ type RunToken struct {
 	ExpiresAt      pgtype.Timestamptz
 	ClaimEpoch     int32
 	TimeLimited    bool
+	WorkspaceID    pgtype.UUID
 }
 
 type SavedPrompt struct {

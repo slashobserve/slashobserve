@@ -74,8 +74,8 @@ func (e *env) person(t *testing.T, name string, role auth.Role) auth.Principal {
 func (e *env) world(t *testing.T) world {
 	w := world{pat: e.person(t, "Pat", auth.RoleViewer)}
 	other := e.person(t, "Other", auth.RoleViewer)
-	w.chat = scalar[string](t, e.d, `INSERT INTO chats (owner_kind, owner_id) VALUES ('user', $1) RETURNING id::text`, w.pat.ID)
-	w.run = scalar[string](t, e.d, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ('why', 'ask', 'user', $1, 'Pat', $2) RETURNING id::text`, w.pat.ID, w.chat)
+	w.chat = scalar[string](t, e.d, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1) RETURNING id::text`, w.pat.ID)
+	w.run = scalar[string](t, e.d, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ('00000000-0000-0000-0000-000000000001', 'why', 'ask', 'user', $1, 'Pat', $2) RETURNING id::text`, w.pat.ID, w.chat)
 	e.d.Exec(t, `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
 VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
 	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('00000000-0000-0000-0000-000000000001', 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)

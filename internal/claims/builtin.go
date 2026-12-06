@@ -2,12 +2,14 @@ package claims
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
 
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type ModelSettings struct {
@@ -76,6 +78,16 @@ func (s *Service) sessionBase(c Claimer) *url.URL {
 }
 
 func (s *Service) ReleaseHeld(ctx context.Context, c Claimer) error {
+	var errs []error
+	for _, w := range s.served.All() {
+		if err := s.releaseHeldIn(workspace.With(ctx, w), c); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) releaseHeldIn(ctx context.Context, c Claimer) error {
 	held, err := s.db.Queries().ListHeldAgentRequests(ctx, textOf(c.claimant().Key()))
 	if err != nil {
 		return fmt.Errorf("list the runs a claimer holds: %w", err)

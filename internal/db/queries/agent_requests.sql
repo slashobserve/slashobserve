@@ -2,7 +2,7 @@
 SELECT pg_advisory_xact_lock(hashtextextended('agent_requests:dashboard:' || CAST(@dashboard_id::uuid AS text), 0));
 
 -- name: LockAgentRequestClaims :exec
-SELECT pg_advisory_xact_lock(hashtextextended('agent_requests:claim', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountActiveAgentRequests :one
 SELECT count(*) FROM agent_requests
@@ -25,7 +25,7 @@ INSERT INTO agent_requests (
   sqlc.narg('chat_id')::uuid, sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid, sqlc.narg('client_id')::uuid,
   sqlc.narg('applies_finding_id')::uuid, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid, sqlc.narg('model')::text, sqlc.narg('effort')::text
 )
-ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+ON CONFLICT (workspace_id, requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetRunApplyingFinding :one
@@ -272,7 +272,7 @@ WHERE comment_id = ANY(@comment_ids::uuid[])
 ORDER BY comment_id, created_at DESC, id DESC;
 
 -- name: LockObserveRequests :exec
-SELECT pg_advisory_xact_lock(hashtextextended('agent_requests:observe', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountActiveObserveRequestsBy :one
 SELECT count(*) FROM agent_requests
@@ -290,7 +290,7 @@ VALUES (coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), 'ask', 'build', @pro
   sqlc.narg('chat_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz, sqlc.narg('client_id')::uuid,
   sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid,
   sqlc.narg('model')::text, sqlc.narg('effort')::text, @build_new::boolean)
-ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+ON CONFLICT (workspace_id, requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetAgentRequestByID :one
@@ -451,7 +451,7 @@ WHERE r.intent <> 'suggest'
   AND (sqlc.narg('states')::text[] IS NULL OR r.state = ANY(sqlc.narg('states')::text[]));
 
 -- name: LockSuggestRequests :exec
-SELECT pg_advisory_xact_lock(hashtextextended('agent_requests:suggest', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountActiveSuggestRequestsBy :one
 SELECT count(*) FROM agent_requests
@@ -505,7 +505,7 @@ INSERT INTO agent_requests (
   sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, @extra_calls::integer,
   CASE WHEN @conclude::boolean THEN clock_timestamp() END, sqlc.narg('model')::text, sqlc.narg('effort')::text
 )
-ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+ON CONFLICT (workspace_id, requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: CountActiveInvestigateRequestsBy :one
