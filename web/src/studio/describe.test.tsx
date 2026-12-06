@@ -67,6 +67,10 @@ function backtest(patch: Record<string, unknown> = {}) {
   )
 }
 
+function agentInfo(available: boolean) {
+  return fixture(componentSchemas.AgentInfo, { available })
+}
+
 const savedAgent = fixture(componentSchemas.SavedAgent, {
   id: agentId,
   name: "Checkout watcher",
@@ -91,6 +95,7 @@ function app(url: string, routes: Routes = {}, role = asRole("editor")) {
         ],
       },
       "POST /saved-agents/backtest": backtest(),
+      "GET /agent": Response.json(agentInfo(true)),
       ...routes,
     },
   })
@@ -379,6 +384,36 @@ describe("Describe on the new agent page", () => {
       await screen.findByText("Nothing here says what to watch.")
     ).toBeInTheDocument()
     expect(screen.queryByRole("region", { name: /Agent draft/ })).toBeNull()
+  })
+
+  it("shows the composer's no-model note instead of a composer when no model is connected", async () => {
+    app("/agents/new", { "GET /agent": Response.json(agentInfo(false)) })
+    expect(
+      await screen.findByText("No model is connected to this server.")
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText("Describe the agent")).toBeNull()
+  })
+
+  it("holds the send button while the agent is still loading", async () => {
+    app("/agents/new", {
+      "GET /agent": () => new Promise<Response>(() => undefined),
+    })
+    expect(
+      await screen.findByRole("button", { name: "Draft the agent" })
+    ).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("Sending when the agent is ready")).toBeVisible()
+  })
+
+  it("says the agent could not be reached and sends nothing", async () => {
+    const { user, calls } = app("/agents/new", {
+      "GET /agent": problem(500, "internal", "boom"),
+    })
+    await user.type(await screen.findByLabelText("Describe the agent"), "Watch")
+    await user.click(screen.getByRole("button", { name: "Draft the agent" }))
+    expect(
+      await screen.findByText(/Could not reach the agent, so nothing was sent/)
+    ).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(0)
   })
 
   it("points to Manual when the server has no model", async () => {
