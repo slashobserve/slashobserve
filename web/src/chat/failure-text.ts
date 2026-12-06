@@ -159,10 +159,13 @@ const adminLinks: Record<string, FailureLink> = {
   daily_run_limit: settingsLink,
 }
 
-const addedProviderModel = /^prov-[a-z2-7]+\//
+const addedProviderModel = /^prov-[a-z2-7]{8}\//
 
-function keyInSettings(model: string | null | undefined): boolean {
-  return model != null && addedProviderModel.test(model)
+type KeyHome = "settings" | "environment" | "unknown"
+
+function keyHome(model: string | null | undefined): KeyHome {
+  if (model == null) return "unknown"
+  return addedProviderModel.test(model) ? "settings" : "environment"
 }
 
 export function failureAdminLink(
@@ -172,16 +175,20 @@ export function failureAdminLink(
 ): FailureLink | null {
   if (!admin || code === null) return null
   if (code === "provider_auth") {
-    return keyInSettings(model) ? modelsLink : null
+    return keyHome(model) === "environment" ? null : modelsLink
   }
   if (!Object.hasOwn(adminLinks, code)) return null
   return adminLinks[code] ?? null
 }
 
+const keyPlaces: Record<KeyHome, string> = {
+  settings: "Settings > Models",
+  environment: "the server's SLASHOBSERVE_LLM_* environment",
+  unknown: "Settings > Models, or the server's SLASHOBSERVE_LLM_* environment",
+}
+
 function replaceKeyText(admin: boolean, model: string | null | undefined) {
-  const where = keyInSettings(model)
-    ? "Settings > Models"
-    : "the server's SLASHOBSERVE_LLM_* environment"
+  const where = keyPlaces[keyHome(model)]
   return admin
     ? `Replace the key in ${where}, then try again.`
     : `Ask an admin to replace the key in ${where}, then try again.`

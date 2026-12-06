@@ -371,6 +371,20 @@ describe("RequestTurn", () => {
       /Ask an admin to replace the key in Settings > Models, then try again\./,
       null,
     ],
+    [
+      "a run with no recorded model",
+      null,
+      "admin",
+      /Replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
+      "/settings#models",
+    ],
+    [
+      "a run with no recorded model seen by a person who is not an admin",
+      null,
+      "editor",
+      /Ask an admin to replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
+      null,
+    ],
   ] as const)(
     "names the refused key of %s and offers no Resume",
     async (_name, model, role, next, settings) => {
