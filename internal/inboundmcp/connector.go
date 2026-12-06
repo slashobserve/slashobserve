@@ -31,6 +31,7 @@ const (
 	FailureTooManyTools = "too_many_tools"
 	FailureNoSecretKey  = "secret_key_missing"
 	FailureUnreadable   = "secret_unreadable"
+	FailureKeyLookup    = "secret_key_lookup_failed"
 )
 
 var errNoTripper = errors.New("no round tripper for this source")

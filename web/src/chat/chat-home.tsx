@@ -52,10 +52,22 @@ function HomeComposer({
 }) {
   const noDatasource = useNoDatasource()
   const narrow = useNarrow()
+  const contextChips =
+    about === undefined
+      ? []
+      : [
+          {
+            id: "dashboard",
+            label: `Dashboard: ${about.title}`,
+            onRemove: onRemoveDashboard,
+            covers: { kind: "dashboard" as const, id: about.id },
+          },
+        ]
   const model = useComposer({
     subject: about === undefined ? null : { kind: "dashboard", id: about.id },
     place: { kind: "chat", chatId: null },
     scope: turnScopeOf(scope),
+    contextChips,
     gate: ungated,
     initialText: initialPrompt,
     defaultKind: kind,
@@ -67,18 +79,7 @@ function HomeComposer({
       size="full"
       rows={3}
       disabled={disabled || noDatasource}
-      contextChips={
-        about === undefined
-          ? []
-          : [
-              {
-                id: "dashboard",
-                label: `Dashboard: ${about.title}`,
-                onRemove: onRemoveDashboard,
-                covers: { kind: "dashboard", id: about.id },
-              },
-            ]
-      }
+      contextChips={contextChips}
       placeholder={
         noDatasource ? noDatasourcePlaceholder : scopePlaceholder(scope, narrow)
       }

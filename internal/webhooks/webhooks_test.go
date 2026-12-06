@@ -164,7 +164,7 @@ func (e *env) service(key sealed.Key, list egress.Allowlist) *Service {
 	return NewService(Deps{DB: e.d.DB, Activity: e.store, Principals: e.people, Domains: list, Sender: e.recv, Key: key, Logger: e.logger})
 }
 
-func (e *env) newWorker(key sealed.Key) *Worker {
+func (e *env) newWorker(key sealed.Sealer) *Worker {
 	return NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: e.people, Sender: e.recv, Key: key, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default())})
 }
 
@@ -299,10 +299,10 @@ func TestAnAdminSetsUpAWebhookWhoseSecretIsShownOnlyOnce(t *testing.T) {
 	if bytes.Contains(stored, []byte(secret)) || bytes.Contains(stored, []byte(secret[len(secretPrefix):])) {
 		t.Error("the secret is stored in the clear")
 	}
-	if opened, err := openSecret(testKey, uuidOf(t, id), stored); err != nil || opened != secret {
+	if opened, err := openSecret(t.Context(), testKey, uuidOf(t, id), stored); err != nil || opened != secret {
 		t.Errorf("the stored secret opens to %q, %v", opened, err)
 	}
-	if _, err := openSecret(otherKey, uuidOf(t, id), stored); !errors.Is(err, ErrSecretUnreadable) {
+	if _, err := openSecret(t.Context(), otherKey, uuidOf(t, id), stored); !errors.Is(err, ErrSecretUnreadable) {
 		t.Errorf("another key = %v", err)
 	}
 
@@ -770,6 +770,31 @@ func TestASecretThatCannotBeReadOrAnExpiredEventIsNeverSent(t *testing.T) {
 	e.rename(src, "three")
 	if sent := e.pass(); len(sent) != 1 || !strings.Contains(string(sent[0].Body), `"name":"three"`) {
 		t.Errorf("after the expired run = %d", len(sent))
+	}
+}
+
+type failingLookup struct{ sealed.Key }
+
+func (failingLookup) Open(context.Context, string, pgtype.UUID, []byte) ([]byte, error) {
+	return nil, fmt.Errorf("%w: connection reset", sealed.ErrKeyLookup)
+}
+
+func TestAFailedKeyLookupDoesNotDisableAWebhookAndTheDeliveryGoesOutLater(t *testing.T) {
+	e := newEnv(t)
+	hook, _ := e.create("hook", "", activity.TypeWebhookUpdated)
+	src, _ := e.create("source", "", activity.TypeWebhookDeleted)
+	e.rename(src, "one")
+	e.worker = e.newWorker(failingLookup{testKey})
+	if sent := e.pass(); len(sent) != 0 {
+		t.Errorf("sent %d while the key could not be looked up", len(sent))
+	}
+	if h := e.hook(hook); !h.Enabled || h.DisabledReason != "" {
+		t.Errorf("a failed key lookup disabled the webhook: %+v", h)
+	}
+	e.logs.AssertSafeFailure(t, e.logs.Find(t, "open webhook secret"), "webhook_secret_lookup_failed")
+	e.worker = e.newWorker(testKey)
+	if sent := e.pass(); len(sent) != 1 {
+		t.Errorf("after the lookup recovered = %d sent", len(sent))
 	}
 }
 

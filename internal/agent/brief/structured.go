@@ -8,6 +8,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/prompts"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func Structured(statuses []datasource.Status, everyone func(uid string) bool, t Task, v View, draft json.RawMessage) tools.RunBrief {
@@ -47,8 +48,16 @@ func structuredRequest(t Task) tools.BriefRequest {
 			Anchor: t.Pointer.Anchor, BlockID: nonEmpty(t.Pointer.BlockID), ObservationID: nonEmpty(t.Pointer.ObservationID), ThreadAsk: t.Pointer.ThreadAsk,
 		},
 		DatasourceUIDs: names(t.Datasources), Services: names(t.Services),
+		Context:  contextOf(t.Context),
 		BuildNew: t.BuildNew,
 	}
+}
+
+func contextOf(refs []revisions.ContextRef) []revisions.ContextRef {
+	if refs == nil {
+		return []revisions.ContextRef{}
+	}
+	return slices.Clone(refs)
 }
 
 func inScope(statuses []datasource.Status, uids []string) []datasource.Status {

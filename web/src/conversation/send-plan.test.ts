@@ -308,6 +308,71 @@ describe("what a send does", () => {
     })
   })
 
+  it("carries the references of a message into every send that starts or continues a run", () => {
+    const context = [
+      { kind: "dashboard" as const, id: "d1" },
+      { kind: "service" as const, id: "cart", parent_id: "tempo" },
+    ]
+    const withRefs = draft({ context })
+    expect(planSend(newChat, dashboard, toAgent, withRefs)).toMatchObject({
+      via: "chat.turn",
+      input: { kind: "ask", context },
+    })
+    expect(
+      planSend(newChat, null, toAgent, { ...withRefs, command: "investigate" })
+    ).toMatchObject({
+      via: "chat.turn",
+      input: { kind: "investigate", context },
+    })
+    expect(
+      planSend(newChat, dashboard, toAgent, { ...withRefs, kind: "revise" })
+    ).toMatchObject({ via: "chat.turn", input: { kind: "revise", context } })
+    expect(
+      planSend(chat, null, toAgent, { ...withRefs, queues: true })
+    ).toEqual({
+      via: "chat.queue",
+      chatId: "c1",
+      prompt: "why",
+      kind: "ask",
+      context,
+    })
+    expect(
+      planSend(
+        threadPlace("t1", { agent, agent_off: false }),
+        dashboard,
+        { to: "agent", visibleTo: "everyone" },
+        withRefs
+      )
+    ).toMatchObject({ via: "thread.reply", context })
+    expect(
+      planSend(
+        threadPlace(null),
+        dashboard,
+        { to: "agent", visibleTo: "everyone" },
+        withRefs
+      )
+    ).toMatchObject({ via: "thread.open", context })
+  })
+
+  it("sends no context field for a message with no references, or an import", () => {
+    for (const planned of [
+      planSend(newChat, dashboard, toAgent, draft()),
+      planSend(newChat, dashboard, toAgent, draft({ context: [] })),
+      planSend(chat, null, toAgent, draft({ queues: true, context: [] })),
+      planSend(
+        newChat,
+        null,
+        toAgent,
+        draft({
+          command: "import",
+          context: [{ kind: "datasource", id: "prom" }],
+        })
+      ),
+    ]) {
+      expect(JSON.stringify(planned)).not.toContain("context")
+    }
+  })
+
   it("replies in a thread and lets the server pick the recipient unless chosen", () => {
     const place = threadPlace("t1", { agent, agent_off: false })
     const delivery = { to: "agent" as const, visibleTo: "everyone" as const }

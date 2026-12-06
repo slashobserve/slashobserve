@@ -5,16 +5,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -25,6 +28,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -680,4 +684,98 @@ func TestReconcileReportsAnUnreadableTable(t *testing.T) {
 		t.Error("reconcile on a closed pool")
 	}
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")), http.StatusInternalServerError, "internal", "internal error")
+}
+
+func TestADatasourceStillConnectsAfterItsCredentialsAreResealedWithTheWorkspaceKey(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	p := newProm(t)
+	body := promBody("metrics", p.URL)
+	body["username"] = "reader"
+	body["secrets"] = map[string]any{"password": sealedB, "headers": map[string]string{"X-Scope": sealedC}}
+	if rec := e.do(t, admin, http.MethodPost, "/datasources", body); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	ctx := workspace.With(t.Context(), workspace.Default())
+	logger, _ := logtest.New()
+	ring := secretkeys.New(e.db.DB, sealed.Key(bytes.Repeat([]byte{7}, 32)), logger)
+	if err := ring.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	done, err := ring.Reseal(ctx)
+	if err != nil || done.Datasources != 1 {
+		t.Fatalf("reseal = %+v, %v", done, err)
+	}
+	reg, err := datasource.NewRegistry(logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := datasourceadmin.New(datasourceadmin.Deps{DB: e.db.DB, Registry: reg, Slots: &slots{total: map[string]int{}}, Key: ring, Domains: e.domains, Access: folders.NewAccess(e.db.DB), Served: workspace.NewServed(workspace.Default()), Logger: logger})
+	if err := svc.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	in, err := reg.For(admins(ctx), "metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Datasource.CheckHealth(ctx); err != nil {
+		t.Fatalf("health after the upgrade = %v", err)
+	}
+	h := p.seen()[len(p.seen())-1]
+	if h.Get("X-Scope") != sealedC || !strings.HasPrefix(h.Get("Authorization"), "Basic ") {
+		t.Errorf("the resealed credentials did not reach the datasource: %v", h)
+	}
+}
+
+type flakyKey struct {
+	sealed.Key
+	failing *atomic.Bool
+}
+
+func (k flakyKey) Open(ctx context.Context, purpose string, id pgtype.UUID, data []byte) ([]byte, error) {
+	if k.failing.Load() {
+		return nil, fmt.Errorf("%w: connection reset", sealed.ErrKeyLookup)
+	}
+	return k.Key.Open(ctx, purpose, id, data)
+}
+
+func TestAFailedKeyLookupIsNotRememberedAsUnreadableCredentials(t *testing.T) {
+	t.Parallel()
+	failing := &atomic.Bool{}
+	e := newEnv(t, options{key: nil})
+	p := newProm(t)
+	body := promBody("metrics", p.URL)
+	body["secrets"] = map[string]any{"bearer_token": sealedA}
+	if rec := e.do(t, admin, http.MethodPost, "/datasources", body); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	logger, _ := logtest.New()
+	reg, err := datasource.NewRegistry(logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := datasourceadmin.New(datasourceadmin.Deps{DB: e.db.DB, Registry: reg, Slots: &slots{total: map[string]int{}}, Key: flakyKey{sealed.Key(bytes.Repeat([]byte{7}, 32)), failing}, Domains: e.domains, Access: folders.NewAccess(e.db.DB), Served: workspace.NewServed(workspace.Default()), Logger: logger})
+	ctx := workspace.With(t.Context(), workspace.Default())
+	failing.Store(true)
+	if err := svc.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	in, err := reg.For(admins(ctx), "metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Datasource.CheckHealth(ctx); err == nil || errors.Is(err, datasource.ErrUnreadable) {
+		t.Errorf("a failed lookup showed as %v", err)
+	}
+	failing.Store(false)
+	if err := svc.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	in, err = reg.For(admins(ctx), "metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Datasource.CheckHealth(ctx); err != nil {
+		t.Errorf("the datasource stayed unavailable after the lookup recovered: %v", err)
+	}
 }

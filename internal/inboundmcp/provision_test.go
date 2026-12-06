@@ -1,6 +1,8 @@
 package inboundmcp
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -52,7 +56,7 @@ func TestProvisioningKeepsFileSourcesInStepWithTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plain, err := sealed.Key(secretKey).Open(secretPurpose, row.ID, row.Secret); err != nil || string(plain) != apiKey || strings.Contains(string(row.Secret), apiKey) {
+	if plain, err := sealed.Key(secretKey).Open(t.Context(), sealed.PurposeMCPSourceSecret, row.ID, row.Secret); err != nil || string(plain) != apiKey || strings.Contains(string(row.Secret), apiKey) {
 		t.Errorf("the provisioned secret is not sealed to its row: %v", err)
 	}
 	refused := `{"error":"this MCP source is defined in the MCP sources file on the server and cannot be changed here","code":"provisioned"}`
@@ -111,6 +115,38 @@ func TestProvisioningKeepsFileSourcesInStepWithTheFile(t *testing.T) {
 	}
 	if got := e.scalar(`SELECT string_agg(uid, ',' ORDER BY uid) FROM mcp_sources`); got != "spare" {
 		t.Errorf("sources left = %s", got)
+	}
+}
+
+type lookupFails struct{ sealed.Key }
+
+func (lookupFails) Open(context.Context, string, pgtype.UUID, []byte) ([]byte, error) {
+	return nil, fmt.Errorf("%w: connection reset", sealed.ErrKeyLookup)
+}
+
+func TestAFailedKeyLookupIsNotTakenForChangedCredentials(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(o *options) { o.connect = plainConnector })
+	if err := e.svc.Provision(t.Context(), fileSources()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := e.svc.row(t.Context(), "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.key = lookupFails{sealed.Key(secretKey)}
+	if err := e.svc.Provision(t.Context(), fileSources()); !errors.Is(err, sealed.ErrKeyLookup) {
+		t.Errorf("provisioning with a failing lookup = %v", err)
+	}
+	after, err := e.svc.row(t.Context(), "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before.Secret, after.Secret) || !after.UpdatedAt.Time.Equal(before.UpdatedAt.Time) {
+		t.Errorf("a failed lookup rewrote the source's secret")
+	}
+	if _, failure, err := e.svc.open(t.Context(), after); failure != "" || !errors.Is(err, sealed.ErrKeyLookup) {
+		t.Errorf("open = %q, %v", failure, err)
 	}
 }
 

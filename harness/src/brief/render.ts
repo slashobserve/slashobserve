@@ -85,6 +85,41 @@ function scopeNote(datasources: string[], services: string[]): string {
   return parts.join("\n\n")
 }
 
+type ContextRef = RunBrief["request"]["context"][number]
+
+const contextKinds: Record<ContextRef["kind"], string> = {
+  dashboard: "dashboard",
+  panel: "panel",
+  observation: "observation",
+  saved_search: "saved search",
+  datasource: "datasource",
+  service: "service",
+  time_range: "time range",
+  person: "person",
+  agent: "agent",
+}
+
+function contextLine(ref: ContextRef): string {
+  if (ref.kind === "time_range") {
+    return `- ${contextKinds[ref.kind]} ${ref.from ?? ""} to ${ref.to ?? ""}`
+  }
+  const name = ref.name ?? ""
+  const id = ref.id ?? ""
+  const label = name !== "" && name !== id ? `${JSON.stringify(name)} ` : ""
+  const parent = ref.parent_id ? ` of ${ref.parent_id}` : ""
+  return `- ${contextKinds[ref.kind]} ${label}(id ${id}${parent})`
+}
+
+function contextNote(refs: ContextRef[]): string {
+  if (refs.length === 0) {
+    return ""
+  }
+  return [
+    "Context: the person attached these references to the request, each by the id the server checked they can read; they are what the question is about, so use the ids, never a name read out of the text.",
+    ...refs.map(contextLine),
+  ].join("\n")
+}
+
 function asOfNote(at: number): string {
   return `Now is ${formatRFC3339(at)} for this run: every relative time, such as now-1h, resolves to it, and the data may end there.`
 }
@@ -174,6 +209,10 @@ export function render(
   const scope = scopeNote(r.datasource_uids, r.services)
   if (scope !== "" && r.mode !== "suggest") {
     context += "\n\n" + scope
+  }
+  const attached = contextNote(r.context)
+  if (attached !== "" && r.mode !== "suggest") {
+    context += "\n\n" + attached
   }
   if (r.mode !== "suggest") {
     context += "\n\n" + clockNote(r.time_zone ?? "", r.zone, at)

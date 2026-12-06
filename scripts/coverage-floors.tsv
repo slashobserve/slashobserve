@@ -37,7 +37,7 @@ internal/datasource/otlphttp	100
 internal/datasource/prometheus	96.3
 internal/datasource/provision	100
 internal/datasource/tempo	97.3
-internal/datasourceadmin	86.7
+internal/datasourceadmin	87.1
 internal/db	84.6
 internal/discoveryhttp	100
 internal/draftbudget	100
@@ -52,7 +52,7 @@ internal/findings	91.4
 internal/fleet	96.7
 internal/folders	92.9
 internal/forbidden	100
-internal/grafanaconn	91.5
+internal/grafanaconn	91.9
 internal/grantmode	100
 internal/harness	98.2
 internal/health	89.5
@@ -61,7 +61,7 @@ internal/health/repairprompt	100
 internal/homedash	96.9
 internal/httpapi	100
 internal/imports	87.8
-internal/inboundmcp	92.3
+internal/inboundmcp	92.6
 internal/kql	100
 internal/lifecycle	100
 internal/links	100
@@ -94,7 +94,8 @@ internal/revisions	79.2
 internal/runsession	90.5
 internal/savedsearches	91.8
 internal/scheduler	96.4
-internal/sealed	91.8
+internal/sealed	93.7
+internal/secretkeys	86.5
 internal/search	98.5
 internal/server	97.8
 internal/server/mcp	95.0
@@ -112,7 +113,7 @@ internal/ttlcache	100
 internal/users	82.0
 internal/usertext	98.1
 internal/viewers	93.5
-internal/webhooks	88.8
+internal/webhooks	89.4
 internal/workspace	100
 internal/workspacesettings	85.0
 loadtest	98.9

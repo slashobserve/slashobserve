@@ -72,7 +72,7 @@ func (s *Service) provisionNew(ctx context.Context, q *dbsqlc.Queries, in Input,
 	params := dbsqlc.InsertMCPSourceParams{ID: id, Uid: in.UID, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Provisioned: true, AllowPrivate: in.AllowPrivate}
 	if in.Secret != "" {
 		var err error
-		if params.Secret, err = s.seal(id, in.Secret); err != nil {
+		if params.Secret, err = s.seal(ctx, id, in.Secret); err != nil {
 			return err
 		}
 	}
@@ -84,7 +84,10 @@ func (s *Service) provisionNew(ctx context.Context, q *dbsqlc.Queries, in Input,
 }
 
 func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, in Input, host string, row dbsqlc.McpSource) error {
-	current, _ := s.open(row)
+	current, _, err := s.open(ctx, row)
+	if err != nil {
+		return err
+	}
 	credentials := current.Reveal() != in.Secret || row.SecretHeader.String != in.SecretHeader
 	next := revision{host: host, credentials: credentials, params: dbsqlc.UpdateMCPSourceParams{
 		Uid: row.Uid, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Secret: row.Secret, Provisioned: true, AllowPrivate: in.AllowPrivate,
@@ -93,7 +96,7 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, in I
 		next.params.Secret = nil
 		if in.Secret != "" {
 			var err error
-			if next.params.Secret, err = s.seal(row.ID, in.Secret); err != nil {
+			if next.params.Secret, err = s.seal(ctx, row.ID, in.Secret); err != nil {
 				return err
 			}
 		}

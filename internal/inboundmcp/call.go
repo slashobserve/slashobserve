@@ -267,7 +267,10 @@ func (s *Service) dispatch(ctx context.Context, access datasource.Access, attemp
 		return tools.ContextResult{}, &tools.ContextFailure{Code: tools.ContextCodeSourceBusy, Message: fmt.Sprintf("the MCP source %s already has %d calls in flight from this server; wait for them or go on without it", row.Uid, s.limits.InFlight)}
 	}
 	defer release()
-	secret, failure := s.open(row)
+	secret, failure, err := s.open(ctx, row)
+	if err != nil {
+		return tools.ContextResult{}, down(row.Uid, FailureKeyLookup, s.limits.Timeout)
+	}
 	if failure != "" {
 		return tools.ContextResult{}, down(row.Uid, failure, s.limits.Timeout)
 	}
@@ -366,6 +369,7 @@ var downWording = map[string]string{
 	FailureUnreachable:  "it could not be reached",
 	FailureNoSecretKey:  "this server cannot read its secret",
 	FailureUnreadable:   "this server cannot read its secret",
+	FailureKeyLookup:    "this server could not look up its secret key just now; try again shortly",
 }
 
 func down(uid, reason string, timeout time.Duration) error {

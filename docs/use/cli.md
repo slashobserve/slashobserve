@@ -186,7 +186,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version` and `webhooks`.
+The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks` and `workspace`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -291,6 +291,10 @@ Three flags scope any prompt:
 - `--service <name>` names a service the run focuses on; repeat it for more, at most 20.
 - `--from` and `--to`, together, set the window of a question about no dashboard, such as `--from now-6h --to now`.
   They exit 2 with `--dashboard`, or one without the other.
+
+`--context <kind>:<reference>` attaches a typed reference the question is about, and repeats for more, at most 20: `dashboard:<id>`, `panel:<dashboard id>/<panel id>`, `observation:<id>`, `saved_search:<id>`, `datasource:<uid>`, `service:<name>` or `service:<datasource uid>/<name>`, one `time_range:<from>..<to>`, `person:<user id>` and `agent:<observe, connection id or service account id>`.
+A person is kept only with a dashboard or observation they can view.
+The server leaves out a reference you cannot read or that no longer exists and says how many in `context_dropped`, and `observe status` lists the references a run carries.
 
 `--model <name>` runs the prompt on another model of the built-in agent, its `ID` from `observe models` or the bare model name; without it the run uses the server's default.
 `--effort <effort>` sets the reasoning effort, one the model takes; without it the run uses the model's default.
@@ -2062,6 +2066,20 @@ observe teams list
   `observe people list` prints the person ids.
 - `delete <team id>` deletes the team.
 
+### Workspace
+
+`observe workspace rotate-secret-key` makes a new data key for the workspace and seals every stored credential again with it, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes.
+It needs an Admin key and takes no flags other than `--json` and `-q`.
+
+```sh
+observe workspace rotate-secret-key
+```
+
+It prints `Rotated the workspace's secret key to version <n>` and how many datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets were sealed again.
+A credential the server cannot read with `SLASHOBSERVE_SECRET_KEY` is left as it is and counted in a notice.
+Without `SLASHOBSERVE_SECRET_KEY` the command fails with `secret_key_missing`.
+The same call is `POST /api/v1/workspace/secret-key/rotate`, and it is audited as `workspace.secret_key_rotate`.
+
 ## Use the CLI from an agent
 
 ### Agent skill
@@ -2267,7 +2285,7 @@ These commands need more.
 | Role | Commands |
 | --- | --- |
 | Editor | `investigate`, `folders create`, `health repair`, `annotate` without `--dashboard` |
-| Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run` |
+| Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run`, `workspace rotate-secret-key` |
 | Admin | `datasources get`, `add`, `edit`, `test` and `remove` |
 | Admin | `requests list --scope all`, `chats list --scope all`, `folders permissions admins-only` |
 | Admin | `investigate --as-of` |
@@ -2450,3 +2468,4 @@ Every command also takes the global flags.
 | `people invite <email>` | `--role` |
 | `people uninvite <invite id>` | None. |
 | `teams list`, `create <name>`, `delete <id>`, `add <team> <person>`, `remove <team> <person>` | None. |
+| `workspace rotate-secret-key` | None. |

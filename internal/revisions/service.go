@@ -40,6 +40,7 @@ type Service struct {
 	replies      replyRounds
 	logger       *slog.Logger
 	panels       PanelChecker
+	mentionables Mentionables
 	specs        SpecReader
 	builds       Builds
 	threads      Threads
@@ -185,6 +186,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		ClientID:         p.clientID,
 		AppliesFindingID: p.AppliesFindingID,
 		Scope:            scopeColumn(ctx),
+		Context:          contextColumn(ctx),
 		RerunOf:          rerunOf(ctx),
 		Model:            s.modelColumn(ctx, p.Assignee),
 		Effort:           s.effortColumn(ctx, p.Assignee),
@@ -324,6 +326,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		ContextFrom:      timestamp(turn.from),
 		ContextTo:        timestamp(turn.to),
 		Scope:            scopeColumn(ctx),
+		Context:          contextColumn(ctx),
 		RerunOf:          rerunOf(ctx),
 		Model:            s.modelColumn(ctx, Assignee{}),
 		Effort:           s.effortColumn(ctx, Assignee{}),
@@ -446,6 +449,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		SubjectObservationID: p.subject(),
 		Investigation:        p.investigation(),
 		Scope:                scopeColumn(ctx),
+		Context:              contextColumn(ctx),
 		RerunOf:              rerunOf(ctx),
 
 		ContinuesID:  p.ContinuesID,

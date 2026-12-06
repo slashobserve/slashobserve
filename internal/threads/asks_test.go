@@ -2,6 +2,7 @@ package threads_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -215,4 +216,63 @@ func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":1}`), http.StatusBadRequest, "invalid_request", "")
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/x/messages", `{"body":"x"}`), http.StatusBadRequest, "invalid_request", "")
+}
+
+func wantLeftOut(t *testing.T, rec *httptest.ResponseRecorder, count int) {
+	t.Helper()
+	got := decode[map[string]any](t, rec)
+	if rec.Code != http.StatusCreated || got["context_dropped"] != float64(count) {
+		t.Errorf("got %d %s, want 201 leaving out %d", rec.Code, rec.Body, count)
+	}
+}
+
+func TestAnAskCarriesItsContextAndLeavesOutAReferenceTheAskerCannotRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+
+	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@observe why","context":[{"kind":"service","id":"cart"},{"kind":"service","id":"cart"}]}`)
+	if got := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID); !strings.Contains(got, `"id": "cart"`) || strings.Count(got, "kind") != 1 {
+		t.Errorf("the opening ask stored %q", got)
+	}
+	reply := w.reply(t, "ed", th.Thread.ID, `{"to":"agent","body":"and now?","context":[{"kind":"dashboard","id":"`+board.String()+`"}]}`)
+	if got := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, reply.Message.Run.ID); !strings.Contains(got, "Checkout") {
+		t.Errorf("the reply stored %q", got)
+	}
+	plain := w.reply(t, "ed", th.Thread.ID, `{"to":"agent","body":"once more"}`)
+	if got := w.text(t, `SELECT coalesce(context::text, '-') FROM agent_requests WHERE id = $1`, plain.Message.Run.ID); got != "-" {
+		t.Errorf("a reply with no context stored %q", got)
+	}
+	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"dashboard","id":"00000000-0000-0000-0000-000000000000"}]}`), 1)
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"team","id":"x"}]}`), http.StatusBadRequest, "invalid_request", "")
+}
+
+func TestAnAskKeepsAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor, "ops")
+	ann := w.user(t, "ann", auth.RoleViewer, "ops")
+	bob := w.user(t, "bob", auth.RoleViewer)
+	bot := w.key(t, "bot", auth.RoleEditor)
+	w.exec(t, `UPDATE service_accounts SET takes_runs = true WHERE id = $1`, bot.ID)
+	board := w.dashboard(t, ed, w.restricted(t, "Ops", "ops"), "Payroll")
+
+	body := func(refs string) string {
+		return `{"target":"dashboard:` + board.String() + `","body":"@observe who knows?","context":` + refs + `}`
+	}
+	th := w.open(t, "ed", body(`[{"kind":"person","id":"`+ann.ID+`"},{"kind":"agent","id":"observe"},{"kind":"agent","id":"`+bot.ID+`"}]`))
+	stored := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID)
+	for _, want := range []string{`"kind": "person"`, `"name": "ann"`, `"name": "Observe Agent"`, `"name": "bot"`} {
+		if !strings.Contains(stored, want) {
+			t.Errorf("the ask stored %q, want %s", stored, want)
+		}
+	}
+
+	hidden := `[{"kind":"person","id":"` + bob.ID + `"}]`
+	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":`+hidden+`}`), 1)
+	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads", body(hidden)), 1)
+	for _, ref := range []string{`{"kind":"agent","id":"00000000-0000-0000-0000-000000000000"}`, `{"kind":"agent","id":"not-an-agent"}`, `{"kind":"person","id":"00000000-0000-0000-0000-000000000000"}`} {
+		wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[`+ref+`]}`), 1)
+	}
 }

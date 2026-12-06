@@ -61,6 +61,7 @@ type QueuedTurn struct {
 	Prompt    string
 	Kind      string
 	State     QueuedTurnState
+	Context   []ContextRef
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -70,6 +71,8 @@ type QueueTurnInput struct {
 	Kind   *string `json:"kind"`
 	Model  *string `json:"model"`
 	Effort *string `json:"effort"`
+
+	Context []ContextRef `json:"context"`
 }
 
 func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
@@ -77,6 +80,7 @@ func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
 		Prompt:    row.Prompt,
 		Kind:      row.Kind,
 		State:     queuedTurnStateOf(row),
+		Context:   decodeContext(row.Context),
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}
@@ -110,21 +114,38 @@ func checkQueueTurn(in QueueTurnInput, chat dbsqlc.GetOwnChatForQueueRow) (strin
 	return prompt, kind, nil
 }
 
-func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, in QueueTurnInput) error {
+func (s *Service) withChatSubject(ctx context.Context, id pgtype.UUID, by auth.Principal, ownerID pgtype.UUID) context.Context {
+	chat, err := s.db.Queries().GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
+	switch {
+	case err != nil:
+		return ctx
+	case chat.ObservationID.Valid:
+		return WithContextSubject(ctx, "observation", chat.ObservationID)
+	case chat.DashboardID.Valid:
+		return WithContextSubject(ctx, "dashboard", chat.DashboardID)
+	}
+	return ctx
+}
+
+func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, in QueueTurnInput) (int, error) {
 	ownerID, err := db.ParseUUID(by.ID)
 	if err != nil {
-		return fmt.Errorf("chat owner id: %w", err)
+		return 0, fmt.Errorf("chat owner id: %w", err)
 	}
 	columns, err := actor.In(ctx, by, "").Columns()
 	if err != nil {
-		return fmt.Errorf("chat owner: %w", err)
+		return 0, fmt.Errorf("chat owner: %w", err)
 	}
 	originKind, _ := origin.From(ctx).Columns()
 	choice, err := s.checkChoice(in.Model, in.Effort)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	refs, dropped, err := s.CheckContext(s.withChatSubject(ctx, id, by, ownerID), by, in.Context)
+	if err != nil {
+		return 0, err
+	}
+	return dropped, s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		chat, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -139,7 +160,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		if !chat.Active {
 			return ErrNoActiveTurn
 		}
-		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: choice.Model, Valid: choice.Model != ""}, Effort: pgtype.Text{String: choice.Effort, Valid: choice.Effort != ""}})
+		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: choice.Model, Valid: choice.Model != ""}, Effort: pgtype.Text{String: choice.Effort, Valid: choice.Effort != ""}, Context: encodeContext(refs)})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrQueuedTurnStarting
@@ -356,7 +377,7 @@ func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsql
 
 func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
 	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
-	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID}
+	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID, Context: decodeContext(turn.Context)}
 	model := s.catalogue.RunModel(turn.Model.String)
 	if turn.Model.Valid && model != "" {
 		req.Model = &model

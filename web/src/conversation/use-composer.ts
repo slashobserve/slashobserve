@@ -19,6 +19,7 @@ import {
   usePromptHistory,
   type HistoryCursor,
 } from "@/chat/prompt-history"
+import type { ContextChip } from "@/chat/context-chips"
 import { emptyPromptText } from "@/chat/prompt-length"
 import {
   chatCommands,
@@ -84,6 +85,7 @@ import {
   type GateInput,
   type Place,
 } from "./delivery"
+import { contextRefs, leftOutText, withContext } from "./context-refs"
 import { useSentChoice, withModelChoice } from "./model-choice"
 import { inferredKind } from "./run-kind-guess"
 import {
@@ -124,7 +126,7 @@ import {
 export type SentResult =
   | { via: "thread"; sent: SentMessage }
   | { via: "chat"; request: ObserveRequest; opens: Opens }
-  | { via: "queued"; queued: QueuedTurn | null }
+  | { via: "queued"; queued: QueuedTurn | null; dropped: number }
 
 export type ComposerInput = {
   subject: Subject | null
@@ -138,10 +140,22 @@ export type ComposerInput = {
   replyToId?: string | undefined
   range?: { from: string; to: string }
   scope?: TurnScope | undefined
+  contextChips?: readonly ContextChip[]
   timeZone?: string
   runningRequestId?: string | undefined
   defaultKind?: RunKind | undefined
   queues?: boolean
+}
+
+function droppedBy(result: SentResult): number {
+  switch (result.via) {
+    case "thread":
+      return result.sent.contextDropped
+    case "chat":
+      return result.request.context_dropped ?? 0
+    case "queued":
+      return result.dropped
+  }
 }
 
 export type Failure = { text: string; invalid: boolean }
@@ -180,6 +194,7 @@ export type ComposerModel = {
   failure: Failure | null
   started: { sent: SentMessage; agentName: string } | null
   announcement: { text: string; count: number }
+  leftOut: string | null
   pending: boolean
   holding: boolean
   cancelHold: () => void
@@ -320,6 +335,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             anchor: send.anchor,
             timeZone: zone,
+            context: send.context,
             ...sentChoice(),
           }),
         }
@@ -334,6 +350,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             replyToId: send.replyToId,
             timeZone: zone,
+            context: send.context,
             ...sentChoice(),
           }),
         }
@@ -362,11 +379,20 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       case "chat.queue": {
         const chat = await queueTurn.mutateAsync(
           withModelChoice(
-            { chatId: send.chatId, prompt: send.prompt, kind: send.kind },
+            {
+              chatId: send.chatId,
+              prompt: send.prompt,
+              kind: send.kind,
+              ...withContext(send.context),
+            },
             sentChoice()
           )
         )
-        return { via: "queued", queued: chat.queued_turn }
+        return {
+          via: "queued",
+          queued: chat.queued_turn,
+          dropped: chat.context_dropped ?? 0,
+        }
       }
     }
   }
@@ -393,6 +419,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const [chosen, setChosen] = useState<Partial<Delivery>>({})
   const [cursor, setCursor] = useState<HistoryCursor>(freshCursor)
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 })
+  const [leftOut, setLeftOut] = useState<string | null>(null)
   const key = placeKey(place)
   const [store] = useState(() =>
     createStore<PlacedSend>(() => sendAt(key, newClientId()))
@@ -730,6 +757,10 @@ export function useComposer(input: ComposerInput): ComposerModel {
     kind: RunKind | null
     command: PageCommand | null
   }) {
+    const window =
+      time === null
+        ? null
+        : timeWindow(time.span, Date.now(), agentZone(input.timeZone))
     const plan = planSend(place, subject, delivery, {
       body: turn.body,
       clientId: turn.clientId,
@@ -738,11 +769,18 @@ export function useComposer(input: ComposerInput): ComposerModel {
       queues: input.queues === true,
       target: time === null ? input.target : withoutWindow(input.target),
       replyToId: input.replyToId,
-      range:
-        time === null
-          ? input.range
-          : timeWindow(time.span, Date.now(), agentZone(input.timeZone)),
+      range: window === null ? input.range : window,
       scope: input.scope,
+      context:
+        delivery.to === "agent"
+          ? contextRefs({
+              chips: input.contextChips ?? [],
+              tokens: tokenState.tokens,
+              subject,
+              window,
+              mentions: turn.body,
+            })
+          : [],
       toChosen: chosen.to !== undefined,
     })
     return plan
@@ -808,6 +846,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
       return
     }
     dispatch({ type: "send_started", place: key, body: wire })
+    setLeftOut(null)
     const agentName = recipientName(place, wire, agents)
     let result: SentResult
     try {
@@ -834,6 +873,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
       return
     }
     sent()
+    setLeftOut(leftOutText(droppedBy(result)))
     dispatch({
       type: "delivered",
       place: key,
@@ -905,6 +945,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
         ? send.started
         : null,
     announcement,
+    leftOut,
     pending,
     holding: send.status === "holding",
     cancelHold,

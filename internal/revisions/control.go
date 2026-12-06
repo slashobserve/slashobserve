@@ -372,8 +372,12 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 	}
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
+	again, err := s.againScope(ctx, by, row)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
 	var next dbsqlc.AgentRequest
-	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := checkContinuable(ctx, q, row); err != nil {
 			return err
 		}
@@ -383,7 +387,7 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 		var err error
 		threadMessage, threadContext := threadOf(row)
 		if row.DashboardID.Valid {
-			next, err = s.Enqueue(againScope(ctx, row), q, EnqueueParams{
+			next, err = s.Enqueue(again, q, EnqueueParams{
 				DashboardID:  row.DashboardID,
 				CommentID:    row.CommentID,
 				Prompt:       row.Prompt,
@@ -402,7 +406,7 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 				chat: againChat(row, by),
 			})
 		} else {
-			next, err = s.enqueueObserve(againScope(ctx, row), q, by, row.Prompt, observeTurn{chat: againChat(row, by), continues: row.ID, note: note, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
+			next, err = s.enqueueObserve(again, q, by, row.Prompt, observeTurn{chat: againChat(row, by), continues: row.ID, note: note, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 		}
 		if err != nil {
 			return err
@@ -525,7 +529,10 @@ func isRetriesConflict(err error) bool {
 
 func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, assignee Assignee, retries pgtype.UUID, cont continuation) (dbsqlc.AgentRequest, error) {
 	threadMessage, threadContext := threadOf(row)
-	ctx = againScope(ctx, row)
+	ctx, err := s.againScope(ctx, by, row)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
 	switch SourceOf(row) {
 	case SourceObserve:
 		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries, continues: cont.from, note: cont.note, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
@@ -582,13 +589,32 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 	}
 }
 
-func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
+func (s *Service) againScope(ctx context.Context, by auth.Principal, row dbsqlc.AgentRequest) (context.Context, error) {
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
 	ctx = WithBuildNew(ctx, row.BuildNew)
 	ctx = withRerunOf(ctx, row.RerunOf)
 	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String})
-	return WithScope(ctx, RunScopeOf(row))
+	refs, _, err := s.checkContext(withRowSubject(ctx, row), by, decodeContext(row.Context), true)
+	if err != nil {
+		return ctx, err
+	}
+	if len(refs) > 0 {
+		ctx = WithContext(ctx, refs)
+	}
+	return WithScope(ctx, RunScopeOf(row)), nil
+}
+
+func withRowSubject(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
+	switch {
+	case row.SubjectObservationID.Valid:
+		return WithContextSubject(ctx, "observation", row.SubjectObservationID)
+	case row.ObservationID.Valid:
+		return WithContextSubject(ctx, "observation", row.ObservationID)
+	case row.DashboardID.Valid:
+		return WithContextSubject(ctx, "dashboard", row.DashboardID)
+	}
+	return ctx
 }
 
 func (p InvestigateParams) again(row dbsqlc.AgentRequest, inThread bool) InvestigateParams {

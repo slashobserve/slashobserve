@@ -289,6 +289,7 @@ export type ObserveTurn = {
   asOf?: string
   datasourceUids?: string[]
   services?: string[]
+  context?: components["schemas"]["ContextRefInput"][]
   model?: string
   effort?: string
   buildNew?: boolean
@@ -335,6 +336,7 @@ export function useCreateObserveRequest() {
       asOf,
       datasourceUids,
       services,
+      context,
       model,
       effort,
       buildNew,
@@ -362,6 +364,9 @@ export function useCreateObserveRequest() {
             ...(services === undefined || services.length === 0
               ? {}
               : { services }),
+            ...(context === undefined || context.length === 0
+              ? {}
+              : { context }),
             ...(observationId === undefined
               ? {}
               : { observation_id: observationId }),

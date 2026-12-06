@@ -37,6 +37,8 @@ type StartRequest struct {
 	DatasourceUIDs *[]string `json:"datasource_uids"`
 	Services       *[]string `json:"services"`
 
+	Context []ContextRef `json:"context"`
+
 	AppliesFindingID *string `json:"applies_finding_id"`
 
 	BuildNew *bool `json:"build_new"`
@@ -48,6 +50,8 @@ type StartRequest struct {
 type Started struct {
 	dbsqlc.AgentRequest
 	Replayed bool
+
+	ContextDropped int
 }
 
 type StartError struct {
@@ -98,7 +102,22 @@ func (s *Service) Start(ctx context.Context, by auth.Principal, req StartRequest
 		}
 		return replay, err
 	}
-	return Started{AgentRequest: row}, err
+	return Started{AgentRequest: row, ContextDropped: ContextDroppedOf(ctx)}, err
+}
+
+func withSubjectOf(ctx context.Context, req StartRequest) context.Context {
+	for _, subject := range []struct {
+		kind string
+		id   *string
+	}{{"observation", req.ObservationID}, {"dashboard", req.DashboardID}} {
+		if subject.id == nil {
+			continue
+		}
+		if id, err := db.ParseUUID(*subject.id); err == nil {
+			return WithContextSubject(ctx, subject.kind, id)
+		}
+	}
+	return ctx
 }
 
 func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartRequest) (context.Context, string, turnInput, error) {
@@ -118,6 +137,9 @@ func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartReques
 			return ctx, "", turnInput{}, &StartError{Message: err.Error(), Cause: err}
 		}
 		ctx = WithAsOf(ctx, at)
+	}
+	if ctx, err = s.WithRequestedContext(withSubjectOf(ctx, req), by, req.Context); err != nil {
+		return ctx, "", turnInput{}, err
 	}
 	if ctx, err = s.startScope(ctx, by, req); err != nil {
 		return ctx, "", turnInput{}, err
@@ -284,7 +306,8 @@ func (s *Service) startBuild(ctx context.Context, by auth.Principal, req StartRe
 	observe := observeTurn{chat: chat, clientID: turn.clientID}
 	if !dashboardID.Valid {
 		_, pinned := asOfOf(ctx)
-		if observe.from, observe.to, err = investigateWindow(req.From, req.To, clockOf(ctx), pinned); err != nil {
+		from, to := windowOrContext(ctx, req.From, req.To)
+		if observe.from, observe.to, err = investigateWindow(from, to, clockOf(ctx), pinned); err != nil {
 			return dbsqlc.AgentRequest{}, refused("%s", err.Error())
 		}
 	}
@@ -383,7 +406,8 @@ func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req
 		return dbsqlc.AgentRequest{}, err
 	}
 	_, pinned := asOfOf(ctx)
-	if params.From, params.To, err = investigateWindow(req.From, req.To, clockOf(ctx), pinned); err != nil {
+	from, to := windowOrContext(ctx, req.From, req.To)
+	if params.From, params.To, err = investigateWindow(from, to, clockOf(ctx), pinned); err != nil {
 		return dbsqlc.AgentRequest{}, refused("%s", err.Error())
 	}
 	if !s.Available() {
