@@ -140,6 +140,7 @@ type agentRequestJSON struct {
 	To            *string         `json:"to"`
 	AsOf          *string         `json:"as_of"`
 	Scope         *scopeJSON      `json:"scope"`
+	Context       []contextJSON   `json:"context"`
 	RerunOf       *string         `json:"rerun_of"`
 	ObservationID *string         `json:"observation_id"`
 	SubjectID     *string         `json:"subject_observation_id"`

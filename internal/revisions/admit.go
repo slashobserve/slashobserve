@@ -357,6 +357,11 @@ func logAttrs(row dbsqlc.AgentRequest) []any {
 
 func RequestOf(row dbsqlc.AgentRequest) Request {
 	scope := decodeScope(row.Scope)
+	refs := decodeContext(row.Context)
+	from, to := optionalTime(row.ContextFrom), optionalTime(row.ContextTo)
+	if from == nil && to == nil && row.Intent != string(IntentApply) {
+		from, to = contextWindow(refs)
+	}
 	return Request{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),
@@ -387,16 +392,17 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		Anchor:  anchorOf(row.Anchor),
 		BlockID: row.BlockID.String(),
 
-		From: optionalTime(row.ContextFrom),
-		To:   optionalTime(row.ContextTo),
+		From: from,
+		To:   to,
 
 		TimeZone: row.TimeZone.String,
 
 		AsOf: optionalTime(row.AsOf),
 
-		DatasourceUIDs: scope.DatasourceUIDs,
-		Services:       scope.Services,
+		DatasourceUIDs: unionNames(scope.DatasourceUIDs, contextDatasources(refs)),
+		Services:       unionNames(scope.Services, contextServices(refs)),
 		SavedAgent:     scope.Agent,
+		Context:        refs,
 	}
 }
 

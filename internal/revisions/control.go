@@ -587,6 +587,7 @@ func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
 	ctx = WithAsOf(ctx, row.AsOf.Time)
 	ctx = withRerunOf(ctx, row.RerunOf)
 	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String})
+	ctx = WithContext(ctx, decodeContext(row.Context))
 	return WithScope(ctx, RunScopeOf(row))
 }
 

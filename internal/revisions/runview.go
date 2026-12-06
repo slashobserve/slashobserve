@@ -394,6 +394,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		To:         httpapi.FormatOptionalTime(optionalTime(row.ContextTo)),
 		AsOf:       httpapi.FormatOptionalTime(optionalTime(row.AsOf)),
 		Scope:      newScopeJSON(RunScopeOf(row)),
+		Context:    newContextJSON(decodeContext(row.Context)),
 		RerunOf:    optionalUUID(row.RerunOf),
 
 		ObservationID: optionalUUID(row.ObservationID),
@@ -452,7 +453,7 @@ func pointShownTo(requesterKind string, requesterID pgtype.UUID, raw []byte, blo
 
 func (out *agentRequestJSON) redact() {
 	out.Redacted = true
-	out.Title, out.Prompt, out.LiveText, out.ContinueNote, out.SubjectID, out.Error, out.Scope = "", "", nil, nil, nil, nil, nil
+	out.Title, out.Prompt, out.LiveText, out.ContinueNote, out.SubjectID, out.Error, out.Scope, out.Context = "", "", nil, nil, nil, nil, nil, []contextJSON{}
 	for i := range out.Steps {
 		out.Steps[i].Message, out.Steps[i].Code, out.Steps[i].Query, out.Steps[i].Budget, out.Steps[i].Source = "", "", nil, nil, ""
 	}

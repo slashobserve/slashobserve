@@ -5,10 +5,10 @@ FROM chats c
 WHERE c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id AND c.archived_at IS NULL;
 
 -- name: UpsertChatQueuedTurn :one
-INSERT INTO chat_queued_turns (chat_id, prompt, kind, requested_by_name, origin, model, effort)
-VALUES (@chat_id, @prompt, @kind, @requested_by_name, sqlc.narg('origin')::text, sqlc.narg('model')::text, sqlc.narg('effort')::text)
+INSERT INTO chat_queued_turns (chat_id, prompt, kind, requested_by_name, origin, model, effort, context)
+VALUES (@chat_id, @prompt, @kind, @requested_by_name, sqlc.narg('origin')::text, sqlc.narg('model')::text, sqlc.narg('effort')::text, sqlc.narg('context')::jsonb)
 ON CONFLICT (chat_id) DO UPDATE
-SET prompt = EXCLUDED.prompt, kind = EXCLUDED.kind, requested_by_name = EXCLUDED.requested_by_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, updated_at = clock_timestamp()
+SET prompt = EXCLUDED.prompt, kind = EXCLUDED.kind, requested_by_name = EXCLUDED.requested_by_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, context = EXCLUDED.context, updated_at = clock_timestamp()
 WHERE chat_queued_turns.due_at IS NULL AND chat_queued_turns.starting_until IS NULL
 RETURNING *;
 

@@ -276,6 +276,12 @@ observe:
               effort:
                 type: string
                 description: The effort the request runs with, one the model takes (`GET /models`); without it the model's default.
+              context:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: "../openapi.yaml#/components/schemas/ContextRefInput"
+                description: "Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid) or `time_range` (`from` and `to`). Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them."
     responses:
       "200":
         description: The `client_id` was already sent with this prompt, or a request of yours already applies `applies_finding_id`; that request, with `replayed` true.

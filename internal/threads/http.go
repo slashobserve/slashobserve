@@ -169,6 +169,8 @@ type openThreadRequest struct {
 	TimeZone *string        `json:"time_zone"`
 	Model    *string        `json:"model"`
 	Effort   *string        `json:"effort"`
+
+	Context []revisions.ContextRef `json:"context"`
 }
 
 type messageBodyRequest struct {
@@ -184,6 +186,8 @@ type replyRequest struct {
 	TimeZone  *string `json:"time_zone"`
 	Model     *string `json:"model"`
 	Effort    *string `json:"effort"`
+
+	Context []revisions.ContextRef `json:"context"`
 }
 
 func ParseClientID(raw *string) (pgtype.UUID, error) {
@@ -314,7 +318,7 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort)
+	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context)
 	if !ok {
 		return
 	}
@@ -347,7 +351,7 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort)
+	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context)
 	if !ok {
 		return
 	}
@@ -359,11 +363,14 @@ func (th *Threads) reply(c *gin.Context) {
 	th.respondSent(c, sent)
 }
 
-func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string) (context.Context, bool) {
-	if model == nil && effort == nil {
+func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string, refs []revisions.ContextRef) (context.Context, bool) {
+	if model == nil && effort == nil && len(refs) == 0 {
 		return ctx, true
 	}
 	ctx, err := th.asks.queue.WithRequestedChoice(ctx, model, effort)
+	if err == nil {
+		ctx, err = th.asks.queue.WithRequestedContext(ctx, httpapi.Caller(c), refs)
+	}
 	if err != nil {
 		reply := revisions.StartReplyFor(err)
 		httpapi.AbortError(c, reply.Status, reply.Code, reply.Message)

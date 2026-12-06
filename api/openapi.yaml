@@ -5921,6 +5921,7 @@ components:
         - to
         - as_of
         - scope
+        - context
         - rerun_of
         - observation_id
         - subject_observation_id
@@ -6216,6 +6217,11 @@ components:
           allOf:
             - $ref: "#/components/schemas/Scope"
           description: The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`.
+        context:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextRef"
+          description: The references the message carried, as the server resolved them, with each one's current name; empty when none and when `redacted`.
         rerun_of:
           type: string
           format: uuid
@@ -6298,6 +6304,53 @@ components:
         created_at:
           type: string
           format: date-time
+    ContextRefInput:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range]
+        id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The dashboard, observation or saved search id, the panel id, the datasource uid or the service name; not used by `time_range`.
+        parent_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The dashboard of a `panel`, or the datasource uid of a `service`.
+        from:
+          type: string
+          description: The start of a `time_range`, a relative time like `now-1h` or epoch milliseconds.
+        to:
+          type: string
+          description: The end of a `time_range`, a relative time like `now` or epoch milliseconds.
+    ContextRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id, parent_id, name, from, to]
+      properties:
+        kind:
+          type: string
+          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range]
+        id:
+          type: string
+          nullable: true
+        parent_id:
+          type: string
+          nullable: true
+        name:
+          type: string
+          description: The title of the dashboard, panel, observation or saved search, the datasource uid or the service name, as the server read it when the message was sent; empty for a `time_range`.
+        from:
+          type: string
+          nullable: true
+        to:
+          type: string
+          nullable: true
     Scope:
       type: object
       additionalProperties: false
@@ -6527,6 +6580,12 @@ components:
         effort:
           type: string
           description: The effort the turn runs with, as `effort` on `POST /observe`; without it the default when it starts, and an effort the model no longer takes runs on the default.
+        context:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ContextRefInput"
+          description: The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn.
     ChatList:
       type: object
       additionalProperties: false

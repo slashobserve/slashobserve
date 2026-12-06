@@ -269,6 +269,8 @@ type Request struct {
 
 	SavedAgent *AgentScope
 
+	Context []ContextRef
+
 	Model  string
 	Effort string
 }

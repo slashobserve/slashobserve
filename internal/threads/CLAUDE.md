@@ -21,6 +21,7 @@
 - `to` defaults to the recipient rule over HTTP and to `everyone` over MCP and the CLI.
 - Only an `@observe` (`builtin`) ask needs the model provider.
 - A message's `model` and `effort` are checked by `revisions.WithRequestedChoice` in the handler before anything is written, and only a built-in run records it.
+- A message's `context` is checked by `revisions.WithRequestedContext` in the same handler step and recorded on the run it starts, never parsed from the text.
 - `ShareRun` writes the question and the run's reply in one transaction and checks the evidence against the thread folder's placement rule.
 - `revisions.SharedPrivately` (a chat ask that is not an investigation, or a private investigation) is the one rule for which runs `ShareRun`, `ShareTargets` and a thread reader's run read take.
 - A Home chat answer (no dashboard or subject observation) is shared only into an observation thread the requester can comment in (`shareTarget`), never onto the page; `PreviewShare` computes the same target and the Admins-only refusal without writing, and leaving restricted evidence out never lifts that refusal.

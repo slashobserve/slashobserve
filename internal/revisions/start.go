@@ -37,6 +37,8 @@ type StartRequest struct {
 	DatasourceUIDs *[]string `json:"datasource_uids"`
 	Services       *[]string `json:"services"`
 
+	Context []ContextRef `json:"context"`
+
 	AppliesFindingID *string `json:"applies_finding_id"`
 
 	Model  *string `json:"model"`
@@ -105,6 +107,9 @@ func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartReques
 		return ctx, "", turnInput{}, err
 	}
 	if ctx, err = s.WithRequestedChoice(ctx, req.Model, req.Effort); err != nil {
+		return ctx, "", turnInput{}, err
+	}
+	if ctx, err = s.WithRequestedContext(ctx, by, req.Context); err != nil {
 		return ctx, "", turnInput{}, err
 	}
 	if req.AsOf != nil {

@@ -216,3 +216,24 @@ func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":1}`), http.StatusBadRequest, "invalid_request", "")
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/x/messages", `{"body":"x"}`), http.StatusBadRequest, "invalid_request", "")
 }
+
+func TestAnAskCarriesItsContextAndRefusesAReferenceTheAskerCannotRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+
+	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@observe why","context":[{"kind":"service","id":"cart"},{"kind":"service","id":"cart"}]}`)
+	if got := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID); !strings.Contains(got, `"id": "cart"`) || strings.Count(got, "kind") != 1 {
+		t.Errorf("the opening ask stored %q", got)
+	}
+	reply := w.reply(t, "ed", th.Thread.ID, `{"to":"agent","body":"and now?","context":[{"kind":"dashboard","id":"`+board.String()+`"}]}`)
+	if got := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, reply.Message.Run.ID); !strings.Contains(got, "Checkout") {
+		t.Errorf("the reply stored %q", got)
+	}
+	plain := w.reply(t, "ed", th.Thread.ID, `{"to":"agent","body":"once more"}`)
+	if got := w.text(t, `SELECT coalesce(context::text, '-') FROM agent_requests WHERE id = $1`, plain.Message.Run.ID); got != "-" {
+		t.Errorf("a reply with no context stored %q", got)
+	}
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"dashboard","id":"00000000-0000-0000-0000-000000000000"}]}`), http.StatusBadRequest, "invalid_request", "")
+}

@@ -8028,6 +8028,8 @@ export interface components {
             as_of: string | null;
             /** @description The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`. */
             scope: components["schemas"]["Scope"] | null;
+            /** @description The references the message carried, as the server resolved them, with each one's current name; empty when none and when `redacted`. */
+            context: components["schemas"]["ContextRef"][];
             /**
              * Format: uuid
              * @description The first request of the question this request re-runs with another window, `as_of` or time zone (`POST /observe/{id}/rerun`); every re-run of a question names the same first request, so a question has one root. Null for a request that re-runs nothing, which is the root of its own question. A retry or continue of a re-run keeps its `rerun_of`.
@@ -8094,6 +8096,28 @@ export interface components {
             as_of: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        ContextRefInput: {
+            /** @enum {string} */
+            kind: "dashboard" | "panel" | "observation" | "saved_search" | "datasource" | "service" | "time_range";
+            /** @description The dashboard, observation or saved search id, the panel id, the datasource uid or the service name; not used by `time_range`. */
+            id?: string;
+            /** @description The dashboard of a `panel`, or the datasource uid of a `service`. */
+            parent_id?: string;
+            /** @description The start of a `time_range`, a relative time like `now-1h` or epoch milliseconds. */
+            from?: string;
+            /** @description The end of a `time_range`, a relative time like `now` or epoch milliseconds. */
+            to?: string;
+        };
+        ContextRef: {
+            /** @enum {string} */
+            kind: "dashboard" | "panel" | "observation" | "saved_search" | "datasource" | "service" | "time_range";
+            id: string | null;
+            parent_id: string | null;
+            /** @description The title of the dashboard, panel, observation or saved search, the datasource uid or the service name, as the server read it when the message was sent; empty for a `time_range`. */
+            name: string;
+            from: string | null;
+            to: string | null;
         };
         /** @description What a chat or a run is about: a window, the time zone its times are read in, an optional replay time, and optional sets of datasources and services. On a chat it is what each new run inherits; on a run it is what the run ran with. */
         Scope: {
@@ -8227,6 +8251,8 @@ export interface components {
             model?: string;
             /** @description The effort the turn runs with, as `effort` on `POST /observe`; without it the default when it starts, and an effort the model no longer takes runs on the default. */
             effort?: string;
+            /** @description The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn. */
+            context?: components["schemas"]["ContextRefInput"][];
         };
         ChatList: {
             chats: components["schemas"]["Chat"][];
@@ -14267,6 +14293,8 @@ export interface operations {
                     model?: string;
                     /** @description The effort the built-in agent runs with when this message asks `@observe`, one the model takes; any other answers 400 `effort_not_allowed` and posts nothing. Without it the model's default. */
                     effort?: string;
+                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid) or `time_range` (`from` and `to`). Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
+                    context?: components["schemas"]["ContextRefInput"][];
                 };
             };
         };
@@ -14378,6 +14406,8 @@ export interface operations {
                     model?: string;
                     /** @description The effort the built-in agent runs with when this message asks `@observe`, one the model takes; any other answers 400 `effort_not_allowed` and posts nothing. Without it the model's default. */
                     effort?: string;
+                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid) or `time_range` (`from` and `to`). Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
+                    context?: components["schemas"]["ContextRefInput"][];
                 };
             };
         };
@@ -17481,6 +17511,8 @@ export interface operations {
                     model?: string;
                     /** @description The effort the request runs with, one the model takes (`GET /models`); without it the model's default. */
                     effort?: string;
+                    /** @description Typed references the message carries, at most 20, from the composer's chips and tokens: a `dashboard`, `panel` (`id` the panel and `parent_id` its dashboard), `observation`, `saved_search`, `datasource` (`id` the uid), `service` (`id` the name, optional `parent_id` the datasource uid) or `time_range` (`from` and `to`). Each must be something you can read, else 400 `invalid_request` with a plain reason, and a repeat is merged. The run records them as `context`; `datasource`, `service` and `time_range` references also narrow what the run reads, in addition to its scope, and retry, continue and re-run keep them. */
+                    context?: components["schemas"]["ContextRefInput"][];
                 };
             };
         };

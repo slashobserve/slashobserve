@@ -68,6 +68,8 @@ type QueueTurnInput struct {
 	Kind   *string `json:"kind"`
 	Model  *string `json:"model"`
 	Effort *string `json:"effort"`
+
+	Context []ContextRef `json:"context"`
 }
 
 func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
@@ -122,6 +124,10 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 	if err != nil {
 		return err
 	}
+	refs, err := s.CheckContext(ctx, by, in.Context)
+	if err != nil {
+		return err
+	}
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		chat, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
 		switch {
@@ -137,7 +143,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		if !chat.Active {
 			return ErrNoActiveTurn
 		}
-		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: choice.Model, Valid: choice.Model != ""}, Effort: pgtype.Text{String: choice.Effort, Valid: choice.Effort != ""}})
+		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: choice.Model, Valid: choice.Model != ""}, Effort: pgtype.Text{String: choice.Effort, Valid: choice.Effort != ""}, Context: encodeContext(refs)})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrQueuedTurnStarting
@@ -332,7 +338,7 @@ func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsql
 
 func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
 	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
-	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID}
+	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID, Context: decodeContext(turn.Context)}
 	model := s.catalogue.RunModel(turn.Model.String)
 	if turn.Model.Valid && model != "" {
 		req.Model = &model
