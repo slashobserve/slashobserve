@@ -134,7 +134,7 @@ func TestAQueuedTurnStartsWhenTheChatsLastTurnEnds(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { defer close(done); w.svc.RunQueuedTurns(ctx) }()
+	go func() { defer close(done); w.svc.RunQueuedTurns(ctx, workspace.NewServed(workspace.Default())) }()
 	defer func() { cancel(); <-done }()
 	held := w.claim(builtin)
 	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {

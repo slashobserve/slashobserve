@@ -192,14 +192,19 @@ func TestEvidencePinsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chat := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO chats (owner_kind, owner_id) VALUES ('user', $1) RETURNING id::text`, w.user))
-	run := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ('why', 'ask', 'user', $1, 'Ada', $2) RETURNING id::text`, w.user, chat))
+	chatIn := func(workspaceID string) (chat, run pgtype.UUID) {
+		chat = pgUUID(t, rawScalar[string](t, raw, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id::text`, workspaceID, w.user))
+		run = pgUUID(t, rawScalar[string](t, raw, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ($1, 'why', 'ask', 'user', $2, 'Ada', $3) RETURNING id::text`, workspaceID, w.user, chat))
+		return chat, run
+	}
+	chatA, runA := chatIn(w.aID)
+	chatB, runB := chatIn(w.bID)
 
-	pin := func(ctx context.Context, observation, block pgtype.UUID) error {
+	pin := func(ctx context.Context, chat, run, observation, block pgtype.UUID) error {
 		_, err := q.InsertEvidencePin(ctx, dbsqlc.InsertEvidencePinParams{ChatID: chat, AgentRequestID: run, EvidenceID: "e1", ObservationID: observation, BlockID: block, PinnedByID: w.user})
 		return err
 	}
-	if err := pin(w.b, obsB.ID, blockB.ID); err != nil {
+	if err := pin(w.b, chatB, runB, obsB.ID, blockB.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM evidence_pins`); got != w.bID {
@@ -208,13 +213,19 @@ func TestEvidencePinsOfTwoWorkspacesStayApart(t *testing.T) {
 	if n := w.countIn(w.a, t, `SELECT count(*) FROM evidence_pins`); n != 0 {
 		t.Errorf("workspace A sees %d pins of workspace B", n)
 	}
-	if err := pin(w.a, obsB.ID, blockB.ID); sqlState(err) != foreignKeyViolation {
+	if err := pin(w.a, chatA, runA, obsB.ID, blockB.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a pin of workspace A on workspace B's block = %v, want a foreign key refusal", err)
 	}
-	if err := pin(w.a, obsA.ID, blockB.ID); sqlState(err) != foreignKeyViolation {
+	if err := pin(w.a, chatA, runA, obsA.ID, blockB.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a pin of workspace A naming workspace B's block = %v, want a foreign key refusal", err)
 	}
-	if err := pin(w.a, obsA.ID, blockA.ID); err != nil {
+	if err := pin(w.a, chatB, runA, obsA.ID, blockA.ID); sqlState(err) != foreignKeyViolation {
+		t.Errorf("a pin of workspace A naming workspace B's chat = %v, want a foreign key refusal", err)
+	}
+	if err := pin(w.a, chatA, runB, obsA.ID, blockA.ID); sqlState(err) != foreignKeyViolation {
+		t.Errorf("a pin of workspace A naming workspace B's run = %v, want a foreign key refusal", err)
+	}
+	if err := pin(w.a, chatA, runA, obsA.ID, blockA.ID); err != nil {
 		t.Errorf("workspace A pins its own block: %v", err)
 	}
 }
@@ -225,14 +236,15 @@ func TestDeletingAnObservationKeepsItsRunAndMarksTheRunRestrictedInAnAdminsOnlyF
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	for _, in := range []struct {
-		name  string
-		ctx   context.Context
-		owner bool
-	}{{"through the app role in workspace B", w.b, false}, {"on the owner path", w.a, true}} {
+		name        string
+		ctx         context.Context
+		workspaceID string
+		owner       bool
+	}{{"through the app role in workspace B", w.b, w.bID, false}, {"on the owner path", w.a, w.aID, true}} {
 		ops := folderIn(in.ctx, t, q, "Admins "+in.name)
 		raw.Exec(t, `UPDATE folders SET admins_only = true WHERE id = $1`, ops.ID)
 		obs := observationIn(in.ctx, t, q, ops.ID, w.user, "Outage")
-		run := rawScalar[string](t, raw, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, observation_id) VALUES ('why', 'ask', 'user', $1, 'Ada', $2) RETURNING id::text`, w.user, obs.ID)
+		run := rawScalar[string](t, raw, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, observation_id) VALUES ($1, 'why', 'ask', 'user', $2, 'Ada', $3) RETURNING id::text`, in.workspaceID, w.user, obs.ID)
 
 		remove := func(queries *dbsqlc.Queries, ctx context.Context) (int64, error) {
 			return queries.DeleteObservation(ctx, obs.ID)
@@ -368,7 +380,7 @@ func TestTakingTheObservationMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *
 			t.Errorf("%s after the way back is %s, want %s", index, got, want)
 		}
 	}
-	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"evidence_pins", "findings", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "public_links", "snapshots"}}
+	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"agent_request_builds", "agent_requests", "chat_queued_turns", "chats", "evidence_pins", "findings", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "public_links", "run_sessions", "run_tokens", "snapshots"}}
 	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
 		t.Errorf("after the way back: %s", problem)
 	}

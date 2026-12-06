@@ -99,11 +99,11 @@ func (e *env) run(agent Agent, r runSpec) {
 	if !r.finished.IsZero() {
 		finished = r.finished
 	}
-	e.d.Exec(e.t, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope, run_usage, created_at, finished_at)
-		VALUES ('p', 'ask', 'user', $1, 'Ed', $2, $2, $3::jsonb, NULLIF($4, '')::jsonb, $5, $6)`, e.people["Ed"].ID, r.status, scope, r.usage, r.created, finished)
+	e.d.Exec(e.t, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope, run_usage, created_at, finished_at)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'p', 'ask', 'user', $1, 'Ed', $2, $2, $3::jsonb, NULLIF($4, '')::jsonb, $5, $6)`, e.people["Ed"].ID, r.status, scope, r.usage, r.created, finished)
 	if r.live != "" {
-		e.d.Exec(e.t, `INSERT INTO run_sessions (agent_request_id, attempt, state)
-			SELECT id, GREATEST(attempts, 1), $1::jsonb FROM agent_requests WHERE created_at = $2`, r.live, r.created)
+		e.d.Exec(e.t, `INSERT INTO run_sessions (workspace_id, agent_request_id, attempt, state)
+			SELECT workspace_id, id, GREATEST(attempts, 1), $1::jsonb FROM agent_requests WHERE created_at = $2`, r.live, r.created)
 		e.d.Exec(e.t, `UPDATE agent_requests SET attempts = GREATEST(attempts, 1) WHERE created_at = $1`, r.created)
 	}
 }

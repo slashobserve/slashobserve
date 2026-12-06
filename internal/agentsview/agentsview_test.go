@@ -119,10 +119,10 @@ func (f fixture) run(r run) string {
 	if r.state == "canceling" {
 		cancel = "now()"
 	}
-	return f.one(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, state, status, failure_code,
+	return f.one(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, state, status, failure_code,
 		assigned_kind, assigned_id, dashboard_id, title, run_usage, created_at, started_at, base_version, panel_id,
 		cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name)
-		VALUES ($1, $2, 'user', $3, $4, $5, $6, nullif($7, ''), $8, nullif($9, '')::uuid, nullif($10, '')::uuid, nullif($11, ''), nullif($12, '')::jsonb, $13, $14,
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4, $5, $6, nullif($7, ''), $8, nullif($9, '')::uuid, nullif($10, '')::uuid, nullif($11, ''), nullif($12, '')::jsonb, $13, $14,
 		CASE WHEN $2 = 'suggest' THEN 1 END, CASE WHEN $2 = 'suggest' THEN 'p1' END,
 		CASE WHEN $15 <> '' THEN now() END, CASE WHEN $15 <> '' THEN 'user' END, CASE WHEN $15 <> '' THEN $3::uuid END, CASE WHEN $15 <> '' THEN $4 END)
 		RETURNING id`,

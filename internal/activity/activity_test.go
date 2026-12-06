@@ -910,7 +910,7 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 		return insert(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
 	}
 	failedRun := func(columns, values string, args ...any) string {
-		return insert(`INSERT INTO agent_requests (requested_by_kind, requested_by_id, requested_by_name, state, status, `+columns+`) VALUES ('user', $1, 'Ann', 'failed', 'failed', `+values+`)`, append([]any{w.ann.ID}, args...)...)
+		return insert(`INSERT INTO agent_requests (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, status, `+columns+`) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', 'failed', `+values+`)`, append([]any{w.ann.ID}, args...)...)
 	}
 
 	w.owned = e.add(t, Entry{Type: TypeDashboardCreated, TargetID: dash, Owner: OnDashboard(dash), Actor: by(w.ann)})
@@ -923,7 +923,7 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 
 	second := insert(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1)`, w.dash)
 	asked := message(second, "why is p99 high?", w.ann)
-	run := insert(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, thread_message_id) VALUES ('why is p99 high?', 'ask', 'user', $1, 'Ann', $2)`, w.ann.ID, asked)
+	run := insert(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, thread_message_id) VALUES ('00000000-0000-0000-0000-000000000001', 'why is p99 high?', 'ask', 'user', $1, 'Ann', $2)`, w.ann.ID, asked)
 	answer := insert(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, run_id) VALUES ($1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
 	w.reply = e.add(t, Entry{Type: TypeThreadReplied, TargetID: uid(t, second), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": answer, "object": map[string]any{"kind": "annotation", "id": w.dash}}})
@@ -941,10 +941,10 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 		}
 	}
 
-	closed := insert(`INSERT INTO proposals (dashboard_id, state, title, author_kind, author_id, author_name, closed_at, closed_by_kind, closed_by_id, closed_by_name, close_reason)
-VALUES ($1, 'discarded', 'Faster p99', 'user', $2, 'Ann', now(), 'user', $3, 'Bob', 'superseded by v3')`, w.dash, w.ann.ID, w.bob.ID)
+	closed := insert(`INSERT INTO proposals (workspace_id, dashboard_id, state, title, author_kind, author_id, author_name, closed_at, closed_by_kind, closed_by_id, closed_by_name, close_reason)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'discarded', 'Faster p99', 'user', $2, 'Ann', now(), 'user', $3, 'Bob', 'superseded by v3')`, w.dash, w.ann.ID, w.bob.ID)
 	e.add(t, Entry{Type: TypeProposalDiscarded, TargetID: uid(t, closed), Owner: OnDashboard(dash), Actor: by(w.bob)})
-	opened := insert(`INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name) VALUES ($1, 'Add an error panel', 'user', $2, 'Bob')`, w.dash, w.bob.ID)
+	opened := insert(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Add an error panel', 'user', $2, 'Bob')`, w.dash, w.bob.ID)
 	e.add(t, Entry{Type: TypeProposalOpened, TargetID: uid(t, opened), Owner: OnDashboard(dash), Actor: by(w.bob)})
 
 	request := insert(`INSERT INTO access_requests (id, dashboard_id, requester_kind, requester_id, requester_name, note, granters) VALUES (gen_random_uuid(), $1, 'user', $2, 'Bob', 'need it for on-call', ARRAY[$3::uuid])`, w.dash, w.bob.ID, w.ann.ID)

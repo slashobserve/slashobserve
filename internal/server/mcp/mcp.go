@@ -29,6 +29,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/runsession"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -50,6 +51,7 @@ type Credential struct {
 	Loopback  bool
 	ClaimOnly bool
 	Mode      grantmode.Mode
+	Workspace *workspace.Workspace
 }
 
 type Authenticator interface {
@@ -425,6 +427,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		auth.RejectCredential(r.Context(), header)
 		h.unauthenticated(w, "invalid credentials", true)
 		return
+	}
+	if cred.Workspace != nil {
+		r = r.WithContext(workspace.With(r.Context(), *cred.Workspace))
 	}
 	attribute(r.Context(), cred)
 	if cred.Run != nil {

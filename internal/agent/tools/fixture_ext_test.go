@@ -533,8 +533,8 @@ func (w *world) privateFolder(owner auth.Principal) pgtype.UUID {
 
 func (w *world) request(by auth.Principal, intent string, dashboard any) string {
 	w.t.Helper()
-	return w.text(`INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent, state, status)
-		VALUES ($1, 'why', CASE WHEN $1::uuid IS NULL OR $5 = 'ask' THEN NULL ELSE 1 END, $2, $3, $4, $5, 'running', 'running') RETURNING id::text`,
+	return w.text(`INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent, state, status)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'why', CASE WHEN $1::uuid IS NULL OR $5 = 'ask' THEN NULL ELSE 1 END, $2, $3, $4, $5, 'running', 'running') RETURNING id::text`,
 		dashboard, string(by.Kind), by.ID, by.Name, intent)
 }
 

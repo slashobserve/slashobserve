@@ -520,7 +520,7 @@ func TestAMovedPanelCountsAsMoved(t *testing.T) {
 func TestARunKeepsOneProposalAndIsListedByRun(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	run := e.uuid(t, `INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent) VALUES ($1, 'reword a', 1, 'user', $2, 'cy', 'apply') RETURNING id`, e.board, e.commenter.ID)
+	run := e.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'reword a', 1, 'user', $2, 'cy', 'apply') RETURNING id`, e.board, e.commenter.ID)
 	propose := func(content string) dashboards.ProposalRef {
 		t.Helper()
 		next, err := spec.Parse(board("Checkout", "a="+content, "b=two"))

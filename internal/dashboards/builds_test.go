@@ -18,11 +18,11 @@ import (
 func (e *env) run(by auth.Principal, dashboard pgtype.UUID, base int) pgtype.UUID {
 	e.t.Helper()
 	if !dashboard.Valid {
-		return uid(e.t, e.scalar(`INSERT INTO agent_requests (prompt, intent, state, status, claim_epoch, origin, requested_by_kind, requested_by_id, requested_by_name)
-VALUES ('build it', 'ask', 'running', 'running', 1, 'web', 'user', $1, $2) RETURNING id::text`, by.ID, by.Name))
+		return uid(e.t, e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, state, status, claim_epoch, origin, requested_by_kind, requested_by_id, requested_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'build it', 'ask', 'running', 'running', 1, 'web', 'user', $1, $2) RETURNING id::text`, by.ID, by.Name))
 	}
-	return uid(e.t, e.scalar(`INSERT INTO agent_requests (prompt, intent, dashboard_id, base_version, state, status, claim_epoch, requested_by_kind, requested_by_id, requested_by_name)
-VALUES ('change it', 'apply', $1, $2, 'running', 'running', 1, 'user', $3, $4) RETURNING id::text`, dashboard, base, by.ID, by.Name))
+	return uid(e.t, e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, dashboard_id, base_version, state, status, claim_epoch, requested_by_kind, requested_by_id, requested_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'change it', 'apply', $1, $2, 'running', 'running', 1, 'user', $3, $4) RETURNING id::text`, dashboard, base, by.ID, by.Name))
 }
 
 func (e *env) saveBuild(by auth.Principal, in BuildSave) Build {
@@ -259,7 +259,7 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	e.finish(none, "failed")
 	empty := e.run(ed, id, 5)
 	e.finish(empty, "failed")
-	e.d.Exec(t, `INSERT INTO agent_request_builds (agent_request_id, dashboard_id, base_version, spec, summary) VALUES ($1, $2, 5, '{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}}', 'x')`, empty, id)
+	e.d.Exec(t, `INSERT INTO agent_request_builds (workspace_id, agent_request_id, dashboard_id, base_version, spec, summary) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 5, '{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}}', 'x')`, empty, id)
 	if _, _, _, err := e.svc.SaveStoppedBuild(ctx, ed, empty); !errors.Is(err, ErrBuildEmpty) {
 		t.Errorf("keeping an empty build = %v", err)
 	}
