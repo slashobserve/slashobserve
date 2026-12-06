@@ -375,3 +375,66 @@ func isInvalidIn(err error, field string) bool {
 	}
 	return false
 }
+
+func (e *env) labels() map[string]string {
+	e.t.Helper()
+	list, err := e.svc.List(e.ctx())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := make(map[string]string, len(list))
+	for _, p := range list {
+		out[p.UID] = p.Label
+	}
+	return out
+}
+
+func TestEntriesThatSwapOrChainLabelsStartTogether(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a, b, c := ProvisionedUID("a"), ProvisionedUID("b"), ProvisionedUID("c")
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "Prod", ""), fileEntry("b", "Staging", "")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "Staging", ""), fileEntry("b", "Prod", "")}); err != nil {
+		t.Fatalf("a swap = %v", err)
+	}
+	if got := e.labels(); got[a] != "Staging" || got[b] != "Prod" {
+		t.Errorf("after a swap = %v", got)
+	}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "Prod", ""), fileEntry("b", "Other", ""), fileEntry("c", "Staging", "")}); err != nil {
+		t.Fatalf("a chain = %v", err)
+	}
+	if got := e.labels(); got[a] != "Prod" || got[b] != "Other" || got[c] != "Staging" {
+		t.Errorf("after a chain = %v", got)
+	}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "prod", ""), fileEntry("b", "OTHER", ""), fileEntry("c", "Staging", "")}); err != nil {
+		t.Fatalf("a change of case = %v", err)
+	}
+	if got := e.labels(); got[a] != "prod" || got[b] != "OTHER" {
+		t.Errorf("after a change of case = %v", got)
+	}
+}
+
+func TestTwoEntriesCannotShareALabelAndAnAppProviderKeepsItsOwn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.add(openAICompatible("Added in the app"))
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "One", ""), fileEntry("b", "Two", "")}); err != nil {
+		t.Fatal(err)
+	}
+	for name, entries := range map[string][]config.ModelProvider{
+		"two entries":         {fileEntry("a", "One", ""), fileEntry("b", "one", "")},
+		"an app provider":     {fileEntry("a", "added in the app", ""), fileEntry("b", "Two", "")},
+		"a swap and a repeat": {fileEntry("a", "Two", ""), fileEntry("b", "Two", "")},
+	} {
+		err := e.svc.Provision(e.ctx(), entries)
+		if err == nil || !strings.Contains(err.Error(), "is already used by another model provider") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	got := e.labels()
+	if got[ProvisionedUID("a")] != "One" || got[ProvisionedUID("b")] != "Two" || len(got) != 3 {
+		t.Errorf("a refused file changed %v", got)
+	}
+}
