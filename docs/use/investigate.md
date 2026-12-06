@@ -11,9 +11,16 @@ It needs a model; see [LLM providers](../connect/llm-providers.md).
 A plain question sent without the command, such as "how many pods are up?", is answered in the chat without building a dashboard.
 No observation is made until you choose **Create observation** on the answer, or run `observe save-answer <request-id>`; see [Chat and follow-ups](chat.md).
 
-## Start an investigation
+This page helps anyone who has a question about their data ask the agent to investigate it, and then read, comment on, pin or share the finding.
 
-Any signed-in member may start one from Home, and one about a dashboard needs Comment on its folder; see [Who can investigate](#who-can-investigate).
+## Before you start
+
+- The server needs a model; see [LLM providers](../connect/llm-providers.md).
+- You need at least one datasource you can read; see [Datasources in the app](../connect/datasources-in-the-app.md).
+- Any signed-in member may start a private investigation, and one about a dashboard needs Comment on its folder.
+  An investigation that writes into an observation needs the Editor role or above; [Who can investigate](#who-can-investigate) has the rules.
+
+## Start an investigation
 
 1. Open a chat box.
    Use Home, or a chat about a dashboard.
@@ -380,3 +387,10 @@ Details of the flags:
 The `/api/v1/findings` routes that remain are deprecated adapters over observations: list, read, make a dashboard and panel data.
 For a saved finding, use the observation's own routes; a chat-only answer has no observation, so these routes stay for it.
 The finding tools and commands are gone.
+
+## See also
+
+- [Chat and follow-ups](chat.md) covers the chat an investigation starts from.
+- [Observations](observations.md) keeps a finding on a page.
+- [Investigate concept](../concepts/investigate.md) explains how the agent investigates.
+- [CLI](cli.md#investigate-a-question) lists `observe investigate`.

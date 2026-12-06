@@ -7,8 +7,12 @@ The inbox lists what asks something of you now: a proposal to merge, a block to 
 Each item shows the reason it is there, and an unread count follows you from one browser to the next.
 
 The inbox is a read over the [activity log](activity.md), not a second store of events, so it cannot show something that did not happen.
-It needs the Viewer role or higher and a signed-in person.
-A service-account key gets 403 `user_session_required`, and the `observe` command line signs in with a key, so it has no inbox commands.
+This page helps anyone signed in work through what is waiting for them and mark it read or done.
+
+## Before you start
+
+- You need the Viewer role or higher and a signed-in person.
+- A service-account key gets 403 `user_session_required`, and the `observe` command line signs in with a key, so it has no inbox commands.
 
 ## Work through your inbox
 
@@ -217,3 +221,10 @@ The server keeps one read position per person, so it follows you from one browse
 
 Every list answers `unread_count`, the number of unread `for_you` items whatever the view is.
 The count stops at 100, so 100 means 100 or more.
+
+## See also
+
+- [Activity](activity.md) is the log the inbox reads.
+- [Observations](observations.md) holds the blocks you keep or discard.
+- [Proposals](../concepts/proposals.md) explains the proposals you merge.
+- [Comments, agent requests and versions](review.md) covers mentions and replies.
