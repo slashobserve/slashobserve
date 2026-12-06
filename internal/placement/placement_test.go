@@ -398,8 +398,8 @@ func TestACensusFindsEveryHolderOfAnAdminsOnlyDatasource(t *testing.T) {
 	proposal := w.uuid(`INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name) VALUES ($1, 'Prop', 'user', gen_random_uuid(), 'x') RETURNING id`, w.dashboard("Base", shared, reads("open")))
 	w.d.Exec(t, `INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary) VALUES ($1, 1, 1, $2, 's'), ($1, 2, 1, $2, 's')`, proposal, reads("audit"))
 	w.observation("Obs", shared, `{"panel":{"datasource":"audit"}}`)
-	saved := w.uuid(`INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-VALUES ('logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'x') RETURNING id`, shared)
+	saved := w.uuid(`INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'x') RETURNING id`, shared)
 
 	census, err := SharedCensus(ctx, w.q, "audit")
 	if err != nil {
@@ -463,8 +463,8 @@ VALUES ('logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_
 func TestACensusStopsListingAtTwentyAndCountsTheRest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-SELECT 'logs', 'S' || n, 'audit', 'q', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'x' FROM generate_series(1, 205) n`)
+	w.d.Exec(t, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+SELECT '00000000-0000-0000-0000-000000000001', 'logs', 'S' || n, 'audit', 'q', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'x' FROM generate_series(1, 205) n`)
 	census, err := SharedCensus(t.Context(), w.q, "audit")
 	if err != nil || census.Shared != 205 || len(census.Listed) != MaxListed || census.Unlisted() != 185 {
 		t.Errorf("census = %d listed, %d shared, %v", len(census.Listed), census.Shared, err)

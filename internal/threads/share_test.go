@@ -251,7 +251,7 @@ func TestAnAnswerOnlyAdminsMayReadIsNotSharedWhereOthersRead(t *testing.T) {
 	if _, err := w.svc.ShareRun(ctxAs(t, ad), ad, threads.ShareInput{RunID: readOnly, ThreadID: id(t, th.Thread.ID)}); !errors.Is(err, folders.ErrRestrictedAnswer) {
 		t.Errorf("share of a run that read audit = %v, want ErrRestrictedAnswer", err)
 	}
-	vault := w.uuid(t, `INSERT INTO folders (title, admins_only) VALUES ('Vault', true) RETURNING id`)
+	vault := w.uuid(t, `INSERT INTO folders (workspace_id, title, admins_only) VALUES ('00000000-0000-0000-0000-000000000001', 'Vault', true) RETURNING id`)
 	secret := w.dashboard(t, ad, vault, "Audit")
 	inVault := w.chatAsk(t, ad, secret, nil)
 	w.answered(t, ad, inVault, secret, evidenceOn(t, "audit"))

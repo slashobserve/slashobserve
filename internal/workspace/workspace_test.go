@@ -76,6 +76,7 @@ func TestTheDefaultWorkspaceIsTheOneTheMigrationCreated(t *testing.T) {
 		t.Errorf("the first workspace = %s %s %s, %d rows", slug, name, state, rows)
 	}
 
+	d.Exec(t, `DELETE FROM folders`)
 	d.Exec(t, `DELETE FROM workspaces`)
 	if _, err := workspace.LoadDefault(t.Context(), d.Queries()); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("LoadDefault without the row = %v, want no rows", err)

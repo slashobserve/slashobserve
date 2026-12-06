@@ -14,7 +14,7 @@ import (
 const changeSavedSearchContent = `-- name: ChangeSavedSearchContent :one
 UPDATE saved_searches
 SET query = $1::text, filters = $2::jsonb, time_from = $3, time_to = $4, updated_at = clock_timestamp()
-WHERE id = $5 RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at
+WHERE id = $5 RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id
 `
 
 type ChangeSavedSearchContentParams struct {
@@ -51,6 +51,7 @@ func (q *Queries) ChangeSavedSearchContent(ctx context.Context, arg ChangeSavedS
 		&i.OriginClient,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -68,7 +69,7 @@ func (q *Queries) DeleteSavedSearch(ctx context.Context, id pgtype.UUID) (int64,
 }
 
 const getSavedSearch = `-- name: GetSavedSearch :one
-SELECT id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at FROM saved_searches WHERE id = $1
+SELECT id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id FROM saved_searches WHERE id = $1
 `
 
 func (q *Queries) GetSavedSearch(ctx context.Context, id pgtype.UUID) (SavedSearch, error) {
@@ -91,6 +92,7 @@ func (q *Queries) GetSavedSearch(ctx context.Context, id pgtype.UUID) (SavedSear
 		&i.OriginClient,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -100,7 +102,7 @@ INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_fr
   created_by_kind, created_by_id, created_by_name, origin, origin_client)
 VALUES ($1, $2, $3, $4::text, $5::jsonb, $6, $7, $8,
   $9, $10, $11, $12::text, $13::text)
-RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at
+RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id
 `
 
 type InsertSavedSearchParams struct {
@@ -153,12 +155,13 @@ func (q *Queries) InsertSavedSearch(ctx context.Context, arg InsertSavedSearchPa
 		&i.OriginClient,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const listSavedSearches = `-- name: ListSavedSearches :many
-SELECT id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at FROM saved_searches
+SELECT id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id FROM saved_searches
 WHERE folder_id = ANY($1::uuid[])
   AND ($2::text IS NULL OR kind = $2::text)
   AND ($3::uuid IS NULL OR folder_id = $3::uuid)
@@ -210,6 +213,7 @@ func (q *Queries) ListSavedSearches(ctx context.Context, arg ListSavedSearchesPa
 			&i.OriginClient,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -222,7 +226,7 @@ func (q *Queries) ListSavedSearches(ctx context.Context, arg ListSavedSearchesPa
 }
 
 const lockSavedSearch = `-- name: LockSavedSearch :one
-SELECT id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at FROM saved_searches WHERE id = $1 FOR UPDATE
+SELECT id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id FROM saved_searches WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSavedSearch(ctx context.Context, id pgtype.UUID) (SavedSearch, error) {
@@ -245,12 +249,13 @@ func (q *Queries) LockSavedSearch(ctx context.Context, id pgtype.UUID) (SavedSea
 		&i.OriginClient,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const moveSavedSearch = `-- name: MoveSavedSearch :one
-UPDATE saved_searches SET folder_id = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at
+UPDATE saved_searches SET folder_id = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id
 `
 
 type MoveSavedSearchParams struct {
@@ -278,12 +283,13 @@ func (q *Queries) MoveSavedSearch(ctx context.Context, arg MoveSavedSearchParams
 		&i.OriginClient,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const renameSavedSearch = `-- name: RenameSavedSearch :one
-UPDATE saved_searches SET title = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at
+UPDATE saved_searches SET title = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, workspace_id
 `
 
 type RenameSavedSearchParams struct {
@@ -311,6 +317,7 @@ func (q *Queries) RenameSavedSearch(ctx context.Context, arg RenameSavedSearchPa
 		&i.OriginClient,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
