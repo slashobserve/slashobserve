@@ -144,7 +144,8 @@ const (
 
 	envServiceAccountsFile = "SLASHOBSERVE_SERVICE_ACCOUNTS_FILE"
 
-	envMCPSourcesFile = "SLASHOBSERVE_MCP_SOURCES_FILE"
+	envMCPSourcesFile     = "SLASHOBSERVE_MCP_SOURCES_FILE"
+	envModelProvidersFile = "SLASHOBSERVE_MODEL_PROVIDERS_FILE"
 
 	envAPIContractCheck = "SLASHOBSERVE_API_CONTRACT_CHECK"
 
@@ -196,7 +197,7 @@ var serverEnvNames = []string{
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
-	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile,
+	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile,
 }
 
 type GroupRoleSetting struct {
@@ -261,8 +262,10 @@ type Config struct {
 	ServiceAccountsFile string
 	ServiceAccounts     []ServiceAccount
 
-	MCPSourcesFile string
-	MCPSources     []MCPSource
+	MCPSourcesFile     string
+	MCPSources         []MCPSource
+	ModelProvidersFile string
+	ModelProviders     []ModelProvider
 
 	APIContractCheck bool
 	LLM              LLM
@@ -342,6 +345,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	errs = append(errs, loadMCPSourcesSetting(lookup, &cfg)...)
+	errs = append(errs, loadModelProvidersSetting(lookup, &cfg)...)
 
 	cfg.APIContractCheck, err = loadBool(lookup, envAPIContractCheck, false)
 	if err != nil {

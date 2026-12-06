@@ -25,6 +25,7 @@ type modelProviderView struct {
 	KeySet        bool     `json:"key_set"`
 	Models        []string `json:"models"`
 	DefaultEffort *string  `json:"default_effort"`
+	Provisioned   bool     `json:"provisioned"`
 }
 
 type environmentModelProvider struct {
@@ -131,7 +132,7 @@ func (a *app) runModelProvidersList(cmd *cobra.Command, _ []string) error {
 		}
 		rows := make([][]string, 0, len(list.Providers))
 		for _, p := range list.Providers {
-			rows = append(rows, []string{text(p.ID), text(p.UID), text(p.Label), text(p.Kind), orDash(p.BaseURL), yesNo(p.KeySet), text(strings.Join(p.Models, ", ")), orDash(p.DefaultEffort)})
+			rows = append(rows, []string{text(p.ID), text(p.UID), providerLabel(p), text(p.Kind), orDash(p.BaseURL), yesNo(p.KeySet), text(strings.Join(p.Models, ", ")), orDash(p.DefaultEffort)})
 		}
 		out.table([]string{"ID", "UID", "LABEL", "KIND", "BASE URL", "KEY", "MODELS", "DEFAULT EFFORT"}, rows)
 		return nil
@@ -225,6 +226,13 @@ func (a *app) runModelProvidersEdit(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	return a.printModelProvider(data, "Updated")
+}
+
+func providerLabel(p modelProviderView) string {
+	if p.Provisioned {
+		return text(p.Label) + " (file)"
+	}
+	return text(p.Label)
 }
 
 func (a *app) printModelProvider(data []byte, verb string) error {

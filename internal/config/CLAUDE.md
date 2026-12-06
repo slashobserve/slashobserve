@@ -24,4 +24,5 @@
 - `SLASHOBSERVE_LLM_EFFORT` is validated per provider and reaches an OpenAI-compatible provider only when set.
 - `LLM.QuestionEffort` applies only to runs that `revisions.Request.Investigates`: the set value, else `high` on Anthropic only (`defaultQuestionEffort`).
 - `SLASHOBSERVE_LLM_REQUEST_TIMEOUT` and `SLASHOBSERVE_LLM_IDLE_TIMEOUT` accept `0` for no limit.
-- `SLASHOBSERVE_PROVISION_DIR/<slug>/` holds the `datasources.yaml`, `service-accounts.yaml` and `mcp-sources.yaml` of a served workspace other than the first (`LoadWorkspaceFiles`); the first workspace reads only its top-level files and settings, and `specfiles.WorkspaceDir` is the one check that a slug stays inside the directory.
+- `SLASHOBSERVE_PROVISION_DIR/<slug>/` holds the `datasources.yaml`, `service-accounts.yaml`, `mcp-sources.yaml` and `model-providers.yaml` of a served workspace other than the first (`LoadWorkspaceFiles`); the first workspace reads only its top-level files and settings, and `specfiles.WorkspaceDir` is the one check that a slug stays inside the directory.
+- `SLASHOBSERVE_MODEL_PROVIDERS_FILE` (`model-providers.yaml` in a workspace folder) is read once by `Load` or `LoadWorkspaceFiles`; a key comes only from `secretEnv` or `secretFile` and a bad file stops the server at start (`TestModelProvidersFile`).

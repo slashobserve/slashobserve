@@ -276,7 +276,7 @@ func TestTakingTheOAuthMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testin
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_constraint WHERE conname IN ('oauth_codes_grant_id_fkey', 'oauth_tokens_grant_id_fkey', 'thread_mentions_agent_grant_id_fkey') AND pg_get_constraintdef(oid) LIKE 'FOREIGN KEY (workspace_id, %'`); n != 0 {
 		t.Errorf("%d grant keys are still composite after the way back", n)
 	}
-	for _, problem := range isolationProblemsExcept(t, raw, []string{"oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens"}) {
+	for _, problem := range isolationProblemsExcept(t, raw, []string{"oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "user_invites"}) {
 		t.Errorf("after the way back: %s", problem)
 	}
 }

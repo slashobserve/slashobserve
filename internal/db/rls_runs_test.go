@@ -545,7 +545,7 @@ func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_indexes WHERE tablename IN ('agent_requests', 'chats', 'proposals', 'findings') AND (indexname LIKE '%\_ws\_idx' OR indexname LIKE '%\_workspace\_id\_id\_%')`); n != 0 {
 		t.Errorf("%d workspace indexes are left after the way back", n)
 	}
-	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "agent_request_builds", "agent_requests", "audit_events", "chat_queued_turns", "chats", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "proposal_revisions", "proposals", "run_sessions", "run_tokens", "thread_mentions", "thread_messages", "thread_reads", "threads"}) {
+	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "agent_request_builds", "agent_requests", "audit_events", "chat_queued_turns", "chats", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "proposal_revisions", "proposals", "run_sessions", "run_tokens", "thread_mentions", "thread_messages", "thread_reads", "threads", "user_invites"}) {
 		t.Errorf("after the way back: %s", problem)
 	}
 }

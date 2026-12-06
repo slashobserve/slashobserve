@@ -39,6 +39,7 @@ var (
 	ErrNoSecretKey           = errors.New("SLASHOBSERVE_SECRET_KEY must be set to store a provider key")
 	ErrTooMany               = errors.New("too many model providers")
 	ErrLabelTaken            = errors.New("a model provider with this label already exists")
+	ErrProvisioned           = errors.New("this model provider is defined in the model providers file on the server and cannot be changed here")
 	ErrKeyRequired           = errors.New("this kind of provider needs a key")
 	ErrAddressRefused        = errors.New("the outbound allowlist is set by configuration and cannot list an address like this; use a domain name that is on the list")
 	ErrAllowlistFull         = errors.New("the outbound allowlist is full")
@@ -77,6 +78,7 @@ type Provider struct {
 	KeySet        bool
 	Models        []string
 	DefaultEffort string
+	Provisioned   bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -102,7 +104,7 @@ func providerOf(row dbsqlc.ModelProvider) Provider {
 	return Provider{
 		ID: row.ID.String(), UID: row.Uid, Kind: row.Kind, Label: row.Label,
 		BaseURL: row.BaseUrl.String, KeySet: len(row.KeyCiphertext) > 0, Models: slices.Clone(row.Models),
-		DefaultEffort: row.DefaultEffort.String, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+		DefaultEffort: row.DefaultEffort.String, Provisioned: row.Provisioned, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 	}
 }
 

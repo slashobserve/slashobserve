@@ -27,7 +27,6 @@ var coreShared = map[string]string{
 	"oidc_login_states":   "Sign-in happens before a workspace is chosen.",
 	"server_instances":    "A heartbeat per server process, which serves every workspace; the scheduler's leases depend on it being install-level.",
 	"sessions":            "A session is a signed-in person, before any workspace is chosen.",
-	"user_invites":        "An invite admits a person to the install.",
 	"users":               "A person signs in once per install and may belong to several workspaces.",
 	"workspaces":          "The list of workspaces itself.",
 }

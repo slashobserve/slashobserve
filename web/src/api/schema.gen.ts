@@ -7872,6 +7872,8 @@ export interface components {
             key_set: boolean;
             models: string[];
             default_effort: string | null;
+            /** @description True for a provider the server keeps in step with its model providers file. Changing or removing it answers 409 `provisioned`. */
+            provisioned: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -18241,7 +18243,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A saved agent, a queued run or a queued chat turn names it (`provider_in_use`). */
+            /** @description The provider comes from the model providers file (`provisioned`), or a saved agent, a queued run or a queued chat turn names it (`provider_in_use`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18289,7 +18291,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description The label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
+            /** @description The provider comes from the model providers file (`provisioned`), the label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
                     [name: string]: unknown;

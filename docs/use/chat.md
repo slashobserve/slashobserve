@@ -838,6 +838,7 @@ The box's context, its chips and tokens together, is read to a screen reader aft
   Click a stop or the track, drag the handle, or press the arrow keys, Home or End on it; Tab moves to it from the model list.
   A model without a price shows "No price"; it can still be picked, and its runs show no cost.
   When the server sets no default effort for a model, the slider starts on **Default** with no stop chosen, which sends no effort and leaves the choice to the server; **Use default** next to the effort's name goes back to it after you pick an effort.
+  A model that takes one effort and has no default shows no slider, only a **Use** button named for that effort, such as **Use High**.
   Move through the models with the arrow keys and pick with Enter; Escape closes the menu.
   Picking a model keeps the effort when the new model takes it and otherwise uses that model's default effort.
   What you pick runs your next turns, queued follow-ups and replies that ask the agent, and a retry, re-run, continue or resume of a turn keeps the model and effort it ran on.

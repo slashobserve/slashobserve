@@ -199,7 +199,7 @@ cat >"$BIN/env-docker" <<'EOF'
 printf '%s %s %s %s %s\n' "$COMPOSE_PROJECT_NAME" "$SLASHOBSERVE_HOST_PORT" "$ASTRONOMY_SHOP_HOST_PORT" "$ASTRONOMY_STATE_DIR" "$ASTRONOMY_GID"
 EOF
 chmod +x "$BIN/env-docker"
-expect "compose runs with the project, ports and state of the stack" 0 "slashobserve-astronomy 58080 58081 $STATE $(id -g)" \
+expect "compose runs with the project, ports and state of the stack" 0 "slashobserve-astronomy 8080 58081 $STATE $(id -g)" \
   bash -c 'docker() { env-docker; }; PATH="$2:$PATH"; . "$1"; SEARCH=0; compose ps' _ "$FAKE/scripts/astronomy.sh" "$BIN"
 expect "the project and ports can be overridden" 0 "demo 9080 9081 $STATE $(id -g)" \
   env ASTRONOMY_PROJECT=demo SLASHOBSERVE_HOST_PORT=9080 ASTRONOMY_SHOP_HOST_PORT=9081 \
@@ -207,7 +207,7 @@ expect "the project and ports can be overridden" 0 "demo 9080 9081 $STATE $(id -
 
 up_summary='The Astronomy Shop is running at http://localhost:58081
 Its Jaeger UI is at http://localhost:58081/jaeger/ui and its feature flags at http://localhost:58081/feature/
-SlashObserve is running at http://localhost:58080
+SlashObserve is running at http://localhost:8080
 Sign in as admin@example.com / password (Dex, development only)'
 UP="up -d --no-build --remove-orphans --wait --wait-timeout 900"
 
@@ -301,7 +301,7 @@ ok   tempo    healthy, frontend traces: 3 rows
 ok   jaeger   healthy, frontend traces: 3 rows'
 expect "check reads every datasource through the API" 0 "$check_ok" astronomy -- check
 if [[ "$(grep -c "Authorization: Bearer $key\$" "$LOG")" == "$(grep -c '' "$LOG")" ]]; then pass; else fail "every check call sends the service-account key" "$calls"; fi
-if grep -q 'curl http://localhost:58080/api/v1/datasources/prom/query' "$LOG"; then pass; else fail "check queries the server on its host port"; fi
+if grep -q 'curl http://localhost:8080/api/v1/datasources/prom/query' "$LOG"; then pass; else fail "check queries the server on its host port"; fi
 
 expect "check reports an unhealthy datasource and a datasource without data" 1 \
   'datasources: ch jaeger loki prom tempo
@@ -319,7 +319,7 @@ ${check_ok#*$'\n'}
 ok   es       healthy, frontend log lines: 3 rows
 ok   os       healthy, frontend log lines: 3 rows" \
   astronomy FAKE_LISTED='{"uid":"prom"},{"uid":"ch"},{"uid":"loki"},{"uid":"tempo"},{"uid":"jaeger"},{"uid":"es"},{"uid":"os"}' -- check --search
-expect "check fails when the datasource list is unavailable" 1 'FAIL list     the datasource list is not available at http://localhost:58080' astronomy FAKE_NO_LIST=1 -- check
+expect "check fails when the datasource list is unavailable" 1 'FAIL list     the datasource list is not available at http://localhost:8080' astronomy FAKE_NO_LIST=1 -- check
 expect "check --code confirms the code source offers its tools" 0 "$check_ok
 ok   shop-code offers list_dir read_file grep" astronomy -- check --code
 : >"$STATE/code-layer"

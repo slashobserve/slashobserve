@@ -62,6 +62,7 @@ func seedTwoWorkspaces(t *testing.T, raw *dbtest.Database, d *db.DB) twoWorkspac
 		user: pgUUID(t, rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
 			VALUES ('test', 'ada', 'ada@example.com', 'Ada', 'editor', '{}') RETURNING id::text`)),
 	}
+	raw.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, w.aID, w.user)
 	insert := func(ctx context.Context, name string) pgtype.UUID {
 		row, err := d.Queries().InsertSavedPrompt(ctx, dbsqlc.InsertSavedPromptParams{OwnerID: w.user, Name: name, Body: "body", Shared: true})
 		if err != nil {

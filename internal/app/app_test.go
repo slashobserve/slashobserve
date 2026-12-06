@@ -32,6 +32,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -189,6 +190,10 @@ func TestAFatalStartupErrorKeepsItsTextOnlyThroughDescribed(t *testing.T) {
 		{"mcp source invalid", mcpSourcesExit(invalidSource), map[string]any{"error_code": "mcp_sources_failed", "detail": invalidSource.Error()}, false},
 		{"mcp source taken", mcpSourcesExit(inboundmcp.ErrUIDTaken), map[string]any{"error_code": "mcp_sources_failed", "detail": inboundmcp.ErrUIDTaken.Error()}, false},
 		{"mcp source driver", mcpSourcesExit(errors.New(databaseURL)), map[string]any{"error_code": "mcp_sources_failed"}, true},
+		{"model provider invalid", modelProvidersExit("/etc/providers.yaml", &modelproviders.InvalidError{Fields: []config.FieldError{{Field: "kind", Message: "must be one of anthropic"}}}),
+			map[string]any{"error_code": "model_providers_failed", "detail": "/etc/providers.yaml: kind: must be one of anthropic"}, false},
+		{"model provider without a file", modelProvidersExit("", modelproviders.ErrTooMany), map[string]any{"error_code": "model_providers_failed", "detail": modelproviders.ErrTooMany.Error()}, false},
+		{"model provider driver", modelProvidersExit("", errors.New(databaseURL)), map[string]any{"error_code": "model_providers_failed"}, true},
 		{"service account refused", serviceAccountsExit(&auth.ProvisionRefusedError{Name: "ci", Reason: "a person created it"}),
 			map[string]any{"error_code": "service_accounts_failed", "detail": `service account "ci": a person created it`}, false},
 		{"service account driver", serviceAccountsExit(errors.New(databaseURL)), map[string]any{"error_code": "service_accounts_failed"}, true},

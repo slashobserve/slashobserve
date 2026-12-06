@@ -38,8 +38,8 @@ func TestFlagsAreCheckedBeforeAnyLoadStarts(t *testing.T) {
 	}{
 		{[]string{"--label", "x", "all"}, "--target and --label are required"},
 		{[]string{"--target", "http://localhost:48080", "--label", "Bad_Label", "all"}, `--label "Bad_Label" must be lowercase letters, digits and dashes`},
-		{[]string{"--target", "http://localhost:58080", "--label", "x", "all"}, "58080 is the demo stack; run make replicas-up and target http://localhost:48080"},
-		{with("--replica", "http://localhost:8080", "all"), "--replica: 8080 is the default port of a server that is not the replicas stack; run make replicas-up and target http://localhost:48080"},
+		{[]string{"--target", "http://localhost:8080", "--label", "x", "all"}, "8080 is the demo stack or a local server, not the replicas stack; run make replicas-up and target http://localhost:48080"},
+		{with("--replica", "http://localhost:8080", "all"), "--replica: 8080 is the demo stack or a local server, not the replicas stack; run make replicas-up and target http://localhost:48080"},
 		{with(), "name a scenario: viewers, streams, mcp, agent or all"},
 		{with("viewers", "nope"), `unknown scenario "nope"; use viewers, streams, mcp, agent or all`},
 		{with("--builds", "20,0", "all"), `--builds "20,0" must be positive integers separated by commas`},

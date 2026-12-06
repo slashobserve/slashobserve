@@ -77,7 +77,7 @@ func (e env) one(sql string, args ...any) string {
 
 func (e env) user(name string, role auth.Role, groups ...string) auth.Principal {
 	e.t.Helper()
-	id := e.one(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2, coalesce($3, '{}'::text[])) RETURNING id`, name, string(role), groups)
+	id := e.one(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2, coalesce($3, '{}'::text[])) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id FROM u`, name, string(role), groups)
 	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Email: name + "@example.com", Role: role, Groups: groups}
 }
 

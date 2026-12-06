@@ -43,6 +43,7 @@ type providerJSON struct {
 	KeySet        bool     `json:"key_set"`
 	Models        []string `json:"models"`
 	DefaultEffort *string  `json:"default_effort"`
+	Provisioned   bool     `json:"provisioned"`
 	CreatedAt     string   `json:"created_at"`
 	UpdatedAt     string   `json:"updated_at"`
 }
@@ -56,7 +57,7 @@ type environmentJSON struct {
 func newProviderJSON(p Provider) providerJSON {
 	return providerJSON{
 		ID: p.ID, UID: p.UID, Kind: p.Kind, Label: p.Label, BaseURL: httpapi.OptionalString(p.BaseURL), KeySet: p.KeySet,
-		Models: p.Models, DefaultEffort: httpapi.OptionalString(p.DefaultEffort),
+		Models: p.Models, DefaultEffort: httpapi.OptionalString(p.DefaultEffort), Provisioned: p.Provisioned,
 		CreatedAt: httpapi.FormatTime(p.CreatedAt), UpdatedAt: httpapi.FormatTime(p.UpdatedAt),
 	}
 }
@@ -165,6 +166,8 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		httpapi.AbortError(c, http.StatusConflict, "no_environment_provider", err.Error())
 	case errors.Is(err, ErrNoSecretKey):
 		httpapi.AbortError(c, http.StatusConflict, "secret_key_missing", err.Error())
+	case errors.Is(err, ErrProvisioned):
+		httpapi.AbortError(c, http.StatusConflict, "provisioned", err.Error())
 	case errors.Is(err, ErrLabelTaken):
 		httpapi.AbortError(c, http.StatusConflict, "label_taken", err.Error())
 	case errors.As(err, &inUse):

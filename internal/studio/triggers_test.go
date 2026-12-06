@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -576,6 +579,27 @@ func TestATriggerOnAnAgentWhoseOwnerIsGoneStartsNothing(t *testing.T) {
 	e.evaluate()
 	if len(e.runs.started) != 0 {
 		t.Error("an agent whose owner is gone ran")
+	}
+	if got, err := e.service.Get(t.Context(), e.people["Ada"], e.id(agent)); err != nil || got.State != StateStoppedLostAccess {
+		t.Errorf("state %v %v, want stopped_lost_access", got.State, err)
+	}
+}
+
+func TestATriggerOnAnAgentWhoseOwnerWasRemovedFromTheWorkspaceStartsNothing(t *testing.T) {
+	e := newTriggerEnv(t)
+	principals, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}}, e.d.Queries(), slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.members = principals
+	agent := e.create("Ed", basic("Checkout watcher"))
+	e.trigger("Ed", agent, schedule(60))
+	e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = $1`, e.people["Ed"].ID)
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Error("an agent whose owner left the workspace ran")
 	}
 	if got, err := e.service.Get(t.Context(), e.people["Ada"], e.id(agent)); err != nil || got.State != StateStoppedLostAccess {
 		t.Errorf("state %v %v, want stopped_lost_access", got.State, err)

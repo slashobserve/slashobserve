@@ -60,7 +60,7 @@ func scalar[T any](t *testing.T, d *dbtest.Database, query string, args ...any) 
 }
 
 func (e *env) person(t *testing.T, name string, kind auth.PrincipalKind) auth.Principal {
-	id := scalar[string](t, e.d, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, $1 || '@example.com', $1, 'viewer') RETURNING id::text`, name)
+	id := scalar[string](t, e.d, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, $1 || '@example.com', $1, 'viewer') RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`, name)
 	p := auth.Principal{Kind: kind, ID: id, Name: name, Role: auth.RoleViewer}
 	e.people[name] = p
 	return p

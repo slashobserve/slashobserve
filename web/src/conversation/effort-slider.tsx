@@ -26,6 +26,7 @@ export function EffortSlider({
   const index = effort === null ? 0 : Math.max(0, efforts.indexOf(effort))
   const first = efforts[0]
   const last = efforts[efforts.length - 1]
+  const sole = efforts.length === 1 ? first : undefined
   const note = effort === null ? null : effortNote(effort)
   const choose = (stop: number) => {
     const picked = efforts[stop]
@@ -68,6 +69,22 @@ export function EffortSlider({
           <span className="text-xs font-medium text-foreground">{heading}</span>
         </span>
       </div>
+      {sole !== undefined && unset ? (
+        <div className="px-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onChange(sole)
+            }}
+            className={cn(
+              "rounded-control px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+              compact ? "h-11" : "h-6"
+            )}
+          >
+            Use {effortName(sole)}
+          </button>
+        </div>
+      ) : null}
       {efforts.length < 2 ? null : (
         <div className="px-3" data-slot="effort-slider">
           <Slider.Root

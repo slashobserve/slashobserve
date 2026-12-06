@@ -77,6 +77,7 @@ func (w *world) user(t *testing.T, name string, role auth.Role, groups ...string
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.db.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`, row.ID, string(role))
 	return auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Email: row.Email, Name: name, Role: role, Groups: groups}
 }
 

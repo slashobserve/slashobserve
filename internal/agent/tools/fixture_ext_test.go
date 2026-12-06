@@ -360,7 +360,7 @@ func (w *world) user(name string, role auth.Role) auth.Principal {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.exec(`UPDATE users SET role = $2 WHERE id = $1`, row.ID, string(role))
+	w.exec(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`, row.ID, string(role))
 	return auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Email: row.Email, Name: name, Role: role}
 }
 
