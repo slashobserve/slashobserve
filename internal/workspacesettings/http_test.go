@@ -61,7 +61,7 @@ func newHTTPEnv(t *testing.T, vars map[string]string) *httpEnv {
 func (e *httpEnv) user(name string, role auth.Role) auth.Principal {
 	e.t.Helper()
 	var id string
-	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, md5($1) || '@example.com', $1, $2) RETURNING id`, name, string(role)).Scan(&id)
+	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, md5($1) || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id FROM u`, name, string(role)).Scan(&id)
 	if err != nil {
 		e.t.Fatal(err)
 	}

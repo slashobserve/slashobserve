@@ -42,7 +42,7 @@ func newChecker(t *testing.T) *checker {
 	t.Helper()
 	d := dbtest.New(t)
 	ada := uuid.New()
-	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ($1, 'iss', 'ada', 'ada@example.com', 'Ada', 'editor')`, ada)
+	d.Exec(t, `WITH u AS (INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ($1, 'iss', 'ada', 'ada@example.com', 'Ada', 'editor') RETURNING id, role) INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u`, ada)
 	d.Exec(t, `CREATE TABLE canary (id int)`)
 	now := time.Now().UTC()
 	c := &checker{t: t, sql: d.SQLDB(t), window: filter.Window{From: now.Add(-time.Hour), To: now.Add(time.Minute)}, seeds: []seed{

@@ -51,7 +51,7 @@ func (s *Service) SetManualRole(ctx context.Context, q *dbsqlc.Queries, by Princ
 	if leavesNoAdmin(admins, userID, decision.Role) {
 		return ErrLastAdmin
 	}
-	if err := q.SetUserRole(ctx, setUserRoleParams(userID, decision)); err != nil {
+	if err := s.writeRole(ctx, q, userID, decision); err != nil {
 		return err
 	}
 	if Role(user.Role) == decision.Role {

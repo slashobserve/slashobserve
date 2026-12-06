@@ -49,7 +49,7 @@ func TestOnlyTheAuthorEditsAMessageAndAnUnchangedBodyWritesNothing(t *testing.T)
 		t.Errorf("body = %q", body)
 	}
 
-	w.exec(t, `UPDATE users SET role = 'viewer' WHERE name = 'co'`)
+	w.exec(t, `UPDATE workspace_members SET role = 'viewer' WHERE user_id = (SELECT id FROM users WHERE name = 'co')`)
 	w.api.as("co", auth.Principal{Kind: auth.KindUser, ID: w.text(t, `SELECT id::text FROM users WHERE name = 'co'`), Name: "co", Role: auth.RoleViewer})
 	wantError(t, w.api.do(t, "co", "PATCH", path, `{"body":"Third"}`), http.StatusForbidden, "forbidden_role", "")
 }

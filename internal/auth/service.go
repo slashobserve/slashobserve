@@ -92,8 +92,8 @@ func (s *Service) Mount(api *gin.RouterGroup) Routes {
 	authRoutes.GET("/session", s.session)
 
 	authenticated := NewRoutes(api.Group("", s.require))
-	authenticated.GET("/me", RoleViewer, s.me)
-	authenticated.GET("/instance", RoleViewer, s.instance)
+	authenticated.GET("/me", RoleSignedIn, s.me)
+	authenticated.GET("/instance", RoleSignedIn, s.instance)
 	s.mountServiceAccounts(authenticated)
 	return authenticated
 }
@@ -114,8 +114,8 @@ func manualRole(stored pgtype.Text) *Role {
 	return &role
 }
 
-func setUserRoleParams(id pgtype.UUID, d RoleDecision) dbsqlc.SetUserRoleParams {
-	return dbsqlc.SetUserRoleParams{
+func setMembershipRoleParams(id pgtype.UUID, d RoleDecision) dbsqlc.SetMembershipRoleParams {
+	return dbsqlc.SetMembershipRoleParams{
 		ID:         id,
 		Role:       string(d.Role),
 		RoleSource: string(d.Source),
@@ -123,22 +123,31 @@ func setUserRoleParams(id pgtype.UUID, d RoleDecision) dbsqlc.SetUserRoleParams 
 	}
 }
 
-func (s *Service) assignRole(ctx context.Context, user dbsqlc.UpsertUserRow, groups []string, emailVerified bool) error {
+func (s *Service) assignRole(ctx context.Context, q *dbsqlc.Queries, user dbsqlc.UpsertUserRow, groups []string, emailVerified bool) error {
 	if !emailVerified && s.cfg.RolePolicy.listsAdmin(user.Email) {
 		s.logger.WarnContext(ctx, "admin email signed in unverified", slog.String("user_id", user.ID.String()))
 	}
-	return s.inTx(ctx, func(q *dbsqlc.Queries) error {
-		decision := ResolveRole(RoleInputs{Email: user.Email, EmailTrusted: emailVerified, Groups: groups, FirstUser: user.FirstUser, Manual: manualRole(user.ManualRole)}, s.cfg.RolePolicy)
-		return s.settleRole(ctx, q, user.ID, decision, !user.Inserted)
-	})
+	return s.settleRole(ctx, q, user.ID, RoleInputs{Email: user.Email, EmailTrusted: emailVerified, Groups: groups, FirstUser: user.FirstUser}, !user.Inserted)
 }
 
-func (s *Service) settleRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, decision RoleDecision, record bool) error {
+func (s *Service) writeRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, decision RoleDecision) error {
+	if err := q.SetMembershipRole(ctx, setMembershipRoleParams(id, decision)); err != nil {
+		return err
+	}
+	return q.MirrorFirstWorkspaceMembership(ctx, id)
+}
+
+func (s *Service) settleRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, in RoleInputs, record bool) error {
+	if err := q.EnsureMembership(ctx, id); err != nil {
+		return err
+	}
 	before, err := q.GetUserForRole(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := q.SetUserRole(ctx, setUserRoleParams(id, decision)); err != nil {
+	in.Manual = manualRole(before.ManualRole)
+	decision := ResolveRole(in, s.cfg.RolePolicy)
+	if err := s.writeRole(ctx, q, id, decision); err != nil {
 		return err
 	}
 	if !record || Role(before.Role) == decision.Role {
@@ -156,12 +165,12 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	changed := 0
 	for _, u := range users {
 		keepsAdminByEmail := RoleSource(u.RoleSource) == SourceAdminEmails
-		decision := ResolveRole(RoleInputs{Email: u.Email, EmailTrusted: keepsAdminByEmail, Groups: u.Groups, FirstUser: u.FirstUser, Manual: manualRole(u.ManualRole)}, s.cfg.RolePolicy)
-		want := setUserRoleParams(u.ID, decision)
+		in := RoleInputs{Email: u.Email, EmailTrusted: keepsAdminByEmail, Groups: u.Groups, FirstUser: u.FirstUser, Manual: manualRole(u.ManualRole)}
+		want := setMembershipRoleParams(u.ID, ResolveRole(in, s.cfg.RolePolicy))
 		if u.Role == want.Role && u.RoleSource == want.RoleSource && u.RoleGroup == want.RoleGroup {
 			continue
 		}
-		if err := s.inTx(ctx, func(q *dbsqlc.Queries) error { return s.settleRole(ctx, q, u.ID, decision, true) }); err != nil {
+		if err := s.inTx(ctx, func(q *dbsqlc.Queries) error { return s.settleRole(ctx, q, u.ID, in, true) }); err != nil {
 			return fmt.Errorf("set user role: %w", err)
 		}
 		changed++

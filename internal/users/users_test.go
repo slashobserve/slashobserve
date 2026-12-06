@@ -55,7 +55,7 @@ func (e env) one(sql string, args ...any) string {
 
 func (e env) person(name string, role auth.Role) auth.Principal {
 	e.t.Helper()
-	id := e.one(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id`, name, string(role))
+	id := e.one(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id FROM u`, name, string(role))
 	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Email: name + "@example.com", Role: role}
 }
 
@@ -133,7 +133,7 @@ func TestThePeopleListIsPagedAndOffersOnlyTheMovesEachPersonAllows(t *testing.T)
 	root := e.person("root", auth.RoleAdmin)
 	locked := e.person("grp", auth.RoleCommenter)
 	gone := e.person("gone", auth.RoleEditor)
-	e.d.Exec(t, `UPDATE users SET role_source = 'group', role_group = 'ops' WHERE id = $1`, locked.ID)
+	e.d.Exec(t, `UPDATE workspace_members SET role_source = 'group', role_group = 'ops' WHERE user_id = $1`, locked.ID)
 	e.d.Exec(t, `UPDATE users SET deactivated_at = now(), deactivated_by_name = 'root' WHERE id = $1`, gone.ID)
 	e.d.Exec(t, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
 		VALUES ('00000000-0000-0000-0000-000000000001', 'Mine', 1, 'user', $1, 'gone', 'direct', (SELECT id FROM folders WHERE owner_id = $1))`, gone.ID)
@@ -188,7 +188,7 @@ func TestAnAdminSetsAManualRoleUnlessItIsLockedOrLeavesNoAdmin(t *testing.T) {
 	root := e.person("root", auth.RoleAdmin)
 	pat := e.person("pat", auth.RoleEditor)
 	first := e.person("first", auth.RoleAdmin)
-	e.d.Exec(t, `UPDATE users SET role_source = 'first_user' WHERE id = $1`, first.ID)
+	e.d.Exec(t, `UPDATE workspace_members SET role_source = 'first_user' WHERE user_id = $1`, first.ID)
 
 	code, body := e.do(root, http.MethodPatch, "/api/v1/users/"+pat.ID, `{"role":"viewer"}`)
 	if code != http.StatusOK || body["role"] != "viewer" || body["role_source"] != "manual" || body["role_set_by"] != "root" {
@@ -201,7 +201,7 @@ func TestAnAdminSetsAManualRoleUnlessItIsLockedOrLeavesNoAdmin(t *testing.T) {
 	if code != http.StatusConflict || body["code"] != "role_locked" || body["error"] != "this role comes from being the first person to sign in and cannot be changed here" || body["state"] != "active" {
 		t.Errorf("locked = %d %v", code, body)
 	}
-	e.d.Exec(t, `UPDATE users SET role = 'editor', role_source = 'default' WHERE id = $1`, first.ID)
+	e.d.Exec(t, `UPDATE workspace_members SET role = 'editor', role_source = 'default' WHERE user_id = $1`, first.ID)
 	code, body = e.do(root, http.MethodPatch, "/api/v1/users/"+root.ID, `{"role":"editor"}`)
 	if code != http.StatusConflict || body["code"] != "last_admin" || !slices.Equal(actions(body["allowed_actions"]), []string{"set_role", "sign_out"}) {
 		t.Errorf("last admin = %d %v", code, body)
@@ -455,6 +455,7 @@ func TestRemovingAPersonRecordsItInTheWorkspaceOfTheRequest(t *testing.T) {
 	pat := e.person("pat", auth.RoleEditor)
 	b := workspace.Workspace{ID: uuid.New()}
 	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, b.ID, pat.ID)
 	userPath := "/api/v1/users/" + pat.ID
 	e.doIn(b, root, http.MethodPost, userPath+"/deactivate", "")
 	if code, _ := e.doIn(b, root, http.MethodDelete, userPath, ""); code != http.StatusNoContent {
@@ -469,6 +470,7 @@ func inSecondWorkspaceOf(e env, personID string) workspace.Workspace {
 	e.t.Helper()
 	b := workspace.Workspace{ID: uuid.New()}
 	e.d.Exec(e.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
+	e.d.Exec(e.t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, b.ID, personID)
 	client := e.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', '{http://127.0.0.1/cb}') RETURNING id`)
 	for _, w := range []string{workspace.DefaultID, b.ID.String()} {
 		e.d.Exec(e.t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day')`, w, client, personID)

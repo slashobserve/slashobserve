@@ -380,7 +380,7 @@ func TestTakingTheObservationMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *
 			t.Errorf("%s after the way back is %s, want %s", index, got, want)
 		}
 	}
-	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "agent_request_builds", "agent_requests", "audit_events", "chat_queued_turns", "chats", "evidence_pins", "findings", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "public_links", "run_sessions", "run_tokens", "snapshots", "thread_mentions", "thread_messages", "thread_reads", "threads"}) {
+	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "agent_request_builds", "agent_requests", "audit_events", "chat_queued_turns", "chats", "evidence_pins", "findings", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "public_links", "run_sessions", "run_tokens", "snapshots", "thread_mentions", "thread_messages", "thread_reads", "threads", "user_invites"}) {
 		t.Errorf("after the way back: %s", problem)
 	}
 }

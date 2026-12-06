@@ -16,6 +16,7 @@ func (w *world) addWorkspace(other workspace.Workspace, folder string) {
 	w.t.Helper()
 	w.d.Exec(w.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'Other')`, other.ID, "w-"+other.ID.String()[:8])
 	w.d.Exec(w.t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, other.ID)
+	w.d.Exec(w.t, `INSERT INTO workspace_members (workspace_id, user_id, role) SELECT $1, user_id, role FROM workspace_members WHERE workspace_id = '00000000-0000-0000-0000-000000000001'`, other.ID)
 	w.d.Exec(w.t, `INSERT INTO folders (workspace_id, title) VALUES ($1, $2)`, other.ID, folder)
 }
 

@@ -1,6 +1,6 @@
 -- name: ListUsers :many
 SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
-  u.role, u.role_source, u.role_group, u.manual_role_by_name,
+  m.role, m.role_source, m.role_group, m.manual_role_by_name,
   u.deactivated_at, u.deactivated_by_name,
   coalesce(dc.n, 0)::integer AS dashboard_count,
   coalesce(kc.n, 0)::integer AS key_count,
@@ -8,7 +8,8 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.dashboards, 0)::integer AS personal_dashboard_count,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
-FROM users u
+FROM workspace_members m
+JOIN users u ON u.id = m.user_id
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY(@folders::uuid[])
@@ -21,14 +22,14 @@ LEFT JOIN LATERAL (SELECT
     (SELECT count(*) FROM observations o JOIN folders f ON f.id = o.folder_id WHERE f.personal AND f.owner_id = u.id) AS observations,
     (SELECT count(*) FROM saved_searches s JOIN folders f ON f.id = s.folder_id WHERE f.personal AND f.owner_id = u.id) AS saved_searches
   WHERE u.deactivated_at IS NOT NULL) pc ON true
-WHERE sqlc.narg('cursor_created_at')::timestamptz IS NULL
-  OR (u.created_at, u.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid)
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
+  OR (u.created_at, u.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY u.created_at DESC, u.id DESC
 LIMIT @row_limit;
 
 -- name: GetPerson :one
 SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
-  u.role, u.role_source, u.role_group, u.manual_role_by_name,
+  m.role, m.role_source, m.role_group, m.manual_role_by_name,
   u.deactivated_at, u.deactivated_by_name,
   coalesce(dc.n, 0)::integer AS dashboard_count,
   coalesce(kc.n, 0)::integer AS key_count,
@@ -36,7 +37,8 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.dashboards, 0)::integer AS personal_dashboard_count,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
-FROM users u
+FROM workspace_members m
+JOIN users u ON u.id = m.user_id
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY(@folders::uuid[])
@@ -49,7 +51,7 @@ LEFT JOIN LATERAL (SELECT
     (SELECT count(*) FROM observations o JOIN folders f ON f.id = o.folder_id WHERE f.personal AND f.owner_id = u.id) AS observations,
     (SELECT count(*) FROM saved_searches s JOIN folders f ON f.id = s.folder_id WHERE f.personal AND f.owner_id = u.id) AS saved_searches
   WHERE u.deactivated_at IS NOT NULL) pc ON true
-WHERE u.id = @id;
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND u.id = @id;
 
 -- name: UserExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = @id);
@@ -61,26 +63,46 @@ DELETE FROM sessions WHERE user_id = @user_id;
 SELECT first_user FROM users WHERE id = @id;
 
 -- name: ListUsersForRoles :many
-SELECT id, email, groups, manual_role, created_at, role, role_source, role_group, first_user
-FROM users ORDER BY created_at, id;
+SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
+FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+ORDER BY u.created_at, u.id;
 
--- name: SetUserRole :exec
-UPDATE users SET role = @role, role_source = @role_source, role_group = sqlc.narg('role_group')
-WHERE id = @id;
+-- name: EnsureMembership :exec
+INSERT INTO workspace_members (user_id, role)
+VALUES (@user_id, 'editor')
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+
+-- name: SetMembershipRole :exec
+INSERT INTO workspace_members (user_id, role, role_source, role_group)
+VALUES (@id, @role, @role_source, sqlc.narg('role_group'))
+ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role, role_source = EXCLUDED.role_source, role_group = EXCLUDED.role_group;
+
+-- name: MirrorFirstWorkspaceMembership :exec
+UPDATE users u SET role = m.role, role_source = m.role_source, role_group = m.role_group,
+  manual_role = m.manual_role, manual_role_by_id = m.manual_role_by_id, manual_role_by_name = m.manual_role_by_name
+FROM workspace_members m
+WHERE u.id = @id AND m.user_id = u.id AND m.workspace_id = '00000000-0000-0000-0000-000000000001'::uuid
+  AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: GetUserPrincipal :one
-SELECT u.id, u.email, u.name, u.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
-FROM users u WHERE u.id = @id AND u.deactivated_at IS NULL;
+SELECT u.id, u.email, u.name, m.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = @id AND u.deactivated_at IS NULL;
 
 -- name: SetManualRole :exec
-UPDATE users SET manual_role = sqlc.narg('manual_role'), manual_role_by_id = sqlc.narg('by_id'), manual_role_by_name = sqlc.narg('by_name')
-WHERE id = @id;
+UPDATE workspace_members SET manual_role = sqlc.narg('manual_role'), manual_role_by_id = sqlc.narg('by_id'), manual_role_by_name = sqlc.narg('by_name')
+WHERE user_id = @id AND workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: LockAdmins :many
-SELECT id FROM users WHERE role = 'admin' AND deactivated_at IS NULL FOR UPDATE;
+SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL
+FOR UPDATE OF m;
 
 -- name: GetUserForRole :one
-SELECT id, email, name, groups, manual_role, role, role_source, deactivated_at FROM users WHERE id = @id FOR UPDATE;
+SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = @id FOR UPDATE OF u, m;
 
 -- name: DeactivateUser :exec
 UPDATE users SET deactivated_at = now(), deactivated_by_id = sqlc.narg('by_id'), deactivated_by_name = sqlc.narg('by_name')
