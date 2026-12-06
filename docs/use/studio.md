@@ -206,6 +206,7 @@ An Admin also sees **Pause all**, and **Resume all** in a note that says when ag
 An Editor or an Admin sees **New agent**, which opens in **Describe** (see [Describe](#describe)) with **Manual** one click away.
 Manual is the form to name the agent, write its instructions, pick datasources, folders and tools, choose who to tell, set a model, an effort and a budget per run and per month, and save it.
 With no saved agents, the Saved agents tab shows the Describe composer in place of its list.
+
 An agent's page shows the same fields, its last runs, its triggers with each one's last firing and why a wake was refused, and a link to the observation its findings land in.
 The triggers section adds, edits, pauses, resumes and deletes triggers and runs a backtest before you save one.
 **Edit**, **Pause**, **Resume**, **Run now** and **Delete** appear only where the server allows them for you.
