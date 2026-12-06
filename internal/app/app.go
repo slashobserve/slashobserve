@@ -479,6 +479,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return err
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
+	findingsService.ResolveExistingWith(searchService)
 	findingURL := savedFindingURL(cfg.PublicURL)
 	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{
@@ -617,6 +618,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
+	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
+		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
+	}))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}

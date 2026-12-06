@@ -156,7 +156,7 @@ func TestABuildSavesOnePanelAtATimeAndFinishesAsOneVersion(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)
 	req := w.request(w.editor, "ask", nil)
-	run := tools.Run{Mode: tools.ModeCreate, Build: true, RequestID: req}
+	run := tools.Run{Mode: tools.ModeCreate, Build: true, ExistingChecked: true, RequestID: req}
 	first := w.okIn(w.editor, run, "create_dashboard", map[string]any{"spec": rawJSON(promSpec("Built")), "planned_panels": 2})
 	if first.Step != "Saved panel 1 of 2: Up" || w.count(`SELECT count(*) FROM dashboards`) != 0 {
 		t.Fatalf("first save = %q %s", first.Step, first.raw)
@@ -200,7 +200,7 @@ func (w *world) chatRun(by auth.Principal) chatRun {
 func TestTheServerPlacesBuildPanelsInRowsAndAReviseBuildEndsAsAProposal(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)
-	run := tools.Run{Mode: tools.ModeCreate, Build: true, RequestID: w.request(w.editor, "ask", nil)}
+	run := tools.Run{Mode: tools.ModeCreate, Build: true, ExistingChecked: true, RequestID: w.request(w.editor, "ask", nil)}
 	save := func(input map[string]any) out {
 		t.Helper()
 		input["summary"] = "step"

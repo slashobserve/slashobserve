@@ -213,6 +213,7 @@ func (sess *session) settle(ctx context.Context, name string, a admitted, d disp
 		sess.evidence = append(sess.evidence, d.res.Evidence...)
 	}
 	sess.record(step)
+	sess.noteSkippedCheck(name, d)
 	answer := Answer{Content: d.content, IsError: d.res.IsError}
 	restarted, err := sess.settleOutcome(ctx, name, d)
 	if err != nil {
@@ -240,6 +241,16 @@ func refusalCode(content []byte) string {
 	return body.Code
 }
 
+func refusalMessage(content []byte) string {
+	var body struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(content, &body) != nil {
+		return ""
+	}
+	return body.Message
+}
+
 func (s *State) stepMessage(name string, a admitted, d dispatched) string {
 	message := name
 	switch {
@@ -262,6 +273,10 @@ func (sess *session) settleOutcome(ctx context.Context, name string, d dispatche
 		if d.res.AllTools && !d.res.IsError {
 			state.AllTools = true
 		}
+		if d.res.Existing != nil && !d.res.IsError {
+			state.ExistingChecked, state.Existing = true, mergeExisting(state.Existing, d.res.Existing.Matches)
+		}
+		sess.noteLapsedCheck(name, d)
 		if tools.Phase(name) == tools.PhaseWrite && !d.res.IsError {
 			state.Wrote = true
 			state.noteCreated(d.res.Created)
@@ -307,4 +322,43 @@ func (sess *session) apply(ctx context.Context, out outcome) (restarted bool, er
 
 func isSave(name string) bool {
 	return tools.Phase(name) == tools.PhaseSave
+}
+
+func mergeExisting(have, found []tools.ExistingMatch) []tools.ExistingMatch {
+	out := slices.Clone(have)
+	for _, m := range found {
+		i := slices.IndexFunc(out, func(h tools.ExistingMatch) bool { return h.Kind == m.Kind && h.ID == m.ID })
+		if i < 0 {
+			out = append(out, m)
+		} else {
+			out[i] = m
+		}
+	}
+	return out
+}
+
+const stepCheckLapsed = "Could not check what already exists: "
+
+func (sess *session) noteLapsedCheck(name string, d dispatched) {
+	code := refusalCode(d.content)
+	if !d.res.IsError || sess.state.ExistingChecked || !tools.ExistingCheckLapsed(name, code) {
+		return
+	}
+	reason := "the check could not run"
+	if message := refusalMessage(d.content); message != "" && code != tools.FailureToolFailed {
+		reason = message
+	}
+	sess.state.ExistingChecked = true
+	sess.record(revisions.Step{At: time.Now(), Phase: sess.state.phase(name), Tool: name, Status: "error", Code: code, Message: stepCheckLapsed + reason})
+}
+
+const stepBuiltWithoutCheck = "Built without checking what already exists, as the requester chose"
+
+func (sess *session) noteSkippedCheck(name string, d dispatched) {
+	state := &sess.state
+	if !sess.req.BuildNew || state.ExistingChecked || state.SkippedCheck || d.res.IsError || !tools.CreatesNew(name) {
+		return
+	}
+	state.SkippedCheck = true
+	sess.record(revisions.Step{At: time.Now(), Phase: tools.PhaseSave, Tool: name, Status: "ok", Message: stepBuiltWithoutCheck})
 }

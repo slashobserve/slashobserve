@@ -167,8 +167,8 @@ func TestSearchFindsEachKindOnlyWhereTheCallerMayLook(t *testing.T) {
 	observation := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Checkout outage', 'checkout failed', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 	thread := e.scalar(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
 	comment := e.scalar(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, 'checkout is slow', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, thread)
-	saved := e.scalar(`INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-VALUES ('logs', 'Checkout errors', 'loki', 'checkout', '{"columns":["msg"]}', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	saved := e.scalar(`INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Checkout errors', 'loki', 'checkout', '{"columns":["msg"]}', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 
 	want := map[Kind][]string{
 		KindDashboard:   {dash + " /d/" + dash + "/checkout-latency"},
@@ -251,8 +251,8 @@ func TestSearchRefusesABadRequest(t *testing.T) {
 			t.Errorf("%s: %d %s", c.query, code, raw)
 		}
 	}
-	e.d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-VALUES ('logs', 'Broken', 'loki', 'broken', '{"columns":"msg"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ed')`)
+	e.d.Exec(t, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Broken', 'loki', 'broken', '{"columns":"msg"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ed')`)
 	internal := `{"code":"internal","error":"internal error"}`
 	if code, _, raw := e.search("Ed", "q=broken"); code != http.StatusInternalServerError || raw != internal {
 		t.Errorf("undecodable filters: %d %s", code, raw)

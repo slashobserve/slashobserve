@@ -39,6 +39,8 @@ type StartRequest struct {
 
 	AppliesFindingID *string `json:"applies_finding_id"`
 
+	BuildNew *bool `json:"build_new"`
+
 	Model  *string `json:"model"`
 	Effort *string `json:"effort"`
 }
@@ -188,9 +190,14 @@ func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartReq
 	if req.Kind != nil {
 		kind = *req.Kind
 	}
+	creates := kind == KindAsk && req.DashboardID == nil && req.ObservationID == nil
+	buildNew := req.BuildNew != nil && *req.BuildNew
+	if buildNew && !creates {
+		return dbsqlc.AgentRequest{}, refused("build_new applies only to a request for a new dashboard")
+	}
 	switch {
-	case kind == KindAsk && req.DashboardID == nil && req.ObservationID == nil:
-		return s.startBuild(ctx, by, req, prompt, turn)
+	case creates:
+		return s.startBuild(WithBuildNew(ctx, buildNew), by, req, prompt, turn)
 	case kind == KindAsk:
 		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: true})
 	case kind == KindRevise:

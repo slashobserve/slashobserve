@@ -67,7 +67,7 @@ func TestAnEditKeepsMentionsOfPeopleWhoNoLongerSeeTheTarget(t *testing.T) {
 		t.Fatalf("mentions = %+v", th.Message.Mentions)
 	}
 	w.exec(t, `DELETE FROM folder_permissions WHERE folder_id = $1`, folder)
-	w.exec(t, `INSERT INTO folder_permissions (folder_id, group_name, level) VALUES ($1, 'other', 'admin')`, folder)
+	w.exec(t, `INSERT INTO folder_permissions (workspace_id, folder_id, group_name, level) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'other', 'admin')`, folder)
 
 	rec := w.api.do(t, "ad", "PATCH", "/api/v1/messages/"+th.Message.ID, `{"body":"`+mention+` look again"}`)
 

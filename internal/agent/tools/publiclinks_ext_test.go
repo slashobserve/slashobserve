@@ -33,7 +33,7 @@ func TestAPublicLinkIsMadeAndListedOnlyByWhoeverManagesTheFolder(t *testing.T) {
 	}
 
 	secret := w.folder(w.editor, "Secret")
-	w.exec(`INSERT INTO folder_permissions (folder_id, user_id, level) VALUES ($1, $2, 'view')`, secret, w.admin.ID)
+	w.exec(`INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'view')`, secret, w.admin.ID)
 	hidden := w.dashboard(w.editor, secret, "Hidden")
 	for _, tool := range []string{"create_public_link", "list_public_links"} {
 		t.Run(tool, func(t *testing.T) {

@@ -397,6 +397,8 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		DatasourceUIDs: scope.DatasourceUIDs,
 		Services:       scope.Services,
 		SavedAgent:     scope.Agent,
+
+		BuildNew: row.BuildNew,
 	}
 }
 

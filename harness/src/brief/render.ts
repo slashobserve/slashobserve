@@ -163,6 +163,7 @@ export function render(
       prompt: r.prompt,
       current: brief.build ? buildView(current, brief.build) : current,
       hasBuild: Boolean(brief.build),
+      buildNew: r.build_new,
       seed,
     })
   }

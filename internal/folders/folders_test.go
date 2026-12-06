@@ -451,7 +451,7 @@ func TestTheFolderListDescribesEachVisibleFolder(t *testing.T) {
 	e.person("Vic", auth.RoleViewer, "ops")
 	grace := e.person("Grace", auth.RoleViewer)
 	ops := foldertest.Restricted(t, e.d, "Ops", "ops")
-	e.d.Exec(t, `INSERT INTO folder_permissions (folder_id, user_id, level) VALUES ($1, $2, 'edit')`, ops, grace.ID)
+	e.d.Exec(t, `INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'edit')`, ops, grace.ID)
 	audit := foldertest.AdminsOnlyMadeBy(t, e.d, "Audit", ada)
 	e.d.Exec(t, `INSERT INTO starter_content (key, ref) VALUES ($1, $2)`, AuditStarterKey, audit)
 	e.dashboard(ops, "One")

@@ -144,6 +144,7 @@ type AgentRequest struct {
 	ExtraCalls             int32
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
+	BuildNew               bool
 }
 
 type AgentRequestBuild struct {
@@ -459,6 +460,7 @@ type Finding struct {
 	EvidenceWindows    []byte
 	Coverage           []byte
 	Hypotheses         []byte
+	Existing           []byte
 }
 
 type Folder struct {
@@ -473,6 +475,7 @@ type Folder struct {
 	Personal      bool
 	OwnerID       pgtype.UUID
 	AdminsOnly    bool
+	WorkspaceID   pgtype.UUID
 }
 
 type FolderPermission struct {
@@ -482,6 +485,7 @@ type FolderPermission struct {
 	Level       string
 	CreatedByID pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type GrafanaConnection struct {
@@ -843,6 +847,27 @@ type PublicLink struct {
 	Label         string
 }
 
+type QueryTerm struct {
+	WorkspaceID     pgtype.UUID
+	SubjectKind     string
+	DashboardID     pgtype.UUID
+	ObservationID   pgtype.UUID
+	SubjectID       pgtype.UUID
+	Version         int32
+	Extractor       int16
+	DatasourceUids  []string
+	DatasourceTypes []string
+	Metrics         []string
+	MetricPrefixes  []string
+	Selectors       []string
+	Services        []string
+	Tables          []string
+	DataPanels      int32
+	Unparsed        int32
+	Truncated       bool
+	IndexedAt       pgtype.Timestamptz
+}
+
 type RunSession struct {
 	AgentRequestID pgtype.UUID
 	Attempt        int32
@@ -887,6 +912,7 @@ type SavedSearch struct {
 	OriginClient  pgtype.Text
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ServerInstance struct {

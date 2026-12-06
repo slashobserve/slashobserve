@@ -26,6 +26,20 @@ func New(reg *datasource.Registry) *Guard {
 	return &Guard{reg: reg}
 }
 
+func (g *Guard) DatasourceTypes(ctx context.Context) func(uid string) (spec.DatasourceType, bool) {
+	if g == nil || g.reg == nil {
+		return func(string) (spec.DatasourceType, bool) { return "", false }
+	}
+	ctx = datasource.WithAccess(ctx, datasource.Access{System: true})
+	return func(uid string) (spec.DatasourceType, bool) {
+		in, err := g.reg.Describe(ctx, uid)
+		if err != nil {
+			return "", false
+		}
+		return spec.DatasourceType(in.Datasource.Type()), true
+	}
+}
+
 func (g *Guard) fileAdminsOnly(ctx context.Context, uid string) bool {
 	return g != nil && g.reg != nil && g.reg.AdminsOnly(ctx, uid)
 }
