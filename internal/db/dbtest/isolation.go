@@ -11,6 +11,7 @@ import (
 type Tables struct {
 	Shared         map[string]string
 	NoWorkspaceKey map[string]string
+	Seeds          []Seed
 }
 
 var coreNoWorkspaceKey = map[string]string{
