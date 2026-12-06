@@ -133,3 +133,47 @@ func TestScanListsVisibleJSONFilesWithTheirFolders(t *testing.T) {
 		t.Errorf("Scan of a missing directory error = %v", err)
 	}
 }
+
+func TestScanSkipsOnlyTheTopLevelFoldersItIsToldTo(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, rel := range []string{"a.json", "acme/b.json", "acme/datasources.yaml", "Ops/c.json", "Ops/acme/d.json"} {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths := func(skip ...string) []string {
+		files, err := specfiles.Scan(dir, skip...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range files {
+			out = append(out, f.Path)
+		}
+		return out
+	}
+	if got, want := paths(), []string{"Ops/acme/d.json", "Ops/c.json", "a.json", "acme/b.json"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("without a skip: %v", got)
+	}
+	if got, want := paths("acme"), []string{"Ops/acme/d.json", "Ops/c.json", "a.json"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("skipping acme: %v, want %v", got, want)
+	}
+}
+
+func TestAWorkspaceFolderIsOneUnhiddenNameUnderTheRoot(t *testing.T) {
+	t.Parallel()
+	got, err := specfiles.WorkspaceDir("/srv/provision", "acme")
+	if err != nil || got != filepath.Join("/srv/provision", "acme") {
+		t.Errorf("got %q, %v", got, err)
+	}
+	for _, slug := range []string{"", ".", "..", ".hidden", "a/b", `a\b`, "../x", "a\x00b"} {
+		if _, err := specfiles.WorkspaceDir("/srv/provision", slug); !errors.Is(err, specfiles.ErrUnsafeSlug) {
+			t.Errorf("slug %q was accepted: %v", slug, err)
+		}
+	}
+}

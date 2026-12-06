@@ -1,0 +1,154 @@
+package app
+
+import (
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/datasource/provision"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/secretkeys"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func writeWorkspaceFile(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func namesIn(t *testing.T, d *dbtest.Database, query string, workspaceID uuid.UUID) []string {
+	t.Helper()
+	rows, err := d.SQLDB(t).QueryContext(t.Context(), query, workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func provisioningEnv(t *testing.T) (*dbtest.Database, workspace.Workspace, *workspaceFiles, config.Config, *auth.Service, *secretkeys.Keyring) {
+	t.Helper()
+	d := dbtest.New(t)
+	logger, _ := logtest.New()
+	audit.Install(audit.New(audit.Config{DB: d.DB}))
+	t.Cleanup(func() { audit.Install(nil) })
+	acme := workspace.Workspace{ID: uuid.New()}
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'acme', 'Acme')`, acme.ID)
+	root := t.TempDir()
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(keyFile, []byte("sok_AcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcm\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeWorkspaceFile(t, filepath.Join(root, "acme"), "datasources.yaml", "datasources:\n  - {uid: acme-prom, type: prometheus, prometheus: {url: 'http://acme-prom:9090'}}\n")
+	writeWorkspaceFile(t, filepath.Join(root, "acme"), "service-accounts.yaml", "serviceAccounts:\n  - {name: acme-ci, role: editor, keyFile: "+keyFile+"}\n")
+	writeWorkspaceFile(t, filepath.Join(root, "acme"), "mcp-sources.yaml", "mcpSources:\n  - {uid: acme-code, url: 'https://code.acme.example/mcp'}\n")
+	cfg := config.Config{
+		ProvisionDir: root,
+		Datasources:  []config.Datasource{{UID: "first-loki", Type: "loki", Loki: &config.LokiDatasource{HTTPConnection: config.HTTPConnection{URL: "http://first-loki:3100"}}}},
+		MCPSources:   []config.MCPSource{{UID: "first-code", URL: "https://code.first.example/mcp"}},
+	}
+	public, _ := url.Parse("http://so.test")
+	authService, err := auth.New(auth.Config{PublicURL: public, IssuerURL: "http://idp.test"}, d.Queries(), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring := secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger)
+	files, err := loadWorkspaceFiles(t.Context(), d.DB, workspace.NewServed(workspace.Default(), acme), cfg, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d, acme, &files, cfg, authService, ring
+}
+
+func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
+	d, acme, files, cfg, authService, ring := provisioningEnv(t)
+	logger, _ := logtest.New()
+	if got := files.files[acme.ID]; len(got.Datasources) != 1 || got.Datasources[0].UID != "acme-prom" || len(got.ServiceAccounts) != 1 || len(got.MCPSources) != 1 {
+		t.Fatalf("acme files = %+v", got)
+	}
+	if got := files.files[workspace.Default().ID]; len(got.Datasources) != 1 || got.Datasources[0].UID != "first-loki" || got.Dir != cfg.ProvisionDir {
+		t.Fatalf("first workspace files = %+v", got)
+	}
+	if err := files.reconcile(t.Context(), d.DB, authService, ring); err != nil {
+		t.Fatal(err)
+	}
+	accounts := `SELECT name FROM service_accounts WHERE workspace_id = $1`
+	if got := namesIn(t, d, accounts, acme.ID); !slices.Equal(got, []string{"acme-ci"}) {
+		t.Errorf("acme service accounts = %v", got)
+	}
+	if got := namesIn(t, d, accounts, workspace.Default().ID); len(got) != 0 {
+		t.Errorf("the first workspace received %v", got)
+	}
+	sources := `SELECT uid FROM mcp_sources WHERE workspace_id = $1`
+	if got := namesIn(t, d, sources, acme.ID); !slices.Equal(got, []string{"acme-code"}) {
+		t.Errorf("acme MCP sources = %v", got)
+	}
+	if got := namesIn(t, d, sources, workspace.Default().ID); !slices.Equal(got, []string{"first-code"}) {
+		t.Errorf("the first workspace MCP sources = %v", got)
+	}
+	registry, err := provision.Build(logger, cfg.Datasources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	if err := files.addDatasources(t.Context(), registry, queryproxy.NewSlots(nil, func(total int) int { return total }), logger); err != nil {
+		t.Fatal(err)
+	}
+	uids := func(w workspace.Workspace) []string {
+		var out []string
+		for _, in := range registry.Visible(datasource.WithAccess(workspace.With(t.Context(), w), datasource.Access{System: true})) {
+			out = append(out, in.UID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := uids(acme); !slices.Equal(got, []string{"acme-prom", "first-loki"}) {
+		t.Errorf("acme datasources = %v", got)
+	}
+	if got := uids(workspace.Default()); !slices.Equal(got, []string{"first-loki"}) {
+		t.Errorf("the first workspace datasources = %v", got)
+	}
+}
+
+func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
+	d, _, _, cfg, authService, ring := provisioningEnv(t)
+	files, err := loadWorkspaceFiles(t.Context(), d.DB, workspace.NewServed(workspace.Default()), cfg, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Slug != "" {
+		t.Fatalf("files = %+v", files)
+	}
+	if err := files.reconcile(t.Context(), d.DB, authService, ring); err != nil {
+		t.Fatal(err)
+	}
+	var total int
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM service_accounts WHERE provisioned`).Scan(&total); err != nil || total != 0 {
+		t.Errorf("provisioned accounts = %d, %v", total, err)
+	}
+}

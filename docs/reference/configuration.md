@@ -265,7 +265,7 @@ Setting the file without the endpoint stops the server at startup.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SLASHOBSERVE_PROVISION_DIR` | unset | Directory of ObserveSpec JSON files to load as dashboards. |
+| `SLASHOBSERVE_PROVISION_DIR` | unset | Directory of ObserveSpec JSON files to load as dashboards into the first workspace. A subdirectory named for the slug of another served workspace holds that workspace's dashboards, `datasources.yaml`, `service-accounts.yaml` and `mcp-sources.yaml`; see [Provision each workspace from its own folder](../operate/provisioning.md#provision-each-workspace-from-its-own-folder). |
 
 The server loads the files at startup and again whenever one changes, checking every 30 seconds.
 Unset turns provisioning off.

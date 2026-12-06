@@ -1,0 +1,112 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/audit/trail"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/datasource/provision"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/inboundmcp"
+	dashprovision "github.com/slashobserve/slashobserve/internal/provision"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+type workspaceFiles struct {
+	served  []workspace.Workspace
+	files   map[uuid.UUID]config.WorkspaceFiles
+	targets []dashprovision.Target
+}
+
+func loadWorkspaceFiles(ctx context.Context, database *db.DB, served *workspace.Served, cfg config.Config, lookup func(string) (string, bool)) (workspaceFiles, error) {
+	out := workspaceFiles{served: served.All(), files: map[uuid.UUID]config.WorkspaceFiles{}}
+	for _, w := range out.served {
+		if w.ID == workspace.Default().ID {
+			out.files[w.ID] = config.WorkspaceFiles{Dir: cfg.ProvisionDir, Datasources: cfg.Datasources, ServiceAccounts: cfg.ServiceAccounts, MCPSources: cfg.MCPSources}
+			out.targets = append(out.targets, dashprovision.Target{Workspace: w, Dir: cfg.ProvisionDir})
+			continue
+		}
+		slug, err := database.Queries().GetWorkspaceSlug(ctx, pgtype.UUID{Bytes: w.ID, Valid: true})
+		if err != nil {
+			return workspaceFiles{}, withheld("workspace_lookup_failed", err)
+		}
+		files, err := config.LoadWorkspaceFiles(lookup, cfg.ProvisionDir, slug)
+		if err != nil {
+			return workspaceFiles{}, described("workspace_files_invalid", err)
+		}
+		out.files[w.ID] = files
+		out.targets = append(out.targets, dashprovision.Target{Workspace: w, Slug: slug, Dir: files.Dir})
+	}
+	return out, nil
+}
+
+func (f workspaceFiles) others() []workspace.Workspace {
+	var out []workspace.Workspace
+	for _, w := range f.served {
+		if w.ID != workspace.Default().ID {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (f workspaceFiles) newSlots(ctx context.Context, cfg config.Config, registry *datasource.Registry, share func(total int) int, auditReader *trail.Reader, logger *slog.Logger) (*queryproxy.Slots, error) {
+	slots := queryproxy.NewSlots(maxConcurrentQueries(cfg.Datasources), share)
+	if err := f.addDatasources(ctx, registry, slots, logger); err != nil {
+		return nil, err
+	}
+	if err := addAuditDatasource(registry, slots, auditReader, logger); err != nil {
+		return nil, described("audit_datasource_failed", err)
+	}
+	return slots, nil
+}
+
+func (f workspaceFiles) addDatasources(ctx context.Context, registry *datasource.Registry, slots *queryproxy.Slots, logger *slog.Logger) error {
+	for _, w := range f.others() {
+		wctx := datasource.WithAccess(workspace.With(ctx, w), datasource.Access{System: true})
+		sources := f.files[w.ID].Datasources
+		if err := provision.AddWorkspaceFiles(wctx, registry, sources); err != nil {
+			return datasourcesExit(err)
+		}
+		for uid, total := range maxConcurrentQueries(sources) {
+			slots.SetTotal(wctx, uid, total)
+		}
+		logger.InfoContext(wctx, "workspace datasources configured", slog.Int("count", len(sources)))
+	}
+	return nil
+}
+
+func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authService *auth.Service, key sealed.Sealer) error {
+	for _, w := range f.served {
+		wctx := workspace.With(ctx, w)
+		files := f.files[w.ID]
+		if err := database.WithSessionLock(wctx, "service_accounts", func(ctx context.Context) error {
+			return authService.EnsureProvisioned(ctx, fileAccounts(files.ServiceAccounts))
+		}); err != nil {
+			return serviceAccountsExit(err)
+		}
+		if err := database.WithSessionLock(wctx, "mcp_sources", func(ctx context.Context) error {
+			return inboundmcp.New(inboundmcp.Deps{DB: database, Key: key}).Provision(ctx, files.MCPSources)
+		}); err != nil {
+			return mcpSourcesExit(err)
+		}
+	}
+	return nil
+}
+
+func (f workspaceFiles) approveListed(ctx context.Context, service *inboundmcp.Service, logger *slog.Logger) {
+	for _, w := range f.served {
+		wctx := workspace.With(ctx, w)
+		if err := service.ApproveListed(wctx, f.files[w.ID].MCPSources); err != nil && ctx.Err() == nil {
+			logger.ErrorContext(wctx, "MCP source approvals from the provisioning file failed", slog.String("failure", err.Error()))
+		}
+	}
+}

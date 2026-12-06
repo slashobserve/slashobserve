@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -35,6 +36,14 @@ func serverMessage(err error) string {
 	return ""
 }
 
+func Instance(src config.Datasource) (datasource.Instance, error) {
+	ds, err := Open(src)
+	if err != nil {
+		return datasource.Instance{}, &BuildError{UID: src.UID, Message: serverMessage(err), Err: err}
+	}
+	return datasource.Instance{UID: src.UID, Name: src.Name, GrafanaUIDs: src.GrafanaUIDs, Audience: src.Audience, Datasource: ds}, nil
+}
+
 func Build(logger *slog.Logger, sources []config.Datasource) (*datasource.Registry, error) {
 	instances := make([]datasource.Instance, 0, len(sources))
 	closeAll := func() {
@@ -43,12 +52,12 @@ func Build(logger *slog.Logger, sources []config.Datasource) (*datasource.Regist
 		}
 	}
 	for _, src := range sources {
-		ds, err := Open(src)
+		in, err := Instance(src)
 		if err != nil {
 			closeAll()
-			return nil, &BuildError{UID: src.UID, Message: serverMessage(err), Err: err}
+			return nil, err
 		}
-		instances = append(instances, datasource.Instance{UID: src.UID, Name: src.Name, GrafanaUIDs: src.GrafanaUIDs, Audience: src.Audience, Datasource: ds})
+		instances = append(instances, in)
 	}
 	registry, err := datasource.NewRegistry(logger, instances...)
 	if err != nil {
@@ -56,6 +65,20 @@ func Build(logger *slog.Logger, sources []config.Datasource) (*datasource.Regist
 		return nil, err
 	}
 	return registry, nil
+}
+
+func AddWorkspaceFiles(ctx context.Context, registry *datasource.Registry, sources []config.Datasource) error {
+	for _, src := range sources {
+		in, err := Instance(src)
+		if err != nil {
+			return err
+		}
+		if err := registry.AddWorkspaceFile(ctx, in); err != nil {
+			_ = in.Datasource.Close()
+			return err
+		}
+	}
+	return nil
 }
 
 func mergeHeaders(plain map[string]string, secret map[string]datasource.Secret) map[string]string {
