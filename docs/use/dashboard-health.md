@@ -5,6 +5,14 @@ description: Find the dashboards that broke after a move from Grafana or rotted 
 
 Every dashboard is checked about once a day for panels that stopped working, and the health list shows each dashboard with a problem.
 Work through that list after [switching from Grafana](switch-from-grafana.md), and come back to it as datasources and metrics change.
+This page helps an Editor or an Admin find the dashboards that need work and ask the agent to repair them.
+
+## Before you start
+
+- You need the Viewer role or higher to read the list; see [Roles](../teams/roles.md).
+- To repair a dashboard, you need the Editor role and edit access to the dashboard, and the server needs a configured LLM provider; see [LLM providers](../connect/llm-providers.md).
+- To run a check at once, you need the Admin role.
+- To read the list from a terminal, install the [CLI](cli.md) and sign in.
 
 ## Find dashboards with problems
 
@@ -298,3 +306,10 @@ It answers 202 with the repairs it queued and the dashboards it skipped.
 - It answers 503 `agent_unavailable` when no LLM provider is configured.
 
 `POST /api/v1/health/run` needs the Admin role and answers 202 while the run starts in the background.
+
+## See also
+
+- [Switch from Grafana](switch-from-grafana.md) moves a team over and ends in this list.
+- [Import Grafana dashboards](import-grafana.md) explains the panels marked unverified.
+- [Edit a panel](edit-panel.md) fixes a panel by hand.
+- [Proposals](../concepts/proposals.md) explains why a repair waits to be merged.

@@ -3,9 +3,15 @@ title: Testing
 description: How to run the unit, component, API and browser suites, the two-server checks and load test, coverage and the docs lint, and what CI runs for each change.
 ---
 
-SlashObserve has unit tests, component tests, an API suite, a browser suite and a docs check.
-This page shows how to run each one on your machine and what CI runs for a pull request.
+This page helps contributors run SlashObserve's unit tests, component tests, API suite, browser suite and docs check on their own machine.
+It also says what CI runs for a pull request.
 Start with [Check your change before you push](#check-your-change-before-you-push); the end-to-end suites and the load test need Docker and take longer.
+
+## Before you start
+
+- Install Go 1.27.4, Bun 1.4.2 and Docker.
+  Docker runs the database-backed tests through testcontainers, the end-to-end stacks and the load test.
+- Install `uv` to run the benchmark adapter's tests.
 
 ## Check your change before you push
 
@@ -360,7 +366,7 @@ Details of how the end-to-end jobs start:
 
 ### Docs lint rules
 
-A page passes when:
+`scripts/docs-lint.sh` passes a page when:
 
 - its front matter has a `title` and a `description`
 - no line starts with a level 1 `# ` heading
@@ -373,3 +379,9 @@ A page passes when:
 A prose line is any line outside front matter and code blocks that is not a heading, a list item or a table row.
 It holds more than one sentence when a period followed by a space and a capital letter appears outside inline code, parentheses and double quotes.
 The lint checks relative links to files only; it does not check `#anchor` fragments.
+
+## See also
+
+- [Open-core rules](open-core.md) lists the checks `make lint` runs to keep the repository free of fork code.
+- [Running benchmarks](benchmarks.md) runs the benchmark adapter that `make test-benchmarks` tests.
+- [Run more than one server](../operate/scaling.md) documents the limits the two-server checklist and the load test check.

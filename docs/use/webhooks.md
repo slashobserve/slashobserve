@@ -10,18 +10,18 @@ A request that fails is retried, and a webhook never skips an event or sends a l
 Only an Admin can create, change, test or delete a webhook, through Settings, the HTTP API below or the [`observe webhooks`](cli.md#webhooks) commands.
 A service-account key with the Admin role can do the same.
 No MCP tool or agent tool reads or changes a webhook, because a webhook sends workspace activity to an outside address and that is an Admin's decision.
+This page helps an Admin send workspace events to another system, check the signature of each request, and recover a webhook that stopped.
 
-## Set up a webhook
+## Before you start
 
-Before you start:
-
+- You need the Admin role, signed in or with an Admin service-account key.
 - The server needs `SLASHOBSERVE_SECRET_KEY` to seal the signing secret; see [Configuration](../reference/configuration.md#stored-secrets).
   Without it, creating a webhook answers `409 secret_key_missing`.
 - The receiver's domain must be on the [outbound allowlist](../operate/outbound-access.md).
   A webhook never adds its domain to it.
 - The address must be reachable from the server over `https`; [Address rules](#address-rules) lists what is refused.
 
-Then:
+## Set up a webhook
 
 1. Open Settings, then Webhooks.
    Only Admins see this section.
@@ -341,3 +341,10 @@ Read them with `GET /api/v1/webhooks/{id}/deliveries`, `observe webhooks deliver
 
 The error codes are `status`, `unreachable`, `blocked_address`, `domain_not_allowed`, `too_large`, `skipped_by_admin` and `expired`.
 The server never stores or logs the address's path, a header, the request body or what the receiver answered, only that status and code.
+
+## See also
+
+- [Activity](activity.md) is the log whose events a webhook sends.
+- [Outbound access](../operate/outbound-access.md) allows the receiver's domain.
+- [CLI](cli.md#webhooks) lists the `observe webhooks` commands.
+- [Configuration](../reference/configuration.md#stored-secrets) describes the key that seals the signing secret.

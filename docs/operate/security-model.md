@@ -3,8 +3,8 @@ title: Security model
 description: What SlashObserve protects, which settings an operator should choose for a safe deployment, and the limits and checks the server applies to sign-in, dashboards, datasources, the agent, outbound requests, keys and connected agents.
 ---
 
-This page describes what the server protects and what you decide as the person who runs it.
-Each section lists the guarantees the server keeps, so you can tell what you still have to configure.
+The security model is the set of guarantees the server keeps for sign-in, dashboards, datasources, the agent, outbound requests, keys and connected agents, and the settings the person who runs it must choose for a safe deployment.
+Each section lists what the server guarantees, so you can tell what you still have to configure.
 
 ## Harden a new deployment
 
@@ -317,3 +317,12 @@ To cut someone off:
    This ends their sessions, CLI person tokens included, disconnects their agents and refuses their next sign-in.
 
 **Sign out everywhere** only ends sessions and connections, a connection approved but not yet completed included, and the person can sign in again.
+
+## Related resources
+
+- [Run in production](production.md) puts TLS in front and sets the trusted proxies.
+- [Sign-in with OIDC](../connect/oidc.md) and [Roles](../teams/roles.md) cover who can sign in and what they may do.
+- [Service-account keys](service-account-keys.md) covers creating and revoking keys.
+- [Outbound access](outbound-access.md) controls the domains the server may call.
+- [Audit trail](audit.md) records who did what.
+- [Configuration](../reference/configuration.md#stored-secrets) lists the stored-secrets settings.

@@ -10,11 +10,18 @@ Every panel is kept: what cannot render yet becomes a placeholder, and the impor
 You can import from the web page, from the CLI with `observe import`, over MCP with the `import_grafana_dashboard` tool, or over HTTP.
 The JSON can be the classic dashboard model, an export that shares a dashboard externally, or the response of Grafana's dashboard API.
 To bring over every dashboard of a running Grafana in one run, with its folders, see [Switch from Grafana](switch-from-grafana.md).
+This page helps anyone who has a Grafana dashboard's JSON, or an Admin who has its link, move that one dashboard over and read what did not convert.
+
+## Before you start
+
+- Have the dashboard's JSON from Grafana, as the classic model, an export that shares a dashboard externally, or the response of Grafana's dashboard API.
+- Every person can create in their own My Dashboards, so an import always has a place to go.
+  A service-account key needs a folder grant that lets it create.
+- To import from a link, you need the Admin role and a Grafana [connection](switch-from-grafana.md#connect) in Settings.
+- To import from a terminal, install the [CLI](cli.md) and sign in.
+- Datasources of the types the dashboard uses should already be connected, so the import can match them; [Match datasources](#match-datasources) says how.
 
 ## Import a dashboard in the web app
-
-Every person can create in their own My Dashboards, so an import always has a place to go.
-A service-account key needs a folder grant that lets it create.
 
 1. Choose **Import from Grafana** in the box's bottom row on Home or the Ask page, or open `/import`.
    On the **Import from Grafana** page, choose **Choose file**, drop a file anywhere on the page, or choose **Paste JSON** and paste the dashboard JSON.
@@ -1142,3 +1149,10 @@ These imports carry no report line:
 
 A query with no text is dropped without a note, because Grafana sends no request for it and the panel shows the same data without it.
 A panel left with no query becomes a placeholder.
+
+## See also
+
+- [Switch from Grafana](switch-from-grafana.md) imports every dashboard of a running Grafana in one run.
+- [Dashboard health](dashboard-health.md) finds the panels that still return no data.
+- [Edit a panel](edit-panel.md) fixes a placeholder or an unverified panel by hand.
+- [Datasources in the app](../connect/datasources-in-the-app.md) connects the datasources the import matches.

@@ -3,7 +3,8 @@ title: Configuration
 description: Every `SLASHOBSERVE_*` environment variable with its default, range and effect, and the settings a server needs to start.
 ---
 
-You configure the server with environment variables named `SLASHOBSERVE_*`.
+This page is a reference for every `SLASHOBSERVE_*` environment variable, with its default, range and effect, and for the settings a server needs to start.
+You configure the server with these variables.
 Two are required to start, and everything else has a default.
 
 The server reads the variables once at startup, so restart it after a change.
@@ -600,3 +601,10 @@ See [Logging](../operate/logging.md).
 `SLASHOBSERVE_API_CONTRACT_CHECK` (`true` or `false`, default `false`) makes the server validate every `/api/v1` request and response against the OpenAPI document.
 It is for the end-to-end test stack only, so never set it in production.
 It also turns a request with a query parameter the document does not list into a 500, as [API behavior](api-behavior.md#query-parameters) describes.
+
+## See also
+
+- [Run in production](../operate/production.md) sets the public URL, the trusted proxies and the database URLs.
+- [Run on Kubernetes](../operate/kubernetes.md#set-any-other-server-setting) passes any setting through the chart.
+- [Workspace settings](../operate/workspace-settings.md) changes the workspace settings in the app.
+- [Security model](../operate/security-model.md) lists the settings to choose for a safe deployment.

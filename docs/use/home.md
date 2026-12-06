@@ -6,6 +6,12 @@ description: The page the web app opens on, where you ask Observe Agent about a 
 Home is the first page you see after you sign in, at `/`.
 It starts a chat the way the Ask page at `/ask` does, with the same scope bar, suggestions and box; see [Chat and follow-ups](chat.md).
 Below your recent chats it lists what needs you, what agents are running and what you opened last.
+This page helps anyone signed in ask a first question, start an observation and pick up where they left off.
+
+## Before you start
+
+- Asking needs a model on the server, see [LLM providers](../connect/llm-providers.md), and at least one datasource you can read; the box is disabled without one.
+- An observation lives in one folder and follows that folder's access; [Who can do what](observations.md#who-can-do-what) has the rules.
 
 ## Ask Observe Agent
 
@@ -167,3 +173,10 @@ Details of **Pick up where you left off**:
 
 - The list lives in this browser's local storage, kept apart for each person who signs in, and never reaches the server.
 - It keeps the last 20 dashboards and the last 20 observations you opened, and shows the five newest of them together.
+
+## See also
+
+- [Chat and follow-ups](chat.md) covers the scope bar, the suggestions and the chat itself.
+- [Observations](observations.md) works a question on a shared page.
+- [Inbox](inbox.md) lists everything that asks something of you.
+- [Web app](web.md) covers addresses, the sidebar and the Home dashboard.

@@ -3,9 +3,13 @@ title: Service-account keys
 description: Create and revoke the keys that the CLI, MCP clients and scripts use, declare them in a file, and run a server with no browser sign-in.
 ---
 
-The CLI, MCP clients and scripts sign in with a service-account key, not a browser session.
+This page helps an Admin create and revoke the service-account keys that the CLI, MCP clients and scripts sign in with, declare them in a file and run a server with no browser sign-in.
 A service account is the identity behind one or more keys, and it has a role.
-Only a signed-in Admin can create service accounts and keys.
+
+## Before you start
+
+- The Admin role, signed in to the web app, because only a signed-in Admin can create service accounts and keys.
+- For the file and no-sign-in tasks, access to the server's environment and files.
 
 ## Create a key
 
@@ -177,4 +181,10 @@ Each key listed over the API has a `state`; see [States](../reference/states.md)
 - A key has no My Dashboards folder.
 - The Audit log records creating, changing and deleting an account, and creating and revoking a key, never with the key; see [Activity](../use/activity.md#admin-changes).
 
-[The security model](security-model.md) describes what any key can do.
+## See also
+
+- [CLI](../use/cli.md) and [MCP](../use/mcp.md) use the key once you have it.
+- [The security model](security-model.md) describes what any key can do.
+- [Run on Kubernetes](kubernetes.md#service-accounts-from-a-file) mounts the service-accounts file with the chart.
+- [Configuration](../reference/configuration.md#service-accounts) lists the service-accounts settings.
+

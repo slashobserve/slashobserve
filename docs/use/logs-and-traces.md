@@ -7,8 +7,15 @@ The logs page and the trace view let you read raw log lines and spans without bu
 Use them to see what a service logged, follow one request through its trace, or keep a search as a dashboard panel.
 They read from the datasources an Admin configured, as described in [Connect Loki](../connect/loki.md), [Connect Tempo](../connect/tempo.md), [Connect Jaeger](../connect/jaeger.md) and [Connect ClickHouse](../connect/clickhouse.md).
 
-Every signed-in role from Viewer can use them.
 Queries run on the server, so datasource credentials never reach the browser.
+This page helps anyone who can open the app search logs, read a trace and keep a search for later.
+
+## Before you start
+
+- Every signed-in role from Viewer can use the logs page and the trace view.
+- An Admin has connected a log or trace datasource; see [Connect Loki](../connect/loki.md), [Connect Tempo](../connect/tempo.md), [Connect Jaeger](../connect/jaeger.md) or [Connect ClickHouse](../connect/clickhouse.md).
+- To ask in plain language, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+- To add a search to a dashboard, you need Edit on it.
 
 ## Search logs
 
@@ -1347,3 +1354,11 @@ A ClickHouse datasource needs `"signal":"logs"` or `"signal":"traces"`.
 | 502 | `provider_error` | The model provider failed. |
 | 400 | `invalid_request` | The request is malformed, or the question is over 2,000 characters. |
 | 404 | `not_found` | The datasource does not exist. |
+
+## See also
+
+- [Metrics](metrics.md) is the same page for PromQL.
+- [Keyboard shortcuts](keyboard-shortcuts.md#logs-page-keys) lists the keys of the logs page, the trace search and the trace view.
+- [Observations](observations.md#add-to-an-observation-from-a-panel-or-from-logs) keeps a search as evidence.
+- [Search](search.md) finds saved searches by their words.
+- [CLI](cli.md#query-logs-traces-and-metrics) and [MCP](mcp.md) query logs and traces from a terminal or an agent.

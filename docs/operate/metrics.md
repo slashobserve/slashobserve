@@ -3,9 +3,14 @@ title: Metrics
 description: The Prometheus metrics the server serves at /metrics, what each series counts and how to scrape it.
 ---
 
-The server serves Prometheus metrics at `/metrics` in the text exposition format.
-Use them to watch the API, the agent, the query proxy, the database pool, the scheduler and the audit recorder, and to alert on them.
+This page helps an operator scrape the server's Prometheus metrics, keep the route private and alert on what the series report.
+The server serves them at `/metrics` in the text exposition format, for the API, the agent, the query proxy, the database pool, the scheduler and the audit recorder.
 The series carry route templates, codes and model names, never dashboard ids, user names, query text or prompt text.
+
+## Before you start
+
+- A Prometheus that can reach the server's address on an internal network.
+- Access to the server's environment, to turn the route off or to keep it private.
 
 ## Scrape it
 
@@ -20,7 +25,7 @@ The series carry route templates, codes and model names, never dashboard ids, us
    ```
 
 2. Reload Prometheus, and check that the target is up.
-3. Chart the series with the [internals dashboard](observe-slashobserve.md), or query them as in [Useful queries](#useful-queries).
+3. Chart the series with the [internals dashboard](observe-slashobserve.md), or query them as in [Run useful queries](#run-useful-queries).
 
 A series with labels appears after its first observation, so a server that has run no agent request serves no `slashobserve_agent_runs_total` yet.
 On Kubernetes, the Helm chart adds `prometheus.io` scrape annotations to the pod and can create a Prometheus Operator ServiceMonitor; see [Run on Kubernetes](kubernetes.md#metrics).
@@ -44,7 +49,7 @@ Counts of audit events by action, person or outcome are not exported here, becau
 Queries on the built-in audit datasource (`slashobserve-audit`) are left out of `slashobserve_proxy_query_duration_seconds` and the slot gauges for the same reason, since they would show when Admins read the trail.
 Read audit counts through that datasource instead; see [Audit queries](../reference/audit-queries.md).
 
-## Useful queries
+## Run useful queries
 
 The share of API requests that failed with a server error over the last 5 minutes:
 
@@ -193,3 +198,10 @@ During that time each new event can wait up to 100 milliseconds for room.
 A change's own event is written straight to the database rather than in a batch.
 When that write fails in one of the ways above, it is handed to the same retry, up to the size of the buffer, and a refused row costs only itself.
 Events still unwritten when the server stops count as `write_failed`.
+
+## See also
+
+- [Observe SlashObserve](observe-slashobserve.md) charts these series on the internals dashboard.
+- [Audit trail](audit.md) says what to watch for the audit series.
+- [Run on Kubernetes](kubernetes.md#metrics) adds scrape annotations and a ServiceMonitor.
+- [Configuration](../reference/configuration.md#server-and-logging) lists `SLASHOBSERVE_METRICS`.

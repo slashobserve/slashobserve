@@ -7,7 +7,12 @@ A dashboard offers three ways to put a question to the agent and one way to leav
 This page covers the canvas: the **Select**, **Comment** and **Ask** tool bar, the spots a click can name, the pins that mark them and the boxes that open there.
 The thread and the chat have their own pages, linked below, and an [observation](observations.md#comment-and-ask-on-the-blocks) has the same modes on its blocks.
 
-Commenting and asking need Comment on the dashboard's folder, so the tool bar is hidden for a Viewer, and asking needs a model on the server.
+This page helps a Commenter or higher ask the agent about, or leave a note on, one exact spot of a panel.
+
+## Before you start
+
+- You need Comment on the dashboard's folder, so the tool bar is hidden for a Viewer; see [Roles](../teams/roles.md).
+- Asking needs a model on the server; see [LLM providers](../connect/llm-providers.md).
 
 ## Which one to use
 
@@ -221,7 +226,7 @@ The kinds are `time`, `range`, `series`, `point`, `row`, `column`, `cell`, `bar`
 `--at` takes it in the CLI, on [`observe` with a prompt](cli.md#send-a-prompt), on `observe investigate` and on [`observe comments add`](cli.md#comments).
 The CLI also takes short forms such as `row:service=payments,span=authorize_card` and `range:23:50Z..23:58Z` in place of the JSON.
 
-## Related pages
+## See also
 
 - [Comments, agent requests and versions](review.md) for threads, the answer card, resolving and versions.
 - [Chat and follow-ups](chat.md) for the chat and the Chat tab.

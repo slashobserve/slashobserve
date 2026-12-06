@@ -4,10 +4,16 @@ description: Change a panel's queries, settings or JSON in the panel editor and 
 ---
 
 The panel editor changes one panel by hand and saves the dashboard as a new version.
-Use it when you know the change you want, or when the agent's panel is close but not right.
+This page helps an Editor change one panel by hand, when they know the change they want or the agent's panel is close but not right.
 For a broader change, ask the agent as described in [Chat and follow-ups](chat.md).
 
 What you edit is a draft, and nothing changes for anyone until you save.
+
+## Before you start
+
+- You need Edit on the dashboard's folder; [Who can edit](#who-can-edit) has the rules, and a Commenter can suggest an edit instead.
+- To preview a query, the dashboard's datasource must be connected; see [Datasources in the app](../connect/datasources-in-the-app.md).
+- To ask the agent for a query, the server needs a model; see [LLM providers](../connect/llm-providers.md).
 
 ## Change a panel
 
@@ -664,3 +670,10 @@ A number or text that the Spec would refuse is marked with what it accepts, such
 | Text panel content | 20000 characters |
 | Dashboard list tags | 10 |
 | Preview run | 15 seconds, 200 series, 100,000 points, 1,000 rows |
+
+## See also
+
+- [Chat and follow-ups](chat.md) asks the agent for a broader change.
+- [Comments, agent requests and versions](review.md) compares and restores the versions you save.
+- [ObserveSpec](../concepts/observespec.md) describes the document the JSON editor changes.
+- [Proposals](../concepts/proposals.md) explains what a Commenter's suggestion becomes.

@@ -6,6 +6,14 @@ description: Run PromQL on a Prometheus datasource, see the result as a time ser
 The metrics page runs a PromQL query on a Prometheus datasource without building a dashboard first.
 Use it to check a query before it goes on a dashboard, or to look at a metric once.
 It reads from the datasources an Admin configured, as [Connect Prometheus](../connect/prometheus.md) describes, and it sits beside the [logs page and the trace search](logs-and-traces.md) in the sidebar.
+This page helps anyone who can open the app check a PromQL query or look at a metric once.
+
+## Before you start
+
+- An Admin has connected a Prometheus datasource; see [Connect Prometheus](../connect/prometheus.md).
+- Everyone who can open the app can run a metrics query, as [Roles](#roles) says.
+- To ask in plain language, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+- To add a panel to a dashboard, you need Edit on it.
 
 ## Run a query
 
@@ -157,3 +165,10 @@ See [Metrics](cli.md#metrics) and [Discovering what a datasource holds](cli.md#d
 
 Everyone who can open the app can run a metrics query, as with logs and traces.
 The query runs as given, so a Prometheus datasource shows what its credentials can read.
+
+## See also
+
+- [Connect Prometheus](../connect/prometheus.md) sets up the datasource this page reads.
+- [Logs and traces](logs-and-traces.md) is the same page for logs and traces.
+- [Keyboard shortcuts](keyboard-shortcuts.md#metrics-page-keys) lists the metrics page keys.
+- [Edit a panel](edit-panel.md) changes the panel you added.

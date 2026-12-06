@@ -5,11 +5,16 @@ description: Serve several workspaces from one server, choose install Admins, gi
 
 A workspace holds its own dashboards, folders, datasources, agents, keys, settings and activity.
 One server can serve several workspaces, each with its own members and roles.
-This page is for the person who runs the server.
-It covers the mode, install Admins, memberships, deleting a workspace and the limits.
+This page helps an operator serve several workspaces from one server, choose install Admins, give people memberships and suspend, delete and purge a workspace.
 
 The app has no pages for this yet.
-Install Admins use the API routes listed under [Reference](#reference).
+Install Admins use the API routes listed under [Reference](#reference) or the CLI.
+
+## Before you start
+
+- Access to the server's environment, to set `SLASHOBSERVE_WORKSPACES=multi` on every server and restart.
+- An install Admin, who is a person signed in in the browser or with `observe login --browser`, because a service-account key is never an install Admin in `multi` mode.
+- For a group mapping, the identity provider's group names.
 
 ## Turn on several workspaces
 
@@ -194,3 +199,11 @@ An install Admin reads them with `observe audit search --install` and `observe a
 | `member.add`, `member.set_role`, `member.remove` | An install Admin adds a member, changes their role or removes them. `data` holds `user_id`, `user_name`, `role` and `from_role`, and for a removal the `teams`, `grants` and `folder_grants` taken away. |
 | `install_admin.grant`, `install_admin.revoke` | An install Admin grants or revokes install Admin. |
 | `user.sign_out_everywhere`, `user.deactivate`, `user.reactivate`, `user.remove` | An install Admin signs a person out everywhere, deactivates, reactivates or removes them. These write no row to a workspace's activity log. |
+
+## See also
+
+- [Workspace settings](workspace-settings.md) changes one workspace's settings and limits.
+- [Provisioning](provisioning.md#provision-each-workspace-from-its-own-folder) gives each workspace its own folder of files.
+- [Workspaces, members and install Admins](../use/cli.md#workspaces-members-and-install-admins) lists the CLI commands.
+- [People](../teams/people.md) covers inviting and deactivating a person.
+- [States](../reference/states.md#workspace) lists the workspace states.

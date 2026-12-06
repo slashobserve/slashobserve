@@ -3,13 +3,17 @@ title: The demo
 description: The OpenTelemetry Astronomy Shop running on SlashObserve's stores, with feature-flag faults you switch on to have an incident to investigate.
 ---
 
+This page helps you run the demo on your own machine, try SlashObserve on real traffic, and switch on a fault in the shop so there is an incident to investigate.
 The demo runs the OpenTelemetry project's own Astronomy Shop, about twenty services in many languages that sell telescopes, beside a SlashObserve server that reads the shop's telemetry.
-Use it to try SlashObserve on real traffic, and to switch on a fault in the shop so there is an incident to investigate.
 The [quick start](../get-started/quick-start.md) takes you from nothing to a signed-in server on it.
 
-## Start the demo
+## Before you start
 
-You need Docker with Compose 2.24.4 or newer, `git`, `curl`, `jq` and `openssl`, and a clone of the repository, which holds the Compose files.
+- Docker with Compose 2.24.4 or newer, `git`, `curl`, `jq` and `openssl`.
+- A clone of the repository, which holds the Compose files.
+- About 12 GB of disk for the images and, on a host with 8 CPUs and 22 GB of memory, 3.2 to 4.3 GiB of memory; see [What it needs](#what-it-needs).
+
+## Start the demo
 
 1. Start the stack from the root of the clone:
 
@@ -244,3 +248,10 @@ Every flag starts `off`.
 The stack does not start the shop's AI agent service, so the last two flags change nothing.
 `make demo-fault` sets a flag to `on` when you give no variant, and refuses a flag that has no `on` variant, such as `paymentFailure`, with the variants it has.
 It refuses an unknown flag or variant the same way.
+
+## See also
+
+- [Quick start](../get-started/quick-start.md) takes you from nothing to a signed-in server on the demo.
+- [Investigate](../use/investigate.md) walks through investigating an incident.
+- [Run on Kubernetes](kubernetes.md) runs a server you keep.
+- [Observe SlashObserve](observe-slashobserve.md) adds the internals dashboard.

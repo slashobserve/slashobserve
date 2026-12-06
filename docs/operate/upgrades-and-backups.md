@@ -3,10 +3,16 @@ title: Upgrades and backups
 description: Back up Postgres, upgrade the server and return to an older version.
 ---
 
-This page shows how to back up Postgres, move to a newer version, and go back when you must.
+This page helps an operator back up Postgres, move the server to a newer version, and go back when they must.
 SlashObserve is under active development, and releases before 1.0 can include breaking changes.
 Before you upgrade, read the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md) for each release between your version and the new one.
 A release that has breaking changes lists them under "Breaking changes".
+
+## Before you start
+
+- A Postgres login that can run `pg_dump` and `pg_restore` against the server's database.
+- The value of `SLASHOBSERVE_SECRET_KEY`, which a restore needs.
+- A way to replace the server's image and restart it.
 
 ## Back up Postgres
 
@@ -76,7 +82,7 @@ Each table is sealed again in one transaction, and a second server starting at t
 A server from 0.1.6 cannot open a value sealed again, so it is one more reason to stop every 0.1.6 server first, and a restore of a dump taken after the first start needs the same `SLASHOBSERVE_SECRET_KEY` as before.
 A value the install key cannot open is left as it is and counted in the log, so a wrong key never destroys a credential.
 
-## Supported releases
+## Check which releases are supported
 
 Before 1.0 only the latest release is supported: fixes go into the next release, never into an older one.
 A release can change the dashboard format, the HTTP API and the settings, and its notes in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md) say what breaks.
@@ -98,3 +104,10 @@ Each one records its audit event before the server writes its last buffered audi
 A worker holds a 60-second lease on its request and renews it every 5 seconds while the run is in flight.
 A crash instead leaves the lease to expire, so the next process picks the request up within a minute.
 The built-in agent gives a run up when the lease ends without a renewal the server answered: it makes no further model call or report for that run and logs `lease lapsed without a successful report` at `WARN`.
+
+## See also
+
+- [Run on Kubernetes](kubernetes.md#upgrade-and-roll-back) upgrades and rolls back with Helm.
+- [Run more than one server](scaling.md) covers a rolling upgrade.
+- [Run in production](production.md#database-role-and-row-level-security) covers the database role a restore needs.
+- [Audit trail](audit.md#back-up-and-restore-the-trail) says what the dump holds of the trail.

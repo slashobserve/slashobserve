@@ -3,11 +3,16 @@ title: Logging
 description: Set the log level and format, find the cause of a failed request, run or startup in the logs, and see what the server never logs.
 ---
 
+This page helps an operator set the server's log level and format, follow a failure from a log line to its cause, and know what a log line never holds.
 The server writes JSON logs to standard error by default.
-Use this page to set the level, to follow a failure from a line to its cause, and to know what a log line never holds.
 
 The server does not log secrets, prompt text, query text or tool results.
 It never logs the database URL, the OIDC client secret or the LLM key.
+
+## Before you start
+
+- Access to the server's environment, or on Kubernetes to the chart values, and a way to restart the server.
+- Where the server's standard error goes, such as `kubectl logs` or your log pipeline.
 
 ## Set the log level and format
 
@@ -157,3 +162,9 @@ The path never includes the query string, and the token of a public link is repl
   A failed code exchange logs the provider's `oauth_error` code, such as `invalid_grant`, when it is a plain code.
 - A line of the harness child that is not JSON is logged as `harness output` with the text in `line`.
   A line longer than 4096 bytes is cut and marked `truncated=true`.
+
+## See also
+
+- [Metrics](metrics.md) has the series to alert on beside the logs.
+- [Audit trail](audit.md) records who did what, which a log line does not.
+- [Configuration](../reference/configuration.md#server-and-logging) lists the logging settings.

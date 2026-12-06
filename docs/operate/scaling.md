@@ -3,11 +3,17 @@ title: Run more than one server
 description: What to set for two or more servers on one Postgres, behind a pooler, what each server counts on its own, and how to check they work as one.
 ---
 
-Run two or more servers on one Postgres when you want the app to stay up through a crash, a node drain or an upgrade.
+This page helps an operator run two or more servers on one Postgres, so the app stays up through a crash, a node drain or an upgrade.
 The servers behave as one for scheduled jobs, events, agent runs, webhooks, OAuth tokens and provisioning.
 
 Each server heartbeats into the database and counts the live servers.
 It divides the limits that cap a resource all servers share, and keeps every other limit for itself.
+
+## Before you start
+
+- One Postgres that every server reaches, and with a transaction pooler in front, a direct address that skips it, set as `SLASHOBSERVE_DATABASE_DIRECT_URL`.
+- A load balancer with no session affinity in front of the servers, or the Helm chart, which creates the Service.
+- The same settings on every server.
 
 ## Add a second server
 
@@ -190,3 +196,10 @@ Details of why a limit has its scope:
 - Streams on a stopped server end, and the client reconnects.
   An activity stream resumes from `Last-Event-ID`.
 - A rolling upgrade migrates on the first new pod while the others wait on the lock; see [Upgrades and backups](upgrades-and-backups.md).
+
+## See also
+
+- [Run on Kubernetes](kubernetes.md) covers the rest of the chart.
+- [Run in production](production.md#behind-a-connection-pooler) covers the pooler and the direct URL.
+- [Upgrades and backups](upgrades-and-backups.md) covers rolling upgrades and shutdown.
+- [Testing](../contributing/testing.md) runs the two-server checklist and the load test.

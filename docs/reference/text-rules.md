@@ -2,38 +2,11 @@
 title: Text rules
 description: What the server accepts in a title, a name, a comment, a prompt or a note, how it trims text and counts its length, and the reason code it returns when text is refused.
 ---
-
+This page is a reference for what the server accepts in a title, a name, a comment, a prompt or a note, how it trims text and counts its length, and the reason code it returns when text is refused.
 Titles, names, comments, prompts and notes follow one text rule.
 The server applies it on the web, over the API, through the CLI and over MCP, and the web app applies the same rule before it sends, so a form shows a problem as you type.
 
-## Fix text the server refused
-
-A refused write answers with the endpoint's usual error code and, where the endpoint reports one, a `reason` from the [reason table](#reason-codes).
-A dashboard or panel title reports the reason as the `code` of its issue at `/title` or `/panels/{i}/title`.
-
-1. Read the `error` message.
-   It names the field and says what to change, for example `title must be at most 200 characters; shorten it`.
-2. Find the `reason` in the [reason table](#reason-codes) to see what to remove or shorten.
-3. Send the text again.
-
-## Know what the server trims
-
-The server removes spaces and zero-width characters at the start and end of a field, so `  QA lead  ` is stored as `QA lead`.
-Spaces and hidden characters inside the text stay, apart from the cases refused in [What is checked](#what-is-checked).
-An observation text block is checked as it is sent and is not trimmed.
-
-## Keep an old title that breaks the rules
-
-A dashboard or panel title that an earlier version already holds is kept as it is when you save, duplicate or build on that dashboard, even when it breaks the rules.
-An old dashboard never blocks a save over a title nobody touched.
-A title you type or change is checked in full.
-
-In the same way, an observation text block whose text is sent back unchanged is not checked again.
-A block saved earlier with control characters can still be moved or resized.
-
-## Reference
-
-### What is checked
+## What is checked
 
 The server checks the characters of a field in this order and reports the first failure.
 
@@ -57,7 +30,22 @@ The server checks the characters of a field in this order and reports the first 
 - Tag characters are allowed only after a black flag, which is how the England, Scotland and Wales flags are written.
   Anywhere else, in any field, they are refused with `text_invisible_characters`.
 
-### Where it applies
+## Know what the server trims
+
+The server removes spaces and zero-width characters at the start and end of a field, so `  QA lead  ` is stored as `QA lead`.
+Spaces and hidden characters inside the text stay, apart from the cases refused in [What is checked](#what-is-checked).
+An observation text block is checked as it is sent and is not trimmed.
+
+## Keep an old title that breaks the rules
+
+A dashboard or panel title that an earlier version already holds is kept as it is when you save, duplicate or build on that dashboard, even when it breaks the rules.
+An old dashboard never blocks a save over a title nobody touched.
+A title you type or change is checked in full.
+
+In the same way, an observation text block whose text is sent back unchanged is not checked again.
+A block saved earlier with control characters can still be moved or resized.
+
+## Where it applies
 
 | Text | Limit | One line |
 | --- | --- | --- |
@@ -80,7 +68,7 @@ A refused public link label answers `label must be at most 80 characters without
 A saved prompt's name, a comment access request's note, a service account's name and a team name follow their own rules, described with them.
 See [Saved prompts](../teams/saved-prompts.md), [Folders and access](../teams/folders.md#ask-for-comment-access), [People](../teams/people.md#teams) and [Service-account keys](../operate/service-account-keys.md).
 
-### Reason codes
+## Reason codes
 
 | Reason | What to change |
 | --- | --- |
@@ -91,3 +79,17 @@ See [Saved prompts](../teams/saved-prompts.md), [Folders and access](../teams/fo
 | `text_bidi_override` | Remove the bidirectional override characters. |
 | `text_too_long` | Shorten the text to the limit. |
 | `text_invalid_utf8` | Send valid UTF-8. |
+## Fix text the server refused
+
+A refused write answers with the endpoint's usual error code and, where the endpoint reports one, a `reason` from the [reason table](#reason-codes).
+A dashboard or panel title reports the reason as the `code` of its issue at `/title` or `/panels/{i}/title`.
+
+1. Read the `error` message.
+   It names the field and says what to change, for example `title must be at most 200 characters; shorten it`.
+2. Find the `reason` in the [reason table](#reason-codes) to see what to remove or shorten.
+3. Send the text again.
+
+## See also
+
+- [API behavior](api-behavior.md) lists the other rules the API applies to a request.
+- [Audit queries](audit-queries.md) lists the query text the audit trail records.

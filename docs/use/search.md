@@ -9,6 +9,12 @@ Use it to find the dashboard that had a panel on `checkout`, the observation tha
 
 You see only what you can open.
 [Who finds what](#who-finds-what) has the rules.
+This page helps anyone signed in find an earlier dashboard, observation, comment or saved search, and helps a script read every page of the results.
+
+## Before you start
+
+- You need the Viewer role or higher; the HTTP endpoint accepts a session or a service-account key.
+- Search shows only the folders you can view, so a missing result can mean missing access.
 
 ## Find something
 
@@ -170,3 +176,10 @@ Render a snippet as text, never as HTML.
 
 - A malformed query or cursor answers 400 `invalid_request` with the reason, such as `q must be 1 to 200 characters`, `q needs a word to search for` or `cursor is not valid`.
 - A `kind` that is not one of the five answers 400 `invalid_request`.
+
+## See also
+
+- [Keyboard shortcuts](keyboard-shortcuts.md) lists the command palette key.
+- [Observations](observations.md) are among the objects search finds.
+- [Logs and traces](logs-and-traces.md#save-a-search) and [Metrics](metrics.md#save-a-search) save the searches it finds.
+- [Folders](../teams/folders.md) explains which folders you can view.

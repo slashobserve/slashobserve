@@ -3,17 +3,19 @@ title: Open-core rules
 description: How this repository stays complete on its own while a separate fork can extend it, and the guards in lint and CI that keep the two apart.
 ---
 
-SlashObserve Community Edition is complete on its own.
-A separate, private fork can add an edition on top of it.
-The fork stays cheap to maintain only while a few rules hold, and each rule has a check.
+This page helps contributors change SlashObserve Community Edition without breaking what a separate, private fork depends on.
+The fork adds an edition on top of this repository, and it stays cheap to maintain only while a few rules hold.
+Each rule has a check.
 
-## What the rules protect
+## Before you start
+
+Know what the rules protect:
 
 - The public repository builds, tests and ships without any code from the fork.
 - Code from the fork never reaches the public repository.
 - The fork changes no file that exists here, so merging upstream never conflicts.
 
-## The rules
+## Follow the rules
 
 - Core never imports code under `ee/`.
   Anything an edition extends goes behind an interface in `pkg/extension`, with the open-source behavior as its default.
@@ -27,7 +29,7 @@ The fork stays cheap to maintain only while a few rules hold, and each rule has 
 - A core change the fork needs lands in this repository first.
   The fork picks it up by merging upstream, never by editing the file.
 
-## The checks
+## Run the checks
 
 - `make lint-go` refuses an import of `github.com/slashobserve/slashobserve/ee/...` from any Go file outside `ee/`, through the `depguard` rule in `.golangci.yaml`.
 - `make lint-web` and `make lint-harness` refuse an import of an `ee/` path from `web/` and `harness/`, through `no-restricted-imports` in their ESLint configs.
@@ -38,4 +40,7 @@ The fork stays cheap to maintain only while a few rules hold, and each rule has 
   Pass another ref as its only argument to compare against it.
 - The `Makefile` ends with `-include ee/ee.mk`, so the fork adds its targets without editing the file, and the public repository ignores the include when the file is absent.
 
-See [Testing](testing.md) for how CI runs these checks.
+## See also
+
+- [Testing](testing.md) shows how CI runs these checks.
+

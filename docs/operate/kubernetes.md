@@ -3,23 +3,25 @@ title: Run on Kubernetes
 description: Install the server with the Helm chart, on an external Postgres, with every secret taken from a Secret you create.
 ---
 
-Use the Helm chart in `deploy/helm/slashobserve` to run the server on Kubernetes.
-It runs the server as one Deployment with a Service, and it provisions the [internals dashboard](observe-slashobserve.md) by default.
+This page helps an operator install the server on a Kubernetes cluster with the Helm chart in `deploy/helm/slashobserve`, and then configure, upgrade and roll it back.
+The chart runs the server as one Deployment with a Service, and it provisions the [internals dashboard](observe-slashobserve.md) by default.
 It ships no Postgres and creates no Secret: you bring the database and the credentials, and the chart only references them.
+
+## Before you start
+
+- A Postgres database the cluster can reach, and its connection string.
+  See [Upgrades and backups](upgrades-and-backups.md) for backing it up.
+- Helm 3 or later and `kubectl` pointed at the cluster.
+  The chart is an `apiVersion: v2` chart, and its checks run on Helm 4.
+- A checkout of the release tag you run.
+- For browser sign-in, an OIDC client at your identity provider with the redirect URI `<public url>/api/v1/auth/callback`; see [Sign-in with OIDC](../connect/oidc.md).
+- A server that only tools use needs no OIDC client; see [Run with no browser sign-in](#run-with-no-browser-sign-in).
+  The chart refuses an install that has neither sign-in nor a service-accounts Secret.
+- A Prometheus that scrapes the pod, and a datasource with uid `prom` that reads from it, if you want the internals dashboard to show data.
 
 ## Install the chart
 
-1. Check the prerequisites:
-   - A Postgres database the cluster can reach, and its connection string.
-     See [Upgrades and backups](upgrades-and-backups.md) for backing it up.
-   - Helm 3 or later and `kubectl` pointed at the cluster.
-     The chart is an `apiVersion: v2` chart, and its checks run on Helm 4.
-   - For browser sign-in, an OIDC client at your identity provider with the redirect URI `<public url>/api/v1/auth/callback`; see [Sign-in with OIDC](../connect/oidc.md).
-   - A server that only tools use needs no OIDC client; see [Run with no browser sign-in](#run-with-no-browser-sign-in).
-     The chart refuses an install that has neither sign-in nor a service-accounts Secret.
-   - A Prometheus that scrapes the pod, and a datasource with uid `prom` that reads from it, if you want the internals dashboard to show data.
-
-2. Write each secret value to a file, so it stays out of your shell history, then create the Secrets in the release namespace:
+1. Write each secret value to a file, so it stays out of your shell history, then create the Secrets in the release namespace:
 
    ```sh
    kubectl create namespace slashobserve
@@ -32,7 +34,7 @@ It ships no Postgres and creates no Secret: you bring the database and the crede
    Delete the files afterwards.
    [The Secrets](#the-secrets) lists what each one holds.
 
-3. Write a values file, here with browser sign-in:
+2. Write a values file, here with browser sign-in:
 
    ```yaml
    publicURL: https://slashobserve.example.com
@@ -56,13 +58,13 @@ It ships no Postgres and creates no Secret: you bring the database and the crede
            url: http://prometheus.monitoring:9090
    ```
 
-4. Install from a checkout of the release tag you run:
+3. Install from a checkout of the release tag you run:
 
    ```sh
    helm install slashobserve deploy/helm/slashobserve --namespace slashobserve -f values.yaml --wait
    ```
 
-5. Check readiness.
+4. Check readiness.
    The chart's notes print the command, which port-forwards the Service and requests `/readyz`:
 
    ```sh
@@ -356,3 +358,10 @@ The chart also has `imagePullSecrets`, `service.type` and `service.port` (defaul
 - Set `resources` to fit your load; the [load test](scaling.md#measure-your-own-hardware) reports the peak CPU and memory of each server.
   Your values merge into the defaults key by key, so a request you leave out keeps its default; set a key to `null` to remove a default, for example `resources.limits.memory: null`.
   Keep each request at or below its limit, or Kubernetes refuses the pod.
+
+## See also
+
+- [Run in production](production.md) covers TLS, trusted proxies and the health endpoints.
+- [Run more than one server](scaling.md) covers running more than one replica.
+- [Upgrades and backups](upgrades-and-backups.md) covers backing up Postgres and going back to an older version.
+- [Configuration](../reference/configuration.md) lists every `SLASHOBSERVE_*` setting the chart can pass on.
