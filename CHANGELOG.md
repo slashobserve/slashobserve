@@ -180,7 +180,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 ### Changed
 
 - The composer offers every model a provider's key can use: the built-in agent's harness lists the models of the server's own provider and of each provider in Settings > Models, on save, at start, every 6 hours and on **Refresh models** (`observe models providers refresh`), so an install's composer shows more models than before.
-  An Admin hides models in Settings > Models, typed models are always offered, a provider record no longer needs typed models, and the server still makes no model call (migration 00048).
+  An Admin hides models in Settings > Models, typed models are always offered, a provider record no longer needs typed models, and the server still makes no model call (migration 00049).
   While a run or daily cost limit is set, a fetched model with no price is not offered.
 - An invite is judged by membership of its own workspace, and in multi-workspace mode a person who already exists accepts their pending invites at their next sign-in.
 - A run kind the composer cannot offer, such as Revise outside a chat about a dashboard, explains why in a tooltip instead of inline text in the menu, and stays reachable with the keyboard.
