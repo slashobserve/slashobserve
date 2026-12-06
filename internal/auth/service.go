@@ -54,6 +54,7 @@ type Service struct {
 	sessionCookie string
 	loginCookie   string
 	loginLimit    *ratelimit.Window
+	keyMissLimit  *ratelimit.Window
 
 	providerMu   sync.Mutex
 	discovery    singleflight.Group
@@ -85,6 +86,7 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 		sessionCookie: CookieName("so_session", secure),
 		loginCookie:   CookieName("so_login", secure),
 		loginLimit:    ratelimit.New(loginsPerAddressPerMinute, time.Minute, nil),
+		keyMissLimit:  ratelimit.New(keyMissesPerAddressPerMinute, time.Minute, nil),
 	}
 	return s, nil
 }

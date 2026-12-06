@@ -32,10 +32,11 @@ import (
 )
 
 const (
-	loginStateTTL             = 10 * time.Minute
-	maxLoginStates            = 10000
-	loginsPerAddressPerMinute = 30
-	maxReturnToSize           = 2048
+	loginStateTTL                = 10 * time.Minute
+	maxLoginStates               = 10000
+	loginsPerAddressPerMinute    = 30
+	keyMissesPerAddressPerMinute = 30
+	maxReturnToSize              = 2048
 
 	maxDisplayNameRunes = 256
 	maxEmailBytes       = 254

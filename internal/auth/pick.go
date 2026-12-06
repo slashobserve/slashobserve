@@ -30,7 +30,7 @@ func (s *Service) Pick(c *gin.Context) workspace.Workspace {
 
 func (s *Service) pickForKey(ctx context.Context, header, address string) workspace.Workspace {
 	first := workspace.Default()
-	if _, ok := keyToken(header); !ok || s.loginLimit.Spent(ctx, address) {
+	if _, ok := keyToken(header); !ok || s.keyMissLimit.Spent(ctx, address) {
 		return first
 	}
 	for _, w := range s.keyWalk() {
@@ -43,7 +43,7 @@ func (s *Service) pickForKey(ctx context.Context, header, address string) worksp
 			return w
 		}
 	}
-	s.loginLimit.Allow(ctx, address)
+	s.keyMissLimit.Allow(ctx, address)
 	return first
 }
 

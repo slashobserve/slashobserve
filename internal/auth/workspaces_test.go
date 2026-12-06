@@ -236,10 +236,13 @@ func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
 			t.Errorf("%s: picked %v, want %v", c.name, got.ID, c.want.ID)
 		}
 	}
-	for range loginsPerAddressPerMinute {
+	for range keyMissesPerAddressPerMinute {
 		pick(nil, "Bearer "+unknown)
 	}
 	if got := pick(nil, "Bearer "+token); got != first {
-		t.Errorf("an address that spent the sign-in limit on unknown keys still walks to %v", got.ID)
+		t.Errorf("an address that spent its key misses on unknown keys still walks to %v", got.ID)
+	}
+	if signIn := w.do(req{path: "/api/v1/auth/login"}); signIn.Header().Get("Location") == "/login?error=too_many_sign_ins" {
+		t.Error("key misses spent the address's sign-in limit")
 	}
 }
