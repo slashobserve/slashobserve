@@ -35,7 +35,7 @@ const (
 
 var (
 	loopFailures = []revisions.FailureCode{
-		revisions.FailureCallTimeout, revisions.FailureRateLimited, revisions.FailureProviderError, revisions.FailureOutputLimit,
+		revisions.FailureCallTimeout, revisions.FailureRateLimited, revisions.FailureProviderAuth, revisions.FailureProviderError, revisions.FailureOutputLimit,
 		revisions.FailureNoToolCall, revisions.FailureNoFinding, revisions.FailureRefused, revisions.FailureNoFixture, revisions.FailureInternal,
 		revisions.FailureModelCallLimit,
 	}

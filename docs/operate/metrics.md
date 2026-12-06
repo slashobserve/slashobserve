@@ -146,7 +146,7 @@ Details of the series that need more than a cell:
 - `kind` is `create` for a new dashboard, `revise` for a change to an existing one, `suggest` for a single suggested panel, and `investigate` for an investigation.
 - `source` on `slashobserve_agent_queue_wait_seconds` is the request's source: `comment`, `prompt`, `observe`, `suggest` or `investigate`.
 - `outcome` on `slashobserve_agent_runs_total` is `succeeded` or the failure code the request shows, such as `rate_limited`, `run_timeout` or `canceled`.
-- `outcome` on `slashobserve_model_call_duration_seconds` is `ok`, `rate_limited`, `call_timeout`, `provider_error`, or `error` for any other failure.
+- `outcome` on `slashobserve_model_call_duration_seconds` is `ok`, `rate_limited`, `call_timeout`, `provider_auth`, `provider_error`, or `error` for any other failure.
 - The model calls of agent runs are not in these two series; each run's model use and cost are on the run (`usage`).
 - `direction` is `input`, `output`, `cache_read` or `cache_write`.
 - `datasource_type` is the datasource type, such as `prometheus` or `clickhouse`.

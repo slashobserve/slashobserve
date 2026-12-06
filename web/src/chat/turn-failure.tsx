@@ -93,7 +93,9 @@ type FailedRequest = OriginFields &
     | "build_saved_at"
     | "allowed_actions"
   > &
-  Partial<Pick<ObserveRequest, "steps" | "usage" | "daily_spend_limit_usd">>
+  Partial<
+    Pick<ObserveRequest, "steps" | "usage" | "daily_spend_limit_usd" | "model">
+  >
 
 export type RunOpens = "chat" | "build"
 
@@ -222,7 +224,7 @@ export function TurnFailure({
   const role = useMatch({ from: "/_authed", shouldThrow: false })?.context
     .principal.role
   const admin = role !== undefined && roleAtLeast(role, "admin")
-  const adminLink = failureAdminLink(request.failure_code, admin)
+  const adminLink = failureAdminLink(request.failure_code, admin, request.model)
   const [retrying, setRetrying] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const canResume = request.allowed_actions.includes("resume")
@@ -249,6 +251,7 @@ export function TurnFailure({
     admin,
     ceiling: ceilingOf(request.usage),
     spendLimitUsd: request.daily_spend_limit_usd,
+    model: request.model,
   })
   const heading = stopped ? "You stopped this run." : failureHeading(request)
   const raw = request.error === null ? null : sentence(request.error)

@@ -54,6 +54,7 @@
       "enum": [
         "call_timeout",
         "rate_limited",
+        "provider_auth",
         "provider_error",
         "no_fixture",
         "error"

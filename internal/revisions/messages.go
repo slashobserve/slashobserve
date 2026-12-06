@@ -19,6 +19,7 @@ const (
 var failureMessages = map[FailureCode]string{
 	FailureCallTimeout:      "the model did not answer in time",
 	FailureRateLimited:      "the model provider is rate limiting requests",
+	FailureProviderAuth:     "the model provider refused the server's API key; it may have expired or been revoked",
 	FailureProviderError:    "the model provider returned an error",
 	FailureRefused:          "the model declined the request",
 	FailureNoFixture:        "model call failed: no replay fixture",

@@ -156,6 +156,7 @@ func TestADraftTurnEndsInAQueryOrAReasonItCannot(t *testing.T) {
 		{modelFailure(&DraftModelError{Failure: DraftFailureNoFixture}), CodeCannotTranslate, reasonNoReplay},
 		{modelFailure(&DraftModelError{Failure: DraftFailureRateLimited}), "provider_error", "the model provider failed: rate limited; try again shortly"},
 		{modelFailure(&DraftModelError{Failure: DraftFailureCallTimeout}), "provider_error", "the model provider failed"},
+		{modelFailure(&DraftModelError{Failure: DraftFailureProviderAuth}), "provider_auth", "the model provider refused the server's API key; it may have expired or been revoked"},
 		{modelFailure(&DraftModelError{Failure: DraftFailureError}), "", ""},
 		{modelFailure(plain), "", ""},
 		{&DatasourceError{Code: "bad_query", Message: "m"}, "bad_query", "m"},

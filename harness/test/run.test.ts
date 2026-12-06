@@ -429,6 +429,21 @@ describe("a build run", () => {
     }
   )
 
+  it("ends the run as provider_auth, with no brief and no key in its finish", async () => {
+    const claim = new FakeClaim()
+    const { make } = scripted([
+      new CallError("anthropic", "provider_auth", 401, false, {
+        type: "authentication_error",
+        providerMessage: "invalid x-api-key sk-test-secret",
+      }),
+    ])
+    await play(claim, "the key expired", {}, make)
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "provider_auth" },
+    ])
+    expect(JSON.stringify(claim.finishes)).not.toContain("sk-test-secret")
+  })
+
   it("compacts after one call timeout and goes on", async () => {
     const claim = await play(saving("create_dashboard"), "timeout once")
     expect(reasons(claim)).toEqual([undefined, "call_timeout"])

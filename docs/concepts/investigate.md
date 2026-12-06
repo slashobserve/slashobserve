@@ -432,6 +432,7 @@ A run continues once; a continued or retried run offers neither again, and only 
 ### Resume
 
 An investigation that failed on the model provider, with `rate_limited`, `provider_error` or `call_timeout`, offers `resume` to its requester: `POST /api/v1/observe/{id}/resume` with an optional `note`.
+A run that failed with `provider_auth`, because the provider refused the server's API key, offers no `resume`, since it would fail the same way until an Admin replaces the key.
 A resume is a continuation with no extra calls: the new run starts from the failed run's agent state and ledger, keeps the call limit it had, and records the step `Resumed where the earlier run stopped; the ledger and the reads so far are kept`.
 A question asked in a chat with no dashboard resumes the same way, as [Chat](../use/chat.md) describes.
 Retry stays open for a fresh start.

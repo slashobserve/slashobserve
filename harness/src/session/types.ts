@@ -111,7 +111,8 @@ export type SessionFactory = (
   signal: AbortSignal
 ) => Promise<Session>
 
-export type CallFailure = "call_timeout" | "rate_limited" | "provider_error"
+export type CallFailure =
+  "call_timeout" | "rate_limited" | "provider_auth" | "provider_error"
 
 export type CallReason =
   | "unknown_finish"
