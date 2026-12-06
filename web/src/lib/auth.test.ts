@@ -287,6 +287,18 @@ describe("in a workspace", () => {
     expect(auth.signedInPrincipalId()).toBe("u1")
   })
 
+  it("signs in and out at the root, never under the base", async () => {
+    expect(auth.loginHref("/w/payments/d/1")).toBe(
+      "/api/v1/auth/login?return_to=%2Fw%2Fpayments%2Fd%2F1"
+    )
+    answer(new Response(null, { status: 204 }))
+    await auth.logout()
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/auth/logout",
+      expect.objectContaining({ method: "POST" })
+    )
+  })
+
   it("is signed out when the workspace answers 401", async () => {
     answer(Response.json({ code: "unauthorized" }, { status: 401 }))
     await expect(auth.getSession()).resolves.toEqual({ authenticated: false })
