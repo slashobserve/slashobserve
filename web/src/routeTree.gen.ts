@@ -24,6 +24,7 @@ import { Route as AuthedShellPeopleRouteImport } from './routes/_authed/_shell/p
 import { Route as AuthedShellSearchRouteImport } from './routes/_authed/_shell/search'
 import { Route as AuthedBRequestIdRouteImport } from './routes/_authed/b/$requestId'
 import { Route as AuthedBuildsRequestIdRouteImport } from './routes/_authed/builds/$requestId'
+import { Route as AuthedCliLoginRequestIdRouteImport } from './routes/_authed/cli-login/$requestId'
 import { Route as AuthedConnectRequestIdRouteImport } from './routes/_authed/connect/$requestId'
 import { Route as AuthedDashboardsByTitleRouteImport } from './routes/_authed/dashboards/by-title'
 import { Route as AuthedFoldersFolderIdRouteImport } from './routes/_authed/folders/$folderId'
@@ -141,6 +142,11 @@ const AuthedBRequestIdRoute = AuthedBRequestIdRouteImport.update({
 const AuthedBuildsRequestIdRoute = AuthedBuildsRequestIdRouteImport.update({
   id: '/builds/$requestId',
   path: '/builds/$requestId',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedCliLoginRequestIdRoute = AuthedCliLoginRequestIdRouteImport.update({
+  id: '/cli-login/$requestId',
+  path: '/cli-login/$requestId',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedConnectRequestIdRoute = AuthedConnectRequestIdRouteImport.update({
@@ -418,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof AuthedShellSearchRoute
   '/b/$requestId': typeof AuthedBRequestIdRoute
   '/builds/$requestId': typeof AuthedBuildsRequestIdRoute
+  '/cli-login/$requestId': typeof AuthedCliLoginRequestIdRoute
   '/connect/$requestId': typeof AuthedConnectRequestIdRoute
   '/dashboards/by-title': typeof AuthedDashboardsByTitleRoute
   '/folders/$folderId': typeof AuthedFoldersFolderIdRoute
@@ -478,6 +485,7 @@ export interface FileRoutesByTo {
   '/search': typeof AuthedShellSearchRoute
   '/b/$requestId': typeof AuthedBRequestIdRoute
   '/builds/$requestId': typeof AuthedBuildsRequestIdRoute
+  '/cli-login/$requestId': typeof AuthedCliLoginRequestIdRoute
   '/connect/$requestId': typeof AuthedConnectRequestIdRoute
   '/dashboards/by-title': typeof AuthedDashboardsByTitleRoute
   '/folders/$folderId': typeof AuthedFoldersFolderIdRoute
@@ -541,6 +549,7 @@ export interface FileRoutesById {
   '/_authed/_shell/search': typeof AuthedShellSearchRoute
   '/_authed/b/$requestId': typeof AuthedBRequestIdRoute
   '/_authed/builds/$requestId': typeof AuthedBuildsRequestIdRoute
+  '/_authed/cli-login/$requestId': typeof AuthedCliLoginRequestIdRoute
   '/_authed/connect/$requestId': typeof AuthedConnectRequestIdRoute
   '/_authed/dashboards/by-title': typeof AuthedDashboardsByTitleRoute
   '/_authed/folders/$folderId': typeof AuthedFoldersFolderIdRoute
@@ -604,6 +613,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/b/$requestId'
     | '/builds/$requestId'
+    | '/cli-login/$requestId'
     | '/connect/$requestId'
     | '/dashboards/by-title'
     | '/folders/$folderId'
@@ -664,6 +674,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/b/$requestId'
     | '/builds/$requestId'
+    | '/cli-login/$requestId'
     | '/connect/$requestId'
     | '/dashboards/by-title'
     | '/folders/$folderId'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/search'
     | '/_authed/b/$requestId'
     | '/_authed/builds/$requestId'
+    | '/_authed/cli-login/$requestId'
     | '/_authed/connect/$requestId'
     | '/_authed/dashboards/by-title'
     | '/_authed/folders/$folderId'
@@ -886,6 +898,13 @@ declare module '@tanstack/react-router' {
       path: '/builds/$requestId'
       fullPath: '/builds/$requestId'
       preLoaderRoute: typeof AuthedBuildsRequestIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/cli-login/$requestId': {
+      id: '/_authed/cli-login/$requestId'
+      path: '/cli-login/$requestId'
+      fullPath: '/cli-login/$requestId'
+      preLoaderRoute: typeof AuthedCliLoginRequestIdRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/connect/$requestId': {
@@ -1336,6 +1355,7 @@ interface AuthedRouteChildren {
   AuthedShellRoute: typeof AuthedShellRouteWithChildren
   AuthedBRequestIdRoute: typeof AuthedBRequestIdRoute
   AuthedBuildsRequestIdRoute: typeof AuthedBuildsRequestIdRoute
+  AuthedCliLoginRequestIdRoute: typeof AuthedCliLoginRequestIdRoute
   AuthedConnectRequestIdRoute: typeof AuthedConnectRequestIdRoute
   AuthedDashboardsByTitleRoute: typeof AuthedDashboardsByTitleRoute
   AuthedFoldersFolderIdRoute: typeof AuthedFoldersFolderIdRoute
@@ -1350,6 +1370,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedShellRoute: AuthedShellRouteWithChildren,
   AuthedBRequestIdRoute: AuthedBRequestIdRoute,
   AuthedBuildsRequestIdRoute: AuthedBuildsRequestIdRoute,
+  AuthedCliLoginRequestIdRoute: AuthedCliLoginRequestIdRoute,
   AuthedConnectRequestIdRoute: AuthedConnectRequestIdRoute,
   AuthedDashboardsByTitleRoute: AuthedDashboardsByTitleRoute,
   AuthedFoldersFolderIdRoute: AuthedFoldersFolderIdRoute,
