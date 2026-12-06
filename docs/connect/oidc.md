@@ -4,8 +4,17 @@ description: Connect an OpenID Connect identity provider so people can sign in t
 ---
 
 People sign in to SlashObserve through an OpenID Connect (OIDC) identity provider such as Dex, Keycloak, Okta or Microsoft Entra ID.
+This page helps the person who runs the server connect that provider and decide which email addresses may sign in.
 There are no local passwords.
 A server with no identity provider has no browser sign-in and takes only service-account keys; see [Run with no browser sign-in](../operate/service-account-keys.md#run-with-no-browser-sign-in).
+
+## Before you start
+
+Before you connect an identity provider, make sure you have:
+
+- An OIDC identity provider where you can create a client.
+- The address people use to reach SlashObserve, set as `SLASHOBSERVE_PUBLIC_URL`, because the redirect URI is built from it.
+- Access to the server's environment, and the right to restart the server.
 
 ## Connect an identity provider
 
@@ -111,3 +120,10 @@ A person token from `observe login --browser` lasts `SLASHOBSERVE_CLI_SESSION_TT
 Set `SLASHOBSERVE_AUTH_PROVIDER_NAME` to the name people know the provider by.
 The web app shows it in the account menu, on the People page and in the access dialogs.
 **Settings** has a **Sign-in** card that shows the provider name, the identity provider, the allowed email domains and the session length, read-only.
+
+## See also
+
+- [Roles](../teams/roles.md) for how a person's role is decided, including the group mapping.
+- [People](../teams/people.md) to invite, deactivate and remove people.
+- [Configuration](../reference/configuration.md) for every server setting.
+- [Security model](../operate/security-model.md) for how sessions and sign-in are protected.

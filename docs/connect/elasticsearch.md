@@ -3,10 +3,18 @@ title: Connect Elasticsearch
 description: Add an Elasticsearch cluster as a datasource for logs, or for the spans Jaeger stored there, with its index pattern, time field, field roles and authentication, a first query, and the rules for queries, aggregations, filters and paging.
 ---
 
-Connect an Elasticsearch cluster to search its logs on the Logs page, chart document counts and aggregations in dashboards, and let the agent read them.
-SlashObserve supports Elasticsearch 8.x and 9.x.
+This page helps an Admin connect an Elasticsearch cluster, so people can search its logs on the Logs page, chart document counts and aggregations in dashboards, and let the agent read them.
 For an OpenSearch cluster use the [OpenSearch](opensearch.md) type instead, and the health check says so when the two are mixed up.
 An Admin adds it to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
+
+## Before you start
+
+Before you connect Elasticsearch, make sure you have:
+
+- An Elasticsearch 8.x or 9.x cluster reachable from the host that runs the SlashObserve server.
+- The index pattern that names the logs to search, such as `logs-*`.
+- An API key or a login for the cluster, if it asks for one.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect an Elasticsearch cluster
 
@@ -310,3 +318,11 @@ The last page that can be reached is set by the cluster's `index.max_result_wind
 A page past the window is refused with "pages past 10,000 results are not available on this index; narrow the time range".
 The last reachable page already says it has no next page.
 A Query DSL body with `aggs` cannot be paged.
+
+## See also
+
+- [OpenSearch](opensearch.md) for the sibling type, which shares this adapter.
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Logs and traces](../use/logs-and-traces.md) to search what you connected.
+- [Datasources and variables](../concepts/datasources-and-variables.md) for the variables and ad hoc filters a datasource takes.

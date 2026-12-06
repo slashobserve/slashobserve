@@ -3,8 +3,16 @@ title: Connect Prometheus
 description: Add a Prometheus server as a datasource, set its authentication, check its health and run a first PromQL query, with the step, warnings and exemplars rules.
 ---
 
-Connect a Prometheus server to run PromQL queries from dashboards, the Metrics page, the CLI and the agent.
+This page helps an Admin connect a Prometheus server, so people can run PromQL queries from dashboards, the Metrics page, the CLI and the agent.
 An Admin adds it to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
+
+## Before you start
+
+Before you connect Prometheus, make sure you have:
+
+- A Prometheus server, or a Thanos or Mimir endpoint that answers the Prometheus HTTP API, reachable from the host that runs the SlashObserve server.
+- A token or a login for it, if it asks for one.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect a Prometheus server
 
@@ -111,3 +119,10 @@ Prometheus returns them only when it runs with `--enable-feature=exemplar-storag
 SlashObserve keeps at most one exemplar per step, the one with the highest value, and at most 2,000 per query.
 `+Inf` is the highest value, and an exemplar whose value is NaN is kept only when no other in its step has a number.
 If the exemplar request fails, the panel still shows its series.
+
+## See also
+
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Metrics](../use/metrics.md) to run queries against what you connected.
+- [Datasources and variables](../concepts/datasources-and-variables.md) to use the datasource in dashboards.

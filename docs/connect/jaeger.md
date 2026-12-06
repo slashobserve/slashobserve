@@ -3,12 +3,19 @@ title: Connect Jaeger
 description: Add a Jaeger server as a read-only datasource for traces panels, read by trace id or by a search of service, operation, tags and duration, with a first query and the rules for searches and discovery.
 ---
 
-Connect a Jaeger server to open traces by id, search them by service, operation, tags and duration, and draw them as span trees in dashboards and on the Traces page.
+This page helps an Admin connect a Jaeger server, so people can open traces by id, search them by service, operation, tags and duration, and draw them as span trees in dashboards and on the Traces page.
 SlashObserve only reads from Jaeger: it never writes spans or settings to it.
 An Admin adds it to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
 
-SlashObserve reads Jaeger 2.21 or later through its `/api/v3` query API, which the Jaeger v2 query service serves on port 16686 by default.
-An older Jaeger answers with a message that names the version needed.
+## Before you start
+
+Before you connect Jaeger, make sure you have:
+
+- Jaeger 2.21 or later.
+  SlashObserve reads it through its `/api/v3` query API, which the Jaeger v2 query service serves on port 16686 by default.
+  An older Jaeger answers with a message that names the version needed.
+- The Jaeger query address, reachable from the host that runs the SlashObserve server.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect a Jaeger server
 
@@ -186,3 +193,10 @@ The query editor's lint checks these:
 - A datasource variable of type `datasource` cannot offer Jaeger datasources yet, so a panel names its Jaeger datasource by uid.
 - `trace_stats` and `compare_traces` read Tempo or ClickHouse only.
 - `trace_error_origins` and `trace_slow_path` read Jaeger one service at a time, so they need `service`.
+
+## See also
+
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Logs and traces](../use/logs-and-traces.md) to search and open the traces.
+- [OpenSearch](opensearch.md#read-spans-that-jaeger-stored) and [Elasticsearch](elasticsearch.md#read-spans-that-jaeger-stored) to read the spans Jaeger stored there.

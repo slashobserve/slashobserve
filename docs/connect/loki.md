@@ -3,8 +3,16 @@ title: Connect Loki
 description: Add a Loki server as a datasource for logs panels and log metrics, with its tenant and authentication, a first LogQL query, and the rules for queries and discovery.
 ---
 
-Connect a Loki server to search logs on the Logs page, draw logs and log metrics in dashboards, and let the agent read them.
+This page helps an Admin connect a Loki server, so people can search logs on the Logs page, draw logs and log metrics in dashboards, and let the agent read them.
 An Admin adds it to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
+
+## Before you start
+
+Before you connect Loki, make sure you have:
+
+- A Loki server reachable from the host that runs the SlashObserve server.
+- The tenant id and a token or a login, if your Loki runs with multi-tenancy or behind authentication.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect a Loki server
 
@@ -140,3 +148,10 @@ The query editor's lint checks three things:
 - The query has a stream selector.
 - Brackets and quotes balance.
 - Every stage after `|` is a known parser, formatter or label filter.
+
+## See also
+
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Logs and traces](../use/logs-and-traces.md) to search what you connected.
+- [Datasources and variables](../concepts/datasources-and-variables.md) for the label variables a Loki datasource takes.

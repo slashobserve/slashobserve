@@ -4,8 +4,16 @@ description: An Admin adds, tests, edits and removes datasources on the Datasour
 ---
 
 A datasource is a connection to a system that holds your data, such as Prometheus or Loki.
-An Admin can add one in the web app, with no file to edit and no restart.
+This page helps an Admin add, test, edit and remove datasources in the web app, with the CLI or over HTTP, with no file to edit and no restart.
 The datasource answers queries as soon as it is saved, and other servers in a fleet pick it up within 10 seconds.
+
+## Before you start
+
+Before you add a datasource in the app, make sure you have:
+
+- The Admin role.
+- The system's address, reachable from the SlashObserve server and allowed by the outbound allowlist; see [Addresses](#addresses).
+- `SLASHOBSERVE_SECRET_KEY` set on the server, if the system needs a password, a token or an API key; see [Credentials](#credentials).
 
 ## Add a datasource
 
@@ -317,3 +325,10 @@ These events go to the [Audit log](../use/activity.md), with the name, the addre
 
 A credential and the address path are never recorded, only that credentials were replaced.
 Datasources from the datasources file are not recorded.
+
+## See also
+
+- [Datasources file](../reference/datasources-file.md) to keep datasources in version control instead.
+- [Prometheus](prometheus.md), [Loki](loki.md), [Tempo](tempo.md), [Jaeger](jaeger.md), [ClickHouse](clickhouse.md), [Elasticsearch](elasticsearch.md) and [OpenSearch](opensearch.md) for what each type reads.
+- [Roles](../teams/roles.md#ask-for-read-access-to-a-datasource) for how a person asks for access to an Admins only datasource.
+- [Outbound access](../operate/outbound-access.md) for the allowlist the address must pass.

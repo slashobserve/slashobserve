@@ -4,9 +4,18 @@ description: Run the agent on a model served on your own machine or network thro
 ---
 
 The built-in agent can use a model you serve yourself, so prompts and query results never leave your network.
+This page helps the person who runs the server connect such a model.
 Use it when your data must stay on your side, or when you want to try the agent without a hosted account.
 Ollama, vLLM, llama.cpp's server and LM Studio all work if they implement the Chat Completions API with tool calling.
 The project does not vouch for any of them or for any model.
+
+## Before you start
+
+Before you connect a local model, make sure you have:
+
+- A model server that implements the Chat Completions API, with a model that supports tool calling.
+- A network path from the host that runs the SlashObserve server to the model server.
+- Access to the server's environment, and the right to restart the server.
 
 ## Connect a local model
 
@@ -131,3 +140,10 @@ It must be one of `none`, `minimal`, `low`, `medium`, `high` or `xhigh`, in any 
 Unset, nothing is sent and the server uses its own default, which is what most local servers expect.
 The first call of a run that has saved nothing yet runs one step higher: `low` becomes `medium`, and `medium` becomes `high`.
 A server that does not accept the parameter answers every call with a provider error, so unset the variable if that happens.
+
+## See also
+
+- [LLM providers](llm-providers.md) for Anthropic and hosted OpenAI-compatible servers.
+- [Configuration](../reference/configuration.md#llm) for every LLM setting.
+- [How the agent builds a dashboard](../concepts/agent.md) for the limits and guards that shape a run.
+- [The demo](../operate/demo.md) for the stack `make demo` starts.

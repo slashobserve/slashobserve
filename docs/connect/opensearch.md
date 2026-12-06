@@ -3,11 +3,20 @@ title: Connect OpenSearch
 description: Add an OpenSearch cluster as a datasource for logs, or for the spans Jaeger stored there, with its index pattern, time field, field roles and authentication, a first query, and the rules for queries, aggregations, filters and paging.
 ---
 
-Connect an OpenSearch cluster to search its logs on the Logs page, chart document counts and aggregations in dashboards, and let the agent read them.
-SlashObserve supports OpenSearch 2.x and 3.x.
+This page helps an Admin connect an OpenSearch cluster, so people can search its logs on the Logs page, chart document counts and aggregations in dashboards, and let the agent read them.
 For an Elasticsearch cluster use the [Elasticsearch](elasticsearch.md) type instead, and the health check says so when the two are mixed up.
 The two types share one adapter, so this page and the Elasticsearch page describe the same fields, roles and discovery.
 An Admin adds it to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
+
+## Before you start
+
+Before you connect OpenSearch, make sure you have:
+
+- An OpenSearch 2.x or 3.x cluster reachable from the host that runs the SlashObserve server.
+- The index pattern that names the logs to search, such as `logs-*`.
+- A login or an API key for the cluster, if it asks for one.
+  A domain that requires AWS Signature Version 4 is not supported yet.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect an OpenSearch cluster
 
@@ -348,3 +357,11 @@ The last page that can be reached is set by the cluster's `index.max_result_wind
 A page past the window is refused with "pages past 10,000 results are not available on this index; narrow the time range".
 The last reachable page already says it has no next page.
 A Query DSL body with `aggs` cannot be paged.
+
+## See also
+
+- [Elasticsearch](elasticsearch.md) for the sibling type, which shares this adapter.
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Logs and traces](../use/logs-and-traces.md) to search what you connected.
+- [Datasources and variables](../concepts/datasources-and-variables.md) for the variables and ad hoc filters a datasource takes.

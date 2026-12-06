@@ -6,6 +6,14 @@ description: Turn the built-in agent on with an Anthropic key or an OpenAI-compa
 The built-in agent turns a prompt into a saved dashboard or an investigation by calling tools against your datasources.
 It needs a language model, which you connect by setting `SLASHOBSERVE_LLM_PROVIDER`.
 You pick Anthropic or any server that speaks the OpenAI Chat Completions API.
+This page helps the person who runs the server connect a provider, choose its models and read what a run costs.
+
+## Before you start
+
+Before you connect a provider, make sure you have:
+
+- An API key for Anthropic, or the address and a model name of an OpenAI-compatible server that supports tool calling.
+- Access to the server's environment, and the right to restart the server.
 
 ## Turn the agent on
 
@@ -176,3 +184,10 @@ It also holds a `replay` model, priced at zero, for the replay provider that tes
 The provider is lower-cased, so `Anthropic` works.
 A key file must be readable and not empty, and the server trims it.
 `SLASHOBSERVE_LLM_MAX_TOKENS`, `SLASHOBSERVE_LLM_REQUEST_TIMEOUT`, `SLASHOBSERVE_LLM_IDLE_TIMEOUT` and the other agent settings are in [Configuration](../reference/configuration.md).
+
+## See also
+
+- [Local models](local-models.md) to run the agent on a model you serve yourself.
+- [Models and providers](../operate/models-and-providers.md) for the models an Admin adds in Settings.
+- [Configuration](../reference/configuration.md#llm) for every LLM setting.
+- [How the agent builds a dashboard](../concepts/agent.md) for what a run does with the model.

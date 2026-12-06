@@ -3,8 +3,16 @@ title: Connect Tempo
 description: Add a Tempo server as a datasource for traces panels, read by trace id or by a TraceQL search, with its authentication, a first query and the rules for queries and discovery.
 ---
 
-Connect a Tempo server to open traces by id, search them with TraceQL, and draw them as span trees in dashboards and on the Traces page.
+This page helps an Admin connect a Tempo server, so people can open traces by id, search them with TraceQL, and draw them as span trees in dashboards and on the Traces page.
 An Admin adds it to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
+
+## Before you start
+
+Before you connect Tempo, make sure you have:
+
+- A Tempo server reachable from the host that runs the SlashObserve server.
+- A login for it, and its tenant id if it is multi-tenant.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect a Tempo server
 
@@ -145,3 +153,10 @@ The agent can do these on Tempo:
 
 The services list reads the values of `resource.service.name` over a recent window.
 The query editor's lint accepts a trace id and checks that a TraceQL query has a spanset and that its brackets and quotes balance.
+
+## See also
+
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Logs and traces](../use/logs-and-traces.md) to search and open the traces.
+- [Jaeger](jaeger.md) and [OpenSearch](opensearch.md#read-spans-that-jaeger-stored) for other ways to read traces.

@@ -3,9 +3,18 @@ title: Connect ClickHouse
 description: Add a ClickHouse server as a datasource for logs, traces and metrics, with the read-only user it requires, a first SQL query and the tables the pages read.
 ---
 
-Connect a ClickHouse server that holds OpenTelemetry data to search logs and traces with SQL and chart them in dashboards.
+This page helps an Admin connect a ClickHouse server that holds OpenTelemetry data, to search logs and traces with SQL and chart them in dashboards.
 SlashObserve queries ClickHouse only as a read-only user, so you create that user first.
 An Admin adds the entry to the datasources file, or in the app as [Add datasources in the app](datasources-in-the-app.md) describes.
+
+## Before you start
+
+Before you connect ClickHouse, make sure you have:
+
+- A ClickHouse server with OpenTelemetry tables such as `otel_logs` and `otel_traces`, in the column layout [What the logs and trace pages read](#what-the-logs-and-trace-pages-read) lists.
+- A ClickHouse admin account, to create the read-only user.
+- The server's native-protocol `host:port`, reachable from the host that runs the SlashObserve server.
+- Access to the server's datasources file and env file, and the right to restart the server.
 
 ## Connect a ClickHouse server
 
@@ -116,3 +125,10 @@ On the logs page, and in the SQL view of the trace search, you write the query a
 It must be one read-only `SELECT`.
 It must read the time range through a macro such as `$__timeFilter(Timestamp)`, which names the table's time column, because the server never reads a table beyond the range at the top of the page.
 [Logs and traces](../use/logs-and-traces.md#write-and-run-a-query) describes the rules and the errors.
+
+## See also
+
+- [Add datasources in the app](datasources-in-the-app.md) to add the datasource without a file or a restart.
+- [Datasources file](../reference/datasources-file.md) for the fields every datasource takes.
+- [Logs and traces](../use/logs-and-traces.md) to search what you connected.
+- [Datasources and variables](../concepts/datasources-and-variables.md) to use the datasource in dashboards.
