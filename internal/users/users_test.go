@@ -106,7 +106,7 @@ func TestOnlyASignedInAdminReachesThePeopleRoutes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	editor := e.person("ed", auth.RoleEditor)
-	key := auth.Principal{Kind: auth.KindServiceAccount, ID: e.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'admin', '00000000-0000-0000-0000-000000000001') RETURNING id`), Role: auth.RoleAdmin}
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: e.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'admin', '00000000-0000-0000-0000-000000000001') RETURNING id`), Role: auth.RoleAdmin, InstallAdmin: true}
 	for _, path := range []string{"/api/v1/users", "/api/v1/invites", "/api/v1/teams"} {
 		if code, body := e.do(editor, http.MethodGet, path, ""); code != http.StatusForbidden || body["code"] != "forbidden_role" {
 			t.Errorf("an editor on %s = %d %v", path, code, body)
