@@ -13,6 +13,7 @@ const (
 	WorkspaceDatasourcesFile     = "datasources.yaml"
 	WorkspaceServiceAccountsFile = "service-accounts.yaml"
 	WorkspaceMCPSourcesFile      = "mcp-sources.yaml"
+	WorkspaceModelProvidersFile  = "model-providers.yaml"
 )
 
 type WorkspaceFiles struct {
@@ -20,6 +21,7 @@ type WorkspaceFiles struct {
 	Datasources     []Datasource
 	ServiceAccounts []ServiceAccount
 	MCPSources      []MCPSource
+	ModelProviders  []ModelProvider
 }
 
 func LoadWorkspaceFiles(lookup func(string) (string, bool), provisionDir, slug string) (WorkspaceFiles, error) {
@@ -48,6 +50,10 @@ func LoadWorkspaceFiles(lookup func(string) (string, bool), provisionDir, slug s
 	})
 	read(WorkspaceMCPSourcesFile, func(path string) (err error) {
 		out.MCPSources, err = loadMCPSources(path, lookup)
+		return err
+	})
+	read(WorkspaceModelProvidersFile, func(path string) (err error) {
+		out.ModelProviders, err = loadModelProviders(path, lookup)
 		return err
 	})
 	return out, errors.Join(errs...)
