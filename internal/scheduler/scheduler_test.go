@@ -20,6 +20,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 )
@@ -240,6 +241,7 @@ func TestAJobStoppedByShutdownGivesItsLeaseBack(t *testing.T) {
 	done := make(chan struct{})
 	go func() { defer close(done); s.Run(ctx) }()
 	<-started
+	d.Exec(t, `UPDATE jobs SET next_run_at = now() + interval '1 hour' WHERE name = 'slow'`)
 	cancel()
 	<-done
 	row := readJob(t, d, "slow")
@@ -373,5 +375,44 @@ func TestListJobsShowsAdminsEveryJobWithItsState(t *testing.T) {
 	d.Exec(t, `ALTER TABLE jobs RENAME TO jobs_away`)
 	if rec := get(router(t, d, auth.RoleAdmin)); rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"code":"internal"`) {
 		t.Errorf("broken store = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestRunNowReturnsAClaimFailureThatIsNotALeasedJob(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	s := New(slog.New(slog.DiscardHandler), d.DB, &metrics{}, "server-a")
+	d.Exec(t, `ALTER TABLE jobs RENAME COLUMN last_started_at TO last_started_away`)
+	if err := s.RunNow(t.Context(), HeartbeatJob, nil); err == nil || errors.Is(err, ErrJobLeased) {
+		t.Errorf("err = %v, want the failure of the claim", err)
+	}
+}
+
+func TestAJobWhoseFinishCannotBeWrittenIsReportedAndKeepsItsLease(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	d.Exec(t, `CREATE FUNCTION refuse_finish() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no'; END $$`)
+	d.Exec(t, `CREATE TRIGGER refuse_finish BEFORE UPDATE ON jobs FOR EACH ROW WHEN (OLD.leased_by <> '' AND NEW.leased_by = '') EXECUTE FUNCTION refuse_finish()`)
+	logger, logs := logtest.New()
+	s := New(logger, d.DB, &metrics{}, "server-a")
+	s.Register("stuck", time.Hour, func(context.Context) error { return nil })
+	if err := s.RunNow(t.Context(), "stuck", nil); err != nil {
+		t.Fatal(err)
+	}
+	logs.AssertSafeFailure(t, logs.Find(t, "record scheduled job outcome"), "job_record_failed")
+	if row := readJob(t, d, "stuck"); !row.leased || row.finished {
+		t.Errorf("row = %+v, want the lease kept and no finish", row)
+	}
+}
+
+func TestListJobsForAClientThatWentAwayAnswersWithoutAnError(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	rec := httptest.NewRecorder()
+	router(t, d, auth.RoleAdmin).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil).WithContext(gone))
+	if rec.Code != clientgone.Status {
+		t.Errorf("status = %d, want %d", rec.Code, clientgone.Status)
 	}
 }
