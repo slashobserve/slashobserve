@@ -31,25 +31,25 @@ var (
 )
 
 type Deps struct {
-	DB        *db.DB
-	Runner    *queryproxy.Runner
-	Access    *folders.Access
-	PublicURL *url.URL
-	Logger    *slog.Logger
-	Job       string
+	DB     *db.DB
+	Runner *queryproxy.Runner
+	Access *folders.Access
+	Links  links.Base
+	Logger *slog.Logger
+	Job    string
 }
 
 type Service struct {
-	db        *db.DB
-	runner    *queryproxy.Runner
-	access    *folders.Access
-	publicURL *url.URL
-	logger    *slog.Logger
-	job       string
+	db     *db.DB
+	runner *queryproxy.Runner
+	access *folders.Access
+	links  links.Base
+	logger *slog.Logger
+	job    string
 }
 
 func New(d Deps) *Service {
-	return &Service{db: d.DB, runner: d.Runner, access: d.Access, publicURL: d.PublicURL, logger: d.Logger, job: d.Job}
+	return &Service{db: d.DB, runner: d.Runner, access: d.Access, links: d.Links, logger: d.Logger, job: d.Job}
 }
 
 type ListParams struct {
@@ -167,8 +167,9 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) (Pa
 		last := rows[len(rows)-1]
 		page.NextCursor = encodeRankCursor(int(last.Rank), last.SeenAt.Time, last.Title, last.ID.String())
 	}
+	base := s.links.For(ctx)
 	for _, row := range rows {
-		it, err := s.item(row, levels, p.Kind, now)
+		it, err := s.item(base, row, levels, p.Kind, now)
 		if err != nil {
 			return Page{}, err
 		}
@@ -177,7 +178,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) (Pa
 	return page, nil
 }
 
-func (s *Service) item(row dbsqlc.ListHealthRow, levels folders.Levels, kind Kind, now time.Time) (Item, error) {
+func (s *Service) item(base *url.URL, row dbsqlc.ListHealthRow, levels folders.Levels, kind Kind, now time.Time) (Item, error) {
 	checked, err := decodeProblems(row.Issues)
 	if err != nil {
 		return Item{}, err
@@ -204,7 +205,7 @@ func (s *Service) item(row dbsqlc.ListHealthRow, levels folders.Levels, kind Kin
 	return Item{
 		ID:             id,
 		Title:          row.Title,
-		URL:            links.Dashboard(s.publicURL, id, row.Title),
+		URL:            links.Dashboard(base, id, row.Title),
 		Folder:         folders.Folder{ID: row.FolderID, Title: row.FolderTitle, General: row.FolderGeneral, Personal: row.FolderPersonal},
 		CanEdit:        folders.DashboardAccess{Abilities: levels.Of(row.FolderID), Provisioned: row.Provisioned}.Shown().Edit,
 		State:          itemState(checkedVersion, int(row.LatestVersion), row.Skipped, checked),

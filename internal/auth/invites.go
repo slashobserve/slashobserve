@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"context"
+	"net/url"
 	"strings"
 )
 
@@ -19,6 +21,10 @@ func (s *Service) EmailMaySignIn(email string) bool {
 	return s.cfg.AllowAnyEmailDomain || emailAllowed(email, true, s.cfg.AllowedEmailDomains)
 }
 
-func (s *Service) SignInURL() string {
-	return s.cfg.PublicURL.JoinPath("login").String()
+func (s *Service) SignInURL(ctx context.Context) string {
+	signIn := s.cfg.PublicURL.JoinPath("login")
+	if home := s.links.Path(ctx); home != nil {
+		signIn.RawQuery = url.Values{"return_to": {home.Path + "/"}}.Encode()
+	}
+	return signIn.String()
 }

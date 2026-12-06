@@ -223,7 +223,7 @@ func (r *Registry) importGrafana(ctx context.Context, input json.RawMessage) (Re
 	if err != nil {
 		return r.importFailed(ctx, err)
 	}
-	return success(importStep(imported), newImportedOut(r.deps.PublicURL, imported)), nil
+	return success(importStep(imported), newImportedOut(r.deps.Links.For(ctx), imported)), nil
 }
 
 func importContentRefusal(converted *spec.Dashboard) (Result, bool) {
@@ -326,7 +326,7 @@ func (r *Registry) importFailed(ctx context.Context, err error) (Result, error) 
 				DashboardID: already.Existing.DashboardID,
 				Title:       already.Existing.Title,
 				Version:     already.Existing.Version,
-				URL:         links.Dashboard(r.deps.PublicURL, already.Existing.DashboardID, already.Existing.Title),
+				URL:         links.Dashboard(r.deps.Links.For(ctx), already.Existing.DashboardID, already.Existing.Title),
 				CanUpdate:   already.Existing.CanUpdate,
 			},
 		}), nil

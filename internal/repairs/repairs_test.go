@@ -11,6 +11,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/repairs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -76,7 +77,7 @@ func newEnv(t *testing.T, opts ...revisions.Option) *env {
 	e.admin = w.user(t, "root", auth.RoleAdmin)
 	e.svc = repairs.New(repairs.Deps{
 		DB: w.db.DB, Access: w.access, Revisions: revisions.NewService(w.db.DB, slog.New(slog.DiscardHandler), opts...),
-		PublicURL: &url.URL{Scheme: "https", Host: "observe.example.com"}, Logger: logger,
+		Links: links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false), Logger: logger,
 	})
 	e.broken = w.dashboard(t, e.editor, w.general, "Broken")
 	e.unverify(t, e.broken)

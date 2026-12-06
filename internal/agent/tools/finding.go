@@ -233,7 +233,7 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	if err != nil {
 		return Result{}, err
 	}
-	out := findingSavedOut{FindingID: f.ID, URL: r.findingURL(f), Replayed: replayed, Evidence: len(f.Evidence), Causes: causesOut(f.Structured.Causes)}
+	out := findingSavedOut{FindingID: f.ID, URL: r.findingURL(ctx, f), Replayed: replayed, Evidence: len(f.Evidence), Causes: causesOut(f.Structured.Causes)}
 	if extras.droppedStructured {
 		out.Note = noteStructuredDropped
 	} else {
@@ -273,11 +273,11 @@ func runWindow(ctx context.Context, run Run) (time.Time, time.Time) {
 	return run.From, run.To
 }
 
-func (r *Registry) findingURL(f findings.Finding) string {
+func (r *Registry) findingURL(ctx context.Context, f findings.Finding) string {
 	if f.Saved() {
-		return links.Observation(r.deps.PublicURL, f.ObservationID)
+		return links.Observation(r.deps.Links.For(ctx), f.ObservationID)
 	}
-	return links.Chat(r.deps.PublicURL, f.AgentRequestID)
+	return links.Chat(r.deps.Links.For(ctx), f.AgentRequestID)
 }
 
 func askOnTarget(raw string, run Run) (pgtype.UUID, Result, bool) {

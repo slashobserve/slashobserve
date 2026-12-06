@@ -29,7 +29,7 @@ func (s *Service) Authenticate(ctx context.Context, header string) (RunAccess, b
 		return RunAccess{}, false, nil
 	}
 	hash := opaquetoken.Hash(token)
-	for _, w := range s.served.All() {
+	for _, w := range s.served.ToSearch(ctx) {
 		inWorkspace := workspace.With(ctx, w)
 		held, err := s.db.Queries().GetRunTokenRun(inWorkspace, hash)
 		if errors.Is(err, pgx.ErrNoRows) {

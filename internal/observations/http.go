@@ -302,13 +302,13 @@ func (h *Handler) Register(api auth.Routes) {
 	api.GET("/snapshots/:id", auth.RoleViewer, h.snapshot)
 }
 
-func (h *Handler) render(o Observation) ObservationJSON {
-	return ObservationOf(o, h.service.URL(o.ID))
+func (h *Handler) render(ctx context.Context, o Observation) ObservationJSON {
+	return ObservationOf(o, h.service.URL(ctx, o.ID))
 }
 
-func (h *Handler) envelope(o Observation) envelopeJSON {
+func (h *Handler) envelope(ctx context.Context, o Observation) envelopeJSON {
 	return envelopeJSON{
-		Observation: h.render(o),
+		Observation: h.render(ctx, o),
 		Folder:      folderJSON{ID: o.Folder.ID.String(), Title: o.Folder.Title, General: o.Folder.General, Personal: o.Folder.Personal},
 		Permissions: folders.PermissionsJSON(o.Abilities),
 		Confined:    confinedOf(o.Confinement),
@@ -369,7 +369,7 @@ func (h *Handler) create(c *gin.Context) {
 		return
 	}
 	c.Header("Location", "/api/v1/observations/"+o.ID)
-	c.JSON(http.StatusCreated, h.envelope(o))
+	c.JSON(http.StatusCreated, h.envelope(c.Request.Context(), o))
 }
 
 const maxQueryRunes = 200
@@ -398,7 +398,7 @@ func (h *Handler) list(c *gin.Context) {
 			h.fail(c, "list observations", err)
 			return
 		}
-		body := h.listBody(listing.Observations)
+		body := h.listBody(c.Request.Context(), listing.Observations)
 		body.Total = &listing.Total
 		c.JSON(http.StatusOK, body)
 		return
@@ -408,17 +408,17 @@ func (h *Handler) list(c *gin.Context) {
 		h.fail(c, "list observations", err)
 		return
 	}
-	body := h.listBody(rows)
+	body := h.listBody(c.Request.Context(), rows)
 	if next != "" {
 		body.NextCursor = &next
 	}
 	c.JSON(http.StatusOK, body)
 }
 
-func (h *Handler) listBody(rows []Observation) listJSON {
+func (h *Handler) listBody(ctx context.Context, rows []Observation) listJSON {
 	body := listJSON{Observations: make([]ObservationJSON, len(rows))}
 	for i, o := range rows {
-		body.Observations[i] = h.render(o)
+		body.Observations[i] = h.render(ctx, o)
 	}
 	return body
 }
@@ -490,7 +490,7 @@ func (h *Handler) get(c *gin.Context) {
 		Target:  audit.Target{Kind: "observation", ID: c.Param("id")},
 		Data:    map[string]any{"updated_at": o.UpdatedAt.UTC().Format(time.RFC3339Nano)},
 	})
-	c.JSON(http.StatusOK, h.envelope(o))
+	c.JSON(http.StatusOK, h.envelope(c.Request.Context(), o))
 }
 
 type updateRequest struct {
@@ -544,7 +544,7 @@ func (h *Handler) update(c *gin.Context) {
 		h.fail(c, "update observation", err)
 		return
 	}
-	c.JSON(http.StatusOK, h.envelope(o))
+	c.JSON(http.StatusOK, h.envelope(c.Request.Context(), o))
 }
 
 type moveRequest struct {
@@ -569,7 +569,7 @@ func (h *Handler) move(c *gin.Context) {
 		h.fail(c, "move observation", err)
 		return
 	}
-	c.JSON(http.StatusOK, h.envelope(o))
+	c.JSON(http.StatusOK, h.envelope(c.Request.Context(), o))
 }
 
 type resolveRequest struct {
@@ -602,7 +602,7 @@ func (h *Handler) resolve(c *gin.Context) {
 		h.fail(c, "resolve observation", err)
 		return
 	}
-	c.JSON(http.StatusOK, h.envelope(o))
+	c.JSON(http.StatusOK, h.envelope(c.Request.Context(), o))
 }
 
 func (h *Handler) reopen(c *gin.Context) {
@@ -615,7 +615,7 @@ func (h *Handler) reopen(c *gin.Context) {
 		h.fail(c, "reopen observation", err)
 		return
 	}
-	c.JSON(http.StatusOK, h.envelope(o))
+	c.JSON(http.StatusOK, h.envelope(c.Request.Context(), o))
 }
 
 type PinJSON struct {

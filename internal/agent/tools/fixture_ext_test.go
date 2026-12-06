@@ -66,7 +66,10 @@ const (
 	unknownID       = "0190a5c0-0000-7000-8000-00000000abcd"
 )
 
-var publicURL = &url.URL{Scheme: "https", Host: "observe.example.com"}
+var (
+	publicURL = &url.URL{Scheme: "https", Host: "observe.example.com"}
+	linkBase  = links.NewBase(publicURL, nil, false)
+)
 
 var (
 	promOnce sync.Once
@@ -201,7 +204,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	proxy := proxyhttp.NewHandler(runner, dash, dash, access, registry, logger)
 	imp := imports.New(d.DB, dash, access, registry, logger)
 	notes := annotations.New(d.DB, access, annotations.WithPanels(dash))
-	obs := observations.New(d.DB, access, proxy, publicURL, logger, observations.WithOutputs(dash, notes), observations.WithPlacement(dash.Placement()))
+	obs := observations.New(d.DB, access, proxy, linkBase, logger, observations.WithOutputs(dash, notes), observations.WithPlacement(dash.Placement()))
 	answers, err := findings.New(d.DB, access, dash, obs, logger)
 	if err != nil {
 		t.Fatal(err)
@@ -221,8 +224,8 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		return names
 	})
 	observe := revisions.ObserveOptions{
-		DashboardURL:       func(id, title string) string { return links.Dashboard(publicURL, id, title) },
-		ObservationURL:     func(id string) string { return links.Observation(publicURL, id) },
+		DashboardURL:       func(_ context.Context, id, title string) string { return links.Dashboard(publicURL, id, title) },
+		ObservationURL:     func(_ context.Context, id string) string { return links.Observation(publicURL, id) },
 		ShareTitle:         obs.RenameFromChat,
 		ObservationVisible: obs.Visible,
 		Provider:           "anthropic",
@@ -239,7 +242,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		}))
 	answers.RecordAnswerReadsWith(runs.RecordAnswerRead)
 	asks := threads.NewAsks(th, runs, true)
-	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), PublicURL: publicURL, InstanceID: "test", Logger: logger})
+	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), Links: linkBase, InstanceID: "test", Logger: logger})
 	sessions := runsession.New(runsession.Config{
 		DB: d.DB, Runs: runs, Claims: claimService, Builds: dash, Dashboards: dash, Imports: imp, Statuses: registry, Datasources: registry, Steps: claimService, Logger: logger,
 	})
@@ -271,8 +274,8 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Folders:        access,
 		Findings:       answers,
 		Observations:   obs,
-		SavedSearches:  savedsearches.New(d.DB, access, registry, publicURL, logger),
-		Health:         health.New(health.Deps{DB: d.DB, Runner: runner, Access: access, PublicURL: publicURL, Logger: logger, Job: "dashboard_health"}),
+		SavedSearches:  savedsearches.New(d.DB, access, registry, linkBase, logger),
+		Health:         health.New(health.Deps{DB: d.DB, Runner: runner, Access: access, Links: linkBase, Logger: logger, Job: "dashboard_health"}),
 		StartHealthRun: func(context.Context) {},
 		Annotations:    notes,
 		Activity:       activity.NewStore(d.DB, access),
@@ -283,7 +286,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Claims:         claimService,
 		RunSessions:    sessions,
 		LiveText:       livetext.New(d.DB, d.Listen, logger, workspace.NewServed(workspace.Default())),
-		Search:         search.New(d.DB, access, publicURL),
+		Search:         search.New(d.DB, access, linkBase),
 		Stars:          stars.New(d.DB, access),
 		AccessRequests: requests,
 		Viewers:        viewers.New(d.DB),
@@ -291,8 +294,8 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		DraftBudget:    draftbudget.New(d.DB),
 		MCPSources:     inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: sealed.Key(strings.Repeat("k", 32)), Logger: logger}),
 		SharePreview:   previewShare(th, answers),
-		PublicLinks:    public.New(d.DB, access, dash, registry, publicURL, logger, public.WithRCAs(obs), public.WithVariableOptions(proxy)),
-		PublicURL:      publicURL,
+		PublicLinks:    public.New(d.DB, access, dash, registry, linkBase, logger, public.WithRCAs(obs), public.WithVariableOptions(proxy)),
+		Links:          linkBase,
 		Logger:         logger,
 	}
 	for _, opt := range opts {

@@ -30,6 +30,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/imports"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/sealed"
@@ -294,7 +295,7 @@ func (e *env) do(svc *Service, method, path, body string) reply {
 		ctx := auth.WithPrincipal(c.Request.Context(), e.caller)
 		c.Request = c.Request.WithContext(datasource.WithAccess(ctx, datasource.Access{By: e.caller}))
 	})
-	NewHandler(svc).Register(auth.NewRoutes(g))
+	NewHandler(svc, links.Base{}).Register(auth.NewRoutes(g))
 	w := httptest.NewRecorder()
 	ws := e.ws
 	if ws.ID == uuid.Nil {

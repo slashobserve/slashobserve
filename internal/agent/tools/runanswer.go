@@ -90,7 +90,7 @@ func (r *Registry) saveRunAnswer(ctx context.Context, input json.RawMessage) (Re
 	case findings.SaveUnchanged:
 		message = "The answer of run " + in.RunID + " is already saved as observation " + f.ObservationID
 	}
-	res := success(message, runAnswerSavedOut{ObservationID: f.ObservationID, URL: links.Observation(r.deps.PublicURL, f.ObservationID), Replayed: outcome == findings.SaveUnchanged, Outcome: string(outcome)})
+	res := success(message, runAnswerSavedOut{ObservationID: f.ObservationID, URL: links.Observation(r.deps.Links.For(ctx), f.ObservationID), Replayed: outcome == findings.SaveUnchanged, Outcome: string(outcome)})
 	res.Created = []string{f.ObservationID}
 	return res, nil
 }

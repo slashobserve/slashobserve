@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/health/repairprompt"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/scheduler"
@@ -128,7 +129,7 @@ func newEnv(t *testing.T, opts ...revisions.Option) *env {
 	w := newWorld(t)
 	logger, logs := logtest.New()
 	e := &env{world: w, logs: logs, jobs: &jobs{}}
-	e.svc = health.New(health.Deps{DB: w.db.DB, Runner: w.runner, Access: w.access, PublicURL: &url.URL{Scheme: "https", Host: "observe.example.com"}, Logger: logger, Job: "dashboard_health"})
+	e.svc = health.New(health.Deps{DB: w.db.DB, Runner: w.runner, Access: w.access, Links: links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false), Logger: logger, Job: "dashboard_health"})
 	e.handler = health.NewHandler(t.Context(), e.svc, health.NewRepairs(e.svc, revisions.NewService(w.db.DB, slog.New(slog.DiscardHandler), opts...)), e.jobs)
 	e.editor = w.user(t, "ed", auth.RoleEditor)
 	e.admin = w.user(t, "root", auth.RoleAdmin)

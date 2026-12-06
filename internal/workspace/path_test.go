@@ -1,6 +1,8 @@
 package workspace_test
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -61,5 +63,23 @@ func TestNowhereIsAWorkspaceNoRowHas(t *testing.T) {
 	}
 	if workspace.Nowhere() == workspace.Default() {
 		t.Error("Nowhere is the first workspace")
+	}
+}
+
+func TestACredentialIsSearchedForOnlyInTheWorkspaceItsPathNames(t *testing.T) {
+	t.Parallel()
+	a, b := workspace.Workspace{ID: uuid.New()}, workspace.Workspace{ID: uuid.New()}
+	served := workspace.NewServed()
+	served.Serve(a, "a")
+	served.Serve(b, "b")
+	ctx := context.Background()
+	if got := served.ToSearch(ctx); len(got) != 2 || !slices.Contains(got, a) || !slices.Contains(got, b) {
+		t.Errorf("an unnamed request searches %v, want every served workspace", got)
+	}
+	if got := served.ToSearch(workspace.WithNamed(ctx, workspace.Name{Slug: "b", Workspace: b})); !slices.Equal(got, []workspace.Workspace{b}) {
+		t.Errorf("a request naming b searches %v", got)
+	}
+	if got := served.ToSearch(workspace.WithNamed(ctx, workspace.Name{Slug: "x", Workspace: workspace.Nowhere()})); got != nil {
+		t.Errorf("a request naming an unknown slug searches %v", got)
 	}
 }

@@ -429,7 +429,7 @@ func TestPlacementAndVisibilityFollowTheFolder(t *testing.T) {
 	if _, _, err := w.svc.Placement(ctxAs(t, ed), ed, id(t, hidden.ID)); !errors.Is(err, findings.ErrNotFound) {
 		t.Errorf("hidden placement = %v", err)
 	}
-	if got := w.svc.URL(shared.ID); got != "https://observe.example.com/o/"+shared.ID {
+	if got := w.svc.URL(t.Context(), shared.ID); got != "https://observe.example.com/o/"+shared.ID {
 		t.Errorf("url = %s", got)
 	}
 }

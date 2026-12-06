@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -81,7 +82,7 @@ func newEnv(t *testing.T) *env {
 	d := dbtest.New(t)
 	access := folders.NewAccess(d.DB)
 	e := &env{t: t, d: d, people: map[string]auth.Principal{}, hidden: map[string]bool{}, tools: fakeTools{refuse: map[string]string{}}}
-	e.notes = observations.New(d.DB, access, nil, nil, slog.Default())
+	e.notes = observations.New(d.DB, access, nil, links.Base{}, slog.Default())
 	e.racing = &racingObservations{Observations: e.notes}
 	principals := fakePrincipals{}
 	e.known, e.runs = principals, &fakeRuns{}

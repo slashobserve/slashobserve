@@ -43,20 +43,20 @@ type Deps struct {
 	DB        *db.DB
 	Access    *folders.Access
 	Revisions *revisions.Service
-	PublicURL *url.URL
+	Links     links.Base
 	Logger    *slog.Logger
 }
 
 type Service struct {
-	db        *db.DB
-	access    *folders.Access
-	queue     *Queue
-	publicURL *url.URL
-	logger    *slog.Logger
+	db     *db.DB
+	access *folders.Access
+	queue  *Queue
+	links  links.Base
+	logger *slog.Logger
 }
 
 func New(d Deps) *Service {
-	return &Service{db: d.DB, access: d.Access, queue: NewQueue(d.DB, d.Access, d.Revisions), publicURL: d.PublicURL, logger: d.Logger}
+	return &Service{db: d.DB, access: d.Access, queue: NewQueue(d.DB, d.Access, d.Revisions), links: d.Links, logger: d.Logger}
 }
 
 type ListParams struct {
@@ -121,8 +121,9 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) (Pa
 		last := rows[len(rows)-1]
 		page.NextCursor = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
 	}
+	base := s.links.For(ctx)
 	for _, row := range rows {
-		page.Items = append(page.Items, s.item(row))
+		page.Items = append(page.Items, s.item(base, row))
 	}
 	return page, nil
 }
@@ -203,12 +204,12 @@ func (s *Service) rows(ctx context.Context, levels folders.Levels, folder pgtype
 	return rows, nil
 }
 
-func (s *Service) item(row dbsqlc.ListRepairsRow) Item {
+func (s *Service) item(base *url.URL, row dbsqlc.ListRepairsRow) Item {
 	id := row.ID.String()
 	it := Item{
 		ID:                  id,
 		Title:               row.Title,
-		URL:                 links.Dashboard(s.publicURL, id, row.Title),
+		URL:                 links.Dashboard(base, id, row.Title),
 		Folder:              folders.Folder{ID: row.FolderID, Title: row.FolderTitle, General: row.FolderGeneral, Personal: row.FolderPersonal},
 		UnverifiedPanels:    int(row.UnverifiedPanels),
 		UnverifiedVariables: int(row.UnverifiedVariables),

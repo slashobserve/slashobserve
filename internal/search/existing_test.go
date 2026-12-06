@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/queryterms"
 	"github.com/slashobserve/slashobserve/internal/termsindex"
 )
@@ -41,7 +42,7 @@ func nodeTerms(panels int) queryterms.Terms {
 func TestExistingFindsWhatAlreadyCoversTheAskWhereTheCallerMayLook(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 	ed := e.people["Ed"]
 	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
 
@@ -119,7 +120,7 @@ func TestExistingFindsWhatAlreadyCoversTheAskWhereTheCallerMayLook(t *testing.T)
 func TestExistingGradesAnObservationWithDataPanelsAsTheSame(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
 	obs := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 	e.indexed(obs, 0, nodeTerms(2))
@@ -156,7 +157,7 @@ func TestExistingReportsAFailedStatementWithoutAnAnswer(t *testing.T) {
 	} {
 		e := newEnv(t)
 		e.d.Exec(t, sabotage)
-		svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+		svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 		if got, err := svc.Existing(t.Context(), e.people["Ed"], ExistingRequest{AskInput: AskInput{Text: "node exporter"}}); err == nil || got.Matches != nil {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
@@ -166,7 +167,7 @@ func TestExistingReportsAFailedStatementWithoutAnAnswer(t *testing.T) {
 func TestResolveFillsWhatItIsNowAndLeavesOutWhatTheCallerCannotSee(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
 	open := e.dashboard("Node Exporter Full", "")
 	hidden := e.dashboard("Node Exporter Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
@@ -196,7 +197,7 @@ func TestResolveFillsWhatItIsNowAndLeavesOutWhatTheCallerCannotSee(t *testing.T)
 func TestExistingAnswersAtMostFiveMatchesAndSkipsWhatOnlyMentionsOneWord(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 	for _, title := range []string{"Node Exporter A", "Node Exporter B", "Node Exporter C", "Node Exporter D", "Node Exporter E", "Node Exporter F", "Node Exporter G"} {
 		e.indexed(e.dashboard(title, ""), 1, nodeTerms(40))
 	}
@@ -215,7 +216,7 @@ func TestExistingAnswersAtMostFiveMatchesAndSkipsWhatOnlyMentionsOneWord(t *test
 func TestExistingAndResolveRefuseACallerWithoutAValidIdentity(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 	nobody := auth.Principal{ID: "not-a-uuid", Role: auth.RoleEditor, Kind: auth.KindUser}
 	if _, err := svc.Existing(t.Context(), nobody, ExistingRequest{AskInput: AskInput{Text: "node"}}); err == nil {
 		t.Error("Existing answered for a caller with no identity")
@@ -233,7 +234,7 @@ func TestExistingAndResolveRefuseACallerWithoutAValidIdentity(t *testing.T) {
 func TestResolveReportsAFailedStatement(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false))
 	id := e.dashboard("Node", "")
 	e.d.Exec(t, `ALTER TABLE query_terms RENAME TO query_terms_gone`)
 	e.d.Exec(t, `ALTER TABLE observations RENAME TO observations_gone`)

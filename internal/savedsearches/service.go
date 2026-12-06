@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -26,15 +26,15 @@ const maxFolderRetries = 5
 var errFolderMoved = errors.New("the saved search changed folders after its access was checked")
 
 type Service struct {
-	store     *store
-	access    *folders.Access
-	sources   *datasource.Registry
-	publicURL *url.URL
-	logger    *slog.Logger
+	store   *store
+	access  *folders.Access
+	sources *datasource.Registry
+	links   links.Base
+	logger  *slog.Logger
 }
 
-func New(database *db.DB, access *folders.Access, sources *datasource.Registry, publicURL *url.URL, logger *slog.Logger) *Service {
-	return &Service{store: &store{db: database, guard: placement.New(sources)}, access: access, sources: sources, publicURL: publicURL, logger: logger}
+func New(database *db.DB, access *folders.Access, sources *datasource.Registry, base links.Base, logger *slog.Logger) *Service {
+	return &Service{store: &store{db: database, guard: placement.New(sources)}, access: access, sources: sources, links: base, logger: logger}
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput) (SavedSearch, error) {
@@ -103,7 +103,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 	}
 	out := make([]SavedSearch, len(rows))
 	for i, row := range rows {
-		if out[i], err = s.item(row, byID[row.FolderID], levels.Of(row.FolderID)); err != nil {
+		if out[i], err = s.item(ctx, row, byID[row.FolderID], levels.Of(row.FolderID)); err != nil {
 			return nil, "", err
 		}
 	}
@@ -212,15 +212,15 @@ func (s *Service) render(ctx context.Context, by auth.Principal, row dbsqlc.Save
 	if err != nil {
 		return SavedSearch{}, err
 	}
-	return s.item(row, folder, abilities)
+	return s.item(ctx, row, folder, abilities)
 }
 
-func (s *Service) item(row dbsqlc.SavedSearch, folder folders.Folder, abilities folders.Abilities) (SavedSearch, error) {
+func (s *Service) item(ctx context.Context, row dbsqlc.SavedSearch, folder folders.Folder, abilities folders.Abilities) (SavedSearch, error) {
 	item, err := savedSearchOf(row)
 	if err != nil {
 		return SavedSearch{}, err
 	}
 	item.Folder, item.Abilities = folder, abilities
-	item.URL = URL(s.publicURL, item)
+	item.URL = URL(s.links.For(ctx), item)
 	return item, nil
 }
