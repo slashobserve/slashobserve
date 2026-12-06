@@ -66,7 +66,7 @@ Connections that were already approved are kept.
 
 Migration 00022 adds the table that holds each workspace's settings, and the first start after it stores the [workspace settings](../reference/configuration.md#process-and-workspace-settings) you set in the environment for the one workspace.
 
-Migration 00039 adds the table that holds each workspace's secret key, and the first start after it seals every stored credential again with the workspace's own key: datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets.
+Migration 00041 adds the table that holds each workspace's secret key, and the first start after it seals every stored credential again with the workspace's own key: datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets.
 Each table is sealed again in one transaction, and a second server starting at the same time waits for the first and finds nothing left to do.
 A server from 0.1.6 cannot open a value sealed again, so it is one more reason to stop every 0.1.6 server first, and a restore of a dump taken after the first start needs the same `SLASHOBSERVE_SECRET_KEY` as before.
 A value the install key cannot open is left as it is and counted in the log, so a wrong key never destroys a credential.
