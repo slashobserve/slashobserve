@@ -102,7 +102,7 @@ The key layout has two levels:
   It only seals each workspace's data keys.
 - **The workspace data key** is random, made by the server the first time the workspace needs it, and kept in the `workspace_secret_keys` table sealed with the install key.
   The key's version and the workspace are bound into that seal, so a stored data key cannot be copied to another workspace or passed off as another version.
-  It seals the workspace's datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets.
+  It seals the workspace's datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets and model provider keys.
 
 Every sealed value starts with a short header that names the data key version, and is also bound to the row that holds it, so a value copied to another row does not open.
 A value without the header is read as sealed by the install key, which is how 0.1.6 stored them.
@@ -191,6 +191,14 @@ The server queries ClickHouse only as a read-only user.
   The server checks the allowlist for these datasources every 10 seconds and at start.
   A datasource whose domain is removed, or whose IP address is no longer allowed once `SLASHOBSERVE_OUTBOUND_DOMAINS` locks the list, turns Unavailable.
   The server never connects to a link-local, cloud metadata or unspecified address, even when a name resolves to one.
+- **Model provider addresses are checked at save and at claim.**
+  An Admin can add model providers to a workspace, each with a base URL and a key; see [Models and providers](models-and-providers.md).
+  The server refuses a link-local, cloud metadata, unspecified or multicast address, and a domain name joins the allowlist or must already be on it when it is locked, as for a datasource.
+  It checks the address when the provider is saved and again when a run claims it, and then hands it to the agent harness, which opens the connection.
+  There is no check at the moment of dialing, and nothing guards against DNS rebinding, so a name that resolves to an internal address after the check is still called.
+  An Admin who can add a provider can therefore point the harness's model calls at any host the harness can reach, including an internal one, and the call carries the provider's key if it has one.
+  Only an Admin manages providers, no agent or MCP tool does, and a key is sealed with the workspace's data key and never returned, logged or audited.
+  Keep the network of the server and its harness closed to what a model call has no business reaching.
 - **Webhooks are an Admin's decision.**
   Only an Admin, or a key with the Admin role, can send workspace activity to an outside address, and no agent or MCP tool can.
   A webhook sends only what its owner could read when it sends.
