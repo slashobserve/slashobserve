@@ -217,10 +217,12 @@ describe("the full composer", () => {
       await screen.findByRole("button", { name: "Model: M1, effort High" })
     )
     await user.click(await screen.findByRole("menuitemradio", { name: /M2/ }))
-    expect(
-      screen.getByRole("menuitemradio", { name: "High", checked: true })
-    ).toBeVisible()
-    await user.click(screen.getByRole("menuitemradio", { name: "Low" }))
+    const effort = screen.getByRole("slider", { name: "Effort" })
+    expect(effort).toHaveAttribute("aria-valuetext", "High")
+    expect(screen.queryByRole("menuitemradio", { name: "Low" })).toBeNull()
+    effort.focus()
+    await user.keyboard("{Home}")
+    expect(effort).toHaveAttribute("aria-valuetext", "Default · Low")
     await user.keyboard("{Escape}")
     await user.type(field(), "hi{Enter}")
     await waitFor(() =>
@@ -251,7 +253,7 @@ describe("the full composer", () => {
     expect(body).not.toHaveProperty("effort")
   })
 
-  it("opens the menu and reaches the effort row from the keyboard", async () => {
+  it("opens the menu and reaches the effort slider from the keyboard", async () => {
     fakeApi({ "GET /agent": agentOn, "GET /models": catalogue })
     const { user } = await renderSignedIn(
       <Harness place={{ kind: "chat", chatId: null }} />
@@ -263,10 +265,11 @@ describe("the full composer", () => {
     await user.keyboard("{Enter}")
     expect(await screen.findByText("Anthropic")).toBeVisible()
     expect(screen.getByText("No price")).toBeVisible()
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}")
-    expect(
-      await screen.findByRole("menuitemradio", { name: "Low", checked: true })
-    ).toBeVisible()
+    await user.keyboard("{Tab}")
+    const effort = await screen.findByRole("slider", { name: "Effort" })
+    await waitFor(() => expect(effort).toHaveFocus())
+    await user.keyboard("{Home}")
+    expect(effort).toHaveAttribute("aria-valuetext", "Low")
   })
 
   it("sends the stored pick while the model list has not loaded", async () => {
@@ -331,14 +334,13 @@ describe("the full composer", () => {
     )
     const trigger = await screen.findByRole("button", { name: "Model: M1" })
     await user.click(trigger)
-    expect(
-      await screen.findByRole("menuitemradio", {
-        name: "Default",
-        checked: true,
-      })
-    ).toBeVisible()
-    await user.click(screen.getByRole("menuitemradio", { name: "High" }))
-    await user.click(screen.getByRole("menuitemradio", { name: "Default" }))
+    const effort = await screen.findByRole("slider", { name: "Effort" })
+    expect(effort).toHaveAttribute("aria-valuetext", "Default")
+    effort.focus()
+    await user.keyboard("{End}")
+    expect(effort).toHaveAttribute("aria-valuetext", "High")
+    await user.click(screen.getByRole("button", { name: "Use default" }))
+    expect(effort).toHaveAttribute("aria-valuetext", "Default")
     await user.keyboard("{Escape}")
     await user.type(field(), "hi{Enter}")
     await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))

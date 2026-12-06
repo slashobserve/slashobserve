@@ -13,6 +13,14 @@ const effortNames: Record<string, string> = {
   xhigh: "Extra high",
 }
 
+const effortNotes: Record<string, string> = {
+  low: "Quick and cheapest.",
+  medium: "Balanced speed and depth.",
+  high: "Thinks longer on each step.",
+  xhigh: "For hard problems.",
+  max: "Deepest and slowest.",
+}
+
 export function providerName(provider: string | null): string {
   if (provider === null) return "Not set"
   return providerNames[provider] ?? provider
@@ -21,6 +29,10 @@ export function providerName(provider: string | null): string {
 export function effortName(effort: string | null): string {
   if (effort === null) return "Not used by this provider"
   return effortNames[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1)
+}
+
+export function effortNote(effort: string): string | null {
+  return effortNotes[effort] ?? null
 }
 
 function plural(count: number, unit: string): string {

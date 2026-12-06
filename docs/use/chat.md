@@ -833,10 +833,13 @@ The box's context, its chips and tokens together, is read to a screen reader aft
 
 - The row under the text reads "Observe Agent · Only you", and beside the send button a quiet control names the model and its effort, for example "Sonnet 5.5 · High".
   It is a menu labelled "Model" with the current model and effort in its name, such as "Model: Sonnet 5.5, effort High".
-  The menu groups the models by provider and, under them, shows an **Effort** row of the efforts the chosen model takes, named as Settings names them, such as "Low", "Medium", "High" and "Extra high".
+  The menu groups the models by provider and, under them, shows an **Effort** slider with one stop for each effort the chosen model takes, named as Settings names them, such as "Low", "Medium", "High", "Extra high" and "Max".
+  The chosen effort is named at the top right of the slider, the lowest and highest efforts under its ends, and a line under it says what the chosen effort means, such as "Balanced speed and depth.".
+  Click a stop or the track, drag the handle, or press the arrow keys, Home or End on it; Tab moves to it from the model list.
   A model without a price shows "No price"; it can still be picked, and its runs show no cost.
-  When the server sets no default effort for a model, the row starts with **Default**, which sends no effort and leaves the choice to the server.
-  Move through the menu with the arrow keys and pick with Enter; Escape closes it.
+  When the server sets no default effort for a model, the slider starts on **Default** with no stop chosen, which sends no effort and leaves the choice to the server; **Use default** next to the effort's name goes back to it after you pick an effort.
+  A model that takes one effort and has no default shows no slider, only a **Use** button named for that effort, such as **Use High**.
+  Move through the models with the arrow keys and pick with Enter; Escape closes the menu.
   Picking a model keeps the effort when the new model takes it and otherwise uses that model's default effort.
   What you pick runs your next turns, queued follow-ups and replies that ask the agent, and a retry, re-run, continue or resume of a turn keeps the model and effort it ran on.
   The browser remembers your pick for you, and sends it even while the model list has not loaded, leaving the server to check it; when an Admin no longer allows the model, or the model no longer takes the effort, the box goes back to the server's default.
