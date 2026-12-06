@@ -125,7 +125,8 @@ export function RailWorkspaceSwitcher({
   if (shown.kind !== "multi" || shown.current === undefined) return null
   return (
     <RailFlyout
-      label={shown.current.name}
+      label={`Workspace: ${shown.current.name}`}
+      menuLabel="Workspaces"
       icon={<WorkspaceMark name={shown.current.name} />}
       active={false}
     >

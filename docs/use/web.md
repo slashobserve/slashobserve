@@ -66,11 +66,13 @@ Links the app copies for you, such as a dashboard's share link, an observation's
 A link that starts with `/` in a text panel, a comment, a finding or an annotation, and a dashboard or data link in a dashboard, opens in the workspace you are in, unless it already starts with `/w/`.
 
 Opening the server's root address takes you to the workspace you last opened in this browser, or else to your first workspace.
-The workspace you are in shows at the top of the sidebar, under `/observe`, and on a phone under the page title.
+The workspace you are in shows at the top of the sidebar, under `/observe`.
+On a phone it shows under the page title, except on Logs, Metrics and Traces, where that line names the data source; the phone menu starts with it on every page.
 Click it to list your workspaces with your role in each, then pick one to open its Home; Cmd-click or Ctrl-click opens it in a new tab.
 A suspended workspace is marked **Suspended**.
 Install Admins also see **Manage workspaces** at the end of the list.
 When the sidebar is folded to icons, the workspace's letter under the `/observe` mark opens the same list.
+
 Signing in from a page in a workspace brings you back to that page.
 Recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into are kept per workspace on this browser.
 

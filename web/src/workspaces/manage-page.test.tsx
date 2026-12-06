@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
-import { problem, renderApp, type Routes } from "@/test/web-app"
+import { ada, problem, renderApp, type Routes } from "@/test/web-app"
 
 const acme = fixture(componentSchemas.Workspace, {
   id: "0a1b2c3d-0000-4000-8000-0000000000a1",
@@ -89,6 +89,23 @@ describe("Manage workspaces", () => {
     expect(
       screen.queryByRole("button", { name: "More for Sandbox" })
     ).not.toBeInTheDocument()
+  })
+
+  it("opens at the root for an install Admin with no workspace role", async () => {
+    manage({
+      "GET /instance": { workspace_mode: "multi" },
+      "GET /auth/session": {
+        authenticated: true,
+        principal: { ...ada, role: "", install_admin: true },
+      },
+    })
+    const grid = await screen.findByRole("grid", { name: "Workspaces" })
+    expect(await within(grid).findByText("Acme")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", {
+        name: "You are not a member of any workspace",
+      })
+    ).toBeNull()
   })
 
   it("offers only what a workspace's state allows", async () => {

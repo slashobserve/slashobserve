@@ -49,11 +49,13 @@ export function RailTip({
 
 export function RailFlyout({
   label,
+  menuLabel = label,
   icon,
   active,
   children,
 }: {
   label: string
+  menuLabel?: string
   icon: ReactNode
   active: boolean
   children: ReactNode
@@ -79,7 +81,7 @@ export function RailFlyout({
         align="start"
         sideOffset={6}
         alignOffset={-14}
-        aria-label={label}
+        aria-label={menuLabel}
         className="w-[248px] rounded-card p-1"
       >
         {children}
