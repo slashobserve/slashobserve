@@ -1,4 +1,5 @@
 import type { AuditWindowKey } from "@/api/keys"
+import { apiBase } from "@/lib/workspace-base"
 
 export type ExportFormat = "ndjson" | "csv"
 
@@ -9,7 +10,7 @@ const formatNames: Record<ExportFormat, string> = {
 
 const exportRowLimit = 1_000_000
 
-const exportPath = "/api/v1/audit/export"
+const exportPath = `${apiBase}/audit/export`
 
 export function auditExportUrl(
   window: AuditWindowKey,

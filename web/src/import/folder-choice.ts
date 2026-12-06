@@ -1,4 +1,5 @@
 import type { Folder } from "@/folders/queries"
+import { workspaceKey } from "@/lib/workspace-base"
 
 export const automaticFolder = ""
 
@@ -15,7 +16,7 @@ export function requestedFolder(
   return choices.includes(selected) ? selected : undefined
 }
 
-const storageKey = "slashobserve-import-folder"
+const storageKey = workspaceKey("slashobserve-import-folder")
 
 type ImportedFolder = { title: string; general: boolean; personal: boolean }
 

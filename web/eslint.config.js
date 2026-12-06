@@ -72,6 +72,30 @@ const enterpriseImports = {
     "Core never imports Enterprise code from ee/; an edition extends core only through the server's pkg/extension.",
 }
 
+const apiPathMessage =
+  "API paths come from apiBase in @/lib/workspace-base, so a workspace's requests stay under its base."
+
+const apiPathSelectors = [
+  { selector: "Literal[value=/^\\x2Fapi\\x2Fv1/]", message: apiPathMessage },
+  {
+    selector: "TemplateElement[value.raw=/^\\x2Fapi\\x2Fv1/]",
+    message: apiPathMessage,
+  },
+]
+
+function restrictedSyntax({ buttons = true, tables = true, apiPaths = true }) {
+  return [
+    "error",
+    ...(buttons ? [buttonVariantsSelector] : []),
+    nativeSelectSelector,
+    ...(tables ? [tableElementSelector] : []),
+    ...rawHtmlSelectors,
+    ...(apiPaths ? apiPathSelectors : []),
+  ]
+}
+
+const rootApiPaths = ["src/lib/workspace-base.ts", "src/lib/auth.ts"]
+
 const typeChecked = ["src/**/*.{ts,tsx}", "e2e/**/*.ts"]
 
 const tests = ["src/**/*.test.{ts,tsx}", "src/test/**", "e2e/**/*.ts"]
@@ -122,17 +146,17 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
     rules: {
       "react-refresh/only-export-components": "off",
-      "no-restricted-syntax": [
-        "error",
-        buttonVariantsSelector,
-        nativeSelectSelector,
-        tableElementSelector,
-        ...rawHtmlSelectors,
-      ],
+      "no-restricted-syntax": restrictedSyntax({}),
       "no-restricted-imports": restrictedImports({
         tables: true,
         panelTime: false,
       }),
+    },
+  },
+  {
+    files: [...rootApiPaths, ...tests],
+    rules: {
+      "no-restricted-syntax": restrictedSyntax({ apiPaths: false }),
     },
   },
   {
@@ -195,23 +219,13 @@ export default defineConfig([
   {
     files: ["src/components/ui/**"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        nativeSelectSelector,
-        tableElementSelector,
-        ...rawHtmlSelectors,
-      ],
+      "no-restricted-syntax": restrictedSyntax({ buttons: false }),
     },
   },
   {
     files: notTables,
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        buttonVariantsSelector,
-        nativeSelectSelector,
-        ...rawHtmlSelectors,
-      ],
+      "no-restricted-syntax": restrictedSyntax({ tables: false }),
       "no-restricted-imports": restrictedImports({
         tables: false,
         panelTime: false,

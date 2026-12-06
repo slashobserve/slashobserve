@@ -9,6 +9,7 @@ import { createQueryClient } from "@/api/query-client"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { followNavigationWithInbox } from "@/inbox/inbox-panel-store"
 import { catchUpWithSession } from "@/lib/session-sync"
+import { base } from "@/lib/workspace-base"
 import { followTraceOrigin } from "@/traces/trace-origin"
 import { routeTree } from "./routeTree.gen"
 import "./index.css"
@@ -18,6 +19,7 @@ watchPostedDrafts(queryClient)
 
 const router = createRouter({
   routeTree,
+  basepath: base || "/",
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   context: { queryClient },

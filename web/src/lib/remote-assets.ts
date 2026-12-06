@@ -1,5 +1,7 @@
-const imageRoute = "/api/v1/assets/image?url="
-const geojsonRoute = "/api/v1/assets/geojson?url="
+import { apiBase } from "./workspace-base"
+
+const imageRoute = `${apiBase}/assets/image?url=`
+const geojsonRoute = `${apiBase}/assets/geojson?url=`
 
 function resolve(raw: string, origin: string): URL | null {
   if (raw.trim() === "") return null

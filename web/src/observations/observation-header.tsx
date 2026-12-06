@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { markOf } from "@/lib/author"
 import { dashboardLink, observationPath } from "@/lib/links"
+import { appUrl } from "@/lib/workspace-base"
 import { cn } from "@/lib/utils"
 import { TopRowActions } from "@/shell/top-row-actions"
 
@@ -166,9 +167,7 @@ function EditableTitle({ observation }: { observation: Observation }) {
 
 async function copyLink(id: string) {
   try {
-    await navigator.clipboard.writeText(
-      window.location.origin + observationPath(id)
-    )
+    await navigator.clipboard.writeText(appUrl(observationPath(id)))
     toast.success("Link copied")
   } catch {
     toast.error("Could not copy the link")

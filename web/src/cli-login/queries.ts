@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 
-import { api } from "@/api/client"
+import { installApi } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { cliLoginKeys } from "@/api/keys"
 import type { paths } from "@/api/schema.gen"
@@ -14,7 +14,7 @@ export function useCLILoginRequest(id: string) {
   return useQuery({
     queryKey: cliLoginKeys.request(id),
     queryFn: ({ signal }) =>
-      api
+      installApi
         .GET("/auth/cli/requests/{id}", { params: { path: { id } }, signal })
         .then(unwrap),
     gcTime: 0,
@@ -30,10 +30,12 @@ export function useAnswerCLILogin(id: string) {
       const params = { params: { path: { id } } }
       const result =
         answer === "approve"
-          ? await api
+          ? await installApi
               .POST("/auth/cli/requests/{id}/approve", params)
               .then(unwrap)
-          : await api.POST("/auth/cli/requests/{id}/deny", params).then(unwrap)
+          : await installApi
+              .POST("/auth/cli/requests/{id}/deny", params)
+              .then(unwrap)
       return result.redirect_to
     },
   })

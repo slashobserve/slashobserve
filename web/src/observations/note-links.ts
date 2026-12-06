@@ -109,11 +109,11 @@ function addressesIn(text: string): URL[] {
   return found
 }
 
-export function noteLinks(text: string, origin: string): NoteLink[] {
+export function noteLinks(text: string, root: string): NoteLink[] {
   const links = new Map<string, NoteLink>()
   for (const url of addressesIn(text)) {
-    if (url.origin !== origin) continue
-    const link = classify(url)
+    if (!url.href.startsWith(`${root}/`)) continue
+    const link = classify(new URL(url.href.slice(root.length), url.origin))
     if (link === null) continue
     const key = JSON.stringify(link)
     if (!links.has(key)) links.set(key, link)
