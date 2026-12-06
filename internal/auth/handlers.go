@@ -204,12 +204,12 @@ func (s *Service) callback(c *gin.Context) {
 }
 
 func (s *Service) concludeSignIn(ctx context.Context, token string) {
-	row, err := s.queries.GetSessionUser(ctx, opaquetoken.Hash(token))
+	row, err := s.queries.GetSessionUser(ctx, dbsqlc.GetSessionUserParams{TokenHash: opaquetoken.Hash(token), Kind: sessionBrowser})
 	if err != nil {
 		s.logger.WarnContext(ctx, "read the new session for the audit trail", logattrs.Failure("session_lookup_failed", err)...)
 		return
 	}
-	s.sessionPrincipalOf(ctx, row)
+	s.sessionPrincipalOf(ctx, row, audit.AuthSession)
 	audit.Conclude(ctx, audit.Result{Action: "auth.login", Outcome: audit.OutcomeSuccess, Target: audit.Target{Kind: "session", ID: row.SessionID.String()}})
 }
 
@@ -408,7 +408,7 @@ func (s *Service) logout(c *gin.Context) {
 	}
 	if cookie, err := c.Request.Cookie(s.sessionCookie); err == nil && cookie.Value != "" {
 		if row, ok, err := s.sessionRow(c.Request); err == nil && ok {
-			s.sessionPrincipalOf(c.Request.Context(), row)
+			s.sessionPrincipalOf(c.Request.Context(), row, audit.AuthSession)
 		}
 		if err := s.queries.DeleteSession(c.Request.Context(), opaquetoken.Hash(cookie.Value)); err != nil {
 			if clientgone.Handle(c, s.logger, "delete session", err) {

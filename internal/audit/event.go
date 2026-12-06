@@ -44,6 +44,7 @@ const (
 	AuthSession    AuthMethod = "session"
 	AuthAPIKey     AuthMethod = "api_key"
 	AuthOAuth      AuthMethod = "oauth"
+	AuthCLISession AuthMethod = "cli_session"
 	AuthPublicLink AuthMethod = "public_link"
 	AuthNone       AuthMethod = "none"
 )

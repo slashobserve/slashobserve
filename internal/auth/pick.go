@@ -30,6 +30,9 @@ func (s *Service) Pick(c *gin.Context) workspace.Workspace {
 
 func (s *Service) pickForKey(ctx context.Context, header, address string) workspace.Workspace {
 	first := workspace.Default()
+	if token, ok := cliToken(header); ok {
+		return s.sessionHome(ctx, opaquetoken.Hash(token), sessionCLI)
+	}
 	if _, ok := keyToken(header); !ok || s.keyMissLimit.Spent(ctx, address) {
 		return first
 	}
@@ -62,14 +65,21 @@ func (s *Service) keyWalk() []workspace.Workspace {
 }
 
 func (s *Service) pickForSession(ctx context.Context, r *http.Request) workspace.Workspace {
-	first := workspace.Default()
 	cookie, err := r.Cookie(s.sessionCookie)
-	if err != nil || cookie.Value == "" || !s.signInOn() || s.database == nil {
+	if err != nil || cookie.Value == "" {
+		return workspace.Default()
+	}
+	return s.sessionHome(ctx, opaquetoken.Hash(cookie.Value), sessionBrowser)
+}
+
+func (s *Service) sessionHome(ctx context.Context, hash []byte, kind string) workspace.Workspace {
+	first := workspace.Default()
+	if !s.signInOn() || s.database == nil {
 		return first
 	}
 	var joined []pgtype.UUID
-	err = s.database.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		joined, err = q.ListSessionWorkspaces(ctx, opaquetoken.Hash(cookie.Value))
+	err := s.database.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		joined, err = q.ListSessionWorkspaces(ctx, dbsqlc.ListSessionWorkspacesParams{TokenHash: hash, Kind: kind})
 		return err
 	})
 	if err != nil {

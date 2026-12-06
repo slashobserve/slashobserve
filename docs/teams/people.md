@@ -54,7 +54,7 @@ Deactivating stops a person from signing in and ends what they have open.
 
 In the same moment the server does these:
 
-- It deletes every session of the person, so their open tabs return to the sign-in page.
+- It deletes every session of the person, so their open tabs return to the sign-in page and the `observe` CLI they signed in with `observe login --browser` is signed out.
 - It disconnects every agent they connected over MCP.
 - It refuses their next sign-in with "This account was deactivated by an Admin. Ask an Admin to reactivate it."
 
@@ -157,7 +157,7 @@ These routes need an Admin signed in to the web app:
 | Route | Use |
 | --- | --- |
 | `PATCH /api/v1/users/{id}` | Change a person's role. |
-| `DELETE /api/v1/users/{id}/sessions` | Sign a person out everywhere. |
+| `DELETE /api/v1/users/{id}/sessions` | Sign a person out everywhere, the `observe` CLI included. |
 | `POST /api/v1/users/{id}/deactivate` | Deactivate. |
 | `POST /api/v1/users/{id}/reactivate` | Reactivate. |
 | `DELETE /api/v1/users/{id}` | Remove a deactivated person. |

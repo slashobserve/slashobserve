@@ -208,6 +208,9 @@ func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
 	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
 	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
 	unknown, _, _ := opaquetoken.New("sok_")
+	person, personHash, _ := opaquetoken.New(cliTokenPrefix)
+	w.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM users WHERE email = 'pat@example.com'`, personHash)
+	unknownPerson, _, _ := opaquetoken.New(cliTokenPrefix)
 	pick := func(cookie *http.Cookie, header string) workspace.Workspace {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
@@ -231,6 +234,9 @@ func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
 		{"a member of payments only", pat, "", w.payments},
 		{"a payments key", nil, "Bearer " + token, w.payments},
 		{"an unknown key", nil, "Bearer " + unknown, first},
+		{"a person token of payments only", nil, "Bearer " + person, w.payments},
+		{"an unknown person token", nil, "Bearer " + unknownPerson, first},
+		{"a browser session as a Bearer", nil, "Bearer " + pat.Value, first},
 	} {
 		if got := pick(c.cookie, c.header); got != c.want {
 			t.Errorf("%s: picked %v, want %v", c.name, got.ID, c.want.ID)
@@ -241,6 +247,9 @@ func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
 	}
 	if got := pick(nil, "Bearer "+token); got != first {
 		t.Errorf("an address that spent its key misses on unknown keys still walks to %v", got.ID)
+	}
+	if got := pick(nil, "Bearer "+person); got != w.payments {
+		t.Errorf("a person token after the key misses are spent picked %v", got.ID)
 	}
 	if signIn := w.do(req{path: "/api/v1/auth/login"}); signIn.Header().Get("Location") == "/login?error=too_many_sign_ins" {
 		t.Error("key misses spent the address's sign-in limit")

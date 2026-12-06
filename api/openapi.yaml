@@ -18,6 +18,20 @@ paths:
     $ref: "./paths/auth.yaml#/auth-session"
   /me:
     $ref: "./paths/auth.yaml#/me"
+  /auth/cli/authorize:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-authorize"
+  /auth/cli/requests/{id}:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-requests-id"
+  /auth/cli/requests/{id}/approve:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-requests-id-approve"
+  /auth/cli/requests/{id}/deny:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-requests-id-deny"
+  /auth/cli/token:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-token"
+  /me/cli-sessions:
+    $ref: "./paths/cli-auth.yaml#/me-cli-sessions"
+  /me/cli-sessions/{id}:
+    $ref: "./paths/cli-auth.yaml#/me-cli-sessions-id"
   /instance:
     $ref: "./paths/auth.yaml#/instance"
   /service-accounts:
@@ -9879,6 +9893,96 @@ components:
         created_at:
           type: string
           format: date-time
+    CLISignInRequest:
+      type: object
+      additionalProperties: false
+      required: [id, label, redirect_host, person, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          nullable: true
+          description: The host name the CLI gave; not verified.
+        redirect_host:
+          type: string
+          description: The loopback address and port the browser returns to.
+        person:
+          type: object
+          additionalProperties: false
+          required: [name, email]
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+        expires_at:
+          type: string
+          format: date-time
+    CLISignInAnswer:
+      type: object
+      additionalProperties: false
+      required: [redirect_to]
+      properties:
+        redirect_to:
+          type: string
+    CLISignInCode:
+      type: object
+      additionalProperties: false
+      required: [code, code_verifier, redirect_uri]
+      properties:
+        code:
+          type: string
+        code_verifier:
+          type: string
+        redirect_uri:
+          type: string
+    CLISignInToken:
+      type: object
+      additionalProperties: false
+      required: [token, id, name, expires_at]
+      properties:
+        token:
+          type: string
+          description: The person token; shown once and stored by the server only as its SHA-256.
+        id:
+          type: string
+          format: uuid
+          description: The CLI session, which `DELETE /me/cli-sessions/{id}` ends.
+        name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    CLISession:
+      type: object
+      additionalProperties: false
+      required: [id, label, created_at, expires_at, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        current:
+          type: boolean
+    CLISessionList:
+      type: object
+      additionalProperties: false
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CLISession"
     InstallUserList:
       type: object
       additionalProperties: false
@@ -12085,7 +12189,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Forbidden:
-      description: The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`.
+      description: The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`, and a person token from `observe login --browser` outside install Admin routes is `person_token_scope`.
       content:
         application/json:
           schema:

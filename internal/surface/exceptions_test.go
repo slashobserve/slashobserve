@@ -19,6 +19,7 @@ const (
 	starsKeys            = "`stars`: starred dashboards; keys get 403 `user_session_required`."
 	pinsKeys             = "`List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`)."
 	viewsPeopleOnly      = "`dashboard_views` is written by `POST /dashboards/{id}/views` for people only."
+	cliSignInPeople      = "Only a person signs the observe CLI in, in their own signed-in browser; no agent, MCP tool or key starts, allows or cancels a CLI sign-in or lists a person's CLI sessions."
 	installAdminsOnly    = "Only an install Admin, signed in, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, or grants install Admin; no agent, MCP tool or key does."
 )
 
@@ -41,6 +42,7 @@ var exceptions = map[string]missing{
 	"DELETE /invites/{id}":                                            {mcp: noDelete},
 	"DELETE /mcp-sources/{uid}":                                       {mcp: mcpSources},
 	"DELETE /model-providers/{id}":                                    {mcp: providersAdminOnly},
+	"DELETE /me/cli-sessions/{id}":                                    {mcp: cliSignInPeople},
 	"DELETE /me/grants/{id}":                                          {mcp: peoplesDecisions, cli: peoplesDecisions},
 	"DELETE /me/home-dashboard":                                       {cli: notBuilt},
 	"DELETE /messages/{message_id}":                                   {mcp: noDelete},
@@ -70,6 +72,8 @@ var exceptions = map[string]missing{
 	"GET /assets/image":                                               {mcp: browserAssets, cli: browserAssets},
 	"GET /audit/export":                                               {mcp: notBuilt},
 	"GET /auth/callback":                                              {mcp: authOutside, cli: authOutside},
+	"GET /auth/cli/authorize":                                         {mcp: cliSignInPeople},
+	"GET /auth/cli/requests/{id}":                                     {mcp: cliSignInPeople, cli: cliSignInPeople},
 	"GET /auth/login":                                                 {mcp: authOutside, cli: authOutside},
 	"GET /auth/session":                                               {mcp: authOutside, cli: authOutside},
 	"GET /blocks/{id}/data":                                           {mcp: notBuilt, cli: notBuilt},
@@ -107,6 +111,7 @@ var exceptions = map[string]missing{
 	"GET /mcp-sources/{uid}":                                          {mcp: notBuilt},
 	"GET /mcp-sources/{uid}/tools":                                    {mcp: notBuilt},
 	"GET /me":                                                         {mcp: notBuilt},
+	"GET /me/cli-sessions":                                            {mcp: cliSignInPeople, cli: cliSignInPeople},
 	"GET /me/grants":                                                  {mcp: notBuilt, cli: notBuilt},
 	"GET /me/home-dashboard":                                          {cli: notBuilt},
 	"GET /news":                                                       {mcp: notBuilt, cli: notBuilt},
@@ -148,6 +153,9 @@ var exceptions = map[string]missing{
 	"PATCH /users/{id}":                                               {mcp: notBuilt, cli: notBuilt},
 	"PATCH /model-providers/{id}":                                     {mcp: providersAdminOnly},
 	"PATCH /webhooks/{id}":                                            {mcp: webhooksAdminOnly},
+	"POST /auth/cli/requests/{id}/approve":                            {mcp: cliSignInPeople, cli: cliSignInPeople},
+	"POST /auth/cli/requests/{id}/deny":                               {mcp: cliSignInPeople, cli: cliSignInPeople},
+	"POST /auth/cli/token":                                            {mcp: cliSignInPeople},
 	"POST /auth/logout":                                               {mcp: authOutside, cli: authOutside},
 	"POST /chats/{id}/pins":                                           {mcp: notBuilt, cli: pinsKeys},
 	"POST /dashboards":                                                {cli: notBuilt},

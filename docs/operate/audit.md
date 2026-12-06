@@ -157,7 +157,7 @@ Health checks and the static web files do not.
 | Unconfirmed changes | When the recorder cannot confirm whether the event committed, it writes an `unknown` event with the reason `commit_check_failed`. |
 | Redirects | A redirect status (301, 302, 303, 307 or 308) on an audited route is recorded with the outcome `unknown`. |
 | Denied requests | A request answered with 401, 403 or 429, or with 404 on a route that names its target, is recorded as `denied`. A refused request on a route with no audit action is recorded as `request.refuse`. |
-| Repeated refusals | Repeated `auth.login_failed`, `auth.credential_rejected` and `auth.csrf_rejected` events are folded into one event a minute, with the count in `data.count`; see [Audit queries](../reference/audit-queries.md#fields). |
+| Repeated refusals | Repeated `auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected` and `auth.scope_rejected` events are folded into one event a minute, with the count in `data.count`; see [Audit queries](../reference/audit-queries.md#fields). |
 | Tool calls | One `agent.tool_call` event for each MCP tool call, with the tool name, the outcome, the reason and the duration. The arguments and the result are not recorded. |
 | Datasource queries | One `query.run` event for each query, with the datasource uid and the time range it read. The query text is not recorded. |
 | Reads | Views of a dashboard, an observation, a public link, a chat and a run, and lists of chats and runs. |
@@ -204,7 +204,7 @@ The code gives no figure for its size.
 ### Install events
 
 With `SLASHOBSERVE_WORKSPACES=multi`, events that belong to the install rather than one workspace go to a second table, `install_audit_events`, with the same columns but no workspace.
-These are sign-ins (`auth.login`), refused sign-ins, credentials and cross-origin requests (`auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`), the workspace lifecycle (`workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge`), memberships (`member.add`, `member.set_role`, `member.remove`) and install Admin grants (`install_admin.grant`, `install_admin.revoke`).
+These are sign-ins (`auth.login`), refused sign-ins, credentials and cross-origin requests (`auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`), CLI sign-ins (`auth.cli_authorize`, `auth.cli_approve`, `auth.cli_login`, `auth.cli_logout`) and person tokens used outside their scope (`auth.scope_rejected`), the workspace lifecycle (`workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge`), memberships (`member.add`, `member.set_role`, `member.remove`) and install Admin grants (`install_admin.grant`, `install_admin.revoke`).
 [Run several workspaces](workspaces.md#audit-events) describes them.
 With `single` they go to `audit_events` as before.
 

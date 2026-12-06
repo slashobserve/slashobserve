@@ -85,6 +85,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/cli/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start signing the observe CLI in as the person signed in to this browser.
+         * @description `observe login --browser` opens this address in the browser. Only a browser cookie session starts a sign-in: a request with an `Authorization` header gets 401, so a token never makes another token. Without a session nothing is stored, and the browser goes through `/auth/login` and comes back here. With one, the server stores a pending request for 10 minutes, sets a short-lived HttpOnly cookie that binds it to this browser, and sends the browser to the consent page `/cli-login/{id}`. A person has at most 5 pending requests, and the per-address sign-in limit applies. Other problems send the browser back to `redirect_uri` with `error` (`invalid_request`, `too_many_sign_ins`, `too_many_pending` or `server_error`), `error_description` and `state`.
+         */
+        get: operations["authorizeCLISignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a pending CLI sign-in so the person can allow or cancel it.
+         * @description Only the person who started it, in the browser that started it and with a browser cookie session, may read it. A request with an `Authorization` header gets 401, another browser gets 403 `browser_mismatch`, and another person, an answered or an expired request gets 404.
+         */
+        get: operations["getCLISignInRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow the observe CLI to act as the signed-in person.
+         * @description Answers once. `redirect_to` is the CLI's loopback address with a one-time `code` (valid 60 seconds) and the CLI's `state`; the browser follows it. The same rules as reading the request apply, and the cookie session passes the cross-origin check.
+         */
+        post: operations["approveCLISignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/requests/{id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a CLI sign-in.
+         * @description Answers once and forgets the request; `redirect_to` is the CLI's loopback address with `error=access_denied` and the CLI's `state`. The same rules as reading the request apply.
+         */
+        post: operations["denyCLISignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade a CLI sign-in code for a person token.
+         * @description The CLI sends the code with its PKCE verifier and redirect URI, and no `Authorization` header. The code is used up by the first attempt, right or wrong. The token (`sop_`) lasts `SLASHOBSERVE_CLI_SESSION_TTL` with no refresh, and a person keeps at most 20, the oldest ending first. It is accepted only as a Bearer on `/api/v1`, and only on routes for install Admins and for any signed-in person (`/me`, `/instance`, `/me/cli-sessions`); every other route answers 403 `person_token_scope`. 30 attempts a minute are allowed from one address.
+         */
+        post: operations["exchangeCLISignInCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/cli-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's live CLI sessions, newest first.
+         * @description Only signed-in people may call it; a service-account key gets 403 `forbidden`.
+         */
+        get: operations["listMyCLISessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/cli-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End one of the caller's CLI sessions; its token stops working at once.
+         * @description Only signed-in people may call it; a service-account key gets 403 `forbidden`.
+         */
+        delete: operations["endMyCLISession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instance": {
         parameters: {
             query?: never;
@@ -10313,6 +10461,53 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        CLISignInRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @description The host name the CLI gave; not verified. */
+            label: string | null;
+            /** @description The loopback address and port the browser returns to. */
+            redirect_host: string;
+            person: {
+                name: string;
+                email: string;
+            };
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CLISignInAnswer: {
+            redirect_to: string;
+        };
+        CLISignInCode: {
+            code: string;
+            code_verifier: string;
+            redirect_uri: string;
+        };
+        CLISignInToken: {
+            /** @description The person token; shown once and stored by the server only as its SHA-256. */
+            token: string;
+            /**
+             * Format: uuid
+             * @description The CLI session, which `DELETE /me/cli-sessions/{id}` ends.
+             */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CLISession: {
+            /** Format: uuid */
+            id: string;
+            label: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            current: boolean;
+        };
+        CLISessionList: {
+            sessions: components["schemas"]["CLISession"][];
+        };
         InstallUserList: {
             users: components["schemas"]["InstallUser"][];
             next_cursor: string | null;
@@ -11518,7 +11713,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`. */
+        /** @description The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`, and a person token from `observe login --browser` outside install Admin routes is `person_token_scope`. */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -11771,6 +11966,236 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    authorizeCLISignIn: {
+        parameters: {
+            query: {
+                /** @description Exactly `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`. */
+                redirect_uri: string;
+                /** @description Returned unchanged to the redirect URI; 1 to 256 bytes. */
+                state: string;
+                code_challenge: string;
+                code_challenge_method: "S256";
+                /** @description The CLI's host name, shown on the consent page and in the list of CLI sessions; control characters are dropped and it is cut to 64 characters. */
+                label?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `/auth/login`, to the consent page, or back to `redirect_uri` with an error. */
+            302: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The redirect URI is not a loopback callback, so the browser has nowhere safe to return; a plain text page. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCLISignInRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pending sign-in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description This browser did not start the sign-in (`browser_mismatch`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    approveCLISignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in is allowed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInAnswer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description This browser did not start the sign-in (`browser_mismatch`), or the request failed the cross-origin check (`csrf_rejected`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    denyCLISignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in is cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInAnswer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description This browser did not start the sign-in (`browser_mismatch`), or the request failed the cross-origin check (`csrf_rejected`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    exchangeCLISignInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLISignInCode"];
+            };
+        };
+        responses: {
+            /** @description The person token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInToken"];
+                };
+            };
+            /** @description `invalid_request` (a malformed body or an `Authorization` header), `invalid_grant` (an unknown, used or expired code, or a verifier or redirect URI that does not match) or `account_deactivated`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address in the last minute (`too_many_requests`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listMyCLISessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's CLI sessions; `current` marks the one making the request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISessionList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    endMyCLISession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };

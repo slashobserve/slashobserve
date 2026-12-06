@@ -154,6 +154,7 @@ func newEnv(t *testing.T, configure ...func(*Config, *fakeIssuer)) *env {
 		ClientID:            clientID,
 		ClientSecret:        "client-secret-value",
 		SessionTTL:          time.Hour,
+		CLISessionTTL:       time.Hour,
 		AllowedEmailDomains: []string{"example.com"},
 		ProviderName:        "Fake",
 		Version:             "test",

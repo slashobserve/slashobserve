@@ -328,6 +328,18 @@ type ChatQueuedTurn struct {
 	Context         []byte
 }
 
+type CliLoginRequest struct {
+	ID            pgtype.UUID
+	UserID        pgtype.UUID
+	RedirectUri   string
+	State         string
+	CodeChallenge string
+	Label         pgtype.Text
+	BrowserHash   []byte
+	CodeHash      []byte
+	ExpiresAt     pgtype.Timestamptz
+}
+
 type Dashboard struct {
 	ID                     pgtype.UUID
 	Title                  string
@@ -1091,6 +1103,8 @@ type Session struct {
 	UserID    pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 	ExpiresAt pgtype.Timestamptz
+	Kind      string
+	Label     pgtype.Text
 }
 
 type Snapshot struct {

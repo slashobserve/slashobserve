@@ -40,7 +40,7 @@ A setting you give in the environment shows on the page as read-only with `Set b
 An Admin changes the others on the [Workspace settings](../operate/workspace-settings.md) page, and the workspace's name, which has no variable, is changed there as well.
 
 The audit settings (`SLASHOBSERVE_AUDIT_*`) are process settings, because the audit log is one log for the install.
-`SLASHOBSERVE_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.
+`SLASHOBSERVE_SESSION_TTL`, `SLASHOBSERVE_CLI_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.
 `SLASHOBSERVE_AGENT_WORKERS` and `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` are process settings, because they size the process.
 The investigation call limits, the hypothesis ledger, the brief, grounding and Code Mode are process settings for now.
 
@@ -127,6 +127,7 @@ The rate limits per client address on browser sign-in and on the OAuth endpoints
 | `SLASHOBSERVE_ADMIN_EMAILS` | unset | Comma-separated Admin email addresses, at most 100. |
 | `SLASHOBSERVE_OIDC_GROUP_ROLES` | unset | Comma-separated `group=role` entries, at most 100. |
 | `SLASHOBSERVE_SESSION_TTL` | `168h` | A session lasts this long from sign-in, a Go duration from `5m` to `720h`. |
+| `SLASHOBSERVE_CLI_SESSION_TTL` | `12h` | A person token from `observe login --browser` lasts this long, from `5m` up to `SLASHOBSERVE_SESSION_TTL`; the default is the shorter of `12h` and the session length. |
 
 Browser sign-in is all or nothing.
 Set the issuer URL, client ID and client secret together, or set none of them.

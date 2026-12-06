@@ -14,12 +14,12 @@ INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3);
 SELECT u.id, u.email, u.name, u.last_seen_at, coalesce(m.role, '')::text AS role, u.install_admin_source, s.id AS session_id, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM sessions s JOIN users u ON u.id = s.user_id
 LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
-WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deactivated_at IS NULL;
+WHERE s.token_hash = @token_hash AND s.kind = @kind AND s.expires_at > now() AND u.deactivated_at IS NULL;
 
 -- name: ListSessionWorkspaces :many
 SELECT m.workspace_id FROM sessions s JOIN users u ON u.id = s.user_id
 JOIN workspace_members m ON m.user_id = u.id
-WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deactivated_at IS NULL
+WHERE s.token_hash = @token_hash AND s.kind = @kind AND s.expires_at > now() AND u.deactivated_at IS NULL
 ORDER BY m.created_at, m.workspace_id;
 
 -- name: TouchUserSeen :exec
