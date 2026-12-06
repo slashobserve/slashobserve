@@ -79,6 +79,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Opening a workspace that does not exist, or that you are not a member of, shows "Workspace not found" with a link to your own workspace; with no workspace at all the app says so and offers Sign out.
 - Signing in from a page in a workspace brings you back to that page.
 - The sidebar shows the workspace you are in, and in multi-workspace mode it switches between your workspaces, with your role in each (#542).
+- Install Admins manage workspaces in the app at /workspaces: create, rename, suspend, resume and delete workspaces, and add, change or remove their members (#544).
 - Recent dashboards, recent observations, prompt history, the data sources last used in Explore and for trace logs, the last import folder and the home dashboard check are kept per workspace in the browser.
 - The API keys page's CLI and MCP snippets use the workspace's address.
 - The People page's deactivate, reactivate, remove and sign out everywhere, and the CLI sign-in page, call the install's root API.
