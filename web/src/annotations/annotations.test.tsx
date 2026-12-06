@@ -285,10 +285,16 @@ describe("markers", () => {
 
   it("opens a root-relative link in the current workspace", () => {
     expect(
-      linkParts("See /d/1 and /w/other/d/2", "https://o.io", "/w/payments")
+      linkParts(
+        "See /d/1, /w/payments/d/3 and /w/other/d/2",
+        "https://o.io",
+        "/w/payments"
+      )
     ).toEqual([
       { text: "See " },
       { text: "/d/1", href: "/w/payments/d/1" },
+      { text: ", " },
+      { text: "/w/payments/d/3", href: "/w/payments/d/3" },
       { text: " and " },
       { text: "/w/other/d/2", href: "/w/other/d/2" },
     ])

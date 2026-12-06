@@ -20,8 +20,8 @@ export const slug = base.slice(prefix.length)
 
 export const apiBase = apiBaseOf(base)
 
-export function appPath(path: string): string {
-  return base + path
+export function appPath(path: string, workspaceBase = base): string {
+  return baseOf(path) === "" ? workspaceBase + path : path
 }
 
 export function appUrl(path: string): string {

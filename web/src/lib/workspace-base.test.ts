@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   apiBaseOf,
+  appPath,
   base,
   baseOf,
   inWorkspace,
@@ -48,6 +49,22 @@ describe("apiBaseOf", () => {
   })
 })
 
+describe("appPath", () => {
+  it("puts a root path under the base", () => {
+    expect(appPath("/d/1", "/w/payments")).toBe("/w/payments/d/1")
+    expect(appPath("", "/w/payments")).toBe("/w/payments")
+  })
+
+  it("never adds the base twice", () => {
+    expect(appPath("/w/payments/d/1", "/w/payments")).toBe("/w/payments/d/1")
+    expect(appPath("/w/other/d/1", "/w/payments")).toBe("/w/other/d/1")
+  })
+
+  it("changes nothing without a base", () => {
+    expect(appPath("/d/1", "")).toBe("/d/1")
+  })
+})
+
 describe("leavesBase", () => {
   it("is true only for a path under another workspace's base", () => {
     expect(leavesBase("/w/other/d/1", "/w/payments")).toBe(true)
@@ -67,6 +84,9 @@ describe("inWorkspace", () => {
 
   it("keeps a link that already names a workspace", () => {
     expect(inWorkspace("/w/other/d/1", "/w/payments")).toBe("/w/other/d/1")
+    expect(inWorkspace("/w/payments/d/1#p", "/w/payments")).toBe(
+      "/w/payments/d/1#p"
+    )
   })
 
   it("keeps links that are not root-relative", () => {
@@ -100,7 +120,35 @@ describe("routerPath", () => {
     expect(routerPath("/w/other/d/1", "/w/payments")).toBe("/w/other/d/1")
   })
 
+  it("leaves a path without the base alone", () => {
+    expect(routerPath("/d/1?from=now-1h", "/w/payments")).toBe(
+      "/d/1?from=now-1h"
+    )
+  })
+
   it("strips only the origin without a base", () => {
     expect(routerPath(`${location.origin}/o/7`, "")).toBe("/o/7")
+  })
+})
+
+describe("in a workspace", () => {
+  let workspace: typeof import("./workspace-base")
+
+  beforeEach(async () => {
+    history.replaceState(null, "", "/w/payments/d/1")
+    vi.resetModules()
+    workspace = await import("./workspace-base")
+  })
+
+  afterEach(() => {
+    history.replaceState(null, "", "/")
+  })
+
+  it("adds the page's base once to every kind of address", () => {
+    for (const path of ["/d/2", "/w/payments/d/2"]) {
+      expect(workspace.appPath(path)).toBe("/w/payments/d/2")
+      expect(workspace.inWorkspace(path)).toBe("/w/payments/d/2")
+      expect(workspace.routerPath(path)).toBe("/d/2")
+    }
   })
 })
