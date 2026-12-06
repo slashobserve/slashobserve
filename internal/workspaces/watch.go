@@ -17,16 +17,16 @@ const changedChannel = "workspaces_changed"
 type Admit func(ctx context.Context, w workspace.Workspace, slug string) error
 
 type Watcher struct {
-	db     *db.DB
-	served *workspace.Served
-	kept   *workspace.Served
-	admit  Admit
-	logger *slog.Logger
-	every  time.Duration
+	db       *db.DB
+	sets     Sets
+	admit    Admit
+	onServed func(context.Context)
+	logger   *slog.Logger
+	every    time.Duration
 }
 
-func NewWatcher(database *db.DB, served, kept *workspace.Served, admit Admit, logger *slog.Logger) *Watcher {
-	return &Watcher{db: database, served: served, kept: kept, admit: admit, logger: logger, every: PollInterval}
+func NewWatcher(database *db.DB, sets Sets, admit Admit, onServed func(context.Context), logger *slog.Logger) *Watcher {
+	return &Watcher{db: database, sets: sets, admit: admit, onServed: onServed, logger: logger, every: PollInterval}
 }
 
 func (w *Watcher) Run(ctx context.Context) {
@@ -69,9 +69,9 @@ func (w *Watcher) listen(ctx context.Context, nudge func()) {
 }
 
 func (w *Watcher) refresh(ctx context.Context) {
-	var live []dbsqlc.ListLiveWorkspacesRow
+	var rows []dbsqlc.ListWorkspacesRow
 	if err := w.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		live, err = q.ListLiveWorkspaces(ctx)
+		rows, err = q.ListWorkspaces(ctx)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -79,40 +79,22 @@ func (w *Watcher) refresh(ctx context.Context) {
 		}
 		return
 	}
-	active := map[workspace.Workspace]string{}
-	kept := map[workspace.Workspace]string{}
-	for _, row := range live {
+	for _, row := range w.sets.Track(rows) {
 		ws := workspace.Workspace{ID: row.ID.Bytes}
-		kept[ws] = row.Slug
-		if State(row.State) == StateActive {
-			active[ws] = row.Slug
-		}
-	}
-	retireMissing(w.served, active)
-	retireMissing(w.kept, kept)
-	for ws, slug := range kept {
-		w.kept.Serve(ws, slug)
-	}
-	for ws, slug := range active {
-		if w.served.Serves(ws) {
-			w.served.Serve(ws, slug)
+		if w.sets.Served.Serves(ws) {
+			w.sets.Served.Serve(ws, row.Slug)
 			continue
 		}
-		if err := w.admit(ctx, ws, slug); err != nil {
+		if err := w.admit(ctx, ws, row.Slug); err != nil {
 			if ctx.Err() == nil {
-				w.logger.ErrorContext(ctx, "workspace not admitted", logattrs.Failure("workspace_admit_failed", err, slog.String("workspace_id", ws.ID.String()), slog.String("workspace_slug", slug))...)
+				w.logger.ErrorContext(ctx, "workspace not admitted", logattrs.Failure("workspace_admit_failed", err, slog.String("workspace_id", ws.ID.String()), slog.String("workspace_slug", row.Slug))...)
 			}
 			continue
 		}
-		w.served.Serve(ws, slug)
-		w.logger.InfoContext(ctx, "workspace served", slog.String("workspace_id", ws.ID.String()), slog.String("workspace_slug", slug))
-	}
-}
-
-func retireMissing(set *workspace.Served, want map[workspace.Workspace]string) {
-	for _, ws := range set.All() {
-		if _, ok := want[ws]; !ok {
-			set.Retire(ws)
+		w.sets.Served.Serve(ws, row.Slug)
+		w.logger.InfoContext(ctx, "workspace served", slog.String("workspace_id", ws.ID.String()), slog.String("workspace_slug", row.Slug))
+		if w.onServed != nil {
+			w.onServed(ctx)
 		}
 	}
 }

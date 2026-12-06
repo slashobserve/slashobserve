@@ -42,12 +42,11 @@ func TestTheWatcherServesActiveWorkspacesOnceAdmittedAndPrunesSuspendedOnes(t *t
 	t.Parallel()
 	e := newEnv(t)
 	logger, logs := logtest.New()
-	served := workspace.NewServed()
-	served.Serve(workspace.Default(), "default")
-	kept := workspace.NewServed()
-	kept.Serve(workspace.Default(), "default")
+	sets := bootSets()
+	served, kept := sets.Served, sets.Kept
 	a := &admits{fail: map[string]int{"broken": 1}}
-	w := NewWatcher(e.d.DB, served, kept, a.admit, logger)
+	newlyServed := 0
+	w := NewWatcher(e.d.DB, sets, a.admit, func(context.Context) { newlyServed++ }, logger)
 	ids := map[string]workspace.Workspace{}
 	for _, slug := range []string{"payments", "broken", "paused"} {
 		ws, err := e.svc.Create(t.Context(), admin, slug, slug)
@@ -93,6 +92,20 @@ func TestTheWatcherServesActiveWorkspacesOnceAdmittedAndPrunesSuspendedOnes(t *t
 	if got, want := slugsOf(kept), []string{"broken", "default", "paused"}; !slices.Equal(got, want) {
 		t.Errorf("kept %v, want %v: a deleting workspace is left to the purge", got, want)
 	}
+	if got, want := slugsOf(sets.Known), []string{"broken", "default", "paused", "payments"}; !slices.Equal(got, want) {
+		t.Errorf("known %v, want %v: a deleting workspace still owns its folder", got, want)
+	}
+	if newlyServed != 3 {
+		t.Errorf("told of %d newly served workspaces, want 3", newlyServed)
+	}
+}
+
+func bootSets() Sets {
+	sets := NewSets()
+	for _, set := range []*workspace.Served{sets.Served, sets.Kept, sets.Known} {
+		set.Serve(workspace.Default(), "default")
+	}
+	return sets
 }
 
 func sorted(s []string) []string {
@@ -105,10 +118,13 @@ func TestTheWatcherPicksUpAWorkspaceCreatedElsewhereWithoutWaitingForThePoll(t *
 	t.Parallel()
 	e := newEnv(t)
 	logger, _ := logtest.New()
-	served := workspace.NewServed(workspace.Default())
-	kept := workspace.NewServed(workspace.Default())
-	a := &admits{}
-	w := NewWatcher(e.d.DB, served, kept, a.admit, logger)
+	warm, err := e.svc.Create(t.Context(), admin, "warm", "Warm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := bootSets()
+	a := &admits{fail: map[string]int{"warm": 1}}
+	w := NewWatcher(e.d.DB, sets, a.admit, nil, logger)
 	w.every = time.Hour
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -120,19 +136,20 @@ func TestTheWatcherPicksUpAWorkspaceCreatedElsewhereWithoutWaitingForThePoll(t *
 		cancel()
 		<-done
 	}()
-	deadline := time.Now().Add(20 * time.Second)
-	var created workspace.Workspace
-	for !served.Serves(created) {
-		if time.Now().After(deadline) {
-			t.Fatalf("served %v, want the created workspace", slugsOf(served))
-		}
-		if created == (workspace.Workspace{}) {
-			ws, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
-			if err != nil {
-				t.Fatal(err)
+	waitServed := func(ws workspace.Workspace) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for !sets.Served.Serves(ws) {
+			if time.Now().After(deadline) {
+				t.Fatalf("served %v, want %v", slugsOf(sets.Served), ws.ID)
 			}
-			created = ws
+			<-time.After(10 * time.Millisecond)
 		}
-		<-time.After(10 * time.Millisecond)
 	}
+	waitServed(warm)
+	created, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitServed(created)
 }

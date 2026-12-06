@@ -47,7 +47,7 @@ func loadWorkspaceFiles(ctx context.Context, database *db.DB, served *workspace.
 			return workspaceFiles{}, described("workspace_files_invalid", err)
 		}
 		out.files[w.ID] = files
-		out.targets = append(out.targets, dashprovision.Target{Workspace: w, Slug: slug, Dir: files.Dir})
+		out.targets = append(out.targets, dashprovision.Target{Workspace: w, Dir: files.Dir})
 	}
 	return out, nil
 }
@@ -161,7 +161,7 @@ func (a admission) admit(ctx context.Context, w workspace.Workspace, slug string
 	if err := one.addDatasources(ctx, a.registry, a.slots, a.logger); err != nil {
 		return err
 	}
-	a.provisioner.Add(dashprovision.Target{Workspace: w, Slug: slug, Dir: files.Dir})
+	a.provisioner.Add(dashprovision.Target{Workspace: w, Dir: files.Dir})
 	one.approveListed(ctx, a.mcpSources, a.logger)
 	return nil
 }

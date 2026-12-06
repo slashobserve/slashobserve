@@ -17,15 +17,17 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
+func acmeIsAWorkspace() []string { return []string{"acme"} }
+
 func twoWorkspaceSet(t *testing.T, e *env, root string) (*provision.Set, context.Context, context.Context, workspace.Workspace) {
 	t.Helper()
 	other := workspace.Workspace{ID: uuid.New()}
 	e.db.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'acme', 'Acme')`, other.ID)
 	e.db.Exec(t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, other.ID)
 	set := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{
-		{Workspace: workspace.Default(), Slug: "default", Dir: root},
-		{Workspace: other, Slug: "acme", Dir: filepath.Join(root, "acme")},
-	})
+		{Workspace: workspace.Default(), Dir: root},
+		{Workspace: other, Dir: filepath.Join(root, "acme")},
+	}, acmeIsAWorkspace)
 	system := datasource.Access{System: true}
 	first := datasource.WithAccess(workspace.With(t.Context(), workspace.Default()), system)
 	second := datasource.WithAccess(workspace.With(t.Context(), other), system)
@@ -83,18 +85,27 @@ func TestEachWorkspaceFolderProvisionsIntoItsOwnWorkspaceAndTheFirstSkipsThem(t 
 	}
 }
 
-func TestAFolderNamedForAWorkspaceThatIsNotServedStaysAFolderOfTheFirst(t *testing.T) {
+func TestTheFirstWorkspaceSkipsTheFolderOfEveryWorkspaceInMultiModeOnly(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
-	e.write(t, "acme/orders.json", board("Orders", "up"))
-	e.write(t, "default/own.json", board("Own", "up"))
-	set := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default(), Slug: "default", Dir: e.dir}})
-	first := datasource.WithAccess(workspace.With(t.Context(), workspace.Default()), datasource.Access{System: true})
-	if err := set.Run(first); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := paths(first, t, set), []string{"acme/orders.json", "default/own.json"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("provisioned %v, want %v", got, want)
+	for _, c := range []struct {
+		mode         string
+		otherFolders func() []string
+		want         []string
+	}{
+		{"single", nil, []string{"acme/orders.json", "default/own.json"}},
+		{"multi, acme not served", acmeIsAWorkspace, []string{"default/own.json"}},
+	} {
+		e := newEnv(t)
+		e.write(t, "acme/orders.json", board("Orders", "up"))
+		e.write(t, "default/own.json", board("Own", "up"))
+		set := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default(), Dir: e.dir}}, c.otherFolders)
+		first := datasource.WithAccess(workspace.With(t.Context(), workspace.Default()), datasource.Access{System: true})
+		if err := set.Run(first); err != nil {
+			t.Fatal(err)
+		}
+		if got := paths(first, t, set); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: provisioned %v, want %v", c.mode, got, c.want)
+		}
 	}
 }
 
@@ -102,7 +113,7 @@ func TestASetIsOffWithoutADirectoryOrForAnUnknownWorkspace(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	other := workspace.Workspace{ID: uuid.New()}
-	off := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default(), Slug: "default"}, {Workspace: other, Slug: "acme"}})
+	off := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default()}, {Workspace: other}}, nil)
 	for _, w := range []workspace.Workspace{workspace.Default(), other} {
 		if err := off.Run(workspace.With(t.Context(), w)); !errors.Is(err, provision.ErrOff) {
 			t.Errorf("run without a directory = %v", err)
@@ -113,13 +124,13 @@ func TestASetIsOffWithoutADirectoryOrForAnUnknownWorkspace(t *testing.T) {
 	}
 }
 
-func TestAWorkspaceAddedLaterProvisionsItsFolderAndTheFirstSkipsIt(t *testing.T) {
+func TestAWorkspaceAddedLaterProvisionsItsFolder(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	root := e.dir
 	e.write(t, "home.json", board("Home", "up"))
 	e.write(t, "acme/orders.json", board("Orders", "up"))
-	set := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default(), Slug: "default", Dir: root}})
+	set := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default(), Dir: root}}, acmeIsAWorkspace)
 	other := workspace.Workspace{ID: uuid.New()}
 	e.db.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'acme', 'Acme')`, other.ID)
 	e.db.Exec(t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, other.ID)
@@ -130,8 +141,8 @@ func TestAWorkspaceAddedLaterProvisionsItsFolderAndTheFirstSkipsIt(t *testing.T)
 		t.Fatalf("run before the workspace is added = %v", err)
 	}
 
-	set.Add(provision.Target{Workspace: other, Slug: "acme", Dir: filepath.Join(root, "acme")})
-	set.Add(provision.Target{Workspace: other, Slug: "acme", Dir: root})
+	set.Add(provision.Target{Workspace: other, Dir: filepath.Join(root, "acme")})
+	set.Add(provision.Target{Workspace: other, Dir: root})
 	for _, ctx := range []context.Context{first, second} {
 		if err := set.Run(ctx); err != nil {
 			t.Fatal(err)

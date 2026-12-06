@@ -19,6 +19,7 @@ func servedSet(ws ...workspace.Workspace) *workspace.Served {
 	for _, w := range ws {
 		s.Serve(w, "")
 	}
+	s.Order(ws)
 	return s
 }
 
@@ -43,16 +44,16 @@ func TestASessionLandsInTheFirstWorkspaceItBelongsToOrTheOldestServedOne(t *test
 	}
 }
 
-func TestAKeyLookupTriesTheFirstWorkspaceThenAtMostTheLimit(t *testing.T) {
+func TestAKeyLookupTriesTheFirstWorkspaceThenTheOldestUpToTheLimit(t *testing.T) {
 	t.Parallel()
-	ws := []workspace.Workspace{workspace.Default()}
+	var created []workspace.Workspace
 	for range MaxKeyWalk + 5 {
-		ws = append(ws, workspace.Workspace{ID: uuid.New()})
+		created = append(created, workspace.Workspace{ID: uuid.New()})
 	}
-	s := &Service{cfg: Config{Multi: true, Served: servedSet(ws...)}}
+	s := &Service{cfg: Config{Multi: true, Served: servedSet(append(created, workspace.Default())...)}}
 	walk := s.keyWalk()
-	if len(walk) != MaxKeyWalk || walk[0] != workspace.Default() || slices.Contains(walk[1:], workspace.Default()) {
-		t.Errorf("walk of %d starting %v, want %d starting with the first workspace once", len(walk), walk[0].ID, MaxKeyWalk)
+	if want := append([]workspace.Workspace{workspace.Default()}, created[:MaxKeyWalk-1]...); !slices.Equal(walk, want) {
+		t.Errorf("walk of %d, want the first workspace and then the %d oldest in creation order", len(walk), MaxKeyWalk-1)
 	}
 }
 

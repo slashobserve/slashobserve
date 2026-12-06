@@ -168,7 +168,7 @@ func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Slug != "" {
+	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Dir != cfg.ProvisionDir {
 		t.Fatalf("files = %+v", files)
 	}
 	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring)); err != nil {
@@ -188,7 +188,7 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = registry.Close() })
-	provisioner := dashprovision.NewSet(logger, nil, nil, d.DB, []dashprovision.Target{{Workspace: workspace.Default(), Dir: cfg.ProvisionDir}})
+	provisioner := dashprovision.NewSet(logger, nil, nil, d.DB, []dashprovision.Target{{Workspace: workspace.Default(), Dir: cfg.ProvisionDir}}, nil)
 	a := admission{
 		db: d.DB, cfg: cfg, lookup: func(string) (string, bool) { return "", false }, auth: authService, keyring: ring,
 		registry: registry, slots: queryproxy.NewSlots(nil, func(total int) int { return total }), provisioner: provisioner,

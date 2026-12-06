@@ -13,6 +13,9 @@ SELECT slug FROM workspaces WHERE id = @id AND state = 'active';
 -- name: ListLiveWorkspaces :many
 SELECT id, slug, state FROM workspaces WHERE state <> 'deleting' ORDER BY created_at, id;
 
+-- name: ListWorkspaces :many
+SELECT id, slug, state FROM workspaces ORDER BY created_at, id;
+
 -- name: CreateWorkspace :one
 INSERT INTO workspaces (id, slug, name) VALUES (gen_random_uuid(), @slug, @name) RETURNING id;
 

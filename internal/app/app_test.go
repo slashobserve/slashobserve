@@ -405,28 +405,35 @@ func TestASingleWorkspaceServerRefusesToStartWhileAnotherWorkspaceExists(t *test
 func TestAServerServesTheActiveWorkspacesItsModeAllows(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'acme', 'Acme', 'active'), (gen_random_uuid(), 'paused', 'Paused', 'suspended'), (gen_random_uuid(), 'gone', 'Gone', 'deleting')`)
+	d.Exec(t, `UPDATE workspaces SET created_at = now() - interval '3 hours'`)
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state, created_at) VALUES
+		(gen_random_uuid(), 'zeta', 'Zeta', 'active', now() - interval '2 hours'),
+		(gen_random_uuid(), 'alpha', 'Alpha', 'active', now() - interval '1 hour'),
+		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now()),
+		(gen_random_uuid(), 'gone', 'Gone', 'deleting', now())`)
 	slugsOf := func(set *workspace.Served) []string {
 		var slugs []string
 		for _, w := range set.All() {
 			slugs = append(slugs, set.Slug(w))
 		}
-		slices.Sort(slugs)
 		return slugs
 	}
-	for mode, want := range map[config.WorkspacesMode][2][]string{
-		config.WorkspacesSingle: {{"default"}, {"default"}},
-		config.WorkspacesMulti:  {{"acme", "default"}, {"acme", "default", "paused"}},
+	for mode, want := range map[config.WorkspacesMode][3][]string{
+		config.WorkspacesSingle: {{"default"}, {"default"}, {"default"}},
+		config.WorkspacesMulti:  {{"default", "zeta", "alpha"}, {"default", "zeta", "alpha", "paused"}, {"default", "zeta", "alpha", "paused", "gone"}},
 	} {
-		served, kept, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), mode)
+		sets, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), mode)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := slugsOf(served); !slices.Equal(got, want[0]) {
-			t.Errorf("%s serves %v, want %v", mode, got, want[0])
+		if got := slugsOf(sets.Served); !slices.Equal(got, want[0]) {
+			t.Errorf("%s serves %v, want %v in creation order", mode, got, want[0])
 		}
-		if got := slugsOf(kept); !slices.Equal(got, want[1]) {
+		if got := slugsOf(sets.Kept); !slices.Equal(got, want[1]) {
 			t.Errorf("%s prunes %v, want %v", mode, got, want[1])
+		}
+		if got := slugsOf(sets.Known); !slices.Equal(got, want[2]) {
+			t.Errorf("%s knows %v, want %v", mode, got, want[2])
 		}
 	}
 }
@@ -645,12 +652,12 @@ func TestABootSeedsTheEnvironmentsSettingsIntoEveryKeptWorkspace(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'paused', 'Paused', 'suspended')`)
-	_, kept, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), config.WorkspacesMulti)
+	sets, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), config.WorkspacesMulti)
 	if err != nil {
 		t.Fatal(err)
 	}
 	logger, _ := logtest.New()
-	if err := seedSettings(t.Context(), workspacesettings.New(d.DB, logger, map[string]string{"run_limit": "5"}), kept); err != nil {
+	if err := seedSettings(t.Context(), workspacesettings.New(d.DB, logger, map[string]string{"run_limit": "5"}), sets.Kept); err != nil {
 		t.Fatal(err)
 	}
 	var got string

@@ -136,6 +136,36 @@ func (q *Queries) ListLiveWorkspaces(ctx context.Context) ([]ListLiveWorkspacesR
 	return items, nil
 }
 
+const listWorkspaces = `-- name: ListWorkspaces :many
+SELECT id, slug, state FROM workspaces ORDER BY created_at, id
+`
+
+type ListWorkspacesRow struct {
+	ID    pgtype.UUID
+	Slug  string
+	State string
+}
+
+func (q *Queries) ListWorkspaces(ctx context.Context) ([]ListWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaces)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspacesRow
+	for rows.Next() {
+		var i ListWorkspacesRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspacesToPurge = `-- name: ListWorkspacesToPurge :many
 SELECT id, slug FROM workspaces WHERE state = 'deleting' AND state_changed_at < now() - $1::interval ORDER BY state_changed_at, id
 `

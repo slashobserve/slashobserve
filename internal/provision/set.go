@@ -3,7 +3,6 @@ package provision
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"sync"
 
 	"github.com/google/uuid"
@@ -16,21 +15,21 @@ import (
 
 type Target struct {
 	Workspace workspace.Workspace
-	Slug      string
 	Dir       string
 }
 
 type Set struct {
 	open func(dir string) *Provisioner
+	skip func() []string
 
-	mu     sync.RWMutex
-	by     map[uuid.UUID]*Provisioner
-	others []string
+	mu sync.RWMutex
+	by map[uuid.UUID]*Provisioner
 }
 
-func NewSet(logger *slog.Logger, dash *dashboards.Service, access *folders.Access, database *db.DB, targets []Target) *Set {
+func NewSet(logger *slog.Logger, dash *dashboards.Service, access *folders.Access, database *db.DB, targets []Target, otherFolders func() []string) *Set {
 	set := &Set{
 		open: func(dir string) *Provisioner { return New(logger, dash, access, database, dir) },
+		skip: otherFolders,
 		by:   make(map[uuid.UUID]*Provisioner, len(targets)),
 	}
 	for _, t := range targets {
@@ -47,17 +46,9 @@ func (s *Set) Add(t Target) {
 	}
 	p := s.open(t.Dir)
 	if t.Workspace.ID == workspace.Default().ID {
-		p.skip = s.otherSlugs
-	} else {
-		s.others = append(s.others, t.Slug)
+		p.skip = s.skip
 	}
 	s.by[t.Workspace.ID] = p
-}
-
-func (s *Set) otherSlugs() []string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return slices.Clone(s.others)
 }
 
 func (s *Set) of(ctx context.Context) (*Provisioner, bool) {
