@@ -95,7 +95,7 @@ describe("the workspace switcher", () => {
       "/w/payments/",
       "/w/search/",
       "/w/support/",
-      "/workspaces",
+      "/workspaces?from=payments",
     ])
     expect(rows.map((row) => row.textContent)).toEqual([
       "PPaymentsAdmin",
