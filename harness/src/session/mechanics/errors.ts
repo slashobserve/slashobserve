@@ -109,8 +109,8 @@ function detailsOf(error: Record<string, unknown>, ctx: ErrorContext) {
     retryAfterMs,
   }
   const message = envelope["message"]
-  if (ctx.logProviderErrors && typeof message === "string") {
-    details.providerMessage = scrubMessage(message, ctx.apiKey)
+  if (typeof message === "string") {
+    return { ...details, providerMessage: message }
   }
   return details
 }
@@ -139,13 +139,23 @@ export function toCallError(
   }
   const status = statusOf(error)
   if (status !== undefined && isRecord(error)) {
-    const details = detailsOf(error, ctx)
+    const { providerMessage, ...details } = detailsOf(error, ctx)
+    const failure = failureOf(status, details)
+    const loggable =
+      ctx.logProviderErrors &&
+      failure !== "provider_auth" &&
+      providerMessage !== undefined
     return new CallError(
       ctx.provider,
-      failureOf(status, details),
+      failure,
       status,
       false,
-      details
+      loggable
+        ? {
+            ...details,
+            providerMessage: scrubMessage(providerMessage, ctx.apiKey),
+          }
+        : details
     )
   }
   if (ctx.call.aborted) {

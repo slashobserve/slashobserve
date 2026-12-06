@@ -18,6 +18,7 @@ import {
   pruneView,
   withoutReasoning,
 } from "../src/session/mechanics/history"
+import { failedCallFields } from "../src/run"
 import { IdleWatch } from "../src/session/mechanics/idle"
 import {
   maxAttempts,
@@ -329,20 +330,33 @@ describe("provider errors", () => {
     expect(mapped).not.toMatchObject({ failure: "provider_auth" })
   })
 
-  it("keeps the key and the provider message out of a refused key's error", () => {
+  it("keeps the provider message of a refused key out of the error and the log even when provider messages are logged", () => {
     const mapped = toCallError(
       {
         statusCode: 401,
         data: {
-          error: { type: "authentication_error", message: "bad sk-secret" },
+          error: {
+            type: "invalid_request_error",
+            code: "invalid_api_key",
+            message: "Incorrect API key provided: sk-abc****wxyz",
+          },
         },
       },
-      context({ logProviderErrors: false }),
+      context({ logProviderErrors: true }),
       undefined
     )
-    expect(JSON.stringify(mapped)).not.toContain("sk-secret")
-    expect(String(mapped)).not.toContain("sk-secret")
-    expect(mapped).toMatchObject({ providerMessage: "" })
+    expect(mapped).toMatchObject({
+      failure: "provider_auth",
+      providerMessage: "",
+    })
+    expect(JSON.stringify(mapped)).not.toContain("sk-abc")
+    expect(String(mapped)).not.toContain("sk-abc")
+    expect(JSON.stringify(failedCallFields(mapped as CallError))).not.toContain(
+      "sk-abc"
+    )
+    expect(failedCallFields(mapped as CallError)).not.toHaveProperty(
+      "provider_error_message"
+    )
   })
 
   it("reads the error envelope from parsed data and leaves out tokens that are not plain", () => {

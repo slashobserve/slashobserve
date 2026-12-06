@@ -109,6 +109,7 @@ Set `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS=true` to add the provider's own error 
 Use it for debugging only.
 A provider can echo parts of the prompt in its message, and the server logs one `WARN` at startup while the setting is on.
 
+The message of a call the provider refused for its API key (`failure_code` `provider_auth`) is never logged, because providers echo a masked part of the key in it.
 The message has the API key removed, newlines and other control characters replaced by spaces, and is cut to 1024 bytes.
 It is never added to the error stored on an agent request or returned by the API.
 
