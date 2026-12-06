@@ -184,7 +184,7 @@ func TestAnAgentDraftRefusesAViewerAndABadBody(t *testing.T) {
 		{"viewer", auth.RoleViewer, `{"request":"r"}`, http.StatusForbidden},
 		{"no principal", "", `{"request":"r"}`, http.StatusForbidden},
 		{"unknown field", auth.RoleEditor, `{"request":"r","model":"x"}`, http.StatusBadRequest},
-		{"too large", auth.RoleEditor, `{"request":"` + strings.Repeat("a", 64<<10) + `"}`, http.StatusRequestEntityTooLarge},
+		{"too large", auth.RoleEditor, `{"request":"` + strings.Repeat("a", 200<<10) + `"}`, http.StatusRequestEntityTooLarge},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

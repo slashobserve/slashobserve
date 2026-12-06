@@ -32,7 +32,7 @@ const (
 	CodeCannotDraft = "cannot_draft"
 
 	maxAgentRequestRunes = 2000
-	maxPreviousBytes     = 16 << 10
+	MaxPreviousBytes     = 128 << 10
 	maxFactsLines        = 80
 	maxFactBytes         = 160
 	lastDraftTurnNote    = "\nThis is your last turn: call submit_agent with a fixed draft, or cannot_draft_agent."
@@ -213,8 +213,8 @@ func (r *Registry) agentDraftRequest(ctx context.Context, principal auth.Princip
 	}
 	if in.Previous != nil {
 		raw, err := json.Marshal(in.Previous)
-		if err != nil || len(raw) > maxPreviousBytes {
-			return "", nil, invalidDraftf("previous must be a draft returned by draft_agent, at most %d bytes", maxPreviousBytes)
+		if err != nil || len(raw) > MaxPreviousBytes {
+			return "", nil, invalidDraftf("previous must be a draft returned by draft_agent, at most %d bytes", MaxPreviousBytes)
 		}
 	}
 	return request, in.Previous, nil

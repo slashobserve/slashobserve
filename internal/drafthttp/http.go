@@ -18,7 +18,7 @@ import (
 
 const (
 	maxBodyBytes      = 16 << 10
-	maxAgentBodyBytes = 64 << 10
+	maxAgentBodyBytes = tools.MaxPreviousBytes + 16<<10
 )
 
 type Drafter interface {

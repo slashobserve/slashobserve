@@ -84,6 +84,36 @@ func TestDraftAgentNumbersARevisionAndNamesWhatChanged(t *testing.T) {
 	wantContext(t, model, "the person's current draft", `"name":"Checkout watcher"`)
 }
 
+func TestDraftAgentRevisesTheLargestDraftItCanReturn(t *testing.T) {
+	t.Parallel()
+	model := &scriptedModel{}
+	w := newWorld(t, nil, model.option)
+	repeated := func(n int, s string) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = s + strings.Repeat("x", 100) + string(rune('a'+i%26))
+		}
+		return out
+	}
+	triggers := make([]any, 20)
+	for i := range triggers {
+		triggers[i] = onNewObservations
+	}
+	largest := map[string]any{
+		"number": 7, "name": strings.Repeat("<", 120), "instructions": strings.Repeat("<", 4000),
+		"datasource_uids": repeated(20, "ds-"), "folder_ids": repeated(20, "f-"), "tools": repeated(60, "t-"),
+		"triggers": triggers, "cost_cap_usd": 1, "monthly_cap_usd": 50,
+		"acts_as":   map[string]any{"kind": "user", "id": w.editor.ID, "name": strings.Repeat("<", 120)},
+		"writes_to": map[string]any{"observation_title": strings.Repeat("<", 120)},
+		"changed":   []string{"name", "instructions", "datasources", "folders", "tools", "triggers", "budget"},
+		"left_out":  repeated(100, "datasource "),
+	}
+	o := w.agentDraft(model, map[string]any{"request": "spend less", "previous": largest}, called("submit_agent", agentSubmission(nil)))
+	if draft := draftOf(t, o); draft["number"] != float64(8) {
+		t.Errorf("draft = %s", o.raw)
+	}
+}
+
 func TestDraftAgentLeavesOutWhatTheOwnerCannotUseAndAlwaysSetsABudget(t *testing.T) {
 	t.Parallel()
 	model := &scriptedModel{}
@@ -176,7 +206,7 @@ func TestDraftAgentRefusesWhatItShouldNotTake(t *testing.T) {
 	wantCode(t, w.call(w.editor, "draft_agent", map[string]any{"request": " "}), "invalid_request")
 	wantCode(t, w.call(w.editor, "draft_agent", map[string]any{"request": "r", "extra": 1}), "invalid_request")
 	wantCode(t, w.call(w.editor, "draft_agent", map[string]any{"request": strings.Repeat("a", 5000)}), "invalid_request")
-	wantCode(t, w.call(w.editor, "draft_agent", map[string]any{"request": "r", "previous": map[string]any{"name": strings.Repeat("a", 100000)}}), "invalid_request")
+	wantCode(t, w.call(w.editor, "draft_agent", map[string]any{"request": "r", "previous": map[string]any{"name": strings.Repeat("a", 200000)}}), "invalid_request")
 	if len(model.asked) != 0 {
 		t.Errorf("the model was asked %d times for refused input", len(model.asked))
 	}
