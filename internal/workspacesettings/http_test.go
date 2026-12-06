@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -273,6 +274,20 @@ func TestOnlyAnAdminMayChangeLimitsForNow(t *testing.T) {
 	for role, want := range map[auth.Role]bool{auth.RoleAdmin: true, auth.RoleEditor: false, auth.RoleViewer: false} {
 		if got := workspacesettings.MayChangeLimits(auth.Principal{Role: role}); got != want {
 			t.Errorf("%s = %v", role, got)
+		}
+	}
+}
+
+func TestAWorkspaceThatCannotBeReadAnswersAPlainFailure(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	e.scope = workspace.With(e.scope, workspace.Workspace{ID: uuid.New()})
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/workspace/settings", ""},
+		{http.MethodPatch, "/workspace", `{"name":"Renamed"}`},
+	} {
+		w := e.call(c.method, c.path, c.body)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `"code":"internal"`) {
+			t.Errorf("%s %s = %d %s", c.method, c.path, w.Code, w.Body)
 		}
 	}
 }

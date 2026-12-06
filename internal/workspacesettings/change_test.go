@@ -201,3 +201,23 @@ func TestARenameChangesOnlyItsOwnWorkspace(t *testing.T) {
 		t.Errorf("a name of the largest size was refused: %v", err)
 	}
 }
+
+func TestTheLimitEntriesOfAWorkspaceAreItsOwnLimitsOnly(t *testing.T) {
+	d := dbtest.New(t)
+	store, _ := storeFor(t, d, loadEnv(t, nil))
+	a := defaultCtx(t)
+	b, _ := otherWorkspace(t, d)
+	if _, err := store.Change(a, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("9")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ChangeLimits(a, []workspacesettings.Change{{Key: config.KeyLimitAgentRunsPerDay, Value: text("30")}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.LimitEntries(a)
+	if err != nil || len(got) != 1 || got[config.KeyLimitAgentRunsPerDay] != "30" {
+		t.Errorf("limit entries of A = %v, %v", got, err)
+	}
+	if other, err := store.LimitEntries(b); err != nil || len(other) != 0 {
+		t.Errorf("limit entries of B = %v, %v", other, err)
+	}
+}
