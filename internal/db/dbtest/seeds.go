@@ -131,4 +131,7 @@ var coreSeeds = []Seed{
 	{"workspace_settings", `INSERT INTO workspace_settings (workspace_id, key, value) VALUES (` + ws + `, 'seed', 'seed')`},
 	{"audit_events", `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, server_id, server_version)
 		VALUES (` + ws + `, gen_random_uuid(), now(), 'auth', 'seed.done', 'success', 'system', 'system', 'api', 'seed', 'seed')`},
+	{"workspace_members", `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (` + ws + `, ` + person + `, 'editor')`},
+	{"user_invites", `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
+		VALUES (` + ws + `, ` + wsText + ` || '@invite.test', 'viewer', 'user', ` + person + `, 'Seed')`},
 }

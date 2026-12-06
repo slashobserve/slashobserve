@@ -399,13 +399,14 @@ const listFolderPermissions = `-- name: ListFolderPermissions :many
 SELECT p.user_id, p.group_name, p.level,
   coalesce(nullif(u.name, ''), u.email, '')::text AS user_name,
   coalesce(u.email, '')::text AS user_email,
-  coalesce(u.role, '')::text AS user_role,
+  coalesce(wm.role, '')::text AS user_role,
   CASE WHEN p.group_name IS NULL THEN 0
     ELSE (SELECT count(*) FROM users m WHERE p.group_name = ANY(m.groups)
       OR EXISTS (SELECT 1 FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = m.id AND t.name = p.group_name))
   END::integer AS member_count
 FROM folder_permissions p
 LEFT JOIN users u ON u.id = p.user_id
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE p.folder_id = $1
 ORDER BY (p.group_name IS NOT NULL), lower(coalesce(nullif(u.name, ''), u.email, p.group_name)), p.created_at
 `

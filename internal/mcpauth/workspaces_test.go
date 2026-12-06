@@ -26,6 +26,7 @@ func (e *env) secondWorkspace() secondWorkspace {
 	b := workspace.Workspace{ID: uuid.New()}
 	e.d.Exec(e.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, b.ID, "b-"+b.ID.String()[:8])
 	user := e.person("Bea", auth.RoleEditor)
+	e.d.Exec(e.t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, b.ID, user.ID)
 	public, err := url.Parse(publicURL)
 	if err != nil {
 		e.t.Fatal(err)

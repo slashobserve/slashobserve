@@ -119,7 +119,7 @@ func newEnv(t *testing.T) *env {
 		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
 	})
 	NewHandler(New(d.DB, folders.NewAccess(d.DB), nil), slog.Default()).Register(auth.NewRoutes(group))
-	e.people["Ed"] = auth.Principal{Kind: auth.KindUser, ID: e.scalar(`INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'ed', 'ed@example.com', 'Ed') RETURNING id::text`), Role: auth.RoleEditor}
+	e.people["Ed"] = auth.Principal{Kind: auth.KindUser, ID: e.scalar(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'ed', 'ed@example.com', 'Ed') RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`), Role: auth.RoleEditor}
 	return e
 }
 

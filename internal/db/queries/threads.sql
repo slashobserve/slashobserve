@@ -162,14 +162,17 @@ VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text,
 SELECT * FROM thread_mentions WHERE message_id = ANY(@message_ids::uuid[]) ORDER BY message_id, agent NULLS LAST, name, user_id, agent_grant_id, agent_service_account_id;
 
 -- name: UserMentionNames :many
-SELECT id, name, email, role, groups FROM users WHERE id = ANY(@ids::uuid[]);
+SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = ANY(@ids::uuid[]);
 
 -- name: MentionCandidates :many
-SELECT id, name, email, role, groups, lower(coalesce(nullif(name, ''), email))::text AS sort_key FROM users
-WHERE id <> @self::uuid
-  AND (name ILIKE @pattern::text ESCAPE '\' OR email ILIKE @pattern::text ESCAPE '\')
-  AND (lower(coalesce(nullif(name, ''), email)), id) > (@after_key::text, @after_id::uuid)
-ORDER BY lower(coalesce(nullif(name, ''), email)), id
+SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups, lower(coalesce(nullif(u.name, ''), u.email))::text AS sort_key FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id <> @self::uuid
+  AND (u.name ILIKE @pattern::text ESCAPE '\' OR u.email ILIKE @pattern::text ESCAPE '\')
+  AND (lower(coalesce(nullif(u.name, ''), u.email)), u.id) > (@after_key::text, @after_id::uuid)
+ORDER BY lower(coalesce(nullif(u.name, ''), u.email)), u.id
 LIMIT @row_limit;
 
 -- name: MentionableGrant :one
@@ -241,7 +244,8 @@ SELECT agent_request_id::uuid FROM findings WHERE agent_request_id = ANY(@run_id
 
 -- name: CountThreadPeopleNotAdmins :one
 SELECT count(*)::int FROM users u
-WHERE u.role <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
   SELECT m.author_id FROM thread_messages m WHERE m.thread_id = @thread_id AND m.author_kind = 'user'
   UNION
   SELECT tm.user_id FROM thread_mentions tm JOIN thread_messages m ON m.id = tm.message_id

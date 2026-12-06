@@ -195,7 +195,7 @@ func TestAStreamEndsAtThePingAfterTheCallerLosesAccess(t *testing.T) {
 		uid    string
 		revoke string
 	}{
-		{"demoted Admin on an Admins-only datasource", func() caller { return e.person("Root", "admin") }, "vault", `UPDATE users SET role = 'viewer' WHERE id = $1`},
+		{"demoted Admin on an Admins-only datasource", func() caller { return e.person("Root", "admin") }, "vault", `UPDATE workspace_members SET role = 'viewer' WHERE user_id = $1`},
 		{"signed out", func() caller { return e.person("Ada", "viewer") }, "script", `DELETE FROM sessions WHERE user_id = $1`},
 		{"deactivated", func() caller { return e.person("Bea", "editor") }, "script", `UPDATE users SET deactivated_at = now() WHERE id = $1`},
 		{"key revoked", func() caller { return e.key("bot", "viewer") }, "script", `UPDATE service_account_keys SET revoked_at = now() WHERE service_account_id = $1`},
@@ -214,7 +214,7 @@ func TestAStreamEndsAtThePingAfterTheCallerLosesAccess(t *testing.T) {
 	keep := e.person("Cy", "admin")
 	s := e.open(keep, "script", params("query", "kept"))
 	s.nextNamed("ping")
-	e.d.Exec(t, `UPDATE users SET role = 'viewer' WHERE id = $1`, keep.id)
+	e.d.Exec(t, `UPDATE workspace_members SET role = 'viewer' WHERE user_id = $1`, keep.id)
 	s.quietFor(2)
 }
 

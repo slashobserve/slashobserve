@@ -277,7 +277,7 @@ func (e *env) person(name, role string) caller {
 		e.t.Fatal(err)
 	}
 	var id string
-	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, lower($1) || '@example.com', $1, $2) RETURNING id)
+	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, lower($1) || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u)
 		INSERT INTO sessions (token_hash, user_id, expires_at) SELECT $3, id, now() + interval '1 hour' FROM u RETURNING user_id::text`, name, role, hash).Scan(&id); err != nil {
 		e.t.Fatal(err)
 	}

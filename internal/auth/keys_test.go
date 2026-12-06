@@ -158,7 +158,7 @@ func TestServiceAccountRequestsAreValidated(t *testing.T) {
 		}
 	}
 	viewer := adminSession{e, e.signIn("vera@example.com")}
-	e.d.Exec(t, `UPDATE users SET role = 'viewer' WHERE email = 'vera@example.com'`)
+	e.d.Exec(t, `UPDATE workspace_members SET role = 'viewer' WHERE user_id = (SELECT id FROM users WHERE email = 'vera@example.com')`)
 	if status, body := viewer.do(http.MethodGet, "/api/v1/service-accounts", ""); status != http.StatusForbidden || body["code"] != "forbidden_role" {
 		t.Errorf("a viewer = %d %v", status, body)
 	}
@@ -426,11 +426,11 @@ func TestManualRolesRespectLockedSourcesAndTheLastAdmin(t *testing.T) {
 	if got := fmt.Sprintf("%d %s %v %s %v", len(log.roles), log.roles[0].To, log.roles[0].Manual, log.roles[1].To, log.roles[1].Manual); got != "2 admin true editor false" {
 		t.Errorf("role changes = %s", got)
 	}
-	if got := e.one(`SELECT role || ':' || role_source || ':' || coalesce(manual_role_by_name, '-') FROM users WHERE email = 'pat@example.com'`); got != "editor:default:-" {
+	if got := e.one(`SELECT m.role || ':' || m.role_source || ':' || coalesce(m.manual_role_by_name, '-') FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE u.email = 'pat@example.com'`); got != "editor:default:-" {
 		t.Errorf("pat = %s", got)
 	}
 
-	e.d.Exec(t, `UPDATE users SET role_source = 'manual', manual_role = 'admin' WHERE email = 'root@example.com'`)
+	e.d.Exec(t, `UPDATE workspace_members SET role_source = 'manual', manual_role = 'admin' WHERE user_id = (SELECT id FROM users WHERE email = 'root@example.com')`)
 	e.d.Exec(t, `UPDATE users SET first_user = false`)
 	if err := set("root@example.com", &viewer); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("demoting the last Admin = %v", err)
@@ -523,12 +523,12 @@ func TestReconcilingRolesAppliesTheCurrentPolicyToEveryone(t *testing.T) {
 	e.signIn("root@example.com")
 	e.signIn("ops@example.com", func(c map[string]any) { c["groups"] = []any{"ops"} })
 	e.signIn("pat@example.com")
-	e.d.Exec(t, `UPDATE users SET role_source = 'admin_emails' WHERE email = 'root@example.com'`)
+	e.d.Exec(t, `UPDATE workspace_members SET role_source = 'admin_emails' WHERE user_id = (SELECT id FROM users WHERE email = 'root@example.com')`)
 	e.svc.cfg.RolePolicy = RolePolicy{AdminEmails: []string{"root@example.com"}, GroupRoles: []GroupRole{{"ops", RoleViewer}}}
 	if err := e.svc.ReconcileRoles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	got := e.one(`SELECT string_agg(email || ':' || role || ':' || role_source, ' ' ORDER BY email) FROM users`)
+	got := e.one(`SELECT string_agg(u.email || ':' || m.role || ':' || m.role_source, ' ' ORDER BY u.email) FROM users u JOIN workspace_members m ON m.user_id = u.id`)
 	if got != "ops@example.com:viewer:group pat@example.com:editor:default root@example.com:admin:admin_emails" {
 		t.Errorf("users = %s", got)
 	}

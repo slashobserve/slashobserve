@@ -278,7 +278,7 @@ func TestTakingTheActivityMigrationBackKeepsTheDefaultWorkspacesRowsAndTheAuditT
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM activity WHERE seq = $1`, seqA); n != 1 {
 		t.Error("the default workspace's activity is gone after the way back")
 	}
-	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "audit_events", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens"}) {
+	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "audit_events", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "user_invites"}) {
 		t.Errorf("after the way back: %s", problem)
 	}
 }
