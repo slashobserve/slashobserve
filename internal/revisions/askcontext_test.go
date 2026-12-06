@@ -170,7 +170,10 @@ func TestAQueuedTurnKeepsItsContextAndRefusesAnUnreadableOne(t *testing.T) {
 		t.Errorf("an unreadable reference on a queued turn = %v", got)
 	}
 	kept := map[string]any{"prompt": "Then compare", "context": []map[string]any{{"kind": "service", "id": "cart"}}}
-	w.want(ada, http.MethodPut, path, kept, http.StatusOK)
+	queued := w.want(ada, http.MethodPut, path, kept, http.StatusOK)["queued_turn"].(map[string]any)
+	if got := contextRefs(t, queued); len(got) != 1 || got[0]["id"] != "cart" {
+		t.Errorf("the queued turn shows %v", got)
+	}
 	held := w.claim(builtin)
 	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
 		t.Fatal(err)

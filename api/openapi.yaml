@@ -6536,7 +6536,7 @@ components:
     QueuedTurn:
       type: object
       additionalProperties: false
-      required: [prompt, kind, state, created_at, updated_at]
+      required: [prompt, kind, state, context, created_at, updated_at]
       description: >-
         A question held on the server for a chat with a queued or running turn, at most one per chat.
         When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead.
@@ -6554,6 +6554,11 @@ components:
           description: >-
             `waiting` while a turn of the chat is queued or running, when the owner can still replace or remove it;
             `starting` once every turn ended and the server is starting it, when it can no longer change.
+        context:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextRef"
+          description: The references the question carries, as the run it starts will record them; send them again in `PUT /chats/{id}/queued-turn` to keep them when you change the text.
         created_at:
           type: string
           format: date-time

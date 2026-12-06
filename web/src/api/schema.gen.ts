@@ -8230,6 +8230,8 @@ export interface components {
              * @enum {string}
              */
             state: "waiting" | "starting";
+            /** @description The references the question carries, as the run it starts will record them; send them again in `PUT /chats/{id}/queued-turn` to keep them when you change the text. */
+            context: components["schemas"]["ContextRef"][];
             /** Format: date-time */
             created_at: string;
             /**

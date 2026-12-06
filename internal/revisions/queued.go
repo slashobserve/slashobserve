@@ -59,6 +59,7 @@ type QueuedTurn struct {
 	Prompt    string
 	Kind      string
 	State     QueuedTurnState
+	Context   []ContextRef
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -77,6 +78,7 @@ func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
 		Prompt:    row.Prompt,
 		Kind:      row.Kind,
 		State:     queuedTurnStateOf(row),
+		Context:   decodeContext(row.Context),
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}

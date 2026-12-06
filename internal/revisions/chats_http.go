@@ -53,6 +53,7 @@ type queuedTurnJSON struct {
 	Prompt    string          `json:"prompt"`
 	Kind      string          `json:"kind"`
 	State     QueuedTurnState `json:"state"`
+	Context   []contextJSON   `json:"context"`
 	CreatedAt string          `json:"created_at"`
 	UpdatedAt string          `json:"updated_at"`
 }
@@ -88,7 +89,7 @@ func newChatJSON(c Chat) chatJSON {
 		Scope:          chatScopeJSON(c.Scope),
 	}
 	if q := c.QueuedTurn; q != nil {
-		out.QueuedTurn = &queuedTurnJSON{Prompt: q.Prompt, Kind: q.Kind, State: q.State, CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
+		out.QueuedTurn = &queuedTurnJSON{Prompt: q.Prompt, Kind: q.Kind, State: q.State, Context: newContextJSON(q.Context), CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
 	}
 	if c.LastTurn != nil {
 		out.LastTurn = &chatTurnJSON{ID: c.LastTurn.ID.String(), State: c.LastTurn.State, Prompt: c.LastTurn.Prompt, Investigation: c.LastTurn.Investigation, SubjectObservationID: optionalUUID(c.LastTurn.Subject), Anchor: c.LastTurn.Anchor, BlockID: c.LastTurn.BlockID}
