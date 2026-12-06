@@ -14,7 +14,7 @@ import (
 const createFolder = `-- name: CreateFolder :one
 INSERT INTO folders (title, created_by_kind, created_by_id, created_by_name)
 VALUES ($1, $2, $3, $4)
-RETURNING id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only
+RETURNING id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only, workspace_id
 `
 
 type CreateFolderParams struct {
@@ -44,6 +44,7 @@ func (q *Queries) CreateFolder(ctx context.Context, arg CreateFolderParams) (Fol
 		&i.Personal,
 		&i.OwnerID,
 		&i.AdminsOnly,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -244,7 +245,7 @@ func (q *Queries) FolderHasContents(ctx context.Context, id pgtype.UUID) (bool, 
 }
 
 const getFolder = `-- name: GetFolder :one
-SELECT id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only FROM folders WHERE id = $1
+SELECT id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only, workspace_id FROM folders WHERE id = $1
 `
 
 func (q *Queries) GetFolder(ctx context.Context, id pgtype.UUID) (Folder, error) {
@@ -262,6 +263,7 @@ func (q *Queries) GetFolder(ctx context.Context, id pgtype.UUID) (Folder, error)
 		&i.Personal,
 		&i.OwnerID,
 		&i.AdminsOnly,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -447,7 +449,7 @@ func (q *Queries) ListFolderPermissions(ctx context.Context, folderID pgtype.UUI
 }
 
 const lockFolder = `-- name: LockFolder :one
-SELECT id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only FROM folders WHERE id = $1 FOR UPDATE
+SELECT id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only, workspace_id FROM folders WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockFolder(ctx context.Context, id pgtype.UUID) (Folder, error) {
@@ -465,6 +467,7 @@ func (q *Queries) LockFolder(ctx context.Context, id pgtype.UUID) (Folder, error
 		&i.Personal,
 		&i.OwnerID,
 		&i.AdminsOnly,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -472,7 +475,7 @@ func (q *Queries) LockFolder(ctx context.Context, id pgtype.UUID) (Folder, error
 const renameFolder = `-- name: RenameFolder :one
 UPDATE folders SET title = $1, updated_at = now()
 WHERE id = $2 AND NOT general AND NOT personal
-RETURNING id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only
+RETURNING id, title, general, created_by_kind, created_by_id, created_by_name, created_at, updated_at, personal, owner_id, admins_only, workspace_id
 `
 
 type RenameFolderParams struct {
@@ -495,6 +498,7 @@ func (q *Queries) RenameFolder(ctx context.Context, arg RenameFolderParams) (Fol
 		&i.Personal,
 		&i.OwnerID,
 		&i.AdminsOnly,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

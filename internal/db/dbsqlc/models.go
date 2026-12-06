@@ -473,6 +473,7 @@ type Folder struct {
 	Personal      bool
 	OwnerID       pgtype.UUID
 	AdminsOnly    bool
+	WorkspaceID   pgtype.UUID
 }
 
 type FolderPermission struct {
@@ -482,6 +483,7 @@ type FolderPermission struct {
 	Level       string
 	CreatedByID pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type GrafanaConnection struct {
@@ -908,6 +910,7 @@ type SavedSearch struct {
 	OriginClient  pgtype.Text
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ServerInstance struct {
