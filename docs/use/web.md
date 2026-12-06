@@ -453,6 +453,7 @@ Browser zoom scales the whole app if the text is small on a large display.
 
 Settings groups its sections under You, Workspace and Integrations, and Admins also see Agent access and the Integrations group.
 A section's address is `/settings#<section>`, such as `/settings#grafana`; `#grafana-connection` opens the same section.
+An Admin's **Models** section, at `/settings#models`, shows the server's own model provider read only and adds, edits and removes the providers of the workspace; see [Models and providers](../operate/models-and-providers.md).
 An address whose section does not exist, or one that only Admins can open, shows Server with a note that says so.
 The audit log is not a Settings section any more: `/settings#audit-log` redirects to the Audit page at `/audit`.
 On a phone the section list is a **Settings section** menu at the top of the page.

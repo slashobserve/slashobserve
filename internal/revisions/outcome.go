@@ -25,6 +25,7 @@ const (
 	checkRequester       admissionCheck = "could not load the person or key that asked for this run"
 	checkRequesterAccess admissionCheck = "could not check that the requester may still run this request"
 	checkSavedAgent      admissionCheck = "could not check that the saved agent may still run"
+	checkModelCatalogue  admissionCheck = "could not read the models this run may use"
 )
 
 func checkFailedOutcome(check admissionCheck, cause error) outcome {

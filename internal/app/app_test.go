@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -28,6 +29,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -540,5 +542,43 @@ func TestSavedAgentToolsListTheRegistrysAllowableToolsAndCheckNames(t *testing.T
 	}
 	if err := adapter.Check(t.Context(), owner, []string{"no_such_tool"}); err == nil {
 		t.Error("an unknown tool was allowed")
+	}
+}
+
+func TestTheSavedAgentHooksPassTheCatalogueAnswersThroughAndItsErrors(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("catalogue unavailable")
+	choice := chosenModel(func(_ context.Context, model, _ *string) (catalogue.Choice, error) {
+		if model == nil {
+			return catalogue.Choice{}, boom
+		}
+		return catalogue.Choice{Model: *model}, nil
+	})
+	name := "prov-abcdefgh/m"
+	if got, err := choice(context.Background(), &name, nil); err != nil || got != name {
+		t.Errorf("choice = %q %v", got, err)
+	}
+	if _, err := choice(context.Background(), nil, nil); !errors.Is(err, boom) {
+		t.Errorf("choice error = %v", err)
+	}
+
+	priced := pricedBy(catalogueOf(config.LLM{Provider: config.LLMProviderAnthropic, Model: "claude-sonnet-5-5", Prices: pricing.Default()}))
+	known, unknown := "claude-sonnet-5-5", "unpriced-model"
+	if ok, err := priced(context.Background(), &known); err != nil || !ok {
+		t.Errorf("a priced model = %v %v", ok, err)
+	}
+	if ok, err := priced(context.Background(), &unknown); err != nil || ok {
+		t.Errorf("an unpriced model = %v %v", ok, err)
+	}
+}
+
+func TestHostOfNamesTheHostWithoutThePortOrNothing(t *testing.T) {
+	t.Parallel()
+	if got := hostOf(nil); got != "" {
+		t.Errorf("no address = %q", got)
+	}
+	u, _ := url.Parse("https://gateway.example.com:8443/v1")
+	if got := hostOf(u); got != "gateway.example.com" {
+		t.Errorf("host = %q", got)
 	}
 }

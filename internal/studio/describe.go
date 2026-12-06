@@ -32,7 +32,7 @@ func (s *Service) Check(ctx context.Context, by auth.Principal, in Input) error 
 	if err != nil {
 		return err
 	}
-	if err := s.checkAll(ctx, by, checked, true, true, true); err != nil {
+	if err := s.checkAll(ctx, by, &checked, true, true, true); err != nil {
 		return err
 	}
 	taken, err := s.store.nameTaken(ctx, checked.name, pgtype.UUID{})

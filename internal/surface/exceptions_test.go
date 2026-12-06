@@ -6,6 +6,7 @@ const (
 	noDelete             = "No MCP tool deletes anything"
 	peoplesDecisions     = "No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
 	webhooksAdminOnly    = "Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
+	providersAdminOnly   = "Only an Admin adds, changes or removes a workspace's model providers, signed in or with an Admin service-account key; no agent or MCP tool reads or changes a provider's address or key."
 	rotationAdminOnly    = "Only an Admin rotates a workspace's secret key, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
 	settingsAdminOnly    = "Workspace settings and limits are an Admin's decision, signed in or with an Admin service-account key; no agent or MCP tool reads or changes them."
 	adminPausesAll       = "Only an Admin pauses or resumes every saved agent at once, signed in or with an Admin service-account key; no agent, MCP tool or trigger does."
@@ -37,6 +38,7 @@ var exceptions = map[string]missing{
 	"DELETE /grants/{id}":                                             {mcp: peoplesDecisions, cli: peoplesDecisions},
 	"DELETE /invites/{id}":                                            {mcp: noDelete},
 	"DELETE /mcp-sources/{uid}":                                       {mcp: mcpSources},
+	"DELETE /model-providers/{id}":                                    {mcp: providersAdminOnly},
 	"DELETE /me/grants/{id}":                                          {mcp: peoplesDecisions, cli: peoplesDecisions},
 	"DELETE /me/home-dashboard":                                       {cli: notBuilt},
 	"DELETE /messages/{message_id}":                                   {mcp: noDelete},
@@ -129,6 +131,7 @@ var exceptions = map[string]missing{
 	"GET /stars":                                                      {cli: starsKeys},
 	"GET /teams":                                                      {mcp: notBuilt},
 	"GET /users":                                                      {mcp: notBuilt},
+	"GET /model-providers":                                            {mcp: providersAdminOnly},
 	"GET /webhooks":                                                   {mcp: webhooksAdminOnly},
 	"GET /webhooks/{id}/deliveries":                                   {mcp: webhooksAdminOnly},
 	"PATCH /datasources/{uid}":                                        {mcp: notBuilt},
@@ -138,6 +141,7 @@ var exceptions = map[string]missing{
 	"PATCH /prompts/{id}":                                             {mcp: notBuilt, cli: notBuilt},
 	"PATCH /service-accounts/{id}":                                    {mcp: notBuilt, cli: keysCannotManageKeys},
 	"PATCH /users/{id}":                                               {mcp: notBuilt, cli: notBuilt},
+	"PATCH /model-providers/{id}":                                     {mcp: providersAdminOnly},
 	"PATCH /webhooks/{id}":                                            {mcp: webhooksAdminOnly},
 	"POST /auth/logout":                                               {mcp: authOutside, cli: authOutside},
 	"POST /chats/{id}/pins":                                           {mcp: notBuilt, cli: pinsKeys},
@@ -187,6 +191,7 @@ var exceptions = map[string]missing{
 	"POST /threads/{thread_id}/read":                                  {mcp: notBuilt, cli: notBuilt},
 	"POST /users/{id}/deactivate":                                     {mcp: notBuilt, cli: notBuilt},
 	"POST /users/{id}/reactivate":                                     {mcp: notBuilt, cli: notBuilt},
+	"POST /model-providers":                                           {mcp: providersAdminOnly},
 	"POST /webhooks":                                                  {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/secret":                                      {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},

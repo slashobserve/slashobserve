@@ -261,8 +261,13 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 func (h *ObserveHandler) getAgent(c *gin.Context) {
 	info := agentInfoJSON{Available: h.service.Available(), Models: []string{}}
 	if info.Available {
+		models, err := h.service.CatalogueFor(c.Request.Context())
+		if err != nil {
+			h.service.fail(c, "read the model catalogue", err)
+			return
+		}
 		info.Provider, info.Model = &h.opts.Provider, &h.opts.Model
-		info.Models = h.service.Catalogue().Models()
+		info.Models = models.Models()
 		if h.opts.Effort != "" {
 			info.Effort = &h.opts.Effort
 		}
@@ -287,7 +292,12 @@ func (h *ObserveHandler) getAgent(c *gin.Context) {
 }
 
 func (h *ObserveHandler) getModels(c *gin.Context) {
-	c.JSON(http.StatusOK, h.service.Catalogue().View())
+	models, err := h.service.CatalogueFor(c.Request.Context())
+	if err != nil {
+		h.service.fail(c, "read the model catalogue", err)
+		return
+	}
+	c.JSON(http.StatusOK, models.View())
 }
 
 func (h *ObserveHandler) createObserve(c *gin.Context) {

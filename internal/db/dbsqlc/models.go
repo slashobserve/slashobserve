@@ -697,6 +697,20 @@ type McpSourceTool struct {
 	WorkspaceID     pgtype.UUID
 }
 
+type ModelProvider struct {
+	WorkspaceID   pgtype.UUID
+	ID            pgtype.UUID
+	Uid           string
+	Kind          string
+	Label         string
+	BaseUrl       pgtype.Text
+	KeyCiphertext []byte
+	Models        []string
+	DefaultEffort pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type OauthClient struct {
 	ID           string
 	Name         pgtype.Text

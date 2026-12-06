@@ -61,6 +61,9 @@ Only packages whose purpose the name does not make obvious.
 - `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
   `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then `Ask.Grade` (pure) decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
+- `modelproviders`: the one writer of `model_providers`, an Admin's extra model providers per workspace; the `SLASHOBSERVE_LLM_*` provider is never stored and stays every workspace's default.
+  A key is sealed with `sealed.PurposeModelProviderKey` and read only by `ProviderSettings` at claim; no response, log line or audit entry carries it, and `TestAProviderKeyNeverLeavesTheServer` greps for it.
+  A base URL is checked at save and again at claim; there is no dial-time or DNS-rebinding guard, because the harness dials the provider itself.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A webhook request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.

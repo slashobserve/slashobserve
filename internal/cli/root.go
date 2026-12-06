@@ -58,6 +58,7 @@ type app struct {
 	activity          activityOptions
 	audit             auditOptions
 	webhooks          webhooksOptions
+	modelProviders    modelProviderOptions
 	people            peopleOptions
 	savedSearchList   savedSearchListOptions
 	savedSearchSave   savedSearchSaveOptions

@@ -462,6 +462,20 @@ describe("model choice", () => {
       ["openai", ["GPT"]],
     ])
   })
+
+  it("labels a group by the name of the provider an Admin added", () => {
+    const record = entry({
+      id: "prov-k3f9a2x7/llama",
+      provider: "prov-k3f9a2x7",
+      provider_label: "Local vLLM",
+      environment: false,
+      model: "llama",
+      label: "llama",
+    })
+    expect(
+      providerGroups([sonnet, gpt, record]).map((group) => group.label)
+    ).toEqual(["Anthropic", "OpenAI-compatible", "Local vLLM"])
+  })
 })
 
 describe("answers in threads", () => {

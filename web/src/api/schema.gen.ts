@@ -2574,6 +2574,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the server's own model provider and the workspace's model providers.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured. `providers` are the providers an Admin added to this workspace, oldest first. A response never carries a provider's key; `key_set` says whether one is stored.
+         */
+        get: operations["listModelProviders"];
+        put?: never;
+        /**
+         * Add a model provider to the workspace.
+         * @description Only Admins can call this endpoint. The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them. The key is stored encrypted with the workspace's data key, is never returned and never logged. A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it. The address is checked again each time a run starts on the provider. A model with no price in `SLASHOBSERVE_LLM_PRICES_FILE` stays usable by people and is refused for triggers and saved-agent runs that need a cost limit. At most 20 providers can be added. It is refused with 409 `no_environment_provider` while the server has no provider of its own, because the agent is off then.
+         */
+        post: operations["createModelProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a model provider.
+         * @description Only Admins can call this endpoint. A provider that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`; change those to another model first. Runs that already finished keep showing the model they ran on. Its host leaves the outbound allowlist when nothing else uses it and the allowlist is not locked by configuration.
+         */
+        delete: operations["deleteModelProvider"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a model provider's label, base URL, key, models or default effort.
+         * @description Only Admins can call this endpoint. The kind never changes. Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows. Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The base URL is checked as when adding.
+         */
+        patch: operations["updateModelProvider"];
+        trace?: never;
+    };
     "/observe": {
         parameters: {
             query?: never;
@@ -4572,7 +4622,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the key that seals the workspace's stored credentials.
-         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. Datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets are sealed with a data key of their workspace, which `SLASHOBSERVE_SECRET_KEY` seals in turn. This makes a new data key, seals every stored credential again with it, and keeps the old key only to open anything a slow server wrote in the meantime. No credential changes, so nothing else needs editing, and the response never carries key material. `resealed` counts the values sealed again for each kind, and `unreadable` counts the ones `SLASHOBSERVE_SECRET_KEY` cannot open, which stay as they are.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. Datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets and model provider keys are sealed with a data key of their workspace, which `SLASHOBSERVE_SECRET_KEY` seals in turn. This makes a new data key, seals every stored credential again with it, and keeps the old key only to open anything a slow server wrote in the meantime. No credential changes, so nothing else needs editing, and the response never carries key material. `resealed` counts the values sealed again for each kind, and `unreadable` counts the ones `SLASHOBSERVE_SECRET_KEY` cannot open, which stay as they are.
          */
         post: operations["rotateWorkspaceSecretKey"];
         delete?: never;
@@ -5684,7 +5734,7 @@ export interface components {
             /** @description The webhooks, Grafana connections, datasources and MCP sources whose address this entry allows, so removing it would stop them; empty for anyone but an Admin, because those objects are Admin only. */
             used_by: {
                 /** @enum {string} */
-                kind: "webhook" | "grafana_connection" | "datasource" | "mcp_source";
+                kind: "webhook" | "grafana_connection" | "datasource" | "mcp_source" | "model_provider";
                 name: string;
             }[];
             /**
@@ -7787,9 +7837,13 @@ export interface components {
             default_model: string | null;
         };
         ModelEntry: {
-            /** @description The model in `provider/model` form, as `model` takes it. */
+            /** @description The model in `provider/model` form, as `model` takes it. For a provider an Admin added, `provider` is that provider's `uid`. */
             id: string;
             provider: string;
+            /** @description The label of the provider an Admin added; empty for the server's own provider. */
+            provider_label: string;
+            /** @description Whether the model belongs to the provider the server is configured with through `SLASHOBSERVE_LLM_*`, which a bare model name means. */
+            environment: boolean;
             /** @description The model name the provider is called with. */
             model: string;
             /** @description The name to show a person. */
@@ -7800,6 +7854,68 @@ export interface components {
             default_effort: string | null;
             /** @description Whether the server can compute a run's cost on this model. */
             priced: boolean;
+        };
+        ModelProvider: {
+            /** Format: uuid */
+            id: string;
+            /** @description The provider's short name in `provider/model` ids, such as `prov-k3f9a2x7`. */
+            uid: string;
+            /**
+             * @description `openai_compatible` is a base URL that speaks the OpenAI API, such as vLLM, Ollama or a gateway.
+             * @enum {string}
+             */
+            kind: "anthropic" | "openai" | "openai_compatible";
+            label: string;
+            /** @description The address the provider is called at; null for the provider's own default address. */
+            base_url: string | null;
+            /** @description Whether a key is stored. The key is never returned. */
+            key_set: boolean;
+            models: string[];
+            default_effort: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The provider the server is configured with through `SLASHOBSERVE_LLM_*`. It is set by the server's environment, is not stored and cannot be changed here. */
+        EnvironmentModelProvider: {
+            provider: string;
+            /** @description The host of `SLASHOBSERVE_LLM_BASE_URL`, null when the provider's own address is used. */
+            host: string | null;
+            models: components["schemas"]["ModelEntry"][];
+        };
+        ModelProviderList: {
+            environment: components["schemas"]["EnvironmentModelProvider"] | null;
+            providers: components["schemas"]["ModelProvider"][];
+        };
+        CreateModelProviderRequest: {
+            /** @enum {string} */
+            kind: "anthropic" | "openai" | "openai_compatible";
+            label: string;
+            /** @description Required for `openai_compatible`; optional otherwise, for a gateway in front of the provider. */
+            base_url?: string;
+            /** @description Required for `anthropic` and `openai`; optional for `openai_compatible`. */
+            api_key?: string;
+            models: string[];
+            /** @description One of the efforts the kind takes; empty or omitted lets the provider pick. */
+            default_effort?: string;
+        };
+        UpdateModelProviderRequest: {
+            label?: string;
+            base_url?: string;
+            /** @description Replaces the stored key; an empty string clears it, which only `openai_compatible` allows. */
+            api_key?: string;
+            models?: string[];
+            default_effort?: string;
+        };
+        InvalidModelProviderError: {
+            error: string;
+            /** @enum {string} */
+            code: "invalid_model_provider";
+            fields: {
+                field: string;
+                message: string;
+            }[];
         };
         AgentInfo: {
             available: boolean;
@@ -10010,6 +10126,7 @@ export interface components {
                 mcp_sources: number;
                 grafana_connections: number;
                 webhooks: number;
+                model_providers: number;
                 /** @description Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were. */
                 unreadable: number;
             };
@@ -18021,6 +18138,176 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listModelProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProviderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    createModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateModelProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description The provider is added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description The role is too low (`forbidden_role`), or the base URL's host is not allowed to be called (`outbound_domain_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server has no provider of its own (`no_environment_provider`), the label is taken (`label_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description A field is not valid (`invalid_model_provider`, with the fields to fix), 20 providers already exist (`too_many_model_providers`), or the outbound allowlist is full (`too_many_domains`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidModelProviderError"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    deleteModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A saved agent, a queued run or a queued chat turn names it (`provider_in_use`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateModelProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description The role is too low (`forbidden_role`), or the new base URL's host is not allowed to be called (`outbound_domain_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description A field is not valid (`invalid_model_provider`, with the fields to fix), or the outbound allowlist is full (`too_many_domains`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidModelProviderError"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

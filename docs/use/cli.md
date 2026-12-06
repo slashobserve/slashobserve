@@ -313,6 +313,31 @@ observe "why is checkout slow" --model anthropic/claude-sonnet-5-5 --effort low
 With `--json` it prints the response of `GET /api/v1/models`.
 It prints `No model is configured; prompts cannot run.` when the server has no model provider.
 
+`--json` also shows each model's provider label and whether it is the server's own provider (`environment`).
+A model of a provider an Admin added has the id `<provider UID>/<model>`; a bare model name means the server's own provider.
+
+### Add model providers
+
+An Admin adds model providers to the workspace with `observe models providers`, beside the one the server is configured with; see [Models and providers](../operate/models-and-providers.md).
+Every verb needs an Admin key, and the provider's key is write-only: it is read from a file or from standard input and never printed.
+
+```sh
+printf '%s' "$OPENAI_KEY" | observe models providers add --kind openai --label OpenAI --model gpt-5 --key-file -
+observe models providers add --kind openai_compatible --label vLLM --base-url http://vllm.internal:8000/v1 --model llama-3.3-70b
+observe models providers list
+observe models providers edit <provider ID> --model llama-3.3-70b --model qwen3-32b --default-effort low
+observe models providers edit <provider ID> --clear-key
+observe models providers remove <provider ID>
+```
+
+- `list` prints the provider the server is configured with as "Set by the server's environment", then each added provider's `ID`, `UID`, label, kind, base URL, whether a key is set, models and default effort.
+- `add` needs `--kind`, `--label` and at least one `--model`, and `--base-url` for `openai_compatible`.
+- `edit` changes only the flags you pass, and `--model` replaces the whole list.
+  `--clear-key` removes the key and only an `openai_compatible` provider allows it.
+- `remove` deletes the provider and its key, and is refused while a saved agent, a trigger or a queued run or chat turn names its models.
+
+The calls are `GET`, `POST`, `PATCH` and `DELETE` on `/api/v1/model-providers`, audited as `model_provider.create`, `model_provider.update` and `model_provider.delete`.
+
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
 Four more flags shape a follow-up:
@@ -2075,7 +2100,7 @@ It needs an Admin key and takes no flags other than `--json` and `-q`.
 observe workspace rotate-secret-key
 ```
 
-It prints `Rotated the workspace's secret key to version <n>` and how many datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets were sealed again.
+It prints `Rotated the workspace's secret key to version <n>` and how many datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets and model provider keys were sealed again.
 A credential the server cannot read with `SLASHOBSERVE_SECRET_KEY` is left as it is and counted in a notice.
 Without `SLASHOBSERVE_SECRET_KEY` the command fails with `secret_key_missing`.
 The same call is `POST /api/v1/workspace/secret-key/rotate`, and it is audited as `workspace.secret_key_rotate`.
@@ -2308,6 +2333,7 @@ These commands need more.
 | Editor | `investigate`, `folders create`, `health repair`, `annotate` without `--dashboard` |
 | Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run`, `workspace rotate-secret-key` |
 | Admin | `datasources get`, `add`, `edit`, `test` and `remove` |
+| Admin | `models providers` |
 | Admin | `requests list --scope all`, `chats list --scope all`, `folders permissions admins-only` |
 | Admin | `investigate --as-of` |
 | Comment on the target | `comments add`, `comments people` |
@@ -2352,6 +2378,9 @@ Every command also takes the global flags.
 | `open [<id or address>]` | None. |
 | `doctor` | None. |
 | `models` | None. |
+| `models providers list`, `remove <provider id>` | None. |
+| `models providers add` | `--kind`, `--label`, `--base-url`, `--key-file`, `--model`, `--default-effort` |
+| `models providers edit <provider id>` | `--label`, `--base-url`, `--key-file`, `--clear-key`, `--model`, `--default-effort` |
 | `skill install` | `--dir` |
 | `completion bash`, `zsh`, `fish` | None. |
 

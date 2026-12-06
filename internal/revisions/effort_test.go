@@ -242,3 +242,98 @@ func TestAnInstallWithNoCatalogueRecordsNoModelOrEffort(t *testing.T) {
 		t.Errorf("the claim carries %q %q", held.Request.Model, held.Request.Effort)
 	}
 }
+
+func twoProviders() catalogue.Catalogue {
+	return catalogue.Merge(
+		testCatalogue("claude", "haiku"),
+		catalogue.New(catalogue.Input{Provider: "prov-aaaaaaaa", ProviderLabel: "vLLM", Record: true, Models: []string{"llama"}, Efforts: []string{"low", "high"}, Effort: "low", QuestionEffort: "high"}),
+		catalogue.New(catalogue.Input{Provider: "prov-bbbbbbbb", ProviderLabel: "OpenAI", Record: true, Models: []string{"gpt-5"}, Efforts: []string{"minimal", "low"}}),
+	)
+}
+
+func TestRunsOnTwoProvidersEachRecordAndClaimTheirOwnModelAndEffort(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(twoProviders()))
+	ada := w.user("Ada", auth.RoleEditor)
+
+	for _, c := range []struct {
+		ask       map[string]any
+		want      [2]any
+		wantModel string
+	}{
+		{map[string]any{"model": "claude"}, [2]any{"claude", "medium"}, "claude"},
+		{map[string]any{"model": "prov-aaaaaaaa/llama"}, [2]any{"prov-aaaaaaaa/llama", "low"}, "prov-aaaaaaaa/llama"},
+		{map[string]any{"model": "prov-aaaaaaaa/llama", "kind": "investigate"}, [2]any{"prov-aaaaaaaa/llama", "high"}, "prov-aaaaaaaa/llama"},
+		{map[string]any{"model": "gpt-5", "effort": "minimal"}, [2]any{"prov-bbbbbbbb/gpt-5", "minimal"}, "prov-bbbbbbbb/gpt-5"},
+	} {
+		c.ask["prompt"] = "Why is checkout slow?"
+		id := w.start(ada, c.ask)["id"].(string)
+		if got := choiceOfRun(t, w.get(ada, id)); got != c.want {
+			t.Errorf("%v recorded %v, want %v", c.ask, got, c.want)
+		}
+		held := w.claim(builtin)
+		if held.Request.Model != c.wantModel || held.Request.Effort != c.want[1] {
+			t.Errorf("%v claimed %q %q", c.ask, held.Request.Model, held.Request.Effort)
+		}
+		if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAModelOrEffortOfAnotherProviderIsRefusedNamingWhatThatProviderTakes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(twoProviders()))
+	ada := w.user("Ada", auth.RoleEditor)
+
+	effort := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "model": "prov-bbbbbbbb/gpt-5", "effort": "high"}, http.StatusBadRequest)
+	if effort["code"] != CodeEffortNotAllowed || effort["error"] != "effort is not one the model takes; prov-bbbbbbbb/gpt-5 takes minimal, low" {
+		t.Errorf("an effort the second provider's model does not take = %v", effort)
+	}
+	model := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "model": "prov-cccccccc/llama"}, http.StatusBadRequest)
+	if model["code"] != CodeModelNotAllowed {
+		t.Errorf("a provider that does not exist = %v", model)
+	}
+	w.noClaim(builtin)
+}
+
+func TestARunOnAProviderThatWentAwayFailsAtClaimInsteadOfMovingToTheDefaultModel(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(twoProviders()))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "prov-aaaaaaaa/llama"})["id"].(string)
+	bare := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "claude"})["id"].(string)
+
+	w.svc.catalogue = testCatalogue("claude", "haiku")
+	held := w.claim(builtin)
+	if held.Request.Model != "claude" || held.Row.ID.String() != bare {
+		t.Errorf("claimed %s as %q, want the run on the default provider", held.Row.ID, held.Request.Model)
+	}
+	w.noClaim(builtin)
+	got := w.get(ada, id)
+	if got["state"] != "failed" || got["failure_code"] != string(FailureProviderError) || got["error"] != "the model provider this run asked for no longer exists" {
+		t.Errorf("run = %v", got)
+	}
+	if w.get(ada, bare)["state"] == "failed" {
+		t.Error("a bare model name failed instead of keeping the fallback")
+	}
+}
+
+func TestAQueuedTurnOnAProviderThatWentAwayFailsInsteadOfMovingToTheDefaultModel(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(twoProviders()))
+	ada := w.user("Ada", auth.RoleEditor)
+	first := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
+	chat := first["chat_id"].(string)
+	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare", "model": "prov-aaaaaaaa/llama"}, http.StatusOK)
+	w.failWith(first["id"].(string), FailureProviderError)
+
+	w.svc.catalogue = testCatalogue("claude", "haiku")
+	if n, err := w.svc.StartDueQueuedTurns(t.Context()); err != nil || n != 1 {
+		t.Fatalf("started = %d, %v", n, err)
+	}
+	w.noClaim(builtin)
+	if state, failure, message := w.turnOutcome(chat, "Then compare"); state != "failed" || failure != string(FailureProviderError) || message != modelProviderGoneMessage {
+		t.Errorf("the queued turn = %s %s %q", state, failure, message)
+	}
+}

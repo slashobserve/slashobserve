@@ -64,6 +64,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/metrics"
+	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	"github.com/slashobserve/slashobserve/internal/news"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/pins"
@@ -503,8 +504,12 @@ func Run(ctx context.Context, set extension.Set) error {
 			return err == nil
 		}),
 	}
-	models := catalogueOf(cfg.LLM)
-	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, models, baseObserveOpts, revisionOpts)
+	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
+	providers := modelproviders.New(modelproviders.Deps{
+		DB: database, Key: keyring, Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked,
+		Env: catalogueOf(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Prices: cfg.LLM.Prices, Logger: logger,
+	})
+	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, providers, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	savedAgentTools := &savedAgentTools{}
 	savedAgentsService := studio.New(studio.Config{
@@ -513,11 +518,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
 		},
-		Choice: func(ctx context.Context, model, effort *string) error {
-			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
-			return err
-		},
-		Priced:              models.Priced,
+		Choice:              chosenModel(revisionsService.ResolveChoice),
+		Priced:              pricedBy(providers),
 		Activity:            activityStore,
 		Rules:               signalsService,
 		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
@@ -533,7 +535,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
-		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
+		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
 	runSessions := runsession.New(runsession.Config{
@@ -541,7 +543,6 @@ func Run(ctx context.Context, set extension.Set) error {
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
 		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
 	})
-	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
 	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
 		DB: database, Key: keyring, Domains: outbound,
@@ -582,7 +583,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		DraftBudget:    draftbudget.New(database),
 		PublicURL:      cfg.PublicURL,
 		MCPSources:     mcpSourcesService,
-		Models:         models,
+		Models:         providers,
 		PublicLinks:    publicLinks,
 		Logger:         logger,
 		LedgerTool:     cfg.Agent.InvestigationLoop,
@@ -742,6 +743,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			discoveryhttp.NewHandler(toolRegistry, logger),
 			datasourceadmin.NewHandler(datasourceAdmin, logger),
 			inboundmcp.NewHandler(mcpSourcesService, logger),
+			modelproviders.NewHandler(providers, logger),
 			tailhttp.NewHandler(registry, proxyRunner, authService, logger),
 			signals.NewHandler(signalsService, logger),
 			pins.NewHandler(pins.New(database, folderAccess), logger),
@@ -1117,7 +1119,7 @@ func warnOptInLogging(logger *slog.Logger, cfg config.Config) {
 	}
 }
 
-func withBuiltInAgent(cfg config.LLM, models catalogue.Catalogue, observe revisions.ObserveOptions, opts []revisions.Option) (revisions.ObserveOptions, []revisions.Option) {
+func withBuiltInAgent(cfg config.LLM, models catalogue.Source, observe revisions.ObserveOptions, opts []revisions.Option) (revisions.ObserveOptions, []revisions.Option) {
 	provider, model, ok := configuredModel(cfg)
 	if !ok {
 		return observe, opts
@@ -1145,6 +1147,27 @@ func catalogueOf(llm config.LLM) catalogue.Catalogue {
 		QuestionEffort: llm.QuestionEffort,
 		Prices:         llm.Prices,
 	})
+}
+
+func chosenModel(resolve func(context.Context, *string, *string) (catalogue.Choice, error)) func(context.Context, *string, *string) (string, error) {
+	return func(ctx context.Context, model, effort *string) (string, error) {
+		choice, err := resolve(ctx, model, effort)
+		return choice.Model, err
+	}
+}
+
+func pricedBy(models catalogue.Source) func(context.Context, *string) (bool, error) {
+	return func(ctx context.Context, model *string) (bool, error) {
+		available, err := models.For(ctx)
+		return available.Priced(model), err
+	}
+}
+
+func hostOf(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 func reportedEffort(llm config.LLM) string {
