@@ -54,6 +54,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Never hand-edit generated files (`internal/db/dbsqlc`, web Spec types and validator, `web/src/api/schema*.gen.ts`); CI fails when `make generate` changes one.
 - Prefer deep modules, accept dependencies instead of creating them, and add a seam only when two adapters exist.
 - Write no docstrings or comments unless they state a constraint the code cannot show.
+- Every new table carries `workspace_id`, its foreign key to `workspaces` and a row-level security policy, or goes on `Shared` in `internal/db/dbtest/isolation.go` with a reason; a table off `Shared` also needs a seed in `internal/db/dbtest/seeds.go`; `TestEveryTableIsInAWorkspaceOrListed` and `TestEveryTableKeepsAWorkspaceToItsOwnRows` fail otherwise (details in `internal/db/CLAUDE.md`).
 - Compose services go in `deploy/compose/compose.yaml` with no `build:` (that is `compose.build.yaml`); publish a port only if a browser or developer needs it, on 127.0.0.1 with a `${...}` override.
 - `tools/codeserver` serves nothing outside its root (`TestEscapesAreRefused`, `TestSymlinksInsideTheRoot`).
 - Benchmark tests are pure logic (no Docker, Kubernetes, network or model), and `benchmarks/` copies nothing from the AGPL-3.0 o11y-bench or any benchmark's prompts, problems or rubrics.
