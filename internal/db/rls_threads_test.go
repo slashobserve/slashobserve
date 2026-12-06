@@ -411,8 +411,7 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_indexes WHERE tablename IN ('threads', 'thread_messages') AND (indexname LIKE '%\_ws\_idx' OR indexname LIKE '%\_workspace\_id\_id\_%')`); n != 0 {
 		t.Errorf("%d workspace indexes are left after the way back", n)
 	}
-	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"access_requests", "activity", "audit_events", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "thread_mentions", "thread_messages", "thread_reads", "threads"}}
-	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
+	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "audit_events", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "thread_mentions", "thread_messages", "thread_reads", "threads"}) {
 		t.Errorf("after the way back: %s", problem)
 	}
 }

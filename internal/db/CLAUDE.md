@@ -18,7 +18,7 @@
 - A view over a table in a workspace has `security_invoker = true` or a `<alias>.workspace_id = current_setting('slashobserve.workspace_id')::uuid` filter on every such table it reads, because a view otherwise runs with its owner's rights and bypasses the policy.
   The check takes a filter only as a top-level `AND` term of the `WHERE` of the query that reads the table, or of the `ON` of an inner or left join that brings it in, never under `OR` or `NOT`.
   Each view is checked on its own: Postgres reads an invoker view's tables as the current user even from inside an owner's view, and functions run as the caller, so only `SECURITY DEFINER` functions bypass the policy, and the check refuses every one.
-- An edition checks its own tables with `dbtest.IsolationProblems(t, d, dbtest.Unconverted{...})`, passing its lists from its own tests instead of adding them to core's.
+- An edition checks its own tables with `dbtest.IsolationProblems(t, d, dbtest.Tables{Shared: ...})`, passing its `Shared` tables, each with a reason, from its own tests instead of adding them to core's.
 - The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
 
 ## Workspace

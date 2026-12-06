@@ -1,8 +1,10 @@
 package db_test
 
 import (
+	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -17,16 +19,31 @@ func TestEveryTableIsInAWorkspaceOrListed(t *testing.T) {
 }
 
 const (
-	notConverted    = " needs a workspace_id column, row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on a list"
+	notConverted    = " needs a workspace_id uuid NOT NULL column with a foreign key to workspaces, row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on the Shared list with a reason"
+	sharedButIn     = " is on the Shared list but has a workspace_id column or a policy; take it off the list or drop them"
+	noKeyStale      = " is listed as having no foreign key to workspaces, but has one or no reason is given; take it off the list or give the reason"
+	sharedNoReason  = " is on the Shared list without a reason"
+	appRoleBroad    = " is the app role and must not be a superuser, bypass row-level security or own a table"
 	viewNotIsolated = " reads a table in a workspace, so it needs security_invoker or a workspace_id filter on every such table it reads"
 	ownerRights     = " is SECURITY DEFINER, so it runs with its owner's rights and bypasses row-level security wherever it is called"
 )
+
+func isolationProblemsExcept(t *testing.T, d *dbtest.Database, notYet []string) []string {
+	t.Helper()
+	var kept []string
+	for _, problem := range dbtest.IsolationProblems(t, d) {
+		if !slices.ContainsFunc(notYet, func(table string) bool { return strings.HasPrefix(problem, table+" ") }) {
+			kept = append(kept, problem)
+		}
+	}
+	return kept
+}
 
 func TestATableOnlyPartlyInAWorkspaceFailsTheIsolationCheck(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	inWorkspace := func(table, policy string) {
-		d.Exec(t, `CREATE TABLE `+table+` (id int, workspace_id uuid)`)
+		d.Exec(t, `CREATE TABLE `+table+` (id int, workspace_id uuid NOT NULL REFERENCES workspaces (id))`)
 		d.Exec(t, `ALTER TABLE `+table+` ENABLE ROW LEVEL SECURITY`)
 		d.Exec(t, `CREATE POLICY `+table+`_workspace ON `+table+` `+policy)
 	}
@@ -40,7 +57,13 @@ func TestATableOnlyPartlyInAWorkspaceFailsTheIsolationCheck(t *testing.T) {
 	d.Exec(t, `CREATE POLICY second_policy_probe_open ON second_policy_probe FOR SELECT USING (true)`)
 	inWorkspace("forced_probe", scoped)
 	d.Exec(t, `ALTER TABLE forced_probe FORCE ROW LEVEL SECURITY`)
-	d.Exec(t, `CREATE TABLE disabled_probe (id int, workspace_id uuid)`)
+	d.Exec(t, `CREATE TABLE disabled_probe (id int, workspace_id uuid NOT NULL REFERENCES workspaces (id))`)
+	inWorkspace("no_key_probe", scoped)
+	d.Exec(t, `ALTER TABLE no_key_probe DROP CONSTRAINT no_key_probe_workspace_id_fkey`)
+	inWorkspace("nullable_probe", scoped)
+	d.Exec(t, `ALTER TABLE nullable_probe ALTER COLUMN workspace_id DROP NOT NULL`)
+	inWorkspace("other_key_probe", scoped)
+	d.Exec(t, `ALTER TABLE other_key_probe DROP CONSTRAINT other_key_probe_workspace_id_fkey, ADD COLUMN parent uuid REFERENCES workspaces (id)`)
 	d.Exec(t, `CREATE POLICY disabled_probe_workspace ON disabled_probe `+scoped)
 	d.Exec(t, `CREATE TABLE unlisted_probe (id int)`)
 	d.Exec(t, `CREATE TABLE decoy_migrations (id int)`)
@@ -73,8 +96,11 @@ func TestATableOnlyPartlyInAWorkspaceFailsTheIsolationCheck(t *testing.T) {
 		"instance is listed but no such table exists",
 		"decoy_migrations" + notConverted,
 		"disabled_probe" + notConverted,
-		"jobs is in a workspace; take it off its list",
+		"jobs" + sharedButIn,
 		"missing_ok_probe" + notConverted,
+		"no_key_probe" + notConverted,
+		"nullable_probe" + notConverted,
+		"other_key_probe" + notConverted,
 		"second_policy_probe" + notConverted,
 		"unlisted_probe" + notConverted,
 		"weak_check_probe" + notConverted,
@@ -103,12 +129,60 @@ func TestAnEditionsTablesPassTheIsolationCheckFromTheirOwnLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, want := dbtest.IsolationProblems(t, empty), []string{"ee_widgets" + notConverted}; !slices.Equal(got, want) {
-		t.Errorf("problems without the edition's lists = %q, want %q", got, want)
+		t.Errorf("problems without the edition's list = %q, want %q", got, want)
 	}
-	if got := dbtest.IsolationProblems(t, empty, dbtest.Unconverted{NotYetInAWorkspace: []string{"ee_widgets"}}); len(got) != 0 {
-		t.Errorf("problems with the edition's lists = %q", got)
+	shared := dbtest.Tables{Shared: map[string]string{"ee_widgets": "A catalogue of the edition's widgets, the same for every workspace."}}
+	if got := dbtest.IsolationProblems(t, empty, shared); len(got) != 0 {
+		t.Errorf("problems with the edition's list = %q", got)
 	}
-	if got, want := dbtest.IsolationProblems(t, empty, dbtest.Unconverted{Shared: []string{"jobs"}, NotYetInAWorkspace: []string{"ee_widgets"}}), []string{"jobs is on both lists"}; !slices.Equal(got, want) {
-		t.Errorf("problems with a table on two lists = %q, want %q", got, want)
+	noReason := dbtest.Tables{Shared: map[string]string{"ee_widgets": ""}}
+	if got, want := dbtest.IsolationProblems(t, empty, noReason), []string{"ee_widgets" + sharedNoReason}; !slices.Equal(got, want) {
+		t.Errorf("problems with no reason = %q, want %q", got, want)
+	}
+	if got, want := dbtest.IsolationProblems(t, empty, dbtest.Tables{Shared: map[string]string{"ee_widgets": "x", "ee_gone": "x"}}), []string{"ee_gone is listed but no such table exists"}; !slices.Equal(got, want) {
+		t.Errorf("problems with a table that does not exist = %q, want %q", got, want)
+	}
+}
+
+func TestATableWithoutAForeignKeyToWorkspacesNeedsAReasonOnItsList(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	d.Exec(t, `CREATE TABLE trail_probe (id int, workspace_id uuid NOT NULL)`)
+	d.Exec(t, `ALTER TABLE trail_probe ENABLE ROW LEVEL SECURITY`)
+	d.Exec(t, `CREATE POLICY trail_probe_workspace ON trail_probe USING (workspace_id = current_setting('slashobserve.workspace_id')::uuid)`)
+	if got, want := dbtest.IsolationProblems(t, d), []string{"trail_probe" + notConverted}; !slices.Equal(got, want) {
+		t.Errorf("problems without a list = %q, want %q", got, want)
+	}
+	listed := dbtest.Tables{NoWorkspaceKey: map[string]string{"trail_probe": "It outlives its workspace."}}
+	if got := dbtest.IsolationProblems(t, d, listed); len(got) != 0 {
+		t.Errorf("problems with the list = %q", got)
+	}
+	d.Exec(t, `ALTER TABLE trail_probe ADD FOREIGN KEY (workspace_id) REFERENCES workspaces (id)`)
+	if got, want := dbtest.IsolationProblems(t, d, listed), []string{"trail_probe" + noKeyStale}; !slices.Equal(got, want) {
+		t.Errorf("problems with a stale list = %q, want %q", got, want)
+	}
+}
+
+func TestTheAppRoleMustNotBypassRowLevelSecurityOrOwnATable(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, change string }{
+		{"a superuser", `ALTER ROLE %s SUPERUSER`},
+		{"BYPASSRLS", `ALTER ROLE %s BYPASSRLS`},
+		{"a table owner", `ALTER TABLE saved_prompts OWNER TO %s`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := dbtest.New(t)
+			if err := d.EnsureAppRole(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got := dbtest.IsolationProblems(t, d); len(got) != 0 {
+				t.Fatalf("problems before the change = %q", got)
+			}
+			d.Exec(t, fmt.Sprintf(c.change, d.AppRole()))
+			if got, want := dbtest.IsolationProblems(t, d), []string{d.AppRole() + appRoleBroad}; !slices.Equal(got, want) {
+				t.Errorf("problems = %q, want %q", got, want)
+			}
+		})
 	}
 }
