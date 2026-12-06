@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -221,6 +222,13 @@ func refuseOtherWorkspaces(ctx context.Context, q *dbsqlc.Queries, mode config.W
 		return described("workspaces_refused", fmt.Errorf("SLASHOBSERVE_WORKSPACES is single, but %d workspaces exist; set it to multi to serve them", len(live)))
 	}
 	return nil
+}
+
+func pickIn(mode config.WorkspacesMode, authService *auth.Service) func(*gin.Context) workspace.Workspace {
+	if mode != config.WorkspacesMulti {
+		return nil
+	}
+	return authService.Pick
 }
 
 func servedAtBoot(ctx context.Context, q *dbsqlc.Queries, first workspace.Workspace, mode config.WorkspacesMode) (*workspace.Served, error) {
@@ -463,6 +471,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	folderAccess := folders.NewAccess(database)
 	accessRequests := accessrequests.New(database, folderAccess)
 	authService.RecordChanges(database, accessrequests.ChangeLog{ChangeLog: activity.AuthChanges{}, Requests: accessRequests})
+	authService.WarnPastKeyWalk(ctx)
 	files, err := reconcileStartup(ctx, database, authService, keyring, served, cfg, logger)
 	if err != nil {
 		return err
@@ -724,6 +733,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		Workspace:       ws,
+		Pick:            pickIn(cfg.Workspaces, authService),
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
 		PublicURL:       cfg.PublicURL,

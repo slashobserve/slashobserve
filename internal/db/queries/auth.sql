@@ -16,6 +16,12 @@ FROM sessions s JOIN users u ON u.id = s.user_id
 LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deactivated_at IS NULL;
 
+-- name: ListSessionWorkspaces :many
+SELECT m.workspace_id FROM sessions s JOIN users u ON u.id = s.user_id
+JOIN workspace_members m ON m.user_id = u.id
+WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deactivated_at IS NULL
+ORDER BY m.created_at, m.workspace_id;
+
 -- name: TouchUserSeen :exec
 UPDATE users SET last_seen_at = now()
 WHERE id = @id AND last_seen_at < now() - @min_age::interval;

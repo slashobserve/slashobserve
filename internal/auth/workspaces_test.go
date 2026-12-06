@@ -3,12 +3,15 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -177,5 +180,50 @@ func TestInMultiModeTheLastActiveInstallAdminIsNotDeactivated(t *testing.T) {
 	e.d.Exec(t, `UPDATE users SET install_admin_source = 'manual' WHERE email = 'c@example.com'`)
 	if err := deactivate(); err != nil {
 		t.Errorf("deactivating once another install Admin is active = %v", err)
+	}
+}
+
+func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	root := w.signIn("root@example.com")
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	token, hash, _ := opaquetoken.New("sok_")
+	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
+	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
+	unknown, _, _ := opaquetoken.New("sok_")
+	pick := func(cookie *http.Cookie, header string) workspace.Workspace {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
+		if cookie != nil {
+			c.Request.AddCookie(cookie)
+		}
+		if header != "" {
+			c.Request.Header.Set("Authorization", header)
+		}
+		return w.svc.Pick(c)
+	}
+	first := workspace.Default()
+	for _, c := range []struct {
+		name   string
+		cookie *http.Cookie
+		header string
+		want   workspace.Workspace
+	}{
+		{"no credentials", nil, "", first},
+		{"a member of the first workspace", root, "", first},
+		{"a member of payments only", pat, "", w.payments},
+		{"a payments key", nil, "Bearer " + token, w.payments},
+		{"an unknown key", nil, "Bearer " + unknown, first},
+	} {
+		if got := pick(c.cookie, c.header); got != c.want {
+			t.Errorf("%s: picked %v, want %v", c.name, got.ID, c.want.ID)
+		}
+	}
+	for range loginsPerAddressPerMinute {
+		pick(nil, "Bearer "+unknown)
+	}
+	if got := pick(nil, "Bearer "+token); got != first {
+		t.Errorf("an address that spent the sign-in limit on unknown keys still walks to %v", got.ID)
 	}
 }

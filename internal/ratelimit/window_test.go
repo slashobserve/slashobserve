@@ -185,3 +185,23 @@ func TestATotalCountsEveryWorkspaceTogether(t *testing.T) {
 		t.Error("the shared window has a different end in each workspace")
 	}
 }
+
+func TestSpentReadsAKeysCountWithoutTakingFromIt(t *testing.T) {
+	t.Parallel()
+	w, c := newWindow(2, nil)
+	if w.Spent(bare, "a") {
+		t.Error("a fresh window reports a spent key")
+	}
+	w.Allow(bare, "a")
+	if w.Spent(bare, "a") || w.Spent(bare, "a") {
+		t.Error("one of two reported spent")
+	}
+	w.Allow(bare, "a")
+	if !w.Spent(bare, "a") || w.Spent(bare, "b") {
+		t.Errorf("after two: a spent %v, b spent %v", w.Spent(bare, "a"), w.Spent(bare, "b"))
+	}
+	c.t = c.t.Add(time.Minute)
+	if w.Spent(bare, "a") {
+		t.Error("a key is still spent after its window ended")
+	}
+}

@@ -218,9 +218,14 @@ func (s *Service) storedRole(ctx context.Context, idAttr, id, stored string) Rol
 	return role
 }
 
-func (s *Service) lookupKey(ctx context.Context, header string) (dbsqlc.GetKeyPrincipalRow, bool, error) {
+func keyToken(header string) (string, bool) {
 	scheme, token, found := strings.Cut(header, " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") || !opaquetoken.Shaped(token, keyPrefix) {
+	return token, found && strings.EqualFold(scheme, "Bearer") && opaquetoken.Shaped(token, keyPrefix)
+}
+
+func (s *Service) lookupKey(ctx context.Context, header string) (dbsqlc.GetKeyPrincipalRow, bool, error) {
+	token, ok := keyToken(header)
+	if !ok {
 		return dbsqlc.GetKeyPrincipalRow{}, false, nil
 	}
 	row, err := s.queries.GetKeyPrincipal(ctx, opaquetoken.Hash(token))
