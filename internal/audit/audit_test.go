@@ -1023,7 +1023,11 @@ func TestPartitionsAreKeptAheadAndOldOnesPruned(t *testing.T) {
 		names = append(names, n)
 	}
 	_ = rows.Close()
-	if len(names) != 16 || names[0] != "audit_events_"+today.AddDate(0, 0, -3).Format("20060102") || names[15] != "audit_events_"+today.AddDate(0, 0, DaysAhead).Format("20060102") {
+	want := 16
+	if utcDay(time.Now().Add(-time.Hour)).Before(today) {
+		want++
+	}
+	if len(names) != want || names[0] != "audit_events_"+today.AddDate(0, 0, -3).Format("20060102") || names[len(names)-1] != "audit_events_"+today.AddDate(0, 0, DaysAhead).Format("20060102") {
 		t.Errorf("partitions = %v", names)
 	}
 	prune := e.one(`action = 'audit.prune'`)

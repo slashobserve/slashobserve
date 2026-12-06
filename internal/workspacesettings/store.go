@@ -1,0 +1,83 @@
+package workspacesettings
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+
+	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+const sourceEnvironment = "environment"
+
+type Store struct {
+	db          *db.DB
+	logger      *slog.Logger
+	environment map[string]string
+}
+
+func New(database *db.DB, logger *slog.Logger, environment map[string]string) *Store {
+	return &Store{db: database, logger: logger, environment: environment}
+}
+
+func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
+	rows, err := s.db.Queries().ListWorkspaceSettings(ctx)
+	if err != nil {
+		return config.WorkspaceSettings{}, fmt.Errorf("read the workspace settings: %w", err)
+	}
+	settings := config.DefaultWorkspaceSettings()
+	for _, row := range rows {
+		next, err := settings.With(row.Key, row.Value)
+		switch {
+		case errors.Is(err, config.ErrUnknownWorkspaceSetting):
+			continue
+		case err != nil:
+			s.logger.WarnContext(ctx, "stored workspace setting ignored", logattrs.Failure("workspace_setting_invalid", err, slog.String("setting", row.Key))...)
+			next = s.fallback(ctx, settings, row.Key)
+		}
+		settings = next
+	}
+	return settings, nil
+}
+
+func (s *Store) fallback(ctx context.Context, settings config.WorkspaceSettings, key string) config.WorkspaceSettings {
+	current, ok := workspace.From(ctx)
+	if !ok || current.ID != workspace.Default().ID {
+		return settings
+	}
+	raw, given := s.environment[key]
+	if !given {
+		return settings
+	}
+	if next, err := settings.With(key, raw); err == nil {
+		return next
+	}
+	return settings
+}
+
+func (s *Store) SeedFromEnvironment(ctx context.Context) error {
+	keys := slices.AppendSeq(make([]string, 0, len(s.environment)), maps.Keys(s.environment))
+	slices.Sort(keys)
+	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		if err := q.LockWorkspaceSettings(ctx); err != nil {
+			return err
+		}
+		for _, key := range keys {
+			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: s.environment[key], Source: sourceEnvironment}); err != nil {
+				return err
+			}
+		}
+		return q.DeleteWorkspaceSettingsFromEnvironmentExcept(ctx, keys)
+	})
+	if err != nil {
+		return fmt.Errorf("store the environment's workspace settings: %w", err)
+	}
+	return nil
+}

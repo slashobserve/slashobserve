@@ -245,6 +245,7 @@ type FindingJSON struct {
 	DashboardID    *string              `json:"dashboard_id"`
 	FolderID       *string              `json:"folder_id"`
 	AskOn          *FindingAskOnJSON    `json:"ask_on"`
+	Existing       []ExistingJSON       `json:"existing"`
 	Title          string               `json:"title"`
 	Markdown       string               `json:"markdown"`
 	Evidence       []spec.Panel         `json:"evidence"`
@@ -311,6 +312,7 @@ func JSONOf(f Finding, url string) FindingJSON {
 		DashboardID:    httpapi.OptionalString(f.DashboardID),
 		FolderID:       httpapi.OptionalString(f.FolderID),
 		AskOn:          askOn,
+		Existing:       ExistingJSONOf(f.Existing),
 		Title:          f.Title,
 		Markdown:       f.Markdown,
 		Evidence:       evidence,

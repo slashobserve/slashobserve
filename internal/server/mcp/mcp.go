@@ -199,7 +199,7 @@ func listableRunTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 		run, _ := tools.RunFrom(ctx)
 		return slices.DeleteFunc(slices.Clone(listed), func(listed mcplib.Tool) bool {
 			t := byName[listed.Name]
-			return (t.PersonOnly && p.Kind != auth.KindUser) || (!t.Answers && !p.Role.AtLeast(t.MinRole)) || !t.InTask(run)
+			return (t.PersonOnly && p.Kind != auth.KindUser) || (!t.Answers && !p.Role.AtLeast(t.MinRole)) || !t.InTask(run) || !t.OnAllowlist(run)
 		})
 	}
 }

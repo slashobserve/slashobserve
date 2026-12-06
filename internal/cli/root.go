@@ -63,6 +63,9 @@ type app struct {
 	savedSearchSave   savedSearchSaveOptions
 	savedSearchUpdate savedSearchUpdateOptions
 	savedSearchMove   savedSearchMoveOptions
+	agentList         savedAgentListOptions
+	agentSave         savedAgentFlags
+	agentUpdate       savedAgentFlags
 	searching         searchOptions
 	mcpSourcesAdd     mcpSourcesWriteOptions
 	mcpSourcesEdit    mcpSourcesWriteOptions
@@ -181,7 +184,7 @@ func (a *app) command() *cobra.Command {
 	a.addPromptFlags(root)
 	a.addOpenFlag(root)
 
-	root.AddCommand(a.completionCommand(), a.statusCommand(), a.cancelCommand(), a.continueCommand(), a.retryCommand(), a.rerunCommand(), a.concludeCommand(), a.resumeCommand(), a.saveAnswerCommand(), a.shareAnswerCommand(), a.dashboardsCommand(), a.commentsCommand(), a.importCommand(), a.runCommand(), a.investigateCommand(), a.loginCommand(), a.logoutCommand(), a.versionCommand(), a.annotateCommand(), a.healthCommand(), a.openCommand(), a.doctorCommand(), a.modelsCommand(), a.logsCommand(), a.tracesCommand(), a.metricsGroupCommand(), a.grafanaCommand(), a.activityCommand(), a.auditCommand(), a.skillCommand(), a.webhooksCommand(), a.peopleCommand(), a.teamsCommand(), a.savedSearchesCommand(), a.searchCommand(), a.observationsCommand(), a.proposalsCommand(), a.requestsCommand(), a.chatsCommand(), a.datasourcesCommand(), a.accessCommand(), a.mcpSourcesCommand())
+	root.AddCommand(a.completionCommand(), a.statusCommand(), a.cancelCommand(), a.continueCommand(), a.retryCommand(), a.rerunCommand(), a.concludeCommand(), a.resumeCommand(), a.saveAnswerCommand(), a.shareAnswerCommand(), a.dashboardsCommand(), a.commentsCommand(), a.importCommand(), a.runCommand(), a.investigateCommand(), a.loginCommand(), a.logoutCommand(), a.versionCommand(), a.annotateCommand(), a.healthCommand(), a.openCommand(), a.doctorCommand(), a.modelsCommand(), a.logsCommand(), a.tracesCommand(), a.metricsGroupCommand(), a.grafanaCommand(), a.activityCommand(), a.auditCommand(), a.skillCommand(), a.webhooksCommand(), a.peopleCommand(), a.teamsCommand(), a.savedSearchesCommand(), a.agentsCommand(), a.searchCommand(), a.observationsCommand(), a.proposalsCommand(), a.requestsCommand(), a.chatsCommand(), a.datasourcesCommand(), a.accessCommand(), a.mcpSourcesCommand())
 	root.Long += quotedCommandsNote(root)
 	return root
 }

@@ -284,12 +284,12 @@ SELECT count(*) FROM agent_requests WHERE kind = 'build' AND intent = 'ask' AND 
   AND (chat_id IS NULL OR NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = chat_id AND c.observation_id IS NOT NULL));
 
 -- name: EnqueueObserveRequest :one
-INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of, model, effort)
+INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of, model, effort, build_new)
 VALUES (coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), 'ask', 'build', @prompt, @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('requested_by_email'),
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, sqlc.narg('retries_id')::uuid,
   sqlc.narg('chat_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz, sqlc.narg('client_id')::uuid,
   sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid,
-  sqlc.narg('model')::text, sqlc.narg('effort')::text)
+  sqlc.narg('model')::text, sqlc.narg('effort')::text, @build_new::boolean)
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -670,3 +670,9 @@ SELECT (
     JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts
     WHERE r.status = 'running' AND r.assigned_kind = 'builtin' AND r.run_usage IS NULL), 0)
 )::float8 AS cost_usd;
+
+-- name: ListSavedAgentRuns :many
+SELECT id, state, created_at, finished_at, failure_code FROM agent_requests
+WHERE scope #>> '{agent,id}' = @agent_id::text
+ORDER BY created_at DESC, id DESC
+LIMIT @row_limit;

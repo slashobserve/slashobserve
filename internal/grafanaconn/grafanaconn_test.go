@@ -175,6 +175,7 @@ func (p *people) set(fn func(*people)) {
 
 type env struct {
 	t       *testing.T
+	ws      workspace.Workspace
 	d       *dbtest.Database
 	fake    *fakeGrafana
 	addr    string
@@ -241,7 +242,7 @@ func (e *env) service(edit func(*Deps)) (*Service, context.CancelFunc) {
 	life, stop := context.WithCancel(workspace.With(context.Background(), serverWorkspace))
 	deps := Deps{
 		DB: e.d.DB, Egress: egress.NewDialingTo(e.domains, egress.Options{}, e.addr, nil), Domains: e.domains, Imports: e.imports,
-		Access: e.access, Principals: e.people, InstanceID: "test", SecretKey: testKey, Logger: e.logger,
+		Access: e.access, Principals: e.people, Served: workspace.NewServed(serverWorkspace), InstanceID: "test", SecretKey: testKey, Logger: e.logger,
 	}
 	edit(&deps)
 	svc := New(life, deps)
@@ -295,7 +296,11 @@ func (e *env) do(svc *Service, method, path, body string) reply {
 	})
 	NewHandler(svc).Register(auth.NewRoutes(g))
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(e.t.Context(), method, "/api/v1/grafana"+path, strings.NewReader(body)))
+	ws := e.ws
+	if ws.ID == uuid.Nil {
+		ws = serverWorkspace
+	}
+	r.ServeHTTP(w, httptest.NewRequestWithContext(workspace.With(e.t.Context(), ws), method, "/api/v1/grafana"+path, strings.NewReader(body)))
 	out := reply{status: w.Code, raw: w.Body.String(), header: w.Header()}
 	_ = json.Unmarshal(w.Body.Bytes(), &out.body)
 	_ = json.Unmarshal(w.Body.Bytes(), &out.list)
@@ -842,7 +847,7 @@ func TestAStoppedServerHandsItsImportToTheNext(t *testing.T) {
 	close(gate)
 
 	next, _ := e.service(func(*Deps) {})
-	next.resumePass(t.Context())
+	next.resumePass(t.Context(), serverWorkspace)
 	next.Wait()
 	resumed := e.logs.Find(t, "grafana sync resumed")
 	if resumed["sync_id"] != begun.ID || resumed["lease_losses"] != 0.0 {
@@ -881,12 +886,12 @@ func TestAResumedImportFailsWhenItCannotContinueAsItsStarter(t *testing.T) {
 			svc = rekeyed
 		}
 		conn := e.connect(svc, tc.name)
-		ids[tc.name] = e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id) VALUES ($1, 'running', $2, 'user', $3) RETURNING id`, conn, tc.request, tc.starter)
+		ids[tc.name] = e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, workspace_id) VALUES ($1, 'running', $2, 'user', $3, '00000000-0000-0000-0000-000000000001') RETURNING id`, conn, tc.request, tc.starter)
 		if tc.lease != "" {
 			e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid(), leased_by = 'old', lease_until = now() - interval '1 minute', lease_losses = $2 WHERE id = $1`, ids[tc.name], tc.lease)
 		}
 	}
-	e.svc.resumePass(t.Context())
+	e.svc.resumePass(t.Context(), serverWorkspace)
 	e.svc.Wait()
 	for _, tc := range cases {
 		state, message := "failed", tc.message
@@ -905,9 +910,9 @@ func TestAResumedImportFailsWhenItCannotContinueAsItsStarter(t *testing.T) {
 	}
 
 	conn := e.connect(e.svc, "directory down")
-	held := e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id) VALUES ($1, 'running', '{"all":true}', 'user', $2) RETURNING id`, conn, e.admin.ID)
+	held := e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, workspace_id) VALUES ($1, 'running', '{"all":true}', 'user', $2, '00000000-0000-0000-0000-000000000001') RETURNING id`, conn, e.admin.ID)
 	e.people.set(func(p *people) { p.err = errors.New("directory down") })
-	e.svc.resumePass(t.Context())
+	e.svc.resumePass(t.Context(), serverWorkspace)
 	if got := e.one(`SELECT state || ' ' || (lease_id IS NULL) FROM grafana_syncs WHERE id = $1`, held); got != "running true" {
 		t.Errorf("a starter that cannot be read leaves the import %q", got)
 	}
@@ -919,7 +924,7 @@ func TestAResumedImportFailsWhenItCannotContinueAsItsStarter(t *testing.T) {
 	}
 	closedDB.Close()
 	broken, _ := e.service(func(d *Deps) { d.DB = closedDB })
-	broken.resumePass(t.Context())
+	broken.resumePass(t.Context(), serverWorkspace)
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "fail grafana syncs that lost their lease twice"), "grafana_sync_exhaust_failed")
 }
 
@@ -1159,5 +1164,54 @@ func TestAnImportWaitsForAFreeSlot(t *testing.T) {
 	cancel()
 	if _, err := whenFree(ctx, func() (imports.Imported, error) { return imports.Imported{}, imports.ErrBusy }); !errors.Is(err, context.Canceled) {
 		t.Errorf("a canceled wait = %v", err)
+	}
+}
+
+func TestAConnectionIsCheckedAgainstTheAllowlistOfItsOwnWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	other := workspace.Workspace{ID: uuid.New()}
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, other.ID)
+	inA := e.connect(e.svc, "Prod")
+	created, err := e.svc.Create(workspace.With(t.Context(), other), e.admin, Input{Name: "Prod", URL: base, Token: glsa})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inB := created.ID
+	e.d.Exec(t, `DELETE FROM outbound_domains WHERE workspace_id = $1`, other.ID)
+
+	lastTest := func(r reply) map[string]any {
+		last, _ := r.body["last_test"].(map[string]any)
+		return last
+	}
+	if r := e.do(e.svc, http.MethodPost, "/"+inA+"/test", ""); r.status != http.StatusOK || lastTest(r)["ok"] != true {
+		t.Errorf("workspace A tests its connection = %d %s", r.status, r.raw)
+	}
+	e.ws = other
+	r := e.do(e.svc, http.MethodPost, "/"+inB+"/test", "")
+	if r.status != http.StatusOK || lastTest(r)["ok"] != false || lastTest(r)["message"] != "grafana.example.com is not on the outbound allowlist." {
+		t.Errorf("workspace B tests its connection = %d %s", r.status, r.raw)
+	}
+}
+
+func TestAnImportOfAnotherWorkspaceSettlesAndLogsInThatWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	other := workspace.Workspace{ID: uuid.New()}
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, other.ID)
+	created, err := e.svc.Create(workspace.With(t.Context(), other), e.admin, Input{Name: "Prod", URL: base, Token: glsa})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ws = other
+	if started := e.do(e.svc, http.MethodPost, "/"+created.ID+"/imports", `{"folders":"all"}`); started.status != http.StatusAccepted {
+		t.Fatalf("start = %d %s", started.status, started.raw)
+	}
+	e.svc.Wait()
+	if got := e.one(`SELECT state FROM grafana_syncs WHERE workspace_id = $1`, other.ID); got != "finished" {
+		t.Errorf("the import of workspace B ends %q", got)
+	}
+	if line := e.logs.Find(t, "grafana sync finished"); line["workspace_id"] != other.ID.String() {
+		t.Errorf("the finish was logged in %v, want workspace B", line["workspace_id"])
 	}
 }

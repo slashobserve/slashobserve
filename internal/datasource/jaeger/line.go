@@ -98,6 +98,14 @@ func quoted(text string, open int) (string, int, bool) {
 	return "", 0, false
 }
 
+func SearchService(text string) (service, operation string, ok bool) {
+	s, bad := parseSearch(text)
+	if bad != nil {
+		return "", "", false
+	}
+	return s.service, s.operation, true
+}
+
 func parseSearch(text string) (search, *problem) {
 	pairs, bad := tokenize(text)
 	if bad != nil {

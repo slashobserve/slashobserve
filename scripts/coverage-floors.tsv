@@ -87,6 +87,7 @@ internal/public	86.5
 internal/queryproxy	98.6
 internal/queryproxy/expr	99.2
 internal/queryproxy/proxyhttp	98.7
+internal/queryterms	99.6
 internal/ratelimit	100
 internal/repairs	92.8
 internal/revisions	79.2
@@ -94,15 +95,17 @@ internal/runsession	90.5
 internal/savedsearches	91.8
 internal/scheduler	96.4
 internal/sealed	91.8
-internal/search	97.7
+internal/search	98.5
 internal/server	97.8
 internal/server/mcp	95.0
 internal/signals	99.0
 internal/specfiles	100
 internal/stars	97.9
+internal/studio	86.0
 internal/tailhttp	94.7
 internal/taste	100
 internal/tctest	100
+internal/termsindex	90.0
 internal/threads	86.4
 internal/tracecompare	100
 internal/ttlcache	100
@@ -111,6 +114,7 @@ internal/usertext	98.1
 internal/viewers	93.5
 internal/webhooks	88.8
 internal/workspace	100
+internal/workspacesettings	85.0
 loadtest	98.9
 pkg/extension	100
 pkg/grafana	99.0

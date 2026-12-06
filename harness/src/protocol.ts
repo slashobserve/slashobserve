@@ -201,6 +201,7 @@ export const runBrief = z.object({
     }),
     datasource_uids: z.array(z.string()).default([]),
     services: z.array(z.string()).default([]),
+    build_new: z.boolean().default(false),
   }),
   current: z
     .object({

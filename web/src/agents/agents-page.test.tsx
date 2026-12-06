@@ -89,14 +89,15 @@ afterEach(() => {
 })
 
 describe("Agents page", () => {
-  it("shows the Observe Agent, connected agents and service accounts", async () => {
-    agentsApp()
+  it("shows the Observe Agent, connected agents and service accounts on their tabs", async () => {
+    const { user } = agentsApp("/agents?tab=observe")
     expect(
       await screen.findByRole("link", { name: "Observe Agent" })
     ).toHaveAttribute("href", "/agents/observe")
     expect(screen.getByText("On")).toBeInTheDocument()
     expect(screen.getByText("anthropic claude-opus")).toBeInTheDocument()
     expect(screen.getAllByText("$0.50").length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("tab", { name: "Connected agents" }))
     const connected = await screen.findByRole("grid", {
       name: "Connected agents",
     })
@@ -109,6 +110,7 @@ describe("Agents page", () => {
         name: "Manage Claude Code in Settings",
       })
     ).toHaveAttribute("href", "/settings#connected-agents")
+    await user.click(screen.getByRole("tab", { name: "Service accounts" }))
     const accounts = await screen.findByRole("grid", {
       name: "Service accounts that take runs",
     })
@@ -119,12 +121,12 @@ describe("Agents page", () => {
     expect(
       within(accountsHeader()).getByRole("link", { name: "API keys" })
     ).toBeInTheDocument()
-    expect(document.title).toBe("Agents - SlashObserve")
+    expect(document.title).toBe("Agent Studio - SlashObserve")
   })
 
   it("says when no model is set and no agent is connected", async () => {
-    agentsApp(
-      "/agents",
+    const { user } = agentsApp(
+      "/agents?tab=observe",
       {
         "GET /agents": {
           ...overview,
@@ -141,9 +143,13 @@ describe("Agents page", () => {
     )
     expect(await screen.findByText("No model configured")).toBeInTheDocument()
     expect(screen.getByText("Off")).toBeInTheDocument()
-    expect(screen.getByText("No connected agents yet.")).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "Connected agents" }))
     expect(
-      screen.getByText("No service accounts take runs.")
+      await screen.findByText("No connected agents yet.")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "Service accounts" }))
+    expect(
+      await screen.findByText("No service accounts take runs.")
     ).toBeInTheDocument()
     expect(
       within(accountsHeader()).queryByRole("link", { name: "API keys" })
@@ -151,7 +157,7 @@ describe("Agents page", () => {
   })
 
   it("changes a connected agent's mode", async () => {
-    const { user, calls } = agentsApp("/agents", {
+    const { user, calls } = agentsApp("/agents?tab=connected", {
       [`PATCH /me/grants/${grantId}`]: fixture(
         componentSchemas.ConnectedAgent,
         {
@@ -175,7 +181,7 @@ describe("Agents page", () => {
   })
 
   it("tells a service account the page is for people", async () => {
-    agentsApp("/agents", {
+    agentsApp("/agents?tab=observe", {
       "GET /agents": problem(403, "user_session_required", "People only"),
     })
     expect(
@@ -184,21 +190,26 @@ describe("Agents page", () => {
   })
 
   it("offers a retry when the agents cannot be loaded", async () => {
-    agentsApp("/agents", { "GET /agents": problem(500, "internal", "Down") })
+    agentsApp("/agents?tab=observe", {
+      "GET /agents": problem(500, "internal", "Down"),
+    })
     expect(
       await screen.findByText("Could not load the agents")
     ).toBeInTheDocument()
   })
 
   it("opens the connect panel with the client command and closes it", async () => {
-    const { user, router } = agentsApp()
+    const { user, router } = agentsApp("/agents?tab=connected")
     await user.click(
       await screen.findByRole("button", { name: "Connect an agent" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Connect an agent",
     })
-    expect(router.state.location.search).toEqual({ connect: "1" })
+    expect(router.state.location.search).toEqual({
+      tab: "connected",
+      connect: "1",
+    })
     expect(
       await within(panel).findByText(
         "claude mcp add --transport http slashobserve https://observe.example.com/mcp"
@@ -209,19 +220,22 @@ describe("Agents page", () => {
     ).toBeInTheDocument()
     await user.click(within(panel).getByRole("button", { name: /Close/ }))
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({})
+      expect(router.state.location.search).toEqual({ tab: "connected" })
     })
   })
 
   it("opens the connect panel from the empty connected list", async () => {
-    const { user, router } = agentsApp("/agents", {
+    const { user, router } = agentsApp("/agents?tab=connected", {
       "GET /agents": { ...overview, connected: [] },
     })
     await screen.findByText("No connected agents yet.")
     const buttons = screen.getAllByRole("button", { name: "Connect an agent" })
     await user.click(must(buttons.at(-1)))
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({ connect: "1" })
+      expect(router.state.location.search).toEqual({
+        tab: "connected",
+        connect: "1",
+      })
     })
   })
 
@@ -253,7 +267,7 @@ describe("Agents page", () => {
     ).toBeInTheDocument()
     await user.click(within(panel).getByRole("button", { name: "Done" }))
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({})
+      expect(router.state.location.search).toEqual({ tab: "connected" })
     })
   })
 })
@@ -357,7 +371,7 @@ describe("Agent page", () => {
       await screen.findByRole("heading", { name: "Agent not found" })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("link", { name: "Back to Agents" })
+      screen.getByRole("link", { name: "Back to Agent Studio" })
     ).toHaveAttribute("href", "/agents")
   })
 

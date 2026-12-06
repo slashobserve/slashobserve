@@ -185,7 +185,7 @@ func TestFoldersAndSavedSearchesOfAnOlderDatabaseLandInTheOneWorkspace(t *testin
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 21); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 25); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
@@ -230,7 +230,7 @@ func TestTakingTheFolderMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testi
 	}
 	raw.Exec(t, `INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
 		VALUES ($2, 'In B', $1, 1, 'user', gen_random_uuid(), 'Seed', 'direct')`, opsB.ID, w.bID)
-	if err := db.MigrateDownTo(t.Context(), raw.DB, 21); err != nil {
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 25); err != nil {
 		t.Fatal(err)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE title = 'Ops'`); n != 1 {

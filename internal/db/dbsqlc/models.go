@@ -47,6 +47,28 @@ type Activity struct {
 	ObservationID pgtype.UUID
 }
 
+type Agent struct {
+	ID             pgtype.UUID
+	WorkspaceID    pgtype.UUID
+	Name           string
+	OwnerKind      string
+	OwnerID        pgtype.UUID
+	Instructions   string
+	DatasourceUids []string
+	FolderIds      []pgtype.UUID
+	Tools          []string
+	TellUserIds    []pgtype.UUID
+	TellTeamIds    []pgtype.UUID
+	Model          pgtype.Text
+	Effort         pgtype.Text
+	Activation     string
+	CostCapUsd     float64
+	State          string
+	ObservationID  pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type AgentRequest struct {
 	ID                     pgtype.UUID
 	DashboardID            pgtype.UUID
@@ -120,6 +142,7 @@ type AgentRequest struct {
 	ExtraCalls             int32
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
+	BuildNew               bool
 }
 
 type AgentRequestBuild struct {
@@ -443,6 +466,7 @@ type Finding struct {
 	EvidenceWindows    []byte
 	Coverage           []byte
 	Hypotheses         []byte
+	Existing           []byte
 }
 
 type Folder struct {
@@ -482,6 +506,7 @@ type GrafanaConnection struct {
 	LastTestOk          bool
 	LastTestMessage     string
 	LastTestFailureKind pgtype.Text
+	WorkspaceID         pgtype.UUID
 }
 
 type GrafanaSync struct {
@@ -502,6 +527,7 @@ type GrafanaSync struct {
 	LeasedBy      pgtype.Text
 	LeaseUntil    pgtype.Timestamptz
 	LeaseLosses   int32
+	WorkspaceID   pgtype.UUID
 }
 
 type GrafanaSyncItem struct {
@@ -514,6 +540,7 @@ type GrafanaSyncItem struct {
 	UnverifiedPanels  int32
 	PlaceholderPanels int32
 	Error             pgtype.Text
+	WorkspaceID       pgtype.UUID
 }
 
 type HomeDashboard struct {
@@ -594,6 +621,7 @@ type McpSource struct {
 	UpdatedAt    pgtype.Timestamptz
 	AllowPrivate bool
 	Discoveries  int64
+	WorkspaceID  pgtype.UUID
 }
 
 type McpSourceTool struct {
@@ -612,6 +640,7 @@ type McpSourceTool struct {
 	UpdatedAt       pgtype.Timestamptz
 	ReadOnly        bool
 	SeenReadOnly    pgtype.Bool
+	WorkspaceID     pgtype.UUID
 }
 
 type OauthClient struct {
@@ -827,6 +856,27 @@ type PublicLink struct {
 	Label         string
 }
 
+type QueryTerm struct {
+	WorkspaceID     pgtype.UUID
+	SubjectKind     string
+	DashboardID     pgtype.UUID
+	ObservationID   pgtype.UUID
+	SubjectID       pgtype.UUID
+	Version         int32
+	Extractor       int16
+	DatasourceUids  []string
+	DatasourceTypes []string
+	Metrics         []string
+	MetricPrefixes  []string
+	Selectors       []string
+	Services        []string
+	Tables          []string
+	DataPanels      int32
+	Unparsed        int32
+	Truncated       bool
+	IndexedAt       pgtype.Timestamptz
+}
+
 type RunSession struct {
 	AgentRequestID pgtype.UUID
 	Attempt        int32
@@ -840,6 +890,7 @@ type RunToken struct {
 	Attempt        int32
 	ExpiresAt      pgtype.Timestamptz
 	ClaimEpoch     int32
+	TimeLimited    bool
 }
 
 type SavedPrompt struct {
@@ -1074,6 +1125,7 @@ type Webhook struct {
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
 	Format              string
+	WorkspaceID         pgtype.UUID
 }
 
 type WebhookDelivery struct {
@@ -1087,6 +1139,7 @@ type WebhookDelivery struct {
 	StatusCode  pgtype.Int4
 	Outcome     string
 	ErrorCode   pgtype.Text
+	WorkspaceID pgtype.UUID
 }
 
 type Workspace struct {
@@ -1096,4 +1149,12 @@ type Workspace struct {
 	State     string
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type WorkspaceSetting struct {
+	WorkspaceID pgtype.UUID
+	Key         string
+	Value       string
+	Source      string
+	UpdatedAt   pgtype.Timestamptz
 }

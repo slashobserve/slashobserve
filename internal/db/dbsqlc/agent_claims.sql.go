@@ -21,7 +21,7 @@ func (q *Queries) DeleteRunTokens(ctx context.Context, agentRequestID pgtype.UUI
 }
 
 const getClaimedAgentRequest = `-- name: GetClaimedAgentRequest :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort FROM agent_requests
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new FROM agent_requests
 WHERE id = $1 AND attempts = $2 AND claimed_by = $3
   AND ($4::integer = 0 OR claim_epoch = $4::integer)
 `
@@ -114,12 +114,13 @@ func (q *Queries) GetClaimedAgentRequest(ctx context.Context, arg GetClaimedAgen
 		&i.ExtraCalls,
 		&i.Model,
 		&i.Effort,
+		&i.BuildNew,
 	)
 	return i, err
 }
 
 const getRunTokenDeadline = `-- name: GetRunTokenDeadline :one
-SELECT max(expires_at)::timestamptz FROM run_tokens
+SELECT max(expires_at)::timestamptz AS deadline, COALESCE(bool_or(time_limited), false)::boolean AS time_limited FROM run_tokens
 WHERE agent_request_id = $1 AND attempt = $2 AND claim_epoch = $3::integer
 `
 
@@ -129,15 +130,20 @@ type GetRunTokenDeadlineParams struct {
 	ClaimEpoch     int32
 }
 
-func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadlineParams) (pgtype.Timestamptz, error) {
+type GetRunTokenDeadlineRow struct {
+	Deadline    pgtype.Timestamptz
+	TimeLimited bool
+}
+
+func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadlineParams) (GetRunTokenDeadlineRow, error) {
 	row := q.db.QueryRow(ctx, getRunTokenDeadline, arg.AgentRequestID, arg.Attempt, arg.ClaimEpoch)
-	var column_1 pgtype.Timestamptz
-	err := row.Scan(&column_1)
-	return column_1, err
+	var i GetRunTokenDeadlineRow
+	err := row.Scan(&i.Deadline, &i.TimeLimited)
+	return i, err
 }
 
 const getRunTokenRun = `-- name: GetRunTokenRun :one
-SELECT r.id, r.dashboard_id, r.comment_id, r.prompt, r.panel_id, r.base_version, r.status, r.attempts, r.check_failures, r.lease_until, r.result_version, r.error, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.steps, r.run_usage, r.origin, r.origin_client, r.draft, r.suggestion, r.failure_code, r.build_saved_at, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.continues_id, r.continue_note, r.context_from, r.context_to, r.title, r.pinned_at, r.archived_at, r.trigger, r.state, r.result_kind, r.assigned_kind, r.assigned_id, r.claimed_by, r.observation_id, r.thread_message_id, r.thread_context, r.chat_id, r.retries_id, r.time_zone, r.thread_replied_at, r.anchor, r.block_id, r.client_id, r.intent, r.kind, r.applies_finding_id, r.subject_observation_id, r.investigation, r.read_restricted, r.as_of, r.claim_epoch, r.thread_reply_abandoned_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.scope, r.rerun_of, r.conclude_requested_at, r.extra_calls, r.model, r.effort, t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
+SELECT r.id, r.dashboard_id, r.comment_id, r.prompt, r.panel_id, r.base_version, r.status, r.attempts, r.check_failures, r.lease_until, r.result_version, r.error, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.steps, r.run_usage, r.origin, r.origin_client, r.draft, r.suggestion, r.failure_code, r.build_saved_at, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.continues_id, r.continue_note, r.context_from, r.context_to, r.title, r.pinned_at, r.archived_at, r.trigger, r.state, r.result_kind, r.assigned_kind, r.assigned_id, r.claimed_by, r.observation_id, r.thread_message_id, r.thread_context, r.chat_id, r.retries_id, r.time_zone, r.thread_replied_at, r.anchor, r.block_id, r.client_id, r.intent, r.kind, r.applies_finding_id, r.subject_observation_id, r.investigation, r.read_restricted, r.as_of, r.claim_epoch, r.thread_reply_abandoned_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.scope, r.rerun_of, r.conclude_requested_at, r.extra_calls, r.model, r.effort, r.build_new, t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
   coalesce(c.name, s.name, '')::text AS assignee_name
 FROM run_tokens t
 JOIN agent_requests r ON r.id = t.agent_request_id
@@ -236,6 +242,7 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 		&i.AgentRequest.ExtraCalls,
 		&i.AgentRequest.Model,
 		&i.AgentRequest.Effort,
+		&i.AgentRequest.BuildNew,
 		&i.TokenExpiresAt,
 		&i.GrantMode,
 		&i.AssigneeName,
@@ -244,8 +251,8 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 }
 
 const insertRunToken = `-- name: InsertRunToken :exec
-INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at)
-VALUES ($1, $2, $3, $4::integer, $5)
+INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at, time_limited)
+VALUES ($1, $2, $3, $4::integer, $5, $6)
 `
 
 type InsertRunTokenParams struct {
@@ -254,6 +261,7 @@ type InsertRunTokenParams struct {
 	Attempt        int32
 	ClaimEpoch     int32
 	ExpiresAt      pgtype.Timestamptz
+	TimeLimited    bool
 }
 
 func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) error {
@@ -263,12 +271,13 @@ func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) 
 		arg.Attempt,
 		arg.ClaimEpoch,
 		arg.ExpiresAt,
+		arg.TimeLimited,
 	)
 	return err
 }
 
 const listHeldAgentRequests = `-- name: ListHeldAgentRequests :many
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort FROM agent_requests WHERE claimed_by = $1 AND status = 'running'
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new FROM agent_requests WHERE claimed_by = $1 AND status = 'running'
 `
 
 func (q *Queries) ListHeldAgentRequests(ctx context.Context, claimedBy pgtype.Text) ([]AgentRequest, error) {
@@ -353,6 +362,7 @@ func (q *Queries) ListHeldAgentRequests(ctx context.Context, claimedBy pgtype.Te
 			&i.ExtraCalls,
 			&i.Model,
 			&i.Effort,
+			&i.BuildNew,
 		); err != nil {
 			return nil, err
 		}

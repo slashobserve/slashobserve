@@ -314,7 +314,7 @@ func briefTask(req revisions.Request, mode tools.Mode) brief.Task {
 		From: req.From, To: req.To, ContinueNote: req.ContinueNote, ThreadContext: req.ThreadContext, Continues: req.Continues, Attempt: req.Attempt,
 		ExtraCalls: req.ExtraCalls, Investigation: req.Investigation, TimeZone: req.TimeZone, AsOf: req.AsOf,
 		Pointer:     brief.Pointer{Anchor: req.Anchor, BlockID: req.BlockID, ObservationID: observationOf(req), ThreadAsk: req.ThreadAsk},
-		Datasources: req.DatasourceUIDs, Services: req.Services,
+		Datasources: req.DatasourceUIDs, Services: req.Services, BuildNew: req.BuildNew,
 	}
 }
 
@@ -467,8 +467,9 @@ func keptAgentState(in tools.AgentState) *tools.AgentState {
 func (s *Service) NoteUsage(ctx context.Context, req revisions.Request, u revisions.Usage) (stop bool, err error) {
 	err = s.with(ctx, req, func(ctx context.Context, sess *session) error {
 		sess.state.noteModel(u)
-		if !s.overCostLimit(sess.state.usage()) {
-			return nil
+		limit, err := s.runCostLimit(ctx, &sess.state)
+		if err != nil || !s.overCostLimit(agentCapped(limit, req), sess.state.usage()) {
+			return err
 		}
 		stop = true
 		return sess.end(ctx, endSpec{failure: revisions.FailureBudgetExhausted, step: "Stopped: " + revisions.FailureMessage(revisions.FailureBudgetExhausted, req.Source)})

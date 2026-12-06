@@ -28,6 +28,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/imports"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/grafana"
 )
 
@@ -69,6 +70,7 @@ type Deps struct {
 	Imports    *imports.Service
 	Access     *folders.Access
 	Principals Principals
+	Served     *workspace.Served
 	InstanceID string
 	SecretKey  []byte
 	Logger     *slog.Logger
@@ -81,6 +83,7 @@ type Service struct {
 	imports    *imports.Service
 	access     *folders.Access
 	principals Principals
+	served     *workspace.Served
 	instanceID string
 	key        sealed.Key
 	logger     *slog.Logger
@@ -93,9 +96,12 @@ type Service struct {
 }
 
 func New(life context.Context, d Deps) *Service {
+	if d.Served == nil {
+		panic("grafanaconn.New needs the served workspaces")
+	}
 	return &Service{
 		store: store{db: d.DB}, egress: d.Egress, domains: d.Domains, imports: d.Imports, access: d.Access,
-		principals: d.Principals, instanceID: d.InstanceID, key: d.SecretKey, logger: d.Logger, life: life,
+		principals: d.Principals, served: d.Served, instanceID: d.InstanceID, key: d.SecretKey, logger: d.Logger, life: life,
 		leaseTTL: syncLeaseTTL, renewEvery: syncRenewEvery, resumeEvery: syncResumeEvery,
 	}
 }

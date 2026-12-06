@@ -33,7 +33,8 @@ Only packages whose purpose the name does not make obvious.
   An edition's jobs register before the scheduler starts and its loops stop together with the server; a failing `Configure` or `Start` is logged by code only, never its text.
   A job, mount path or readiness name the server already uses, or a route it already serves, stops startup as `extension_invalid` (`newHandler`).
   The edition gets a copy of the public URL.
-- `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`; an edition gets only `SLASHOBSERVE_EE_*` through `config.EditionLookup`).
+- `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`; an edition gets only `SLASHOBSERVE_EE_*` through `config.EditionLookup`); process settings stay in `Config`, workspace settings are defined in `config/workspace.go`.
+- `workspacesettings`: the one writer of `workspace_settings` and the reader of a workspace's settings (`For(ctx)`); `app` seeds the environment's values into the first workspace at start (`config/CLAUDE.md`).
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
@@ -58,6 +59,7 @@ Only packages whose purpose the name does not make obvious.
 - `presence`: `Of` is the one rule for `working`, `listening` and `offline`.
 - `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
+  `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then `Ask.Grade` (pure) decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A webhook request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
@@ -80,7 +82,7 @@ Only packages whose purpose the name does not make obvious.
   The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
   The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
   In-memory state that holds data of a workspace (slots, limits, caches, registries) lives in a `workspace.Keyed` or a map keyed by the context's workspace, never one shared value; a context without a workspace gets its own empty bucket.
-  A background loop over workspace data (the datasource sync, the webhook worker) runs once for each served workspace, in that workspace's context, and what bounds the process (the worker's delivery slots) stays one count.
+  A background loop over workspace data (the datasource sync, the webhook worker) runs once for each served workspace, in that workspace's context, and what bounds a loop (the worker's delivery slots) is counted for each workspace, so a slow workspace never delays another.
   A scheduler job that touches workspace data is registered through `scheduler.PerWorkspace(served, fn)`, which runs `fn` once in each served workspace's context under the job's one lease and metric, giving each a share of what is left of the lease deadline and starting from a different workspace each run; only a job over install-level tables (`audit_partitions`, the heartbeat, the audit export with its one `audit_export_cursor` row) and an edition's jobs stay on the boot context.
 
 ## Import boundaries

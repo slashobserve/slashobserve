@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00021 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00030 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -56,6 +56,16 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Added
 
+- Saved agents in the new Agent Studio, the Agents page renamed.
+  A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
+  It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
+  The API is `/api/v1/saved-agents`, the MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and the CLI is `observe agents`.
+- Agents check what already exists before they build.
+  `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
+  A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.
+  When it lists a match the run ends with `save_finding` naming up to 5 of them in the new `existing` field, which `GET /api/v1/findings/{id}` and a run's finding return as each one is now, with its title, url, folder, owner and last change, and without any the reader cannot view.
+  `POST /api/v1/observe` takes `build_new` on a request for a new dashboard to skip the check, which the chat's **Build a new one anyway** button sends; any other request with it answers 400 `invalid_request`, and `get_run_brief` returns it in `request`.
+  Migrations 00027 to 00030 add `query_terms`, the `any_words_query` function, `agent_requests.build_new` and `findings.existing`.
 - Settings, chart values and the models a run may use (#465, #469, #474, #476).
   `SLASHOBSERVE_LLM_MODELS` (Helm `llm.models`) lists other models of the same provider, at most 19 besides `SLASHOBSERVE_LLM_MODEL`, each at most 200 printable ASCII bytes without a space; it needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`.
   A run picks its model with `model` on `POST /api/v1/observe`, `POST /api/v1/threads`, `POST /api/v1/threads/{id}/messages` and `PUT /api/v1/chats/{id}/queued-turn`, with `model` on the MCP tool `start_run` and with `--model` on `observe` prompts and `observe investigate`; a model outside the list answers `400 model_not_allowed` and starts nothing.
@@ -124,6 +134,9 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
+  `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` and `SLASHOBSERVE_ACTIVITY_RETENTION` still win and set the first workspace's values at every start, so servers that share a database must share these values.
+  The configuration reference marks every setting as a process or a workspace setting.
 - The Ask page, Home and the chat pages are one chat start page and a bench (#465, #468, #470, #471, #472, #473, #474, #476).
   The scope bar sits on top, runs are typed records (Ask, Investigate, Revise) with their steps, stage track and budget, answers cite numbered evidence, and Home has **New observation** as a button, so `/?tab=observe` opens that panel and `/?tab=import` opens `/import`.
   Rounded corners draw as squircles where the browser supports `corner-shape`.
@@ -148,6 +161,9 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Every pooled database statement runs as the database's own Postgres app role, `slashobserve_app_<database name>`, which the server creates and grants at each start, so row-level security applies whatever role the server logs in as and two SlashObserve databases on one cluster never share a role.
   A database name that is not plain lowercase letters, digits and `_`, or is longer than 46 bytes, gets `slashobserve_app_` and the first 16 hex digits of its MD5 instead; the production guide gives a query for it.
   Saved prompts, starred dashboards and home dashboards belong to a workspace under row-level security (migration 00019), and so do teams, team members, service accounts and their keys (migration 00020) and datasources, datasource access requests, outbound domains and draft query spend (migration 00021).
+  MCP sources and their tools, Grafana connections and their syncs, and webhooks and their deliveries follow (migration 00023), and each workspace checks outbound calls against its own allowed domains.
+  Folders, folder permissions and saved searches follow (migration 00026); folder titles, the General folder and each person's personal folder are unique within a workspace.
+  Dashboards, their versions, dashboard imports, annotations and the records of provisioned and applied dashboard files and of starter content follow (migration 00031); an imported Grafana dashboard uid is unique within a workspace.
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.

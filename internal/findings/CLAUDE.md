@@ -10,4 +10,5 @@ A finding is an adapter over an observation (see the root guide's product rules)
 - An unsaved answer on a dashboard is read only while the reader can still view that dashboard (the `ViewBuild` rule).
 - Every evidence id a claim, a cause's `panels` or a hypothesis cites is checked against the saved panels (`SaveInput.CheckEvidenceRefs`), and each cause's `reads` is counted once at save (`SettleReads`); `strength` is read from the root cause, never stored.
 - Datasource names in `checked_datasources` and `datasource_name` come only from `NameDatasourcesWith` as the reader can read them, on every read, never stored; a datasource the reader cannot read stays a uid.
+- `findings.existing` stores only each cited item's kind, id, grade and why; `ResolveExistingWith` fills title, url, folder, owner and change time on every read, and `existingIfViewable` drops an item the reader cannot view, so a rename or a move shows at once.
 - `ShareTargets` lists only observations in folders where the requester has Comment (`observations.ListFilter.Commentable`), and marks `refused` by the same restriction rule the share applies.

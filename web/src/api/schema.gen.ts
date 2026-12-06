@@ -3598,6 +3598,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the saved agents the caller can see, most recently changed first.
+         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. The list leaves `runs` null; read one agent for its last runs.
+         */
+        get: operations["listSavedAgents"];
+        put?: never;
+        /**
+         * Save an agent that watches part of your data and runs when someone presses Run now.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
+         */
+        post: operations["createSavedAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agent-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tools a saved agent may be given.
+         * @description The investigation tools the caller, as the owner of a new agent, may put on its tool list, with what each does. The MCP source tools appear only while a source is open to the caller. With `agent_id` the list is the owner's of that agent instead, so an Admin who edits someone else's agent sees what its owner may allow; only the owner and Admins may ask, and anyone else gets 403 or 404 as for the agent itself.
+         */
+        get: operations["listSavedAgentTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one saved agent with its last runs.
+         * @description Open to the owner, Admins and anyone who can view the agent's observation. `runs` holds the agent's last 10 runs, newest first, for the owner and Admins and is null for everyone else. `observation_id` is null when the agent's observation was deleted; Run now makes it again.
+         */
+        get: operations["getSavedAgent"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved agent.
+         * @description Open to the owner and Admins, in any state. The agent's observation and its findings stay. Runs already queued for the agent end as failed with `saved_agent_refused` when a worker claims them.
+         */
+        delete: operations["deleteSavedAgent"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a saved agent.
+         * @description Open to the owner and Admins, in any state. A field that is sent replaces the saved value whole, a field left out keeps it, and an empty `model` or `effort` clears it. Only the fields that changed are checked again, against the owner: scope, tools, and model and effort, with the codes of a save. A rename renames the agent's observation too. A body with no field answers 400. Changing a stopped agent does not start it; resume it.
+         */
+        patch: operations["updateSavedAgent"];
+        trace?: never;
+    };
+    "/saved-agents/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause an active saved agent.
+         * @description Open to the owner and Admins. A paused agent refuses Run now, and a run already queued for it ends as failed with `saved_agent_refused` when a worker claims it.
+         */
+        post: operations["pauseSavedAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused or stopped saved agent.
+         * @description Open to the owner and Admins. The scope is checked again against the owner first, so an agent whose owner still cannot read it answers 422 `scope_not_readable` and stays stopped.
+         */
+        post: operations["resumeSavedAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a saved agent now.
+         * @description Open to the owner and Admins while the agent is `active`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
+         */
+        post: operations["runSavedAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-searches": {
         parameters: {
             query?: never;
@@ -7972,6 +8112,16 @@ export interface components {
             datasource_uids: string[];
             /** @description The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them. */
             services: string[];
+            /** @description The saved agent a run ran for, with its name when the run started; absent for a run nobody saved an agent for. The agent may have been deleted since. */
+            saved_agent?: {
+                /**
+                 * Format: uuid
+                 * @description The saved agent's id.
+                 */
+                id: string;
+                /** @description The saved agent's name when the run started. */
+                name: string;
+            };
         };
         /** @description A scope to set: every field is optional, and a field left out is unset. `from` and `to` go together, are relative times like `now-1h` or epoch milliseconds, `from` must be before `to`, and the window may be at most 400 days (400 `invalid_request`). `as_of` is epoch milliseconds or an RFC 3339 time in the past, needs the Admin role (403 `forbidden_role`), and `to` must not resolve after it (400 `invalid_request`). `time_zone` must be an IANA zone (400 `invalid_request`); `UTC` is the same as leaving it out. `datasource_uids` and `services` take at most 20 names each, 1 to 200 characters, repeats dropped; a datasource you cannot read, or that does not exist, answers 400 `invalid_request` without saying which. */
         ScopeInput: {
@@ -8601,6 +8751,46 @@ export interface components {
             /** @description True when the claim cites no evidence panel, so the agent reasoned it from what it read rather than showing it. */
             inferred: boolean;
         };
+        FindingExisting: {
+            /** @enum {string} */
+            kind: "dashboard" | "observation";
+            /** Format: uuid */
+            id: string;
+            /** @description The title it has now. */
+            title: string;
+            url: string;
+            folder: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+            };
+            /** @description Who created it, as it is now. */
+            owner: string;
+            /**
+             * Format: date-time
+             * @description When it last changed.
+             */
+            changed_at: string;
+            /** @description Who changed it last; empty for an observation. */
+            changed_by: string;
+            /**
+             * @description How well it covered the request when the agent checked.
+             * @enum {string}
+             */
+            grade: "same" | "related";
+            /** @description The signals that matched, stored when the agent checked. */
+            why: {
+                /** @enum {string} */
+                signal: "title" | "text" | "metrics" | "metric_prefix" | "service" | "selector" | "datasource";
+                words?: string[];
+                metrics?: string[];
+                services?: string[];
+                selectors?: string[];
+                uids?: string[];
+                prefix?: string;
+                share?: number;
+            }[];
+        };
         FindingAskOn: {
             /** Format: uuid */
             dashboard_id: string;
@@ -8632,6 +8822,8 @@ export interface components {
             folder_id: string | null;
             /** @description The one dashboard the agent resolved for a request made on Home that asks to change an existing dashboard, which a Home request cannot do. Start an ordinary revision with the same prompt and this `dashboard_id` to make the change. Null when the finding is about a dashboard, when the agent named none or several, and for a reader who cannot view the dashboard; the list routes always leave it null. */
             ask_on: components["schemas"]["FindingAskOn"] | null;
+            /** @description For the answer to a request for a new dashboard that already exists: up to 5 dashboards or observations the agent found with `find_existing` and cited, best first, with their title, folder, owner and last change as they are now. One the reader cannot view is left out, and the list routes always leave this empty. */
+            existing?: components["schemas"]["FindingExisting"][];
             title: string;
             /** @description The finding as Markdown of at most 400 words. */
             markdown: string;
@@ -8733,6 +8925,128 @@ export interface components {
              * @enum {string}
              */
             mode?: "graph" | "table";
+        };
+        SavedAgentPerson: {
+            /** Format: uuid */
+            id: string;
+            /** @description The person's or team's name; empty when it no longer exists or the person is deactivated. The id stays in the list so saving the agent again does not drop it. */
+            name: string;
+        };
+        SavedAgentOwner: {
+            /** @enum {string} */
+            kind: "user" | "service_account";
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        SavedAgentRun: {
+            /**
+             * Format: uuid
+             * @description The id of the run, as `GET /observe/{id}` takes it.
+             */
+            id: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "canceling" | "succeeded" | "failed" | "canceled";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description Why the run failed; `saved_agent_refused` when the agent was paused, stopped or deleted before a worker claimed it. */
+            failure_code: string | null;
+        };
+        SavedAgent: {
+            /** Format: uuid */
+            id: string;
+            /** @description Unique ignoring case. The agent's observation carries the same title. */
+            name: string;
+            owner: components["schemas"]["SavedAgentOwner"];
+            /** @description What to watch and what is worth reporting; it is the prompt of every run. */
+            instructions: string;
+            /** @description The datasources a run may read; empty for every datasource the owner can read. */
+            datasource_uids: string[];
+            /** @description The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation. */
+            folder_ids: string[];
+            /** @description The tools a run may call besides `save_finding`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
+            tools: string[];
+            tell: {
+                users: components["schemas"]["SavedAgentPerson"][];
+                teams: components["schemas"]["SavedAgentPerson"][];
+            };
+            /** @description The model its runs use; null for the server's default. */
+            model: string | null;
+            /** @description The effort its runs use; null for the model's default. */
+            effort: string | null;
+            /**
+             * @description What wakes the agent. Only `manual` exists, so it runs when someone presses Run now.
+             * @enum {string}
+             */
+            activation: "manual";
+            /** @description The most one run may cost, in US dollars. The server's own limit still applies. */
+            cost_cap_usd: number;
+            /** @enum {string} */
+            state: "active" | "paused" | "stopped_lost_access";
+            /**
+             * Format: uuid
+             * @description The agent's observation, where its findings land; null after it was deleted until the next Run now.
+             */
+            observation_id: string | null;
+            /** @description What the caller may do with the agent in its state. */
+            allowed_actions: ("update" | "pause" | "resume" | "run" | "delete")[];
+            /** @description The last runs, newest first, when the caller is the owner or an Admin and the agent was read singly; null otherwise. */
+            runs: components["schemas"]["SavedAgentRun"][] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SavedAgentList: {
+            saved_agents: components["schemas"]["SavedAgent"][];
+            next_cursor: string | null;
+        };
+        CreateSavedAgentRequest: {
+            name: string;
+            instructions: string;
+            datasource_uids?: string[];
+            folder_ids?: string[];
+            tools?: string[];
+            tell_user_ids?: string[];
+            tell_team_ids?: string[];
+            /** @description A model from `GET /models`. */
+            model?: string;
+            /** @description An effort that model takes. */
+            effort?: string;
+            /** @description Default 1. */
+            cost_cap_usd?: number;
+        };
+        UpdateSavedAgentRequest: {
+            name?: string;
+            instructions?: string;
+            datasource_uids?: string[];
+            folder_ids?: string[];
+            tools?: string[];
+            tell_user_ids?: string[];
+            tell_team_ids?: string[];
+            /** @description An empty string clears the model. */
+            model?: string;
+            /** @description An empty string clears the effort. */
+            effort?: string;
+            cost_cap_usd?: number;
+        };
+        SavedAgentStarted: {
+            /**
+             * Format: uuid
+             * @description The id of the queued run, as `GET /observe/{id}` takes it.
+             */
+            run_id: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "canceling" | "succeeded" | "failed" | "canceled";
+        };
+        SavedAgentTool: {
+            name: string;
+            description: string;
+        };
+        SavedAgentTools: {
+            tools: components["schemas"]["SavedAgentTool"][];
         };
         SavedSearch: {
             /** Format: uuid */
@@ -17163,6 +17477,8 @@ export interface operations {
                     applies_finding_id?: string;
                     /** @description A version that exists on the dashboard; only allowed with `kind` `revise`. */
                     base_version?: number;
+                    /** @description Only for a request for a new dashboard (`kind` `ask`, no `dashboard_id` or `observation_id`), where `true` lets the agent build without first checking what already exists, as the requester chose; any other request with `true` answers 400 `invalid_request`. */
+                    build_new?: boolean;
                     /**
                      * @default ask
                      * @enum {string}
@@ -19774,6 +20090,330 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
+        };
+    };
+    listSavedAgents: {
+        parameters: {
+            query?: {
+                state?: "active" | "paused" | "stopped_lost_access";
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of saved agents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    createSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSavedAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved agent. */
+            201: {
+                headers: {
+                    /** @description The path of the saved agent. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["TooLarge"];
+            /** @description A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`) or the model has no price (`model_unpriced`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listSavedAgentTools: {
+        parameters: {
+            query?: {
+                agent_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tools. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentTools"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    getSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    deleteSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved agent is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSavedAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved agent as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            /** @description A field breaks a rule, the name is taken, the scope is not readable by the owner or a tool is not allowed, with the codes of a save. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    pauseSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The paused saved agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The action is not allowed in the agent's state (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    resumeSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active saved agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The action is not allowed in the agent's state (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            /** @description The owner can no longer read part of the scope (`scope_not_readable`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    runSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run was queued. */
+            202: {
+                headers: {
+                    /** @description The path of the run. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The agent is not active (`invalid_transition`) or its owner lost access and it was just stopped (`saved_agent_stopped`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            /** @description Too many requests are running or waiting. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description The built-in agent has no model set up. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listSavedSearches: {

@@ -369,31 +369,9 @@ func (s *Service) insertBlock(ctx context.Context, q *dbsqlc.Queries, parent dbs
 			return dbsqlc.ObservationBlock{}, fmt.Errorf("make room for a block: %w", err)
 		}
 	}
-	body, snapshotID := p.body, pgtype.UUID{}
-	if p.snapshot != nil {
-		snap, err := q.InsertSnapshot(ctx, dbsqlc.InsertSnapshotParams{
-			ObservationID:  parent.ID,
-			Panel:          p.snapshot.panel,
-			Query:          p.snapshot.query,
-			Frames:         p.snapshot.frames,
-			UserScoped:     p.snapshot.userScoped,
-			DatasourceUids: p.snapshot.datasources,
-			TimeFrom:       pgtype.Timestamptz{Time: p.snapshot.from, Valid: true},
-			TimeTo:         pgtype.Timestamptz{Time: p.snapshot.to, Valid: true},
-			CreatedByKind:  cols.Kind,
-			CreatedByID:    cols.ID,
-			CreatedByName:  cols.Name,
-			Origin:         cols.Origin,
-			OriginClient:   cols.Client,
-			RunID:          cols.RunID,
-		})
-		if err != nil {
-			return dbsqlc.ObservationBlock{}, fmt.Errorf("insert snapshot: %w", err)
-		}
-		snapshotID = snap.ID
-		if body, err = json.Marshal(map[string]string{"snapshot_id": snap.ID.String()}); err != nil {
-			return dbsqlc.ObservationBlock{}, fmt.Errorf("encode snapshot block body: %w", err)
-		}
+	body, snapshotID, err := insertBlockSnapshot(ctx, q, parent, p, cols)
+	if err != nil {
+		return dbsqlc.ObservationBlock{}, err
 	}
 	row, err := q.InsertBlock(ctx, dbsqlc.InsertBlockParams{
 		ObservationID: parent.ID,
@@ -418,8 +396,41 @@ func (s *Service) insertBlock(ctx context.Context, q *dbsqlc.Queries, parent dbs
 	if err := q.TouchObservation(ctx, parent.ID); err != nil {
 		return dbsqlc.ObservationBlock{}, fmt.Errorf("touch observation: %w", err)
 	}
+	if err := s.reindex(ctx, q, parent, row); err != nil {
+		return dbsqlc.ObservationBlock{}, err
+	}
 	err = appendEvent(ctx, q, activity.TypeObservationBlockAdded, by, parent.ID, blockEventData{Title: parent.Title, BlockID: row.ID.String(), BlockKind: p.kind, State: state})
 	return row, err
+}
+
+func insertBlockSnapshot(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, p preparedBlock, cols actor.Columns) (json.RawMessage, pgtype.UUID, error) {
+	if p.snapshot == nil {
+		return p.body, pgtype.UUID{}, nil
+	}
+	snap, err := q.InsertSnapshot(ctx, dbsqlc.InsertSnapshotParams{
+		ObservationID:  parent.ID,
+		Panel:          p.snapshot.panel,
+		Query:          p.snapshot.query,
+		Frames:         p.snapshot.frames,
+		UserScoped:     p.snapshot.userScoped,
+		DatasourceUids: p.snapshot.datasources,
+		TimeFrom:       pgtype.Timestamptz{Time: p.snapshot.from, Valid: true},
+		TimeTo:         pgtype.Timestamptz{Time: p.snapshot.to, Valid: true},
+		CreatedByKind:  cols.Kind,
+		CreatedByID:    cols.ID,
+		CreatedByName:  cols.Name,
+		Origin:         cols.Origin,
+		OriginClient:   cols.Client,
+		RunID:          cols.RunID,
+	})
+	if err != nil {
+		return nil, pgtype.UUID{}, fmt.Errorf("insert snapshot: %w", err)
+	}
+	body, err := json.Marshal(map[string]string{"snapshot_id": snap.ID.String()})
+	if err != nil {
+		return nil, pgtype.UUID{}, fmt.Errorf("encode snapshot block body: %w", err)
+	}
+	return body, snap.ID, nil
 }
 
 func clamp(requested *int, fallback, ceiling int) int {
@@ -514,6 +525,9 @@ func (s *Service) UpdateBlock(ctx context.Context, by auth.Principal, blockID pg
 		}
 		if err := q.TouchObservation(ctx, parent.ID); err != nil {
 			return fmt.Errorf("touch observation: %w", err)
+		}
+		if err := s.reindex(ctx, q, parent, row); err != nil {
+			return err
 		}
 		updated, held, who = row, abilities, by
 		return appendEvent(ctx, q, activity.TypeObservationBlockUpdated, by, parent.ID, blockEvent(parent, row))
@@ -636,6 +650,9 @@ func (s *Service) KeepBlock(ctx context.Context, by auth.Principal, blockID pgty
 		if err := q.TouchObservation(ctx, parent.ID); err != nil {
 			return fmt.Errorf("touch observation: %w", err)
 		}
+		if err := s.reindex(ctx, q, parent, row); err != nil {
+			return err
+		}
 		kept, held, who = row, abilities, by
 		return appendEvent(ctx, q, activity.TypeObservationBlockKept, by, parent.ID, blockEvent(parent, row))
 	})
@@ -676,6 +693,9 @@ func (s *Service) deleteBlock(ctx context.Context, by auth.Principal, blockID pg
 		}
 		if err := q.TouchObservation(ctx, parent.ID); err != nil {
 			return fmt.Errorf("touch observation: %w", err)
+		}
+		if err := s.reindex(ctx, q, parent, current); err != nil {
+			return err
 		}
 		return appendEvent(ctx, q, event, by, parent.ID, blockEvent(parent, current))
 	})

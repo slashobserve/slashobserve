@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/health/healthrule"
+	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -196,6 +198,42 @@ func TestAFindingsExtrasAreCheckedForTheRunTheyCameFrom(t *testing.T) {
 		if ok {
 			got = strings.TrimSpace(strings.Join([]string{"ok", map[bool]string{true: "ask on"}[out.askOn.Valid], out.suggested, map[bool]string{true: "dropped"}[out.droppedStructured], out.structured.Impact}, " "))
 			got = strings.Join(strings.Fields(got), " ")
+		}
+		if !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAFindingCitesOnlyWhatTheRunsCheckListed(t *testing.T) {
+	t.Parallel()
+	why := []search.Why{{Signal: "title", Words: []string{"node"}}}
+	home := Run{Mode: ModeCreate, ExistingChecked: true, Existing: []ExistingMatch{{Kind: "dashboard", ID: "d1", Grade: "same", Why: why}, {Kind: "observation", ID: "o1", Grade: "related"}}}
+	for _, tc := range []struct {
+		name string
+		refs []existingRef
+		run  Run
+		want string
+	}{
+		{"nothing cited", nil, home, "ok"},
+		{"outside Home", []existingRef{{"dashboard", "d1"}}, Run{Mode: ModeInvestigate, Existing: home.Existing}, "existing applies only to a request on Home"},
+		{"too many", make([]existingRef, 6), home, "existing takes at most 5 items"},
+		{"an id the check did not list", []existingRef{{"dashboard", "d2"}}, home, "existing names dashboard d2, which find_existing did not list"},
+		{"a kind the check did not list", []existingRef{{"observation", "d1"}}, home, "existing names observation d1"},
+		{"no check at all", []existingRef{{"dashboard", "d1"}}, Run{Mode: ModeCreate}, "existing names dashboard d1"},
+		{"what it listed", []existingRef{{"observation", "o1"}, {"dashboard", "d1"}, {"observation", "o1"}}, home, "ok observation:o1:related dashboard:d1:same"},
+	} {
+		items, res, ok := existingCited(tc.refs, tc.run)
+		got := messageOf(res)
+		if ok {
+			parts := []string{"ok"}
+			for _, i := range items {
+				parts = append(parts, fmt.Sprintf("%s:%s:%s", i.Kind, i.ID, i.Grade))
+			}
+			got = strings.Join(parts, " ")
+			if len(items) == 2 && !reflect.DeepEqual(items[1].Why, why) {
+				t.Errorf("%s: the stored signals are %+v, want those the check computed", tc.name, items[1].Why)
+			}
 		}
 		if !strings.HasPrefix(got, tc.want) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
