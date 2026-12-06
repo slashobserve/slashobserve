@@ -43,6 +43,7 @@ type agentRequest struct {
 	Usage         *requestUsage `json:"usage"`
 	Model         *string       `json:"model"`
 	Effort        *string       `json:"effort"`
+	Context       []contextRef  `json:"context"`
 
 	QueuePosition *int            `json:"queue_position"`
 	FailureCode   *string         `json:"failure_code"`
@@ -57,6 +58,15 @@ type agentRequest struct {
 	BlockID       *string         `json:"block_id"`
 
 	AllowedActions []string `json:"allowed_actions"`
+}
+
+type contextRef struct {
+	Kind     string  `json:"kind"`
+	ID       *string `json:"id"`
+	ParentID *string `json:"parent_id"`
+	Name     string  `json:"name"`
+	From     *string `json:"from"`
+	To       *string `json:"to"`
 }
 
 type requestUsage struct {
@@ -84,6 +94,7 @@ type promptOptions struct {
 	window    windowFlags
 	scope     scopeFlags
 	model     modelFlag
+	context   contextFlags
 	dashboard string
 	revise    bool
 	newChat   bool
@@ -110,6 +121,7 @@ func (a *app) addPromptFlags(root *cobra.Command) {
 	flags.StringVar(&a.prompt.window.to, "to", "", "without --dashboard: end of the window the question reads, such as now or epoch milliseconds; needs --from")
 	a.prompt.scope.add(root)
 	a.prompt.model.add(root)
+	a.prompt.context.add(root)
 	flags.StringVar(&a.prompt.at, "at", "", "the spot on --dashboard the prompt is about, as the anchor JSON object or a short form such as pos:0.4,0.3")
 	flags.BoolVar(&a.prompt.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.prompt.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")
@@ -217,6 +229,9 @@ func (o promptOptions) payload(prompt string) (map[string]any, error) {
 	}
 	if o.window.from != "" {
 		payload["from"], payload["to"] = o.window.from, o.window.to
+	}
+	if err := o.context.apply(payload); err != nil {
+		return nil, err
 	}
 	return payload, o.scope.apply(payload)
 }
@@ -360,6 +375,9 @@ func printRequest(out *output, req agentRequest) {
 	}
 	if req.Effort != nil {
 		fields = append(fields, [2]string{"Effort", text(*req.Effort)})
+	}
+	for _, ref := range req.Context {
+		fields = append(fields, [2]string{"Context", ref.text()})
 	}
 	if req.SubjectID != nil {
 		fields = append(fields, [2]string{"About observation", text(*req.SubjectID)})
@@ -553,4 +571,15 @@ func (p *stepProgress) print(out *output, steps []agentStep) {
 	}
 	p.printed = len(steps)
 	p.last = steps[len(steps)-1].At
+}
+
+func (r contextRef) text() string {
+	if r.Kind == "time_range" && r.From != nil && r.To != nil {
+		return text(r.Kind + " " + *r.From + ".." + *r.To)
+	}
+	label := r.Kind + " " + r.Name
+	if r.ID != nil && *r.ID != r.Name {
+		label += " (" + *r.ID + ")"
+	}
+	return text(label)
 }

@@ -57,6 +57,7 @@ export function redactedRun(patch: Partial<ObserveRequest>): ObserveRequest {
     to: null,
     as_of: null,
     scope: null,
+    context: [],
     rerun_of: null,
     chat_id: null,
     observation_id: null,

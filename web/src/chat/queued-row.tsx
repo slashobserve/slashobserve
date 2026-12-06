@@ -4,6 +4,7 @@ import { problemText } from "@/api/errors"
 import { RunKindChip, RunStateChip } from "@/bench/run-parts"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { refInputOf, withContext } from "@/conversation/context-refs"
 import { useSentChoice, withModelChoice } from "@/conversation/model-choice"
 import { cleanText } from "@/lib/user-text"
 import { maxPromptLength } from "@/prompts/rules"
@@ -53,7 +54,15 @@ export function QueuedTurnRow({
       return
     }
     queue.mutate(
-      withModelChoice({ chatId, prompt, kind: queued.kind }, sentChoice()),
+      withModelChoice(
+        {
+          chatId,
+          prompt,
+          kind: queued.kind,
+          ...withContext(queued.context.map(refInputOf)),
+        },
+        sentChoice()
+      ),
       {
         onSuccess: () => {
           setEditing(false)

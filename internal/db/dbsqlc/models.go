@@ -146,6 +146,7 @@ type AgentRequest struct {
 	Effort                 pgtype.Text
 	BuildNew               bool
 	WorkspaceID            pgtype.UUID
+	Context                []byte
 }
 
 type AgentRequestBuild struct {
@@ -321,6 +322,7 @@ type ChatQueuedTurn struct {
 	Model           pgtype.Text
 	Effort          pgtype.Text
 	WorkspaceID     pgtype.UUID
+	Context         []byte
 }
 
 type Dashboard struct {

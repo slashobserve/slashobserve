@@ -156,7 +156,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 		_, err := w.svc.ReadMessage(ctx, by, messageID)
 		return err
 	})
-	opts := []revisions.Option{revisions.WithAccess(access), revisions.WithThreads(threads.NewRuns())}
+	opts := []revisions.Option{revisions.WithAccess(access), revisions.WithThreads(threads.NewRuns()), revisions.WithMentionables(contextMentionables{w.svc})}
 	if builtin {
 		opts = append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"model-a", "model-b"}, Efforts: []string{"low", "high"}, Effort: "low", QuestionEffort: "high"})))
 	}
@@ -170,6 +170,16 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(threads.NewThreads(w.svc, w.asks).Register)
 	return w
+}
+
+type contextMentionables struct{ service *threads.Service }
+
+func (m contextMentionables) Person(ctx context.Context, by auth.Principal, user pgtype.UUID, on revisions.ContextSubject) (string, bool, error) {
+	return m.service.ReadablePerson(ctx, by, user, on)
+}
+
+func (m contextMentionables) Agent(ctx context.Context, by auth.Principal, agent string) (string, bool, error) {
+	return m.service.ReadableAgent(ctx, by, agent)
 }
 
 func (w *world) uuid(t *testing.T, query string, args ...any) pgtype.UUID {

@@ -139,7 +139,14 @@ function Harness({
   hint,
   things = [],
 }: HarnessProps) {
-  const model = useComposer({ subject, place, gate, onSent, ...input })
+  const model = useComposer({
+    subject,
+    place,
+    gate,
+    onSent,
+    contextChips,
+    ...input,
+  })
   return (
     <Composer
       model={model}
@@ -716,6 +723,23 @@ describe("the one-line composer", () => {
     ).toBeInTheDocument()
   })
 
+  it("sends an @observe mention to the agent as a reference, and sends none to everyone", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": threadSent({ to: "agent", run: true }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={thread} subject={dashboard} size="line" />
+    )
+    await user.type(field(), "@observe why is it slow ")
+    await user.click(screen.getByRole("button", { name: /^Send/ }))
+    await waitFor(() => expect(api.sent("POST", "/threads")).toHaveLength(1))
+    expect(api.sent("POST", "/threads")[0]?.body).toMatchObject({
+      context: [{ kind: "agent", id: "observe" }],
+    })
+  })
+
   it("shows the agent's run once a reply asks it", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,
@@ -1153,6 +1177,114 @@ describe("tokens", () => {
         prompt: "look at cart latency",
       })
     )
+  })
+
+  it("sends the page's chips and the named things as typed references, merged", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        subject={{ kind: "dashboard", id: "d7" }}
+        contextChips={[
+          {
+            id: "dashboard",
+            label: "Dashboard: Checkout overview",
+            covers: { kind: "dashboard", id: "d7" },
+          },
+          {
+            id: "panel",
+            label: "Latency",
+            covers: { kind: "panel", id: "p1" },
+          },
+        ]}
+      />
+    )
+    await user.type(field(), "why is #cart")
+    await within(
+      await screen.findByRole("listbox", { name: "Insert a token" })
+    ).findByRole("option", { name: /cart/ })
+    await user.keyboard("{Enter}")
+    await user.type(field(), "slow in the last 6 hours?{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+      dashboard_id: "d7",
+      from: "now-6h",
+      to: "now",
+      context: [
+        { kind: "dashboard", id: "d7" },
+        { kind: "panel", id: "p1", parent_id: "d7" },
+        { kind: "service", id: "cart", parent_id: "tempo" },
+        { kind: "time_range", from: "now-6h", to: "now" },
+      ],
+    })
+  })
+
+  it("sends no context with a comment to the team", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": threadSent(),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace(null)}
+        subject={dashboard}
+        size="line"
+        contextChips={[
+          {
+            id: "dashboard",
+            label: "Dashboard: Checkout",
+            covers: { kind: "dashboard", id: "d1" },
+          },
+        ]}
+      />
+    )
+    await user.type(field(), "Looks slow")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(api.sent("POST", "/threads")).toHaveLength(1))
+    expect(api.sent("POST", "/threads")[0]?.body).not.toHaveProperty("context")
+  })
+
+  it("notes how many references the server left out", async () => {
+    fakeApi({
+      ...workspace,
+      "POST /observe": {
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "r9",
+          status: "queued",
+          context_dropped: 1,
+        }),
+      },
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        subject={{ kind: "dashboard", id: "d7" }}
+        contextChips={[
+          {
+            id: "dashboard",
+            label: "Dashboard: Checkout overview",
+            covers: { kind: "dashboard", id: "d7" },
+          },
+        ]}
+      />
+    )
+    await user.type(field(), "why is it slow{Enter}")
+    expect(
+      await screen.findByText(
+        "1 reference left out: you can't read it or it no longer exists"
+      )
+    ).toBeVisible()
+  })
+
+  it("sends no context when nothing is attached", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hello{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    expect(api.sent("POST", "/observe")[0]?.body).not.toHaveProperty("context")
   })
 
   it("scrolls the tokens with the box when they first show", async () => {

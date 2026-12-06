@@ -270,6 +270,8 @@ type Request struct {
 	SavedAgent *AgentScope
 	BuildNew   bool
 
+	Context []ContextRef
+
 	Model  string
 	Effort string
 }

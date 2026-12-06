@@ -28,7 +28,7 @@ func (w *world) queuedBehindARun(ctx context.Context, by auth.Principal) string 
 	}
 	chat := started.ChatID
 	next := "Then compare to last week"
-	if err := w.svc.QueueTurn(ctx, by, chat, QueueTurnInput{Prompt: &next}); err != nil {
+	if _, err := w.svc.QueueTurn(ctx, by, chat, QueueTurnInput{Prompt: &next}); err != nil {
 		w.t.Fatal(err)
 	}
 	claimed, found, err := w.svc.Claim(ctx, builtin)

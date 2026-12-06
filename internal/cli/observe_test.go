@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -57,6 +58,18 @@ func TestPrompt(t *testing.T) {
 		{name: "--model must not be empty", args: []string{"a b", "--model", " "}, code: 2, err: "--model must not be empty\n"},
 		{name: "--effort must not be empty", args: []string{"a b", "--effort", " "}, code: 2, err: "--effort must not be empty\n"},
 		{name: "--model and --effort go in the request", args: []string{"a b", "--model", "anthropic/m", "--effort", " high ", "--no-wait", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b","model":"anthropic/m","effort":"high"}`, status: 202, reply: queued}}, out: id1 + "\n"},
+		{
+			name:  "--context sends typed references",
+			args:  []string{"a b", "--context", "dashboard:" + id2, "--context", "panel:" + id2 + "/p1", "--context", "service:prom/cart", "--context", "datasource:prom", "--context", "time_range:now-6h..now", "--context", "person:" + id2, "--context", "agent:observe", "--context", "service:checkout", "--no-wait", "-q"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b","context":[{"kind":"dashboard","id":"` + id2 + `"},{"id":"p1","kind":"panel","parent_id":"` + id2 + `"},{"id":"cart","kind":"service","parent_id":"prom"},{"id":"prom","kind":"datasource"},{"from":"now-6h","kind":"time_range","to":"now"},{"id":"` + id2 + `","kind":"person"},{"id":"observe","kind":"agent"},{"id":"checkout","kind":"service"}]}`, status: 202, reply: queued}},
+			out:   id1 + "\n",
+		},
+		{name: "--context needs a kind and a reference", args: []string{"a b", "--context", "dashboard"}, code: 2, err: "--context \"dashboard\" must be <kind>:<reference>\n"},
+		{name: "--context panel needs its dashboard", args: []string{"a b", "--context", "panel:p1"}, code: 2, err: "--context panel takes <dashboard id>/<panel id>\n"},
+		{name: "--context service needs both parts of a nested name", args: []string{"a b", "--context", "service:prom/"}, code: 2, err: "--context service takes <name> or <datasource uid>/<name>\n"},
+		{name: "--context takes at most 20 values", args: append([]string{"a b"}, manyContext(21)...), code: 2, err: "--context takes at most 20 values\n"},
+		{name: "--context time_range needs both ends", args: []string{"a b", "--context", "time_range:now-1h"}, code: 2, err: "--context time_range takes <from>..<to>\n"},
+		{name: "--context kind is checked", args: []string{"a b", "--context", "team:x"}, code: 2, err: "--context kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent\n"},
 		{name: "--datasource must not be empty", args: []string{"a b", "--datasource", " "}, code: 2, err: "--datasource must not be empty\n"},
 		{name: "--service takes at most 20", args: append([]string{"a b"}, strings.Split(strings.Repeat("--service s ", 21), " ")[:42]...), code: 2, err: "--service takes at most 20 values\n"},
 		{name: "--datasource takes at most 20", args: append([]string{"a b"}, tooMany...), code: 2, err: "--datasource takes at most 20 values\n"},
@@ -320,4 +333,12 @@ func TestAFinishedRunPrintsItsAddressWhenItsPanelsCannotBeRead(t *testing.T) {
 		{name: "an address elsewhere", args: []string{"a b", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(`,"url":"{server}/elsewhere"`), {req: "GET dashboards/" + id2, reply: savedDash}}, out: "{server}/elsewhere\n"},
 		{name: "an address without a host", args: []string{"a b", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(`,"url":"/d/` + id2 + `"`), {req: "GET dashboards/" + id2, reply: savedDash}}, out: "/d/" + id2 + "\n"},
 	})
+}
+
+func manyContext(n int) []string {
+	var args []string
+	for i := range n {
+		args = append(args, "--context", fmt.Sprintf("service:svc-%d", i))
+	}
+	return args
 }

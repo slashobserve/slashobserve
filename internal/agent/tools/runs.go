@@ -40,6 +40,7 @@ const (
 		`"time_zone":{"type":"string","description":"IANA zone for times, like Asia/Kolkata."},` +
 		`"datasource_uids":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"The only datasources it may read."},` +
 		`"services":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"Services to focus on."},` +
+		`"context":{"type":"array","maxItems":20,"description":"Typed references the question is about, one you cannot read or that no longer exists is left out and counted in context_dropped, a malformed one is invalid_request.","items":{"type":"object","properties":{"kind":{"type":"string","enum":["dashboard","panel","observation","saved_search","datasource","service","time_range","person","agent"]},"id":{"type":"string","description":"The id, panel id, datasource uid, service name, user id of a person, or agent handle observe or connection or service account id."},"parent_id":{"type":"string","description":"A panel's dashboard id, or a service's datasource uid."},"from":{"type":"string","description":"time_range start."},"to":{"type":"string","description":"time_range end."}},"required":["kind"],"additionalProperties":false}},` +
 		`"model":{"type":"string","description":"A model id from list_models, like anthropic/claude-sonnet-5-5, else model_not_allowed names them; the default without it."},` +
 		`"effort":{"type":"string","description":"An effort that model takes, from list_models, else effort_not_allowed; the default without it."}},"additionalProperties":false}`
 	schemaRunTarget = `{"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The run id, from {run_starter}get_run or list_activity."}},"required":["id"],"additionalProperties":false}`
@@ -125,13 +126,14 @@ type startRunInput struct {
 	AppliesFindingID *string `json:"applies_finding_id"`
 	AsOf             *string `json:"as_of"`
 
-	From           *string   `json:"from"`
-	To             *string   `json:"to"`
-	TimeZone       *string   `json:"time_zone"`
-	DatasourceUIDs *[]string `json:"datasource_uids"`
-	Services       *[]string `json:"services"`
-	Model          *string   `json:"model"`
-	Effort         *string   `json:"effort"`
+	From           *string                `json:"from"`
+	To             *string                `json:"to"`
+	TimeZone       *string                `json:"time_zone"`
+	DatasourceUIDs *[]string              `json:"datasource_uids"`
+	Services       *[]string              `json:"services"`
+	Context        []revisions.ContextRef `json:"context"`
+	Model          *string                `json:"model"`
+	Effort         *string                `json:"effort"`
 }
 
 func (in startRunInput) check() (Result, bool) {
@@ -170,7 +172,7 @@ func (r *Registry) startRun(ctx context.Context, input json.RawMessage) (Result,
 	raw, err := r.deps.Runs.Start(ctx, principal, revisions.StartRequest{
 		Prompt: in.Prompt, DashboardID: in.DashboardID, BaseVersion: in.BaseVersion, ChatID: in.ChatID, NewChat: in.NewChat, ClientID: in.ClientID,
 		Anchor: in.Anchor, BlockID: in.BlockID, Kind: in.Kind, ObservationID: in.ObservationID, AppliesFindingID: in.AppliesFindingID, AsOf: in.AsOf,
-		From: in.From, To: in.To, TimeZone: in.TimeZone, DatasourceUIDs: in.DatasourceUIDs, Services: in.Services, Model: in.Model, Effort: in.Effort,
+		From: in.From, To: in.To, TimeZone: in.TimeZone, DatasourceUIDs: in.DatasourceUIDs, Services: in.Services, Context: in.Context, Model: in.Model, Effort: in.Effort,
 	})
 	if err != nil {
 		r.recordRefusedStart(ctx, err)

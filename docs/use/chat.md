@@ -474,6 +474,9 @@ The window shows only times when it is today, the date as well when it is not, a
 A finished run that came before the latest one folds to one line, such as "Ask · Which services are reporting right now? · 3 steps · 4s · 3 claims", and **Expand run** opens it again.
 A run you just read stays open until two newer runs follow it, and a failed run, a proposal and the run a link opened always stay open.
 
+Under the title, a read-only row of chips shows the references the message carried: each dashboard, panel, datasource, service, saved search, observation and time range, named as the server read it.
+A run with no references shows no row.
+
 While a run works, a row of ticks shows each step so far, green when it returned data, grey when it returned nothing, red when it failed, and teal for the step in progress, with a summary such as "4 done · 1 failed · testing H2 · 1 returned no rows".
 Under it, the current step reads what the agent is doing now and how long it has been at it.
 An ask notes that the answer is written once the steps finish, so every claim can point at evidence, and how many pieces it has so far.
@@ -802,6 +805,10 @@ Type `#` to name a thing in the workspace, and `@` in a comment box to mention a
 - A `#word` that matches nothing stays plain text, and Enter then sends the message.
   A `#` followed only by digits, such as `#123`, opens no list.
 - The message still sends as text, with each token as its name.
+  It also sends each chip and token as a typed reference with its id, so the agent works from the dashboard, panel, datasource, service or saved search itself and not only from a name in the text.
+  A token that a chip already names counts once, and the scope's time window goes as one `time_range` reference.
+  Only a message that starts a run carries them, never a comment to the team, and at most 20 go, keeping the things you named before the page's chips.
+  The server checks that you can read each reference before the run starts and leaves out one you cannot, or that no longer exists, without saying which; the box notes "1 reference left out: you can't read it or it no longer exists".
 - A token you cannot read shows amber, with "You can't read `<name>`.", **Remove it** and, for a datasource or a service, **Ask for access**, which sends the same read-access request as **Ask an admin** on a turn.
   The box sends nothing while such a token is in it.
   The box checks a datasource or a service against the datasources you can read, and a dashboard by opening it; a panel or a saved search is not checked.
@@ -949,6 +956,13 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 - Every request carries its `chat_id`, the id of the chat's first request.
 - Without `chat_id` a new chat starts, except a `revise` on a dashboard, which joins your latest chat on that dashboard unless `new_chat` is true.
   `new_chat` matters only for a `revise` on a dashboard, because a private ask already starts its own chat.
+- `context` lists the things the message is about, up to 20 references, each with a `kind` (`dashboard`, `panel`, `observation`, `saved_search`, `datasource`, `service`, `time_range`, `person` or `agent`) and an `id`.
+  A panel names its dashboard as `parent_id`, a service may name its datasource there, and a `time_range` carries `from` and `to` instead of an id.
+  A `person` is a user id and an `agent` is `observe`, one of your connections or a service account that takes runs, as an `@` mention names them; both are only pointers, and a person is kept only on a dashboard or observation they can also view.
+  The server merges repeats, takes one `time_range` at most, and leaves out a reference you cannot read or that does not exist, the same way for both, and says how many in `context_dropped`.
+  A malformed reference, such as an unknown `kind`, an id that is not a UUID, a bad time or more than 20 references, still answers 400 `invalid_request`.
+  The run's datasources and services are those of the scope together with the references, and a `time_range` sets the window only when the run has none and is not a `revise`; a relative window is resolved once when the run is accepted, so the run view shows the window it read.
+  Retry, continue, re-run and a queued follow-up keep the references, checked again for the person who starts the new run, who loses any they cannot read; an ask again or an edit does not.
 - `client_id`, a UUID the client picks once per message, makes a resend safe.
   The same `client_id` answers with the request it started and `replayed: true`.
 - A request an ask in a thread started belongs to no chat: its `chat_id` is null and `GET /chats/{id}` has nothing to open for it.
