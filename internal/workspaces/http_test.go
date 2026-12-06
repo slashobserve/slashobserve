@@ -241,10 +241,10 @@ func TestMemberChangesKeepAWorkspaceAdminAndShowInThatWorkspace(t *testing.T) {
 	inside := func(sql string) string {
 		return a.one(`SELECT coalesce(string_agg(x, ' ' ORDER BY seq), '') FROM (`+sql+`) r`, pay)
 	}
-	if got := inside(`SELECT seq, data->>'from_role' || '>' || data->>'to_role' AS x FROM activity WHERE workspace_id = $1 AND type = 'user.role_changed'`); got != ">admin >admin admin>viewer viewer>" {
+	if got := inside(`SELECT seq, concat(data->>'from_role', '>', data->>'to_role') AS x FROM activity WHERE workspace_id = $1 AND type = 'user.role_changed'`); got != ">admin >admin admin>viewer viewer>" {
 		t.Errorf("activity in the workspace = %q", got)
 	}
-	if got := inside(`SELECT seq, data->>'from_role' || '>' || data->>'to_role' AS x FROM audit_events WHERE workspace_id = $1 AND action = 'user.role_change'`); got != ">admin >admin admin>viewer viewer>" {
+	if got := inside(`SELECT seq, concat(data->>'from_role', '>', data->>'to_role') AS x FROM audit_events WHERE workspace_id = $1 AND action = 'user.role_change'`); got != ">admin >admin admin>viewer viewer>" {
 		t.Errorf("audit in the workspace = %q", got)
 	}
 	if got := len(a.d.AuditEvents(t, "member.add")) + len(a.d.AuditEvents(t, "member.set_role")) + len(a.d.AuditEvents(t, "member.remove")); got != 4 {
