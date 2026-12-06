@@ -126,7 +126,19 @@ func loadFileConfig(path string) (fileConfig, error) {
 			return fileConfig{}, fmt.Errorf("%s is not a valid CLI config (fix or delete it): field %q: %w", path, field.name, err)
 		}
 	}
-	return cfg, nil
+	return splitKeyWorkspace(cfg), nil
+}
+
+func splitKeyWorkspace(cfg fileConfig) fileConfig {
+	if cfg.Token == "" || cfg.Workspace != "" {
+		return cfg
+	}
+	addr, err := parseServer(cfg.Server)
+	if err != nil || addr.workspace == "" {
+		return cfg
+	}
+	cfg.Server, cfg.Workspace = addr.root.String(), addr.workspace
+	return cfg
 }
 
 type rawField struct {

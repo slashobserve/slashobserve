@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 )
 
@@ -20,18 +22,29 @@ func (a *app) workspacesMineCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mine",
 		Short: "List the workspaces the caller belongs to, with each one's address",
-		Long:  "mine lists the workspaces the caller belongs to, with the address each one answers at.\nA service-account key belongs to one workspace, so with a key it lists that one.",
+		Long:  "mine lists the workspaces the caller belongs to, with the address each one answers at.\nA service-account key belongs to one workspace, so with a key it lists that one; with no key it uses the person sign-in from observe login --browser.",
 		Args:  noArgs,
 		RunE:  a.runWorkspacesMine,
 	}
 }
 
-func (a *app) runWorkspacesMine(cmd *cobra.Command, _ []string) error {
+func (a *app) mineClient() (*client, error) {
 	c, err := a.newClient()
+	if errors.Is(err, errUnauthorized) {
+		return a.newPersonClient()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.install(), nil
+}
+
+func (a *app) runWorkspacesMine(cmd *cobra.Command, _ []string) error {
+	c, err := a.mineClient()
 	if err != nil {
 		return err
 	}
-	data, err := c.install().get(cmd.Context(), "me/workspaces", nil)
+	data, err := c.get(cmd.Context(), "me/workspaces", nil)
 	if err != nil {
 		return err
 	}

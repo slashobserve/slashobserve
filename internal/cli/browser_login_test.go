@@ -206,6 +206,20 @@ func TestBrowserLoginToAnotherServerDropsTheSavedKey(t *testing.T) {
 	}
 }
 
+func TestBrowserLoginKeepsTheWorkspaceOfAKeySavedWithAWorkspaceAddress(t *testing.T) {
+	p := newPersonServer(t)
+	path := configIn(t, `{"server":"`+p.srv.URL+`/w/acme","token":"`+testKey+`"}`)
+	got := runApp(t, &app{openBrowser: p.browser(url.Values{"code": {"sol_code"}})}, "login", "--browser", "--json")
+	if got.failed != nil {
+		t.Fatalf("login --browser = %v\n%s", got.failed, got.err)
+	}
+	saved := readConfig(t, path)
+	person, _ := saved["person"].(map[string]any)
+	if saved["token"] != testKey || saved["workspace"] != "acme" || saved["server"] != p.srv.URL || person["server"] != p.srv.URL {
+		t.Errorf("saved %v", saved)
+	}
+}
+
 func TestBrowserLoginReportsARefusedSignInAndSavesNothing(t *testing.T) {
 	for _, c := range []struct {
 		answer url.Values

@@ -182,10 +182,12 @@ The saved workspace goes only with the saved key.
 A key from `--token` or `OBSERVE_TOKEN` uses the workspace from `--workspace`, `OBSERVE_WORKSPACE` or the server address, or none.
 Naming another workspace than the saved key's fails with `the saved key belongs to workspace <slug>; pass --token, or run observe login --workspace <other>`.
 
-The links the CLI prints, and `observe open`, point into the workspace.
+A `cli.json` from an older CLI whose server is a workspace's address, with a key and no workspace, is read as the server and that workspace, so the key keeps going to its workspace.
+
+The links the CLI prints, `observe open` and `observe doctor` use the workspace's address, the saved key's workspace included.
 
 `observe workspaces mine` lists the workspaces you belong to, with each one's role, state and address.
-With a key it lists the key's one workspace.
+With a key it lists the key's one workspace, and with no key it uses your `observe login --browser` sign-in.
 The call is `GET /api/v1/me/workspaces`, which answers only at the server's own address, so the CLI sends it there whatever the workspace.
 
 ## Send a prompt
@@ -2216,7 +2218,7 @@ observe install-admins list
 observe members set <workspace id> <person id> --role admin
 ```
 
-- `workspaces mine` lists the workspaces you belong to with your key, as [A second workspace](#a-second-workspace) describes.
+- `workspaces mine` lists the workspaces you belong to, with your key or, when there is none, your person sign-in, as [A second workspace](#a-second-workspace) describes.
 - `workspaces list` prints each workspace's id, slug, name, state, number of members and when it was created.
 - `workspaces create <slug> --name <name>` creates an empty workspace, and `workspaces rename <workspace id> <name>` changes its name.
 - `workspaces suspend <workspace id>` and `workspaces resume <workspace id>` stop and start serving it.

@@ -79,15 +79,21 @@ func (a *app) openCommand() *cobra.Command {
 }
 
 func (a *app) serverAddress() (address, error) {
-	explicit := settings{server: cmp.Or(a.server, os.Getenv(envServer)), workspace: cmp.Or(a.workspace, os.Getenv(envWorkspace))}
-	if explicit.server != "" {
-		return explicit.address()
-	}
 	resolved, err := a.resolve()
 	if err != nil {
-		return address{}, err
+		explicit := settings{server: cmp.Or(a.server, os.Getenv(envServer)), workspace: cmp.Or(a.workspace, os.Getenv(envWorkspace))}
+		if explicit.server == "" {
+			return address{}, err
+		}
+		resolved = explicit
 	}
-	return resolved.address()
+	keyWorkspace := resolved.keyWorkspace
+	resolved.keyWorkspace = ""
+	addr, err := resolved.address()
+	if err == nil && addr.workspace == "" {
+		addr.workspace = keyWorkspace
+	}
+	return addr, err
 }
 
 func (a *app) runOpen(_ *cobra.Command, args []string) error {
