@@ -2,6 +2,7 @@ package revisions
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 
 	"github.com/google/uuid"
@@ -40,9 +41,9 @@ func (w *world) queuedBehindARun(ctx context.Context, by auth.Principal) string 
 	return chat.String()
 }
 
-func (w *world) startedTurns(chat string) (n int, workspaceID string) {
+func (w *world) startedTurns(sqlDB *sql.DB, chat string) (n int, workspaceID string) {
 	w.t.Helper()
-	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT count(*), coalesce(min(workspace_id::text), '') FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare to last week'`, chat).Scan(&n, &workspaceID); err != nil {
+	if err := sqlDB.QueryRowContext(w.t.Context(), `SELECT count(*), coalesce(min(workspace_id::text), '') FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare to last week'`, chat).Scan(&n, &workspaceID); err != nil {
 		w.t.Fatal(err)
 	}
 	return n, workspaceID
@@ -59,11 +60,12 @@ func TestAQueuedTurnOfAnotherWorkspaceStartsInThatWorkspaceWhenItsPreviousRunEnd
 	defer func() { cancel(); <-done }()
 
 	chat := w.queuedBehindARun(workspace.With(t.Context(), other), ada)
+	sqlDB := w.d.SQLDB(t)
 	eventually(t, "the queued turn to start", func() bool {
-		n, _ := w.startedTurns(chat)
+		n, _ := w.startedTurns(sqlDB, chat)
 		return n == 1
 	})
-	if _, got := w.startedTurns(chat); got != other.ID.String() {
+	if _, got := w.startedTurns(sqlDB, chat); got != other.ID.String() {
 		t.Errorf("the queued turn started in workspace %s, want its chat's workspace %s", got, other.ID)
 	}
 }
@@ -79,7 +81,7 @@ func TestDueQueuedTurnsOfEveryServedWorkspaceStartOnTheTick(t *testing.T) {
 	if err := w.svc.startDueIn(workspace.NewServed(workspace.Default(), other))(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if n, got := w.startedTurns(chat); n != 1 || got != other.ID.String() {
+	if n, got := w.startedTurns(w.d.SQLDB(t), chat); n != 1 || got != other.ID.String() {
 		t.Errorf("the tick started %d turns in workspace %s, want one in %s", n, got, other.ID)
 	}
 }
