@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -110,4 +111,73 @@ func TestASetIsOffWithoutADirectoryOrForAnUnknownWorkspace(t *testing.T) {
 	if err := off.Run(workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})); !errors.Is(err, provision.ErrOff) {
 		t.Errorf("run for a workspace not served = %v", err)
 	}
+}
+
+func TestAWorkspaceAddedLaterProvisionsItsFolderAndTheFirstSkipsIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.dir
+	e.write(t, "home.json", board("Home", "up"))
+	e.write(t, "acme/orders.json", board("Orders", "up"))
+	set := provision.NewSet(e.logger, e.dash, folders.NewAccess(e.db.DB), e.db.DB, []provision.Target{{Workspace: workspace.Default(), Slug: "default", Dir: root}})
+	other := workspace.Workspace{ID: uuid.New()}
+	e.db.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'acme', 'Acme')`, other.ID)
+	e.db.Exec(t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, other.ID)
+	system := datasource.Access{System: true}
+	first := datasource.WithAccess(workspace.With(t.Context(), workspace.Default()), system)
+	second := datasource.WithAccess(workspace.With(t.Context(), other), system)
+	if err := set.Run(second); !errors.Is(err, provision.ErrOff) {
+		t.Fatalf("run before the workspace is added = %v", err)
+	}
+
+	set.Add(provision.Target{Workspace: other, Slug: "acme", Dir: filepath.Join(root, "acme")})
+	set.Add(provision.Target{Workspace: other, Slug: "acme", Dir: root})
+	for _, ctx := range []context.Context{first, second} {
+		if err := set.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := paths(first, t, set), []string{"home.json"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("first workspace provisioned %v, want %v", got, want)
+	}
+	if got, want := paths(second, t, set), []string{"orders.json"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("added workspace provisioned %v, want %v", got, want)
+	}
+	if report, _ := set.Report(second); report.Dir != filepath.Join(root, "acme") {
+		t.Errorf("a second Add replaced the directory with %q", report.Dir)
+	}
+}
+
+func TestASetWatchesOnlyTheWorkspacesServedNow(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.dir
+	e.write(t, "home.json", board("Home", "up"))
+	e.write(t, "acme/orders.json", board("Orders", "up"))
+	set, first, second, other := twoWorkspaceSet(t, e, root)
+	served := workspace.NewServed(workspace.Default())
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		set.Watch(ctx, served)
+	}()
+	waitFor := func(ctx context.Context, want []string) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for !reflect.DeepEqual(paths(ctx, t, set), want) {
+			if time.Now().After(deadline) {
+				t.Fatalf("provisioned %v, want %v", paths(ctx, t, set), want)
+			}
+			runtimeYield()
+		}
+	}
+	waitFor(first, []string{"home.json"})
+	if got := paths(second, t, set); len(got) != 0 {
+		t.Errorf("a workspace not served was provisioned: %v", got)
+	}
+	served.Serve(other, "acme")
+	waitFor(second, []string{"orders.json"})
+	cancel()
+	<-done
 }

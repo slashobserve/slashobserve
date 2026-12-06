@@ -400,18 +400,27 @@ func TestAServerServesTheActiveWorkspacesItsModeAllows(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'acme', 'Acme', 'active'), (gen_random_uuid(), 'paused', 'Paused', 'suspended'), (gen_random_uuid(), 'gone', 'Gone', 'deleting')`)
-	for mode, want := range map[config.WorkspacesMode][]string{config.WorkspacesSingle: {"default"}, config.WorkspacesMulti: {"acme", "default"}} {
-		served, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), mode)
+	slugsOf := func(set *workspace.Served) []string {
+		var slugs []string
+		for _, w := range set.All() {
+			slugs = append(slugs, set.Slug(w))
+		}
+		slices.Sort(slugs)
+		return slugs
+	}
+	for mode, want := range map[config.WorkspacesMode][2][]string{
+		config.WorkspacesSingle: {{"default"}, {"default"}},
+		config.WorkspacesMulti:  {{"acme", "default"}, {"acme", "default", "paused"}},
+	} {
+		served, kept, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), mode)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var slugs []string
-		for _, w := range served.All() {
-			slugs = append(slugs, served.Slug(w))
+		if got := slugsOf(served); !slices.Equal(got, want[0]) {
+			t.Errorf("%s serves %v, want %v", mode, got, want[0])
 		}
-		slices.Sort(slugs)
-		if !slices.Equal(slugs, want) {
-			t.Errorf("%s serves %v, want %v", mode, slugs, want)
+		if got := slugsOf(kept); !slices.Equal(got, want[1]) {
+			t.Errorf("%s prunes %v, want %v", mode, got, want[1])
 		}
 	}
 }

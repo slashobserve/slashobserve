@@ -95,6 +95,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspaces"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
@@ -231,19 +232,38 @@ func pickIn(mode config.WorkspacesMode, authService *auth.Service) func(*gin.Con
 	return authService.Pick
 }
 
-func servedAtBoot(ctx context.Context, q *dbsqlc.Queries, first workspace.Workspace, mode config.WorkspacesMode) (*workspace.Served, error) {
+func registerPurge(jobs *scheduler.Scheduler, mode config.WorkspacesMode, service *workspaces.Service) {
+	if mode == config.WorkspacesMulti {
+		jobs.Register("workspace_purge", time.Minute, service.PurgeJob())
+	}
+}
+
+func watchWorkspaces(ctx context.Context, mode config.WorkspacesMode, watcher *workspaces.Watcher, logger *slog.Logger) func() {
+	if mode != config.WorkspacesMulti {
+		return func() {}
+	}
+	return startBackground(ctx, "workspace watcher", watcher.Run, logger)
+}
+
+func servedAtBoot(ctx context.Context, q *dbsqlc.Queries, first workspace.Workspace, mode config.WorkspacesMode) (served, kept *workspace.Served, err error) {
 	live, err := q.ListLiveWorkspaces(ctx)
 	if err != nil {
-		return nil, withheld("workspace_lookup_failed", err)
+		return nil, nil, withheld("workspace_lookup_failed", err)
 	}
-	served := workspace.NewServed()
+	served, kept = workspace.NewServed(), workspace.NewServed()
 	for _, w := range live {
-		if w.State != "active" || (mode != config.WorkspacesMulti && w.ID.Bytes != first.ID) {
+		if mode != config.WorkspacesMulti && w.ID.Bytes != first.ID {
 			continue
 		}
-		served.Serve(workspace.Workspace{ID: w.ID.Bytes}, w.Slug)
+		kept.Serve(workspace.Workspace{ID: w.ID.Bytes}, w.Slug)
+		if w.State == string(workspaces.StateActive) {
+			served.Serve(workspace.Workspace{ID: w.ID.Bytes}, w.Slug)
+		}
 	}
-	return served, nil
+	if mode != config.WorkspacesMulti {
+		return served, served, nil
+	}
+	return served, kept, nil
 }
 
 func rowSecurity(ctx context.Context, database *db.DB, logger *slog.Logger) string {
@@ -449,7 +469,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
 	ctx = workspace.With(ctx, ws)
-	served, err := servedAtBoot(ctx, database.Queries(), ws, cfg.Workspaces)
+	served, kept, err := servedAtBoot(ctx, database.Queries(), ws, cfg.Workspaces)
 	if err != nil {
 		return err
 	}
@@ -651,14 +671,14 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
 	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
-	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, workspaceSettings)))
+	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(kept, activity.PruneJob(database, workspaceSettings)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
-	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(served, webhooks.PruneJob(database)))
-	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
+	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(kept, webhooks.PruneJob(database)))
+	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(kept, mcpauth.PruneJob(database)))
 	jobs.Register("oauth_clients_prune", time.Hour, mcpauth.PruneClientsJob(database))
-	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
+	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(kept, claims.PruneJob(database)))
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
@@ -666,6 +686,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))
+	registerPurge(jobs, cfg.Workspaces, workspaces.New(database, keyring, logger))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -687,7 +708,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	provisionDone := make(chan struct{})
 	go func() {
 		defer close(provisionDone)
-		provisioner.Watch(provisionCtx)
+		provisioner.Watch(provisionCtx, served)
 	}()
 	defer func() {
 		stopProvisioning()
@@ -719,6 +740,12 @@ func Run(ctx context.Context, set extension.Set) error {
 		files.approveListed(ctx, mcpSourcesService, logger)
 	}, logger)
 	defer stopApprovals()
+
+	stopWorkspaceWatch := watchWorkspaces(ctx, cfg.Workspaces, workspaces.NewWatcher(database, served, kept, admission{
+		db: database, cfg: cfg, lookup: os.LookupEnv, auth: authService, keyring: keyring, registry: registry,
+		slots: slots, provisioner: provisioner, mcpSources: mcpSourcesService, logger: logger,
+	}.admit, logger), logger)
+	defer stopWorkspaceWatch()
 
 	webhooksService := webhooks.NewService(webhooks.Deps{
 		DB: database, Activity: activityStore, Principals: authService, Domains: outbound, Sender: egressClient, Key: keyring, Logger: logger,

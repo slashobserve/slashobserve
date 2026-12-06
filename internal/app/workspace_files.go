@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,6 +18,7 @@ import (
 	dashprovision "github.com/slashobserve/slashobserve/internal/provision"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -73,7 +75,7 @@ func (f workspaceFiles) addDatasources(ctx context.Context, registry *datasource
 	for _, w := range f.others() {
 		wctx := datasource.WithAccess(workspace.With(ctx, w), datasource.Access{System: true})
 		sources := f.files[w.ID].Datasources
-		if err := provision.AddWorkspaceFiles(wctx, registry, sources); err != nil {
+		if err := provision.AddWorkspaceFiles(wctx, registry, notYetAdded(wctx, registry, sources)); err != nil {
 			return datasourcesExit(err)
 		}
 		for uid, total := range maxConcurrentQueries(sources) {
@@ -82,6 +84,13 @@ func (f workspaceFiles) addDatasources(ctx context.Context, registry *datasource
 		logger.InfoContext(wctx, "workspace datasources configured", slog.Int("count", len(sources)))
 	}
 	return nil
+}
+
+func notYetAdded(ctx context.Context, registry *datasource.Registry, sources []config.Datasource) []config.Datasource {
+	return slices.DeleteFunc(slices.Clone(sources), func(src config.Datasource) bool {
+		in, err := registry.Describe(ctx, src.UID)
+		return err == nil && in.Source == datasource.SourceFile
+	})
 }
 
 func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authService *auth.Service, key sealed.Sealer) error {
@@ -109,4 +118,37 @@ func (f workspaceFiles) approveListed(ctx context.Context, service *inboundmcp.S
 			logger.ErrorContext(wctx, "MCP source approvals from the provisioning file failed", slog.String("failure", err.Error()))
 		}
 	}
+}
+
+type admission struct {
+	db          *db.DB
+	cfg         config.Config
+	lookup      func(string) (string, bool)
+	auth        *auth.Service
+	keyring     *secretkeys.Keyring
+	registry    *datasource.Registry
+	slots       *queryproxy.Slots
+	provisioner *dashprovision.Set
+	mcpSources  *inboundmcp.Service
+	logger      *slog.Logger
+}
+
+func (a admission) admit(ctx context.Context, w workspace.Workspace, slug string) error {
+	if err := a.keyring.Ensure(workspace.With(ctx, w)); err != nil {
+		return err
+	}
+	files, err := config.LoadWorkspaceFiles(a.lookup, a.cfg.ProvisionDir, slug)
+	if err != nil {
+		return err
+	}
+	one := workspaceFiles{served: []workspace.Workspace{w}, files: map[uuid.UUID]config.WorkspaceFiles{w.ID: files}}
+	if err := one.reconcile(ctx, a.db, a.auth, a.keyring); err != nil {
+		return err
+	}
+	if err := one.addDatasources(ctx, a.registry, a.slots, a.logger); err != nil {
+		return err
+	}
+	a.provisioner.Add(dashprovision.Target{Workspace: w, Slug: slug, Dir: files.Dir})
+	one.approveListed(ctx, a.mcpSources, a.logger)
+	return nil
 }
