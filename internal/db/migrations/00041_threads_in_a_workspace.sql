@@ -7,8 +7,6 @@ ALTER TABLE thread_messages ADD COLUMN IF NOT EXISTS workspace_id uuid DEFAULT '
 ALTER TABLE thread_messages ALTER COLUMN workspace_id SET DEFAULT current_setting('slashobserve.workspace_id')::uuid;
 ALTER TABLE thread_messages ADD CONSTRAINT thread_messages_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) NOT VALID;
 ALTER TABLE thread_messages ADD CONSTRAINT thread_messages_workspace_id_id_key UNIQUE USING INDEX thread_messages_workspace_id_id_key;
-ALTER TABLE thread_mentions ADD COLUMN workspace_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid NOT NULL;
-ALTER TABLE thread_mentions ALTER COLUMN workspace_id SET DEFAULT current_setting('slashobserve.workspace_id')::uuid;
 ALTER TABLE thread_mentions ADD CONSTRAINT thread_mentions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) NOT VALID;
 ALTER TABLE thread_reads ADD COLUMN workspace_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid NOT NULL;
 ALTER TABLE thread_reads ALTER COLUMN workspace_id SET DEFAULT current_setting('slashobserve.workspace_id')::uuid;
@@ -20,6 +18,8 @@ ALTER TABLE agent_requests DROP CONSTRAINT agent_requests_thread_message_id_fkey
     ADD CONSTRAINT agent_requests_thread_message_id_fkey FOREIGN KEY (workspace_id, thread_message_id) REFERENCES thread_messages (workspace_id, id) ON DELETE SET NULL (thread_message_id);
 ALTER TABLE thread_mentions DROP CONSTRAINT thread_mentions_message_id_fkey,
     ADD CONSTRAINT thread_mentions_message_id_fkey FOREIGN KEY (workspace_id, message_id) REFERENCES thread_messages (workspace_id, id) ON DELETE CASCADE NOT VALID;
+ALTER TABLE thread_mentions DROP CONSTRAINT thread_mentions_agent_service_account_id_fkey,
+    ADD CONSTRAINT thread_mentions_agent_service_account_id_fkey FOREIGN KEY (workspace_id, agent_service_account_id) REFERENCES service_accounts (workspace_id, id) ON DELETE CASCADE NOT VALID;
 ALTER TABLE thread_messages DROP CONSTRAINT thread_messages_observation_block_id_fkey,
     ADD CONSTRAINT thread_messages_observation_block_id_fkey FOREIGN KEY (workspace_id, observation_block_id) REFERENCES observation_blocks (workspace_id, id) ON DELETE SET NULL (observation_block_id) NOT VALID;
 ALTER TABLE thread_messages DROP CONSTRAINT thread_messages_reply_to_id_fkey,
@@ -64,6 +64,7 @@ CREATE POLICY thread_reads_workspace ON thread_reads
 
 ALTER TABLE thread_mentions VALIDATE CONSTRAINT thread_mentions_workspace_id_fkey;
 ALTER TABLE thread_messages VALIDATE CONSTRAINT thread_messages_workspace_id_fkey;
+ALTER TABLE thread_mentions VALIDATE CONSTRAINT thread_mentions_agent_service_account_id_fkey;
 ALTER TABLE thread_mentions VALIDATE CONSTRAINT thread_mentions_message_id_fkey;
 ALTER TABLE thread_messages VALIDATE CONSTRAINT thread_messages_observation_block_id_fkey;
 ALTER TABLE thread_messages VALIDATE CONSTRAINT thread_messages_reply_to_id_fkey;
@@ -81,6 +82,8 @@ ALTER TABLE agent_requests DROP CONSTRAINT agent_requests_comment_id_fkey,
     ADD CONSTRAINT agent_requests_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES threads(id) ON DELETE SET NULL;
 ALTER TABLE agent_requests DROP CONSTRAINT agent_requests_thread_message_id_fkey,
     ADD CONSTRAINT agent_requests_thread_message_id_fkey FOREIGN KEY (thread_message_id) REFERENCES thread_messages(id) ON DELETE SET NULL;
+ALTER TABLE thread_mentions DROP CONSTRAINT thread_mentions_agent_service_account_id_fkey,
+    ADD CONSTRAINT thread_mentions_agent_service_account_id_fkey FOREIGN KEY (agent_service_account_id) REFERENCES service_accounts(id) ON DELETE CASCADE;
 ALTER TABLE thread_mentions DROP CONSTRAINT thread_mentions_message_id_fkey,
     ADD CONSTRAINT thread_mentions_message_id_fkey FOREIGN KEY (message_id) REFERENCES thread_messages(id) ON DELETE CASCADE;
 ALTER TABLE thread_messages DROP CONSTRAINT thread_messages_observation_block_id_fkey,
@@ -112,7 +115,7 @@ ALTER TABLE thread_reads DISABLE ROW LEVEL SECURITY;
 ALTER TABLE thread_reads DROP COLUMN workspace_id;
 DROP POLICY thread_mentions_workspace ON thread_mentions;
 ALTER TABLE thread_mentions DISABLE ROW LEVEL SECURITY;
-ALTER TABLE thread_mentions DROP COLUMN workspace_id;
+ALTER TABLE thread_mentions DROP CONSTRAINT thread_mentions_workspace_id_fkey;
 DROP POLICY thread_messages_workspace ON thread_messages;
 ALTER TABLE thread_messages DISABLE ROW LEVEL SECURITY;
 ALTER TABLE thread_messages DROP CONSTRAINT thread_messages_workspace_id_id_key;

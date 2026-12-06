@@ -156,10 +156,19 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err := mention(w.b, messageB.ID); err != nil {
 		t.Fatal(err)
 	}
+	accountA := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('a-bot', $1) RETURNING id::text`, w.aID))
+	accountB := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('b-bot', $1) RETURNING id::text`, w.bID))
+	agentMention := func(ctx context.Context, message, account pgtype.UUID) error {
+		return q.InsertMention(ctx, dbsqlc.InsertMentionParams{MessageID: message, AgentServiceAccountID: account, Name: "bot"})
+	}
+	refused("a mention of workspace A naming workspace B's service account", agentMention(w.a, messageA.ID, accountB))
+	if err := agentMention(w.a, messageA.ID, accountA); err != nil {
+		t.Errorf("a mention of workspace A naming its own service account: %v", err)
+	}
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM thread_mentions WHERE message_id = $1`, messageB.ID); got != w.bID {
 		t.Errorf("a mention made in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM thread_mentions`); n != 0 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM thread_mentions WHERE user_id IS NOT NULL`); n != 0 {
 		t.Errorf("workspace A sees %d mentions of workspace B", n)
 	}
 
@@ -293,6 +302,8 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id, observation_block_id) VALUES ($1, 'two', 'user', $2, 'Ed', $3, $4, $5)`, pageThread, user, nil, run, block)
 	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id) VALUES ($1, 'three', 'user', $2, 'Ed', $3)`, thread, user, first)
 	raw.Exec(t, `INSERT INTO thread_mentions (message_id, user_id, name) VALUES ($1, $2, 'Ed')`, first, user)
+	account := rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('bot', $1) RETURNING id::text`, workspace.DefaultID)
+	raw.Exec(t, `INSERT INTO thread_mentions (message_id, agent_service_account_id, name) VALUES ($1, $2, 'bot')`, first, account)
 	raw.Exec(t, `INSERT INTO thread_reads (user_id, thread_id, read_at) VALUES ($1, $2, now())`, user, thread)
 	raw.Exec(t, `UPDATE agent_requests SET comment_id = $1, thread_message_id = $2 WHERE id = $3`, thread, first, run)
 
@@ -307,7 +318,7 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	if after := rawScalar[string](t, raw, files); after != before {
 		t.Errorf("the migration rewrote a table: %s, then %s", before, after)
 	}
-	for table, want := range map[string]int{"threads": 2, "thread_messages": 3, "thread_mentions": 1, "thread_reads": 1} {
+	for table, want := range map[string]int{"threads": 2, "thread_messages": 3, "thread_mentions": 2, "thread_reads": 1} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, workspace.DefaultID); n != want {
 			t.Errorf("%s has %d rows in the one workspace, want %d", table, n, want)
 		}
@@ -316,6 +327,7 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 		{"thread_messages_client_idx", "(workspace_id, author_kind, author_id, client_id)"},
 		{"thread_messages_workspace_id_id_key", "(workspace_id, id)"},
 		{"threads_workspace_id_id_key", "(workspace_id, id)"},
+		{"thread_mentions_message_idx", "(workspace_id, message_id)"},
 		{"thread_mentions_user_idx", "(user_id)"},
 	} {
 		if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef($1::regclass)`, check.index); !strings.Contains(got, check.want) {
@@ -392,6 +404,9 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	}
 	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('thread_messages_client_idx'::regclass)`); !strings.Contains(got, "(author_kind, author_id, client_id)") || strings.Contains(got, "workspace_id") {
 		t.Errorf("thread_messages_client_idx after the way back is %s", got)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_indexes WHERE indexname = 'thread_mentions_message_idx'`); n != 0 {
+		t.Errorf("the mention index is left after the way back")
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_indexes WHERE tablename IN ('threads', 'thread_messages') AND (indexname LIKE '%\_ws\_idx' OR indexname LIKE '%\_workspace\_id\_id\_%')`); n != 0 {
 		t.Errorf("%d workspace indexes are left after the way back", n)
