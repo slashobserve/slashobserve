@@ -31,7 +31,7 @@ const (
 
 	descListSavedAgents  = "List the saved agents this key can see, most recently changed first, optionally in one state. Each has its owner, instructions, scope, tool list, model, state and observation_id. Page with next_cursor."
 	descGetSavedAgent    = "Read one saved agent with its last runs (for its owner and Admins). Get the id from list_saved_agents."
-	descCreateSavedAgent = "Save an agent that watches part of your data and runs only when someone calls run_saved_agent or presses Run now. This key owns it. Saving makes its one observation, where its findings land. tools lists what its runs may call besides save_finding, note_hypotheses and list_more_tools: read tools such as query_range or search_logs, each of which you may call yourself. An empty datasource_uids and folder_ids leave a run free to read all you can read. Returns the agent with its observation_id."
+	descCreateSavedAgent = "Save an agent that watches part of your data and runs only when someone calls run_saved_agent or presses Run now. This key owns it. Saving makes its one observation, where its findings land. tools lists what its runs may call besides save_finding, note_hypotheses and list_more_tools: read tools such as query_range or search_logs, each of which you may call yourself. An empty datasource_uids and folder_ids leave a run free to read all you can read. Pass triggers to save its event, rule and schedule triggers in the same step, all or nothing. Returns the agent with its observation_id."
 	descUpdateSavedAgent = "Change a saved agent: every field you send replaces the saved value whole (tools and the scope lists replace all their entries, so send every one to keep), and an empty model or effort clears it. Needs the agent's owner or an Admin. Returns the agent."
 	descPauseSavedAgent  = "Pause an active saved agent so Run now is refused and a run already waiting for it ends as failed. Needs the agent's owner or an Admin."
 	descResumeSavedAgent = "Resume a paused saved agent, or one stopped because its owner lost access once the owner can read its scope again. A paused_budget agent runs again when the month turns or its monthly_cap_usd is raised, and a paused_admin agent when an Admin resumes them all, so this is refused for both. Needs the agent's owner or an Admin."
@@ -51,7 +51,10 @@ const (
 		`"cost_cap_usd":{"type":"number","exclusiveMinimum":0,"maximum":10000,"description":"The most one run may cost in US dollars. Default 1. It may not exceed monthly_cap_usd."},` +
 		`"monthly_cap_usd":{"type":"number","exclusiveMinimum":0,"maximum":100000,"description":"The most its runs may cost in a calendar month (UTC) in US dollars. Default 50. At the limit the agent is paused_budget until the month turns or you raise this."}`
 
-	schemaCreateSavedAgent = `{"type":"object","properties":{` + propAgentFields + `},"required":["name","instructions"],"additionalProperties":false}`
+	schemaCreateSavedAgent = `{"type":"object","properties":{` + propAgentFields + `,` +
+		`"triggers":{"type":"array","maxItems":20,"items":` + schemaTriggerItem + `,"description":"Triggers saved with the agent in one step: all or nothing. Each is checked like create_agent_trigger, and on a server with a real model provider each starts paused."},` +
+		`"build_new":{"type":"boolean","description":"Pass the draft's build_new as it is: true when the draft was made although a saved agent already watches the same rule. Recorded on the create event."}},` +
+		`"required":["name","instructions"],"additionalProperties":false}`
 	schemaUpdateSavedAgent = `{"type":"object","properties":{` + propAgentID + `,` + propAgentFields + `},"required":["id"],"additionalProperties":false}`
 	schemaSavedAgentID     = `{"type":"object","properties":{` + propAgentID + `},"required":["id"],"additionalProperties":false}`
 	schemaListSavedAgents  = `{"type":"object","properties":{` +
@@ -88,6 +91,12 @@ type savedAgentFields struct {
 	Effort         *string   `json:"effort"`
 	CostCapUSD     *float64  `json:"cost_cap_usd"`
 	MonthlyCapUSD  *float64  `json:"monthly_cap_usd"`
+}
+
+type createSavedAgentInput struct {
+	savedAgentFields
+	Triggers []studio.TriggerRequest `json:"triggers"`
+	BuildNew bool                    `json:"build_new"`
 }
 
 type updateSavedAgentInput struct {
@@ -151,7 +160,7 @@ func (r *Registry) createSavedAgent(ctx context.Context, input json.RawMessage) 
 	if r.deps.SavedAgents == nil {
 		return Result{}, errSavedAgentsNotConfigured
 	}
-	var in savedAgentFields
+	var in createSavedAgentInput
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
@@ -162,7 +171,10 @@ func (r *Registry) createSavedAgent(ctx context.Context, input json.RawMessage) 
 	if !ok {
 		return res, nil
 	}
-	create := studio.Input{Name: *p.Name, Instructions: *p.Instructions, Model: p.Model, Effort: p.Effort, CostCapUSD: p.CostCapUSD, MonthlyCapUSD: p.MonthlyCapUSD}
+	create := studio.Input{Name: *p.Name, Instructions: *p.Instructions, Model: p.Model, Effort: p.Effort, CostCapUSD: p.CostCapUSD, MonthlyCapUSD: p.MonthlyCapUSD, BuildNew: in.BuildNew}
+	for _, t := range in.Triggers {
+		create.Triggers = append(create.Triggers, t.Input())
+	}
 	if p.DatasourceUIDs != nil {
 		create.DatasourceUIDs = *p.DatasourceUIDs
 	}

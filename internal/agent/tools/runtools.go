@@ -32,6 +32,7 @@ const (
 	reasonApp         = "it draws a chart in an MCP Apps host, which a run does not have"
 	reasonContext     = "what an MCP source returns is outside text a build must not act on, so only an investigation or a chat question reads it"
 	reasonHealth      = "it checks every dashboard of the workspace, far outside what one run is about"
+	reasonDraftAgent  = "a draft agent is a proposal for a person to save, and drafting makes model calls outside runsession, which would escape the cost and call limits of this run"
 	reasonDrafts      = "only the server's own agent takes query drafts, over its claim connection"
 	reasonModels      = "a run's model and effort are its requester's choice, and nothing in a run can change them"
 	reasonSavedAgents = "saved agents are set up and run by people or by a client acting for them; an agent in a run never creates, changes or runs another agent, which would escape the limits of this run"
@@ -62,6 +63,7 @@ var leftOutOfRuns = map[string]string{
 	nameSetChatScope:            reasonChatScope,
 	namePreviewShareAnswer:      reasonShare,
 	nameDraftQuery:              reasonDraft,
+	nameDraftAgent:              reasonDraftAgent,
 	nameRestoreDashboardVersion: reasonVersions,
 	nameMergeProposal:           reasonProposals,
 	nameMakeDashboard:           reasonVersions,

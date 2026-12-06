@@ -17,12 +17,20 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/drafthttp"
+	"github.com/slashobserve/slashobserve/internal/studio"
 )
 
 type drafter struct {
-	draft tools.Draft
-	err   error
-	got   []tools.DraftInput
+	draft    tools.Draft
+	err      error
+	got      []tools.DraftInput
+	agent    tools.AgentDraftResult
+	agentGot []tools.AgentDraftInput
+}
+
+func (d *drafter) DraftAgent(_ context.Context, in tools.AgentDraftInput) (tools.AgentDraftResult, error) {
+	d.agentGot = append(d.agentGot, in)
+	return d.agent, d.err
 }
 
 func (d *drafter) DraftQuery(_ context.Context, in tools.DraftInput) (tools.Draft, error) {
@@ -32,6 +40,11 @@ func (d *drafter) DraftQuery(_ context.Context, in tools.DraftInput) (tools.Draf
 
 func serve(ctx context.Context, t *testing.T, d *drafter, role auth.Role, body string) (*httptest.ResponseRecorder, string) {
 	t.Helper()
+	return serveAt(ctx, t, d, role, "/api/v1/datasources/prom/draft-query", body)
+}
+
+func serveAt(ctx context.Context, t *testing.T, d *drafter, role auth.Role, path, body string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
 	var logs bytes.Buffer
 	engine := gin.New()
 	group := engine.Group("/api/v1", func(c *gin.Context) {
@@ -40,7 +53,7 @@ func serve(ctx context.Context, t *testing.T, d *drafter, role auth.Role, body s
 		}
 	})
 	drafthttp.NewHandler(d, slog.New(slog.NewTextHandler(&logs, nil))).Register(auth.NewRoutes(group))
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/datasources/prom/draft-query", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(body))
 	w := httptest.NewRecorder()
 	engine.ServeHTTP(w, req)
 	return w, logs.String()
@@ -140,6 +153,81 @@ func TestAClientThatWentAwayGets499(t *testing.T) {
 	cancel()
 	w, _ := serve(ctx, t, &drafter{err: context.Canceled}, auth.RoleViewer, `{"question":"q"}`)
 	if w.Code != 499 || w.Body.Len() != 0 {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+}
+
+const draftAgentPath = "/api/v1/saved-agents/draft"
+
+func TestAnAgentDraftAnswersTheDrafterResult(t *testing.T) {
+	t.Parallel()
+	d := &drafter{agent: tools.AgentDraftResult{Draft: &tools.AgentDraft{Number: 2, Name: "Checkout latency"}}}
+	body := `{"request":"watch checkout","previous":{"number":1,"name":"Checkout"},"build_new":true}`
+	w, _ := serveAt(t.Context(), t, d, auth.RoleEditor, draftAgentPath, body)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"number":2`) || !strings.Contains(w.Body.String(), `"existing":null`) {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+	want := []tools.AgentDraftInput{{Request: "watch checkout", Previous: &tools.AgentDraft{Number: 1, Name: "Checkout"}, BuildNew: true}}
+	if !reflect.DeepEqual(d.agentGot, want) {
+		t.Errorf("drafter got %+v", d.agentGot)
+	}
+}
+
+func TestAnAgentDraftRefusesAViewerAndABadBody(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		role   auth.Role
+		body   string
+		status int
+	}{
+		{"viewer", auth.RoleViewer, `{"request":"r"}`, http.StatusForbidden},
+		{"no principal", "", `{"request":"r"}`, http.StatusForbidden},
+		{"unknown field", auth.RoleEditor, `{"request":"r","model":"x"}`, http.StatusBadRequest},
+		{"too large", auth.RoleEditor, `{"request":"` + strings.Repeat("a", 200<<10) + `"}`, http.StatusRequestEntityTooLarge},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := &drafter{}
+			w, _ := serveAt(t.Context(), t, d, c.role, draftAgentPath, c.body)
+			if w.Code != c.status || d.agentGot != nil {
+				t.Errorf("got %d %s, drafter called %d times", w.Code, w.Body, len(d.agentGot))
+			}
+		})
+	}
+}
+
+func TestACannotDraftAnswers422WithItsReason(t *testing.T) {
+	t.Parallel()
+	d := &drafter{err: fmt.Errorf("draft: %w", &tools.CannotDraft{Reason: "Nothing here says what to watch."})}
+	w, _ := serveAt(t.Context(), t, d, auth.RoleEditor, draftAgentPath, `{"request":"hi"}`)
+	want := `{"error":"Nothing here says what to watch.","code":"cannot_draft","reason":"Nothing here says what to watch."}`
+	if w.Code != http.StatusUnprocessableEntity || w.Body.String() != want {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAnAgentDraftThatBreaksACheckAnswers422WithItsCode(t *testing.T) {
+	t.Parallel()
+	d := &drafter{err: &studio.InvalidInputError{Code: studio.CodeScopeNotRead, Message: "the owner cannot read it"}}
+	w, _ := serveAt(t.Context(), t, d, auth.RoleEditor, draftAgentPath, `{"request":"r"}`)
+	want := fmt.Sprintf(`{"code":%q,"error":"the owner cannot read it"}`, studio.CodeScopeNotRead)
+	if w.Code != http.StatusUnprocessableEntity || w.Body.String() != want {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAnAgentDraftFailureAnswersItsCodeAndALostClientGets499(t *testing.T) {
+	t.Parallel()
+	w, _ := serveAt(t.Context(), t, &drafter{err: tools.ErrDraftTimeout}, auth.RoleEditor, draftAgentPath, `{"request":"r"}`)
+	if w.Code != http.StatusGatewayTimeout || !strings.Contains(w.Body.String(), "draft_timeout") {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w, _ = serveAt(ctx, t, &drafter{err: context.Canceled}, auth.RoleEditor, draftAgentPath, `{"request":"r"}`)
+	if w.Code != 499 {
 		t.Errorf("got %d %s", w.Code, w.Body)
 	}
 }

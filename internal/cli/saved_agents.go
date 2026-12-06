@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -36,6 +37,8 @@ type savedAgentFlags struct {
 	effort       string
 	budget       float64
 	monthly      float64
+	triggersFile string
+	buildNew     bool
 }
 
 type savedAgentRow struct {
@@ -86,7 +89,7 @@ func (a *app) agentsCommand() *cobra.Command {
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.agentsListCommand(), a.agentsGetCommand(), a.agentsCreateCommand(), a.agentsUpdateCommand(), a.agentsMoveCommand("pause", "Pause an active saved agent", "pause stops Run now and ends any run already waiting for the agent.\nIt needs the owner or an Admin."),
+	cmd.AddCommand(a.agentsListCommand(), a.agentsGetCommand(), a.agentsCreateCommand(), a.agentsDraftCommand(), a.agentsUpdateCommand(), a.agentsMoveCommand("pause", "Pause an active saved agent", "pause stops Run now and ends any run already waiting for the agent.\nIt needs the owner or an Admin."),
 		a.agentsMoveCommand("resume", "Resume a paused or stopped saved agent", "resume checks again that the owner can read the agent's scope.\nIt needs the owner or an Admin."), a.agentsRunCommand(), a.agentsDeleteCommand(), a.agentsTriggersCommand(), a.agentsWakesCommand(),
 		a.agentsMoveAllCommand("pause-all", "Pause every saved agent in the workspace", "pause-all moves every active and budget-paused saved agent to paused_admin, so only a person's run starts them until resume-all.\nIt needs the Admin role, and no agent or MCP tool can do it."),
 		a.agentsMoveAllCommand("resume-all", "Resume every saved agent an Admin paused", "resume-all makes every paused_admin saved agent active again.\nIt needs the Admin role, and no agent or MCP tool can do it."))
@@ -305,12 +308,27 @@ func (a *app) agentsCreateCommand() *cobra.Command {
 		Short: "Save an agent that you run by hand",
 		Long:  "create saves an agent owned by whoever signs in, which is the service account behind the key.\nIt makes the agent's one observation, named after the agent, where its findings land.\nWith no --datasource or --folder a run may read everything the owner can read, and a run may call only the tools given with --tool besides save_finding, note_hypotheses and list_more_tools.\nIt needs the Editor role.",
 		Example: "  observe agents create --name \"Checkout watcher\" --instructions \"Watch checkout for error spikes and report what changed\" --datasource loki --tool query_range --tool search_logs --budget 2\n" +
-			"  observe agents create --name Nightly --instructions-file instructions.md --model anthropic/claude-sonnet-5-5 --effort high",
+			"  observe agents create --name Nightly --instructions-file instructions.md --model anthropic/claude-sonnet-5-5 --effort high\n" +
+			"  observe agents create --name Checkout --instructions-file instructions.md --triggers-file triggers.json",
 		Args: noArgs,
 		RunE: a.runAgentsCreate,
 	}
 	addAgentFlags(cmd, &a.agentSave, false)
+	cmd.Flags().StringVar(&a.agentSave.triggersFile, "triggers-file", "", "read the agent's triggers from this JSON file, a list of trigger bodies as in observe agents triggers create; they are saved with the agent or not at all")
+	cmd.Flags().BoolVar(&a.agentSave.buildNew, "build-new", false, "record that the agent was built although a saved agent already watches the same rule, as a draft made with --build-new says")
 	return cmd
+}
+
+func readTriggers(path string) ([]map[string]any, error) {
+	raw, err := readUserFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var triggers []map[string]any
+	if err := json.Unmarshal(raw, &triggers); err != nil {
+		return nil, usagef("--triggers-file must hold a JSON list of trigger bodies: %v", err)
+	}
+	return triggers, nil
 }
 
 func (a *app) runAgentsCreate(cmd *cobra.Command, _ []string) error {
@@ -328,7 +346,16 @@ func (a *app) runAgentsCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	data, err := c.post(cmd.Context(), "saved-agents", a.agentSave.payload(cmd, instructions))
+	payload := a.agentSave.payload(cmd, instructions)
+	if a.agentSave.triggersFile != "" {
+		if payload["triggers"], err = readTriggers(a.agentSave.triggersFile); err != nil {
+			return err
+		}
+	}
+	if a.agentSave.buildNew {
+		payload["build_new"] = true
+	}
+	data, err := c.post(cmd.Context(), "saved-agents", payload)
 	if err != nil {
 		return err
 	}

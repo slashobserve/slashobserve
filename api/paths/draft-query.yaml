@@ -86,3 +86,79 @@ datasources-uid-draft-query:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+saved-agents-draft:
+  post:
+    operationId: draftSavedAgent
+    x-audit: { none: "a draft saves nothing; the build_new choice is recorded when the draft is saved, on saved_agent.create" }
+    x-surfaces:
+      mcp: [draft_agent]
+      cli: [observe agents draft]
+    summary: Draft a saved agent from a plain request, saving nothing.
+    description: >-
+      The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets.
+      Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls.
+      Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved.
+      Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`.
+      When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check.
+      The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event.
+      The check runs after the model has drafted, so it costs that call.
+      The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline.
+      Editors and above may call it, service-account keys included.
+      Without a configured model it answers 503 `agent_unavailable`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/DraftSavedAgentRequest"
+    responses:
+      "200":
+        description: The draft, or the saved agents that already cover it.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentDraftResult"
+      "400":
+        description: The body is malformed or fails validation (`invalid_request`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: The request could not become an agent (`cannot_draft`, with `reason`), or the drafted agent still failed the create checks after one correction.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/CannotDraft"
+      "429":
+        description: The caller has 3 drafts in flight or has used the 60 drafts of this clock hour (`too_many_requests`), or the server process has 10 in flight (`agent_busy`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+      "502":
+        description: The model provider failed (`provider_error`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "503":
+        description: No model is configured on this server (`agent_unavailable`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "504":
+        description: The draft did not finish within its 60 second deadline (`draft_timeout`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"

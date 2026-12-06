@@ -28,8 +28,11 @@ import { cn } from "@/lib/utils"
 import {
   createBody,
   formProblem,
+  noExtras,
   toggled,
+  triggerProblems,
   updateBody,
+  type DraftExtras,
   type FormState,
 } from "./form-state"
 import {
@@ -39,6 +42,7 @@ import {
   useUpdateSavedAgent,
   type SavedAgent,
 } from "./queries"
+import { cooldownText, triggerSentence } from "./trigger-text"
 
 type Choice = { id: string; label: string; note?: string }
 
@@ -194,9 +198,19 @@ function ModelFields({
   )
 }
 
-type Props = { agent?: SavedAgent; initial: FormState }
+type Props = {
+  agent?: SavedAgent
+  initial: FormState
+  extras?: DraftExtras
+  toggle?: ReactNode
+}
 
-export function SavedAgentForm({ agent, initial }: Props) {
+export function SavedAgentForm({
+  agent,
+  initial,
+  extras = noExtras,
+  toggle,
+}: Props) {
   const nameId = useId()
   const instructionsId = useId()
   const budgetId = useId()
@@ -205,6 +219,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
   const create = useCreateSavedAgent()
   const update = useUpdateSavedAgent(agent?.id ?? "")
   const [form, setForm] = useState<FormState>(initial)
+  const [triggers, setTriggers] = useState(extras.triggers)
   const [shown, setShown] = useState<string | null>(null)
   const pending = create.isPending || update.isPending
 
@@ -214,6 +229,10 @@ export function SavedAgentForm({ agent, initial }: Props) {
   const users = useQuery(usersQuery()).data
   const teams = useQuery(teamsQuery()).data
 
+  const folderTitle = (id: string) =>
+    folders?.find((f) => f.id === id)?.title ?? id
+  const triggerProblem = triggerProblems(triggers, form.datasources)
+
   function change(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }))
     setShown(null)
@@ -222,7 +241,11 @@ export function SavedAgentForm({ agent, initial }: Props) {
   function submit(event: SubmitEvent) {
     event.preventDefault()
     if (pending) return
-    const problem = formProblem(form)
+    const problem =
+      formProblem(form) ??
+      (triggerProblems(triggers, form.datasources).some((p) => p !== null)
+        ? "A trigger from your draft reads a datasource this agent does not read. Remove it or add the datasource."
+        : null)
     if (problem !== null) {
       setShown(problem)
       return
@@ -230,7 +253,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
     const failed = (error: unknown) =>
       setShown(problemText(error, savedAgentProblems))
     if (agent === undefined) {
-      create.mutate(createBody(form), {
+      create.mutate(createBody(form, { ...extras, triggers }), {
         onSuccess: (saved) =>
           void navigate({
             to: "/agents/saved/$savedAgentId",
@@ -256,6 +279,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
         title={agent === undefined ? "New agent" : `Edit ${agent.name}`}
         description="Nothing runs until you press Run now."
       />
+      {toggle}
       <form onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={nameId} className="text-sm font-semibold">
@@ -362,6 +386,49 @@ export function SavedAgentForm({ agent, initial }: Props) {
             kept={agent?.tell.teams ?? []}
           />
         </Group>
+        {triggers.length === 0 ? null : (
+          <Group
+            title="Wakes on"
+            hint="From your draft. Remove any you do not want; they are saved with the agent, and you change the rest on its page."
+          >
+            <ul className="flex flex-col gap-2 text-[13px]">
+              {triggers.map((trigger, index) => (
+                <li
+                  key={index}
+                  className="flex items-start justify-between gap-2"
+                >
+                  <span className="flex flex-col">
+                    <span>{triggerSentence(trigger, folderTitle)}</span>
+                    {trigger.cooldown_seconds === undefined ? null : (
+                      <span className="text-xs text-muted-foreground">
+                        {cooldownText(trigger.cooldown_seconds)}
+                      </span>
+                    )}
+                    {triggerProblem[index] === null ? null : (
+                      <span className="text-xs text-destructive">
+                        {triggerProblem[index]}
+                      </span>
+                    )}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Remove trigger ${index + 1}`}
+                    onClick={() => {
+                      setTriggers((current) =>
+                        current.filter((_, i) => i !== index)
+                      )
+                      setShown(null)
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Group>
+        )}
         <Group title="Model and effort">
           <ModelFields form={form} change={change} />
         </Group>
