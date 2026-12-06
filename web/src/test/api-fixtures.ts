@@ -150,7 +150,7 @@ const routes = Object.entries(
   .map(([path, methods]) => ({
     params: (path.match(/\{/g) ?? []).length,
     pattern: new RegExp(
-      `^/api/v1${path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\\?\{[^}]+\\?\}/g, "[^/]+")}$`
+      `^(?:/w/[^/]+)?/api/v1${path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\\?\{[^}]+\\?\}/g, "[^/]+")}$`
     ),
     methods,
   }))

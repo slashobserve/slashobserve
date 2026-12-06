@@ -91,7 +91,7 @@ Each request runs in one workspace, picked before the route runs:
 - **No membership** lands in the first workspace with no role, so every workspace route answers 403.
   The app then names up to three install Admins, oldest first, whom the person can ask for an invite.
 
-Switching between workspaces in the app comes in a later release.
+In the app, a member switches workspaces from the top of the sidebar, as [Addresses in a workspace](../use/web.md#addresses-in-a-workspace) describes.
 
 ## Suspend, delete and purge a workspace
 

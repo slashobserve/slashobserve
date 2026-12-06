@@ -54,6 +54,7 @@ import {
   sidebarMinWidth,
 } from "./sidebar-width"
 import { useFoldedByWidth } from "./use-folded"
+import { WorkspaceSwitcher } from "./workspace-switcher"
 
 const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
@@ -353,6 +354,9 @@ export function SidebarContent({
     <>
       <div className="mb-2.5 flex items-center">
         <HomeLink onNavigate={onNavigate} />
+      </div>
+      <div className="mb-2 empty:hidden">
+        <WorkspaceSwitcher />
       </div>
       <div className="mb-3.5">
         <PaletteButton variant="sidebar" onNavigate={onNavigate} />
