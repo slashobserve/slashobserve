@@ -259,7 +259,7 @@ func (q *Queries) InboxUnreadCount(ctx context.Context, arg InboxUnreadCountPara
 }
 
 const listInbox = `-- name: ListInbox :many
-SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id,
+SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id, a.workspace_id,
        coalesce(n.reason, '')::text AS reason,
        coalesce(st.unread, ic.user_id IS NULL OR (a.xid, a.seq) > (ic.read_xid, ic.read_seq))::boolean AS unread,
        coalesce(st.done, false)::boolean AS done
@@ -354,6 +354,7 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 			&i.Activity.FindingID,
 			&i.Activity.SavedSearchID,
 			&i.Activity.ObservationID,
+			&i.Activity.WorkspaceID,
 			&i.Reason,
 			&i.Unread,
 			&i.Done,

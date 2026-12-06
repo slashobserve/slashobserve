@@ -118,7 +118,7 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 }
 
 const listActivity = `-- name: ListActivity :many
-SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id
+SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id, a.workspace_id
 FROM activity a
 WHERE a.xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (a.folder_id = ANY($1::uuid[])
@@ -201,6 +201,7 @@ func (q *Queries) ListActivity(ctx context.Context, arg ListActivityParams) ([]A
 			&i.FindingID,
 			&i.SavedSearchID,
 			&i.ObservationID,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -213,7 +214,7 @@ func (q *Queries) ListActivity(ctx context.Context, arg ListActivityParams) ([]A
 }
 
 const listActivityAfter = `-- name: ListActivityAfter :many
-SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id
+SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id, a.workspace_id
 FROM activity a
 WHERE a.xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (a.folder_id = ANY($1::uuid[])
@@ -294,6 +295,7 @@ func (q *Queries) ListActivityAfter(ctx context.Context, arg ListActivityAfterPa
 			&i.FindingID,
 			&i.SavedSearchID,
 			&i.ObservationID,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}

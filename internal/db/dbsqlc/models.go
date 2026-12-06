@@ -45,6 +45,7 @@ type Activity struct {
 	FindingID     pgtype.UUID
 	SavedSearchID pgtype.UUID
 	ObservationID pgtype.UUID
+	WorkspaceID   pgtype.UUID
 }
 
 type Agent struct {
@@ -281,6 +282,7 @@ type AuditEvent struct {
 	Search        interface{}
 	ServerID      string
 	ServerVersion string
+	WorkspaceID   pgtype.UUID
 }
 
 type AuditExportCursor struct {

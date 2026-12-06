@@ -33,6 +33,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/health/repairprompt"
 	"github.com/slashobserve/slashobserve/internal/origin"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -573,6 +574,9 @@ func TestAnAppendTakesNoDashboardRowLock(t *testing.T) {
 	if _, err := appender.Exec(t.Context(), `SET LOCAL lock_timeout = '5s'`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := appender.Exec(t.Context(), `SELECT set_config('slashobserve.workspace_id', $1, true)`, workspace.DefaultID); err != nil {
+		t.Fatal(err)
+	}
 	seq, err := Append(t.Context(), dbsqlc.New(appender), Entry{Type: TypeDashboardVersionCreated, TargetID: dash, Owner: OnDashboard(dash), Actor: by(bob), Data: map[string]any{"version": 2}}, nil)
 	if err != nil {
 		t.Fatalf("append while another transaction holds the dashboard row: %v", err)
@@ -799,8 +803,8 @@ func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
 func TestPruningDoesNothingWhenTheRetentionCannotBeRead(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.d.Exec(t, `INSERT INTO activity (type, target_kind, target_id, actor_kind, actor_id, actor_name, created_at)
-VALUES ('dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X', now() - interval '400 days')`)
+	e.d.Exec(t, `INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name, created_at)
+VALUES ($1, 'dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X', now() - interval '400 days')`, workspace.DefaultID)
 	if err := PruneJob(e.d.DB, unreadSettings{})(t.Context()); err == nil {
 		t.Fatal("the job ran without a retention")
 	}
@@ -812,10 +816,10 @@ VALUES ('dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_
 func TestPruningDeletesOnlyRowsOlderThanTheCutoffInBatches(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.d.Exec(t, `INSERT INTO activity (type, target_kind, target_id, actor_kind, actor_id, actor_name, created_at)
-SELECT 'dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X', now() - make_interval(days => 10 + n)
-FROM generate_series(1, 5) n`)
-	e.d.Exec(t, `INSERT INTO activity (type, target_kind, target_id, actor_kind, actor_id, actor_name) VALUES ('dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X')`)
+	e.d.Exec(t, `INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name, created_at)
+SELECT $1, 'dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X', now() - make_interval(days => 10 + n)
+FROM generate_series(1, 5) n`, workspace.DefaultID)
+	e.d.Exec(t, `INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name) VALUES ($1, 'dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X')`, workspace.DefaultID)
 	if n, err := prune(t.Context(), e.d.Queries(), time.Now().Add(-11*24*time.Hour-time.Hour), 2); err != nil || n != 4 {
 		t.Errorf("pruned %d, %v; want the 4 rows older than 11 days", n, err)
 	}
