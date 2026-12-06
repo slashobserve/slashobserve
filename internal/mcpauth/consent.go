@@ -1,6 +1,7 @@
 package mcpauth
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -19,9 +20,13 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const tooManyGrantsMessage = "You have 20 connected agents. Disconnect one in Settings, then try again."
+const (
+	tooManyGrantsMessage  = "You have 20 connected agents. Disconnect one in Settings, then try again."
+	wrongWorkspaceMessage = "This agent asked to connect to another workspace. Approve it from that workspace."
+)
 
 var errTooManyGrants = errors.New("too many connected agents")
 
@@ -34,16 +39,17 @@ type clientJSON struct {
 }
 
 type personJSON struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Email string  `json:"email"`
+	Role  *string `json:"role"`
 }
 
 type requestJSON struct {
 	ID            string     `json:"id"`
 	Client        clientJSON `json:"client"`
 	Person        personJSON `json:"person"`
+	Workspace     *string    `json:"workspace"`
 	ReplacesGrant bool       `json:"replaces_grant"`
 	ExpiresAt     string     `json:"expires_at"`
 }
@@ -53,9 +59,9 @@ type redirectJSON struct {
 }
 
 func (s *Server) Register(api auth.Routes) {
-	api.GET("/oauth/requests/:id", auth.RoleViewer, auth.RequireUser, s.getRequest)
+	api.GET("/oauth/requests/:id", auth.RoleSignedIn, auth.RequireUser, s.getRequest)
 	api.POST("/oauth/requests/:id/approve", auth.RoleViewer, auth.RequireUser, s.approveRequest)
-	api.POST("/oauth/requests/:id/deny", auth.RoleViewer, auth.RequireUser, s.denyRequest)
+	api.POST("/oauth/requests/:id/deny", auth.RoleSignedIn, auth.RequireUser, s.denyRequest)
 	api.GET("/me/grants", auth.RoleViewer, auth.RequireUser, s.listMyGrants)
 	api.PATCH("/me/grants/:id", auth.RoleViewer, auth.RequireUser, s.updateMine)
 	api.DELETE("/me/grants/:id", auth.RoleViewer, auth.RequireUser, s.disconnectMine)
@@ -120,10 +126,33 @@ func (s *Server) getRequest(c *gin.Context) {
 			RedirectHost: redirectHost(row.RedirectUri),
 			Local:        isLoopback(row.RedirectUri),
 		},
-		Person:        personJSON{ID: caller.ID, Name: caller.Name, Email: caller.Email, Role: string(caller.Role)},
+		Person:        personJSON{ID: caller.ID, Name: caller.Name, Email: caller.Email, Role: present(string(caller.Role))},
+		Workspace:     present(s.requestSlug(row.Resource)),
 		ReplacesGrant: replaces,
 		ExpiresAt:     httpapi.FormatTime(row.ExpiresAt.Time),
 	})
+}
+
+func present(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func (s *Server) requestSlug(resource string) string {
+	slug, _ := s.resourceSlug(resource)
+	return slug
+}
+
+func (s *Server) approvesHere(ctx context.Context, resource string) bool {
+	slug := s.requestSlug(resource)
+	if slug == "" {
+		return true
+	}
+	named, served := s.served.BySlug(slug)
+	current, _ := workspace.From(ctx)
+	return served && named == current
 }
 
 func displayName(stored pgtype.Text) *string {
@@ -145,6 +174,10 @@ func (s *Server) approveRequest(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !s.approvesHere(c.Request.Context(), pending.Resource) {
+		httpapi.AbortError(c, http.StatusConflict, "wrong_workspace", wrongWorkspaceMessage)
+		return
+	}
 	var redirectTo, clientID string
 	err = s.db.InTx(c.Request.Context(), func(q *dbsqlc.Queries) error {
 		req, err := q.ConsumeOAuthRequest(c.Request.Context(), dbsqlc.ConsumeOAuthRequestParams{ID: pending.ID, BrowserHash: browser})
@@ -152,19 +185,8 @@ func (s *Server) approveRequest(c *gin.Context) {
 			return err
 		}
 		clientID = req.ClientID
-		if err := q.LockOAuthUser(c.Request.Context(), userID); err != nil {
+		if err := takeGrantSlot(c.Request.Context(), q, userID, req.ClientID); err != nil {
 			return err
-		}
-		slots, err := q.CountOAuthSlots(c.Request.Context(), userID)
-		if err != nil {
-			return err
-		}
-		holds, err := q.HoldsOAuthSlot(c.Request.Context(), dbsqlc.HoldsOAuthSlotParams{ClientID: req.ClientID, UserID: userID})
-		if err != nil {
-			return err
-		}
-		if slots >= maxLiveGrantsPerPerson && !holds {
-			return errTooManyGrants
 		}
 		code, hash, err := opaquetoken.New(codePrefix)
 		if err != nil {
@@ -200,6 +222,24 @@ func (s *Server) approveRequest(c *gin.Context) {
 		s.logger.InfoContext(c.Request.Context(), "oauth request approved", slog.String("user_id", caller.ID), slog.String("client_id", clientID))
 		c.JSON(http.StatusOK, redirectJSON{RedirectTo: redirectTo})
 	}
+}
+
+func takeGrantSlot(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID, clientID string) error {
+	if err := q.LockOAuthUser(ctx, userID); err != nil {
+		return err
+	}
+	slots, err := q.CountOAuthSlots(ctx, userID)
+	if err != nil {
+		return err
+	}
+	holds, err := q.HoldsOAuthSlot(ctx, dbsqlc.HoldsOAuthSlotParams{ClientID: clientID, UserID: userID})
+	if err != nil {
+		return err
+	}
+	if slots >= maxLiveGrantsPerPerson && !holds {
+		return errTooManyGrants
+	}
+	return nil
 }
 
 func (s *Server) denyRequest(c *gin.Context) {

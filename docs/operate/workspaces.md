@@ -82,11 +82,14 @@ To stop someone everywhere, deactivate them; see [People](../teams/people.md#dea
 
 Each request runs in one workspace, picked before the route runs:
 
-- **A browser session** lands in the first workspace if the person is a member of it, otherwise in their oldest membership of a workspace the server serves.
+- **A browser session** lands in the workspace whose pages the browser last opened, if the person is still an active member of it.
+  Otherwise it lands in the first workspace if the person is a member of it, otherwise in their oldest membership of a workspace the server serves.
+  The browser remembers the last workspace in the `so_last_workspace` cookie for a year, set when a member opens one of its pages from the server's own pages or the address bar, never from a link on another site.
 - **A service-account key** lands in the workspace that holds the key.
   The server looks for the key in the first workspace and then in the served workspaces, at most 64 in all.
 - **A person token** from `observe login --browser` lands in the first workspace; it reaches only routes that act on the whole install, so it needs no other.
 - **No membership** lands in the first workspace with no role, so every workspace route answers 403.
+  The app then names up to three install Admins, oldest first, whom the person can ask for an invite.
 
 Switching between workspaces in the app comes in a later release.
 

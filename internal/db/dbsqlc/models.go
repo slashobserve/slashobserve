@@ -824,7 +824,6 @@ type OauthRequest struct {
 	Resource      string
 	ExpiresAt     pgtype.Timestamptz
 	BrowserHash   []byte
-	WorkspaceID   pgtype.UUID
 }
 
 type OauthToken struct {

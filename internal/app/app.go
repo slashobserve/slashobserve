@@ -780,14 +780,14 @@ func Run(ctx context.Context, set extension.Set) error {
 	}).Run, logger)
 	defer stopWebhooks()
 
-	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share, Served: served}, database, authService)
+	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share, Served: served, Multi: cfg.Workspaces == config.WorkspacesMulti}, database, authService)
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		Workspace:       ws,
 		Served:          served,
 		Multi:           cfg.Workspaces == config.WorkspacesMulti,
 		KeyWorkspace:    authService.KeyWorkspace,
-		Home:            authService.Home,
+		Landing:         authService,
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
 		PublicURL:       cfg.PublicURL,
@@ -857,7 +857,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			Path:        "/mcp",
 			InWorkspace: true,
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
-				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL(), Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
+				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL, Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
 		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},

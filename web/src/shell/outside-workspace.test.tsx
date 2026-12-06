@@ -17,6 +17,10 @@ describe("signed in outside a workspace", () => {
           authenticated: true,
           principal: { ...ada, role: "" },
         },
+        "GET /me/workspaces": {
+          workspaces: [],
+          ask: [{ name: "Grace", email: "grace@example.com" }],
+        },
       },
     })
     expect(
@@ -24,6 +28,12 @@ describe("signed in outside a workspace", () => {
         name: "You are not a member of any workspace",
       })
     ).toBeVisible()
+    expect(
+      await screen.findByRole("link", { name: "grace@example.com" })
+    ).toHaveAttribute("href", "mailto:grace@example.com")
+    expect(
+      screen.getByRole("list", { name: "Admins who can invite you" })
+    ).toHaveTextContent("Grace grace@example.com")
     expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible()
     expect(
       screen.queryByRole("link", { name: "Go to your workspace" })
@@ -38,6 +48,9 @@ describe("signed in outside a workspace", () => {
     expect(
       screen.getByRole("link", { name: "Go to your workspace" })
     ).toHaveAttribute("href", "/")
+    expect(
+      screen.queryByRole("list", { name: "Admins who can invite you" })
+    ).toBeNull()
   })
 })
 

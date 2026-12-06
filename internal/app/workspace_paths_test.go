@@ -38,7 +38,7 @@ type pathServer struct {
 
 type sent struct {
 	method, path, bearer, body string
-	cookie                     string
+	cookie, lastWorkspace      string
 }
 
 func (p pathServer) send(s sent) (int, string, http.Header) {
@@ -53,6 +53,9 @@ func (p pathServer) send(s sent) (int, string, http.Header) {
 	if s.cookie != "" {
 		req.Header.Set("Cookie", "so_session="+s.cookie)
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if s.lastWorkspace != "" {
+		req.Header.Add("Cookie", "so_last_workspace="+s.lastWorkspace)
 	}
 	if s.body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -301,6 +304,70 @@ func TestAWorkspaceTheCallerIsNotAMemberOfIsNotFoundOnEveryRoute(t *testing.T) {
 	}
 	if status, _, header := p.send(sent{method: http.MethodPost, path: "/w/default/api/v1/dashboards/", bearer: firstKey, body: "{}"}); status != http.StatusTemporaryRedirect || header.Get("Location") != "/w/default/api/v1/dashboards" {
 		t.Errorf("a trailing-slash POST = %d to %q", status, header.Get("Location"))
+	}
+}
+
+func TestOneSessionHoldsADifferentRoleInEachWorkspaceAndLandsInTheLastOne(t *testing.T) {
+	var payments workspace.Workspace
+	p := runPathServer(t, "multi", func(d *dbtest.Database) {
+		var err error
+		payments, err = workspaces.New(d.DB, nil, slog.New(slog.DiscardHandler)).Create(t.Context(), auth.Principal{}, "payments", "Payments")
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	session := p.person("pat@example.com", workspace.Default(), payments)
+	role := func(w workspace.Workspace, role string) {
+		p.d.Exec(t, `UPDATE workspace_members SET role = $1 WHERE workspace_id = $2 AND user_id = (SELECT id FROM users WHERE email = 'pat@example.com')`, role, w.ID)
+	}
+	role(workspace.Default(), "admin")
+	role(payments, "viewer")
+
+	for slug, want := range map[string]string{"default": `"role":"admin"`, "payments": `"role":"viewer"`} {
+		if status, got, _ := p.send(sent{path: "/w/" + slug + "/api/v1/me", cookie: session}); status != http.StatusOK || !strings.Contains(got, want) {
+			t.Errorf("me in %s = %d %s, want %s", slug, status, got, want)
+		}
+	}
+	folder := `{"title":"Shared"}`
+	if status, got, _ := p.send(sent{method: http.MethodPost, path: "/w/default/api/v1/folders", cookie: session, body: folder}); status != http.StatusCreated {
+		t.Errorf("an Admin's folder in default = %d %s", status, got)
+	}
+	if status, got, _ := p.send(sent{method: http.MethodPost, path: "/w/payments/api/v1/folders", cookie: session, body: folder}); status != http.StatusForbidden {
+		t.Errorf("a Viewer's folder in payments = %d %s", status, got)
+	}
+
+	_, _, header := p.send(sent{path: "/w/payments/d/abc", cookie: session})
+	var last string
+	for _, c := range (&http.Response{Header: header}).Cookies() {
+		if c.Name == "so_last_workspace" {
+			last = c.Value
+		}
+	}
+	if last != "payments" {
+		t.Fatalf("a payments page remembered %q", last)
+	}
+	if status, _, header := p.send(sent{path: "/d/abc", cookie: session, lastWorkspace: last}); status != http.StatusFound || header.Get("Location") != "/w/payments/d/abc" {
+		t.Errorf("a root page after payments = %d to %q", status, header.Get("Location"))
+	}
+	if status, _, header := p.send(sent{path: "/d/abc", cookie: session}); status != http.StatusFound || header.Get("Location") != "/w/default/d/abc" {
+		t.Errorf("a root page without a last workspace = %d to %q", status, header.Get("Location"))
+	}
+
+	p.d.Exec(t, `DELETE FROM workspace_members WHERE workspace_id = $1`, payments.ID)
+	if status, got, _ := p.send(sent{path: "/w/payments/api/v1/me", cookie: session}); status != http.StatusNotFound || got != workspaceNotFound {
+		t.Errorf("me in payments after leaving it = %d %s", status, got)
+	}
+	if status, got, _ := p.send(sent{path: "/w/default/api/v1/me", cookie: session}); status != http.StatusOK || !strings.Contains(got, `"role":"admin"`) {
+		t.Errorf("me in default after leaving payments = %d %s", status, got)
+	}
+	if status, _, header := p.send(sent{path: "/d/abc", cookie: session, lastWorkspace: last}); status != http.StatusFound || header.Get("Location") != "/w/default/d/abc" {
+		t.Errorf("a root page after leaving payments = %d to %q", status, header.Get("Location"))
+	}
+
+	p.d.Exec(t, `UPDATE users SET install_admin_source = 'manual' WHERE email = 'pat@example.com'`)
+	newcomer := p.person("lee@example.com")
+	if status, got, _ := p.send(sent{path: "/api/v1/me/workspaces", cookie: newcomer}); status != http.StatusOK || got != `{"ask":[{"name":"pat@example.com","email":"pat@example.com"}],"workspaces":[]}` {
+		t.Errorf("a newcomer's workspaces = %d %s", status, got)
 	}
 }
 

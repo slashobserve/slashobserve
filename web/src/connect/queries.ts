@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 
-import { api } from "@/api/client"
+import { apiFor, installApi } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { connectKeys } from "@/api/keys"
 import type { paths } from "@/api/schema.gen"
@@ -8,13 +8,20 @@ import type { paths } from "@/api/schema.gen"
 export type ConnectionRequest =
   paths["/oauth/requests/{id}"]["get"]["responses"][200]["content"]["application/json"]
 
+export type MemberWorkspace =
+  paths["/me/workspaces"]["get"]["responses"][200]["content"]["application/json"]["workspaces"][number]
+
 export type Answer = "approve" | "deny"
 
-export function useConnectionRequest(id: string) {
+function workspaceBaseOf(slug: string | null): string {
+  return slug === null ? "" : `/w/${slug}`
+}
+
+export function useConnectionRequest(id: string, slug: string | null = null) {
   return useQuery({
-    queryKey: connectKeys.request(id),
+    queryKey: connectKeys.request(id, slug),
     queryFn: ({ signal }) =>
-      api
+      apiFor(workspaceBaseOf(slug))
         .GET("/oauth/requests/{id}", { params: { path: { id } }, signal })
         .then(unwrap),
     gcTime: 0,
@@ -23,15 +30,49 @@ export function useConnectionRequest(id: string) {
   })
 }
 
+export function useWorkspaceMode() {
+  return useQuery({
+    queryKey: connectKeys.mode(),
+    queryFn: ({ signal }) =>
+      installApi
+        .GET("/instance", { signal })
+        .then(unwrap)
+        .then((instance) => instance.workspace_mode),
+    staleTime: Infinity,
+  })
+}
+
+export function useMyWorkspaces(enabled: boolean) {
+  return useQuery({
+    queryKey: connectKeys.workspaces(),
+    queryFn: ({ signal }) =>
+      installApi
+        .GET("/me/workspaces", { signal })
+        .then(unwrap)
+        .then((list) => list.workspaces),
+    enabled,
+  })
+}
+
 export function useAnswerConnection(id: string) {
   return useMutation({
     gcTime: 0,
-    mutationFn: async (answer: Answer) => {
+    mutationFn: async ({
+      answer,
+      slug,
+    }: {
+      answer: Answer
+      slug: string | null
+    }) => {
       const params = { params: { path: { id } } }
       const result =
         answer === "approve"
-          ? await api.POST("/oauth/requests/{id}/approve", params).then(unwrap)
-          : await api.POST("/oauth/requests/{id}/deny", params).then(unwrap)
+          ? await apiFor(workspaceBaseOf(slug))
+              .POST("/oauth/requests/{id}/approve", params)
+              .then(unwrap)
+          : await installApi
+              .POST("/oauth/requests/{id}/deny", params)
+              .then(unwrap)
       return result.redirect_to
     },
   })

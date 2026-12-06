@@ -22,9 +22,11 @@ func (s *Service) EmailMaySignIn(email string) bool {
 }
 
 func (s *Service) SignInURL(ctx context.Context) string {
-	signIn := s.cfg.PublicURL.JoinPath("login")
-	if home := s.links.Path(ctx); home != nil {
-		signIn.RawQuery = url.Values{"return_to": {home.Path + "/"}}.Encode()
+	home := s.links.Path(ctx)
+	if home == nil {
+		return s.cfg.PublicURL.JoinPath("login").String()
 	}
+	signIn := s.cfg.PublicURL.JoinPath("api", "v1", "auth", "login")
+	signIn.RawQuery = url.Values{"return_to": {home.Path + "/"}}.Encode()
 	return signIn.String()
 }

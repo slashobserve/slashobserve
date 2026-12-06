@@ -17,7 +17,8 @@ const schemaCreateInviteRequest = z.strictObject({ email: z.string(), role: sche
 const schemaRoleSource = z.enum(["admin_emails","first_user","group","manual","default"])
 const schemaPrincipal = z.strictObject({ kind: z.enum(["user","service_account"]), id: z.string(), name: z.string(), email: z.exactOptional(z.string()), role: schemaRole, install_admin: z.exactOptional(z.boolean()) })
 const schemaMemberWorkspace = z.strictObject({ slug: z.string(), name: z.string(), role: z.enum(["admin","editor","commenter","viewer"]), state: z.enum(["active","suspended"]), url: z.string() })
-const schemaMemberWorkspaces = z.strictObject({ workspaces: z.array(schemaMemberWorkspace) })
+const schemaInstallAdminContact = z.strictObject({ name: z.string(), email: z.string() })
+const schemaMemberWorkspaces = z.strictObject({ workspaces: z.array(schemaMemberWorkspace), ask: z.array(schemaInstallAdminContact) })
 const schemaInstance = z.strictObject({ public_url: z.string(), mcp_url: z.string(), oidc_issuer_url: z.string(), oidc_provider_name: z.string(), allowed_email_domains: z.array(z.string()), any_email_domain: z.boolean(), session_ttl_seconds: z.number(), version: z.string(), workspace_mode: z.enum(["single","multi"]) })
 const schemaSessionState = z.strictObject({ authenticated: z.boolean(), principal: z.exactOptional(schemaPrincipal) })
 const schemaServiceAccount = z.strictObject({ id: z.string(), name: z.string(), description: z.string(), created_by: z.nullable(z.string()), created_at: z.string(), role: schemaRole, provisioned: z.boolean(), takes_runs: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()) })
@@ -420,6 +421,7 @@ export const componentSchemas = {
   RoleSource: schemaRoleSource,
   Principal: schemaPrincipal,
   MemberWorkspace: schemaMemberWorkspace,
+  InstallAdminContact: schemaInstallAdminContact,
   MemberWorkspaces: schemaMemberWorkspaces,
   Instance: schemaInstance,
   SessionState: schemaSessionState,
@@ -1049,7 +1051,7 @@ export const responseSchemas = {
   "/health": { get: { 200: schemaHealthList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/health/repairs": { post: { 202: schemaRepairsQueued, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError, 503: schemaError } },
   "/health/run": { post: { 202: null, 401: schemaError, 403: schemaError, 404: schemaError } },
-  "/oauth/requests/{id}": { get: { 200: z.strictObject({ id: z.string(), client: z.strictObject({ id: z.string(), name: z.nullable(z.string()), registered_at: z.string(), redirect_host: z.string(), local: z.boolean() }), person: z.strictObject({ id: z.string(), name: z.string(), email: z.string(), role: schemaRole }), replaces_grant: z.boolean(), expires_at: z.string() }), 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/oauth/requests/{id}": { get: { 200: z.strictObject({ id: z.string(), client: z.strictObject({ id: z.string(), name: z.nullable(z.string()), registered_at: z.string(), redirect_host: z.string(), local: z.boolean() }), person: z.strictObject({ id: z.string(), name: z.string(), email: z.string(), role: z.nullable(schemaRole) }), workspace: z.nullable(z.string()), replaces_grant: z.boolean(), expires_at: z.string() }), 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/oauth/requests/{id}/approve": { post: { 200: z.strictObject({ redirect_to: z.string() }), 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/oauth/requests/{id}/deny": { post: { 200: z.strictObject({ redirect_to: z.string() }), 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/me/grants": { get: { 200: schemaConnectedAgentList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

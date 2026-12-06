@@ -207,6 +207,10 @@ export const instanceKeys = {
   info: () => ["instance"] as const,
 }
 
+export const myWorkspaceKeys = {
+  list: () => ["me", "workspaces"] as const,
+}
+
 export const importKeys = {
   all: ["imports"] as const,
   preview: (sourceId: number, mapping: Record<string, string>) =>
@@ -426,7 +430,10 @@ export const homeKeys = {
 }
 
 export const connectKeys = {
-  request: (id: string) => ["connect", "requests", id] as const,
+  request: (id: string, workspace: string | null) =>
+    ["connect", "requests", id, workspace] as const,
+  mode: () => ["connect", "mode"] as const,
+  workspaces: () => ["connect", "workspaces"] as const,
 }
 
 export const cliLoginKeys = {
