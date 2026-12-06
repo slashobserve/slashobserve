@@ -23,13 +23,14 @@ type IO struct {
 }
 
 type app struct {
-	std     IO
-	version string
-	server  string
-	token   string
-	json    bool
-	quiet   bool
-	open    bool
+	std       IO
+	version   string
+	server    string
+	workspace string
+	token     string
+	json      bool
+	quiet     bool
+	open      bool
 
 	prompt            promptOptions
 	status            statusOptions
@@ -184,6 +185,7 @@ func (a *app) command() *cobra.Command {
 
 	flags := root.PersistentFlags()
 	flags.StringVar(&a.server, "server", "", "server address (env OBSERVE_SERVER)")
+	flags.StringVar(&a.workspace, "workspace", "", "workspace slug on a server that serves several (env OBSERVE_WORKSPACE); a server address ending in /w/<slug> names it too")
 	flags.StringVar(&a.token, "token", "", "service-account key; prefer env OBSERVE_TOKEN or observe login, since flags land in shell history and the process list")
 	flags.BoolVar(&a.json, "json", false, "print the API response body instead of text")
 	flags.BoolVarP(&a.quiet, "quiet", "q", false, "hide progress and confirmations; results and errors still print")

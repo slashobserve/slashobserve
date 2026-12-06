@@ -191,8 +191,8 @@ func TestBrowserLoginSavesAPersonTokenBesideTheKey(t *testing.T) {
 
 func TestBrowserLoginToAnotherServerDropsTheSavedKey(t *testing.T) {
 	p := newPersonServer(t)
-	path := configIn(t, `{"server":"https://other.example","token":"`+testKey+`"}`)
-	got := runApp(t, &app{openBrowser: p.browser(url.Values{"code": {"sol_code"}})}, "login", "--browser", "--server", p.srv.URL, "--json")
+	path := configIn(t, `{"server":"https://other.example","workspace":"acme","token":"`+testKey+`"}`)
+	got := runApp(t, &app{openBrowser: p.browser(url.Values{"code": {"sol_code"}})}, "login", "--browser", "--server", p.srv.URL+"/w/beta", "--workspace", "gamma", "--json")
 	if got.failed != nil {
 		t.Fatalf("login --browser = %v\n%s", got.failed, got.err)
 	}
@@ -200,7 +200,22 @@ func TestBrowserLoginToAnotherServerDropsTheSavedKey(t *testing.T) {
 		t.Errorf("stdout %q", got.out)
 	}
 	saved := readConfig(t, path)
-	if _, kept := saved["token"]; kept || saved["server"] != p.srv.URL || saved["person"] == nil {
+	person, _ := saved["person"].(map[string]any)
+	if _, kept := saved["token"]; kept || saved["workspace"] != nil || saved["server"] != p.srv.URL || person["server"] != p.srv.URL {
+		t.Errorf("saved %v", saved)
+	}
+}
+
+func TestBrowserLoginKeepsTheWorkspaceOfAKeySavedWithAWorkspaceAddress(t *testing.T) {
+	p := newPersonServer(t)
+	path := configIn(t, `{"server":"`+p.srv.URL+`/w/acme","token":"`+testKey+`"}`)
+	got := runApp(t, &app{openBrowser: p.browser(url.Values{"code": {"sol_code"}})}, "login", "--browser", "--json")
+	if got.failed != nil {
+		t.Fatalf("login --browser = %v\n%s", got.failed, got.err)
+	}
+	saved := readConfig(t, path)
+	person, _ := saved["person"].(map[string]any)
+	if saved["token"] != testKey || saved["workspace"] != "acme" || saved["server"] != p.srv.URL || person["server"] != p.srv.URL {
 		t.Errorf("saved %v", saved)
 	}
 }
@@ -393,7 +408,7 @@ func TestAPersonSignInIsSavedForOneServer(t *testing.T) {
 func TestAKeyLoginKeepsThePersonSignInOnlyForItsServer(t *testing.T) {
 	config := "cfg/slashobserve/cli.json"
 	xdg := map[string]string{"XDG_CONFIG_HOME": "{dir}/cfg"}
-	me := []call{{req: "GET me", reply: `{"name":"Bot"}`}}
+	me := []call{{req: "GET me", reply: `{"name":"Bot"}`}, {req: "GET instance", reply: `{"workspace_mode":"single"}`}}
 	runCases(t, []cliCase{
 		{
 			name: "a key for another server drops the person sign-in", bare: true, env: xdg,
