@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00037 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00039 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -76,6 +76,12 @@ The Breaking changes below affect how revisions and investigations end, panel se
   Every wake and refused wake is in the activity log as `saved_agent.woke` and `saved_agent.wake_refused`, puts an Inbox item (reason `saved_agent_wake`) on the agent's Tell list with the reason, and a rule's episode is one section in the agent's observation.
   A draft trigger can be backtested over 7 days, read only, with the number of wakes and the spend they would cost.
   A new trigger starts `paused` on a server whose model provider is not `replay`; migration 00035 adds `agent_triggers` and `agent_trigger_firings`.
+- Describe mode in Agent Studio: a person describes what to watch, and the Observe Agent answers with a draft agent as a card (name, brief, acts as, datasources, triggers as rules, writes to and budget) with **Save**, **Edit in Manual** and **Discard**.
+  Nothing is saved or runs until Save, and each change the person asks for makes a new draft number.
+  The draft comes from `draft_agent`, a read tool that picks only datasources, folders and tools the owner can use, always sets a budget and writes nothing; `POST /api/v1/saved-agents/draft` and `observe agents draft` are the API and CLI.
+  A saved agent with the same rule and scope is shown instead of a new draft unless **Build a new one anyway** is chosen; the choice stays with the draft and its revisions, and `create_saved_agent`, `POST /api/v1/saved-agents` and `observe agents create --build-new` take `build_new` and record it on the `saved_agent.create` event.
+  `POST /api/v1/saved-agents/backtest` and `observe agents triggers backtest` without an id backtest the draft's triggers over 7 days, read only.
+  Creating a saved agent now takes its triggers in the same step, Edit in Manual can remove a draft's triggers and blocks Save on a rule whose datasource was taken out, and with no saved agents the Studio home shows the Describe composer to Editors.
 - Agents check what already exists before they build.
   `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
   A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.
@@ -183,6 +189,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   Dashboard health checks, views and viewers follow (migration 00032), and the indexes that prune them lead with the workspace.
   Observations, their blocks, snapshots, RCAs and pins, evidence pins, findings and public links follow (migration 00033), and a public link opens in the workspace it belongs to.
   Runs, their builds, sessions and run tokens, chats and their queued turns, and proposals and their revisions follow (migrations 00036 and 00037, with the large indexes built concurrently); a run's client id is unique within a workspace, a run token on `/mcp` opens in its run's workspace, and run claims and queued turns run per workspace.
+  Threads, their messages, mentions and reads follow (migrations 00038 and 00039, with the large indexes built concurrently); a message's client id is unique within a workspace, and a thread, its messages and their mentions can only point at dashboards, runs, observations, findings, proposals and service accounts of their own workspace.
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.

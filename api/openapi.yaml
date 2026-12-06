@@ -208,6 +208,8 @@ paths:
     $ref: "./paths/tail.yaml#/datasources-uid-tail"
   /datasources/{uid}/draft-query:
     $ref: "./paths/draft-query.yaml#/datasources-uid-draft-query"
+  /saved-agents/draft:
+    $ref: "./paths/draft-query.yaml#/saved-agents-draft"
   /datasources/{uid}/metrics:
     $ref: "./paths/names.yaml#/datasources-uid-metrics"
   /datasources/{uid}/schema:
@@ -332,6 +334,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents"
   /saved-agent-tools:
     $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/backtest:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-backtest"
   /saved-agents/pause-all:
     $ref: "./paths/saved-agents.yaml#/saved-agents-pause-all"
   /saved-agents/resume-all:
@@ -8179,6 +8183,15 @@ components:
           exclusiveMinimum: true
           maximum: 100000
           description: Default 50.
+        triggers:
+          type: array
+          maxItems: 20
+          description: Triggers saved with the agent, in one step with it. Each is checked like a trigger added later, and a refused one saves nothing.
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        build_new:
+          type: boolean
+          description: Set when the agent comes from a draft made with `build_new`, so the choice to skip the check for an existing agent is recorded once, on the create event.
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -8494,6 +8507,23 @@ components:
         state:
           type: string
           enum: [active, paused]
+    BacktestDraftSavedAgentTriggerRequest:
+      type: object
+      additionalProperties: false
+      required: [trigger]
+      properties:
+        trigger:
+          $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        datasource_uids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        cost_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 10000
     UpdateSavedAgentTriggerRequest:
       type: object
       additionalProperties: false
@@ -10323,6 +10353,129 @@ components:
           description: A duration such as `2s`.
         errors:
           type: boolean
+    DraftSavedAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        request:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What to watch and what is worth reporting, or with `previous` the change to make.
+        previous:
+          $ref: "#/components/schemas/SavedAgentDraft"
+        build_new:
+          type: boolean
+          description: Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions.
+    SavedAgentDraft:
+      type: object
+      additionalProperties: false
+      required: [number, name, instructions, datasource_uids, folder_ids, tools, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
+      properties:
+        build_new:
+          type: boolean
+          description: True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice.
+        number:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        instructions:
+          type: string
+        datasource_uids:
+          type: array
+          items:
+            type: string
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tools:
+          type: array
+          items:
+            type: string
+        triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        cost_cap_usd:
+          type: number
+        monthly_cap_usd:
+          type: number
+        acts_as:
+          type: object
+          additionalProperties: false
+          required: [kind, id, name]
+          properties:
+            kind:
+              type: string
+            id:
+              type: string
+            name:
+              type: string
+        writes_to:
+          type: object
+          additionalProperties: false
+          required: [observation_title]
+          properties:
+            observation_title:
+              type: string
+              description: The agent's own observation, made when the draft is saved and named after the agent.
+        changed:
+          type: array
+          items:
+            type: string
+            enum: [name, instructions, datasources, folders, tools, triggers, budget]
+          description: What this draft changed from `previous`; empty for the first draft.
+        left_out:
+          type: array
+          items:
+            type: string
+          description: Picks the caller cannot use, which were dropped, such as `datasource loki`.
+    ExistingSavedAgent:
+      type: object
+      additionalProperties: false
+      required: [id, name, state, trigger_kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+        trigger_kind:
+          type: string
+          enum: [event, rule]
+    SavedAgentDraftResult:
+      type: object
+      additionalProperties: false
+      required: [draft, existing]
+      properties:
+        draft:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentDraft"
+          description: Null when `existing` is not empty.
+        existing:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExistingSavedAgent"
+    CannotDraft:
+      type: object
+      additionalProperties: false
+      required: [error, code, reason]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          enum: [cannot_draft]
+        reason:
+          type: string
     CannotTranslate:
       type: object
       additionalProperties: false

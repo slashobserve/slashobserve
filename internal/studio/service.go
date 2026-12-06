@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type Observations interface {
@@ -201,17 +202,69 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agen
 	if err != nil {
 		return Agent{}, err
 	}
+	triggers, err := s.prepareTriggers(ctx, by, checked, in.Triggers)
+	if err != nil {
+		return Agent{}, err
+	}
 	var row dbsqlc.Agent
 	_, err = s.Observations.CreateWith(ctx, by, observations.CreateInput{Title: checked.name}, func(q *dbsqlc.Queries, observation pgtype.UUID) error {
 		var err error
-		row, err = s.store.insertIn(ctx, q, params, observation)
-		return err
+		if row, err = s.store.insertIn(ctx, q, params, observation, in.BuildNew); err != nil {
+			return err
+		}
+		return s.insertTriggers(ctx, q, row, triggers)
 	})
 	if err != nil {
 		return Agent{}, err
 	}
 	s.Logger.InfoContext(ctx, "saved agent created", slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()))
 	return s.one(ctx, by, row)
+}
+
+func (s *Service) prepareTriggers(ctx context.Context, owner auth.Principal, in checked, triggers []TriggerInput) ([]dbsqlc.InsertAgentTriggerParams, error) {
+	if len(triggers) > MaxTriggersPerAgent {
+		return nil, &InvalidInputError{Code: CodeTriggerLimit, Message: fmt.Sprintf("an agent has at most %d triggers", MaxTriggersPerAgent)}
+	}
+	standIn := dbsqlc.Agent{DatasourceUids: in.datasources}
+	out := make([]dbsqlc.InsertAgentTriggerParams, len(triggers))
+	for i, t := range triggers {
+		params, err := s.prepareTrigger(ctx, owner, standIn, t)
+		if err != nil {
+			return nil, atTrigger(i, err)
+		}
+		out[i] = params
+	}
+	return out, nil
+}
+
+func atTrigger(index int, err error) error {
+	var invalid *InvalidInputError
+	if errors.As(err, &invalid) {
+		return &InvalidInputError{Code: invalid.Code, Message: fmt.Sprintf("triggers[%d]: %s", index, invalid.Message), Cause: err}
+	}
+	return err
+}
+
+func (s *Service) insertTriggers(ctx context.Context, q *dbsqlc.Queries, agent dbsqlc.Agent, triggers []dbsqlc.InsertAgentTriggerParams) error {
+	if len(triggers) == 0 {
+		return nil
+	}
+	if err := q.LockAgentTriggers(ctx, workspace.LockKey(ctx, "agent_triggers")); err != nil {
+		return err
+	}
+	kinds := make([]string, len(triggers))
+	for i, t := range triggers {
+		kinds[i] = t.Kind
+	}
+	if err := s.checkLimits(ctx, q, agent.ID, kinds); err != nil {
+		return err
+	}
+	for _, t := range triggers {
+		if _, err := s.insertTrigger(ctx, q, agent, t); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in checked, scope, tools, choice bool) error {

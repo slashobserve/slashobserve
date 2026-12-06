@@ -50,10 +50,10 @@ func (w *world) threadMessage(dash pgtype.UUID, by auth.Principal) pgtype.UUID {
 	w.t.Helper()
 	var thread, message pgtype.UUID
 	db := w.d.SQLDB(w.t)
-	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id`, dash).Scan(&thread); err != nil {
+	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1) RETURNING id`, dash).Scan(&thread); err != nil {
 		w.t.Fatal(err)
 	}
-	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, '@observe add a panel', 'user', $2, $3) RETURNING id`, thread, mustUUID(w.t, by.ID), by.Name).Scan(&message); err != nil {
+	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, '@observe add a panel', 'user', $2, $3) RETURNING id`, thread, mustUUID(w.t, by.ID), by.Name).Scan(&message); err != nil {
 		w.t.Fatal(err)
 	}
 	return message

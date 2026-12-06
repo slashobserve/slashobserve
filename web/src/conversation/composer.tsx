@@ -7,7 +7,6 @@ import {
   type ReactNode,
 } from "react"
 import { useRouteContext } from "@tanstack/react-router"
-import { ArrowUpIcon } from "lucide-react"
 
 import { ContextChips, type ContextChip } from "@/chat/context-chips"
 import { ImportLink } from "@/chat/import-link"
@@ -32,7 +31,16 @@ import { StopRequestButton } from "@/observe/request-actions"
 import { PromptPicker } from "@/prompts/prompt-picker"
 import { usePromptPicker } from "@/prompts/use-prompt-picker"
 
-import { ModelControl, RecipientLine, RunKindChip } from "./composer-parts"
+import {
+  ComposerSendButton,
+  composerFrameClass,
+  composerFullTextClass,
+  composerRoundButtonClass,
+  composerTextareaClass,
+  ModelControl,
+  RecipientLine,
+  RunKindChip,
+} from "./composer-parts"
 import { ThingPicker } from "./thing-picker"
 import { followScroll, TokenMirror } from "./token-mirror"
 import {
@@ -78,7 +86,7 @@ const keyboardHint =
 
 export const holdingText = "Sending when the agent is ready"
 
-const roundButtonClass = "size-8 rounded-full narrow:size-11"
+const roundButtonClass = composerRoundButtonClass
 
 function DeliveryChip({
   text,
@@ -356,19 +364,12 @@ function SendButton({
   disabled: boolean
 }) {
   return (
-    <Button
-      type="submit"
-      variant={model.wire === "" ? "secondary" : "default"}
-      size="icon"
-      aria-label={label}
-      title={label}
+    <ComposerSendButton
+      label={label}
+      empty={model.wire === ""}
       disabled={disabled}
-      focusableWhenDisabled
-      aria-busy={model.pending || undefined}
-      className={roundButtonClass}
-    >
-      <ArrowUpIcon aria-hidden="true" className="size-4 narrow:size-[18px]" />
-    </Button>
+      busy={model.pending}
+    />
   )
 }
 
@@ -566,10 +567,9 @@ function ComposerBox({
       </div>
     ) : null
   const fieldText = cn(
-    "[scrollbar-gutter:stable]",
     full
-      ? "px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
-      : "px-1.5 py-1 text-sm leading-[1.5] narrow:text-base"
+      ? composerFullTextClass
+      : "[scrollbar-gutter:stable] px-1.5 py-1 text-sm leading-[1.5] narrow:text-base"
   )
   const textarea = (
     <textarea
@@ -589,7 +589,7 @@ function ComposerBox({
         : picker.textareaAttributes)}
       enterKeyHint={coarse ? "enter" : "send"}
       className={cn(
-        "relative field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60",
+        composerTextareaClass,
         fieldText,
         full ? "max-h-60" : "max-h-64",
         fill && "h-full max-h-none"
@@ -648,10 +648,7 @@ function ComposerBox({
             event.preventDefault()
             send()
           }}
-          className={cn(
-            "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring",
-            fill && "min-h-0 flex-auto"
-          )}
+          className={cn(composerFrameClass, fill && "min-h-0 flex-auto")}
         >
           {chipRow}
           {full ? (

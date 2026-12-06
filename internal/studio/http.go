@@ -145,17 +145,19 @@ func nonNil[T any](in []T) []T {
 }
 
 type createRequest struct {
-	Name           string   `json:"name"`
-	Instructions   string   `json:"instructions"`
-	DatasourceUIDs []string `json:"datasource_uids"`
-	FolderIDs      []string `json:"folder_ids"`
-	Tools          []string `json:"tools"`
-	TellUserIDs    []string `json:"tell_user_ids"`
-	TellTeamIDs    []string `json:"tell_team_ids"`
-	Model          *string  `json:"model"`
-	Effort         *string  `json:"effort"`
-	CostCapUSD     *float64 `json:"cost_cap_usd"`
-	MonthlyCapUSD  *float64 `json:"monthly_cap_usd"`
+	Name           string           `json:"name"`
+	Instructions   string           `json:"instructions"`
+	DatasourceUIDs []string         `json:"datasource_uids"`
+	FolderIDs      []string         `json:"folder_ids"`
+	Tools          []string         `json:"tools"`
+	TellUserIDs    []string         `json:"tell_user_ids"`
+	TellTeamIDs    []string         `json:"tell_team_ids"`
+	Model          *string          `json:"model"`
+	Effort         *string          `json:"effort"`
+	CostCapUSD     *float64         `json:"cost_cap_usd"`
+	MonthlyCapUSD  *float64         `json:"monthly_cap_usd"`
+	Triggers       []TriggerRequest `json:"triggers"`
+	BuildNew       bool             `json:"build_new"`
 }
 
 type updateRequest struct {
@@ -277,9 +279,14 @@ func (h *Handler) create(c *gin.Context) {
 	if !ok {
 		return
 	}
+	triggers := make([]TriggerInput, len(req.Triggers))
+	for i, t := range req.Triggers {
+		triggers[i] = t.Input()
+	}
 	saved, err := h.service.Create(c.Request.Context(), httpapi.Caller(c), Input{
 		Name: req.Name, Instructions: req.Instructions, DatasourceUIDs: req.DatasourceUIDs, FolderIDs: folderIDs,
 		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD, MonthlyCapUSD: req.MonthlyCapUSD,
+		Triggers: triggers, BuildNew: req.BuildNew,
 	})
 	if err != nil {
 		h.fail(c, "create saved agent", err)
