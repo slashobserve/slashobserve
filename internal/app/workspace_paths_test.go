@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/api"
@@ -169,7 +172,7 @@ func documentedOperations(t *testing.T) []documentedOperation {
 		for method, op := range item.Operations() {
 			ops = append(ops, documentedOperation{
 				method:    method,
-				path:      filled,
+				path:      filled + requiredQuery(slices.Concat(item.Parameters, op.Parameters)),
 				template:  path,
 				install:   op.Extensions["x-scope"] == "install",
 				anonymous: op.Security != nil && len(*op.Security) == 0,
@@ -178,6 +181,37 @@ func documentedOperations(t *testing.T) []documentedOperation {
 	}
 	slices.SortFunc(ops, func(a, b documentedOperation) int { return strings.Compare(a.method+a.path, b.method+b.path) })
 	return ops
+}
+
+const fixedQueryUUID = "0190a0a0-0000-7000-8000-000000000001"
+
+func requiredQuery(params openapi3.Parameters) string {
+	query := url.Values{}
+	for _, ref := range params {
+		p := ref.Value
+		if p.In != openapi3.ParameterInQuery || !p.Required {
+			continue
+		}
+		query.Set(p.Name, validQueryValue(p.Schema.Value))
+	}
+	if len(query) == 0 {
+		return ""
+	}
+	return "?" + query.Encode()
+}
+
+func validQueryValue(s *openapi3.Schema) string {
+	switch {
+	case len(s.Enum) > 0:
+		return fmt.Sprint(s.Enum[0])
+	case s.Format == "uuid":
+		return fixedQueryUUID
+	case s.Example != nil:
+		return fmt.Sprint(s.Example)
+	case s.Type.Is(openapi3.TypeInteger), s.Type.Is(openapi3.TypeNumber):
+		return "1"
+	}
+	return "x"
 }
 
 func TestInstallWideOperationsAnswerOnlyAtTheRoot(t *testing.T) {
@@ -229,6 +263,12 @@ func TestAWorkspaceTheCallerIsNotAMemberOfIsNotFoundOnEveryRoute(t *testing.T) {
 				t.Errorf("%s %s with no credential = %d %s", op.method, path, status, got)
 			}
 		}
+	}
+
+	realStatus, realBody, realHeader := p.send(sent{path: "/w/payments/api/v1/agents/runs", cookie: outsider})
+	unknownStatus, unknownBody, unknownHeader := p.send(sent{path: "/w/no-such/api/v1/agents/runs", cookie: outsider})
+	if realStatus != http.StatusBadRequest || unknownStatus != realStatus || unknownBody != realBody || unknownHeader.Get("Content-Type") != realHeader.Get("Content-Type") {
+		t.Errorf("a missing required parameter under a real and an unknown workspace = %d %s and %d %s, want the same 400", realStatus, realBody, unknownStatus, unknownBody)
 	}
 
 	if status, got, _ := p.send(sent{path: "/w/default/api/v1/dashboards", bearer: firstKey}); status != http.StatusOK {
