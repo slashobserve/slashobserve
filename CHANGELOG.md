@@ -216,6 +216,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Fixed
 
+- The Grafana import report's filter tabs use the app's tabs with straight underlines, list All first, show each count as a badge and mute empty groups; the report opens on Needs a look when it has panels, else All.
 - Two overlapping `update_panels` calls no longer lose a panel, and a save that answered success is always in the saved version (#458).
   A write that loses answers `build_changed` after three reads, a rebase no longer runs queries while the run session's row is locked, and a run whose build keeps changing restarts from the latest version.
 - A finished dashboard build opens on the dashboard instead of bouncing back to the chat, because reads report the committed result (`settled`, `result_kind`, `result_version`, `dashboard_id`, `build_state`) from the moment it is written (#458).
