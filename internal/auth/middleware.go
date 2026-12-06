@@ -32,7 +32,7 @@ const (
 func (s *Service) require(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	if h := c.GetHeader("Authorization"); h != "" {
-		p, ok, err := s.bearerOrCLIPrincipal(c.Request.Context(), h)
+		p, seen, ok, err := s.bearerOrCLIPrincipal(c.Request.Context(), h)
 		if err != nil {
 			if clientgone.Handle(c, s.logger, "resolve bearer key", err) {
 				return
@@ -47,6 +47,7 @@ func (s *Service) require(c *gin.Context) {
 			return
 		}
 		if s.admit(c, p) {
+			seen()
 			c.Next()
 		}
 		return
@@ -54,11 +55,12 @@ func (s *Service) require(c *gin.Context) {
 	s.requireSession(c)
 }
 
-func (s *Service) bearerOrCLIPrincipal(ctx context.Context, header string) (Principal, bool, error) {
+func (s *Service) bearerOrCLIPrincipal(ctx context.Context, header string) (Principal, func(), bool, error) {
 	if token, ok := cliToken(header); ok {
 		return s.cliPrincipal(ctx, token)
 	}
-	return s.bearerPrincipal(ctx, header)
+	p, ok, err := s.bearerPrincipal(ctx, header)
+	return p, func() {}, ok, err
 }
 
 func (s *Service) requireSession(c *gin.Context) {
