@@ -228,8 +228,8 @@ func TestTakingTheFolderMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testi
 	if err := savedSearchIn(w.b, raw.DB, opsB.ID, w.user); err != nil {
 		t.Fatal(err)
 	}
-	raw.Exec(t, `INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-		VALUES ('In B', $1, 1, 'user', gen_random_uuid(), 'Seed', 'direct')`, opsB.ID)
+	raw.Exec(t, `INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+		VALUES ($2, 'In B', $1, 1, 'user', gen_random_uuid(), 'Seed', 'direct')`, opsB.ID, w.bID)
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 25); err != nil {
 		t.Fatal(err)
 	}

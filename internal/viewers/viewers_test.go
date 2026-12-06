@@ -65,8 +65,8 @@ func (e *env) person(t *testing.T, name, display string) auth.Principal {
 }
 
 func (e *env) dashboard(t *testing.T) pgtype.UUID {
-	id, err := db.ParseUUID(scalar[string](t, e.d, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES ('CPU', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`))
+	id, err := db.ParseUUID(scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('00000000-0000-0000-0000-000000000001', 'CPU', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`))
 	if err != nil {
 		t.Fatal(err)
 	}

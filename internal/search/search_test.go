@@ -138,10 +138,10 @@ func (e *env) scalar(query string, args ...any) string {
 }
 
 func (e *env) dashboard(title, folder string) string {
-	id := e.scalar(`INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES ($1, coalesce(nullif($2, '')::uuid, general_folder_id()), 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title, folder)
-	e.d.Exec(e.t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name)
-VALUES ($1, 1, jsonb_build_object('title', $2::text, 'panels', jsonb_build_array(jsonb_build_object('title', 'checkout p99'))), 'first', 'user', gen_random_uuid(), 'Seed')`, id, title)
+	id := e.scalar(`INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, coalesce(nullif($2, '')::uuid, general_folder_id()), 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title, folder)
+	e.d.Exec(e.t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, jsonb_build_object('title', $2::text, 'panels', jsonb_build_array(jsonb_build_object('title', 'checkout p99'))), 'first', 'user', gen_random_uuid(), 'Seed')`, id, title)
 	return id
 }
 
@@ -162,8 +162,8 @@ func TestSearchFindsEachKindOnlyWhereTheCallerMayLook(t *testing.T) {
 	dash := e.dashboard("Checkout Latency", "")
 	e.dashboard("Checkout Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
 	at := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	annotation := e.scalar(`INSERT INTO annotations (dashboard_id, time_from, text) VALUES ($1, $2, E'checkout deploy\nsecond line') RETURNING id::text`, dash, at)
-	loose := e.scalar(`INSERT INTO annotations (time_from, time_to, text) VALUES ($1::timestamptz, $1::timestamptz + interval '1 hour', 'checkout global') RETURNING id::text`, at)
+	annotation := e.scalar(`INSERT INTO annotations (workspace_id, dashboard_id, time_from, text) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, E'checkout deploy\nsecond line') RETURNING id::text`, dash, at)
+	loose := e.scalar(`INSERT INTO annotations (workspace_id, time_from, time_to, text) VALUES ('00000000-0000-0000-0000-000000000001', $1::timestamptz, $1::timestamptz + interval '1 hour', 'checkout global') RETURNING id::text`, at)
 	observation := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Checkout outage', 'checkout failed', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 	thread := e.scalar(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
 	comment := e.scalar(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, 'checkout is slow', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, thread)

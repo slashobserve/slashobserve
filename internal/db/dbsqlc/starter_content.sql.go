@@ -56,7 +56,7 @@ func (q *Queries) ListStarterContentRefs(ctx context.Context) ([]pgtype.UUID, er
 }
 
 const recordStarterContent = `-- name: RecordStarterContent :exec
-INSERT INTO starter_content (key, ref) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING
+INSERT INTO starter_content (key, ref) VALUES ($1, $2) ON CONFLICT (workspace_id, key) DO NOTHING
 `
 
 type RecordStarterContentParams struct {
@@ -71,7 +71,7 @@ func (q *Queries) RecordStarterContent(ctx context.Context, arg RecordStarterCon
 
 const replaceStarterContent = `-- name: ReplaceStarterContent :exec
 INSERT INTO starter_content (key, ref) VALUES ($1, $2)
-ON CONFLICT (key) DO UPDATE SET ref = EXCLUDED.ref, seeded_at = now()
+ON CONFLICT (workspace_id, key) DO UPDATE SET ref = EXCLUDED.ref, seeded_at = now()
 `
 
 type ReplaceStarterContentParams struct {

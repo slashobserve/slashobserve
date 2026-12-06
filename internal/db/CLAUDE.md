@@ -13,6 +13,7 @@
   The policy uses the raising `current_setting` (no `missing_ok`), so a statement without a workspace fails instead of seeing nothing.
   No `FORCE`: the owner login stays the maintenance identity and bypasses the policy, so `pg_dump`, migrations and the direct connection see every workspace.
 - Converting an existing table adds `workspace_id` with the constant default `workspace.DefaultID` (no rewrite) and then `SET DEFAULT current_setting('slashobserve.workspace_id')::uuid` in the same migration, so inserts keep their text and land in the statement's workspace; its unique keys and the indexes its queries filter by gain `workspace_id` as their first column, and only conflict targets change in the queries.
+  A key or index that already leads with the uuid of one row of a converted parent (`dashboard_id`, `folder_id`, an agent request id, a merged proposal id) keeps its columns, because that id already fixes the workspace; one that lists rows without such an id (annotations with no dashboard, dashboards by creator) leads with `workspace_id`.
   An insert on the owner path (a migration, raw SQL in a test) names `workspace_id`, because no workspace is set there.
 - A view over a table in a workspace has `security_invoker = true` or a `<alias>.workspace_id = current_setting('slashobserve.workspace_id')::uuid` filter on every such table it reads, because a view otherwise runs with its owner's rights and bypasses the policy.
   The check takes a filter only as a top-level `AND` term of the `WHERE` of the query that reads the table, or of the `ON` of an inner or left join that brings it in, never under `OR` or `NOT`.
@@ -62,4 +63,6 @@
 - `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the statement's workspace's General (the first workspace's on the owner path), so a workspace needs its General folder made with it.
 - The `users_personal_folder` trigger makes the person's personal folder in the workspace of the statement (the first workspace on the owner path), so a person joining another workspace needs theirs made then.
   `users_personal_folder_contents` with `ON DELETE CASCADE` removes the contents of the person's personal folders, and a trigger on the pooled path sees only one workspace, so removing a person runs on the owner path (`InOwnerTx`).
+- `dashboards.folder_id` is a composite foreign key `(workspace_id, folder_id)` to `folders (workspace_id, id)`, and a dashboard's versions, annotations, imports, stars and file records reference `dashboards (workspace_id, id)` the same way.
+  `dashboard_versions (dashboard_id, version)` and the foreign keys that name it stay plain, since the dashboard id already fixes the workspace.
 - Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together.
