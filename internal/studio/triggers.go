@@ -427,19 +427,12 @@ func (s *Service) CreateTrigger(ctx context.Context, by auth.Principal, agentID 
 	if err := permit(by, row, ActionUpdate); err != nil {
 		return Trigger{}, err
 	}
-	if s.TriggersStartPaused && in.State != nil && *in.State == TriggerActive {
-		return Trigger{}, invalidTrigger("a new trigger starts paused on a server with a real model provider; create it paused, then a person turns it on with an update (state active)")
-	}
 	owner, err := s.ownerOf(ctx, by, row)
 	if err != nil {
 		return Trigger{}, err
 	}
-	clean, err := s.cleanTriggerOf(ctx, owner, row, in.Kind, in.Event, in.Rule, in.Schedule, in.CooldownSeconds, in.State, nil)
+	params, err := s.prepareTrigger(ctx, owner, row, in)
 	if err != nil {
-		return Trigger{}, err
-	}
-	params := dbsqlc.InsertAgentTriggerParams{AgentID: agentID, Kind: clean.kind, Filter: clean.filter, CooldownSeconds: httpapi.Int32(clean.cooldown), State: clean.state}
-	if err := s.arm(ctx, &params, clean); err != nil {
 		return Trigger{}, err
 	}
 	var created dbsqlc.AgentTrigger
@@ -447,13 +440,11 @@ func (s *Service) CreateTrigger(ctx context.Context, by auth.Principal, agentID 
 		if err := q.LockAgentTriggers(ctx, workspace.LockKey(ctx, "agent_triggers")); err != nil {
 			return err
 		}
-		if err := s.checkLimits(ctx, q, agentID, clean.kind); err != nil {
+		if err := s.checkLimits(ctx, q, agentID, []string{params.Kind}); err != nil {
 			return err
 		}
-		if created, err = q.InsertAgentTrigger(ctx, params); err != nil {
-			return err
-		}
-		return record(ctx, q, auditTriggerCreate, current, map[string]any{"trigger_id": created.ID.String(), "trigger_kind": created.Kind})
+		created, err = s.insertTrigger(ctx, q, current, params)
+		return err
 	})
 	if err != nil {
 		return Trigger{}, err
@@ -461,22 +452,49 @@ func (s *Service) CreateTrigger(ctx context.Context, by auth.Principal, agentID 
 	return triggerOf(created), nil
 }
 
-func (s *Service) checkLimits(ctx context.Context, q *dbsqlc.Queries, agentID pgtype.UUID, kind string) error {
+func (s *Service) prepareTrigger(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, in TriggerInput) (dbsqlc.InsertAgentTriggerParams, error) {
+	if s.TriggersStartPaused && in.State != nil && *in.State == TriggerActive {
+		return dbsqlc.InsertAgentTriggerParams{}, invalidTrigger("a new trigger starts paused on a server with a real model provider; create it paused, then a person turns it on with an update (state active)")
+	}
+	clean, err := s.cleanTriggerOf(ctx, owner, row, in.Kind, in.Event, in.Rule, in.Schedule, in.CooldownSeconds, in.State, nil)
+	if err != nil {
+		return dbsqlc.InsertAgentTriggerParams{}, err
+	}
+	params := dbsqlc.InsertAgentTriggerParams{AgentID: row.ID, Kind: clean.kind, Filter: clean.filter, CooldownSeconds: httpapi.Int32(clean.cooldown), State: clean.state}
+	return params, s.arm(ctx, &params, clean)
+}
+
+func (s *Service) insertTrigger(ctx context.Context, q *dbsqlc.Queries, agent dbsqlc.Agent, params dbsqlc.InsertAgentTriggerParams) (dbsqlc.AgentTrigger, error) {
+	params.AgentID = agent.ID
+	created, err := q.InsertAgentTrigger(ctx, params)
+	if err != nil {
+		return dbsqlc.AgentTrigger{}, err
+	}
+	return created, record(ctx, q, auditTriggerCreate, agent, map[string]any{"trigger_id": created.ID.String(), "trigger_kind": created.Kind})
+}
+
+func (s *Service) checkLimits(ctx context.Context, q *dbsqlc.Queries, agentID pgtype.UUID, adding []string) error {
 	have, err := q.ListAgentTriggers(ctx, agentID)
 	if err != nil {
 		return err
 	}
-	if len(have) >= MaxTriggersPerAgent {
+	if len(have)+len(adding) > MaxTriggersPerAgent {
 		return &InvalidInputError{Code: CodeTriggerLimit, Message: fmt.Sprintf("an agent has at most %d triggers", MaxTriggersPerAgent)}
 	}
-	if kind != KindRule {
+	newRules := 0
+	for _, kind := range adding {
+		if kind == KindRule {
+			newRules++
+		}
+	}
+	if newRules == 0 {
 		return nil
 	}
 	rules, err := q.CountRuleTriggers(ctx)
 	if err != nil {
 		return err
 	}
-	if rules >= MaxRulesPerWorkspace {
+	if int(rules)+newRules > MaxRulesPerWorkspace {
 		return &InvalidInputError{Code: CodeTriggerLimit, Message: fmt.Sprintf("a workspace has at most %d rule triggers", MaxRulesPerWorkspace)}
 	}
 	return nil

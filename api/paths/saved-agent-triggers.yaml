@@ -264,3 +264,44 @@ saved-agents-id-wakes:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-backtest:
+  post:
+    operationId: backtestDraftSavedAgentTrigger
+    x-audit: { none: "read only; nothing is saved" }
+    x-surfaces:
+      mcp: [backtest_agent_trigger]
+      cli: [observe agents triggers backtest]
+    summary: Replay a trigger of an agent that is not saved yet over the last 7 days.
+    description: >-
+      The same replay as a saved agent's trigger backtest, for a draft that has no agent yet.
+      Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run.
+      A rule must name one of the given datasources.
+      The caller is the owner: the reads are made as the caller, who must be able to create saved agents.
+      `estimated_spend_usd` is always null, since a draft has no past runs; `upper_bound_spend_usd` is `would_wake` times the given per-run budget, or the default budget when none is given.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/BacktestDraftSavedAgentTriggerRequest"
+    responses:
+      "200":
+        description: The replay.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentTriggerBacktest"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "422":
+        description: The draft breaks a rule or the caller cannot read what it names, with the codes of a new trigger.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

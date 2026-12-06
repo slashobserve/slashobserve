@@ -50,7 +50,7 @@ var (
 	movedKeys    = []string{"title", "from_folder_id", "to_folder_id"}
 	versionKeys  = []string{"version", "parent_version", "restored_from", "title", "summary"}
 	annotKeys    = []string{"title", "panel_id", "tags", "time_from", "time_to"}
-	agentKeys    = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count", "trigger_id", "trigger_kind", "firing_id", "reason", "hop"}
+	agentKeys    = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count", "trigger_id", "trigger_kind", "firing_id", "reason", "hop", "build_new"}
 	savedKeys    = []string{"title", "kind", "changed", "from_folder_id", "to_folder_id"}
 	obsKeys      = []string{"title", "from_title", "from_folder_id", "to_folder_id", "revision"}
 	blockKeys    = []string{"title", "block_id", "block_kind", "state"}

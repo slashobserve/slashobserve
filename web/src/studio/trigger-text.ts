@@ -5,6 +5,15 @@ import type { SavedAgentTrigger } from "./triggers"
 
 type Kind = SavedAgentTrigger["kind"]
 type RuleFilter = NonNullable<SavedAgentTrigger["rule"]>
+type EventFilter = NonNullable<SavedAgentTrigger["event"]>
+type ScheduleFilter = NonNullable<SavedAgentTrigger["schedule"]>
+
+export type TriggerShape = {
+  kind: Kind
+  event?: EventFilter | null | undefined
+  rule?: RuleFilter | null | undefined
+  schedule?: ScheduleFilter | null | undefined
+}
 type RuleState = NonNullable<SavedAgentTrigger["rule_status"]>["state"]
 
 export const kindText: Record<Kind, string> = {
@@ -67,7 +76,7 @@ function ruleSentence(rule: RuleFilter): string {
 }
 
 function scopeText(
-  event: NonNullable<SavedAgentTrigger["event"]>,
+  event: EventFilter,
   folderTitle: (id: string) => string
 ): string {
   if (typeof event.dashboard_id === "string") return " on one dashboard"
@@ -78,17 +87,22 @@ function scopeText(
 }
 
 export function triggerSentence(
-  trigger: SavedAgentTrigger,
+  trigger: TriggerShape,
   folderTitle: (id: string) => string
 ): string {
-  if (trigger.kind === "rule" && trigger.rule !== null) {
-    return ruleSentence(trigger.rule)
+  const { rule, schedule, event } = trigger
+  if (trigger.kind === "rule" && rule !== null && rule !== undefined) {
+    return ruleSentence(rule)
   }
-  if (trigger.kind === "schedule" && trigger.schedule !== null) {
-    return `Every ${durationText(trigger.schedule.interval_seconds).replace(/^1 /, "")}`
+  if (
+    trigger.kind === "schedule" &&
+    schedule !== null &&
+    schedule !== undefined
+  ) {
+    return `Every ${durationText(schedule.interval_seconds).replace(/^1 /, "")}`
   }
-  if (trigger.event !== null) {
-    return `${eventTypeSummary(trigger.event.types)}${scopeText(trigger.event, folderTitle)}`
+  if (event !== null && event !== undefined) {
+    return `${eventTypeSummary(event.types)}${scopeText(event, folderTitle)}`
   }
   return kindText[trigger.kind]
 }

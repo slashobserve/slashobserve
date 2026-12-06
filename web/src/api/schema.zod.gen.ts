@@ -230,21 +230,22 @@ const schemaSavedAgentOwner = z.strictObject({ kind: z.enum(["user","service_acc
 const schemaSavedAgentRun = z.strictObject({ id: z.string(), state: z.enum(["queued","running","canceling","succeeded","failed","canceled"]), created_at: z.string(), finished_at: z.nullable(z.string()), failure_code: z.nullable(z.string()) })
 const schemaSavedAgent = z.strictObject({ id: z.string(), name: z.string(), owner: schemaSavedAgentOwner, instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), tell: z.strictObject({ users: z.array(schemaSavedAgentPerson), teams: z.array(schemaSavedAgentPerson) }), model: z.nullable(z.string()), effort: z.nullable(z.string()), activation: z.literal("manual"), cost_cap_usd: z.number(), monthly_cap_usd: z.number(), spent_this_month_usd: z.number(), state: z.enum(["active","paused","paused_budget","paused_admin","stopped_lost_access"]), state_changed_at: z.string(), observation_id: z.nullable(z.string()), allowed_actions: z.array(z.enum(["update","pause","resume","run","delete"])), runs: z.nullable(z.array(schemaSavedAgentRun)), created_at: z.string(), updated_at: z.string() })
 const schemaSavedAgentList = z.strictObject({ saved_agents: z.array(schemaSavedAgent), next_cursor: z.nullable(z.string()) })
-const schemaCreateSavedAgentRequest = z.strictObject({ name: z.string(), instructions: z.string(), datasource_uids: z.exactOptional(z.array(z.string())), folder_ids: z.exactOptional(z.array(z.string())), tools: z.exactOptional(z.array(z.string())), tell_user_ids: z.exactOptional(z.array(z.string())), tell_team_ids: z.exactOptional(z.array(z.string())), model: z.exactOptional(z.string()), effort: z.exactOptional(z.string()), cost_cap_usd: z.exactOptional(z.number()), monthly_cap_usd: z.exactOptional(z.number()) })
+const schemaSavedAgentEventFilter = z.strictObject({ types: z.array(schemaActivityType), dashboard_id: z.exactOptional(z.nullable(z.string())), folder_id: z.exactOptional(z.nullable(z.string())), observation_id: z.exactOptional(z.nullable(z.string())) })
+const schemaSavedAgentRuleFilter = z.strictObject({ datasource_uid: z.string(), signal: z.enum(["error_rate","p95_latency_ms","request_rate"]), service: z.string(), comparison: z.enum(["above","below"]), threshold: z.number(), hold_seconds: z.exactOptional(z.number()), interval_seconds: z.exactOptional(z.number()) })
+const schemaSavedAgentScheduleFilter = z.strictObject({ interval_seconds: z.number() })
+const schemaCreateSavedAgentTriggerRequest = z.strictObject({ kind: z.enum(["event","rule","schedule"]), event: z.exactOptional(schemaSavedAgentEventFilter), rule: z.exactOptional(schemaSavedAgentRuleFilter), schedule: z.exactOptional(schemaSavedAgentScheduleFilter), cooldown_seconds: z.exactOptional(z.number()), state: z.exactOptional(z.enum(["active","paused"])) })
+const schemaCreateSavedAgentRequest = z.strictObject({ name: z.string(), instructions: z.string(), datasource_uids: z.exactOptional(z.array(z.string())), folder_ids: z.exactOptional(z.array(z.string())), tools: z.exactOptional(z.array(z.string())), tell_user_ids: z.exactOptional(z.array(z.string())), tell_team_ids: z.exactOptional(z.array(z.string())), model: z.exactOptional(z.string()), effort: z.exactOptional(z.string()), cost_cap_usd: z.exactOptional(z.number()), monthly_cap_usd: z.exactOptional(z.number()), triggers: z.exactOptional(z.array(schemaCreateSavedAgentTriggerRequest)), build_new: z.exactOptional(z.boolean()) })
 const schemaUpdateSavedAgentRequest = z.strictObject({ name: z.exactOptional(z.string()), instructions: z.exactOptional(z.string()), datasource_uids: z.exactOptional(z.array(z.string())), folder_ids: z.exactOptional(z.array(z.string())), tools: z.exactOptional(z.array(z.string())), tell_user_ids: z.exactOptional(z.array(z.string())), tell_team_ids: z.exactOptional(z.array(z.string())), model: z.exactOptional(z.string()), effort: z.exactOptional(z.string()), cost_cap_usd: z.exactOptional(z.number()), monthly_cap_usd: z.exactOptional(z.number()) })
 const schemaSavedAgentsMoved = z.strictObject({ changed: z.number() })
 const schemaSavedAgentStarted = z.strictObject({ run_id: z.string(), state: z.enum(["queued","running","canceling","succeeded","failed","canceled"]) })
 const schemaSavedAgentTool = z.strictObject({ name: z.string(), description: z.string() })
 const schemaSavedAgentTools = z.strictObject({ tools: z.array(schemaSavedAgentTool) })
-const schemaSavedAgentEventFilter = z.strictObject({ types: z.array(schemaActivityType), dashboard_id: z.exactOptional(z.nullable(z.string())), folder_id: z.exactOptional(z.nullable(z.string())), observation_id: z.exactOptional(z.nullable(z.string())) })
-const schemaSavedAgentRuleFilter = z.strictObject({ datasource_uid: z.string(), signal: z.enum(["error_rate","p95_latency_ms","request_rate"]), service: z.string(), comparison: z.enum(["above","below"]), threshold: z.number(), hold_seconds: z.exactOptional(z.number()), interval_seconds: z.exactOptional(z.number()) })
-const schemaSavedAgentScheduleFilter = z.strictObject({ interval_seconds: z.number() })
 const schemaSavedAgentRuleStatus = z.strictObject({ state: z.enum(["ok","pending","firing","no_data","error"]), since: z.nullable(z.string()), value: z.nullable(z.number()), checked_at: z.nullable(z.string()) })
 const schemaSavedAgentWake = z.strictObject({ id: z.string(), trigger_id: z.string(), trigger_kind: z.enum(["event","rule","schedule"]), fired_at: z.string(), resolved_at: z.nullable(z.string()), outcome: z.enum(["woke","refused"]), reason: z.nullable(z.string()), reason_text: z.nullable(z.string()), summary: z.string(), run_id: z.nullable(z.string()), hop: z.number() })
 const schemaSavedAgentWakes = z.strictObject({ wakes: z.array(schemaSavedAgentWake), next_cursor: z.nullable(z.string()) })
 const schemaSavedAgentTrigger = z.strictObject({ id: z.string(), agent_id: z.string(), kind: z.enum(["event","rule","schedule"]), state: z.enum(["active","paused"]), cooldown_seconds: z.number(), event: z.nullable(schemaSavedAgentEventFilter), rule: z.nullable(schemaSavedAgentRuleFilter), schedule: z.nullable(schemaSavedAgentScheduleFilter), rule_status: z.nullable(schemaSavedAgentRuleStatus), next_due_at: z.nullable(z.string()), last_woke_at: z.nullable(z.string()), last_firing: z.nullable(schemaSavedAgentWake), created_at: z.string(), updated_at: z.string() })
 const schemaSavedAgentTriggers = z.strictObject({ triggers: z.array(schemaSavedAgentTrigger) })
-const schemaCreateSavedAgentTriggerRequest = z.strictObject({ kind: z.enum(["event","rule","schedule"]), event: z.exactOptional(schemaSavedAgentEventFilter), rule: z.exactOptional(schemaSavedAgentRuleFilter), schedule: z.exactOptional(schemaSavedAgentScheduleFilter), cooldown_seconds: z.exactOptional(z.number()), state: z.exactOptional(z.enum(["active","paused"])) })
+const schemaBacktestDraftSavedAgentTriggerRequest = z.strictObject({ trigger: schemaCreateSavedAgentTriggerRequest, datasource_uids: z.exactOptional(z.array(z.string())), cost_cap_usd: z.exactOptional(z.number()) })
 const schemaUpdateSavedAgentTriggerRequest = z.strictObject({ event: z.exactOptional(schemaSavedAgentEventFilter), rule: z.exactOptional(schemaSavedAgentRuleFilter), schedule: z.exactOptional(schemaSavedAgentScheduleFilter), cooldown_seconds: z.exactOptional(z.number()), state: z.exactOptional(z.enum(["active","paused"])) })
 const schemaSavedAgentTriggerBacktest = z.strictObject({ kind: z.enum(["event","rule","schedule"]), from: z.string(), to: z.string(), matching: z.number(), would_wake: z.number(), truncated: z.boolean(), no_data: z.boolean(), series: z.array(z.strictObject({ at: z.string(), value: z.number() })), threshold: z.nullable(z.number()), estimated_spend_usd: z.nullable(z.number()), upper_bound_spend_usd: z.number() })
 const schemaSavedSearch = z.strictObject({ id: z.string(), kind: z.enum(["logs","traces","metrics"]), title: z.string(), datasource_uid: z.string(), query: z.nullable(z.string()), filters: schemaSavedSearchFilters, from: z.string(), to: z.string(), folder: schemaDashboardFolder, permissions: schemaPermissions, actor: schemaActor, created_at: z.string(), updated_at: z.string(), url: z.string() })
@@ -322,6 +323,11 @@ const schemaAppliedList = z.strictObject({ applied: z.array(z.strictObject({ pat
 const schemaDraftQueryRequest = z.strictObject({ question: z.string(), from: z.exactOptional(z.string()), to: z.exactOptional(z.string()), signal: z.exactOptional(z.enum(["logs","traces","metrics"])) })
 const schemaTraceFilters = z.strictObject({ service: z.exactOptional(z.string()), span: z.exactOptional(z.string()), min: z.exactOptional(z.string()), max: z.exactOptional(z.string()), errors: z.exactOptional(z.boolean()) })
 const schemaDraftQuery = z.strictObject({ query: z.string(), language: z.enum(["logql","clickhouse_sql","traceql","promql","kql","filters"]), trace_filters: z.nullable(schemaTraceFilters), explanation: z.string(), warnings: z.array(z.string()) })
+const schemaSavedAgentDraft = z.strictObject({ build_new: z.boolean(), number: z.number(), name: z.string(), instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), triggers: z.array(schemaCreateSavedAgentTriggerRequest), cost_cap_usd: z.number(), monthly_cap_usd: z.number(), acts_as: z.strictObject({ kind: z.string(), id: z.string(), name: z.string() }), writes_to: z.strictObject({ observation_title: z.string() }), changed: z.array(z.enum(["name","instructions","datasources","folders","tools","triggers","budget"])), left_out: z.array(z.string()) })
+const schemaDraftSavedAgentRequest = z.strictObject({ request: z.string(), previous: z.exactOptional(schemaSavedAgentDraft), build_new: z.exactOptional(z.boolean()) })
+const schemaExistingSavedAgent = z.strictObject({ id: z.string(), name: z.string(), state: z.enum(["active","paused","paused_budget","paused_admin","stopped_lost_access"]), trigger_kind: z.enum(["event","rule"]) })
+const schemaSavedAgentDraftResult = z.strictObject({ draft: z.nullable(schemaSavedAgentDraft), existing: z.array(schemaExistingSavedAgent) })
+const schemaCannotDraft = z.strictObject({ error: z.string(), code: z.literal("cannot_draft"), reason: z.string() })
 const schemaCannotTranslate = z.strictObject({ error: z.string(), code: z.literal("cannot_translate"), reason: z.string() })
 const schemaObservationAction = z.enum(["update","move","resolve","reopen","publish","delete"])
 const schemaObservationBlockKind = z.enum(["text","panel","snapshot","run"])
@@ -596,21 +602,22 @@ export const componentSchemas = {
   SavedAgentRun: schemaSavedAgentRun,
   SavedAgent: schemaSavedAgent,
   SavedAgentList: schemaSavedAgentList,
+  SavedAgentEventFilter: schemaSavedAgentEventFilter,
+  SavedAgentRuleFilter: schemaSavedAgentRuleFilter,
+  SavedAgentScheduleFilter: schemaSavedAgentScheduleFilter,
+  CreateSavedAgentTriggerRequest: schemaCreateSavedAgentTriggerRequest,
   CreateSavedAgentRequest: schemaCreateSavedAgentRequest,
   UpdateSavedAgentRequest: schemaUpdateSavedAgentRequest,
   SavedAgentsMoved: schemaSavedAgentsMoved,
   SavedAgentStarted: schemaSavedAgentStarted,
   SavedAgentTool: schemaSavedAgentTool,
   SavedAgentTools: schemaSavedAgentTools,
-  SavedAgentEventFilter: schemaSavedAgentEventFilter,
-  SavedAgentRuleFilter: schemaSavedAgentRuleFilter,
-  SavedAgentScheduleFilter: schemaSavedAgentScheduleFilter,
   SavedAgentRuleStatus: schemaSavedAgentRuleStatus,
   SavedAgentWake: schemaSavedAgentWake,
   SavedAgentWakes: schemaSavedAgentWakes,
   SavedAgentTrigger: schemaSavedAgentTrigger,
   SavedAgentTriggers: schemaSavedAgentTriggers,
-  CreateSavedAgentTriggerRequest: schemaCreateSavedAgentTriggerRequest,
+  BacktestDraftSavedAgentTriggerRequest: schemaBacktestDraftSavedAgentTriggerRequest,
   UpdateSavedAgentTriggerRequest: schemaUpdateSavedAgentTriggerRequest,
   SavedAgentTriggerBacktest: schemaSavedAgentTriggerBacktest,
   SavedSearch: schemaSavedSearch,
@@ -688,6 +695,11 @@ export const componentSchemas = {
   DraftQueryRequest: schemaDraftQueryRequest,
   TraceFilters: schemaTraceFilters,
   DraftQuery: schemaDraftQuery,
+  SavedAgentDraft: schemaSavedAgentDraft,
+  DraftSavedAgentRequest: schemaDraftSavedAgentRequest,
+  ExistingSavedAgent: schemaExistingSavedAgent,
+  SavedAgentDraftResult: schemaSavedAgentDraftResult,
+  CannotDraft: schemaCannotDraft,
   CannotTranslate: schemaCannotTranslate,
   ObservationAction: schemaObservationAction,
   ObservationBlockKind: schemaObservationBlockKind,
@@ -836,6 +848,7 @@ export const responseSchemas = {
   "/datasources/{uid}/log-patterns": { post: { 200: schemaLogPatterns, 400: schemaPanelDataError, 401: schemaError, 404: schemaPanelDataError, 413: schemaError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/datasources/{uid}/tail": { get: { 200: null, 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 503: schemaError, 504: schemaError } },
   "/datasources/{uid}/draft-query": { post: { 200: schemaDraftQuery, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaCannotTranslate, 429: schemaError, 500: schemaError, 502: schemaError, 503: schemaError, 504: schemaError } },
+  "/saved-agents/draft": { post: { 200: schemaSavedAgentDraftResult, 400: schemaError, 401: schemaError, 403: schemaError, 413: schemaError, 422: schemaCannotDraft, 429: schemaError, 500: schemaError, 502: schemaError, 503: schemaError, 504: schemaError } },
   "/datasources/{uid}/metrics": { get: { 200: z.strictObject({ datasource: z.string(), metrics: z.array(schemaMetricName), truncated: z.boolean() }), 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
   "/datasources/{uid}/schema": { get: { 200: z.union([schemaDatasourceTables, schemaDatasourceColumns, schemaDatasourceSpanSchema]), 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
   "/datasources/{uid}/sample": { get: { 200: schemaDatasourceSample, 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
@@ -898,6 +911,7 @@ export const responseSchemas = {
   "/observations/{id}/public-links/{link_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/saved-agents": { get: { 200: schemaSavedAgentList, 400: schemaError, 401: schemaError, 500: schemaError }, post: { 201: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agent-tools": { get: { 200: schemaSavedAgentTools, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/saved-agents/backtest": { post: { 200: schemaSavedAgentTriggerBacktest, 400: schemaError, 401: schemaError, 403: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/pause-all": { post: { 200: schemaSavedAgentsMoved, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/saved-agents/resume-all": { post: { 200: schemaSavedAgentsMoved, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/saved-agents/{id}": { get: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },

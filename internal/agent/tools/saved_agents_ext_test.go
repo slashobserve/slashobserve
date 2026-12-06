@@ -120,6 +120,13 @@ func TestTriggersOfASavedAgentAreManagedFromMCP(t *testing.T) {
 	wantCode(t, w.call(w.editor, "backtest_agent_trigger", map[string]any{"id": "nope", "kind": "schedule"}), "invalid_request")
 	wantCode(t, w.call(w.viewer, "backtest_agent_trigger", draft), "not_found")
 
+	unsaved := map[string]any{"kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}, "cost_cap_usd": 2.0}
+	wantIn(t, w.ok(w.editor, "backtest_agent_trigger", unsaved), `"would_wake":168`, `"upper_bound_spend_usd":336`)
+	wantCode(t, w.call(w.editor, "backtest_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}, "cost_cap_usd": 2.0}), "invalid_request")
+	if got := w.call(w.viewer, "backtest_agent_trigger", unsaved); got.code() == "" {
+		t.Errorf("a viewer backtested a trigger of an unsaved agent: %s", got.raw)
+	}
+
 	created := w.ok(w.editor, "create_agent_trigger", draft)
 	triggerID := created.str("id")
 	if triggerID == "" || created.str("kind") != "schedule" {
@@ -162,5 +169,22 @@ func TestARealProviderRefusesATriggerCreatedActiveFromMCP(t *testing.T) {
 	created := w.ok(w.editor, "create_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 60}})
 	if created.str("state") != "paused" {
 		t.Errorf("create_agent_trigger = %s, want it paused", created.raw)
+	}
+}
+
+func TestASavedAgentIsCreatedWithItsTriggersFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	every := map[string]any{"kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}}
+	created := w.savedAgent(map[string]any{"name": "With triggers", "triggers": []any{every}})
+	listed := w.ok(w.editor, "list_agent_triggers", map[string]any{"id": created.str("id")})
+	if len(listed.list("triggers")) != 1 {
+		t.Fatalf("list_agent_triggers = %s", listed.raw)
+	}
+
+	tooFast := map[string]any{"kind": "schedule", "schedule": map[string]any{"interval_seconds": 5}}
+	wantCode(t, w.call(w.editor, "create_saved_agent", map[string]any{"name": "Refused", "instructions": "x", "triggers": []any{every, tooFast}}), "invalid_trigger")
+	if n := w.count(`SELECT count(*) FROM agents WHERE name = 'Refused'`); n != 0 {
+		t.Errorf("%d agents saved with a refused trigger, want none", n)
 	}
 }
