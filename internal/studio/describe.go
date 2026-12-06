@@ -7,15 +7,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 const (
-	auditDraftBuildNew audit.Action = "saved_agent.draft_build_new"
-
 	matchPages = 5
 	matchLimit = 100
 )
@@ -162,14 +159,4 @@ func watchedBy(params []dbsqlc.InsertAgentTriggerParams) []watch {
 		}
 	}
 	return out
-}
-
-func (s *Service) RecordDraftBuildNew(ctx context.Context, name string) error {
-	return s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		return audit.Record(ctx, q, audit.Event{
-			Action: auditDraftBuildNew,
-			Target: audit.Target{Kind: "saved_agent", Name: name},
-			Data:   map[string]any{"name": name},
-		})
-	})
 }

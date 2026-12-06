@@ -38,6 +38,7 @@ type savedAgentFlags struct {
 	budget       float64
 	monthly      float64
 	triggersFile string
+	buildNew     bool
 }
 
 type savedAgentRow struct {
@@ -314,6 +315,7 @@ func (a *app) agentsCreateCommand() *cobra.Command {
 	}
 	addAgentFlags(cmd, &a.agentSave, false)
 	cmd.Flags().StringVar(&a.agentSave.triggersFile, "triggers-file", "", "read the agent's triggers from this JSON file, a list of trigger bodies as in observe agents triggers create; they are saved with the agent or not at all")
+	cmd.Flags().BoolVar(&a.agentSave.buildNew, "build-new", false, "record that the agent was built although a saved agent already watches the same rule, as a draft made with --build-new says")
 	return cmd
 }
 
@@ -349,6 +351,9 @@ func (a *app) runAgentsCreate(cmd *cobra.Command, _ []string) error {
 		if payload["triggers"], err = readTriggers(a.agentSave.triggersFile); err != nil {
 			return err
 		}
+	}
+	if a.agentSave.buildNew {
+		payload["build_new"] = true
 	}
 	data, err := c.post(cmd.Context(), "saved-agents", payload)
 	if err != nil {

@@ -89,7 +89,7 @@ datasources-uid-draft-query:
 saved-agents-draft:
   post:
     operationId: draftSavedAgent
-    x-audit: { none: "a draft saves nothing; a request with build_new records saved_agent.draft_build_new itself" }
+    x-audit: { none: "a draft saves nothing; the build_new choice is recorded when the draft is saved, on saved_agent.create" }
     x-surfaces:
       mcp: [draft_agent]
       cli: [observe agents draft]
@@ -99,7 +99,8 @@ saved-agents-draft:
       Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls.
       Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved.
       Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`.
-      When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check and is recorded as `saved_agent.draft_build_new`.
+      When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check.
+      The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event.
       The check runs after the model has drafted, so it costs that call.
       The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline.
       Editors and above may call it, service-account keys included.

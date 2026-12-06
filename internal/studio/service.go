@@ -209,7 +209,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agen
 	var row dbsqlc.Agent
 	_, err = s.Observations.CreateWith(ctx, by, observations.CreateInput{Title: checked.name}, func(q *dbsqlc.Queries, observation pgtype.UUID) error {
 		var err error
-		if row, err = s.store.insertIn(ctx, q, params, observation); err != nil {
+		if row, err = s.store.insertIn(ctx, q, params, observation, in.BuildNew); err != nil {
 			return err
 		}
 		return s.insertTriggers(ctx, q, row, triggers)

@@ -49,16 +49,16 @@ const (
 		"The server lists the datasources, folders and tools the caller can use, asks its model for an agent with a name, instructions, those datasources, triggers as real rules (a rule on a signal, an event or a schedule) and both budgets, " +
 		"drops anything the caller cannot use and reports it in left_out, and checks the rest the way create_saved_agent will. " +
 		"Send previous (the draft returned before) with the request as a change to get the next numbered draft. " +
-		"When a saved agent the caller can view already watches the same rule on the same datasources, it returns existing and no draft; send build_new true to draft a new one anyway, which is recorded. " +
+		"When a saved agent the caller can view already watches the same rule on the same datasources, it returns existing and no draft; send build_new true to draft a new one anyway; the draft then carries build_new, so its revisions skip the check too, and create_saved_agent records the choice when you pass build_new on to it. " +
 		"It spends at most two of this server's model calls, one more than the check before it, and stops after 60 seconds; a key may have 3 drafts in flight and 60 questions an hour, counted with draft_query. " +
-		"Save a draft with create_saved_agent, passing its fields as they are, and check its rules with backtest_agent_trigger first. Needs an Editor."
+		"Save a draft with create_saved_agent, passing its fields (build_new included) as they are, and check its rules with backtest_agent_trigger first. Needs an Editor."
 
 	propDraftAgentTrigger = `"triggers":{"type":"array","maxItems":20,"items":` + schemaTriggerItem + `}`
 
 	schemaDraftAgent = `{"type":"object","properties":{` +
 		`"request":{"type":"string","minLength":1,"maxLength":2000,"description":"What to watch and what is worth reporting, in plain language. With previous, the change to make."},` +
 		`"previous":{"type":"object","description":"The draft returned before, to change; its number goes up by one."},` +
-		`"build_new":{"type":"boolean","description":"Draft a new agent even when an existing one watches the same rule. Recorded."}},` +
+		`"build_new":{"type":"boolean","description":"Draft a new agent even when an existing one watches the same rule. The draft carries it into its revisions."}},` +
 		`"required":["request"],"additionalProperties":false}`
 
 	schemaSubmitAgent = `{"type":"object","properties":{` +
@@ -109,6 +109,7 @@ type AgentDraft struct {
 	WritesTo       AgentWritesTo           `json:"writes_to"`
 	Changed        []string                `json:"changed"`
 	LeftOut        []string                `json:"left_out"`
+	BuildNew       bool                    `json:"build_new"`
 }
 
 type ExistingAgent struct {
@@ -262,10 +263,8 @@ func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, req
 
 func (r *Registry) gateAgentDraft(ctx context.Context, principal auth.Principal, draft AgentDraft, previous *AgentDraft, buildNew bool) (AgentDraftResult, error) {
 	result := AgentDraftResult{Existing: []ExistingAgent{}}
-	if buildNew {
-		if err := r.deps.SavedAgents.RecordDraftBuildNew(ctx, draft.Name); err != nil {
-			return result, err
-		}
+	if buildNew || (previous != nil && previous.BuildNew) {
+		draft.BuildNew = true
 	} else {
 		matches, err := r.deps.SavedAgents.Matching(ctx, principal, draft.input())
 		if err != nil {

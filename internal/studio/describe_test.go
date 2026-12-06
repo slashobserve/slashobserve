@@ -2,8 +2,6 @@ package studio
 
 import (
 	"testing"
-
-	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
 func withTriggers(in Input, triggers ...TriggerInput) Input {
@@ -98,12 +96,24 @@ func TestMatchingFindsASavedAgentWithTheSameRuleOrEventAndScope(t *testing.T) {
 	wantInvalid(t, err, CodeInvalidTrigger)
 }
 
-func TestRecordingABuildNewAnywayLeavesOneAuditRow(t *testing.T) {
+func TestCreateRecordsABuildNewChoiceOnTheCreateEventOnly(t *testing.T) {
 	e := newEnv(t)
-	if err := e.service.RecordDraftBuildNew(auth.WithPrincipal(t.Context(), e.people["Ed"]), "Checkout watcher"); err != nil {
-		t.Fatal(err)
+	plain := e.create("Ed", basic("Plain"))
+	chosen := basic("Chosen")
+	chosen.BuildNew = true
+	built := e.create("Ed", chosen)
+
+	data := map[string]map[string]any{}
+	for _, event := range e.d.AuditEvents(t, "saved_agent.create") {
+		data[event.TargetID] = event.Data
 	}
-	if n := e.scalar(`SELECT count(*)::text FROM audit_events WHERE action = 'saved_agent.draft_build_new'`); n != "1" {
-		t.Errorf("%s audit rows, want 1", n)
+	if _, ok := data[plain.ID]["build_new"]; ok {
+		t.Errorf("a create without the choice recorded %+v", data[plain.ID])
+	}
+	if data[built.ID]["build_new"] != true {
+		t.Errorf("the create event of a chosen build holds %+v, want build_new true", data[built.ID])
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM audit_events WHERE action = 'saved_agent.draft_build_new'`); n != "0" {
+		t.Errorf("%s separate build_new events, want none", n)
 	}
 }

@@ -107,6 +107,7 @@ type Input struct {
 	CostCapUSD     *float64
 	MonthlyCapUSD  *float64
 	Triggers       []TriggerInput
+	BuildNew       bool
 }
 
 type Patch struct {

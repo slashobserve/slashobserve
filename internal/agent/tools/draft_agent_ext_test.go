@@ -231,11 +231,30 @@ func TestDraftAgentShowsAMatchingSavedAgentUnlessToldToBuildNew(t *testing.T) {
 	elsewhere := called("submit_agent", agentSubmission(map[string]any{"datasource_uids": []string{}, "triggers": []any{map[string]any{"kind": "event", "event": map[string]any{"types": []string{"dashboard.created"}}}}}))
 	draftOf(t, w.agentDraft(model, map[string]any{"request": "watch dashboards"}, elsewhere))
 
-	before := w.count(`SELECT count(*) FROM audit_events WHERE action = 'saved_agent.draft_build_new'`)
 	o = w.agentDraft(model, map[string]any{"request": "watch observations", "build_new": true}, submit)
-	draftOf(t, o)
-	if after := w.count(`SELECT count(*) FROM audit_events WHERE action = 'saved_agent.draft_build_new'`); after != before+1 {
-		t.Errorf("build_new left %d audit rows, want %d", after, before+1)
+	first := draftOf(t, o)
+	if first["build_new"] != true {
+		t.Fatalf("a build_new draft does not carry it: %s", o.raw)
+	}
+
+	o = w.agentDraft(model, map[string]any{"request": "spend less", "previous": first}, submit)
+	if second := draftOf(t, o); second["number"] != float64(2) || second["build_new"] != true {
+		t.Errorf("a revision of a build_new draft checked again or dropped it: %s", o.raw)
+	}
+
+	o = w.agentDraft(model, map[string]any{"request": "watch observations again"}, submit)
+	if o.body["draft"] != nil {
+		t.Errorf("a new request skipped the check: %s", o.raw)
+	}
+	if n := w.count(`SELECT count(*) FROM audit_events WHERE action LIKE '%build_new%'`); n != 0 {
+		t.Errorf("drafting left %d build_new audit rows, want none: a draft only reads", n)
+	}
+
+	w.ok(w.editor, "create_saved_agent", map[string]any{
+		"name": first["name"], "instructions": first["instructions"], "datasource_uids": first["datasource_uids"], "triggers": first["triggers"], "build_new": first["build_new"],
+	})
+	if n := w.count(`SELECT count(*) FROM audit_events WHERE action = 'saved_agent.create' AND data->>'build_new' = 'true'`); n != 1 {
+		t.Errorf("the create left %d build_new rows, want 1", n)
 	}
 }
 

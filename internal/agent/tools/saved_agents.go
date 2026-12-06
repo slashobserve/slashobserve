@@ -52,7 +52,8 @@ const (
 		`"monthly_cap_usd":{"type":"number","exclusiveMinimum":0,"maximum":100000,"description":"The most its runs may cost in a calendar month (UTC) in US dollars. Default 50. At the limit the agent is paused_budget until the month turns or you raise this."}`
 
 	schemaCreateSavedAgent = `{"type":"object","properties":{` + propAgentFields + `,` +
-		`"triggers":{"type":"array","maxItems":20,"items":` + schemaTriggerItem + `,"description":"Triggers saved with the agent in one step: all or nothing. Each is checked like create_agent_trigger, and on a server with a real model provider each starts paused."}},` +
+		`"triggers":{"type":"array","maxItems":20,"items":` + schemaTriggerItem + `,"description":"Triggers saved with the agent in one step: all or nothing. Each is checked like create_agent_trigger, and on a server with a real model provider each starts paused."},` +
+		`"build_new":{"type":"boolean","description":"Pass the draft's build_new as it is: true when the draft was made although a saved agent already watches the same rule. Recorded on the create event."}},` +
 		`"required":["name","instructions"],"additionalProperties":false}`
 	schemaUpdateSavedAgent = `{"type":"object","properties":{` + propAgentID + `,` + propAgentFields + `},"required":["id"],"additionalProperties":false}`
 	schemaSavedAgentID     = `{"type":"object","properties":{` + propAgentID + `},"required":["id"],"additionalProperties":false}`
@@ -95,6 +96,7 @@ type savedAgentFields struct {
 type createSavedAgentInput struct {
 	savedAgentFields
 	Triggers []studio.TriggerRequest `json:"triggers"`
+	BuildNew bool                    `json:"build_new"`
 }
 
 type updateSavedAgentInput struct {
@@ -169,7 +171,7 @@ func (r *Registry) createSavedAgent(ctx context.Context, input json.RawMessage) 
 	if !ok {
 		return res, nil
 	}
-	create := studio.Input{Name: *p.Name, Instructions: *p.Instructions, Model: p.Model, Effort: p.Effort, CostCapUSD: p.CostCapUSD, MonthlyCapUSD: p.MonthlyCapUSD}
+	create := studio.Input{Name: *p.Name, Instructions: *p.Instructions, Model: p.Model, Effort: p.Effort, CostCapUSD: p.CostCapUSD, MonthlyCapUSD: p.MonthlyCapUSD, BuildNew: in.BuildNew}
 	for _, t := range in.Triggers {
 		create.Triggers = append(create.Triggers, t.Input())
 	}

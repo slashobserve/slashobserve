@@ -8113,6 +8113,9 @@ components:
           description: Triggers saved with the agent, in one step with it. Each is checked like a trigger added later, and a refused one saves nothing.
           items:
             $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        build_new:
+          type: boolean
+          description: Set when the agent comes from a draft made with `build_new`, so the choice to skip the check for an existing agent is recorded once, on the create event.
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -10288,12 +10291,15 @@ components:
           $ref: "#/components/schemas/SavedAgentDraft"
         build_new:
           type: boolean
-          description: Draft a new agent even when a saved agent already has the same rule on the same datasources; recorded in the audit trail.
+          description: Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions.
     SavedAgentDraft:
       type: object
       additionalProperties: false
-      required: [number, name, instructions, datasource_uids, folder_ids, tools, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out]
+      required: [number, name, instructions, datasource_uids, folder_ids, tools, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
       properties:
+        build_new:
+          type: boolean
+          description: True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice.
         number:
           type: integer
           minimum: 1

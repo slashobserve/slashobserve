@@ -1442,13 +1442,15 @@ Turns a plain request, such as "tell me when checkout errors pass 2%", into the 
 It needs an Editor, and a run cannot call it, because a run's cost is counted once for the run and `draft_agent` makes model calls outside it.
 
 - The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
-  Its fields are those of `create_saved_agent`, so save it by passing them as they are.
+  Its fields, `build_new` included, are those of `create_saved_agent`, so save it by passing them as they are.
 - It picks only datasources, folders and tools the caller can use.
   A pick the caller cannot use is dropped and named in `left_out`, and the server checks the rest the way `create_saved_agent` will.
   Every draft has both budgets.
 - Send `previous`, the draft returned before, with the request as a change: the next draft has the next number and `changed` names what moved.
 - When a saved agent the caller can view already has the same rule on the same datasources, the answer holds `existing` and `draft` is null.
-  Send `build_new` true to draft a new one anyway, which is recorded in the audit trail as `saved_agent.draft_build_new`.
+  Send `build_new` true to draft a new one anyway.
+  The draft then carries `build_new: true`, so a revision of it skips the check too, and drafting writes nothing to the audit trail.
+  `create_saved_agent` takes `build_new` and records the choice once, in the `saved_agent.create` event.
   The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call.
 - It spends at most two of this server's model calls, counts with `draft_query` toward the hourly limit, and stops after 60 seconds.
 - A request it cannot turn into an agent returns the tool error `cannot_draft` with the reason.

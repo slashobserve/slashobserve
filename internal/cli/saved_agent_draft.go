@@ -64,7 +64,7 @@ func (a *app) agentsDraftCommand() *cobra.Command {
 		RunE: a.runAgentsDraft,
 	}
 	cmd.Flags().StringVar(&a.agentDraft.previousFile, "previous-file", "", "a draft to change, as printed by --json")
-	cmd.Flags().BoolVar(&a.agentDraft.buildNew, "build-new", false, "draft a new agent even when one already watches the same rule")
+	cmd.Flags().BoolVar(&a.agentDraft.buildNew, "build-new", false, "draft a new agent even when one already watches the same rule; the draft then carries build_new, which create records")
 	return cmd
 }
 
@@ -122,16 +122,18 @@ func readPreviousDraft(path string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	var whole struct {
-		Draft json.RawMessage `json:"draft"`
-	}
+	var whole map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &whole); err != nil {
 		return nil, usagef("--previous-file must hold a draft as JSON: %v", err)
 	}
-	if len(whole.Draft) > 0 && string(whole.Draft) != "null" {
-		return whole.Draft, nil
+	draft, answered := whole["draft"]
+	switch {
+	case !answered:
+		return raw, nil
+	case string(draft) == "null":
+		return nil, usagef("--previous-file holds an answer with no draft, because saved agents already watch this; draft again with --build-new to get one")
 	}
-	return raw, nil
+	return draft, nil
 }
 
 func joinOrNone(items []string) string {

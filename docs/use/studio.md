@@ -163,7 +163,9 @@ Nothing is saved and nothing runs until you press **Save agent**.
 The draft picks only datasources, folders and tools you can use, and always has a budget.
 A pick you cannot use is dropped and listed on the card.
 When an agent you can view already watches the same rule on the same datasources, the card shows that agent instead of a new draft.
-**Build a new one anyway** drafts a new agent regardless, and the choice is written to the [audit trail](../reference/audit-queries.md) as `saved_agent.draft_build_new`.
+**Build a new one anyway** drafts a new agent regardless.
+The choice stays with the draft and its changes, so they are not checked again, and it is written to the [audit trail](../reference/audit-queries.md) once, as `build_new` on the `saved_agent.create` event when you save the agent.
+Over the CLI that is `observe agents draft --build-new`, then `observe agents create --build-new`.
 The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call; the call counts toward the hourly limit it shares with query drafts.
 
 The Describe composer is also the empty state of the Studio home, shown only while there are no saved agents.
