@@ -46,22 +46,60 @@ A workspace has a slug, and `SLASHOBSERVE_PROVISION_DIR/<slug>/` holds the files
     datasources.yaml         -> datasources of the workspace "acme"
     service-accounts.yaml    -> service accounts of "acme"
     mcp-sources.yaml         -> MCP sources of "acme"
+    model-providers.yaml     -> model providers of "acme"
     orders.json              -> General of "acme"
     shop/checkout.json       -> folder "shop" of "acme"
 ```
 
-- The first workspace reads only the top-level files: the dashboards directly in `SLASHOBSERVE_PROVISION_DIR`, and the files named by `SLASHOBSERVE_DATASOURCES_FILE`, `SLASHOBSERVE_SERVICE_ACCOUNTS_FILE` and `SLASHOBSERVE_MCP_SOURCES_FILE`.
+- The first workspace reads only the top-level files: the dashboards directly in `SLASHOBSERVE_PROVISION_DIR`, and the files named by `SLASHOBSERVE_DATASOURCES_FILE`, `SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`, `SLASHOBSERVE_MCP_SOURCES_FILE` and `SLASHOBSERVE_MODEL_PROVIDERS_FILE`.
   A server with one workspace behaves exactly as before.
 - Every other workspace the server serves reads only its own folder.
-  The files have the same formats as the three settings' files, and a missing file or folder provisions nothing.
+  The files have the same formats as the four settings' files, and a missing file or folder provisions nothing.
   A file that does not parse stops the server at start with a message naming its path.
 - A folder named for the slug of a workspace the server serves is not read as a folder of the first workspace.
   A folder named for a slug no workspace has is an ordinary folder of the first workspace.
-- A datasource, service account, MCP source or dashboard goes into its own workspace only, and a uid or name may repeat in two workspaces.
+- A datasource, service account, MCP source, model provider or dashboard goes into its own workspace only, and a uid or name may repeat in two workspaces.
   Datasources from the top-level file belong to the server and stay visible to every workspace, as they are today.
   A datasource from a workspace folder is visible and queryable in that workspace only, and shows as provisioned, so the app does not change or remove it.
 - The status and run endpoints under `/api/v1/provision` answer for the workspace of the request, and `dir` is its folder.
 - A workspace's dashboards at the top of its folder go to its General folder, which the workspace must already have.
+
+## Provision model providers
+
+Set `SLASHOBSERVE_MODEL_PROVIDERS_FILE` to a YAML file, or put `model-providers.yaml` in a workspace's folder, to keep that workspace's [model providers](models-and-providers.md) in version control:
+
+```yaml
+modelProviders:
+  - uid: vllm
+    kind: openai_compatible
+    label: Local vLLM
+    baseUrl: http://vllm.internal.example.com:8000/v1
+    models: [llama-3.3-70b, qwen3-32b]
+    defaultEffort: high
+    secretEnv: SLASHOBSERVE_VLLM_KEY
+```
+
+- `uid`, `kind`, `label` and `models` are required, and the other fields follow the rules of a provider added in the app, for the kind.
+  `uid` is yours: it is 1 to 40 characters, starts with a letter or digit, and holds only letters, digits, dashes or underscores (`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`), and it is how the file tells an entry from the one before it.
+  The server derives the stored provider UID, the `prov-` id that starts a model id, from it, so the same `uid` gives the same model ids on every restart and in every workspace.
+- A key is never written in the file.
+  Name an environment variable with `secretEnv`, whose name starts with `SLASHOBSERVE_`, or a file with `secretFile`.
+  An entry with an unknown field, such as `apiKey`, stops the server at start.
+  `anthropic` and `openai` need a key, and `openai_compatible` may go without.
+- The server seals the key with the workspace's data key, exactly as a key typed in the app, and never returns, logs or audits it.
+- A provider from the file shows `provisioned: true` in the API and "Set by the model providers file" in **Settings**, **Models**.
+  The app, the API and the CLI refuse to change or remove it, answering `409 provisioned`.
+  Edit the file instead.
+- Removing an entry deletes its provider and key at the next start, even while a saved agent names it.
+  A run or agent that names a removed provider fails with the plain reason of any removed provider.
+- Dropping a model from an entry's `models` is applied the same way, even while a saved agent, a queued run or a queued chat turn names it.
+  The server logs one warning at start for each dropped model that saved agents still name, with the provider uid, the model and how many agents and triggers name it.
+- A key changes in the file's environment variable or key file, and the server seals the new value at the next start.
+  Nothing reloads a running server.
+- A bad entry stops the server at start, with a message that names the file and the entry.
+  So does a `baseUrl` that the app would refuse (a host off a locked [outbound allowlist](outbound-access.md), or an address with no domain name on one), a label or uid that a provider added in the app already holds, a key without `SLASHOBSERVE_SECRET_KEY`, and a file with entries on a server with no `SLASHOBSERVE_LLM_PROVIDER`.
+- The file does not touch the [outbound allowlist](outbound-access.md).
+  Allow the provider's domain yourself, or a run that claims it fails with `is not on the outbound allowlist`.
 
 ## Choose the folder of a dashboard
 

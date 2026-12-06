@@ -214,6 +214,37 @@ mcpSources:
 | `secretHeader` | Required with a secret, and refused without one. |
 | `secretEnv`, `secretFile` | One of them holds the secret. `secretEnv` names a variable that starts with `SLASHOBSERVE_`. |
 
+## Model providers
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `SLASHOBSERVE_MODEL_PROVIDERS_FILE` | unset | Path to a YAML file of [model providers](../operate/provisioning.md#provision-model-providers) the first workspace keeps in step with its entries. |
+
+Unset means no model providers from a file.
+An Admin can still add them in the app.
+
+The file holds one `modelProviders` list:
+
+```yaml
+modelProviders:
+  - uid: vllm
+    kind: openai_compatible
+    label: Local vLLM
+    baseUrl: http://vllm.internal.example.com:8000/v1
+    models: [llama-3.3-70b]
+    secretEnv: SLASHOBSERVE_VLLM_KEY
+```
+
+| Field | Rule |
+| --- | --- |
+| `uid` | Required. Starts with a letter or digit and has at most 40 letters, digits, `_` and `-`. |
+| `kind` | Required. `anthropic`, `openai` or `openai_compatible`. |
+| `label` | Required. The rules of a name in the app. |
+| `baseUrl` | Required for `openai_compatible`. The rules of a base URL in the app. |
+| `models` | Required. From 1 to 50 model names. |
+| `defaultEffort` | Optional. An effort the kind takes. |
+| `secretEnv`, `secretFile` | One of them holds the key. `secretEnv` names a variable that starts with `SLASHOBSERVE_`. |
+
 ## Service accounts
 
 | Variable | Default | What it does |
