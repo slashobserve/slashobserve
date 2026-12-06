@@ -8,8 +8,7 @@ One server can serve several workspaces, each with its own members and roles.
 This page is for the person who runs the server.
 It covers the mode, install Admins, memberships, deleting a workspace and the limits.
 
-The app has no pages for this yet.
-Install Admins use the API routes listed under [Reference](#reference).
+Install Admins do this on the app's **Manage workspaces** page, from the `observe` CLI or through the API routes listed under [Reference](#reference).
 
 ## Turn on several workspaces
 
@@ -46,6 +45,25 @@ A person is an install Admin when one of these holds:
 Only a grant made through the API can be revoked through it, and at least one active install Admin must remain.
 Service-account keys are never install Admins in `multi` mode, so the install Admin routes need a person, signed in in the browser or with `observe login --browser`.
 In `single` mode every Admin of the first workspace counts as an install Admin, so nothing changes there.
+
+## Manage workspaces in the app
+
+An install Admin opens **Manage workspaces** from the end of the workspace switcher at the top of the sidebar, or goes to `/workspaces` on the server's own address.
+The page lists every workspace with its address, members, state and age.
+Anyone else who opens it, and every visitor on a `single` server, sees "Only install Admins manage workspaces".
+
+- **Create workspace** asks for a name and suggests the address from it; the address cannot change later.
+- A workspace's menu offers what its state allows: **Members**, **Rename**, **Suspend** or **Resume**, and **Delete**.
+  The first workspace offers only Members and Rename, and a deleting workspace offers nothing.
+- **Delete** asks you to type the workspace's address, because deleting purges its data and cannot be undone.
+- **Members** lists the workspace's members with their role and where it comes from.
+  **Add people** picks anyone who has signed in to the server and gives them a role; picking someone who is already a member changes their role.
+  A locked role shows its lock and offers no controls, and Add people does not offer that person; change the setting or the group instead.
+  When a setting or a group sets the role of someone you add, they get that role, and the confirmation names it.
+  **Remove** takes the person out of this workspace only.
+  While a workspace is being deleted, its members are listed without controls.
+
+The sections below describe what each change does and the API routes behind it.
 
 ## Give people a membership
 
