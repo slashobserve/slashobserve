@@ -640,6 +640,51 @@ type InboxItemState struct {
 	WorkspaceID pgtype.UUID
 }
 
+type InstallAuditEvent struct {
+	ID            pgtype.UUID
+	Seq           pgtype.Int8
+	Xid           pgtype.Uint64
+	OccurredAt    pgtype.Timestamptz
+	Category      string
+	Action        string
+	Outcome       string
+	Reason        pgtype.Text
+	Status        pgtype.Int4
+	DurationMs    pgtype.Int4
+	ActorKind     string
+	ActorID       pgtype.UUID
+	ActorName     pgtype.Text
+	ActorRole     pgtype.Text
+	Initiator     string
+	AgentID       pgtype.UUID
+	AgentName     pgtype.Text
+	RunID         pgtype.UUID
+	AuthMethod    pgtype.Text
+	CredentialID  pgtype.Text
+	Origin        string
+	OriginClient  pgtype.Text
+	Tool          pgtype.Text
+	ClientIp      *netip.Addr
+	UserAgent     pgtype.Text
+	RequestID     pgtype.UUID
+	TraceID       pgtype.Text
+	HttpMethod    pgtype.Text
+	Route         pgtype.Text
+	TargetKind    pgtype.Text
+	TargetID      pgtype.Text
+	TargetName    pgtype.Text
+	FolderID      pgtype.UUID
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	ThreadID      pgtype.UUID
+	ChatID        pgtype.UUID
+	DatasourceUid pgtype.Text
+	Data          []byte
+	ActivitySeq   pgtype.Int8
+	ServerID      string
+	ServerVersion string
+}
+
 type Instance struct {
 	Singleton bool
 	ID        pgtype.UUID
@@ -1159,26 +1204,27 @@ type ThreadRead struct {
 }
 
 type User struct {
-	ID                pgtype.UUID
-	OidcIssuer        string
-	OidcSubject       string
-	Email             string
-	Name              string
-	CreatedAt         pgtype.Timestamptz
-	LastLoginAt       pgtype.Timestamptz
-	LastSeenAt        pgtype.Timestamptz
-	Role              string
-	RoleSource        string
-	RoleGroup         pgtype.Text
-	ManualRole        pgtype.Text
-	ManualRoleByID    pgtype.UUID
-	ManualRoleByName  pgtype.Text
-	Groups            []string
-	ThreadsSeenSince  pgtype.Timestamptz
-	DeactivatedAt     pgtype.Timestamptz
-	DeactivatedByID   pgtype.UUID
-	DeactivatedByName pgtype.Text
-	FirstUser         bool
+	ID                 pgtype.UUID
+	OidcIssuer         string
+	OidcSubject        string
+	Email              string
+	Name               string
+	CreatedAt          pgtype.Timestamptz
+	LastLoginAt        pgtype.Timestamptz
+	LastSeenAt         pgtype.Timestamptz
+	Role               string
+	RoleSource         string
+	RoleGroup          pgtype.Text
+	ManualRole         pgtype.Text
+	ManualRoleByID     pgtype.UUID
+	ManualRoleByName   pgtype.Text
+	Groups             []string
+	ThreadsSeenSince   pgtype.Timestamptz
+	DeactivatedAt      pgtype.Timestamptz
+	DeactivatedByID    pgtype.UUID
+	DeactivatedByName  pgtype.Text
+	FirstUser          bool
+	InstallAdminSource pgtype.Text
 }
 
 type UserInvite struct {
@@ -1231,12 +1277,13 @@ type WebhookDelivery struct {
 }
 
 type Workspace struct {
-	ID        pgtype.UUID
-	Slug      string
-	Name      string
-	State     string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID             pgtype.UUID
+	Slug           string
+	Name           string
+	State          string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	StateChangedAt pgtype.Timestamptz
 }
 
 type WorkspaceMember struct {

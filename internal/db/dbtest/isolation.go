@@ -19,16 +19,17 @@ var coreNoWorkspaceKey = map[string]string{
 }
 
 var coreShared = map[string]string{
-	"agent_workers":       "Harness worker processes serve every workspace, and a claim keys on the worker id.",
-	"audit_export_cursor": "One export of the whole install, read and written on the owner path.",
-	"instance":            "The install's singleton: its id and creation time.",
-	"jobs":                "Leases of process jobs; one job runs every workspace inside one lease, so per-workspace rows would split the leases.",
-	"oauth_clients":       "Dynamic client registration is per install; a grant, not a client, carries the workspace.",
-	"oidc_login_states":   "Sign-in happens before a workspace is chosen.",
-	"server_instances":    "A heartbeat per server process, which serves every workspace; the scheduler's leases depend on it being install-level.",
-	"sessions":            "A session is a signed-in person, before any workspace is chosen.",
-	"users":               "A person signs in once per install and may belong to several workspaces.",
-	"workspaces":          "The list of workspaces itself.",
+	"agent_workers":        "Harness worker processes serve every workspace, and a claim keys on the worker id.",
+	"audit_export_cursor":  "One export of the whole install, read and written on the owner path.",
+	"install_audit_events": "Sign-ins, refused credentials and workspace and member changes belong to the install, not one workspace; install Admins read them.",
+	"instance":             "The install's singleton: its id and creation time.",
+	"jobs":                 "Leases of process jobs; one job runs every workspace inside one lease, so per-workspace rows would split the leases.",
+	"oauth_clients":        "Dynamic client registration is per install; a grant, not a client, carries the workspace.",
+	"oidc_login_states":    "Sign-in happens before a workspace is chosen.",
+	"server_instances":     "A heartbeat per server process, which serves every workspace; the scheduler's leases depend on it being install-level.",
+	"sessions":             "A session is a signed-in person, before any workspace is chosen.",
+	"users":                "A person signs in once per install and may belong to several workspaces.",
+	"workspaces":           "The list of workspaces itself.",
 }
 
 const (
