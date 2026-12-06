@@ -410,12 +410,13 @@ A model name without a provider always means the provider these variables define
   Without `effort` a run uses `SLASHOBSERVE_LLM_EFFORT`, and on `anthropic` an investigation and a question about a dashboard or an observation use `high` when it is unset; a request records its `effort` only when one was picked, so a run with none uses the default in force when it is claimed, and the request shows the effort it ran with.
   The harness reports the effort the run was configured with in `usage.effort`; it may step an individual planning call up from it.
 - A retry, continue or resume runs on the model and effort of the request it repeats, and a re-run keeps them unless it sends `model` or `effort`.
-  A model that is no longer in the catalogue, or an effort its model no longer takes, falls back to the default when the run starts.
+  A model that is no longer in the catalogue, whether the provider stopped listing it or an Admin hid it, ends a started run as failed with the reason, and a re-run of it answers 400 `model_not_allowed`; neither is moved to the default.
+  An effort its model no longer takes falls back to the default when the run starts.
 - A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalogue answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
 - A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and `effort` and runs on them when it starts, or on the defaults when they are no longer allowed by then.
 - With only the `SLASHOBSERVE_LLM_*` variables set, a run that picks nothing behaves as before and uses the default model with the configured effort, while the catalogue also holds the models the provider lists.
 - Each run's cost comes from the price of the model it ran on.
-  With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
+  With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every typed model needs a full price, or the server refuses to start, and a fetched model without a full price is not offered.
 
 ### Details of `SLASHOBSERVE_LLM_BASE_URL`
 

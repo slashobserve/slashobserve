@@ -73,14 +73,22 @@ The server makes no model call itself: the request goes to the agent harness ove
 - The lists are fetched when a provider is added or its address or key changes, once when the server starts with the agent up, every 6 hours, and when an Admin chooses **Refresh** in **Settings**, **Models**, runs `observe models providers refresh` or calls `POST /api/v1/model-providers/refresh`.
   A refresh answers `503 agent_unavailable` while the built-in agent is not running.
 - A fetch that fails keeps the last list and shows the reason on the provider, such as that the provider refused the key or could not be reached.
+  A fetch that succeeds but lists no models counts as a failure too, and keeps the last list.
   Saving a provider never fails because its list could not be fetched.
+- Changing a provider's address or key drops its fetched list, because the old list belongs to the old account, and fetches a new one.
+  Until that fetch succeeds, the provider offers only its typed models and shows the reason.
+  The hidden models are kept.
+- A refresh keeps any model that a saved agent, a trigger or a queued run or chat turn names, even when the provider no longer lists it.
+- When a pass ends because the built-in agent is not running or a fetch timed out, the server tries again after a minute, up to 10 times.
+- A run whose model the catalogue no longer offers is refused with the reason, and is never moved to another model.
 - The address checks of the provider apply to the list call: an address that is link-local, a cloud metadata address, or off the [outbound allowlist](outbound-access.md) is not called, and the provider shows that reason.
 - **Settings**, **Models** shows each provider's fetched models with the time of the last fetch, or the reason the last fetch failed, and has a **Refresh models** button.
 - An Admin can hide a fetched model by clearing its checkbox there, and it stays hidden through later fetches.
   Hiding a model that a saved agent, a trigger or a queued run or chat turn names is refused with `409 provider_in_use`.
   A typed model is offered even when hidden, so remove it from the typed list instead.
-- A fetched model with no price in the [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table) stays usable by people and is refused for triggers and saved-agent runs that need a cost limit, as any unpriced model is.
-  A server whose price table must cover every listed model, because a cost limit is set, only has to price the models it types: fetched ones are not checked at start.
+- While a run cost limit or a daily cost limit is set, in the environment or in the workspace settings, a fetched model with no price in the [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table) is not offered and is refused, for the server's provider and for added providers.
+  Without a limit it stays usable.
+  A server whose price table must cover every listed model, because a cost limit is set, only has to price the models it types: fetched ones are not checked at start, they are left out of the catalogue.
 
 ## Pick a model of a provider
 
