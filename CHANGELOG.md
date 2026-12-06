@@ -82,6 +82,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - The API keys page's CLI and MCP snippets use the workspace's address.
 - The People page's deactivate, reactivate, remove and sign out everywhere, and the CLI sign-in page, call the install's root API.
 - The CLI sign-in and MCP connect pages open for a signed-in person at the server's own address in multi-workspace mode.
+- In multi-workspace mode, opening the server's root address takes you to the workspace you last opened in that browser, while you are still a member of it.
+- A person who belongs to no workspace sees up to three install Admins they can ask for an invite; `GET /api/v1/me/workspaces` returns them in `ask`.
 - With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
 - Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
 - Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.
@@ -276,6 +278,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - In the web app, clicking an annotation flag no longer opens and closes its card at once, duplicating a panel no longer saves its variable-interpolated title, and the sidebar's "More log sources" link is current only on its own page (#477).
 - The CLI no longer blames a key's role for a missing Manage level on a folder, `observe datasources services` without a uid reports Ctrl-C properly, and `observe dashboards show --json` no longer panics on a `null` reply (#477).
 - `ListDir` in `tools/codeserver` no longer lists `.git` (#477).
+- In multi-workspace mode an invite's sign-in link goes through the identity provider, so a person who is already signed in still accepts the invite.
+- The sign-in, key-miss and CLI sign-in rate limits count per address across the whole install instead of once per workspace.
 
 ### Security
 
