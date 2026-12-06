@@ -15,6 +15,7 @@ export type Principal = {
   email?: string
   name: string
   role: Role
+  install_admin?: boolean
 }
 
 export type Session =
@@ -28,6 +29,7 @@ const principalFields = {
   id: z.string(),
   email: z.exactOptional(z.string()),
   name: z.string(),
+  install_admin: z.exactOptional(z.boolean()),
 }
 
 const principalSchema = z.object({ ...principalFields, role: roleSchema })

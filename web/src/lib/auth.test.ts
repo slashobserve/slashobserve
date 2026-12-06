@@ -67,6 +67,15 @@ describe("getSession", () => {
     expect(auth.signedInPrincipalId()).toBeUndefined()
   })
 
+  it("keeps the install Admin mark from the root session", async () => {
+    const admin = { ...ada, install_admin: true }
+    answer(Response.json({ authenticated: true, principal: admin }))
+    await expect(auth.getSession()).resolves.toEqual({
+      authenticated: true,
+      principal: admin,
+    })
+  })
+
   it("refuses an answer of the wrong shape", async () => {
     answer(Response.json({ authenticated: "yes" }))
     await expect(auth.getSession()).rejects.toThrow("unexpected response")
@@ -285,6 +294,14 @@ describe("in a workspace", () => {
       expect.objectContaining({ credentials: "same-origin" })
     )
     expect(auth.signedInPrincipalId()).toBe("u1")
+  })
+
+  it("keeps the install Admin mark from the workspace", async () => {
+    answer(Response.json({ ...ada, install_admin: true }))
+    await expect(auth.getSession()).resolves.toEqual({
+      authenticated: true,
+      principal: { ...ada, install_admin: true },
+    })
   })
 
   it("signs in and out at the root, never under the base", async () => {
