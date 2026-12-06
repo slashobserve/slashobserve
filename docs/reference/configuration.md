@@ -291,15 +291,20 @@ The server checks it at startup and never logs it.
 
 ### Details of `SLASHOBSERVE_SECRET_KEY`
 
-The key encrypts three kinds of stored secret:
+The key seals each workspace's own data key, and that data key encrypts four kinds of stored secret, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes:
 
 - the credentials of [datasources added in the app](../connect/datasources-in-the-app.md);
+- the headers of [MCP sources](../operate/mcp-sources.md);
 - the tokens of the [Grafana connection](../use/switch-from-grafana.md);
 - the signing secrets of [webhooks](../use/webhooks.md).
 
 Saving one of these without the key answers `409 secret_key_missing`.
 
+An Admin can make a workspace's data key new without changing this key, with `observe workspace rotate-secret-key`.
+
 Changing the key makes the stored secrets unreadable until each one is entered again.
+At the next start the server cannot open each workspace's data key, logs `secret_key_changed`, and makes a new data key, so credentials you enter again are saved and work.
+The old data keys stay in the database, so setting the old key back makes the old values readable again.
 A datasource shows as Unavailable.
 Every webhook is disabled with the reason `secret_unreadable` until you rotate its secret and enable it.
 

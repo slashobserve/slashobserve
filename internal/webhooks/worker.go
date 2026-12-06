@@ -47,7 +47,7 @@ type WorkerDeps struct {
 	Activity   *activity.Store
 	Principals Principals
 	Sender     Sender
-	Key        sealed.Key
+	Key        sealed.Sealer
 	Followers  Followers
 	Served     *workspace.Served
 	InstanceID string
@@ -67,6 +67,7 @@ func NewWorker(d WorkerDeps) *Worker {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
+	d.Key = sealed.OrUnset(d.Key)
 	return &Worker{WorkerDeps: d, source: source{store: d.Activity}}
 }
 
@@ -219,9 +220,15 @@ func (w *Worker) send(ctx context.Context, c *claim, e activity.Event) bool {
 	if current.OwnerKind != c.row.OwnerKind || current.OwnerID != c.row.OwnerID || !slices.Equal(current.EventTypes, c.row.EventTypes) {
 		return false
 	}
-	secret, err := openSecret(w.Key, c.row.ID, current.SecretCiphertext)
-	if err != nil {
+	secret, err := openSecret(ctx, w.Key, c.row.ID, current.SecretCiphertext)
+	if errors.Is(err, ErrSecretUnreadable) || errors.Is(err, ErrNoSecretKey) {
 		w.disable(ctx, c.row, ReasonSecretUnreadable)
+		return false
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			w.logFailure(ctx, "open webhook secret", "webhook_secret_lookup_failed", err, c.row)
+		}
 		return false
 	}
 	body, deliveryID, err := eventPayload(c.row.ID.String(), current.Format, e)

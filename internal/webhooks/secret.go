@@ -1,6 +1,7 @@
 package webhooks
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -12,9 +13,8 @@ import (
 )
 
 const (
-	secretPurpose = "slashobserve webhook signing secret v1"
-	secretPrefix  = "whsec_"
-	secretBytes   = 32
+	secretPrefix = "whsec_"
+	secretBytes  = 32
 )
 
 func newSecret() (string, error) {
@@ -25,16 +25,16 @@ func newSecret() (string, error) {
 	return secretPrefix + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-func sealSecret(key sealed.Key, id pgtype.UUID, secret string) ([]byte, error) {
-	ciphertext, err := key.Seal(secretPurpose, id, []byte(secret))
+func sealSecret(ctx context.Context, key sealed.Sealer, id pgtype.UUID, secret string) ([]byte, error) {
+	ciphertext, err := key.Seal(ctx, sealed.PurposeWebhookSecret, id, []byte(secret))
 	if errors.Is(err, sealed.ErrNoKey) {
 		return nil, ErrNoSecretKey
 	}
 	return ciphertext, err
 }
 
-func openSecret(key sealed.Key, id pgtype.UUID, ciphertext []byte) (string, error) {
-	plain, err := key.Open(secretPurpose, id, ciphertext)
+func openSecret(ctx context.Context, key sealed.Sealer, id pgtype.UUID, ciphertext []byte) (string, error) {
+	plain, err := key.Open(ctx, sealed.PurposeWebhookSecret, id, ciphertext)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return "", ErrNoSecretKey

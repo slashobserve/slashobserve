@@ -2,7 +2,7 @@
 
 Admin-registered MCP servers this server reads from as a client; not `internal/server/mcp`, the `/mcp` endpoint.
 
-- `Service` is the one writer of `mcp_sources` and `mcp_source_tools`; secrets are sealed with `sealed.Key`.
+- `Service` is the one writer of `mcp_sources` and `mcp_source_tools`; secrets are sealed with a `sealed.Sealer` (the workspace key).
 - The client (`MCPConnector`) goes through `egress.Client.CallTripper`; `open` falls back to legacy SSE only when the initialize POST answers 4xx.
 - `reconcile` (`tool.go`, pure) is the one decision of a tool's state after discovery: nothing new is approved, a changed hash becomes `changed` and stops being served, a missing tool becomes `gone`.
 - A tool moves only through `ToolMachine`.

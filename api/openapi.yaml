@@ -410,6 +410,8 @@ paths:
     $ref: "./paths/webhooks.yaml#/webhooks-id-skip"
   /webhooks/{id}/deliveries:
     $ref: "./paths/webhooks.yaml#/webhooks-id-deliveries"
+  /workspace/secret-key/rotate:
+    $ref: "./paths/workspace-secret-key.yaml#/workspace-secret-key-rotate"
   /repairs:
     $ref: "./paths/repairs.yaml#/repairs"
   /dashboards/{id}/star:
@@ -9540,6 +9542,36 @@ components:
         secret:
           type: string
           description: The signing secret, `whsec_` and 43 characters. It is shown only in this response.
+    SecretKeyRotation:
+      type: object
+      additionalProperties: false
+      required: [version, resealed]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version of the data key that is active now. Versions count up for each workspace from 1.
+        resealed:
+          type: object
+          additionalProperties: false
+          required: [datasources, mcp_sources, grafana_connections, webhooks, unreadable]
+          properties:
+            datasources:
+              type: integer
+              minimum: 0
+            mcp_sources:
+              type: integer
+              minimum: 0
+            grafana_connections:
+              type: integer
+              minimum: 0
+            webhooks:
+              type: integer
+              minimum: 0
+            unreadable:
+              type: integer
+              minimum: 0
+              description: Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were.
     CreateWebhookRequest:
       type: object
       additionalProperties: false

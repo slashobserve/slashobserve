@@ -41,8 +41,6 @@ const (
 	maxURLBytes    = 2048
 	maxTokenBytes  = 4096
 	maxFolderDepth = 16
-
-	tokenKeyLabel = "slashobserve grafana connection token v1"
 )
 
 var (
@@ -72,7 +70,7 @@ type Deps struct {
 	Principals Principals
 	Served     *workspace.Served
 	InstanceID string
-	SecretKey  []byte
+	SecretKey  sealed.Sealer
 	Logger     *slog.Logger
 }
 
@@ -85,7 +83,7 @@ type Service struct {
 	principals Principals
 	served     *workspace.Served
 	instanceID string
-	key        sealed.Key
+	key        sealed.Sealer
 	logger     *slog.Logger
 
 	life        context.Context
@@ -101,7 +99,7 @@ func New(life context.Context, d Deps) *Service {
 	}
 	return &Service{
 		store: store{db: d.DB}, egress: d.Egress, domains: d.Domains, imports: d.Imports, access: d.Access,
-		principals: d.Principals, served: d.Served, instanceID: d.InstanceID, key: d.SecretKey, logger: d.Logger, life: life,
+		principals: d.Principals, served: d.Served, instanceID: d.InstanceID, key: sealed.OrUnset(d.SecretKey), logger: d.Logger, life: life,
 		leaseTTL: syncLeaseTTL, renewEvery: syncRenewEvery, resumeEvery: syncResumeEvery,
 	}
 }
@@ -137,16 +135,16 @@ type DatasourceMatch struct {
 	MatchedUID string
 }
 
-func (s *Service) sealToken(id pgtype.UUID, token string) ([]byte, error) {
-	ciphertext, err := s.key.Seal(tokenKeyLabel, id, []byte(token))
+func (s *Service) sealToken(ctx context.Context, id pgtype.UUID, token string) ([]byte, error) {
+	ciphertext, err := s.key.Seal(ctx, sealed.PurposeGrafanaToken, id, []byte(token))
 	if errors.Is(err, sealed.ErrNoKey) {
 		return nil, ErrNoSecretKey
 	}
 	return ciphertext, err
 }
 
-func (s *Service) openToken(id pgtype.UUID, ciphertext []byte) (string, error) {
-	plain, err := s.key.Open(tokenKeyLabel, id, ciphertext)
+func (s *Service) openToken(ctx context.Context, id pgtype.UUID, ciphertext []byte) (string, error) {
+	plain, err := s.key.Open(ctx, sealed.PurposeGrafanaToken, id, ciphertext)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return "", ErrNoSecretKey
@@ -261,7 +259,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Conn
 		return Connection{}, ErrNoSecretKey
 	}
 	id := newID()
-	ciphertext, err := s.sealToken(id, token)
+	ciphertext, err := s.sealToken(ctx, id, token)
 	if err != nil {
 		return Connection{}, err
 	}
@@ -315,7 +313,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 		if err != nil {
 			return Connection{}, err
 		}
-		if params.TokenCiphertext, err = s.sealToken(id, token); err != nil {
+		if params.TokenCiphertext, err = s.sealToken(ctx, id, token); err != nil {
 			return Connection{}, err
 		}
 		params.ResetTest = true
@@ -371,7 +369,7 @@ func (s *Service) client(ctx context.Context, id pgtype.UUID) (stored, grafanaCl
 	if err != nil {
 		return stored{}, grafanaClient{}, err
 	}
-	token, err := s.openToken(id, c.sealed)
+	token, err := s.openToken(ctx, id, c.sealed)
 	if err != nil {
 		return stored{}, grafanaClient{}, err
 	}

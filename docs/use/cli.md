@@ -186,7 +186,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version` and `webhooks`.
+The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks` and `workspace`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -2066,6 +2066,20 @@ observe teams list
   `observe people list` prints the person ids.
 - `delete <team id>` deletes the team.
 
+### Workspace
+
+`observe workspace rotate-secret-key` makes a new data key for the workspace and seals every stored credential again with it, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes.
+It needs an Admin key and takes no flags other than `--json` and `-q`.
+
+```sh
+observe workspace rotate-secret-key
+```
+
+It prints `Rotated the workspace's secret key to version <n>` and how many datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets were sealed again.
+A credential the server cannot read with `SLASHOBSERVE_SECRET_KEY` is left as it is and counted in a notice.
+Without `SLASHOBSERVE_SECRET_KEY` the command fails with `secret_key_missing`.
+The same call is `POST /api/v1/workspace/secret-key/rotate`, and it is audited as `workspace.secret_key_rotate`.
+
 ## Use the CLI from an agent
 
 ### Agent skill
@@ -2271,7 +2285,7 @@ These commands need more.
 | Role | Commands |
 | --- | --- |
 | Editor | `investigate`, `folders create`, `health repair`, `annotate` without `--dashboard` |
-| Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run` |
+| Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run`, `workspace rotate-secret-key` |
 | Admin | `datasources get`, `add`, `edit`, `test` and `remove` |
 | Admin | `requests list --scope all`, `chats list --scope all`, `folders permissions admins-only` |
 | Admin | `investigate --as-of` |
@@ -2454,3 +2468,4 @@ Every command also takes the global flags.
 | `people invite <email>` | `--role` |
 | `people uninvite <invite id>` | None. |
 | `teams list`, `create <name>`, `delete <id>`, `add <team> <person>`, `remove <team> <person>` | None. |
+| `workspace rotate-secret-key` | None. |

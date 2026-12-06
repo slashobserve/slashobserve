@@ -6,6 +6,7 @@ const (
 	noDelete             = "No MCP tool deletes anything"
 	peoplesDecisions     = "No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
 	webhooksAdminOnly    = "Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
+	rotationAdminOnly    = "Only an Admin rotates a workspace's secret key, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
 	adminPausesAll       = "Only an Admin pauses or resumes every saved agent at once, signed in or with an Admin service-account key; no agent, MCP tool or trigger does."
 	mcpSources           = "MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them"
 	publicRoutes         = "Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential)."
@@ -189,6 +190,7 @@ var exceptions = map[string]missing{
 	"POST /webhooks/{id}/secret":                                      {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/test":                                        {mcp: webhooksAdminOnly},
+	"POST /workspace/secret-key/rotate":                               {mcp: rotationAdminOnly},
 	"PUT /chats/{id}/queued-turn":                                     {mcp: notBuilt, cli: notBuilt},
 	"PUT /dashboards/{id}/star":                                       {cli: starsKeys},
 	"PUT /folders/{id}/permissions":                                   {mcp: notBuilt},

@@ -105,6 +105,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Only an Admin pauses or resumes every saved agent at once, signed in or with an Admin service-account key; no agent, MCP tool or trigger does.
 - No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions.
 - Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one.
+- Only an Admin rotates a workspace's secret key, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one.
 - Only five routes register on `/api/v1/public` (dashboard view, panel data, variable values, RCA view, RCA frames); an RCA link serves one stored revision and runs no query.
 - Single writers: `internal/observations` (observations, blocks, snapshots, RCAs), `internal/proposals` (proposals and revisions), `internal/public` (public links).
 - A saved finding takes its text, evidence, placement and access from its observation (`/o/<id>`), so it has no folder.
