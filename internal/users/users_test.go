@@ -599,14 +599,20 @@ func TestDeactivationRefusesTheLastAdminOfAnyOfTheirWorkspaces(t *testing.T) {
 	e := newEnv(t, true)
 	root := e.person("root", auth.RoleAdmin)
 	pat := e.person("pat", auth.RoleEditor)
-	b := workspace.Workspace{ID: uuid.New()}
-	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
-	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, b.ID, pat.ID)
-	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "last_admin" {
-		t.Errorf("deactivating the only Admin of workspace B from the first workspace = %d %v", code, body)
+	soleAdmin := func(slug, state string) workspace.Workspace {
+		w := workspace.Workspace{ID: uuid.New()}
+		e.d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES ($1, $2, $2, $3)`, w.ID, slug, state)
+		e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, w.ID, pat.ID)
+		return w
 	}
-	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, b.ID, root.ID)
+	for _, w := range []workspace.Workspace{soleAdmin("b", "active"), soleAdmin("paused", "suspended")} {
+		if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "last_admin" {
+			t.Errorf("deactivating the only Admin of an active or suspended workspace from the first workspace = %d %v", code, body)
+		}
+		e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, w.ID, root.ID)
+	}
+	soleAdmin("gone", "deleting")
 	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusOK || body["state"] != "deactivated" {
-		t.Errorf("deactivating once B has another Admin = %d %v", code, body)
+		t.Errorf("deactivating once only a deleting workspace has no other Admin = %d %v", code, body)
 	}
 }

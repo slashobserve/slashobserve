@@ -469,7 +469,8 @@ func (q *Queries) LockAdmins(ctx context.Context) ([]pgtype.UUID, error) {
 const lockAdminsBeside = `-- name: LockAdminsBeside :many
 SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
 WHERE m.role = 'admin' AND u.deactivated_at IS NULL
-  AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t WHERE t.user_id = $1 AND t.role = 'admin')
+  AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id
+    WHERE t.user_id = $1 AND t.role = 'admin' AND w.state <> 'deleting')
 ORDER BY m.workspace_id, m.user_id
 FOR UPDATE OF m
 `
