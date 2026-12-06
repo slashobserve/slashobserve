@@ -66,3 +66,5 @@ export function apiFor(workspaceBase: string) {
 }
 
 export const api = apiFor(base)
+
+export const installApi = apiFor("")
