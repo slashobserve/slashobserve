@@ -12,3 +12,29 @@ SELECT slug FROM workspaces WHERE id = @id AND state = 'active';
 
 -- name: ListLiveWorkspaces :many
 SELECT id, slug, state FROM workspaces WHERE state <> 'deleting' ORDER BY created_at, id;
+
+-- name: CreateWorkspace :one
+INSERT INTO workspaces (id, slug, name) VALUES (gen_random_uuid(), @slug, @name) RETURNING id;
+
+-- name: CreateGeneralFolder :exec
+INSERT INTO folders (workspace_id, title, general) VALUES (@workspace_id, 'General', true);
+
+-- name: CopyFirstWorkspaceSettings :exec
+INSERT INTO workspace_settings (workspace_id, key, value, source)
+SELECT @workspace_id, key, value, 'workspace' FROM workspace_settings
+WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid;
+
+-- name: LockWorkspace :one
+SELECT id, slug, name, state FROM workspaces WHERE id = @id FOR UPDATE;
+
+-- name: SetWorkspaceState :exec
+UPDATE workspaces SET state = @state, state_changed_at = now(), updated_at = now() WHERE id = @id;
+
+-- name: ListWorkspacesToPurge :many
+SELECT id, slug FROM workspaces WHERE state = 'deleting' AND state_changed_at < now() - @settle::interval ORDER BY state_changed_at, id;
+
+-- name: DeletePurgedWorkspace :execrows
+DELETE FROM workspaces WHERE id = @id AND state = 'deleting';
+
+-- name: AnnounceWorkspaces :exec
+SELECT pg_notify('workspaces_changed', '');

@@ -544,3 +544,22 @@ A server process moves through these phases from start to exit: `GET /readyz` re
 | `serve` | `provisioning` | `ready` | `listening` | server |
 | `stop` | `ready` | `stopping` | `shutting down` | server |
 | `exit` | `booting`, `migrating`, `provisioning`, `ready`, `stopping` | `stopped` | `server stopped` | server |
+
+## Workspace
+
+A workspace an install Admin creates moves through these states: a server serves only active ones, a suspended workspace keeps its data, and a deleted one is purged once every server has stopped serving it.
+
+| State | Meaning | Actions |
+| --- | --- | --- |
+| `active` | Served: its members sign in to it, and its jobs, triggers and webhooks run. | `suspend`, `delete` |
+| `suspended` | Not served: requests, jobs and triggers stop, and its data is kept and still pruned. | `resume`, `delete` |
+| `deleting` | Not served; once every server has stopped serving it, the server deletes its data. | - |
+| `purged` | Its data and its secret keys are gone; its audit events stay until audit retention removes them. Final. | - |
+
+| Action | From | To | Event | By |
+| --- | --- | --- | --- | --- |
+| `create` | - | `active` | `workspace.create` | install admin |
+| `suspend` | `active` | `suspended` | `workspace.suspend` | install admin |
+| `resume` | `suspended` | `active` | `workspace.resume` | install admin |
+| `delete` | `active`, `suspended` | `deleting` | `workspace.delete` | install admin |
+| `purge` | `deleting` | `purged` | `workspace.purge` | server |
