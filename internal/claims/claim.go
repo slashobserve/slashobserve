@@ -112,16 +112,18 @@ func clampWait(wait time.Duration) time.Duration {
 }
 
 func (s *Service) tryClaim(ctx context.Context, c Claimer) (Offer, bool, error) {
-	for _, in := range s.claimsIn(ctx, c) {
-		claimed, found, err := s.runs.Claim(in, c.claimant())
-		if err != nil {
-			return Offer{}, false, err
+	ins := s.claimsIn(ctx, c)
+	walk := firstFound(s.logger, "claim_failed", ins, func(in context.Context) (revisions.Claimed, bool, error) {
+		return s.runs.Claim(in, c.claimant())
+	})
+	if !walk.found {
+		if walk.everyStepFailed(len(ins)) {
+			return Offer{}, false, walk.err()
 		}
-		if found {
-			return s.offer(in, c, claimed)
-		}
+		return Offer{}, false, nil
 	}
-	return Offer{}, false, nil
+	s.runPlaces.remember(walk.in, walk.value.Row.ID)
+	return s.offer(walk.in, c, walk.value)
 }
 
 func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claimed) (Offer, bool, error) {
