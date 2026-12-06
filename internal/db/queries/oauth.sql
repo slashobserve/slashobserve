@@ -130,6 +130,9 @@ DELETE FROM oauth_codes WHERE user_id = @user_id AND used_at IS NULL;
 UPDATE oauth_grants SET revoked_at = now(), revoked_reason = 'admin', revoked_by = sqlc.narg('by')::uuid
 WHERE user_id = @user_id AND revoked_at IS NULL;
 
+-- name: CountLiveUserOAuthGrants :one
+SELECT count(*) FROM oauth_grants WHERE user_id = @user_id AND revoked_at IS NULL;
+
 -- name: RevokeUserOAuthGrant :execrows
 UPDATE oauth_grants SET revoked_at = now(), revoked_reason = 'person', revoked_by = @user_id
 WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL;

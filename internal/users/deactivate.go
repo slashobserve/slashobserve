@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
@@ -20,12 +21,23 @@ func (h *Handler) deactivate(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	caller := httpapi.Caller(c)
+	by, err := db.ParseUUID(caller.ID)
+	if err != nil {
+		h.fail(c, "read caller id", err)
+		return
+	}
+	grants, err := auth.CountUserOAuthGrants(ctx, h.db, id)
+	if err != nil {
+		h.fail(c, "count a person's grants", err, slog.String("user_id", id.String()))
+		return
+	}
 	var done auth.Deactivation
-	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err = h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		if done, err = auth.Deactivate(ctx, q, caller, id); err != nil {
 			return err
 		}
+		done.Grants = grants
 		return recordDeactivated(ctx, q, caller, id, done)
 	})
 	switch {
@@ -40,6 +52,10 @@ func (h *Handler) deactivate(c *gin.Context) {
 		return
 	case err != nil:
 		h.fail(c, "deactivate a person", err, slog.String("user_id", id.String()))
+		return
+	}
+	if _, err := auth.RevokeUserOAuth(ctx, h.db, by, id); err != nil {
+		h.fail(c, "revoke a deactivated person's grants", err, slog.String("user_id", id.String()))
 		return
 	}
 	person, ok := h.person(c, id)

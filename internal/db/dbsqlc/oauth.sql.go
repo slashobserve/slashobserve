@@ -43,6 +43,17 @@ func (q *Queries) ConsumeOAuthRequest(ctx context.Context, arg ConsumeOAuthReque
 	return i, err
 }
 
+const countLiveUserOAuthGrants = `-- name: CountLiveUserOAuthGrants :one
+SELECT count(*) FROM oauth_grants WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) CountLiveUserOAuthGrants(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveUserOAuthGrants, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOAuthSlots = `-- name: CountOAuthSlots :one
 SELECT ((SELECT count(*) FROM oauth_grants g
         WHERE g.user_id = $1 AND oauth_grant_live(g))

@@ -317,16 +317,15 @@ func (h *Handler) signOut(c *gin.Context) {
 		fail("read caller id", err)
 		return
 	}
-	var sessions, grants int64
+	grants, err := auth.RevokeUserOAuth(ctx, h.db, by, id)
+	if err != nil {
+		fail("revoke a person's grants", err)
+		return
+	}
+	var sessions int64
 	err = h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		if sessions, err = q.DeleteUserSessions(ctx, id); err != nil {
-			return err
-		}
-		if grants, err = q.RevokeUserOAuthGrants(ctx, dbsqlc.RevokeUserOAuthGrantsParams{By: by, UserID: id}); err != nil {
-			return err
-		}
-		if _, err = q.DeleteUnusedUserOAuthCodes(ctx, id); err != nil {
 			return err
 		}
 		return activity.AppendAdmin(ctx, q, activity.By(ctx, caller), activity.TypeUserSignedOutEverywhere, id, signedOutData{Name: person.Name, Sessions: sessions, Grants: grants})

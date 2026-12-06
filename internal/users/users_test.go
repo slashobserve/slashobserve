@@ -464,3 +464,51 @@ func TestRemovingAPersonRecordsItInTheWorkspaceOfTheRequest(t *testing.T) {
 		t.Errorf("the removal was recorded in %s, want workspace B", got)
 	}
 }
+
+func inSecondWorkspaceOf(e env, personID string) workspace.Workspace {
+	e.t.Helper()
+	b := workspace.Workspace{ID: uuid.New()}
+	e.d.Exec(e.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
+	client := e.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', '{http://127.0.0.1/cb}') RETURNING id`)
+	for _, w := range []string{workspace.DefaultID, b.ID.String()} {
+		e.d.Exec(e.t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day')`, w, client, personID)
+		e.d.Exec(e.t, `INSERT INTO oauth_codes (workspace_id, code_hash, client_id, user_id, redirect_uri, code_challenge, resource, expires_at) VALUES ($1::uuid, sha256(convert_to($1::text, 'UTF8')), $2, $3, 'http://127.0.0.1/cb', 'c', 'r', now() + interval '1 minute')`, w, client, personID)
+	}
+	return b
+}
+
+func TestSigningSomeoneOutEndsTheirConnectedAgentsInEveryWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	b := inSecondWorkspaceOf(e, pat.ID)
+
+	if code, _ := e.doIn(b, root, http.MethodDelete, "/api/v1/users/"+pat.ID+"/sessions", ""); code != http.StatusNoContent {
+		t.Fatalf("sign out = %d", code)
+	}
+	if got := e.one(`SELECT (SELECT count(*) FROM oauth_grants WHERE revoked_at IS NULL) || ':' || (SELECT count(*) FROM oauth_codes WHERE used_at IS NULL)`); got != "0:0" {
+		t.Errorf("live grants:codes left across workspaces = %s", got)
+	}
+	if got := e.one(`SELECT data::text FROM activity`); got != `{"name": "pat", "grants": 2, "sessions": 0}` {
+		t.Errorf("activity data = %s", got)
+	}
+}
+
+func TestDeactivatingSomeoneEndsTheirConnectedAgentsInEveryWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	b := inSecondWorkspaceOf(e, pat.ID)
+
+	if code, body := e.doIn(b, root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusOK {
+		t.Fatalf("deactivate = %d %v", code, body)
+	}
+	if got := e.one(`SELECT (SELECT count(*) FROM oauth_grants WHERE revoked_at IS NULL) || ':' || (SELECT count(*) FROM oauth_codes WHERE used_at IS NULL)`); got != "0:0" {
+		t.Errorf("live grants:codes left across workspaces = %s", got)
+	}
+	if got := e.one(`SELECT data::text FROM activity WHERE type = 'user.deactivated'`); got != `{"name": "pat", "grants": 2, "sessions": 0}` {
+		t.Errorf("activity data = %s", got)
+	}
+}

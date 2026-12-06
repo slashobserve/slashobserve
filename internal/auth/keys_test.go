@@ -460,8 +460,14 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !done.Changed || done.Sessions != 1 || done.Grants != 1 || done.Name != "pat" {
+	if !done.Changed || done.Sessions != 1 || done.Name != "pat" {
 		t.Errorf("deactivation = %+v", done)
+	}
+	if n, err := CountUserOAuthGrants(t.Context(), e.d.DB, ids["pat@example.com"]); err != nil || n != 1 {
+		t.Errorf("live grants before revoking = %d, %v", n, err)
+	}
+	if n, err := RevokeUserOAuth(t.Context(), e.d.DB, ids["root@example.com"], ids["pat@example.com"]); err != nil || n != 1 {
+		t.Errorf("revoked grants = %d, %v", n, err)
 	}
 	if w := e.do(req{path: "/api/v1/probe", cookies: []*http.Cookie{pat}}); w.Code != http.StatusUnauthorized {
 		t.Errorf("a deactivated session = %d", w.Code)
