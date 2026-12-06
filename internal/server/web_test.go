@@ -15,7 +15,7 @@ import (
 func webEngine(dist fs.FS) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	registerWebFiles(engine, Redirects{}, dist)
+	registerWebFiles(engine, Redirects{}, dist, nil)
 	return engine
 }
 

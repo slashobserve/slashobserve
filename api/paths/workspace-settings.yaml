@@ -22,6 +22,8 @@ workspace-settings:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
   patch:
@@ -57,6 +59,8 @@ workspace-settings:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "409":
         description: "The setting is given in the server's environment (`set_by_environment`)."
         content:
@@ -106,6 +110,8 @@ workspace:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "422":
         description: "The name is empty, too long or has a line break (`invalid_name`)."
         content:

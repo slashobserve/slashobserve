@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type instanceResponse struct {
@@ -27,7 +29,7 @@ func (s *Service) instance(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, instanceResponse{
 		PublicURL:         s.cfg.PublicURL.String(),
-		MCPURL:            s.cfg.PublicURL.JoinPath("mcp").String(),
+		MCPURL:            s.mcpURL(c).String(),
 		OIDCIssuerURL:     s.issuerWithoutUserInfo(),
 		OIDCProviderName:  s.cfg.ProviderName,
 		AllowedDomains:    domains,
@@ -36,6 +38,13 @@ func (s *Service) instance(c *gin.Context) {
 		Version:           s.cfg.Version,
 		WorkspaceMode:     s.workspaceMode(),
 	})
+}
+
+func (s *Service) mcpURL(c *gin.Context) *url.URL {
+	if named, ok := workspace.Named(c.Request.Context()); ok {
+		return s.cfg.PublicURL.JoinPath(named.Base(), "mcp")
+	}
+	return s.cfg.PublicURL.JoinPath("mcp")
 }
 
 func (s *Service) issuerWithoutUserInfo() string {

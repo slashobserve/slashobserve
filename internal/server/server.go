@@ -40,8 +40,9 @@ type PublicRegistrar interface {
 }
 
 type Mount struct {
-	Path    string
-	Handler http.Handler
+	Path        string
+	Handler     http.Handler
+	InWorkspace bool
 }
 
 type RequestMetrics interface {
@@ -55,7 +56,10 @@ type DatasourceUsage interface {
 type Options struct {
 	Logger          *slog.Logger
 	Workspace       workspace.Workspace
-	Pick            func(*gin.Context) workspace.Workspace
+	Served          *workspace.Served
+	Multi           bool
+	KeyWorkspace    func(*gin.Context) workspace.Workspace
+	Home            func(*http.Request) (string, bool)
 	Readiness       []Check
 	ReadyDetails    map[string]string
 	Phase           func() Phase
@@ -86,7 +90,8 @@ func New(opts Options) (http.Handler, error) {
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {
 		return nil, err
 	}
-	engine.Use(inWorkspace(opts.Workspace, opts.Pick))
+	keyWorkspace, home := multiOnly(opts)
+	engine.Use(inWorkspace(opts.Workspace, keyWorkspace))
 	if opts.Metrics != nil {
 		engine.Use(observeRequests(opts.Metrics))
 	}
@@ -101,7 +106,7 @@ func New(opts Options) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read documented query parameters: %w", err)
 	}
-	apiGroup.Use(warnUnknownQuery(documented))
+	apiGroup.Use(refuseInstallUnderBase(documented), warnUnknownQuery(documented))
 	var checked *contract
 	if opts.ContractCheck {
 		if checked, err = newContract(context.Background(), opts.Logger); err != nil {
@@ -126,22 +131,44 @@ func New(opts Options) (http.Handler, error) {
 	for _, m := range opts.Mounts {
 		engine.Any(m.Path, append(recordRequests, gin.WrapH(m.Handler))...)
 	}
-	registerWebRoutes(engine, opts.Redirects)
+	dist := webDist()
+	registerWebFiles(engine, opts.Redirects, dist, home)
 	if checked != nil {
 		if err := checked.checkRoutes(engine); err != nil {
 			return nil, err
 		}
 	}
-	return compressReads(engine)
+	return compressReads(newWorkspacePaths(engine, opts, dist))
 }
 
-func inWorkspace(fixed workspace.Workspace, pick func(*gin.Context) workspace.Workspace) gin.HandlerFunc {
+func multiOnly(opts Options) (func(*gin.Context) workspace.Workspace, func(*http.Request) (string, bool)) {
+	if !opts.Multi {
+		return nil, nil
+	}
+	return opts.KeyWorkspace, opts.Home
+}
+
+func inWorkspace(fixed workspace.Workspace, keyWorkspace func(*gin.Context) workspace.Workspace) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if _, named := workspace.Named(c.Request.Context()); named {
+			c.Next()
+			return
+		}
 		w := fixed
-		if pick != nil {
-			w = pick(c)
+		if keyWorkspace != nil {
+			w = keyWorkspace(c)
 		}
 		c.Request = c.Request.WithContext(workspace.With(c.Request.Context(), w))
+		c.Next()
+	}
+}
+
+func refuseInstallUnderBase(params queryParams) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, named := workspace.Named(c.Request.Context()); named && params.install(c.Request.Method, ginToTemplate(c.FullPath())) {
+			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "not found", "code": "not_found"})
+			return
+		}
 		c.Next()
 	}
 }

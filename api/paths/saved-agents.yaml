@@ -39,6 +39,8 @@ saved-agents:
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
   post:
@@ -85,6 +87,8 @@ saved-agents:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":
@@ -252,6 +256,8 @@ saved-agents-pause-all:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agents-resume-all:
@@ -275,6 +281,8 @@ saved-agents-resume-all:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agents-id-pause:

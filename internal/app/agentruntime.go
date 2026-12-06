@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/modellists"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 var errSidecarAddr = errors.New("the built-in agent needs SLASHOBSERVE_HTTP_ADDR to listen on all addresses or on a loopback address")
@@ -185,12 +186,12 @@ type mcpCredentials struct {
 	supervisor *harness.Supervisor
 }
 
-func (m mcpCredentials) observeAgent(header string) (mcp.Credential, bool, bool) {
+func (m mcpCredentials) observeAgent(ctx context.Context, header string) (mcp.Credential, bool, bool) {
 	scheme, token, found := strings.Cut(header, " ")
 	if !found || !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(token, harness.TokenPrefix) {
 		return mcp.Credential{}, false, false
 	}
-	if m.supervisor == nil || !m.supervisor.Authenticate(token) {
+	if _, named := workspace.Named(ctx); named || m.supervisor == nil || !m.supervisor.Authenticate(token) {
 		return mcp.Credential{}, false, true
 	}
 	builtIn := m.runs.BuiltIn()

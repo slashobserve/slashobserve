@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/audit/audittest"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -187,6 +188,7 @@ type req struct {
 	body    string
 	header  map[string]string
 	cookies []*http.Cookie
+	named   *workspace.Name
 }
 
 func (e *env) do(r req) *httptest.ResponseRecorder {
@@ -197,6 +199,9 @@ func (e *env) do(r req) *httptest.ResponseRecorder {
 	}
 	for _, c := range r.cookies {
 		hr.AddCookie(c)
+	}
+	if r.named != nil {
+		hr = hr.WithContext(workspace.WithNamed(hr.Context(), *r.named))
 	}
 	w := httptest.NewRecorder()
 	e.router.ServeHTTP(w, hr)

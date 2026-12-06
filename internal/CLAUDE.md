@@ -72,7 +72,7 @@ Only packages whose purpose the name does not make obvious.
 - `mcpauth`: the OAuth 2.1 server for MCP clients and `Authenticate`, the only reader of OAuth access tokens; `auth` never imports it.
   `oauth_grant_live(g)` is the one SQL rule of a live grant; only revoke statements test `revoked_at IS NULL` alone.
   A token, code or refresh hash carries no workspace, so `Authenticate`, the code exchange, the refresh and the revoke look it up in each served workspace in turn (`inHoldingWorkspace`) and run in the one that holds it; a hash held only by a workspace the server does not serve is refused like an unknown one.
-  An access token's workspace goes on `Access.Workspace`, and `/mcp` then runs in it.
+  An access token's workspace goes on `Access.Workspace`, and `/mcp` then runs in it; on `/w/<slug>/mcp` a token of another workspace is refused with 401.
   A connection request is bound to the browser that started it: `/oauth/authorize` sets the `so_connect` cookie (`browserBinding`, reused while the browser holds one), the request stores only its SHA-256, and the consent routes answer any other browser 403 `browser_mismatch` and neither show nor consume it.
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `public`: public links, `EffectiveSelections` and the stored RCA view, which never touches the live observation.
@@ -92,7 +92,10 @@ Only packages whose purpose the name does not make obvious.
   `Suggest` is the one builder of suggested questions, from template text with only names, times and titles filled in; a revise names only a dashboard the caller can comment on.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
 - `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
-  The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace, except a public link, whose workspace `public.Handler.InLinkWorkspace` finds by looking its token up in each served workspace; `app` puts it on the context every loop and job derives from.
+  A workspace's base is `/w/<slug>`; `server.workspacePaths` (inside `compressReads`) strips it, maps a slug the server does not serve to `workspace.Nowhere()` (an id no row has), and marks the context `workspace.Named`.
+  The server's first gin middleware (`inWorkspace`) is the only place a request gets its workspace: the named one, else the first workspace in single mode, else in multi mode a `sok_` key's own workspace (`auth.KeyWorkspace`) or `Nowhere`.
+  The exceptions are a public link at the root, whose workspace `public.Handler.InLinkWorkspace` finds by looking its token up in each served workspace, and a run or OAuth token on bare `/mcp`; `app` puts the workspace on the context every loop and job derives from.
+  An operation marked `x-scope: install` in the API description, and all of `/api/v1/auth/*`, answers 404 under a base (`TestEveryWorkspaceOperationDocumentsNotFound` makes every other operation document that 404).
   The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
   In-memory state that holds data of a workspace (slots, limits, caches, registries) lives in a `workspace.Keyed` or a map keyed by the context's workspace, never one shared value; a context without a workspace gets its own empty bucket.
   A background loop over workspace data (the datasource sync, the webhook worker) runs once for each served workspace, in that workspace's context, and what bounds a loop (the worker's delivery slots) is counted for each workspace, so a slow workspace never delays another.
@@ -119,7 +122,8 @@ Only packages whose purpose the name does not make obvious.
 - Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes` with its lowest role (`auth.RequireRole`); handlers never check roles.
 - Feature packages register through `Register(api auth.Routes)` and never see a raw gin group, except `server.PublicRegistrar`.
 - Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential). A middleware (`public.Handler.InLinkWorkspace`, passed as `server.Options.PublicWorkspace`) first puts the link's workspace on the request, found by the token's hash in each workspace the server serves.
-- A person's role is their `workspace_members` row in the workspace of the request, and a person without one has no role there: `auth.RoleSignedIn` is the floor for `/me` and `/instance`, any other floor refuses them, and `GetUserPrincipal` finds no principal for them (webhook workers, Studio triggers, queued revisions and MCP stop).
+- Under a workspace's base, a person without a membership there gets 404 `not_found` from `require`, after the CSRF check, the same body as for an unknown slug, recorded as the install-level `auth.workspace_refused`; `RequestPrincipal` applies the same rule and also ends a stream once the workspace is no longer served.
+- A person's role is their `workspace_members` row in the workspace of the request, and a person without one has no role there: `auth.RoleSignedIn` is the floor for `/me`, `/me/workspaces` and `/instance`, any other floor refuses them, and `GetUserPrincipal` finds no principal for them (webhook workers, Studio triggers, queued revisions and MCP stop).
   Sign-in writes the user, a pending invite and the membership in one transaction (`registerUser`), and every role write goes through `auth.Service.writeRole`.
 - `auth.RequireUser` is a separate principal-kind check after the role, so a key cannot manage keys whatever its role.
 - Sessions, keys, public link tokens and OAuth codes and tokens are made by `opaquetoken.New` and stored only as SHA-256.

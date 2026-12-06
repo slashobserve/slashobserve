@@ -35,6 +35,7 @@ var reportableName = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,64}$`)
 type queryRoute struct {
 	names      map[string]struct{}
 	list       bool
+	install    bool
 	parameters []*openapi3.Parameter
 }
 
@@ -48,7 +49,7 @@ var documentedQueryParams = sync.OnceValues(func() (queryParams, error) {
 	params := queryParams{}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
-			route := queryRoute{names: map[string]struct{}{}, list: method == http.MethodGet && strings.HasPrefix(op.OperationID, listOperationPrefix)}
+			route := queryRoute{names: map[string]struct{}{}, list: method == http.MethodGet && strings.HasPrefix(op.OperationID, listOperationPrefix), install: installScope(op)}
 			for _, list := range []openapi3.Parameters{item.Parameters, op.Parameters} {
 				for _, ref := range list {
 					if ref.Value != nil && ref.Value.In == "query" {
@@ -62,6 +63,19 @@ var documentedQueryParams = sync.OnceValues(func() (queryParams, error) {
 	}
 	return params, nil
 })
+
+const (
+	scopeExtension    = "x-scope"
+	installScopeValue = "install"
+)
+
+func installScope(op *openapi3.Operation) bool {
+	return op.Extensions[scopeExtension] == installScopeValue
+}
+
+func (q queryParams) install(method, template string) bool {
+	return q[strings.ToUpper(method)+" "+template].install
+}
 
 func (q queryParams) unknown(method, template string, query map[string][]string) []string {
 	route, ok := q[strings.ToUpper(method)+" "+template]

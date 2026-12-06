@@ -101,6 +101,7 @@ func (s *Service) Mount(api *gin.RouterGroup) Routes {
 	authenticated := NewRoutes(api.Group("", s.require))
 	authenticated.GET("/me", RoleSignedIn, s.me)
 	authenticated.GET("/instance", RoleSignedIn, s.instance)
+	authenticated.GET("/me/workspaces", RoleSignedIn, s.myWorkspaces)
 	s.mountServiceAccounts(authenticated)
 	return authenticated
 }

@@ -4,13 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -23,23 +23,27 @@ func servedSet(ws ...workspace.Workspace) *workspace.Served {
 	return s
 }
 
-func TestASessionLandsInTheFirstWorkspaceItBelongsToOrTheOldestServedOne(t *testing.T) {
+func TestAPersonsHomeIsTheFirstWorkspaceTheyBelongToOrTheirOldestActiveServedOne(t *testing.T) {
 	t.Parallel()
 	first, b, c, retired := workspace.Default(), workspace.Workspace{ID: uuid.New()}, workspace.Workspace{ID: uuid.New()}, workspace.Workspace{ID: uuid.New()}
 	s := &Service{cfg: Config{Multi: true, Served: servedSet(first, b, c)}}
-	id := func(w workspace.Workspace) pgtype.UUID { return pgtype.UUID{Bytes: w.ID, Valid: true} }
+	member := func(w workspace.Workspace, slug, state string) dbsqlc.ListPersonWorkspacesRow {
+		return dbsqlc.ListPersonWorkspacesRow{ID: pgtype.UUID{Bytes: w.ID, Valid: true}, Slug: slug, State: state}
+	}
 	for _, tc := range []struct {
 		name   string
-		joined []pgtype.UUID
-		want   workspace.Workspace
+		joined []dbsqlc.ListPersonWorkspacesRow
+		want   string
 	}{
-		{"no membership", nil, first},
-		{"first among others", []pgtype.UUID{id(c), id(first), id(b)}, first},
-		{"oldest served", []pgtype.UUID{id(retired), id(c), id(b)}, c},
-		{"only retired", []pgtype.UUID{id(retired)}, first},
+		{"no membership", nil, ""},
+		{"first among others", []dbsqlc.ListPersonWorkspacesRow{member(c, "c", "active"), member(first, "default", "active"), member(b, "b", "active")}, "default"},
+		{"oldest served", []dbsqlc.ListPersonWorkspacesRow{member(retired, "retired", "active"), member(c, "c", "active"), member(b, "b", "active")}, "c"},
+		{"suspended skipped", []dbsqlc.ListPersonWorkspacesRow{member(first, "default", "suspended"), member(b, "b", "active")}, "b"},
+		{"only retired or suspended", []dbsqlc.ListPersonWorkspacesRow{member(retired, "retired", "active"), member(c, "c", "suspended")}, ""},
 	} {
-		if got := s.homeOf(tc.joined); got != tc.want {
-			t.Errorf("%s: %v, want %v", tc.name, got.ID, tc.want.ID)
+		got, found := s.homeOf(tc.joined)
+		if got != tc.want || found != (tc.want != "") {
+			t.Errorf("%s: %q %v, want %q", tc.name, got, found, tc.want)
 		}
 	}
 }
@@ -57,14 +61,18 @@ func TestAKeyLookupTriesTheFirstWorkspaceThenTheOldestUpToTheLimit(t *testing.T)
 	}
 }
 
-func TestTheServerPicksTheWorkspaceOnlyInMultiMode(t *testing.T) {
+func TestAnythingButAKeyRunsNowhereWithoutALookup(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)
-	s := &Service{cfg: Config{Served: servedSet(workspace.Default(), workspace.Workspace{ID: uuid.New()})}}
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/", strings.NewReader(""))
-	c.Request.Header.Set("Authorization", "Bearer sok_anything")
-	if got := s.Pick(c); got != workspace.Default() {
-		t.Errorf("single mode picked %v", got.ID)
+	s := &Service{cfg: Config{Multi: true, Served: servedSet(workspace.Default())}}
+	for _, header := range []string{"", "Bearer sot_anything", "Basic abc", "Bearer sok_short"} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		if header != "" {
+			c.Request.Header.Set("Authorization", header)
+		}
+		if got := s.KeyWorkspace(c); got != workspace.Nowhere() {
+			t.Errorf("%q ran in %v", header, got.ID)
+		}
 	}
 }

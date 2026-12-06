@@ -104,6 +104,7 @@ var exceptions = map[string]missing{
 	"GET /me":                                                         {mcp: notBuilt},
 	"GET /me/grants":                                                  {mcp: notBuilt, cli: notBuilt},
 	"GET /me/home-dashboard":                                          {cli: notBuilt},
+	"GET /me/workspaces":                                              {mcp: notBuilt, cli: notBuilt},
 	"GET /news":                                                       {mcp: notBuilt, cli: notBuilt},
 	"GET /oauth/requests/{id}":                                        {mcp: browserBound, cli: browserBound},
 	"GET /observe/{id}/build/panels/{panel_id}/data":                  {mcp: notBuilt, cli: notBuilt},

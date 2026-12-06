@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -69,6 +70,10 @@ func (s *Service) require(c *gin.Context) {
 			return
 		}
 	}
+	if s.outsideNamedWorkspace(c.Request.Context(), p) {
+		refuseOutsider(c)
+		return
+	}
 	s.touchSeen(c.Request.Context(), row)
 	c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
 	c.Next()
@@ -84,6 +89,14 @@ func (s *Service) Valid(r *http.Request) (bool, error) {
 }
 
 func (s *Service) RequestPrincipal(r *http.Request) (Principal, bool, error) {
+	p, ok, err := s.requestPrincipal(r)
+	if err != nil || !ok || s.outsideNamedWorkspace(r.Context(), p) {
+		return Principal{}, false, err
+	}
+	return p, true, nil
+}
+
+func (s *Service) requestPrincipal(r *http.Request) (Principal, bool, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
 		return s.bearerPrincipal(r.Context(), h)
 	}
@@ -92,6 +105,22 @@ func (s *Service) RequestPrincipal(r *http.Request) (Principal, bool, error) {
 		return Principal{}, false, err
 	}
 	return s.sessionPrincipalOf(r.Context(), row), true, nil
+}
+
+func (s *Service) outsideNamedWorkspace(ctx context.Context, p Principal) bool {
+	named, ok := workspace.Named(ctx)
+	if !ok {
+		return false
+	}
+	if s.cfg.Served != nil && !s.cfg.Served.Serves(named.Workspace) {
+		return true
+	}
+	return p.Kind == KindUser && p.Role == ""
+}
+
+func refuseOutsider(c *gin.Context) {
+	audit.Conclude(c.Request.Context(), audit.Result{Action: "auth.workspace_refused", Outcome: audit.OutcomeDenied, Reason: "not_a_member"})
+	abortError(c, http.StatusNotFound, "not_found", "not found")
 }
 
 func (s *Service) sessionPrincipal(c *gin.Context) (Principal, bool, error) {

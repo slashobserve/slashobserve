@@ -22,6 +22,8 @@ model-providers-list:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
   post:
@@ -64,6 +66,8 @@ model-providers-list:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "409":
         description: The server has no provider of its own (`no_environment_provider`), the label is taken (`label_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`).
         content:
@@ -198,6 +202,8 @@ model-providers-refresh:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "503":

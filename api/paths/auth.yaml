@@ -1,6 +1,7 @@
 auth-login:
   get:
     operationId: authLogin
+    x-scope: install
     x-audit: { none: "starts a sign-in; the outcome is recorded by the callback" }
     summary: Start the OIDC sign-in and redirect to the identity provider.
     security: []
@@ -22,6 +23,7 @@ auth-login:
 auth-callback:
   get:
     operationId: authCallback
+    x-scope: install
     x-audit: { action: auth.login, target: { kind: session } }
     summary: Complete the OIDC sign-in and redirect to the local return path.
     security: []
@@ -57,6 +59,7 @@ auth-callback:
 auth-logout:
   post:
     operationId: authLogout
+    x-scope: install
     x-audit: { action: auth.logout, target: { kind: session } }
     summary: End the current session and clear its cookie.
     security: []
@@ -70,6 +73,7 @@ auth-logout:
 auth-session:
   get:
     operationId: authSession
+    x-scope: install
     x-audit: { none: "reads the caller's own session" }
     summary: Report whether the request carries a valid session.
     security: []
@@ -98,6 +102,8 @@ me:
               $ref: "../openapi.yaml#/components/schemas/Principal"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 instance:
@@ -114,6 +120,28 @@ instance:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Instance"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+me-workspaces:
+  get:
+    operationId: listMyWorkspaces
+    x-scope: install
+    x-audit: { none: "reads the caller's own memberships" }
+    summary: List the workspaces the caller belongs to, with each one's base.
+    description: >-
+      A person gets every active and suspended workspace they are a member of; a service-account key gets its one workspace.
+      This is an install operation: it answers only at the root, never under a workspace's base.
+    responses:
+      "200":
+        description: The caller's workspaces.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/MemberWorkspaces"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "500":

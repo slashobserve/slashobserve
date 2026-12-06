@@ -136,26 +136,40 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSess
 	return i, err
 }
 
-const listSessionWorkspaces = `-- name: ListSessionWorkspaces :many
-SELECT m.workspace_id FROM sessions s JOIN users u ON u.id = s.user_id
-JOIN workspace_members m ON m.user_id = u.id
-WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deactivated_at IS NULL
+const listPersonWorkspaces = `-- name: ListPersonWorkspaces :many
+SELECT w.id, w.slug, w.name, w.state, m.role FROM workspace_members m
+JOIN workspaces w ON w.id = m.workspace_id
+WHERE m.user_id = $1 AND w.state IN ('active', 'suspended')
 ORDER BY m.created_at, m.workspace_id
 `
 
-func (q *Queries) ListSessionWorkspaces(ctx context.Context, tokenHash []byte) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listSessionWorkspaces, tokenHash)
+type ListPersonWorkspacesRow struct {
+	ID    pgtype.UUID
+	Slug  string
+	Name  string
+	State string
+	Role  string
+}
+
+func (q *Queries) ListPersonWorkspaces(ctx context.Context, userID pgtype.UUID) ([]ListPersonWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listPersonWorkspaces, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []ListPersonWorkspacesRow
 	for rows.Next() {
-		var workspace_id pgtype.UUID
-		if err := rows.Scan(&workspace_id); err != nil {
+		var i ListPersonWorkspacesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.State,
+			&i.Role,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, workspace_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

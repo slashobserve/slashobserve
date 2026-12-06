@@ -21,5 +21,7 @@ models:
               $ref: "../openapi.yaml#/components/schemas/ModelCatalogue"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"

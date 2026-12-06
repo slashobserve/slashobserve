@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 //go:embed all:webdist
@@ -24,15 +26,17 @@ const (
 
 const webNotBuilt = "SlashObserve web UI is not built into this binary; run make build.\n"
 
-func registerWebRoutes(engine *gin.Engine, redirects Redirects) {
+func webDist() fs.FS {
 	dist, err := fs.Sub(webFiles, "webdist")
 	if err != nil {
 		panic(fmt.Sprintf("embedded web assets: %v", err))
 	}
-	registerWebFiles(engine, redirects, dist)
+	return dist
 }
 
-func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS) {
+var rootOnlyPages = []string{"/login", "/connect", "/p", "/rca"}
+
+func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS, home func(*http.Request) (string, bool)) {
 	index, indexErr := fs.ReadFile(dist, "index.html")
 
 	engine.NoRoute(func(c *gin.Context) {
@@ -61,6 +65,9 @@ func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS) {
 		}
 		if strings.HasPrefix(name, assetsDir) || isTopLevelFileName(name) {
 			c.String(http.StatusNotFound, "not found\n")
+			return
+		}
+		if home != nil && sendHome(c, home) {
 			return
 		}
 		if indexErr != nil {
@@ -165,4 +172,28 @@ func isServableFile(fsys fs.FS, name string) bool {
 
 func isTopLevelFileName(name string) bool {
 	return name != "index.html" && !strings.Contains(name, "/") && path.Ext(name) != ""
+}
+
+func sendHome(c *gin.Context, home func(*http.Request) (string, bool)) bool {
+	if _, named := workspace.Named(c.Request.Context()); named || c.Request.Method != http.MethodGet {
+		return false
+	}
+	urlPath := c.Request.URL.Path
+	for _, page := range rootOnlyPages {
+		if under(urlPath, page) {
+			return false
+		}
+	}
+	slug, ok := home(c.Request)
+	if !ok {
+		return false
+	}
+	target := workspace.Base(slug) + c.Request.URL.EscapedPath()
+	if query := c.Request.URL.RawQuery; query != "" {
+		target += "?" + query
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Header("Vary", "Cookie")
+	c.Redirect(http.StatusFound, target)
+	return true
 }

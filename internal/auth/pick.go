@@ -10,41 +10,33 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
-	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const MaxKeyWalk = 64
 
-func (s *Service) Pick(c *gin.Context) workspace.Workspace {
-	first := workspace.Default()
-	if !s.cfg.Multi || s.cfg.Served == nil {
-		return first
-	}
-	ctx := workspace.With(c.Request.Context(), first)
-	if h := c.GetHeader("Authorization"); h != "" {
-		return s.pickForKey(ctx, h, loginAddress(c))
-	}
-	return s.pickForSession(ctx, c.Request)
+const activeWorkspace = "active"
+
+func (s *Service) KeyWorkspace(c *gin.Context) workspace.Workspace {
+	return s.keyWorkspace(c.Request.Context(), c.GetHeader("Authorization"), loginAddress(c))
 }
 
-func (s *Service) pickForKey(ctx context.Context, header, address string) workspace.Workspace {
-	first := workspace.Default()
+func (s *Service) keyWorkspace(ctx context.Context, header, address string) workspace.Workspace {
 	if _, ok := keyToken(header); !ok || s.keyMissLimit.Spent(ctx, address) {
-		return first
+		return workspace.Nowhere()
 	}
 	for _, w := range s.keyWalk() {
 		_, found, err := s.lookupKey(workspace.With(ctx, w), header)
 		if err != nil {
-			s.logger.WarnContext(ctx, "workspace of a key not found; using the first", logattrs.Failure("key_workspace_lookup_failed", err)...)
-			return first
+			s.logger.WarnContext(ctx, "workspace of a key not found", logattrs.Failure("key_workspace_lookup_failed", err)...)
+			return workspace.Nowhere()
 		}
 		if found {
 			return w
 		}
 	}
 	s.keyMissLimit.Allow(ctx, address)
-	return first
+	return workspace.Nowhere()
 }
 
 func (s *Service) keyWalk() []workspace.Workspace {
@@ -61,37 +53,47 @@ func (s *Service) keyWalk() []workspace.Workspace {
 	return walk
 }
 
-func (s *Service) pickForSession(ctx context.Context, r *http.Request) workspace.Workspace {
-	first := workspace.Default()
-	cookie, err := r.Cookie(s.sessionCookie)
-	if err != nil || cookie.Value == "" || !s.signInOn() || s.database == nil {
-		return first
-	}
-	var joined []pgtype.UUID
-	err = s.database.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		joined, err = q.ListSessionWorkspaces(ctx, opaquetoken.Hash(cookie.Value))
-		return err
-	})
+func (s *Service) Home(r *http.Request) (string, bool) {
+	row, ok, err := s.sessionRow(r)
 	if err != nil {
-		s.logger.WarnContext(ctx, "workspace of a session not found; using the first", logattrs.Failure("session_workspace_lookup_failed", err)...)
-		return first
+		s.logger.WarnContext(r.Context(), "session of a home redirect not found", logattrs.Failure("session_lookup_failed", err)...)
+		return "", false
+	}
+	if !ok {
+		return "", false
+	}
+	joined, err := s.personWorkspaces(r.Context(), row.ID)
+	if err != nil {
+		s.logger.WarnContext(r.Context(), "home workspace not found", logattrs.Failure("home_workspace_lookup_failed", err)...)
+		return "", false
 	}
 	return s.homeOf(joined)
 }
 
-func (s *Service) homeOf(joined []pgtype.UUID) workspace.Workspace {
-	first := workspace.Default()
-	home, found := first, false
-	for _, id := range joined {
-		w := workspace.Workspace{ID: id.Bytes}
-		if w == first {
-			return first
+func (s *Service) personWorkspaces(ctx context.Context, user pgtype.UUID) ([]dbsqlc.ListPersonWorkspacesRow, error) {
+	var joined []dbsqlc.ListPersonWorkspacesRow
+	err := s.database.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		joined, err = q.ListPersonWorkspaces(ctx, user)
+		return err
+	})
+	return joined, err
+}
+
+func (s *Service) homeOf(joined []dbsqlc.ListPersonWorkspacesRow) (string, bool) {
+	home, found := "", false
+	for _, j := range joined {
+		w := workspace.Workspace{ID: j.ID.Bytes}
+		if j.State != activeWorkspace || !s.cfg.Served.Serves(w) {
+			continue
 		}
-		if !found && s.cfg.Served.Serves(w) {
-			home, found = w, true
+		if w == workspace.Default() {
+			return j.Slug, true
+		}
+		if !found {
+			home, found = j.Slug, true
 		}
 	}
-	return home
+	return home, found
 }
 
 func (s *Service) WarnPastKeyWalk(ctx context.Context) {

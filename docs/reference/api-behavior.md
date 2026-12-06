@@ -1,10 +1,25 @@
 ---
 title: API behavior
-description: How the HTTP API treats list queries, unknown query parameters, rejected panels, caching and compression, for scripts, agents and proxies.
+description: How the HTTP API treats workspace addresses, list queries, unknown query parameters, rejected panels, caching and compression, for scripts, agents and proxies.
 ---
 
 This page covers behaviors of `/api/v1` that are easy to trip over from a script.
 Read it before you write a client that lists items, filters them or caches reads.
+
+## Call a workspace's API
+
+A server started with `SLASHOBSERVE_WORKSPACES=multi` gives each workspace a base, `/w/<slug>`.
+Put the base in front of every path you call:
+
+```sh
+curl -H "Authorization: Bearer $OBSERVE_TOKEN" https://observe.example.com/w/payments/api/v1/dashboards
+```
+
+The workspace's MCP server is at `/w/<slug>/mcp`, and its pages are under `/w/<slug>/`.
+A service-account key belongs to one workspace, so it answers `401` under another workspace's base.
+`GET /api/v1/me/workspaces`, called at the root, lists the workspaces you belong to with each one's base in `url`.
+
+A server in single mode answers at the root as before, and also under the first workspace's base.
 
 ## Catch a misspelt parameter
 
@@ -66,6 +81,24 @@ When a key adds or changes a panel block of an observation, the server runs the 
 A rejected panel answers `422 invalid_spec` with `issues` that name the failing paths.
 
 ## Reference
+
+### Workspace addresses
+
+| Request | Answer |
+| --- | --- |
+| A path under `/w/<slug>/` for a workspace you are a member of | Served in that workspace. |
+| A path under `/w/<slug>/` for a workspace that does not exist, is suspended, or that you are not a member of | `404 not_found`, the same body in every case. |
+| A path under `/w/<slug>/` with no credential | `401`, for any slug. |
+| A key used under another workspace's base | `401`, as for an unknown key. |
+| An install operation under a base: `/api/v1/auth/*` and every operation the API description marks `x-scope: install`, such as `GET /api/v1/me/workspaces` | `404`; call it at the root. |
+| `/healthz`, `/readyz`, `/metrics`, `/oauth/*`, `/.well-known/*` and `/assets/*` under a base | `404`; they are served only at the root. |
+| A redirect from a path under a base | Its `Location` stays under the base. |
+| In multi mode, a workspace route at the root with a session | `403 forbidden_role`; name the workspace in the path. |
+| In multi mode, a key at the root | Served in the key's own workspace, so scripts written before multi mode keep working. |
+| In multi mode, a web page at the root with a session | `302` to the same page under your home workspace: the first workspace if you belong to it, otherwise the oldest active one you joined. |
+
+A slug that is renamed stops answering at once, and links that spell the old slug answer `404`.
+Keys, connected agents and public link tokens keep working under the new slug.
 
 ### Query parameters
 
