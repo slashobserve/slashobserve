@@ -60,8 +60,8 @@ func TestPrompt(t *testing.T) {
 		{name: "--model and --effort go in the request", args: []string{"a b", "--model", "anthropic/m", "--effort", " high ", "--no-wait", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b","model":"anthropic/m","effort":"high"}`, status: 202, reply: queued}}, out: id1 + "\n"},
 		{
 			name:  "--context sends typed references",
-			args:  []string{"a b", "--context", "dashboard:" + id2, "--context", "panel:" + id2 + "/p1", "--context", "service:prom/cart", "--context", "datasource:prom", "--context", "time_range:now-6h..now", "--context", "person:" + id2, "--context", "agent:observe", "--no-wait", "-q"},
-			calls: []call{{req: "POST observe", body: `{"prompt":"a b","context":[{"kind":"dashboard","id":"` + id2 + `"},{"id":"p1","kind":"panel","parent_id":"` + id2 + `"},{"id":"cart","kind":"service","parent_id":"prom"},{"id":"prom","kind":"datasource"},{"from":"now-6h","kind":"time_range","to":"now"},{"id":"` + id2 + `","kind":"person"},{"id":"observe","kind":"agent"}]}`, status: 202, reply: queued}},
+			args:  []string{"a b", "--context", "dashboard:" + id2, "--context", "panel:" + id2 + "/p1", "--context", "service:prom/cart", "--context", "datasource:prom", "--context", "time_range:now-6h..now", "--context", "person:" + id2, "--context", "agent:observe", "--context", "service:checkout", "--no-wait", "-q"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b","context":[{"kind":"dashboard","id":"` + id2 + `"},{"id":"p1","kind":"panel","parent_id":"` + id2 + `"},{"id":"cart","kind":"service","parent_id":"prom"},{"id":"prom","kind":"datasource"},{"from":"now-6h","kind":"time_range","to":"now"},{"id":"` + id2 + `","kind":"person"},{"id":"observe","kind":"agent"},{"id":"checkout","kind":"service"}]}`, status: 202, reply: queued}},
 			out:   id1 + "\n",
 		},
 		{name: "--context needs a kind and a reference", args: []string{"a b", "--context", "dashboard"}, code: 2, err: "--context \"dashboard\" must be <kind>:<reference>\n"},
