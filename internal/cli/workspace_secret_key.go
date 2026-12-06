@@ -34,7 +34,7 @@ func (a *app) workspaceRotateSecretKeyCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "rotate-secret-key",
 		Short: "Make a new key for the workspace's stored credentials",
-		Long:  "rotate-secret-key makes a new data key for this workspace and seals every stored credential again with it: datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets.\nNothing about the credentials changes, so no datasource, source, connection, webhook or provider needs to be edited, and the old key stays only to open anything a slow server wrote meanwhile.\nIt prints how many of each were sealed again, and how many could not be read and were left as they are.",
+		Long:  "rotate-secret-key makes a new data key for this workspace and seals every stored credential again with it: datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets and model provider keys.\nNothing about the credentials changes, so no datasource, source, connection, webhook or provider needs to be edited, and the old key stays only to open anything a slow server wrote meanwhile.\nIt prints how many of each were sealed again, and how many could not be read and were left as they are.",
 		Args:  noArgs,
 		RunE:  a.runWorkspaceRotateSecretKey,
 	}
