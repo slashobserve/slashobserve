@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
 func TestMain(m *testing.M) {
@@ -99,15 +100,15 @@ func (w *world) text(query string, args ...any) string {
 func reads(uid string) string { return `{"panels":[{"title":"p","datasource":"` + uid + `"}]}` }
 
 func (w *world) dashboard(title string, folder pgtype.UUID, spec string) pgtype.UUID {
-	id := w.uuid(`INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ($1, $2, 1, 'user', gen_random_uuid(), 'x', 'direct') RETURNING id`, title, folder)
-	w.d.Exec(w.t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ($1, 1, $2, 's', 'user', gen_random_uuid(), 'x')`, id, spec)
+	id := w.uuid(`INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 1, 'user', gen_random_uuid(), 'x', 'direct') RETURNING id`, title, folder)
+	w.d.Exec(w.t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, $2, 's', 'user', gen_random_uuid(), 'x')`, id, spec)
 	return id
 }
 
 func (w *world) observation(title string, folder pgtype.UUID, block string) pgtype.UUID {
-	id := w.uuid(`INSERT INTO observations (folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ($1, $2, 'user', gen_random_uuid(), 'x') RETURNING id`, folder, title)
+	id := w.uuid(`INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', gen_random_uuid(), 'x') RETURNING id`, folder, title)
 	if block != "" {
-		w.d.Exec(w.t, `INSERT INTO observation_blocks (observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'panel', 0, $2, 'user', gen_random_uuid(), 'x')`, id, block)
+		w.d.Exec(w.t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'panel', 0, $2, 'user', gen_random_uuid(), 'x')`, id, block)
 	}
 	return id
 }
@@ -117,8 +118,8 @@ func (w *world) run(field string, subject pgtype.UUID, state string, restricted 
 	if field == "dashboard_id" {
 		intent = "apply"
 	}
-	return w.uuid(`INSERT INTO agent_requests (prompt, intent, kind, requested_by_kind, requested_by_id, requested_by_name, state, status, read_restricted, `+field+`)
-VALUES ('what happened in the audit log', $1, 'build', 'user', $2, 'Owen', $3::text, $3::text, $4, $5) RETURNING id`, intent, w.owner, state, restricted, subject)
+	return w.uuid(`INSERT INTO agent_requests (workspace_id, prompt, intent, kind, requested_by_kind, requested_by_id, requested_by_name, state, status, read_restricted, `+field+`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'what happened in the audit log', $1, 'build', 'user', $2, 'Owen', $3::text, $3::text, $4, $5) RETURNING id`, intent, w.owner, state, restricted, subject)
 }
 
 func TestRestrictedReadsTheStoredAudienceBeforeTheFile(t *testing.T) {
@@ -190,7 +191,7 @@ func TestMovingADashboardOutOfAdminsOnlyFoldersNamesWhatKeepsItThere(t *testing.
 	}
 
 	linked := w.dashboard("Linked", w.general, reads("open"))
-	w.d.Exec(t, `INSERT INTO public_links (dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id) VALUES ($1, sha256('x'), 'abc', 'frozen', 'user', gen_random_uuid())`, linked)
+	w.d.Exec(t, `INSERT INTO public_links (workspace_id, dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, sha256('x'), 'abc', 'frozen', 'user', gen_random_uuid())`, linked)
 	if err := w.guard.MoveDashboard(admin, w.q, linked, w.vault); !errors.Is(err, folders.ErrLinkedMove) {
 		t.Errorf("a linked dashboard into the vault: %v", err)
 	}
@@ -232,8 +233,8 @@ func TestMovingAnObservationReadsItsPanelsAndSnapshots(t *testing.T) {
 	ctx := auth.WithPrincipal(t.Context(), auth.Principal{Kind: auth.KindUser, ID: w.owner, Role: auth.RoleViewer})
 	panel := w.observation("Panel", w.vault, `{"panel":{"datasource":"audit"},"variables":[]}`)
 	snapshot := w.observation("Snapshot", w.vault, "")
-	w.d.Exec(t, `INSERT INTO snapshots (observation_id, panel, query, frames, time_from, time_to, created_by_kind, created_by_id, created_by_name, datasource_uids)
-VALUES ($1, '{"title":"s"}', '[{"datasource":"open"}]', '{}', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x', '{filed}')`, snapshot)
+	w.d.Exec(t, `INSERT INTO snapshots (workspace_id, observation_id, panel, query, frames, time_from, time_to, created_by_kind, created_by_id, created_by_name, datasource_uids)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, '{"title":"s"}', '[{"datasource":"open"}]', '{}', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x', '{filed}')`, snapshot)
 	for id, want := range map[pgtype.UUID]string{panel: "audit", snapshot: "filed"} {
 		if ds, err := w.guard.ObservationDatasource(ctx, w.q, id); ds != want || err != nil {
 			t.Errorf("ObservationDatasource = %q, %v", ds, err)
@@ -259,7 +260,7 @@ VALUES ($1, '{"title":"s"}', '[{"datasource":"open"}]', '{}', now() - interval '
 	}
 	for _, body := range []string{`{"panel":5}`, `[]`} {
 		bad := w.observation("Bad", w.vault, "")
-		w.d.Exec(t, `INSERT INTO observation_blocks (observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'panel', 0, '{}', 'user', gen_random_uuid(), 'x')`, bad)
+		w.d.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'panel', 0, '{}', 'user', gen_random_uuid(), 'x')`, bad)
 		w.d.Exec(t, `ALTER TABLE observation_blocks DROP CONSTRAINT IF EXISTS observation_blocks_body_check`)
 		w.d.Exec(t, `UPDATE observation_blocks SET body = $2 WHERE observation_id = $1`, bad, body)
 		if _, err := w.guard.ObservationDatasource(ctx, w.q, bad); err == nil {
@@ -306,7 +307,7 @@ func TestARunThatReadAdminsOnlyDataWritesOnlyWhereAdminsRead(t *testing.T) {
 		{"context in a kept run", RunWriteOnDashboard(actor.WithRun(ctx, kept.String()), w.q, actor.Actor{}, shared), folders.ErrRestrictedAnswer},
 		{"dashboard write without a run", RunWriteOnDashboard(ctx, w.q, actor.Actor{}, shared), nil},
 	}
-	finding := w.uuid(`INSERT INTO findings (agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ($1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, kept)
+	finding := w.uuid(`INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, kept)
 	cases = append(cases, struct {
 		name string
 		err  error
@@ -395,11 +396,11 @@ func TestACensusFindsEveryHolderOfAnAdminsOnlyDatasource(t *testing.T) {
 	w.dashboard("Mine", personal, reads("audit"))
 	w.dashboard("Clean", shared, reads("open"))
 	w.dashboard("Vaulted", w.vault, reads("audit"))
-	proposal := w.uuid(`INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name) VALUES ($1, 'Prop', 'user', gen_random_uuid(), 'x') RETURNING id`, w.dashboard("Base", shared, reads("open")))
-	w.d.Exec(t, `INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary) VALUES ($1, 1, 1, $2, 's'), ($1, 2, 1, $2, 's')`, proposal, reads("audit"))
+	proposal := w.uuid(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Prop', 'user', gen_random_uuid(), 'x') RETURNING id`, w.dashboard("Base", shared, reads("open")))
+	w.d.Exec(t, `INSERT INTO proposal_revisions (workspace_id, proposal_id, revision, base_version, spec, summary) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 1, $2, 's'), ('00000000-0000-0000-0000-000000000001', $1, 2, 1, $2, 's')`, proposal, reads("audit"))
 	w.observation("Obs", shared, `{"panel":{"datasource":"audit"}}`)
-	saved := w.uuid(`INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-VALUES ('logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'x') RETURNING id`, shared)
+	saved := w.uuid(`INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'x') RETURNING id`, shared)
 
 	census, err := SharedCensus(ctx, w.q, "audit")
 	if err != nil {
@@ -463,8 +464,8 @@ VALUES ('logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_
 func TestACensusStopsListingAtTwentyAndCountsTheRest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-SELECT 'logs', 'S' || n, 'audit', 'q', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'x' FROM generate_series(1, 205) n`)
+	w.d.Exec(t, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+SELECT '00000000-0000-0000-0000-000000000001', 'logs', 'S' || n, 'audit', 'q', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'x' FROM generate_series(1, 205) n`)
 	census, err := SharedCensus(t.Context(), w.q, "audit")
 	if err != nil || census.Shared != 205 || len(census.Listed) != MaxListed || census.Unlisted() != 185 {
 		t.Errorf("census = %d listed, %d shared, %v", len(census.Listed), census.Shared, err)
@@ -520,7 +521,7 @@ func TestPlacementReportsAFailingRead(t *testing.T) {
 	dash := w.dashboard("Dash", w.general, reads("audit"))
 	obs := w.observation("Obs", w.general, `{"panel":{"datasource":"audit"}}`)
 	run := w.run("dashboard_id", dash, "succeeded", true)
-	finding := w.uuid(`INSERT INTO findings (agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ($1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, run)
+	finding := w.uuid(`INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, run)
 	w.d.Exec(t, `ALTER TABLE snapshots RENAME TO gone_snapshots`)
 	if _, err := w.guard.ObservationDatasource(ctx, w.q, obs); err == nil {
 		t.Error("a failing snapshot read")
@@ -555,5 +556,25 @@ func TestPlacementReportsAFailingRead(t *testing.T) {
 	}
 	if _, err := w.guard.FolderCensus(ctx, w.q, w.general); err == nil {
 		t.Error("a failing folder census")
+	}
+}
+
+func TestDatasourceTypesAreKnownWhoeverAsks(t *testing.T) {
+	t.Parallel()
+	reg, err := datasource.NewRegistry(slog.Default(),
+		datasource.Instance{UID: "filed", Datasource: fakeDS{}, Audience: datasource.AudienceAdmins},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeOf := New(reg).DatasourceTypes(t.Context())
+	if got, ok := typeOf("filed"); !ok || got != spec.Loki {
+		t.Errorf("filed = %q %v, want loki", got, ok)
+	}
+	if _, ok := typeOf("missing"); ok {
+		t.Error("an unknown uid has a type")
+	}
+	if _, ok := New(nil).DatasourceTypes(t.Context())("filed"); ok {
+		t.Error("a guard without a registry knows a type")
 	}
 }

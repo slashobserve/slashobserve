@@ -62,7 +62,7 @@ func stateDocs(t *testing.T) []lifecycle.Doc {
 		machine(observations.RCAMachine, observations.RCAMachine.Doc("RCA revision",
 			"An RCA revision is one published copy of an observation, returned by `GET /observations/{id}/rcas`; its state is computed on read from the newer revisions and the live public links, never stored.")),
 		machine(studio.Machine, studio.Machine.Doc("Saved agent",
-			"A saved agent is a named set of instructions, scope, tools, model and budget that its owner runs by hand, returned by `GET /api/v1/saved-agents/{id}` as `state`.")),
+			"A saved agent is a named set of instructions, scope, tools, model and budget that its owner runs by hand or that its triggers wake, returned by `GET /api/v1/saved-agents/{id}` as `state`.")),
 		machine(proposals.ProposalMachine, proposals.ProposalMachine.Doc("Proposal",
 			"A proposal is a change to a dashboard that someone who can edit merges or discards, returned by `GET /api/v1/proposals/{id}`.")),
 		revisions.BuildStates.Doc("Build",

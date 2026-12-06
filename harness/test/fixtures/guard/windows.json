@@ -2,6 +2,17 @@
   "about": "The model-call window of each mode: when reads are refused, the nudge before, the refused-read counts and the stalled stop.",
   "traces": [
     {
+      "name": "find_existing is never refused by the window because the create gate demands it",
+      "source": "harness/src/guard/guard.ts",
+      "start": {"mode": "revise", "window_calls": 5},
+      "steps": [
+        {"turn": {"saves": 0}},
+        {"call": {"name": "get_panels", "input": {}}, "expect": {"verdict": "refuse"}},
+        {"call": {"name": "find_existing", "input": {"request": "checkout health"}}, "expect": {"verdict": "dispatch"}},
+        {"check": {"usage": {"save_now_refusals": 1}}}
+      ]
+    },
+    {
       "name": "first call",
       "source": "TestReadRefusal",
       "start": {"mode":"create","window_calls":0},

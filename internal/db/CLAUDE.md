@@ -13,6 +13,7 @@
   The policy uses the raising `current_setting` (no `missing_ok`), so a statement without a workspace fails instead of seeing nothing.
   No `FORCE`: the owner login stays the maintenance identity and bypasses the policy, so `pg_dump`, migrations and the direct connection see every workspace.
 - Converting an existing table adds `workspace_id` with the constant default `workspace.DefaultID` (no rewrite) and then `SET DEFAULT current_setting('slashobserve.workspace_id')::uuid` in the same migration, so inserts keep their text and land in the statement's workspace; its unique keys and the indexes its queries filter by gain `workspace_id` as their first column, and only conflict targets change in the queries.
+  A key or index that already leads with the uuid of one row of a converted parent (`dashboard_id`, `folder_id`, an agent request id, a merged proposal id) keeps its columns, because that id already fixes the workspace; one that lists rows without such an id (annotations with no dashboard, dashboards by creator) leads with `workspace_id`.
   An insert on the owner path (a migration, raw SQL in a test) names `workspace_id`, because no workspace is set there.
 - A view over a table in a workspace has `security_invoker = true` or a `<alias>.workspace_id = current_setting('slashobserve.workspace_id')::uuid` filter on every such table it reads, because a view otherwise runs with its owner's rights and bypasses the policy.
   The check takes a filter only as a top-level `AND` term of the `WHERE` of the query that reads the table, or of the `ON` of an inner or left join that brings it in, never under `OR` or `NOT`.
@@ -36,7 +37,7 @@
   A statement that needs the owner's rights (DDL, `ATTACH PARTITION`, as `AddAuditPartition` does) goes through `InOwnerTx` or `ExecOutsideTransaction`, never the pooled path.
 - An advisory lock key never repeats across workspaces: `WithSessionLock` adds the context's workspace to its key and refuses a context without one, and a lock query over a name an Admin or a client chooses takes `workspace.LockKey(ctx, name)` as its argument.
   The default workspace keeps exactly the key servers before workspaces used (`workspace.Qualify`), so a rolling upgrade's old and new servers still exclude each other; only another workspace's key carries its id.
-  A key over a row id needs nothing, ids being unique; a fixed key (`agent_requests:claim`, `:observe`, `:suggest`) is still one key for every workspace in its query text, and it guards a count or a queue that row-level security makes per workspace, so converting its table adds the workspace to the key in SQL.
+  A key over a row id needs nothing, ids being unique; a fixed key (`agent_requests:claim`, `:observe`, `:suggest`) guards a count or a queue that row-level security makes per workspace, so its caller passes `workspace.LockKey(ctx, name)` too.
 - `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
   Because tests therefore cannot catch a production context without a workspace, `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every `context.Background` and `context.TODO` outside tests with its reason.
 - `dbtest.New` runs the app role step, so tests run as the database's app role; a test that creates a table afterwards grants it to `d.AppRole()` (or runs `EnsureAppRole` again) before using it through the pool, and `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser, with the role granted by an admin, created by the login, or missing.
@@ -52,8 +53,24 @@
 - The five per-kind search functions declare `COST 1000`, or the planner evaluates them on every version before joining to the latest.
 - `search_vector` joins its six parts with a one-lexeme gap, so a phrase never matches across two parts.
 
+## Query terms
+
+- `query_terms` holds one row per dashboard (latest version) or observation, written by their single writers and cascaded on delete; `dashboard_id` and `observation_id` are exclusive by `query_terms_subject_check`, and `subject_id` (generated) carries the one unique key, so `termsindex.Write` is the one upsert for both kinds.
+- A row is replaced only for a higher `(version, extractor)`, and a subject with no row, or an older `extractor`, is what the backfill picks.
+
 ## Folders in SQL
 
-- `dashboards.folder_id` defaults to General through `general_folder_id()`.
-- The `users_personal_folder` trigger makes each person's personal folder, and `users_personal_folder_contents` with `ON DELETE CASCADE` removes its contents with the user.
+- `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the statement's workspace's General (the first workspace's on the owner path), so a workspace needs its General folder made with it.
+- The `users_personal_folder` trigger makes the person's personal folder in the workspace of the statement (the first workspace on the owner path), so a person joining another workspace needs theirs made then.
+  `users_personal_folder_contents` with `ON DELETE CASCADE` removes the contents of the person's personal folders, and a trigger on the pooled path sees only one workspace, so removing a person runs on the owner path (`InOwnerTx`).
+- `dashboards.folder_id` is a composite foreign key `(workspace_id, folder_id)` to `folders (workspace_id, id)`, and a dashboard's versions, annotations, imports, stars, file records, health checks, views and viewers reference `dashboards (workspace_id, id)` the same way.
+  `dashboard_versions (dashboard_id, version)` and the foreign keys that name it stay plain, since the dashboard id already fixes the workspace.
+- An observation's blocks, snapshots, RCAs, outputs, pins, evidence pins and findings reference `observations (workspace_id, id)` the same way, and a finding's `ON DELETE SET NULL` names only its own column (`SET NULL (annotation_id)`), because a composite key would otherwise null `workspace_id`.
+- A public request has no signed-in workspace: `public.Handler.InLinkWorkspace` runs the token's hash lookup on the pooled path in each workspace the server serves (row-level security shows each only its own links), takes the first hit and puts that workspace on the request context before any other query.
+  A token it does not find, or one in a workspace the server does not serve, leaves the served default workspace, which then finds nothing and answers 404.
+- A run's links (`agent_requests` to its dashboard, chat, observation, block, finding and the run it continues, retries or re-runs; builds, sessions and tokens to the run; chats to their dashboard and observation; proposals and revisions to the dashboard, run and proposal; the dashboard versions, `created_run_id`, observation, block, RCA and snapshot `run_id` and pins that name a run) are composite on `(workspace_id, id)`, with `agent_requests`, `chats`, `proposals` and `findings` carrying that unique key.
+  The links to threads and thread messages stay plain until those tables convert.
+- A run's client key is `(workspace_id, requested_by_kind, requested_by_id, client_id)`, so the same client id enqueues once in each workspace; the `ON CONFLICT` targets name it.
+- A migration that converts a big table builds every index it needs in a `-- +goose NO TRANSACTION` file first: `CREATE INDEX CONCURRENTLY` (each preceded by `DROP INDEX CONCURRENTLY IF EXISTS`, since an interrupted build leaves an invalid index) of the new `(workspace_id, ...)` listing indexes under a `_ws_idx` name and of the `(workspace_id, id)` unique indexes under their final constraint name.
+  The transactional file only renames them over the old indexes, drops the old ones and attaches the keys with `ADD CONSTRAINT ... UNIQUE USING INDEX`, so nothing builds an index while it holds ACCESS EXCLUSIVE; its Down renames them back and recreates the old definitions.
 - Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together.

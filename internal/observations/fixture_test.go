@@ -225,8 +225,8 @@ func (w *world) dashboard(t *testing.T, by auth.Principal, folder pgtype.UUID, t
 
 func (w *world) run(t *testing.T, by auth.Principal, dashboard any, prompt string) pgtype.UUID {
 	t.Helper()
-	return w.uuid(t, `INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES ($1, $2, CASE WHEN $1::uuid IS NULL THEN NULL ELSE 1 END, $3, $4, $5, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END) RETURNING id`, dashboard, prompt, string(by.Kind), by.ID, by.Name)
+	return w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, CASE WHEN $1::uuid IS NULL THEN NULL ELSE 1 END, $3, $4, $5, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END) RETURNING id`, dashboard, prompt, string(by.Kind), by.ID, by.Name)
 }
 
 func ctxAs(t *testing.T, p auth.Principal) context.Context {

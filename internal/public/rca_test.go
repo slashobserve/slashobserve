@@ -221,8 +221,8 @@ func TestAnObservationHasAtMostTwentyRCALinks(t *testing.T) {
 	o := w.observation(t, admin, w.general, "Busy")
 	rca := w.publish(t, admin, o)
 	for i := range 20 {
-		w.db.Exec(t, `INSERT INTO public_links (rca_id, token_hash, display_prefix, variables, created_by_kind, created_by_id)
-			VALUES ($1, sha256($2::bytea), 'pub_aaaaaaaa', 'frozen', 'user', $3)`, rca.ID, fmt.Sprint(i), admin.ID)
+		w.db.Exec(t, `INSERT INTO public_links (workspace_id, rca_id, token_hash, display_prefix, variables, created_by_kind, created_by_id)
+			VALUES ('00000000-0000-0000-0000-000000000001', $1, sha256($2::bytea), 'pub_aaaaaaaa', 'frozen', 'user', $3)`, rca.ID, fmt.Sprint(i), admin.ID)
 	}
 
 	wantError(t, w.api.do(t, "admin", http.MethodPost, rcaLinksURL(o, 1), `{}`), 409, "too_many_links", public.ErrTooManyRCALinks.Error())

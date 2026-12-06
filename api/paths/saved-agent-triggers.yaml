@@ -1,0 +1,266 @@
+saved-agents-id-triggers:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listSavedAgentTriggers
+    x-audit: { none: "read; lists are not recorded" }
+    x-surfaces:
+      mcp: [list_agent_triggers]
+      cli: [observe agents triggers list]
+    summary: List the triggers of a saved agent.
+    description: >-
+      Open to anyone who can see the agent.
+      Each trigger carries its last firing, and a rule trigger its `rule_status`: `ok`, `pending`, `firing`, `no_data` or `error`.
+      `no_data` and `error` never wake the agent; they show here and nowhere else.
+    responses:
+      "200":
+        description: The triggers, oldest first.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentTriggers"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: createSavedAgentTrigger
+    x-audit: { action: saved_agent.trigger_create, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [create_agent_trigger]
+      cli: [observe agents triggers create]
+    summary: Add a trigger that wakes a saved agent.
+    description: >-
+      Open to the owner and Admins.
+      A trigger is an `event` (activity of the kinds in `event.types`, on one dashboard, folder or observation if given, among what the owner can see), a `rule` (a signal of one service on a Prometheus datasource, read every `interval_seconds` and held for `hold_seconds` before it fires) or a `schedule` (every `interval_seconds`).
+      Intervals are at least 60 seconds.
+      An agent has at most 20 triggers and a workspace at most 200 rules (422 `trigger_limit`).
+      A rule reads span metrics only and every read is built by the server; the datasource must be one of the agent's and readable by the owner (422 `scope_not_readable`).
+      A trigger wakes the agent as its owner through the same run as Run now, so the agent's state, budget and scope apply, and its own writes never wake it.
+      `cooldown_seconds` is the quiet time after a wake, default 1800 (a schedule has none unless given).
+      A trigger starts `active`, except on a server whose model provider is a real one, where it starts `paused` until a person resumes it.
+      An event trigger starts reading at the moment it is created or resumed.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/CreateSavedAgentTriggerRequest"
+    responses:
+      "201":
+        description: The trigger.
+        headers:
+          Location:
+            description: The path of the agent's triggers.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentTrigger"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "422":
+        description: A field breaks a rule (`invalid_trigger`), the scope is not readable by the owner (`scope_not_readable`) or a limit is reached (`trigger_limit`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-triggers-backtest:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: backtestSavedAgentTrigger
+    x-audit: { none: "read only; nothing is saved" }
+    x-surfaces:
+      mcp: [backtest_agent_trigger]
+      cli: [observe agents triggers backtest]
+    summary: Replay a draft trigger over the last 7 days.
+    description: >-
+      Takes the body of a new trigger and saves nothing.
+      A rule reads one bounded series of the last 7 days as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval.
+      `would_wake` is what the cooldown would have allowed.
+      `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap.
+      Open to the owner and Admins.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/CreateSavedAgentTriggerRequest"
+    responses:
+      "200":
+        description: The replay.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentTriggerBacktest"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "422":
+        description: The draft breaks a rule or the owner cannot read what it names, with the codes of a new trigger.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-triggers-trigger-id:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: trigger_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  patch:
+    operationId: updateSavedAgentTrigger
+    x-audit: { action: saved_agent.trigger_update, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [update_agent_trigger]
+      cli: [observe agents triggers update]
+    summary: Change, pause or resume a trigger.
+    description: >-
+      Open to the owner and Admins.
+      Send `event`, `rule` or `schedule` to replace the filter of that kind, `cooldown_seconds`, or `state` (`active` or `paused`).
+      Changing a filter or resuming restarts the trigger: an event trigger reads from now on and a rule goes back to `ok`.
+      The audit action is `saved_agent.trigger_pause` or `saved_agent.trigger_resume` when only the state changed.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/UpdateSavedAgentTriggerRequest"
+    responses:
+      "200":
+        description: The trigger.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentTrigger"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "422":
+        description: A field breaks a rule or the owner cannot read what it names, with the codes of a new trigger.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: deleteSavedAgentTrigger
+    x-audit: { action: saved_agent.trigger_delete, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      cli: [observe agents triggers delete]
+    summary: Delete a trigger.
+    description: >-
+      Open to the owner and Admins.
+      Its wake history goes with it.
+    responses:
+      "204":
+        description: The trigger is gone.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-wakes:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listSavedAgentWakes
+    x-audit: { none: "read; lists are not recorded" }
+    x-surfaces:
+      mcp: [list_agent_wakes]
+      cli: [observe agents wakes]
+    summary: List when triggers woke a saved agent, and when they were refused.
+    description: >-
+      Newest first.
+      A `woke` entry names the run; a `refused` entry carries the `reason` code and its `reason_text`, such as the agent being paused, over budget or stopped, a cooldown, a duplicate, or the hop limit of 3.
+      A refusal is recorded at most once for a trigger in its cooldown (at least ten minutes), so a flood of events leaves one entry.
+      A rule's entry gets `resolved_at` when the rule is back to `ok`.
+      Every entry is also in the activity log as `saved_agent.woke` or `saved_agent.wake_refused`.
+    parameters:
+      - name: trigger_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        description: The `next_cursor` of the previous page.
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of wakes.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentWakes"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

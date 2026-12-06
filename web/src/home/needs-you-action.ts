@@ -32,6 +32,7 @@ export function needsYouAction(item: InboxItem): NeedsYouAction | null {
       return linkAction(item, "Reply")
     case "repaired":
     case "proposal_closed":
+    case "saved_agent_wake":
       return linkAction(item, "Open")
     case "access_request":
       return linkAction(item, inGeneral(item) ? "Change role" : "Share")

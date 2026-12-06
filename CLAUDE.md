@@ -100,8 +100,9 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Text panels render `markdown`, `html` or `code`; HTML is sanitized by one schema (`web/src/panels/text/html.tsx`), variables are escaped for the mode, and links and images allow only http(s), mailto and same-origin.
 - The agent and MCP never create or edit a placeholder panel, write HTML into a text panel, or change `actions` (`internal/agent/tools/importonly.go`).
 - Datasource credentials never reach the browser.
-- Panel data runs only queries from a saved Spec, except the eight paths in `internal/CLAUDE.md` (draft preview, build read, explore, finding evidence, public link, trace logs, proposal preview, `show_panel`).
+- Panel data runs only queries from a saved Spec, except the nine paths in `internal/CLAUDE.md` (draft preview, build read, explore, finding evidence, public link, trace logs, proposal preview, `show_panel`, rule triggers).
 - Whoever has Manage on the folder creates, lists and revokes its public links: a signed-in person, a service-account key, or a connected MCP client acting for its person; an agent in a run never does.
+- Only an Admin pauses or resumes every saved agent at once, signed in or with an Admin service-account key; no agent, MCP tool or trigger does.
 - No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions.
 - Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one.
 - Only five routes register on `/api/v1/public` (dashboard view, panel data, variable values, RCA view, RCA frames); an RCA link serves one stored revision and runs no query.
@@ -116,6 +117,8 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
   The one exception is the built-in agent's own `run_code` (Code Mode), a harness-only wrapper over a run's reads with no server tool behind it; see `harness/CLAUDE.md`.
   MCP-only tools are pinned by `TestToolsLeftOutOfRuns`, and MCP source tools offered only in investigations and chat questions by `TestToolsOfferedInInvestigationsAndChatQuestionsOnly`.
 - A suggest run writes nothing, an investigation writes no Spec, no run starts, retries, re-runs, continues, concludes or cancels a run or sets its chat's scope, and `get_spec_guide` returns only the JSON Schema in a run.
+- The Studio trigger engine also starts runs: one function in `internal/studio` (`Wake`) starts a saved agent's run as its owner, through the path of Run now, after the checks of owner access, scope, agent state, budget, cooldown, duplicates and the hop limit of 3; an agent inside a run never starts one, and its own writes never wake itself.
+- A saved agent's budgets pause it and show it paused (`paused_budget`, `paused_admin`); a wake that finds it paused, Admin-paused, over budget or stopped, or a Run now that finds it paused, over budget or stopped, is refused with that reason, recorded in the activity log and told to its Tell list, never dropped quietly.
 - A run token (`sot_`) session acts as the requester, lists only tools its mode and role reach, records a step per call and passes every call through `internal/runsession`, which has no guards: a connected agent brings its own.
 - No MCP tool deletes anything; a tool that can overwrite or discard saved work is advertised destructive (`TestEveryToolHintFollowsWhatItDoes`).
 - `internal/agent/prompts/skill/observe/SKILL.md` is the one `/observe` guide, also the MCP prompt `observe`; `internal/surface` fails when it names a missing tool or command.

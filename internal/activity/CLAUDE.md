@@ -15,4 +15,5 @@
 
 - The inbox reads the same log, not a second store.
 - The `inbox_reason` SQL function is the one place that decides why an event needs a person.
+- A `saved_agent.woke` or `saved_agent.wake_refused` row lists in `data.notify` who may get its item, and `inbox_reason` ANDs that with the reader's folder visibility, so a person on the Tell list who cannot view the agent's observation folder sees no item and no unread count; a row with no folder is for its actor and Admins only.
 - `inbox_cursors` holds one `(xid, seq)` per person and only moves forward.

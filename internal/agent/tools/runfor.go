@@ -143,6 +143,7 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.AsOf = *req.AsOf
 	}
 	run.Datasources, run.Services = req.DatasourceUIDs, req.Services
+	run.BuildNew = req.BuildNew
 	if err := run.withSavedAgent(req.SavedAgent); err != nil {
 		return Run{}, err
 	}

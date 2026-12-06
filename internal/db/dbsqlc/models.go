@@ -67,6 +67,8 @@ type Agent struct {
 	ObservationID  pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	MonthlyCapUsd  float64
+	StateChangedAt pgtype.Timestamptz
 }
 
 type AgentRequest struct {
@@ -142,6 +144,8 @@ type AgentRequest struct {
 	ExtraCalls             int32
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
+	BuildNew               bool
+	WorkspaceID            pgtype.UUID
 	Context                []byte
 }
 
@@ -158,6 +162,46 @@ type AgentRequestBuild struct {
 	UpdatedAt      pgtype.Timestamptz
 	PlannedPanels  int32
 	FolderID       pgtype.UUID
+	WorkspaceID    pgtype.UUID
+}
+
+type AgentTrigger struct {
+	ID              pgtype.UUID
+	WorkspaceID     pgtype.UUID
+	AgentID         pgtype.UUID
+	Kind            string
+	Filter          []byte
+	CooldownSeconds int32
+	State           string
+	CursorXid       pgtype.Uint64
+	CursorSeq       pgtype.Int8
+	NextDueAt       pgtype.Timestamptz
+	RuleState       pgtype.Text
+	RuleSince       pgtype.Timestamptz
+	RuleValue       pgtype.Float8
+	RuleCheckedAt   pgtype.Timestamptz
+	RuleFiringID    pgtype.UUID
+	LastWokeAt      pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type AgentTriggerFiring struct {
+	ID           pgtype.UUID
+	WorkspaceID  pgtype.UUID
+	AgentID      pgtype.UUID
+	TriggerID    pgtype.UUID
+	TriggerKind  string
+	FiredAt      pgtype.Timestamptz
+	ResolvedAt   pgtype.Timestamptz
+	Outcome      string
+	Reason       string
+	Summary      string
+	DedupeKey    string
+	Hop          int32
+	RunID        pgtype.UUID
+	BlockID      pgtype.UUID
+	BlockVersion pgtype.Int4
 }
 
 type AgentWorker struct {
@@ -182,6 +226,7 @@ type Annotation struct {
 	Origin                 pgtype.Text
 	OriginClient           pgtype.Text
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type AppliedDashboard struct {
@@ -190,6 +235,7 @@ type AppliedDashboard struct {
 	ContentSha256 string
 	AppliedByID   pgtype.UUID
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type AuditEvent struct {
@@ -258,6 +304,7 @@ type Chat struct {
 	CreatedAt     pgtype.Timestamptz
 	LastTurnAt    pgtype.Timestamptz
 	Scope         []byte
+	WorkspaceID   pgtype.UUID
 }
 
 type ChatQueuedTurn struct {
@@ -274,6 +321,7 @@ type ChatQueuedTurn struct {
 	UpdatedAt       pgtype.Timestamptz
 	Model           pgtype.Text
 	Effort          pgtype.Text
+	WorkspaceID     pgtype.UUID
 	Context         []byte
 }
 
@@ -294,6 +342,7 @@ type Dashboard struct {
 	FolderID               pgtype.UUID
 	CreatedRunID           pgtype.UUID
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type DashboardHealth struct {
@@ -302,6 +351,7 @@ type DashboardHealth struct {
 	CheckedAt   pgtype.Timestamptz
 	Skipped     string
 	Issues      []byte
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardHealthStatus struct {
@@ -350,24 +400,28 @@ type DashboardVersion struct {
 	DatasourceUids   []string
 	Unverified       []byte
 	MergedProposalID pgtype.UUID
+	WorkspaceID      pgtype.UUID
 }
 
 type DashboardView struct {
 	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
 	ViewedAt    pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardViewDay struct {
 	DashboardID pgtype.UUID
 	UserID      pgtype.UUID
 	Day         pgtype.Date
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardViewer struct {
 	DashboardID pgtype.UUID
 	UserID      pgtype.UUID
 	SeenAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Datasource struct {
@@ -419,6 +473,7 @@ type EvidencePin struct {
 	BlockID          pgtype.UUID
 	PinnedByID       pgtype.UUID
 	PinnedAt         pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type Finding struct {
@@ -459,6 +514,8 @@ type Finding struct {
 	EvidenceWindows    []byte
 	Coverage           []byte
 	Hypotheses         []byte
+	Existing           []byte
+	WorkspaceID        pgtype.UUID
 }
 
 type Folder struct {
@@ -473,6 +530,7 @@ type Folder struct {
 	Personal      bool
 	OwnerID       pgtype.UUID
 	AdminsOnly    bool
+	WorkspaceID   pgtype.UUID
 }
 
 type FolderPermission struct {
@@ -482,6 +540,7 @@ type FolderPermission struct {
 	Level       string
 	CreatedByID pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type GrafanaConnection struct {
@@ -558,6 +617,7 @@ type Import struct {
 	CreatedByEmail  pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	GrafanaUid      string
+	WorkspaceID     pgtype.UUID
 }
 
 type InboxCursor struct {
@@ -702,6 +762,7 @@ type Observation struct {
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type ObservationBlock struct {
@@ -724,6 +785,7 @@ type ObservationBlock struct {
 	UpdatedAt     pgtype.Timestamptz
 	Height        pgtype.Int4
 	AgentText     bool
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationDashboard struct {
@@ -733,6 +795,7 @@ type ObservationDashboard struct {
 	CreatedByKind string
 	CreatedByID   pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationPin struct {
@@ -740,6 +803,7 @@ type ObservationPin struct {
 	DashboardID   pgtype.UUID
 	AnnotationID  pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationRca struct {
@@ -759,6 +823,7 @@ type ObservationRca struct {
 	OriginClient     pgtype.Text
 	RunID            pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type OidcLoginState struct {
@@ -798,6 +863,7 @@ type Proposal struct {
 	UpdatedAt    pgtype.Timestamptz
 	CloseReason  pgtype.Text
 	Awaits       string
+	WorkspaceID  pgtype.UUID
 }
 
 type ProposalRevision struct {
@@ -809,12 +875,14 @@ type ProposalRevision struct {
 	CreatedAt      pgtype.Timestamptz
 	CheckedPanels  pgtype.Int4
 	PanelsWithData pgtype.Int4
+	WorkspaceID    pgtype.UUID
 }
 
 type ProvisionError struct {
-	Path    string
-	Message string
-	SeenAt  pgtype.Timestamptz
+	Path        string
+	Message     string
+	SeenAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type ProvisionedDashboard struct {
@@ -824,6 +892,7 @@ type ProvisionedDashboard struct {
 	FolderTitle   string
 	LastError     string
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type PublicLink struct {
@@ -841,6 +910,28 @@ type PublicLink struct {
 	LastViewedAt  pgtype.Timestamptz
 	RcaID         pgtype.UUID
 	Label         string
+	WorkspaceID   pgtype.UUID
+}
+
+type QueryTerm struct {
+	WorkspaceID     pgtype.UUID
+	SubjectKind     string
+	DashboardID     pgtype.UUID
+	ObservationID   pgtype.UUID
+	SubjectID       pgtype.UUID
+	Version         int32
+	Extractor       int16
+	DatasourceUids  []string
+	DatasourceTypes []string
+	Metrics         []string
+	MetricPrefixes  []string
+	Selectors       []string
+	Services        []string
+	Tables          []string
+	DataPanels      int32
+	Unparsed        int32
+	Truncated       bool
+	IndexedAt       pgtype.Timestamptz
 }
 
 type RunSession struct {
@@ -848,6 +939,7 @@ type RunSession struct {
 	Attempt        int32
 	State          []byte
 	UpdatedAt      pgtype.Timestamptz
+	WorkspaceID    pgtype.UUID
 }
 
 type RunToken struct {
@@ -857,6 +949,7 @@ type RunToken struct {
 	ExpiresAt      pgtype.Timestamptz
 	ClaimEpoch     int32
 	TimeLimited    bool
+	WorkspaceID    pgtype.UUID
 }
 
 type SavedPrompt struct {
@@ -887,6 +980,7 @@ type SavedSearch struct {
 	OriginClient  pgtype.Text
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ServerInstance struct {
@@ -947,12 +1041,14 @@ type Snapshot struct {
 	RunID          pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	DatasourceUids []string
+	WorkspaceID    pgtype.UUID
 }
 
 type StarterContent struct {
-	Key      string
-	Ref      pgtype.UUID
-	SeededAt pgtype.Timestamptz
+	Key         string
+	Ref         pgtype.UUID
+	SeededAt    pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Team struct {

@@ -526,6 +526,8 @@ export const savedAgentKeys = {
   detail: (id: string) => ["saved-agents", "detail", id] as const,
   tools: (agentId: string | undefined) =>
     ["saved-agents", "tools", agentId ?? "mine"] as const,
+  triggers: (id: string) => ["saved-agents", "triggers", id] as const,
+  wakes: (id: string) => ["saved-agents", "wakes", id] as const,
 }
 
 export type AuditWindowKey = { q: string; since: string; until: string }

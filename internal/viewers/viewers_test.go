@@ -65,8 +65,8 @@ func (e *env) person(t *testing.T, name, display string) auth.Principal {
 }
 
 func (e *env) dashboard(t *testing.T) pgtype.UUID {
-	id, err := db.ParseUUID(scalar[string](t, e.d, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES ('CPU', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`))
+	id, err := db.ParseUUID(scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('00000000-0000-0000-0000-000000000001', 'CPU', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestOthersStopsAtFiftyViewers(t *testing.T) {
 	e := newEnv(t)
 	dash := e.dashboard(t)
 	e.d.Exec(t, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) SELECT 'test', 'u' || n, 'u' || n || '@example.com', 'U' || lpad(n::text, 2, '0') FROM generate_series(1, 52) n RETURNING id)
-INSERT INTO dashboard_viewers (dashboard_id, user_id, seen_at) SELECT $1, id, now() FROM u`, dash)
+INSERT INTO dashboard_viewers (workspace_id, dashboard_id, user_id, seen_at) SELECT '00000000-0000-0000-0000-000000000001', $1, id, now() FROM u`, dash)
 	first := auth.Principal{Kind: auth.KindUser, ID: scalar[string](t, e.d, `SELECT id::text FROM users WHERE name = 'U01'`)}
 	others, err := e.service.Others(t.Context(), first, dash)
 	if err != nil || len(others) != 50 || others[0].Name != "U02" || others[49].Name != "U51" {

@@ -472,11 +472,11 @@ func (e *env) dashboardUsing(t *testing.T, uid, folderSQL string) string {
 	var id string
 	err := e.db.SQLDB(t).QueryRowContext(t.Context(), `
 		WITH d AS (
-			INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
-			VALUES ('Uses '||$1, 1, 'user', $2, 'Ada', 'direct', `+folderSQL+`) RETURNING id
+			INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
+			VALUES ('00000000-0000-0000-0000-000000000001', 'Uses '||$1, 1, 'user', $2, 'Ada', 'direct', `+folderSQL+`) RETURNING id
 		)
-		INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name)
-		SELECT id, 1, jsonb_build_object('specVersion','0','title','Uses','panels',jsonb_build_array(jsonb_build_object('id','p','type','stat','title','t','datasource',$1::text,'gridPos',jsonb_build_object('x',0,'y',0,'w',6,'h',4),'queries',jsonb_build_array(jsonb_build_object('query','up'))))), 'v1', 'user', $2, 'Ada'
+		INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name)
+		SELECT '00000000-0000-0000-0000-000000000001', id, 1, jsonb_build_object('specVersion','0','title','Uses','panels',jsonb_build_array(jsonb_build_object('id','p','type','stat','title','t','datasource',$1::text,'gridPos',jsonb_build_object('x',0,'y',0,'w',6,'h',4),'queries',jsonb_build_array(jsonb_build_object('query','up'))))), 'v1', 'user', $2, 'Ada'
 		FROM d RETURNING dashboard_id::text`, uid, admin.ID).Scan(&id)
 	if err != nil {
 		t.Fatal(err)

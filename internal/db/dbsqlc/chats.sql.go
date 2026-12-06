@@ -19,12 +19,12 @@ WITH unqueued AS (
 ), archived AS (
   UPDATE chats SET archived_at = coalesce(archived_at, clock_timestamp())
   WHERE chats.id = $1 AND owner_kind = $2 AND owner_id = $3
-  RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
+  RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 ), turns AS (
   UPDATE agent_requests SET archived_at = coalesce(agent_requests.archived_at, clock_timestamp())
   FROM archived WHERE agent_requests.chat_id = archived.id
 )
-SELECT id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope FROM archived
+SELECT id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id FROM archived
 `
 
 type ArchiveChatParams struct {
@@ -45,6 +45,7 @@ type ArchiveChatRow struct {
 	CreatedAt     pgtype.Timestamptz
 	LastTurnAt    pgtype.Timestamptz
 	Scope         []byte
+	WorkspaceID   pgtype.UUID
 }
 
 func (q *Queries) ArchiveChat(ctx context.Context, arg ArchiveChatParams) (ArchiveChatRow, error) {
@@ -62,6 +63,7 @@ func (q *Queries) ArchiveChat(ctx context.Context, arg ArchiveChatParams) (Archi
 		&i.CreatedAt,
 		&i.LastTurnAt,
 		&i.Scope,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -94,7 +96,7 @@ func (q *Queries) AttachRunChatToDashboard(ctx context.Context, arg AttachRunCha
 const createChat = `-- name: CreateChat :one
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
 VALUES ($1, $2, $3, $4::text, $5::uuid, $6::uuid, $7::jsonb)
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
+RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
 type CreateChatParams struct {
@@ -130,6 +132,7 @@ func (q *Queries) CreateChat(ctx context.Context, arg CreateChatParams) (Chat, e
 		&i.CreatedAt,
 		&i.LastTurnAt,
 		&i.Scope,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -149,7 +152,7 @@ func (q *Queries) DeleteChatsEmptiedByDashboardDelete(ctx context.Context, dashb
 }
 
 const getChat = `-- name: GetChat :one
-SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, coalesce(owner.requested_by_name, '')::text AS owner_name, d.title AS dashboard_title
+SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, c.workspace_id, coalesce(owner.requested_by_name, '')::text AS owner_name, d.title AS dashboard_title
 FROM chats c
 LEFT JOIN LATERAL (
   SELECT t.requested_by_name FROM agent_requests t WHERE t.chat_id = c.id ORDER BY t.created_at, t.id LIMIT 1
@@ -178,6 +181,7 @@ type GetChatRow struct {
 	CreatedAt      pgtype.Timestamptz
 	LastTurnAt     pgtype.Timestamptz
 	Scope          []byte
+	WorkspaceID    pgtype.UUID
 	OwnerName      string
 	DashboardTitle pgtype.Text
 }
@@ -202,6 +206,7 @@ func (q *Queries) GetChat(ctx context.Context, arg GetChatParams) (GetChatRow, e
 		&i.CreatedAt,
 		&i.LastTurnAt,
 		&i.Scope,
+		&i.WorkspaceID,
 		&i.OwnerName,
 		&i.DashboardTitle,
 	)
@@ -227,7 +232,7 @@ func (q *Queries) GetOwnChatScope(ctx context.Context, arg GetOwnChatScopeParams
 }
 
 const listChatRequests = `-- name: ListChatRequests :many
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, context FROM agent_requests WHERE chat_id = $1 ORDER BY created_at, id
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new, workspace_id, context FROM agent_requests WHERE chat_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]AgentRequest, error) {
@@ -312,6 +317,8 @@ func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]A
 			&i.ExtraCalls,
 			&i.Model,
 			&i.Effort,
+			&i.BuildNew,
+			&i.WorkspaceID,
 			&i.Context,
 		); err != nil {
 			return nil, err
@@ -325,7 +332,7 @@ func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]A
 }
 
 const listChats = `-- name: ListChats :many
-SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, turns.count AS turns, coalesce(first.prompt, '')::text AS first_prompt, coalesce(first.requested_by_name, '')::text AS owner_name,
+SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, c.workspace_id, turns.count AS turns, coalesce(first.prompt, '')::text AS first_prompt, coalesce(first.requested_by_name, '')::text AS owner_name,
   last.id AS last_turn_id, coalesce(last.state, '')::text AS last_turn_state, coalesce(last.prompt, '')::text AS last_turn_prompt,
   coalesce(last.investigation, false)::boolean AS last_turn_investigation, last.subject_observation_id AS last_turn_subject_observation_id,
   last.anchor AS last_turn_anchor, last.block_id AS last_turn_block_id,
@@ -381,6 +388,7 @@ type ListChatsRow struct {
 	CreatedAt                    pgtype.Timestamptz
 	LastTurnAt                   pgtype.Timestamptz
 	Scope                        []byte
+	WorkspaceID                  pgtype.UUID
 	Turns                        int64
 	FirstPrompt                  string
 	OwnerName                    string
@@ -428,6 +436,7 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.CreatedAt,
 			&i.LastTurnAt,
 			&i.Scope,
+			&i.WorkspaceID,
 			&i.Turns,
 			&i.FirstPrompt,
 			&i.OwnerName,
@@ -453,7 +462,7 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 const setChatScope = `-- name: SetChatScope :one
 UPDATE chats SET scope = $1::jsonb
 WHERE id = $2 AND owner_kind = $3 AND owner_id = $4 AND archived_at IS NULL
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
+RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
 type SetChatScopeParams struct {
@@ -483,6 +492,7 @@ func (q *Queries) SetChatScope(ctx context.Context, arg SetChatScopeParams) (Cha
 		&i.CreatedAt,
 		&i.LastTurnAt,
 		&i.Scope,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -505,7 +515,7 @@ func (q *Queries) SetChatSubjectDashboard(ctx context.Context, arg SetChatSubjec
 const touchChat = `-- name: TouchChat :one
 UPDATE chats SET last_turn_at = clock_timestamp()
 WHERE id = $1 AND owner_kind = $2 AND owner_id = $3 AND archived_at IS NULL
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
+RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
 type TouchChatParams struct {
@@ -529,6 +539,7 @@ func (q *Queries) TouchChat(ctx context.Context, arg TouchChatParams) (Chat, err
 		&i.CreatedAt,
 		&i.LastTurnAt,
 		&i.Scope,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -542,7 +553,7 @@ WHERE id = (
   LIMIT 1
   FOR UPDATE
 )
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
+RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
 type TouchLatestDashboardChatParams struct {
@@ -566,6 +577,7 @@ func (q *Queries) TouchLatestDashboardChat(ctx context.Context, arg TouchLatestD
 		&i.CreatedAt,
 		&i.LastTurnAt,
 		&i.Scope,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

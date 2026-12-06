@@ -311,6 +311,7 @@ An event made through a key says which key, and an event made over MCP says whic
 | Run | `run.canceling` | The requester canceled a run a worker holds. |
 | Run | `run.succeeded`, `run.failed`, `run.canceled` | A run settles. |
 | Run | `run.kept` | The requester kept the build of a stopped run. |
+| Saved agent | `saved_agent.woke`, `saved_agent.wake_refused` | A [trigger](studio.md#triggers) wakes a saved agent, or a wake is refused with a reason. |
 | Thread | `thread.opened`, `thread.replied`, `thread.edited`, `thread.deleted` | A comment thread is opened, answered, edited or deleted. |
 | Thread | `thread.resolved`, `thread.reopened` | A thread is resolved or opened again. |
 | Thread | `thread.mentioned` | A message mentions a person or `@observe`. |
@@ -330,6 +331,10 @@ An event made through a key says which key, and an event made over MCP says whic
   The event has no folder, so only its actor and Admins see it.
   `datasource_access.requested` is written when a person [asks for read access](../teams/roles.md#ask-for-read-access-to-a-datasource) and holds only the datasource `uid`, never the reason.
   `datasource_access.granted` is written for each open request when a datasource becomes readable by everyone, and `datasource_access.declined` when an Admin declines one.
+- **Saved agent wake.**
+  The event belongs to the agent's observation, so whoever can read that observation sees it.
+  `data` holds the agent's `name`, the `trigger_id` and `trigger_kind`, the `firing_id`, the `hop`, a `reason` when the wake was refused, the `run_id` when it started a run, and a ready `text` such as `Woke Checkout watcher: error_rate for checkout above 5 (now 9)`.
+  A trigger that reads this log never sees a saved agent's own events or the events its own runs write, so an agent cannot wake itself.
 - **Finding.**
   The answer's observation records its own `observation.created` and block events.
   A finding whose run is `restricted`, or whose answer is [kept for what it is about](chat.md#answers-that-read-admin-only-data), records `finding.created` on its observation instead of its dashboard.

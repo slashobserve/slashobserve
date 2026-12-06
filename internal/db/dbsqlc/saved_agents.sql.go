@@ -24,7 +24,7 @@ func (q *Queries) DeleteSavedAgent(ctx context.Context, id pgtype.UUID) (int64, 
 }
 
 const getSavedAgent = `-- name: GetSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at FROM agents WHERE id = $1
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at FROM agents WHERE id = $1
 `
 
 func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -50,17 +50,19 @@ func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, err
 		&i.ObservationID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
 	)
 	return i, err
 }
 
 const insertSavedAgent = `-- name: InsertSavedAgent :one
 INSERT INTO agents (name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids,
-  model, effort, cost_cap_usd, observation_id)
+  model, effort, cost_cap_usd, monthly_cap_usd, observation_id)
 VALUES ($1, $2, $3, $4, $5::text[], $6::uuid[], $7::text[],
-  $8::uuid[], $9::uuid[], $10::text, $11::text, $12,
-  $13::uuid)
-RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at
+  $8::uuid[], $9::uuid[], $10::text, $11::text, $12, $13,
+  $14::uuid)
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
 `
 
 type InsertSavedAgentParams struct {
@@ -76,6 +78,7 @@ type InsertSavedAgentParams struct {
 	Model          pgtype.Text
 	Effort         pgtype.Text
 	CostCapUsd     float64
+	MonthlyCapUsd  float64
 	ObservationID  pgtype.UUID
 }
 
@@ -93,6 +96,7 @@ func (q *Queries) InsertSavedAgent(ctx context.Context, arg InsertSavedAgentPara
 		arg.Model,
 		arg.Effort,
 		arg.CostCapUsd,
+		arg.MonthlyCapUsd,
 		arg.ObservationID,
 	)
 	var i Agent
@@ -116,12 +120,14 @@ func (q *Queries) InsertSavedAgent(ctx context.Context, arg InsertSavedAgentPara
 		&i.ObservationID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
 	)
 	return i, err
 }
 
 const listSavedAgents = `-- name: ListSavedAgents :many
-SELECT a.id, a.workspace_id, a.name, a.owner_kind, a.owner_id, a.instructions, a.datasource_uids, a.folder_ids, a.tools, a.tell_user_ids, a.tell_team_ids, a.model, a.effort, a.activation, a.cost_cap_usd, a.state, a.observation_id, a.created_at, a.updated_at FROM agents a
+SELECT a.id, a.workspace_id, a.name, a.owner_kind, a.owner_id, a.instructions, a.datasource_uids, a.folder_ids, a.tools, a.tell_user_ids, a.tell_team_ids, a.model, a.effort, a.activation, a.cost_cap_usd, a.state, a.observation_id, a.created_at, a.updated_at, a.monthly_cap_usd, a.state_changed_at FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
 WHERE ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
@@ -182,6 +188,54 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 			&i.ObservationID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MonthlyCapUsd,
+			&i.StateChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSavedAgentsInStates = `-- name: ListSavedAgentsInStates :many
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at FROM agents WHERE state = ANY($1::text[]) ORDER BY id
+`
+
+func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) ([]Agent, error) {
+	rows, err := q.db.Query(ctx, listSavedAgentsInStates, states)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Agent
+	for rows.Next() {
+		var i Agent
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.Instructions,
+			&i.DatasourceUids,
+			&i.FolderIds,
+			&i.Tools,
+			&i.TellUserIds,
+			&i.TellTeamIds,
+			&i.Model,
+			&i.Effort,
+			&i.Activation,
+			&i.CostCapUsd,
+			&i.State,
+			&i.ObservationID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MonthlyCapUsd,
+			&i.StateChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -194,7 +248,7 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 }
 
 const lockSavedAgent = `-- name: LockSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at FROM agents WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at FROM agents WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -220,8 +274,63 @@ func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, er
 		&i.ObservationID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
 	)
 	return i, err
+}
+
+const moveSavedAgentsState = `-- name: MoveSavedAgentsState :many
+UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp()
+WHERE state = ANY($2::text[])
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
+`
+
+type MoveSavedAgentsStateParams struct {
+	ToState    string
+	FromStates []string
+}
+
+func (q *Queries) MoveSavedAgentsState(ctx context.Context, arg MoveSavedAgentsStateParams) ([]Agent, error) {
+	rows, err := q.db.Query(ctx, moveSavedAgentsState, arg.ToState, arg.FromStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Agent
+	for rows.Next() {
+		var i Agent
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.Instructions,
+			&i.DatasourceUids,
+			&i.FolderIds,
+			&i.Tools,
+			&i.TellUserIds,
+			&i.TellTeamIds,
+			&i.Model,
+			&i.Effort,
+			&i.Activation,
+			&i.CostCapUsd,
+			&i.State,
+			&i.ObservationID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MonthlyCapUsd,
+			&i.StateChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const savedAgentNameTaken = `-- name: SavedAgentNameTaken :one
@@ -262,6 +371,60 @@ func (q *Queries) SavedAgentOwnerNames(ctx context.Context, ids []pgtype.UUID) (
 	for rows.Next() {
 		var i SavedAgentOwnerNamesRow
 		if err := rows.Scan(&i.Kind, &i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const savedAgentSpendSince = `-- name: SavedAgentSpendSince :many
+SELECT a.id AS agent_id,
+  coalesce(sum(CASE
+    WHEN r.run_usage IS NOT NULL THEN
+      CASE WHEN r.finished_at >= $1 THEN coalesce((r.run_usage->>'cost_usd')::float8,
+        CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+      ELSE 0 END
+    WHEN r.status IN ('queued', 'running') THEN coalesce((s.state->'live'->>'cost_usd')::float8,
+      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+    ELSE 0 END), 0)::float8 AS cost_usd,
+  coalesce(sum(CASE
+    WHEN r.run_usage IS NULL AND r.status IN ('queued', 'running')
+      AND (s.state->'live'->>'cost_usd') IS NULL AND coalesce((s.state->'live'->>'model_calls')::int, 0) = 0
+    THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd)
+    ELSE 0 END), 0)::float8 AS held_usd
+FROM agents a
+LEFT JOIN agent_requests r ON r.scope #>> '{agent,id}' = a.id::text AND r.created_at >= $2
+LEFT JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts AND r.run_usage IS NULL AND r.status = 'running'
+WHERE a.id = ANY($3::uuid[])
+GROUP BY a.id
+`
+
+type SavedAgentSpendSinceParams struct {
+	Since        pgtype.Timestamptz
+	CreatedSince pgtype.Timestamptz
+	AgentIds     []pgtype.UUID
+}
+
+type SavedAgentSpendSinceRow struct {
+	AgentID pgtype.UUID
+	CostUsd float64
+	HeldUsd float64
+}
+
+func (q *Queries) SavedAgentSpendSince(ctx context.Context, arg SavedAgentSpendSinceParams) ([]SavedAgentSpendSinceRow, error) {
+	rows, err := q.db.Query(ctx, savedAgentSpendSince, arg.Since, arg.CreatedSince, arg.AgentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SavedAgentSpendSinceRow
+	for rows.Next() {
+		var i SavedAgentSpendSinceRow
+		if err := rows.Scan(&i.AgentID, &i.CostUsd, &i.HeldUsd); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -331,7 +494,7 @@ func (q *Queries) SavedAgentTellUsers(ctx context.Context, ids []pgtype.UUID) ([
 }
 
 const setSavedAgentObservation = `-- name: SetSavedAgentObservation :one
-UPDATE agents SET observation_id = $1 WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at
+UPDATE agents SET observation_id = $1 WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
 `
 
 type SetSavedAgentObservationParams struct {
@@ -362,12 +525,14 @@ func (q *Queries) SetSavedAgentObservation(ctx context.Context, arg SetSavedAgen
 		&i.ObservationID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
 	)
 	return i, err
 }
 
 const setSavedAgentState = `-- name: SetSavedAgentState :one
-UPDATE agents SET state = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at
+UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
 `
 
 type SetSavedAgentStateParams struct {
@@ -398,6 +563,8 @@ func (q *Queries) SetSavedAgentState(ctx context.Context, arg SetSavedAgentState
 		&i.ObservationID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
 	)
 	return i, err
 }
@@ -406,10 +573,10 @@ const updateSavedAgent = `-- name: UpdateSavedAgent :one
 UPDATE agents
 SET name = $1, instructions = $2, datasource_uids = $3::text[], folder_ids = $4::uuid[],
     tools = $5::text[], tell_user_ids = $6::uuid[], tell_team_ids = $7::uuid[],
-    model = $8::text, effort = $9::text, cost_cap_usd = $10,
+    model = $8::text, effort = $9::text, cost_cap_usd = $10, monthly_cap_usd = $11,
     updated_at = clock_timestamp()
-WHERE id = $11
-RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at
+WHERE id = $12
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
 `
 
 type UpdateSavedAgentParams struct {
@@ -423,6 +590,7 @@ type UpdateSavedAgentParams struct {
 	Model          pgtype.Text
 	Effort         pgtype.Text
 	CostCapUsd     float64
+	MonthlyCapUsd  float64
 	ID             pgtype.UUID
 }
 
@@ -438,6 +606,7 @@ func (q *Queries) UpdateSavedAgent(ctx context.Context, arg UpdateSavedAgentPara
 		arg.Model,
 		arg.Effort,
 		arg.CostCapUsd,
+		arg.MonthlyCapUsd,
 		arg.ID,
 	)
 	var i Agent
@@ -461,6 +630,8 @@ func (q *Queries) UpdateSavedAgent(ctx context.Context, arg UpdateSavedAgentPara
 		&i.ObservationID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
 	)
 	return i, err
 }

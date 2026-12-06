@@ -455,6 +455,10 @@ func (r *Registry) createObservation(ctx context.Context, input json.RawMessage)
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
+	run, _ := RunFrom(ctx)
+	if res, refused := existingCheckRefusal(run); refused {
+		return res, nil
+	}
 	if len(in.Blocks) > maxCreateBlocks {
 		return invalid("blocks takes at most %d items", maxCreateBlocks), nil
 	}

@@ -94,14 +94,14 @@ func (e *env) person(t *testing.T, name string, role auth.Role) auth.Principal {
 }
 
 func (e *env) dashboard(t *testing.T, folder pgtype.UUID, title string, by auth.Principal) string {
-	id := scalar[string](t, e.d, `INSERT INTO dashboards (folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES (coalesce($1::uuid, general_folder_id()), $2, 1, 'user', $3, $4, 'direct') RETURNING id::text`, folder, title, by.ID, by.Name)
-	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ($1, 1, '{}', 'first', 'user', $2, $3)`, id, by.ID, by.Name)
+	id := scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('00000000-0000-0000-0000-000000000001', coalesce($1::uuid, general_folder_id()), $2, 1, 'user', $3, $4, 'direct') RETURNING id::text`, folder, title, by.ID, by.Name)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, '{}', 'first', 'user', $2, $3)`, id, by.ID, by.Name)
 	return id
 }
 
 func (e *env) observation(t *testing.T, title string, by auth.Principal) string {
-	return scalar[string](t, e.d, `INSERT INTO observations (folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES (general_folder_id(), $1, 'user', $2, $3) RETURNING id::text`, title, by.ID, by.Name)
+	return scalar[string](t, e.d, `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', general_folder_id(), $1, 'user', $2, $3) RETURNING id::text`, title, by.ID, by.Name)
 }
 
 func by(p auth.Principal) actor.Actor {
@@ -376,8 +376,8 @@ func TestAnAppendWritesTheRowItsAuditEventAndANotice(t *testing.T) {
 	ops := foldertest.Open(t, e.d, "Ops")
 	dash := e.dashboard(t, ops, "Checkout", bob)
 	obs := e.observation(t, "Outage", bob)
-	saved := scalar[string](t, e.d, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-VALUES ('logs', 'Errors', 'loki', '{app="x"}', 'now-1h', 'now', $1, 'user', $2, 'Bob') RETURNING id::text`, ops, bob.ID)
+	saved := scalar[string](t, e.d, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Errors', 'loki', '{app="x"}', 'now-1h', 'now', $1, 'user', $2, 'Bob') RETURNING id::text`, ops, bob.ID)
 	general := scalar[string](t, e.d, `SELECT general_folder_id()::text`)
 
 	listener := connect(t, e.d)
@@ -530,8 +530,8 @@ func TestAMoveCarriesOnlyItsOwnersRowsToTheNewFolder(t *testing.T) {
 	moved := uid(t, e.dashboard(t, pgtype.UUID{}, "Checkout", bob))
 	stays := uid(t, e.dashboard(t, pgtype.UUID{}, "Payments", bob))
 	obs := uid(t, e.observation(t, "Outage", bob))
-	saved := uid(t, scalar[string](t, e.d, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-VALUES ('logs', 'Errors', 'loki', '{app="x"}', 'now-1h', 'now', general_folder_id(), 'user', $1, 'Bob') RETURNING id::text`, bob.ID))
+	saved := uid(t, scalar[string](t, e.d, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Errors', 'loki', '{app="x"}', 'now-1h', 'now', general_folder_id(), 'user', $1, 'Bob') RETURNING id::text`, bob.ID))
 	e.add(t, Entry{Type: TypeDashboardCreated, TargetID: moved, Owner: OnDashboard(moved), Actor: by(bob)})
 	e.add(t, Entry{Type: TypeDashboardCreated, TargetID: stays, Owner: OnDashboard(stays), Actor: by(bob)})
 	e.add(t, Entry{Type: TypeObservationCreated, TargetID: obs, Owner: OnObservation(obs), Actor: by(bob)})
@@ -910,7 +910,7 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 		return insert(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
 	}
 	failedRun := func(columns, values string, args ...any) string {
-		return insert(`INSERT INTO agent_requests (requested_by_kind, requested_by_id, requested_by_name, state, status, `+columns+`) VALUES ('user', $1, 'Ann', 'failed', 'failed', `+values+`)`, append([]any{w.ann.ID}, args...)...)
+		return insert(`INSERT INTO agent_requests (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, status, `+columns+`) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', 'failed', `+values+`)`, append([]any{w.ann.ID}, args...)...)
 	}
 
 	w.owned = e.add(t, Entry{Type: TypeDashboardCreated, TargetID: dash, Owner: OnDashboard(dash), Actor: by(w.ann)})
@@ -923,7 +923,7 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 
 	second := insert(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1)`, w.dash)
 	asked := message(second, "why is p99 high?", w.ann)
-	run := insert(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, thread_message_id) VALUES ('why is p99 high?', 'ask', 'user', $1, 'Ann', $2)`, w.ann.ID, asked)
+	run := insert(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, thread_message_id) VALUES ('00000000-0000-0000-0000-000000000001', 'why is p99 high?', 'ask', 'user', $1, 'Ann', $2)`, w.ann.ID, asked)
 	answer := insert(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, run_id) VALUES ($1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
 	w.reply = e.add(t, Entry{Type: TypeThreadReplied, TargetID: uid(t, second), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": answer, "object": map[string]any{"kind": "annotation", "id": w.dash}}})
@@ -941,10 +941,10 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 		}
 	}
 
-	closed := insert(`INSERT INTO proposals (dashboard_id, state, title, author_kind, author_id, author_name, closed_at, closed_by_kind, closed_by_id, closed_by_name, close_reason)
-VALUES ($1, 'discarded', 'Faster p99', 'user', $2, 'Ann', now(), 'user', $3, 'Bob', 'superseded by v3')`, w.dash, w.ann.ID, w.bob.ID)
+	closed := insert(`INSERT INTO proposals (workspace_id, dashboard_id, state, title, author_kind, author_id, author_name, closed_at, closed_by_kind, closed_by_id, closed_by_name, close_reason)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'discarded', 'Faster p99', 'user', $2, 'Ann', now(), 'user', $3, 'Bob', 'superseded by v3')`, w.dash, w.ann.ID, w.bob.ID)
 	e.add(t, Entry{Type: TypeProposalDiscarded, TargetID: uid(t, closed), Owner: OnDashboard(dash), Actor: by(w.bob)})
-	opened := insert(`INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name) VALUES ($1, 'Add an error panel', 'user', $2, 'Bob')`, w.dash, w.bob.ID)
+	opened := insert(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Add an error panel', 'user', $2, 'Bob')`, w.dash, w.bob.ID)
 	e.add(t, Entry{Type: TypeProposalOpened, TargetID: uid(t, opened), Owner: OnDashboard(dash), Actor: by(w.bob)})
 
 	request := insert(`INSERT INTO access_requests (id, dashboard_id, requester_kind, requester_id, requester_name, note, granters) VALUES (gen_random_uuid(), $1, 'user', $2, 'Bob', 'need it for on-call', ARRAY[$3::uuid])`, w.dash, w.bob.ID, w.ann.ID)

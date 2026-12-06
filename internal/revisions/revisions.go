@@ -268,6 +268,7 @@ type Request struct {
 	Services       []string
 
 	SavedAgent *AgentScope
+	BuildNew   bool
 
 	Context []ContextRef
 

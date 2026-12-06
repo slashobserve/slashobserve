@@ -185,7 +185,7 @@ func TestStructuredScopesTheDatasourcesAndGuide(t *testing.T) {
 	asOf := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	task := Task{
 		Mode: tools.ModeSuggest, Source: "web", Prompt: "why", PanelID: "p1", From: &from, TimeZone: "Europe/Berlin", AsOf: &asOf,
-		Attempt: 2, Observations: []string{"o1"}, Datasources: []string{"prom", "audit"}, Pointer: Pointer{BlockID: "b1", ThreadAsk: true},
+		Attempt: 2, Observations: []string{"o1"}, Datasources: []string{"prom", "audit"}, Pointer: Pointer{BlockID: "b1", ThreadAsk: true}, BuildNew: true,
 		Context: []revisions.ContextRef{{Kind: revisions.ContextDashboard, ID: "d1", Name: "Checkout"}},
 	}
 	d := dashboard(t)
@@ -199,7 +199,7 @@ func TestStructuredScopesTheDatasourcesAndGuide(t *testing.T) {
 		Mode: tools.ModeSuggest, Source: "web", Prompt: "why", PanelID: s("p1"), From: &fromUTC, TimeZone: s("Europe/Berlin"),
 		Zone: &tools.BriefZone{Label: "CET", OffsetSeconds: 3600}, AsOf: &asOf, Attempt: 2, Observations: []string{"o1"},
 		Pointer:        tools.BriefPointer{BlockID: s("b1"), ThreadAsk: true},
-		DatasourceUIDs: []string{"prom", "audit"}, Services: []string{},
+		DatasourceUIDs: []string{"prom", "audit"}, Services: []string{}, BuildNew: true,
 		Context: []revisions.ContextRef{{Kind: revisions.ContextDashboard, ID: "d1", Name: "Checkout"}},
 	}
 	if !reflect.DeepEqual(got.Request, wantRequest) {

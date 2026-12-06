@@ -128,8 +128,8 @@ func TestThePeopleListIsPagedAndOffersOnlyTheMovesEachPersonAllows(t *testing.T)
 	gone := e.person("gone", auth.RoleEditor)
 	e.d.Exec(t, `UPDATE users SET role_source = 'group', role_group = 'ops' WHERE id = $1`, locked.ID)
 	e.d.Exec(t, `UPDATE users SET deactivated_at = now(), deactivated_by_name = 'root' WHERE id = $1`, gone.ID)
-	e.d.Exec(t, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
-		VALUES ('Mine', 1, 'user', $1, 'gone', 'direct', (SELECT id FROM folders WHERE owner_id = $1))`, gone.ID)
+	e.d.Exec(t, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'Mine', 1, 'user', $1, 'gone', 'direct', (SELECT id FROM folders WHERE owner_id = $1))`, gone.ID)
 	e.d.Exec(t, `UPDATE users SET created_at = now() - (interval '1 minute' * (SELECT count(*) FROM users u2 WHERE u2.name > users.name))`)
 
 	byName := map[string]map[string]any{}

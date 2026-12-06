@@ -74,7 +74,7 @@ INSERT INTO agent_requests (
   @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('origin')::text, @client_id,
   'failed', 'failed', @failure_code, @error, clock_timestamp()
 )
-ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+ON CONFLICT (workspace_id, requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: TouchQueuedChat :exec

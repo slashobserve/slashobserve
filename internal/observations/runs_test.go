@@ -129,8 +129,8 @@ func TestARunWithNoObservationOpensOneWhereItsRequesterMayWrite(t *testing.T) {
 		t.Errorf("a key's run = %v %v", keyed, err)
 	}
 	full := w.create(t, ed, w.general, "Full")
-	w.db.Exec(t, `INSERT INTO observation_blocks (observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name)
-		SELECT $1, 'text', 'live', g, 'full', '{"markdown":"m"}', 'user', $2, 'ed' FROM generate_series(0, 99) g`, full.ID, ed.ID)
+	w.db.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name)
+		SELECT '00000000-0000-0000-0000-000000000001', $1, 'text', 'live', g, 'full', '{"markdown":"m"}', 'user', $2, 'ed' FROM generate_series(0, 99) g`, full.ID, ed.ID)
 	if got, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, full.ID)}); err != nil || got.Valid {
 		t.Errorf("a full observation = %v %v", got, err)
 	}
@@ -304,7 +304,7 @@ func TestAChatAndItsObservationShareRenames(t *testing.T) {
 	w.user(t, "other", auth.RoleEditor)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	chat := w.run(t, ed, nil, "chat")
-	w.db.Exec(t, `INSERT INTO chats (id, owner_kind, owner_id) VALUES ($1, 'user', $2)`, chat, ed.ID)
+	w.db.Exec(t, `INSERT INTO chats (workspace_id, id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2)`, chat, ed.ID)
 	w.db.Exec(t, `UPDATE agent_requests SET chat_id = id WHERE id = $1`, chat)
 	o := w.create(t, ed, w.general, "Shared title")
 	w.db.Exec(t, `UPDATE observations SET run_id = $2 WHERE id = $1`, o.ID, chat)
@@ -442,10 +442,10 @@ func TestTheObservationShowsItsThreadAndAnsweredFindings(t *testing.T) {
 	thread := w.uuid(t, `INSERT INTO threads (observation_id) VALUES ($1) RETURNING id`, o.ID)
 	w.db.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, 'a', 'user', $2, 'ed'), ($1, 'b', 'user', $2, 'ed')`, thread, ed.ID)
 	run := w.run(t, ed, nil, "why")
-	w.db.Exec(t, `INSERT INTO findings (agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id, confidence, impact)
-		VALUES ($1, 'f', 'm', now() - interval '1 hour', now(), 'user', $2, 'ed', $3, 'high', 'checkout down')`, run, ed.ID, o.ID)
-	w.db.Exec(t, `INSERT INTO observation_blocks (observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
-		VALUES ($1, 'text', 'live', 0, 'full', '{"markdown":"answer"}', 'user', $2, 'ed', $3)`, o.ID, ed.ID, run)
+	w.db.Exec(t, `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id, confidence, impact)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'f', 'm', now() - interval '1 hour', now(), 'user', $2, 'ed', $3, 'high', 'checkout down')`, run, ed.ID, o.ID)
+	w.db.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 0, 'full', '{"markdown":"answer"}', 'user', $2, 'ed', $3)`, o.ID, ed.ID, run)
 	rec := w.api.do(t, "ed", http.MethodGet, "/api/v1/observations/"+o.ID, "")
 	wantStatus(t, rec, http.StatusOK)
 	got := decode[map[string]map[string]any](t, rec)["observation"]

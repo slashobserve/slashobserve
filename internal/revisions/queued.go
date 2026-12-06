@@ -22,6 +22,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
+	"github.com/slashobserve/slashobserve/internal/scheduler"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -236,25 +238,47 @@ func (s *Service) queuedTurnDue(ctx context.Context, q *dbsqlc.Queries, row dbsq
 		return fmt.Errorf("mark queued chat turn due: %w", err)
 	}
 	if marked > 0 {
+		start := queuedStart{chat: row.ChatID}
+		start.workspace, _ = workspace.From(ctx)
 		select {
-		case s.queuedKick <- row.ChatID:
+		case s.queuedKick <- start:
 		default:
 		}
 	}
 	return nil
 }
 
-func (s *Service) RunQueuedTurns(ctx context.Context) {
+type queuedStart struct {
+	workspace workspace.Workspace
+	chat      pgtype.UUID
+}
+
+func (k queuedStart) context(ctx context.Context) context.Context {
+	if k.workspace.ID == uuid.Nil {
+		return ctx
+	}
+	return workspace.With(ctx, k.workspace)
+}
+
+func (s *Service) startDueIn(served *workspace.Served) func(context.Context) error {
+	return scheduler.PerWorkspace(served, func(ctx context.Context) error {
+		_, err := s.StartDueQueuedTurns(ctx)
+		return err
+	})
+}
+
+func (s *Service) RunQueuedTurns(ctx context.Context, served *workspace.Served) {
 	tick := time.NewTicker(QueuedTurnPollEvery)
 	defer tick.Stop()
+	startDue := s.startDueIn(served)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case id := <-s.queuedKick:
-			s.startChatQueuedTurn(ctx, id)
+		case kick := <-s.queuedKick:
+			s.startChatQueuedTurn(kick.context(ctx), kick.chat)
 		case <-tick.C:
-			if _, err := s.StartDueQueuedTurns(ctx); err != nil && ctx.Err() == nil {
+			if err := startDue(ctx); err != nil && ctx.Err() == nil {
 				s.logger.WarnContext(ctx, "start queued chat turns", logattrs.Failure("queued_turn_claim_failed", err)...)
 			}
 		}

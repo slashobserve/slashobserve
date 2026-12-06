@@ -27,9 +27,9 @@ func evidenceOn(t *testing.T, datasource string) []spec.Panel {
 
 func (w *world) chatAsk(t *testing.T, by auth.Principal, dashboard, subject any) pgtype.UUID {
 	t.Helper()
-	chat := w.uuid(t, `INSERT INTO chats (owner_kind, owner_id) VALUES ($1, $2) RETURNING id`, string(by.Kind), by.ID)
-	return w.uuid(t, `INSERT INTO agent_requests (dashboard_id, subject_observation_id, chat_id, prompt, requested_by_kind, requested_by_id, requested_by_name, intent, kind)
-		VALUES ($1, $2, $3, 'Why did checkout fail?', $4, $5, $6, 'ask', 'investigate') RETURNING id`, dashboard, subject, chat, string(by.Kind), by.ID, by.Name)
+	chat := w.uuid(t, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id`, string(by.Kind), by.ID)
+	return w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, subject_observation_id, chat_id, prompt, requested_by_kind, requested_by_id, requested_by_name, intent, kind)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, 'Why did checkout fail?', $4, $5, $6, 'ask', 'investigate') RETURNING id`, dashboard, subject, chat, string(by.Kind), by.ID, by.Name)
 }
 
 func (w *world) answered(t *testing.T, by auth.Principal, run pgtype.UUID, dashboard pgtype.UUID, evidence []spec.Panel) findings.Finding {
@@ -139,8 +139,8 @@ func TestAShareIsRefusedForTheWrongRunOrTarget(t *testing.T) {
 	queued := w.chatAsk(t, ed, board, nil)
 	unanswered := w.chatAsk(t, ed, board, nil)
 	w.exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded' WHERE id = $1`, unanswered)
-	notChat := w.uuid(t, `INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES ($1, 'x', 1, 'user', $2, 'ed', 'apply') RETURNING id`, board, ed.ID)
+	notChat := w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'x', 1, 'user', $2, 'ed', 'apply') RETURNING id`, board, ed.ID)
 	others := w.chatAsk(t, other, board, nil)
 
 	for _, tc := range []struct {
@@ -251,7 +251,7 @@ func TestAnAnswerOnlyAdminsMayReadIsNotSharedWhereOthersRead(t *testing.T) {
 	if _, err := w.svc.ShareRun(ctxAs(t, ad), ad, threads.ShareInput{RunID: readOnly, ThreadID: id(t, th.Thread.ID)}); !errors.Is(err, folders.ErrRestrictedAnswer) {
 		t.Errorf("share of a run that read audit = %v, want ErrRestrictedAnswer", err)
 	}
-	vault := w.uuid(t, `INSERT INTO folders (title, admins_only) VALUES ('Vault', true) RETURNING id`)
+	vault := w.uuid(t, `INSERT INTO folders (workspace_id, title, admins_only) VALUES ('00000000-0000-0000-0000-000000000001', 'Vault', true) RETURNING id`)
 	secret := w.dashboard(t, ad, vault, "Audit")
 	inVault := w.chatAsk(t, ad, secret, nil)
 	w.answered(t, ad, inVault, secret, evidenceOn(t, "audit"))

@@ -221,6 +221,7 @@ export const runBrief = z.object({
         })
       )
       .default([]),
+    build_new: z.boolean().default(false),
   }),
   current: z
     .object({

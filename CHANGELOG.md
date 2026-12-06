@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00025 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00037 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -60,6 +60,28 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
   The API is `/api/v1/saved-agents`, the MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and the CLI is `observe agents`.
+- Monthly budgets and an Admin pause for saved agents.
+  Each saved agent has a `monthly_cap_usd` (default 50, at most 100000) on top of its `cost_cap_usd` per run, which may not exceed it.
+  Saved agents from before monthly budgets get a monthly budget of 50 US dollars, or their per-run budget when that is higher, and Run now counts the per-run budget of runs still going against the month, so several quick runs cannot overspend it.
+  The month is the calendar month in UTC and its spend is the sum of the agent's runs' `cost_usd`; a run whose model had no price counts as its per-run cap, never as zero, and a run is capped at what is left of the month.
+  At the cap the agent moves to `paused_budget`, within a minute through a leader-only job or at once when someone runs it, and runs again when the month turns or its cap is raised; `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` still applies on top.
+  `GET /api/v1/saved-agents` and the agent itself now return `monthly_cap_usd`, `spent_this_month_usd` and `state_changed_at`, `POST` and `PATCH` take `monthly_cap_usd`, `observe agents create` and `update` take `--monthly-budget`, and the MCP tools take `monthly_cap_usd`.
+  The new states are `paused_budget` and `paused_admin`; Run now on a `paused`, `paused_budget` or stopped agent starts nothing and answers 409 with the reason, and on a `paused_admin` agent a person can still run it by hand.
+  `POST /api/v1/saved-agents/pause-all` and `/resume-all` (`observe agents pause-all` and `resume-all`, and **Pause all** and **Resume all** in Agent Studio) are for an Admin only: no MCP tool, agent or trigger can call them.
+  Every budget pause and resume and every Pause all and Resume all is in the audit trail as `saved_agent.pause_budget`, `saved_agent.resume_budget`, `saved_agent.pause_all` and `saved_agent.resume_all`.
+- Triggers for saved agents: an event in the activity log, a rule on one service's signal, or a schedule wakes the agent as its owner.
+  `GET` and `POST /api/v1/saved-agents/{id}/triggers`, `POST .../triggers/backtest`, `PATCH` and `DELETE .../triggers/{trigger_id}` and `GET .../wakes` are the API, `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` the MCP tools, and `observe agents triggers` (`list`, `create`, `update`, `backtest`, `delete`) and `observe agents wakes` the CLI.
+  A rule reads Prometheus span metrics through one server-built, time-bounded query that rules on the same series share, a workspace holds at most 200 rules and an agent 20 triggers, and `no_data` and `error` never wake an agent.
+  A wake checks the owner's access, the agent's state, its budget, the trigger's cooldown, duplicates in the last 10 minutes and a hop limit of 3, and it never wakes the agent that wrote the event.
+  Every wake and refused wake is in the activity log as `saved_agent.woke` and `saved_agent.wake_refused`, puts an Inbox item (reason `saved_agent_wake`) on the agent's Tell list with the reason, and a rule's episode is one section in the agent's observation.
+  A draft trigger can be backtested over 7 days, read only, with the number of wakes and the spend they would cost.
+  A new trigger starts `paused` on a server whose model provider is not `replay`; migration 00035 adds `agent_triggers` and `agent_trigger_firings`.
+- Agents check what already exists before they build.
+  `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
+  A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.
+  When it lists a match the run ends with `save_finding` naming up to 5 of them in the new `existing` field, which `GET /api/v1/findings/{id}` and a run's finding return as each one is now, with its title, url, folder, owner and last change, and without any the reader cannot view.
+  `POST /api/v1/observe` takes `build_new` on a request for a new dashboard to skip the check, which the chat's **Build a new one anyway** button sends; any other request with it answers 400 `invalid_request`, and `get_run_brief` returns it in `request`.
+  Migrations 00027 to 00030 add `query_terms`, the `any_words_query` function, `agent_requests.build_new` and `findings.existing`.
 - Settings, chart values and the models a run may use (#465, #469, #474, #476).
   `SLASHOBSERVE_LLM_MODELS` (Helm `llm.models`) lists other models of the same provider, at most 19 besides `SLASHOBSERVE_LLM_MODEL`, each at most 200 printable ASCII bytes without a space; it needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`.
   A run picks its model with `model` on `POST /api/v1/observe`, `POST /api/v1/threads`, `POST /api/v1/threads/{id}/messages` and `PUT /api/v1/chats/{id}/queued-turn`, with `model` on the MCP tool `start_run` and with `--model` on `observe` prompts and `observe investigate`; a model outside the list answers `400 model_not_allowed` and starts nothing.
@@ -156,6 +178,11 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A database name that is not plain lowercase letters, digits and `_`, or is longer than 46 bytes, gets `slashobserve_app_` and the first 16 hex digits of its MD5 instead; the production guide gives a query for it.
   Saved prompts, starred dashboards and home dashboards belong to a workspace under row-level security (migration 00019), and so do teams, team members, service accounts and their keys (migration 00020) and datasources, datasource access requests, outbound domains and draft query spend (migration 00021).
   MCP sources and their tools, Grafana connections and their syncs, and webhooks and their deliveries follow (migration 00023), and each workspace checks outbound calls against its own allowed domains.
+  Folders, folder permissions and saved searches follow (migration 00026); folder titles, the General folder and each person's personal folder are unique within a workspace.
+  Dashboards, their versions, dashboard imports, annotations and the records of provisioned and applied dashboard files and of starter content follow (migration 00031); an imported Grafana dashboard uid is unique within a workspace.
+  Dashboard health checks, views and viewers follow (migration 00032), and the indexes that prune them lead with the workspace.
+  Observations, their blocks, snapshots, RCAs and pins, evidence pins, findings and public links follow (migration 00033), and a public link opens in the workspace it belongs to.
+  Runs, their builds, sessions and run tokens, chats and their queued turns, and proposals and their revisions follow (migrations 00036 and 00037, with the large indexes built concurrently); a run's client id is unique within a workspace, a run token on `/mcp` opens in its run's workspace, and run claims and queued turns run per workspace.
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.

@@ -189,7 +189,7 @@ func (s *Service) createRow(ctx context.Context, q *dbsqlc.Queries, who actor.Ac
 	if err := placement.RunWrite(ctx, q, who, folderID); err != nil {
 		return dbsqlc.Observation{}, err
 	}
-	row, err := q.CreateObservation(ctx, dbsqlc.CreateObservationParams{
+	row, err := s.createObservation(ctx, q, dbsqlc.CreateObservationParams{
 		FolderID:      folderID,
 		Title:         title,
 		TimeFrom:      timestamptz(in.From),

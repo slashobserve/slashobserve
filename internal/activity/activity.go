@@ -76,6 +76,9 @@ const (
 	TypeDatasourceAccessGranted   = "datasource_access.granted"
 	TypeDatasourceAccessDeclined  = "datasource_access.declined"
 
+	TypeSavedAgentWoke        = "saved_agent.woke"
+	TypeSavedAgentWakeRefused = "saved_agent.wake_refused"
+
 	TypeUserRoleChanged           = "user.role_changed"
 	TypeUserSignedOutEverywhere   = "user.signed_out_everywhere"
 	TypeUserInvited               = "user.invited"
@@ -120,6 +123,11 @@ var datasourceAccessTypes = []string{
 	TypeDatasourceAccessRequested,
 	TypeDatasourceAccessGranted,
 	TypeDatasourceAccessDeclined,
+}
+
+var savedAgentTypes = []string{
+	TypeSavedAgentWoke,
+	TypeSavedAgentWakeRefused,
 }
 
 var adminTypes = []string{
@@ -203,7 +211,7 @@ var workspaceTypes = []string{
 	TypeRunKept,
 }
 
-var knownTypes = slices.Concat(workspaceTypes, publicLinkTypes, accessRequestTypes, datasourceAccessTypes, adminTypes)
+var knownTypes = slices.Concat(workspaceTypes, publicLinkTypes, accessRequestTypes, datasourceAccessTypes, savedAgentTypes, adminTypes)
 
 func Types() []string { return slices.Clone(knownTypes) }
 

@@ -35,6 +35,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/public"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/tctest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -108,7 +109,7 @@ type world struct {
 	general pgtype.UUID
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T, alsoServed ...workspace.Workspace) *world {
 	t.Helper()
 	d := dbtest.New(t)
 	prom, err := prometheus.New(prometheus.Options{URL: promURL})
@@ -135,8 +136,8 @@ func newWorld(t *testing.T) *world {
 	w.links = public.New(d.DB, access, w.dash, registry, &url.URL{Scheme: "https", Host: "observe.example.com"}, logger,
 		public.WithRCAs(w.obs), public.WithVariableOptions(w.options))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
-	handler := public.NewHandler(w.links, access, logger)
-	w.api = newClient(handler.Register, handler.RegisterPublic)
+	handler := public.NewHandler(w.links, access, workspace.NewServed(append([]workspace.Workspace{workspace.Default()}, alsoServed...)...), logger)
+	w.api = newClient(handler.Register, handler.RegisterPublic, handler.InLinkWorkspace)
 	return w
 }
 
@@ -215,9 +216,9 @@ type client struct {
 	people map[string]auth.Principal
 }
 
-func newClient(register func(auth.Routes), registerPublic func(*gin.RouterGroup)) *client {
+func newClient(register func(auth.Routes), registerPublic func(*gin.RouterGroup), inLinkWorkspace gin.HandlerFunc) *client {
 	c := &client{engine: gin.New(), people: map[string]auth.Principal{}}
-	registerPublic(c.engine.Group("/api/v1/public"))
+	registerPublic(c.engine.Group("/api/v1/public", inLinkWorkspace))
 	c.engine.Use(func(g *gin.Context) {
 		c.mu.Lock()
 		p, ok := c.people[g.GetHeader("X-As")]

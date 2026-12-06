@@ -126,8 +126,8 @@ func TestANewReleaseUpdatesAStarterAndKeepsSomeoneElsesEditsAsACopy(t *testing.T
 		t.Fatal(err)
 	}
 	overview := e.strings(`SELECT ref::text FROM starter_content WHERE key = 'audit/dashboards/overview'`)[0]
-	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
-		SELECT dashboard_id, 2, 1, spec, 'my edit', 'user', gen_random_uuid(), 'Ada' FROM dashboard_versions WHERE dashboard_id = $1 AND version = 1`, overview)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
+		SELECT '00000000-0000-0000-0000-000000000001', dashboard_id, 2, 1, spec, 'my edit', 'user', gen_random_uuid(), 'Ada' FROM dashboard_versions WHERE dashboard_id = $1 AND version = 1`, overview)
 	e.d.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1`, overview)
 
 	e.seed.shipped = func() ([]Starter, error) {
@@ -166,7 +166,7 @@ func TestADeletedStarterIsAddedAgainButADeletedFolderIsNot(t *testing.T) {
 func TestAnExistingAuditFolderIsAdoptedOnlyWhenAdminsOnly(t *testing.T) {
 	t.Parallel()
 	open := newEnv(t)
-	open.d.Exec(t, `INSERT INTO folders (title) VALUES ('Audit')`)
+	open.d.Exec(t, `INSERT INTO folders (workspace_id, title) VALUES ('00000000-0000-0000-0000-000000000001', 'Audit')`)
 	open.mustSeed()
 	if n := len(open.strings(auditDashboards)); n != 0 {
 		t.Fatalf("%d starters added to a folder everyone can see", n)
@@ -176,7 +176,7 @@ func TestAnExistingAuditFolderIsAdoptedOnlyWhenAdminsOnly(t *testing.T) {
 	}
 
 	closed := newEnv(t)
-	closed.d.Exec(t, `INSERT INTO folders (title, admins_only) VALUES ('Audit', true)`)
+	closed.d.Exec(t, `INSERT INTO folders (workspace_id, title, admins_only) VALUES ('00000000-0000-0000-0000-000000000001', 'Audit', true)`)
 	closed.mustSeed()
 	if n := len(closed.strings(auditDashboards)); n != 4 {
 		t.Fatalf("%d starters added to an existing Admins-only folder, want 4", n)

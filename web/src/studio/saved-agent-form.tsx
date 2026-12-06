@@ -200,6 +200,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
   const nameId = useId()
   const instructionsId = useId()
   const budgetId = useId()
+  const monthlyId = useId()
   const navigate = useNavigate()
   const create = useCreateSavedAgent()
   const update = useUpdateSavedAgent(agent?.id ?? "")
@@ -376,6 +377,24 @@ export function SavedAgentForm({ agent, initial }: Props) {
             value={form.budget}
             onChange={(event) => change({ budget: event.target.value })}
           />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={monthlyId} className="text-sm font-semibold">
+            Budget per month (USD)
+          </Label>
+          <Input
+            id={monthlyId}
+            inputMode="decimal"
+            autoComplete="off"
+            className="w-32"
+            value={form.monthlyBudget}
+            onChange={(event) => change({ monthlyBudget: event.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            When the month&apos;s budget is spent, the agent pauses until the
+            1st (UTC) or until someone raises it. The workspace&apos;s daily
+            limit still applies.
+          </p>
         </div>
         {shown === null ? null : (
           <Alert variant="destructive">

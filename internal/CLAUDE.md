@@ -12,7 +12,7 @@ Package rules live next to the code and load when a file there is read.
 - `runsession/CLAUDE.md`: the run session, its locks, usage and cost.
 - `claims/CLAUDE.md`: claimers, offers and release.
 - `dashboards/CLAUDE.md`: versions, saves, builds, rebase and `unverified`.
-- `queryproxy/CLAUDE.md`: slots, caches and the eight routes that run queries outside a saved Spec.
+- `queryproxy/CLAUDE.md`: slots, caches and the nine routes that run queries outside a saved Spec.
 - `datasource/CLAUDE.md`: transports, health and datasource references.
 - `db/CLAUDE.md`: migrations, search functions and the direct connection.
 - `activity/CLAUDE.md`: the activity log, its owner locks and the inbox.
@@ -59,6 +59,7 @@ Only packages whose purpose the name does not make obvious.
 - `presence`: `Of` is the one rule for `working`, `listening` and `offline`.
 - `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
+  `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then `Ask.Grade` (pure) decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A webhook request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
@@ -73,12 +74,17 @@ Only packages whose purpose the name does not make obvious.
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
 - `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server and workspace; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
+- `studio`: saved agents, moved only through `Machine`, and the trigger engine.
+  `Wake` is the one function that starts a run for a trigger; `EvaluateTriggers` is the per-minute leader job (`scheduler.PerWorkspace`) that polls event triggers through `activity.Store.Next` as the owner, checks at most 200 rule triggers a workspace and fires schedules.
+  A rule's state (`ok`, `pending`, `firing`, `no_data`, `error`) is kept on its trigger, and `no_data` and `error` never wake an agent.
+  `TriggersStartPaused` makes a new trigger start `paused` whenever the model provider is not `replay`, so a real provider never runs from a trigger until a person turns it on.
 - `signals`: the chat's scope and start page reads under `/signals`, deterministic and model-free; it reads only `Visible` datasources and answers a failing source in `unavailable` with a fixed message, never the error's text; `as_of` (Admins only) pins every read through `datasource.WithNow`, and rollouts feed only the suggestions.
+  `Series` and `CheckSeries` are the one read of a rule trigger (see `queryproxy/CLAUDE.md`).
   `Changed` runs only queries it builds itself (no caller text), under `readLimits` with one upstream slot per query, and keeps each datasource's reading 5 minutes per window; `Rank` and its floors are the one rule for what counts as a move.
   `Suggest` is the one builder of suggested questions, from template text with only names, times and titles filled in; a revise names only a dashboard the caller can comment on.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
 - `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
-  The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
+  The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace, except a public link, whose workspace `public.Handler.InLinkWorkspace` finds by looking its token up in each served workspace; `app` puts it on the context every loop and job derives from.
   The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
   In-memory state that holds data of a workspace (slots, limits, caches, registries) lives in a `workspace.Keyed` or a map keyed by the context's workspace, never one shared value; a context without a workspace gets its own empty bucket.
   A background loop over workspace data (the datasource sync, the webhook worker) runs once for each served workspace, in that workspace's context, and what bounds a loop (the worker's delivery slots) is counted for each workspace, so a slow workspace never delays another.
@@ -104,7 +110,7 @@ Only packages whose purpose the name does not make obvious.
 
 - Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes` with its lowest role (`auth.RequireRole`); handlers never check roles.
 - Feature packages register through `Register(api auth.Routes)` and never see a raw gin group, except `server.PublicRegistrar`.
-- Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential).
+- Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential). A middleware (`public.Handler.InLinkWorkspace`, passed as `server.Options.PublicWorkspace`) first puts the link's workspace on the request, found by the token's hash in each workspace the server serves.
 - `auth.RequireUser` is a separate principal-kind check after the role, so a key cannot manage keys whatever its role.
 - Sessions, keys, public link tokens and OAuth codes and tokens are made by `opaquetoken.New` and stored only as SHA-256.
 - Cookie-authenticated mutations pass `http.CrossOriginProtection`.

@@ -43,7 +43,8 @@ type BriefRequest struct {
 	DatasourceUIDs []string `json:"datasource_uids"`
 	Services       []string `json:"services"`
 
-	Context []revisions.ContextRef `json:"context"`
+	Context  []revisions.ContextRef `json:"context"`
+	BuildNew bool                   `json:"build_new"`
 }
 
 type BriefZone struct {

@@ -45,6 +45,10 @@ type State struct {
 	Task     route.Task `json:"task,omitempty"`
 	AllTools bool       `json:"all_tools,omitempty"`
 
+	ExistingChecked bool                  `json:"existing_checked,omitempty"`
+	Existing        []tools.ExistingMatch `json:"existing,omitempty"`
+	SkippedCheck    bool                  `json:"skipped_check,omitempty"`
+
 	Agent *tools.AgentState `json:"agent_state,omitempty"`
 
 	Live *revisions.Usage `json:"live,omitempty"`

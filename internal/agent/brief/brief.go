@@ -36,6 +36,8 @@ type Task struct {
 	Datasources []string
 	Services    []string
 	Context     []revisions.ContextRef
+
+	BuildNew bool
 }
 
 type Pointer struct {

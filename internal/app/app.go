@@ -467,7 +467,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return described("findings_setup_failed", err)
 	}
 	publicLinks := public.New(database, folderAccess, dashboardsService, registry, cfg.PublicURL, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
-	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, logger)
+	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"
 	viewersService := viewers.New(database)
 	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, PublicURL: cfg.PublicURL, Logger: logger, Job: healthJob})
@@ -479,6 +479,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return err
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
+	findingsService.ResolveExistingWith(searchService)
 	findingURL := savedFindingURL(cfg.PublicURL)
 	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{
@@ -521,8 +522,11 @@ func Run(ctx context.Context, set extension.Set) error {
 			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
 			return err
 		},
-		Priced: models.Priced,
-		Logger: logger,
+		Priced:              models.Priced,
+		Activity:            activityStore,
+		Rules:               signalsService,
+		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
+		Logger:              logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
@@ -596,7 +600,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopClaims()
 	stopLiveText := startBackground(ctx, "live text listener", liveText.Run, logger)
 	defer stopLiveText()
-	stopQueuedTurns := startBackground(ctx, "queued chat turns", revisionsService.RunQueuedTurns, logger)
+	stopQueuedTurns := startBackground(ctx, "queued chat turns", func(ctx context.Context) { revisionsService.RunQueuedTurns(ctx, served) }, logger)
 	defer stopQueuedTurns()
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
@@ -616,6 +620,11 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
+	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
+	jobs.Register("saved_agent_triggers", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EvaluateTriggers))
+	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
+		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
+	}))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -741,7 +750,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
 		},
-		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
+		Public:          []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
+		PublicWorkspace: publicLinksHandler.InLinkWorkspace,
 		Mounts: slices.Concat([]server.Mount{{
 			Path: "/mcp",
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
@@ -1027,7 +1037,7 @@ func (m mcpCredentials) Authenticate(ctx context.Context, header string) (mcp.Cr
 		return cred, ok, err
 	}
 	if run, ok, err := m.runs.Authenticate(ctx, header); err != nil || ok {
-		return mcp.Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode}, ok, err
+		return mcp.Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode, Workspace: &run.Workspace}, ok, err
 	}
 	access, ok, err := m.oauth.Authenticate(ctx, header)
 	if err != nil || !ok {

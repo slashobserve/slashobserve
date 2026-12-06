@@ -168,6 +168,18 @@ The model is told to finish only when `uncovered` is empty or the `summary` of i
 
 ## The build
 
+A run that builds a new dashboard, or creates an observation, first calls `find_existing` with the request.
+Until it has, `create_dashboard` and `create_observation` answer `check_existing_first` and create nothing, and the refusal shows as a step with that code.
+A `find_existing` call that fails for a reason other than its input, such as a database error or a refused role, also lifts it, and the run records the step "Could not check what already exists" with the reason, so the build goes on as it did before the check existed; a call sent with input it refuses leaves the refusal in place.
+The model-call limit that refuses further reads never refuses `find_existing`, so a run that spent its reads can still lift the refusal.
+Every call adds its matches to the ones `save_finding` may name.
+The check that ran is what lifts the refusal, not what it found: when a dashboard or observation it lists already covers the request, the run still ends with an answer that points to it.
+A request sent with `build_new` true, from the Build a new one anyway choice, skips the check, and its run records the step "Built without checking what already exists, as the requester chose".
+
+When a match covers the request, the run ends with `save_finding` naming up to 5 of the matches it listed in `existing`, and no new dashboard or observation.
+The answer shows each one as it is now, with its title, owner, folder and when it last changed, and leaves out any the reader cannot view.
+Only runs that build or create are held to it: a revision, an investigation, a Grafana import and an MCP call outside a run are not.
+
 A run does not save versions as it goes.
 Every accepted `create_dashboard`, `update_dashboard` or `update_panels` goes into a build, an unsaved copy of the dashboard that only the person who asked can watch.
 Each save into the build is checked like a version save, so every panel's queries are verified as the panel arrives.
@@ -526,10 +538,10 @@ The server checks the requester once more when the build commits, and the reques
 
 ### Tools in a run
 
-The server has 138 tools: MCP clients get 133, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
-A run offers 93 of them in a new-dashboard or revision request, 94 in an investigation and 62 in a suggestion.
+The server has 144 tools: MCP clients get 139, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
+A run offers 94 of them in a new-dashboard or revision request, 95 in an investigation and 63 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 139 tools, MCP clients outside a run still get 133 and an investigation offers 95.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 145 tools, MCP clients outside a run still get 139 and an investigation offers 96.
 Those are an Admin's counts: inside a run each tool needs the same role as over MCP, except `save_finding`, and a run session does not list a tool above the requester's role.
 
 - Reads are offered in every run.
@@ -537,7 +549,7 @@ Those are an Admin's counts: inside a run each tool needs the same role as over 
 - An investigation never gets the Spec writers `create_dashboard`, `update_dashboard`, `update_panels` and `import_grafana_dashboard`.
 - `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool` are offered in an investigation and in a question asked in a chat, never when a dashboard is built or revised or a panel is suggested.
 - With `SLASHOBSERVE_AGENT_CODE_MODE` on, the built-in agent adds its own `run_code` in the same runs; it is not a server tool, so these counts do not change (see [Code Mode](investigate.md#code-mode)).
-  A question asked from the home page starts as a new-dashboard run, so it offers 96 tools: the 93 and these three.
+  A question asked from the home page starts as a new-dashboard run, so it offers 97 tools: the 94 and these three.
 - An investigation, and a question asked about a dashboard or an observation, offers only the tools of its [task type](investigate.md#task-types) when one is decided, and the full list otherwise.
   `list_more_tools` is offered only then, and calling it offers every investigation tool for the rest of the run.
 
@@ -557,7 +569,7 @@ Anything else is refused with `out_of_scope` and a message that names where the 
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run cannot create, rename or move a folder, an observation, a dashboard or a saved search into a place others read; that is refused with `restricted_answer`.
 
-The other 40 tools are left out of every run, each for a reason:
+The other 45 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run` and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
@@ -576,6 +588,7 @@ The other 40 tools are left out of every run, each for a reason:
 - `create_public_link` and `list_public_links`: a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does.
 - `list_models`: a run's model and effort are its requester's choice, and nothing in a run can change them.
 - `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`: saved agents are set up and run by people or by a client acting for them, and an agent in a run that created, changed or ran another agent would escape the limits of this run.
+- `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes`: what wakes a saved agent is set by people or by a client acting for them, and an agent in a run that wired another agent to wake itself or its peers would escape the limits of this run.
 
 [MCP](../use/mcp.md) lists each with its role.
 `list_observations` and `get_observation` are offered to the built-in agent in every run, so it can read the observations that earlier answers were saved into, as the person who asked and only the ones they may open.

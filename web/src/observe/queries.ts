@@ -292,6 +292,7 @@ export type ObserveTurn = {
   context?: components["schemas"]["ContextRefInput"][]
   model?: string
   effort?: string
+  buildNew?: boolean
 }
 
 type AppliedChange = {
@@ -338,6 +339,7 @@ export function useCreateObserveRequest() {
       context,
       model,
       effort,
+      buildNew,
       ...asked
     }: ObserveInput) =>
       resendOnceOffline(clientId, () =>
@@ -371,6 +373,7 @@ export function useCreateObserveRequest() {
             ...optionalZone(askZone(timeZone)),
             ...(model === undefined ? {} : { model }),
             ...(effort === undefined ? {} : { effort }),
+            ...(buildNew === true ? { build_new: true } : {}),
           },
         })
       )

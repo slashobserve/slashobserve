@@ -110,7 +110,7 @@ func (q *Queries) DeleteStoppedAgentRequestBuild(ctx context.Context, agentReque
 }
 
 const getAgentRequestBuild = `-- name: GetAgentRequestBuild :one
-SELECT agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id FROM agent_request_builds WHERE agent_request_id = $1
+SELECT agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id, workspace_id FROM agent_request_builds WHERE agent_request_id = $1
 `
 
 func (q *Queries) GetAgentRequestBuild(ctx context.Context, agentRequestID pgtype.UUID) (AgentRequestBuild, error) {
@@ -129,6 +129,7 @@ func (q *Queries) GetAgentRequestBuild(ctx context.Context, agentRequestID pgtyp
 		&i.UpdatedAt,
 		&i.PlannedPanels,
 		&i.FolderID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -195,7 +196,7 @@ WHERE EXISTS (
     AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 )
 ON CONFLICT (agent_request_id) DO NOTHING
-RETURNING agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id
+RETURNING agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id, workspace_id
 `
 
 type InsertAgentRequestBuildParams struct {
@@ -238,6 +239,7 @@ func (q *Queries) InsertAgentRequestBuild(ctx context.Context, arg InsertAgentRe
 		&i.UpdatedAt,
 		&i.PlannedPanels,
 		&i.FolderID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -337,7 +339,7 @@ SET result_version = $1::integer,
   intent = 'apply',
   result_kind = 'partial_version'
 WHERE id = $3 AND state = ANY($4::text[]) AND build_saved_at IS NULL
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, context
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new, workspace_id, context
 `
 
 type MarkAgentRequestBuildSavedParams struct {
@@ -428,6 +430,8 @@ func (q *Queries) MarkAgentRequestBuildSaved(ctx context.Context, arg MarkAgentR
 		&i.ExtraCalls,
 		&i.Model,
 		&i.Effort,
+		&i.BuildNew,
+		&i.WorkspaceID,
 		&i.Context,
 	)
 	return i, err

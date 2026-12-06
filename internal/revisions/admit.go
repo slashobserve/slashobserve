@@ -403,6 +403,8 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		Services:       unionNames(scope.Services, contextServices(refs)),
 		SavedAgent:     scope.Agent,
 		Context:        refs,
+
+		BuildNew: row.BuildNew,
 	}
 }
 
