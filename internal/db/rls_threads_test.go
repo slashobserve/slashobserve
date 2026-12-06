@@ -281,7 +281,7 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 39); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 37); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
@@ -394,7 +394,7 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 		t.Fatal(err)
 	}
 
-	if err := db.MigrateDownTo(t.Context(), raw.DB, 39); err != nil {
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 37); err != nil {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]int{"threads": 1, "thread_messages": 1, "thread_mentions": 0, "thread_reads": 0} {
