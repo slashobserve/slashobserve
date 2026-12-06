@@ -1,3 +1,4 @@
+import { useId } from "react"
 import {
   ArrowUpIcon,
   ChevronDownIcon,
@@ -25,6 +26,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { effortName } from "@/settings/format"
 
@@ -34,12 +40,8 @@ import {
   runKinds,
   type RunKind,
 } from "./composer-kind"
-import {
-  choiceText,
-  defaultEffortOffered,
-  providerGroups,
-  useModelChoice,
-} from "./model-choice"
+import { EffortSlider } from "./effort-slider"
+import { choiceText, providerGroups, useModelChoice } from "./model-choice"
 
 export const composerFrameClass =
   "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring"
@@ -77,6 +79,43 @@ export function ComposerSendButton({
     >
       <ArrowUpIcon aria-hidden="true" className="size-4 narrow:size-[18px]" />
     </Button>
+  )
+}
+
+function RunKindItem({
+  value,
+  label,
+  unavailable,
+}: {
+  value: RunKind
+  label: string
+  unavailable: string | undefined
+}) {
+  const reasonId = useId()
+  if (unavailable === undefined) {
+    return <SelectItem value={value}>{label}</SelectItem>
+  }
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <SelectItem
+              value={value}
+              disabled
+              aria-describedby={reasonId}
+              className="data-disabled:pointer-events-auto"
+            />
+          }
+        >
+          {label}
+        </TooltipTrigger>
+        <TooltipContent side="right">{unavailable}</TooltipContent>
+      </Tooltip>
+      <span id={reasonId} hidden>
+        {unavailable}
+      </span>
+    </>
   )
 }
 
@@ -118,22 +157,7 @@ export function RunKindChip({
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start" side="top">
         {items.map((item) => (
-          <SelectItem
-            key={item.value}
-            value={item.value}
-            disabled={item.unavailable !== undefined}
-          >
-            {item.unavailable === undefined ? (
-              item.label
-            ) : (
-              <span className="flex max-w-64 flex-col">
-                <span>{item.label}</span>
-                <span className="text-xs whitespace-normal text-muted-foreground">
-                  {item.unavailable}
-                </span>
-              </span>
-            )}
-          </SelectItem>
+          <RunKindItem key={item.value} {...item} />
         ))}
       </SelectContent>
     </Select>
@@ -183,9 +207,6 @@ export function RecipientLine({
     </p>
   )
 }
-
-const effortItemClass =
-  "h-7 flex-1 justify-center rounded-control border border-transparent px-1 pr-1 pl-1 text-xs text-muted-foreground data-checked:border-border data-checked:bg-background data-checked:font-medium data-checked:text-foreground [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
 
 export function ModelControl({ compact }: { compact: boolean }) {
   const { choice, hidden, models, chooseModel, chooseEffort } = useModelChoice()
@@ -243,34 +264,13 @@ export function ModelControl({ compact }: { compact: boolean }) {
         {choice.entry.efforts.length === 0 ? null : (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Effort</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={choice.effort ?? ""}
-                onValueChange={(effort: string) =>
-                  chooseEffort(effort === "" ? null : effort)
-                }
-                className="mx-1.5 mb-1.5 flex gap-0.5 rounded-control bg-muted p-0.5"
-              >
-                {defaultEffortOffered(choice.entry) ? (
-                  <DropdownMenuRadioItem value="" className={effortItemClass}>
-                    Default
-                  </DropdownMenuRadioItem>
-                ) : null}
-                {choice.entry.efforts.map((effort) => (
-                  <DropdownMenuRadioItem
-                    key={effort}
-                    value={effort}
-                    className={effortItemClass}
-                  >
-                    {effortName(effort)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <p className="px-1.5 pb-1 text-xs text-muted-foreground">
-                Higher effort thinks longer and costs more.
-              </p>
-            </DropdownMenuGroup>
+            <EffortSlider
+              efforts={choice.entry.efforts}
+              effort={choice.effort}
+              defaultEffort={choice.entry.default_effort}
+              compact={compact}
+              onChange={chooseEffort}
+            />
           </>
         )}
       </DropdownMenuContent>

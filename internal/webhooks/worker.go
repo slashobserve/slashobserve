@@ -107,12 +107,8 @@ func (w *Worker) pass(ctx context.Context) {
 	claimed := []pgtype.UUID{}
 	var running sync.WaitGroup
 	defer running.Wait()
-	for {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			return
-		}
+	for ctx.Err() == nil {
+		slots <- struct{}{}
 		row, err := w.DB.Queries().ClaimWebhook(ctx, dbsqlc.ClaimWebhookParams{
 			InstanceID: pgtype.Text{String: w.InstanceID, Valid: true}, LeaseSeconds: leaseTTL.Seconds(), Done: claimed,
 		})

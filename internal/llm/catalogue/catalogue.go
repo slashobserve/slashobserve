@@ -23,6 +23,16 @@ const (
 
 var recordModel = regexp.MustCompile(`^(` + UIDPrefix + `[a-z2-7]{` + fmt.Sprint(UIDLetters) + `})/(.+)$`)
 
+var claudeModel = regexp.MustCompile(`^claude-([a-z]+)-(\d+)-(\d{1,2})$`)
+
+func DisplayName(model string) string {
+	m := claudeModel.FindStringSubmatch(model)
+	if m == nil {
+		return model
+	}
+	return strings.ToUpper(m[1][:1]) + m[1][1:] + " " + m[2] + "." + m[3]
+}
+
 func RecordModel(stored string) (uid, model string, ok bool) {
 	m := recordModel.FindStringSubmatch(stored)
 	if m == nil {
@@ -114,7 +124,7 @@ func New(in Input) Catalogue {
 			ProviderLabel:  in.ProviderLabel,
 			Environment:    !in.Record,
 			Model:          model,
-			Label:          model,
+			Label:          DisplayName(model),
 			Efforts:        slices.Clone(in.Efforts),
 			DefaultEffort:  textOrNil(in.Effort),
 			Priced:         found && price.Complete(),
