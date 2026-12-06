@@ -51,13 +51,7 @@ func parseContextRef(raw string) (map[string]string, error) {
 		}
 		return map[string]string{"kind": kind, "id": id, "parent_id": parent}, nil
 	case "service":
-		if parent, name, ok := strings.Cut(rest, "/"); ok {
-			if parent == "" || name == "" {
-				return nil, usagef("--context service takes <name> or <datasource uid>/<name>")
-			}
-			return map[string]string{"kind": kind, "id": name, "parent_id": parent}, nil
-		}
-		return map[string]string{"kind": kind, "id": rest}, nil
+		return parseServiceRef(rest)
 	case "time_range":
 		from, to, ok := strings.Cut(rest, "..")
 		if !ok || from == "" || to == "" {
@@ -66,4 +60,15 @@ func parseContextRef(raw string) (map[string]string, error) {
 		return map[string]string{"kind": kind, "from": from, "to": to}, nil
 	}
 	return nil, usagef("--context kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent")
+}
+
+func parseServiceRef(rest string) (map[string]string, error) {
+	parent, name, nested := strings.Cut(rest, "/")
+	switch {
+	case !nested:
+		return map[string]string{"kind": "service", "id": rest}, nil
+	case parent == "" || name == "":
+		return nil, usagef("--context service takes <name> or <datasource uid>/<name>")
+	}
+	return map[string]string{"kind": "service", "id": name, "parent_id": parent}, nil
 }
