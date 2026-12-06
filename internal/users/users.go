@@ -1,6 +1,7 @@
 package users
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -248,30 +249,68 @@ func (h *Handler) update(c *gin.Context) {
 }
 
 func (h *Handler) person(c *gin.Context, id pgtype.UUID) (personJSON, bool) {
+	person, here, ok := h.personHere(c, id)
+	if ok && !here {
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", "user not found")
+		return personJSON{}, false
+	}
+	return person, ok
+}
+
+func (h *Handler) personHere(c *gin.Context, id pgtype.UUID) (person personJSON, here, ok bool) {
 	ctx := c.Request.Context()
 	levels, err := h.access.Levels(ctx, httpapi.Caller(c))
 	if err != nil {
 		h.fail(c, "list folder levels", err)
-		return personJSON{}, false
+		return personJSON{}, false, false
 	}
 	row, err := h.db.Queries().GetPerson(ctx, dbsqlc.GetPersonParams{ID: id, Folders: levels.Visible()})
 	if errors.Is(err, pgx.ErrNoRows) {
-		httpapi.AbortError(c, http.StatusNotFound, "not_found", "user not found")
-		return personJSON{}, false
+		return personJSON{}, false, true
 	}
 	if err != nil {
 		h.fail(c, "get person", err, slog.String("user_id", id.String()))
-		return personJSON{}, false
+		return personJSON{}, false, false
 	}
-	return newPersonJSON(dbsqlc.ListUsersRow(row), httpapi.Caller(c)), true
+	return newPersonJSON(dbsqlc.ListUsersRow(row), httpapi.Caller(c)), true, true
 }
 
 func (h *Handler) refuse(c *gin.Context, id pgtype.UUID, code, message string) {
-	person, ok := h.person(c, id)
+	state, actions, ok := h.standing(c, id)
 	if !ok {
 		return
 	}
-	c.AbortWithStatusJSON(http.StatusConflict, refusalJSON{Error: message, Code: code, State: person.State, AllowedActions: person.AllowedActions})
+	c.AbortWithStatusJSON(http.StatusConflict, refusalJSON{Error: message, Code: code, State: state, AllowedActions: actions})
+}
+
+func (h *Handler) standing(c *gin.Context, id pgtype.UUID) (State, []Action, bool) {
+	person, here, ok := h.personHere(c, id)
+	if !ok || here {
+		return person.State, person.AllowedActions, ok
+	}
+	user, err := h.db.Queries().GetUserStanding(c.Request.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", "user not found")
+		return "", nil, false
+	}
+	if err != nil {
+		h.fail(c, "get a person's standing", err, slog.String("user_id", id.String()))
+		return "", nil, false
+	}
+	f := factsElsewhere(httpapi.Caller(c), id, user.DeactivatedAt)
+	return f.state, allowedActions(f), true
+}
+
+func (h *Handler) activeName(ctx context.Context, id pgtype.UUID) (string, error) {
+	if !h.auth.Multi() {
+		p, err := h.db.Queries().GetUserPrincipal(ctx, id)
+		return p.Name, err
+	}
+	user, err := h.db.Queries().GetUserStanding(ctx, id)
+	if err == nil && user.DeactivatedAt.Valid {
+		return "", pgx.ErrNoRows
+	}
+	return user.Name, err
 }
 
 func (h *Handler) fail(c *gin.Context, action string, err error, ids ...any) {
@@ -303,7 +342,7 @@ func (h *Handler) signOut(c *gin.Context) {
 		h.logger.ErrorContext(ctx, action, logattrs.Failure("internal", err, slog.String("actor_id", caller.ID), slog.String("user_id", id.String()))...)
 		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
 	}
-	person, err := h.db.Queries().GetUserPrincipal(ctx, id)
+	name, err := h.activeName(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", "user not found")
 		return
@@ -328,7 +367,7 @@ func (h *Handler) signOut(c *gin.Context) {
 		if sessions, err = q.DeleteUserSessions(ctx, id); err != nil {
 			return err
 		}
-		return activity.AppendAdmin(ctx, q, activity.By(ctx, caller), activity.TypeUserSignedOutEverywhere, id, signedOutData{Name: person.Name, Sessions: sessions, Grants: grants})
+		return activity.AppendAdmin(ctx, q, activity.By(ctx, caller), activity.TypeUserSignedOutEverywhere, id, signedOutData{Name: name, Sessions: sessions, Grants: grants})
 	})
 	if err != nil {
 		fail("sign a person out everywhere", err)

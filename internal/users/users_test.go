@@ -594,6 +594,61 @@ func TestInMultiModeOnlyAnInstallAdminEndsOrRestoresSomeonesAccess(t *testing.T)
 	}
 }
 
+func TestInMultiModeAnInstallAdminReachesSomeoneWhoIsOnlyInAnotherWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, true)
+	root := e.person("root", auth.RoleAdmin)
+	other := uuid.New()
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'b')`, other)
+	bob := e.one(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', 'bob', 'bob@example.com', 'bob', 'admin') RETURNING id) INSERT INTO workspace_members (workspace_id, user_id, role) SELECT $1, id, 'admin' FROM u RETURNING user_id`, other)
+	e.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (sha256('bob'), $1, now() + interval '1 hour')`, bob)
+	users := "/api/v1/users/" + bob
+
+	if code, body := e.do(root, http.MethodPost, users+"/deactivate", ""); code != http.StatusConflict || body["code"] != "last_admin" || body["state"] != "active" || !slices.Equal(actions(body["allowed_actions"]), []string{"sign_out", "deactivate"}) {
+		t.Errorf("deactivating the only Admin of another workspace = %d %v", code, body)
+	}
+	e.d.Exec(t, `UPDATE workspace_members SET role = 'editor' WHERE user_id = $1`, bob)
+	if code, body := e.do(root, http.MethodDelete, users+"/sessions", ""); code != http.StatusNoContent {
+		t.Errorf("signing out = %d %v", code, body)
+	}
+	if got := e.one(`SELECT count(*)::text FROM sessions WHERE user_id = $1`, bob); got != "0" {
+		t.Errorf("sessions left after signing out = %s", got)
+	}
+	for _, step := range []string{"/deactivate", "/reactivate", "/deactivate"} {
+		if code, body := e.do(root, http.MethodPost, users+step, ""); code != http.StatusNoContent {
+			t.Errorf("%s = %d %v", step, code, body)
+		}
+	}
+	if code, body := e.do(root, http.MethodDelete, users+"/sessions", ""); code != http.StatusNotFound {
+		t.Errorf("signing out a deactivated person = %d %v", code, body)
+	}
+	if code, body := e.do(root, http.MethodDelete, users, ""); code != http.StatusNoContent {
+		t.Errorf("deleting = %d %v", code, body)
+	}
+	if got := e.activity(); !slices.Equal(got, []string{"user.signed_out_everywhere", "user.deactivated", "user.reactivated", "user.deactivated", "user.removed"}) {
+		t.Errorf("activity = %v", got)
+	}
+	if code, body := e.do(root, http.MethodPost, users+"/deactivate", ""); code != http.StatusNotFound {
+		t.Errorf("deactivating someone deleted = %d %v", code, body)
+	}
+}
+
+func TestInSingleModeAPersonOutsideTheWorkspaceIsNotFound(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	bob := e.one(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', 'bob', 'bob@example.com', 'bob', 'editor') RETURNING id`)
+	for _, c := range []struct{ method, path string }{
+		{http.MethodDelete, "/api/v1/users/" + bob + "/sessions"},
+		{http.MethodPost, "/api/v1/users/" + bob + "/deactivate"},
+		{http.MethodPost, "/api/v1/users/" + bob + "/reactivate"},
+	} {
+		if code, body := e.do(root, c.method, c.path, ""); code != http.StatusNotFound {
+			t.Errorf("%s %s = %d %v", c.method, c.path, code, body)
+		}
+	}
+}
+
 func TestDeactivationRefusesTheLastAdminOfAnyOfTheirWorkspaces(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, true)

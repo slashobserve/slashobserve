@@ -120,6 +120,12 @@ SELECT u.id, u.name, u.deactivated_at FROM users u
 WHERE u.id = @id AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = @workspace_id::uuid)
 FOR UPDATE;
 
+-- name: GetUserForDeactivation :one
+SELECT id, name, deactivated_at FROM users WHERE id = @id FOR UPDATE;
+
+-- name: GetUserStanding :one
+SELECT name, deactivated_at FROM users WHERE id = @id;
+
 -- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid

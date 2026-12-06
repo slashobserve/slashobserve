@@ -82,6 +82,12 @@ func factsOf(caller auth.Principal, id pgtype.UUID, source auth.RoleSource, deac
 	return facts{state: stateOf(deactivatedAt), roleLocked: source.Locked(), self: caller.ID == id.String(), caller: caller}
 }
 
+func factsElsewhere(caller auth.Principal, id pgtype.UUID, deactivatedAt pgtype.Timestamptz) facts {
+	f := factsOf(caller, id, auth.SourceManual, deactivatedAt)
+	f.roleLocked = true
+	return f
+}
+
 func (f facts) can(w lifecycle.Who) bool {
 	if f.caller.Kind != auth.KindUser {
 		return false

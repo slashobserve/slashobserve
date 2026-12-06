@@ -501,14 +501,14 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 	var back Reactivation
 	for _, want := range []bool{true, false} {
 		if err := run(func(q *dbsqlc.Queries) (err error) {
-			back, err = Reactivate(t.Context(), q, ids["pat@example.com"])
+			back, err = e.svc.Reactivate(t.Context(), q, ids["pat@example.com"])
 			return err
 		}); err != nil || back.Changed != want {
 			t.Errorf("reactivate = %+v %v, want changed %v", back, err, want)
 		}
 	}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Reactivate(t.Context(), q, pgtype.UUID{Valid: true})
+		_, err := e.svc.Reactivate(t.Context(), q, pgtype.UUID{Valid: true})
 		return err
 	}); !errors.Is(err, ErrNoUser) {
 		t.Errorf("reactivate unknown = %v", err)

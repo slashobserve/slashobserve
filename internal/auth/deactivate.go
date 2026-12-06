@@ -32,7 +32,7 @@ func (s *Service) Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principa
 			return Deactivation{}, err
 		}
 	}
-	user, err := memberForDeactivation(ctx, q, userID)
+	user, err := s.userForDeactivation(ctx, q, userID)
 	if err != nil {
 		return Deactivation{}, err
 	}
@@ -57,16 +57,24 @@ func (s *Service) Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principa
 	return d, nil
 }
 
-func memberForDeactivation(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.GetMemberForDeactivationRow, error) {
+func (s *Service) userForDeactivation(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.GetUserForDeactivationRow, error) {
+	user, err := s.findForDeactivation(ctx, q, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user, ErrNoUser
+	}
+	return user, err
+}
+
+func (s *Service) findForDeactivation(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.GetUserForDeactivationRow, error) {
+	if s.cfg.Multi {
+		return q.GetUserForDeactivation(ctx, userID)
+	}
 	w, ok := workspace.From(ctx)
 	if !ok {
 		w = workspace.Default()
 	}
 	user, err := q.GetMemberForDeactivation(ctx, dbsqlc.GetMemberForDeactivationParams{ID: userID, WorkspaceID: pgtype.UUID{Bytes: w.ID, Valid: true}})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return user, ErrNoUser
-	}
-	return user, err
+	return dbsqlc.GetUserForDeactivationRow(user), err
 }
 
 func leavesAWorkspaceWithoutAnAdmin(admins []dbsqlc.LockAdminsBesideRow, target pgtype.UUID) bool {
@@ -105,13 +113,17 @@ func RevokeUserOAuth(ctx context.Context, database *db.DB, by, userID pgtype.UUI
 	return grants, err
 }
 
+func (s *Service) Multi() bool {
+	return s.cfg.Multi
+}
+
 type Reactivation struct {
 	Name    string
 	Changed bool
 }
 
-func Reactivate(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (Reactivation, error) {
-	user, err := memberForDeactivation(ctx, q, userID)
+func (s *Service) Reactivate(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (Reactivation, error) {
+	user, err := s.userForDeactivation(ctx, q, userID)
 	if err != nil {
 		return Reactivation{}, err
 	}

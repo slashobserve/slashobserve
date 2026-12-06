@@ -151,6 +151,23 @@ func (q *Queries) GetPerson(ctx context.Context, arg GetPersonParams) (GetPerson
 	return i, err
 }
 
+const getUserForDeactivation = `-- name: GetUserForDeactivation :one
+SELECT id, name, deactivated_at FROM users WHERE id = $1 FOR UPDATE
+`
+
+type GetUserForDeactivationRow struct {
+	ID            pgtype.UUID
+	Name          string
+	DeactivatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserForDeactivation(ctx context.Context, id pgtype.UUID) (GetUserForDeactivationRow, error) {
+	row := q.db.QueryRow(ctx, getUserForDeactivation, id)
+	var i GetUserForDeactivationRow
+	err := row.Scan(&i.ID, &i.Name, &i.DeactivatedAt)
+	return i, err
+}
+
 const getUserForRole = `-- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
@@ -239,6 +256,22 @@ func (q *Queries) GetUserPrincipal(ctx context.Context, id pgtype.UUID) (GetUser
 		&i.InstallAdminSource,
 		&i.Groups,
 	)
+	return i, err
+}
+
+const getUserStanding = `-- name: GetUserStanding :one
+SELECT name, deactivated_at FROM users WHERE id = $1
+`
+
+type GetUserStandingRow struct {
+	Name          string
+	DeactivatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserStanding(ctx context.Context, id pgtype.UUID) (GetUserStandingRow, error) {
+	row := q.db.QueryRow(ctx, getUserStanding, id)
+	var i GetUserStandingRow
+	err := row.Scan(&i.Name, &i.DeactivatedAt)
 	return i, err
 }
 
