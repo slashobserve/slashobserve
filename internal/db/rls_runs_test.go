@@ -439,6 +439,13 @@ func TestRunsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 		{"agent_requests_claim_idx", "(workspace_id, created_at)"},
 		{"agent_requests_awaiting_reply_idx", "(workspace_id, finished_at DESC, id)"},
 		{"run_tokens_expires_idx", "(workspace_id, expires_at)"},
+		{"agent_requests_requester_idx", "(workspace_id, requested_by_id, created_at DESC, id DESC)"},
+		{"agent_requests_create_active_idx", "(workspace_id, requested_by_id)"},
+		{"agent_requests_investigation_active_idx", "(workspace_id, requested_by_id)"},
+		{"agent_requests_suggest_intent_active_idx", "(workspace_id, requested_by_id)"},
+		{"chats_owner_recent_idx", "(workspace_id, owner_id, last_turn_at DESC, id DESC)"},
+		{"chats_owner_dashboard_idx", "(workspace_id, owner_id, dashboard_id)"},
+		{"chats_owner_observation_idx", "(workspace_id, owner_id, observation_id)"},
 		{"agent_requests_workspace_id_id_idx", "(workspace_id, id)"},
 	} {
 		index, want := check.index, check.want
@@ -450,6 +457,9 @@ func TestRunsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 		if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef($1::regclass)`, table+"_workspace_id_id_key"); !strings.Contains(got, "(workspace_id, id)") {
 			t.Errorf("the unique key of %s is %s, want it on (workspace_id, id)", table, got)
 		}
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_indexes WHERE tablename = ANY($1) AND indexname LIKE '%\_ws\_idx'`, tables); n != 0 {
+		t.Errorf("%d build indexes were left under their temporary names", n)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_index WHERE NOT indisvalid AND indrelid::regclass::text = ANY($1)`, tables); n != 0 {
 		t.Errorf("%d invalid indexes after the migration", n)
@@ -514,16 +524,26 @@ func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing
 		t.Error("the default workspace's run is gone after the way back")
 	}
 	for index, want := range map[string]string{
-		"agent_requests_client_idx":         "(requested_by_kind, requested_by_id, client_id)",
-		"agent_requests_listed_intent_idx":  "(created_at DESC, id DESC)",
-		"agent_requests_builtin_spend_idx":  "(finished_at)",
-		"agent_requests_claim_idx":          "(created_at)",
-		"agent_requests_awaiting_reply_idx": "(finished_at DESC, id)",
-		"run_tokens_expires_idx":            "(expires_at)",
+		"agent_requests_client_idx":                "(requested_by_kind, requested_by_id, client_id)",
+		"agent_requests_listed_intent_idx":         "(created_at DESC, id DESC)",
+		"agent_requests_builtin_spend_idx":         "(finished_at)",
+		"agent_requests_claim_idx":                 "(created_at)",
+		"agent_requests_awaiting_reply_idx":        "(finished_at DESC, id)",
+		"run_tokens_expires_idx":                   "(expires_at)",
+		"agent_requests_requester_idx":             "(requested_by_id, created_at DESC, id DESC)",
+		"agent_requests_create_active_idx":         "(requested_by_id)",
+		"agent_requests_investigation_active_idx":  "(requested_by_id)",
+		"agent_requests_suggest_intent_active_idx": "(requested_by_id)",
+		"chats_owner_recent_idx":                   "(owner_id, last_turn_at DESC, id DESC)",
+		"chats_owner_dashboard_idx":                "(owner_id, dashboard_id)",
+		"chats_owner_observation_idx":              "(owner_id, observation_id)",
 	} {
 		if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef($1::regclass)`, index); !strings.Contains(got, want) || strings.Contains(got, "workspace_id") {
 			t.Errorf("%s after the way back is %s, want %s", index, got, want)
 		}
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_indexes WHERE tablename IN ('agent_requests', 'chats', 'proposals', 'findings') AND (indexname LIKE '%\_ws\_idx' OR indexname LIKE '%\_workspace\_id\_id\_%')`); n != 0 {
+		t.Errorf("%d workspace indexes are left after the way back", n)
 	}
 	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"agent_request_builds", "agent_requests", "chat_queued_turns", "chats", "proposal_revisions", "proposals", "run_sessions", "run_tokens"}}
 	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
