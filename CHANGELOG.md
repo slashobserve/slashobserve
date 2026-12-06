@@ -53,6 +53,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - The Helm chart sets resources and a PodDisruptionBudget by default (#450).
   `resources` defaults to requests of 250m CPU and 256Mi memory and a memory limit of 1Gi, merged key by key with your values, so a memory limit below 256Mi or a CPU limit below 250m now leaves a request above its limit and Kubernetes refuses the pod; set the key to `null`, such as `resources.requests.memory: null`, or raise the limit.
   With `replicaCount` at 2 or more the chart creates a PodDisruptionBudget (`podDisruptionBudget.enabled: true`, `podDisruptionBudget.maxUnavailable: 1`), and `podDisruptionBudget.enabled: false` creates none.
+- The first start of 0.1.7 seals every stored credential again with its workspace's own key (migration 00041): datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets.
+  A 0.1.6 server cannot open a value sealed again, so stop every 0.1.6 server before starting 0.1.7, and restore a dump taken after the first start with the same `SLASHOBSERVE_SECRET_KEY`.
 
 ### Added
 
@@ -222,6 +224,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Free public links keep datasource variables frozen, as the Breaking changes above say (#447).
 - Cloud metadata addresses, sign-in and OAuth limits per client address, the MCP consent binding to the browser and the installer's checks, as the Breaking changes above say (#443, #444, #445, #453).
 - Agent-written Markdown never makes the server fetch an image (#446).
+- Each workspace seals its stored credentials with a data key of its own, which `SLASHOBSERVE_SECRET_KEY` seals in turn; a value the install key cannot open is left as it is and counted in the log.
+  An Admin rotates a workspace's key with `POST /api/v1/workspace/secret-key/rotate` or `observe workspace rotate-secret-key`, which seals every credential again, returns no key material and is audited as `workspace.secret_key_rotate`.
 
 ## [0.1.6] - 2026-11-28
 
