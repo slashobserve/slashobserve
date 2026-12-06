@@ -310,6 +310,22 @@ func TestANamedWorkspaceIsNotFoundForAPersonWhoIsNotAMember(t *testing.T) {
 	}
 }
 
+func TestAKeyUnderAWorkspaceThisServerStoppedServingIsNotFound(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{})
+	token, hash, _ := opaquetoken.New("sok_")
+	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
+	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
+	probe := req{path: "/api/v1/probe", named: &workspace.Name{Slug: "payments", Workspace: w.payments}, header: map[string]string{"Authorization": "Bearer " + token}}
+	if got := w.do(probe); got.Code != http.StatusOK {
+		t.Fatalf("a payments key under payments = %d %s", got.Code, got.Body)
+	}
+	w.svc.cfg.Served.Retire(w.payments)
+	if got := w.do(probe); got.Code != http.StatusNotFound || decode(t, got)["code"] != "not_found" {
+		t.Errorf("a key under a workspace no longer served = %d %s, want 404", got.Code, got.Body)
+	}
+}
+
 func TestAStreamEndsWhenItsPersonLeavesOrItsWorkspaceIsSuspended(t *testing.T) {
 	t.Parallel()
 	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})

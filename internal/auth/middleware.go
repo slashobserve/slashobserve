@@ -46,8 +46,9 @@ func (s *Service) require(c *gin.Context) {
 			abortError(c, http.StatusUnauthorized, "unauthenticated", "invalid credentials")
 			return
 		}
-		c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
-		c.Next()
+		if s.admit(c, p) {
+			c.Next()
+		}
 		return
 	}
 	row, ok, err := s.sessionRow(c.Request)
@@ -70,13 +71,20 @@ func (s *Service) require(c *gin.Context) {
 			return
 		}
 	}
-	if s.outsideNamedWorkspace(c.Request.Context(), p) {
-		refuseOutsider(c)
+	if !s.admit(c, p) {
 		return
 	}
 	s.touchSeen(c.Request.Context(), row)
-	c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
 	c.Next()
+}
+
+func (s *Service) admit(c *gin.Context, p Principal) bool {
+	if s.outsideNamedWorkspace(c.Request.Context(), p) {
+		refuseOutsider(c)
+		return false
+	}
+	c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
+	return true
 }
 
 func (s *Service) Valid(r *http.Request) (bool, error) {
