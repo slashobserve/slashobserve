@@ -213,11 +213,10 @@ describe("SearchPage in a workspace", () => {
   it("links a result whose address carries the base without doubling it", async () => {
     history.replaceState(null, "", "/w/payments/search")
     vi.resetModules()
-    const { ada, renderApp } = await import("@/test/web-app")
+    const { renderApp } = await import("@/test/web-app")
     renderApp("/search?q=checkout", {
       base: "/w/payments",
       routes: {
-        "GET /me": ada,
         "GET /search": {
           results: [
             fixture(componentSchemas.SearchResult, {
