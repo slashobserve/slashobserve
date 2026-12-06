@@ -80,6 +80,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Signing in from a page in a workspace brings you back to that page.
 - The sidebar shows the workspace you are in, and in multi-workspace mode it switches between your workspaces, with your role in each (#542).
 - Install Admins manage workspaces in the app at /workspaces: create, rename, suspend, resume and delete workspaces, and add, change or remove their members (#544).
+- In multi-workspace mode, People offers a workspace Admin Remove from workspace and keeps deactivate, remove and Sign out everywhere for install Admins, and a suspended workspace says it is suspended instead of not found (#545).
 - Recent dashboards, recent observations, prompt history, the data sources last used in Explore and for trace logs, the last import folder and the home dashboard check are kept per workspace in the browser.
 - The API keys page's CLI and MCP snippets use the workspace's address.
 - The People page's deactivate, reactivate, remove and sign out everywhere, and the CLI sign-in page, call the install's root API.
