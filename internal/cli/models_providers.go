@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -17,21 +18,57 @@ type modelProviderOptions struct {
 }
 
 type modelProviderView struct {
-	ID            string   `json:"id"`
-	UID           string   `json:"uid"`
-	Kind          string   `json:"kind"`
-	Label         string   `json:"label"`
-	BaseURL       *string  `json:"base_url"`
-	KeySet        bool     `json:"key_set"`
-	Models        []string `json:"models"`
-	DefaultEffort *string  `json:"default_effort"`
-	Provisioned   bool     `json:"provisioned"`
+	ID            string           `json:"id"`
+	UID           string           `json:"uid"`
+	Kind          string           `json:"kind"`
+	Label         string           `json:"label"`
+	BaseURL       *string          `json:"base_url"`
+	KeySet        bool             `json:"key_set"`
+	Models        []string         `json:"models"`
+	DefaultEffort *string          `json:"default_effort"`
+	Provisioned   bool             `json:"provisioned"`
+	ModelList     fetchedModelList `json:"model_list"`
 }
 
 type environmentModelProvider struct {
-	Provider string       `json:"provider"`
-	Host     *string      `json:"host"`
-	Models   []modelEntry `json:"models"`
+	Provider  string           `json:"provider"`
+	Host      *string          `json:"host"`
+	Models    []modelEntry     `json:"models"`
+	ModelList fetchedModelList `json:"model_list"`
+}
+
+type fetchedModelList struct {
+	Models []struct {
+		Hidden bool `json:"hidden"`
+	} `json:"models"`
+	FetchedAt *string `json:"fetched_at"`
+	Error     *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func (l fetchedModelList) status() string {
+	var parts []string
+	if l.FetchedAt != nil {
+		hidden := 0
+		for _, m := range l.Models {
+			if m.Hidden {
+				hidden++
+			}
+		}
+		line := fmt.Sprintf("%d models, %s", len(l.Models), when(*l.FetchedAt))
+		if hidden > 0 {
+			line += fmt.Sprintf(", %d hidden", hidden)
+		}
+		parts = append(parts, line)
+	}
+	if l.Error != nil {
+		parts = append(parts, "last fetch failed: "+text(l.Error.Message))
+	}
+	if len(parts) == 0 {
+		return "not fetched"
+	}
+	return strings.Join(parts, "; ")
 }
 
 type modelProviderList struct {
@@ -48,7 +85,7 @@ func (a *app) modelProvidersCommand() *cobra.Command {
 		Args: groupArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.modelProvidersListCommand(), a.modelProvidersAddCommand(), a.modelProvidersEditCommand(), a.modelProvidersRemoveCommand())
+	cmd.AddCommand(a.modelProvidersListCommand(), a.modelProvidersRefreshCommand(), a.modelProvidersAddCommand(), a.modelProvidersEditCommand(), a.modelProvidersRemoveCommand())
 	return cmd
 }
 
@@ -56,17 +93,31 @@ func (a *app) modelProvidersListCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List the server's model provider and the workspace's providers",
-		Long:  "list prints the provider the server is configured with, shown as set by the server's environment, then the providers an Admin added.",
-		Args:  noArgs,
-		RunE:  a.runModelProvidersList,
+		Long: "list prints the provider the server is configured with, shown as set by the server's environment, then the providers an Admin added.\n" +
+			"LISTED says how many models the built-in agent last fetched from each provider and when, or why the last fetch failed.",
+		Args: noArgs,
+		RunE: a.runModelProvidersList,
+	}
+}
+
+func (a *app) modelProvidersRefreshCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "refresh",
+		Short: "Fetch every provider's model list now",
+		Long: "refresh makes the built-in agent list the models of the server's provider and of every added provider, then prints the providers as list does.\n" +
+			"The lists are also fetched after a provider is saved, at start and every 6 hours.\n" +
+			"A provider whose fetch fails keeps its last list and shows the reason in LISTED.",
+		Args: noArgs,
+		RunE: a.runModelProvidersRefresh,
 	}
 }
 
 func (a *app) modelProvidersAddCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "add --kind <anthropic|openai|openai_compatible> --label <label> --model <model> [--model <model> ...] [--base-url <address>] [--key-file <path|->]",
+		Use:   "add --kind <anthropic|openai|openai_compatible> --label <label> [--model <model> ...] [--base-url <address>] [--key-file <path|->]",
 		Short: "Add a model provider",
 		Long: "add stores a provider and lists its models as <provider id>/<model> in observe models.\n" +
+			"The provider's own model list is fetched after the save; each --model is a model to offer whatever that list holds.\n" +
 			"--base-url is required for openai_compatible, such as a vLLM, Ollama or gateway address, and its domain joins the outbound allowlist.\n" +
 			"The key is read from --key-file, or from standard input with --key-file -, and is encrypted with the workspace's key.\n" +
 			"anthropic and openai need a key; openai_compatible may go without.",
@@ -119,10 +170,26 @@ func (a *app) runModelProvidersList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	return a.printModelProviders(data)
+}
+
+func (a *app) runModelProvidersRefresh(cmd *cobra.Command, _ []string) error {
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.post(cmd.Context(), "model-providers/refresh", struct{}{})
+	if err != nil {
+		return err
+	}
+	return a.printModelProviders(data)
+}
+
+func (a *app) printModelProviders(data []byte) error {
 	out := a.output()
 	return render(out, data, func(list modelProviderList) error {
 		if list.Environment != nil {
-			out.line("Set by the server's environment: %s%s", text(list.Environment.Provider), hostSuffix(list.Environment.Host))
+			out.line("Set by the server's environment: %s%s; listed: %s", text(list.Environment.Provider), hostSuffix(list.Environment.Host), list.Environment.ModelList.status())
 		} else {
 			out.line("The server has no provider of its own; no prompt can run and none can be added.")
 		}
@@ -132,9 +199,9 @@ func (a *app) runModelProvidersList(cmd *cobra.Command, _ []string) error {
 		}
 		rows := make([][]string, 0, len(list.Providers))
 		for _, p := range list.Providers {
-			rows = append(rows, []string{text(p.ID), text(p.UID), providerLabel(p), text(p.Kind), orDash(p.BaseURL), yesNo(p.KeySet), text(strings.Join(p.Models, ", ")), orDash(p.DefaultEffort)})
+			rows = append(rows, []string{text(p.ID), text(p.UID), providerLabel(p), text(p.Kind), orDash(p.BaseURL), yesNo(p.KeySet), text(strings.Join(p.Models, ", ")), orDash(p.DefaultEffort), p.ModelList.status()})
 		}
-		out.table([]string{"ID", "UID", "LABEL", "KIND", "BASE URL", "KEY", "MODELS", "DEFAULT EFFORT"}, rows)
+		out.table([]string{"ID", "UID", "LABEL", "KIND", "BASE URL", "KEY", "MODELS", "DEFAULT EFFORT", "LISTED"}, rows)
 		return nil
 	})
 }
@@ -153,10 +220,13 @@ func (a *app) modelProviderKey(cmd *cobra.Command) (string, error) {
 
 func (a *app) runModelProvidersAdd(cmd *cobra.Command, _ []string) error {
 	opts := a.modelProviders
-	if opts.kind == "" || strings.TrimSpace(opts.label) == "" || len(opts.models) == 0 {
-		return usagef("pass --kind, --label and at least one --model")
+	if opts.kind == "" || strings.TrimSpace(opts.label) == "" {
+		return usagef("pass --kind and --label")
 	}
-	body := map[string]any{"kind": opts.kind, "label": opts.label, "models": opts.models}
+	body := map[string]any{"kind": opts.kind, "label": opts.label}
+	if len(opts.models) > 0 {
+		body["models"] = opts.models
+	}
 	flags := cmd.Flags()
 	if flags.Changed("base-url") {
 		body["base_url"] = opts.baseURL
@@ -247,6 +317,7 @@ func (a *app) printModelProvider(data []byte, verb string) error {
 			{"Key", yesNo(p.KeySet)},
 			{"Models", text(strings.Join(p.Models, ", "))},
 			{"Default effort", orDash(p.DefaultEffort)},
+			{"Listed", p.ModelList.status()},
 		})
 		return nil
 	})

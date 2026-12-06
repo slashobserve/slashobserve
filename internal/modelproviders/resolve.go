@@ -20,22 +20,32 @@ import (
 const defaultAnthropicEffort = "medium"
 
 func (s *Service) For(ctx context.Context) (catalogue.Catalogue, error) {
-	if s.env.Empty() {
-		return s.env, nil
+	if s.env.Provider == "" {
+		return catalogue.Catalogue{}, nil
 	}
 	rows, err := s.db.Queries().ListModelProviders(ctx)
 	if err != nil {
 		return catalogue.Catalogue{}, fmt.Errorf("list model providers: %w", err)
 	}
+	lists, err := s.lists(ctx)
+	if err != nil {
+		return catalogue.Catalogue{}, err
+	}
 	parts := make([]catalogue.Catalogue, 0, len(rows)+1)
-	parts = append(parts, s.env)
+	parts = append(parts, s.envCatalogue(lists[EnvironmentKey]))
 	for _, row := range rows {
-		parts = append(parts, s.catalogueOf(row))
+		parts = append(parts, s.catalogueOf(row, lists[row.Uid]))
 	}
 	return catalogue.Merge(parts...), nil
 }
 
-func (s *Service) catalogueOf(row dbsqlc.ModelProvider) catalogue.Catalogue {
+func (s *Service) envCatalogue(list ModelList) catalogue.Catalogue {
+	in := s.env
+	in.Fetched, in.Hidden = list.Models, list.Hidden
+	return catalogue.New(in)
+}
+
+func (s *Service) catalogueOf(row dbsqlc.ModelProvider, list ModelList) catalogue.Catalogue {
 	effort, questionEffort := row.DefaultEffort.String, row.DefaultEffort.String
 	if row.Kind == KindAnthropic {
 		effort = cmp.Or(effort, defaultAnthropicEffort)
@@ -50,6 +60,8 @@ func (s *Service) catalogueOf(row dbsqlc.ModelProvider) catalogue.Catalogue {
 		ProviderLabel:  row.Label,
 		Record:         true,
 		Models:         row.Models,
+		Fetched:        list.Models,
+		Hidden:         list.Hidden,
 		Efforts:        effortsOf(row.Kind),
 		Effort:         effort,
 		QuestionEffort: questionEffort,

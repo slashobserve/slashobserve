@@ -23,6 +23,8 @@ const (
 	FailureTimeout      = "timeout"
 	FailureBadResponse  = "bad_response"
 	FailureError        = "error"
+	FailureRefused      = "address_refused"
+	FailureKey          = "key_unreadable"
 )
 
 var Failures = []string{
@@ -39,6 +41,8 @@ var failureTexts = map[string]string{
 	FailureTimeout:      "the provider did not answer in time",
 	FailureBadResponse:  "the provider's answer was not a model list",
 	FailureError:        "the model list could not be fetched",
+	FailureRefused:      "the address of this provider cannot be called; check the outbound allowlist",
+	FailureKey:          "the stored key cannot be read; enter it again",
 }
 
 var ErrUnavailable = errors.New("the built-in agent is not running, so models cannot be listed")

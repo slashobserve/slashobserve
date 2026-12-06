@@ -241,7 +241,7 @@ modelProviders:
 | `kind` | Required. `anthropic`, `openai` or `openai_compatible`. |
 | `label` | Required. The rules of a name in the app. |
 | `baseUrl` | Required for `openai_compatible`. The rules of a base URL in the app. |
-| `models` | Required. From 1 to 50 model names. |
+| `models` | Optional. Up to 50 model names that are always offered; the provider's own list adds the rest. |
 | `defaultEffort` | Optional. An effort the kind takes. |
 | `secretEnv`, `secretFile` | One of them holds the key. `secretEnv` names a variable that starts with `SLASHOBSERVE_`. |
 
@@ -349,14 +349,14 @@ All LLM settings are optional.
 Unset `SLASHOBSERVE_LLM_PROVIDER` turns the built-in agent off.
 See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 The provider these variables define is the default provider of every workspace and is not stored; the Settings page shows it read only as "Set by the server's environment".
-An Admin adds more providers to a workspace in **Settings**, **Models**, and their models are listed as `provider/model` after the ones from `SLASHOBSERVE_LLM_MODELS`; see [Models and providers](../operate/models-and-providers.md).
+An Admin adds more providers to a workspace in **Settings**, **Models**, and their models are listed as `provider/model` after the server's own; see [Models and providers](../operate/models-and-providers.md).
 A model name without a provider always means the provider these variables define.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `SLASHOBSERVE_LLM_PROVIDER` | unset | `anthropic`, `openai` or `replay`, in any case. |
 | `SLASHOBSERVE_LLM_MODEL` | `claude-sonnet-5-5` for `anthropic` | Model name. Required for `openai`. |
-| `SLASHOBSERVE_LLM_MODELS` | unset | Comma-separated models of the same provider that people may pick for a run, besides `SLASHOBSERVE_LLM_MODEL`. |
+| `SLASHOBSERVE_LLM_MODELS` | unset | Comma-separated models of the same provider that are always offered for a run, besides `SLASHOBSERVE_LLM_MODEL` and the models the provider lists. |
 | `SLASHOBSERVE_LLM_API_KEY` | unset | Provider credential. |
 | `SLASHOBSERVE_LLM_API_KEY_FILE` | unset | File that holds the credential. |
 | `SLASHOBSERVE_LLM_BASE_URL` | the provider's endpoint | Endpoint URL, with a path if needed. |
@@ -397,7 +397,9 @@ A model name without a provider always means the provider these variables define
 - Each name is trimmed, must not be empty, holds only printable ASCII with no space, and is at most 200 bytes; a repeated name counts once.
 - At most 19 models besides the default.
 - The list needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`; every model uses the same provider, credential, base URL, effort and limits.
-- Unset, every run uses the default.
+- Unset, every run that picks nothing uses the default, and the catalogue holds the default and the models the provider lists.
+- The catalogue is the models the built-in agent fetched from the provider with `GET /v1/models`, minus the ones an Admin hid, plus the typed ones, which come first and are never hidden; see [Models and providers](../operate/models-and-providers.md#fetched-model-lists).
+  Only the typed models and the default are checked against the price table at start.
 - The models, with the efforts each takes and whether it has a price, make the model catalogue, which `GET /models` and the `list_models` tool answer and `observe models` prints.
   Each entry's `id` is `provider/model`, such as `anthropic/claude-sonnet-5-5`, and the default model comes first.
   With `replay` and no model, the one entry is `replay/replay`.
@@ -411,7 +413,7 @@ A model name without a provider always means the provider these variables define
   A model that is no longer in the catalogue, or an effort its model no longer takes, falls back to the default when the run starts.
 - A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalogue answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
 - A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and `effort` and runs on them when it starts, or on the defaults when they are no longer allowed by then.
-- With only the `SLASHOBSERVE_LLM_*` variables set, every run behaves as before: the catalogue has the one model, and a run that picks nothing uses it with the configured effort.
+- With only the `SLASHOBSERVE_LLM_*` variables set, a run that picks nothing behaves as before and uses the default model with the configured effort, while the catalogue also holds the models the provider lists.
 - Each run's cost comes from the price of the model it ran on.
   With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
 

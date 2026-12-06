@@ -30,7 +30,7 @@ func ProvisionedUID(fileUID string) string {
 }
 
 func (s *Service) Provision(ctx context.Context, entries []config.ModelProvider) error {
-	if len(entries) > 0 && s.env.Empty() {
+	if len(entries) > 0 && s.env.Provider == "" {
 		return ErrNoEnvironmentProvider
 	}
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
@@ -79,7 +79,7 @@ func removeUnlisted(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ModelP
 			kept = append(kept, row)
 			continue
 		}
-		if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
+		if err := deleteProvider(ctx, q, row); err != nil {
 			return nil, err
 		}
 		if err := audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: createdData(row)}); err != nil {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
@@ -32,51 +34,130 @@ func (h *Handler) Register(api auth.Routes) {
 	g.POST("", auth.RoleAdmin, h.create)
 	g.PATCH("/:id", auth.RoleAdmin, h.update)
 	g.DELETE("/:id", auth.RoleAdmin, h.remove)
+	g.POST("/refresh", auth.RoleAdmin, h.refresh)
+	g.PUT("/:id/hidden-models", auth.RoleAdmin, h.hide)
 }
 
 type providerJSON struct {
-	ID            string   `json:"id"`
-	UID           string   `json:"uid"`
-	Kind          string   `json:"kind"`
-	Label         string   `json:"label"`
-	BaseURL       *string  `json:"base_url"`
-	KeySet        bool     `json:"key_set"`
-	Models        []string `json:"models"`
-	DefaultEffort *string  `json:"default_effort"`
-	Provisioned   bool     `json:"provisioned"`
-	CreatedAt     string   `json:"created_at"`
-	UpdatedAt     string   `json:"updated_at"`
+	ID            string        `json:"id"`
+	UID           string        `json:"uid"`
+	Kind          string        `json:"kind"`
+	Label         string        `json:"label"`
+	BaseURL       *string       `json:"base_url"`
+	KeySet        bool          `json:"key_set"`
+	Models        []string      `json:"models"`
+	DefaultEffort *string       `json:"default_effort"`
+	Provisioned   bool          `json:"provisioned"`
+	CreatedAt     string        `json:"created_at"`
+	UpdatedAt     string        `json:"updated_at"`
+	ModelList     modelListJSON `json:"model_list"`
 }
 
 type environmentJSON struct {
-	Provider string            `json:"provider"`
-	Host     *string           `json:"host"`
-	Models   []catalogue.Entry `json:"models"`
+	Provider    string            `json:"provider"`
+	Host        *string           `json:"host"`
+	Models      []catalogue.Entry `json:"models"`
+	TypedModels []string          `json:"typed_models"`
+	ModelList   modelListJSON     `json:"model_list"`
+}
+
+type listedModelJSON struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Hidden bool   `json:"hidden"`
+}
+
+type listErrorJSON struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type modelListJSON struct {
+	Models    []listedModelJSON `json:"models"`
+	FetchedAt *string           `json:"fetched_at"`
+	Error     *listErrorJSON    `json:"error"`
+}
+
+func newModelListJSON(l ModelList) modelListJSON {
+	out := modelListJSON{Models: make([]listedModelJSON, len(l.Models))}
+	for i, m := range l.Models {
+		out.Models[i] = listedModelJSON{ID: m.ID, Label: m.Label, Hidden: slices.Contains(l.Hidden, m.ID)}
+	}
+	if !l.FetchedAt.IsZero() {
+		at := httpapi.FormatTime(l.FetchedAt)
+		out.FetchedAt = &at
+	}
+	if l.Failure != "" {
+		out.Error = &listErrorJSON{Code: l.Failure, Message: l.FailureMessage()}
+	}
+	return out
 }
 
 func newProviderJSON(p Provider) providerJSON {
 	return providerJSON{
 		ID: p.ID, UID: p.UID, Kind: p.Kind, Label: p.Label, BaseURL: httpapi.OptionalString(p.BaseURL), KeySet: p.KeySet,
 		Models: p.Models, DefaultEffort: httpapi.OptionalString(p.DefaultEffort), Provisioned: p.Provisioned,
-		CreatedAt: httpapi.FormatTime(p.CreatedAt), UpdatedAt: httpapi.FormatTime(p.UpdatedAt),
+		CreatedAt: httpapi.FormatTime(p.CreatedAt), UpdatedAt: httpapi.FormatTime(p.UpdatedAt), ModelList: newModelListJSON(p.List),
 	}
 }
 
-func (h *Handler) list(c *gin.Context) {
+func (h *Handler) listBody(c *gin.Context, action string) (gin.H, bool) {
 	list, err := h.svc.List(c.Request.Context())
 	if err != nil {
-		h.fail(c, "list model providers", err)
-		return
+		h.fail(c, action, err)
+		return nil, false
+	}
+	env, err := h.svc.Environment(c.Request.Context())
+	if err != nil {
+		h.fail(c, action, err)
+		return nil, false
 	}
 	out := make([]providerJSON, len(list))
 	for i, p := range list {
 		out[i] = newProviderJSON(p)
 	}
 	body := gin.H{"environment": nil, "providers": out}
-	if env := h.svc.Environment(); env.Configured {
-		body["environment"] = environmentJSON{Provider: env.Provider, Host: httpapi.OptionalString(env.Host), Models: env.Models}
+	if env.Configured {
+		body["environment"] = environmentJSON{Provider: env.Provider, Host: httpapi.OptionalString(env.Host), Models: env.Models, TypedModels: env.Typed, ModelList: newModelListJSON(env.List)}
 	}
-	c.JSON(http.StatusOK, body)
+	return body, true
+}
+
+func (h *Handler) list(c *gin.Context) {
+	if body, ok := h.listBody(c, "list model providers"); ok {
+		c.JSON(http.StatusOK, body)
+	}
+}
+
+func (h *Handler) refresh(c *gin.Context) {
+	if err := h.svc.Refresh(c.Request.Context()); err != nil {
+		h.fail(c, "refresh model lists", err)
+		return
+	}
+	if body, ok := h.listBody(c, "refresh model lists"); ok {
+		c.JSON(http.StatusOK, body)
+	}
+}
+
+func (h *Handler) hide(c *gin.Context) {
+	id := c.Param("id")
+	var body struct {
+		Models *[]string `json:"models"`
+	}
+	if !httpapi.DecodeBody(c, &body, maxBodyBytes) {
+		return
+	}
+	if body.Models == nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "models is required")
+		return
+	}
+	if err := h.svc.SetHidden(c.Request.Context(), id, *body.Models); err != nil {
+		h.fail(c, "hide models", err)
+		return
+	}
+	if out, ok := h.listBody(c, "hide models"); ok {
+		c.JSON(http.StatusOK, out)
+	}
 }
 
 func (h *Handler) create(c *gin.Context) {
@@ -91,12 +172,12 @@ func (h *Handler) create(c *gin.Context) {
 	if !httpapi.DecodeBody(c, &body, maxBodyBytes) {
 		return
 	}
-	if body.Kind == nil || body.Label == nil || body.Models == nil {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind, label and models are required")
+	if body.Kind == nil || body.Label == nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind and label are required")
 		return
 	}
 	created, err := h.svc.Create(c.Request.Context(), httpapi.Caller(c), Input{
-		Kind: *body.Kind, Label: *body.Label, BaseURL: deref(body.BaseURL), APIKey: deref(body.APIKey), Models: *body.Models, DefaultEffort: deref(body.DefaultEffort),
+		Kind: *body.Kind, Label: *body.Label, BaseURL: deref(body.BaseURL), APIKey: deref(body.APIKey), Models: derefList(body.Models), DefaultEffort: deref(body.DefaultEffort),
 	})
 	if err != nil {
 		h.fail(c, "add model provider", err)
@@ -144,6 +225,13 @@ func (h *Handler) remove(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func derefList(l *[]string) []string {
+	if l == nil {
+		return nil
+	}
+	return *l
+}
+
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -160,6 +248,8 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	switch {
 	case errors.As(err, &invalid):
 		c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{"error": invalid.Error(), "code": "invalid_model_provider", "fields": invalid.Fields})
+	case errors.Is(err, listing.ErrUnavailable):
+		httpapi.AbortError(c, http.StatusServiceUnavailable, "agent_unavailable", err.Error())
 	case errors.Is(err, ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrNoEnvironmentProvider):

@@ -61,6 +61,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/livetext"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/metrics"
@@ -520,7 +521,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
 	providers := modelproviders.New(modelproviders.Deps{
 		DB: database, Key: keyring, Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked,
-		Env: catalogueOf(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Prices: cfg.LLM.Prices, Logger: logger,
+		Env: catalogueOf(cfg.LLM), EnvList: environmentList(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Lister: sidecar.modelLister(),
+		Prices: cfg.LLM.Prices, Logger: logger,
 	})
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, providers, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
@@ -593,6 +595,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Home:           homedash.New(database, folderAccess),
 		Drafts:         sidecar.draftModel(),
 		DraftQueue:     sidecar.draftQueue(),
+		ModelListQueue: sidecar.modelListQueue(),
 		DraftBudget:    draftbudget.New(database),
 		PublicURL:      cfg.PublicURL,
 		MCPSources:     mcpSourcesService,
@@ -614,6 +617,8 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
 	defer stopAgentRuntime()
+	stopModelLists := startBackground(ctx, "model lists", func(ctx context.Context) { providers.RunLists(ctx, served, modelproviders.ListRefreshEvery) }, logger)
+	defer stopModelLists()
 	parts, stopExtension, err := startExtension(ctx, set, editionEnv(logger, database, serverID, cfg.PublicURL))
 	if err != nil {
 		return err
@@ -1144,7 +1149,18 @@ func withBuiltInAgent(cfg config.LLM, models catalogue.Source, observe revisions
 	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(models))
 }
 
-func catalogueOf(llm config.LLM) catalogue.Catalogue {
+func environmentList(llm config.LLM) listing.Request {
+	if llm.Provider != config.LLMProviderAnthropic && llm.Provider != config.LLMProviderOpenAI {
+		return listing.Request{}
+	}
+	req := listing.Request{Provider: llm.Provider, APIKey: llm.APIKey.Reveal()}
+	if llm.BaseURL != nil {
+		req.BaseURL = llm.BaseURL.String()
+	}
+	return req
+}
+
+func catalogueOf(llm config.LLM) catalogue.Input {
 	defaultEffort := llm.Effort
 	if llm.Provider == config.LLMProviderAnthropic {
 		defaultEffort = cmp.Or(llm.Effort, "medium")
@@ -1154,14 +1170,14 @@ func catalogueOf(llm config.LLM) catalogue.Catalogue {
 	if len(models) == 0 {
 		models = []string{model}
 	}
-	return catalogue.New(catalogue.Input{
+	return catalogue.Input{
 		Provider:       llm.Provider,
 		Models:         models,
 		Efforts:        config.LLMEfforts(llm.Provider),
 		Effort:         defaultEffort,
 		QuestionEffort: llm.QuestionEffort,
 		Prices:         llm.Prices,
-	})
+	}
 }
 
 func chosenModel(resolve func(context.Context, *string, *string) (catalogue.Choice, error)) func(context.Context, *string, *string) (string, error) {

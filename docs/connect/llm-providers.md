@@ -41,9 +41,11 @@ The server does not check the model name.
 To read the key from a file, such as a Docker or Kubernetes secret, use `SLASHOBSERVE_LLM_API_KEY_FILE` instead.
 Set only one of the two.
 
-People pick the model and effort of one run from the models you list in `SLASHOBSERVE_LLM_MODELS`, with the model and effort menu in the chat box, `model` and `effort` on a request, `--model` and `--effort` in the CLI, or `observe models` and the `list_models` tool to see what is allowed.
+People pick the model and effort of one run from the models the provider lists for your key and the ones you type in `SLASHOBSERVE_LLM_MODELS`, with the model and effort menu in the chat box, `model` and `effort` on a request, `--model` and `--effort` in the CLI, or `observe models` and the `list_models` tool to see what is allowed.
 Every listed model is offered every effort its provider allows, and a model that rejects an effort fails its run.
-A server with only the `SLASHOBSERVE_LLM_*` variables above runs every request on `SLASHOBSERVE_LLM_MODEL` with `SLASHOBSERVE_LLM_EFFORT`, as before.
+The built-in agent fetches the provider's list with `GET /v1/models` when the server starts, every 6 hours and when an Admin refreshes it, so a server shows every model its key can use without any variable; an Admin can hide the ones that should not be offered.
+[Models and providers](../operate/models-and-providers.md#fetched-model-lists) has the rules.
+A server with only the `SLASHOBSERVE_LLM_*` variables above runs every request that picks nothing on `SLASHOBSERVE_LLM_MODEL` with `SLASHOBSERVE_LLM_EFFORT`, as before.
 [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models) has the rules.
 To offer the models of a second provider, or of a server of your own, without touching the environment, an Admin adds it in **Settings**, **Models**; see [Models and providers](../operate/models-and-providers.md).
 
@@ -164,7 +166,7 @@ It also holds a `replay` model, priced at zero, for the replay provider that tes
 | --- | --- | --- |
 | `SLASHOBSERVE_LLM_PROVIDER` | unset | `anthropic`, `openai` or `replay`. Unset turns the agent off. |
 | `SLASHOBSERVE_LLM_MODEL` | `claude-sonnet-5-5` for `anthropic` | Required for `openai`. |
-| `SLASHOBSERVE_LLM_MODELS` | unset | Other models of the same provider that people may pick for a run; see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models). |
+| `SLASHOBSERVE_LLM_MODELS` | unset | Other models of the same provider that are always offered for a run, besides the ones the provider lists; see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models). |
 | `SLASHOBSERVE_LLM_API_KEY` | none | Required for `anthropic`. |
 | `SLASHOBSERVE_LLM_API_KEY_FILE` | none | A file holding the key. Not with `SLASHOBSERVE_LLM_API_KEY`. |
 | `SLASHOBSERVE_LLM_BASE_URL` | the provider's own | Without `/v1` for `anthropic`, with it for `openai`. |

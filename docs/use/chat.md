@@ -840,7 +840,7 @@ The box's context, its chips and tokens together, is read to a screen reader aft
   What you pick runs your next turns, queued follow-ups and replies that ask the agent, and a retry, re-run, continue or resume of a turn keeps the model and effort it ran on.
   The browser remembers your pick for you, and sends it even while the model list has not loaded, leaving the server to check it; when an Admin no longer allows the model, or the model no longer takes the effort, the box goes back to the server's default.
   Until you pick, nothing is sent and the server's default model and effort run.
-  An Admin adds models with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md)).
+  The menu lists every model each provider's key can use, which the server fetches from the provider, besides the ones an Admin types in `SLASHOBSERVE_LLM_MODELS`; an Admin can hide models (see [Models and providers](../operate/models-and-providers.md#fetched-model-lists)).
   With one model that takes no effort the control is not shown.
 - The send button turns teal once the box has text.
 - While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", sits next to the send button, which stays off until you type, and cancels it; see [Cancel a run](#cancel-a-run).

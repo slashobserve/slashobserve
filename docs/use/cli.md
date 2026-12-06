@@ -325,18 +325,22 @@ Every verb needs an Admin key, and the provider's key is write-only: it is read 
 printf '%s' "$OPENAI_KEY" | observe models providers add --kind openai --label OpenAI --model gpt-5 --key-file -
 observe models providers add --kind openai_compatible --label vLLM --base-url http://vllm.internal:8000/v1 --model llama-3.3-70b
 observe models providers list
+observe models providers refresh
 observe models providers edit <provider ID> --model llama-3.3-70b --model qwen3-32b --default-effort low
 observe models providers edit <provider ID> --clear-key
 observe models providers remove <provider ID>
 ```
 
-- `list` prints the provider the server is configured with as "Set by the server's environment", then each added provider's `ID`, `UID`, label, kind, base URL, whether a key is set, models and default effort.
-- `add` needs `--kind`, `--label` and at least one `--model`, and `--base-url` for `openai_compatible`.
+- `list` prints the provider the server is configured with as "Set by the server's environment", then each added provider's `ID`, `UID`, label, kind, base URL, whether a key is set, models and default effort, and `LISTED`: how many models the built-in agent last fetched from the provider and when, how many are hidden, or why the last fetch failed.
+- `refresh` makes the agent fetch every provider's model list now and prints the providers as `list` does; it answers `agent_unavailable` while the built-in agent is not running.
+  The lists are also fetched after a provider is saved, at start and every 6 hours.
+- `add` needs `--kind` and `--label`, and `--base-url` for `openai_compatible`; `--model` is optional, because the provider's own list is fetched after the save.
 - `edit` changes only the flags you pass, and `--model` replaces the whole list.
   `--clear-key` removes the key and only an `openai_compatible` provider allows it.
 - `remove` deletes the provider and its key, and is refused while a saved agent, a trigger or a queued run or chat turn names its models.
 
-The calls are `GET`, `POST`, `PATCH` and `DELETE` on `/api/v1/model-providers`, audited as `model_provider.create`, `model_provider.update` and `model_provider.delete`.
+The calls are `GET`, `POST`, `PATCH` and `DELETE` on `/api/v1/model-providers`, `POST /api/v1/model-providers/refresh` and `PUT /api/v1/model-providers/{id}/hidden-models`, audited as `model_provider.create`, `model_provider.update` and `model_provider.delete`.
+Hiding a fetched model is done in **Settings**, **Models**, and there is no command for it.
 
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
@@ -2378,7 +2382,7 @@ Every command also takes the global flags.
 | `open [<id or address>]` | None. |
 | `doctor` | None. |
 | `models` | None. |
-| `models providers list`, `remove <provider id>` | None. |
+| `models providers list`, `refresh`, `remove <provider id>` | None. |
 | `models providers add` | `--kind`, `--label`, `--base-url`, `--key-file`, `--model`, `--default-effort` |
 | `models providers edit <provider id>` | `--label`, `--base-url`, `--key-file`, `--clear-key`, `--model`, `--default-effort` |
 | `skill install` | `--dir` |
