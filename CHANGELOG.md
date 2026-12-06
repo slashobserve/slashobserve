@@ -82,6 +82,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A saved agent with the same rule and scope is shown instead of a new draft unless **Build a new one anyway** is chosen; the choice stays with the draft and its revisions, and `create_saved_agent`, `POST /api/v1/saved-agents` and `observe agents create --build-new` take `build_new` and record it on the `saved_agent.create` event.
   `POST /api/v1/saved-agents/backtest` and `observe agents triggers backtest` without an id backtest the draft's triggers over 7 days, read only.
   Creating a saved agent now takes its triggers in the same step, Edit in Manual can remove a draft's triggers and blocks Save on a rule whose datasource was taken out, and with no saved agents the Studio home shows the Describe composer to Editors.
+- A sent message carries its chips and tokens as typed references (dashboard, panel, observation, saved search, datasource, service, time range, person, agent).
+  The server leaves out any it cannot read for the requester and says how many in `context_dropped`, the run record shows the rest, and retry, continue and re-run keep them; migration 00040 adds the run's context.
 - Agents check what already exists before they build.
   `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
   A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.
