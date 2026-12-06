@@ -156,6 +156,7 @@ Nothing is saved and nothing runs until you press **Save agent**.
 
 - **Save agent** saves the agent and its triggers in one step through the same create as the form, which checks everything again.
 - **Edit in Manual** opens the form filled with the draft.
+  Its triggers are listed under Wakes on, each with a Remove button; a rule whose datasource you took out of the agent is marked and blocks Save until you remove it or add the datasource back.
 - **Discard** drops the draft.
 - Ask for a change in the composer, such as "check every 5 minutes" or "spend less".
   The next draft has the next number, and a chip names what moved.
