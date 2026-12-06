@@ -56,7 +56,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 ## Routes and shell
 
 - `src/lib/workspace-base.ts` reads the workspace base (`/w/<slug>`, or empty at the root) once from the address, and is the one source of it: the router's `basepath`, `api` and every raw API path (`apiBase`; ESLint refuses an `/api/v1` string elsewhere, except the root `auth` calls in `lib/auth.ts`), a copied address (`appUrl`), a router path in a plain `href` or `window.open` (`appPath`), a server address turned into a router path (`routerPath`), and a root-relative link from stored text or a Spec (`inWorkspace`, in `MarkdownLink`, `linkParts` and `anchorProps`).
-  Install-scope operations answer 404 under a base, so they stay at the root: `installApi` for the People page's deactivate, reactivate, remove and sign out everywhere and for the CLI sign-in page, and `lib/auth.ts` for sign-in and sign-out.
+  Install-scope operations answer 404 under a base, so they stay at the root: `installApi` for the People page's deactivate, reactivate, remove and sign out everywhere, for the CLI sign-in page and for the Admins the not-a-member page names, and `lib/auth.ts` for sign-in and sign-out.
   At the root nothing changes, so single mode keeps today's paths and keys.
 - `_authed` only checks the session: at the root through `/api/v1/auth/session`, under a base through the workspace's `/me`; a 404 there, or no role at the root, throws `OutsideWorkspace`, which the root error component renders as "Workspace not found" or "You are not a member of any workspace".
   Its sign-in redirect keeps the base in `return_to`, and `/login` reloads the document only for a `return_to` under another base.

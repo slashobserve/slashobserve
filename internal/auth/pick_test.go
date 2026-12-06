@@ -30,18 +30,25 @@ func TestAPersonsHomeIsTheFirstWorkspaceTheyBelongToOrTheirOldestActiveServedOne
 	member := func(w workspace.Workspace, slug, state string) dbsqlc.ListPersonWorkspacesRow {
 		return dbsqlc.ListPersonWorkspacesRow{ID: pgtype.UUID{Bytes: w.ID, Valid: true}, Slug: slug, State: state}
 	}
+	all := []dbsqlc.ListPersonWorkspacesRow{member(c, "c", "active"), member(first, "default", "active"), member(b, "b", "suspended"), member(retired, "retired", "active")}
 	for _, tc := range []struct {
 		name   string
 		joined []dbsqlc.ListPersonWorkspacesRow
+		last   string
 		want   string
 	}{
-		{"no membership", nil, ""},
-		{"first among others", []dbsqlc.ListPersonWorkspacesRow{member(c, "c", "active"), member(first, "default", "active"), member(b, "b", "active")}, "default"},
-		{"oldest served", []dbsqlc.ListPersonWorkspacesRow{member(retired, "retired", "active"), member(c, "c", "active"), member(b, "b", "active")}, "c"},
-		{"suspended skipped", []dbsqlc.ListPersonWorkspacesRow{member(first, "default", "suspended"), member(b, "b", "active")}, "b"},
-		{"only retired or suspended", []dbsqlc.ListPersonWorkspacesRow{member(retired, "retired", "active"), member(c, "c", "suspended")}, ""},
+		{"no membership", nil, "", ""},
+		{"no membership with a last workspace", nil, "c", ""},
+		{"first among others", []dbsqlc.ListPersonWorkspacesRow{member(c, "c", "active"), member(first, "default", "active"), member(b, "b", "active")}, "", "default"},
+		{"oldest served", []dbsqlc.ListPersonWorkspacesRow{member(retired, "retired", "active"), member(c, "c", "active"), member(b, "b", "active")}, "", "c"},
+		{"suspended skipped", []dbsqlc.ListPersonWorkspacesRow{member(first, "default", "suspended"), member(b, "b", "active")}, "", "b"},
+		{"only retired or suspended", []dbsqlc.ListPersonWorkspacesRow{member(retired, "retired", "active"), member(c, "c", "suspended")}, "", ""},
+		{"last workspace before the first", all, "c", "c"},
+		{"last workspace suspended", all, "b", "default"},
+		{"last workspace not served", all, "retired", "default"},
+		{"last workspace not joined", all, "elsewhere", "default"},
 	} {
-		got, found := s.homeOf(tc.joined)
+		got, found := s.homeOf(tc.joined, tc.last)
 		if got != tc.want || found != (tc.want != "") {
 			t.Errorf("%s: %q %v, want %q", tc.name, got, found, tc.want)
 		}

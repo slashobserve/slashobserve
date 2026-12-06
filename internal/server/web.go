@@ -36,7 +36,7 @@ func webDist() fs.FS {
 
 var rootOnlyPages = []string{"/login", "/connect", "/cli-login", "/p", "/rca"}
 
-func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS, home func(*http.Request) (string, bool)) {
+func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS, landing Landing) {
 	index, indexErr := fs.ReadFile(dist, "index.html")
 
 	engine.NoRoute(func(c *gin.Context) {
@@ -67,8 +67,11 @@ func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS, home 
 			c.String(http.StatusNotFound, "not found\n")
 			return
 		}
-		if home != nil && sendHome(c, home) {
-			return
+		if landing != nil {
+			if sendHome(c, landing) {
+				return
+			}
+			rememberBase(c, landing)
 		}
 		if indexErr != nil {
 			c.String(http.StatusServiceUnavailable, webNotBuilt)
@@ -174,7 +177,7 @@ func isTopLevelFileName(name string) bool {
 	return name != "index.html" && !strings.Contains(name, "/") && path.Ext(name) != ""
 }
 
-func sendHome(c *gin.Context, home func(*http.Request) (string, bool)) bool {
+func sendHome(c *gin.Context, landing Landing) bool {
 	if _, named := workspace.Named(c.Request.Context()); named || c.Request.Method != http.MethodGet {
 		return false
 	}
@@ -184,7 +187,7 @@ func sendHome(c *gin.Context, home func(*http.Request) (string, bool)) bool {
 			return false
 		}
 	}
-	slug, ok := home(c.Request)
+	slug, ok := landing.Home(c.Request)
 	if !ok {
 		return false
 	}
@@ -196,4 +199,12 @@ func sendHome(c *gin.Context, home func(*http.Request) (string, bool)) bool {
 	c.Header("Vary", "Cookie")
 	c.Redirect(http.StatusFound, target)
 	return true
+}
+
+func rememberBase(c *gin.Context, landing Landing) {
+	named, ok := workspace.Named(c.Request.Context())
+	if !ok || named.Workspace == workspace.Nowhere() || c.Request.Method != http.MethodGet || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
+		return
+	}
+	landing.RememberWorkspace(c.Writer, c.Request, named.Slug)
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -358,6 +359,35 @@ func TestAStreamEndsWhenItsPersonLeavesOrItsWorkspaceIsSuspended(t *testing.T) {
 	}
 }
 
+func TestOnlyAnActiveMemberIsRememberedInAWorkspace(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	root := w.signIn("root@example.com")
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	remembered := func(cookie *http.Cookie) string {
+		named := workspace.Name{Slug: "payments", Workspace: w.payments}
+		r := httptest.NewRequestWithContext(workspace.With(workspace.WithNamed(t.Context(), named), w.payments), http.MethodGet, "/d/x", nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		w.svc.RememberWorkspace(rec, r, "payments")
+		return rec.Header().Get("Set-Cookie")
+	}
+	if got := remembered(pat); !strings.HasPrefix(got, lastWorkspaceCookie+"=payments;") {
+		t.Errorf("a member of payments set %q", got)
+	}
+	for name, cookie := range map[string]*http.Cookie{"signed out": nil, "a non-member": root} {
+		if got := remembered(cookie); got != "" {
+			t.Errorf("%s set %q", name, got)
+		}
+	}
+	w.d.Exec(t, `UPDATE workspaces SET state = 'suspended' WHERE id = $1`, w.payments.ID)
+	if got := remembered(pat); got != "" {
+		t.Errorf("a member of a suspended workspace set %q", got)
+	}
+}
+
 func TestMyWorkspacesListsAPersonsMembershipsAndAKeysOneWorkspace(t *testing.T) {
 	t.Parallel()
 	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
@@ -367,14 +397,18 @@ func TestMyWorkspacesListsAPersonsMembershipsAndAKeysOneWorkspace(t *testing.T) 
 	if got.Code != http.StatusOK {
 		t.Fatalf("my workspaces = %d %s", got.Code, got.Body)
 	}
-	if want := `{"workspaces":[{"slug":"payments","name":"Payments","role":"viewer","state":"active","url":"http://so.test/w/payments"}]}`; got.Body.String() != want {
+	if want := `{"ask":[],"workspaces":[{"slug":"payments","name":"Payments","role":"viewer","state":"active","url":"http://so.test/w/payments"}]}`; got.Body.String() != want {
 		t.Errorf("my workspaces = %s, want %s", got.Body, want)
+	}
+	lee := w.signIn("lee@example.com")
+	if want := `{"ask":[{"name":"root","email":"root@example.com"}],"workspaces":[]}`; w.do(req{path: "/api/v1/me/workspaces", cookies: []*http.Cookie{lee}}).Body.String() != want {
+		t.Errorf("a person without a membership was not given %s", want)
 	}
 	token, hash, _ := opaquetoken.New("sok_")
 	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'editor', $1) RETURNING id`, workspace.DefaultID)
 	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, workspace.DefaultID)
 	got = w.do(req{path: "/api/v1/me/workspaces", header: map[string]string{"Authorization": "Bearer " + token}})
-	if want := `{"workspaces":[{"slug":"default","name":"Default","role":"editor","state":"active","url":"http://so.test/w/default"}]}`; got.Body.String() != want {
+	if want := `{"ask":[],"workspaces":[{"slug":"default","name":"Default","role":"editor","state":"active","url":"http://so.test/w/default"}]}`; got.Body.String() != want {
 		t.Errorf("a key's workspaces = %d %s, want %s", got.Code, got.Body, want)
 	}
 }

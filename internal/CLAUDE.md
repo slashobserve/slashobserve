@@ -38,7 +38,7 @@ Only packages whose purpose the name does not make obvious.
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
-- `ratelimit`: the in-process fixed-window limits (`Window`, at most 10000 keys a window, counted and timed apart for each workspace of the context), `Gate` (a caller's own limit before the total, so one caller never spends the total; the total is `NewShared`, one count for every workspace, since it divides a process and fleet cap) and `ClientKey` (an IPv6 address counts by its /64).
+- `ratelimit`: the in-process fixed-window limits (`Window`, at most 10000 keys a window, counted and timed apart for each workspace of the context), `Gate` (a caller's own limit before the total, so one caller never spends the total; the total is `NewShared`, one count for every workspace, since it divides a process and fleet cap; the sign-in, key-miss and CLI token limits are `NewShared` too, since they are the install's) and `ClientKey` (an IPv6 address counts by its /64).
   An unauthenticated endpoint keys its limit on the client address resolved through `SLASHOBSERVE_TRUSTED_PROXIES`: gin's `ClientIP`, or the audit scope's `IP` behind a `server.Options.Mounts` handler.
 - `fleet`: each server's heartbeat (times from Postgres only) and `Share(total)`, the one rule for dividing a fleet-wide total among live servers.
 - `tctest`: every testcontainer start in tests goes through its ryuk retry.
