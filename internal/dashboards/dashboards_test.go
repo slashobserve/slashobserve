@@ -838,7 +838,7 @@ func TestTheDashboardListFiltersOrdersAndPages(t *testing.T) {
 	gamma, _ := e.create(ed, ops, board("Gamma", "up"))
 	mine, _ := e.create(ed, pgtype.UUID{}, board("Delta", "up"))
 	e.d.Exec(t, `UPDATE dashboards SET created_origin = 'mcp', created_origin_client = 'cursor' WHERE id = $1`, gamma)
-	e.d.Exec(t, `INSERT INTO dashboard_view_days (dashboard_id, user_id, day) VALUES ($1, $3, current_date), ($1, $4, current_date), ($2, $3, current_date)`, beta, gamma, ed.ID, ada.ID)
+	e.d.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day) VALUES ('00000000-0000-0000-0000-000000000001', $1, $3, current_date), ('00000000-0000-0000-0000-000000000001', $1, $4, current_date), ('00000000-0000-0000-0000-000000000001', $2, $3, current_date)`, beta, gamma, ed.ID, ada.ID)
 
 	titles := func(query string) []string {
 		t.Helper()

@@ -172,6 +172,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   MCP sources and their tools, Grafana connections and their syncs, and webhooks and their deliveries follow (migration 00023), and each workspace checks outbound calls against its own allowed domains.
   Folders, folder permissions and saved searches follow (migration 00026); folder titles, the General folder and each person's personal folder are unique within a workspace.
   Dashboards, their versions, dashboard imports, annotations and the records of provisioned and applied dashboard files and of starter content follow (migration 00031); an imported Grafana dashboard uid is unique within a workspace.
+  Dashboard health checks, views and viewers follow (migration 00032), and the indexes that prune them lead with the workspace.
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.
