@@ -180,6 +180,7 @@ The `observe` commands above reach them only with a person token from `observe l
 ### Audit events
 
 These events go to the install's own audit table, `install_audit_events`, and not to any workspace's trail; see [Audit trail](audit.md#install-events).
+An install Admin reads them with `observe audit search --install` and `observe audit show --install`.
 
 | Action | Recorded when |
 | --- | --- |

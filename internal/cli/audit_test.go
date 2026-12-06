@@ -72,6 +72,28 @@ func TestAudit(t *testing.T) {
 			out: tab("id\t"+id3, "when\t2026-01-02T03:04:05Z", "action\tdashboard.viewed", "outcome\tsuccess", "status\t-", "who\tuser", "initiator\tperson", "via\tweb",
 				"route\t-", "target\t-", "client ip\t-", "request\t-", "run\t-"),
 		},
+		{
+			name:  "search --install reads the install's trail",
+			args:  []string{"audit", "search", "--install", "--query", "outcome:denied"},
+			calls: []call{{req: "GET install/audit/events?limit=50&q=outcome%3Adenied", reply: `{"events":[` + byID + `],"next_cursor":null}`}},
+			out:   tab(headers, byIDRow),
+		},
+		{name: "search --install cannot follow", args: []string{"audit", "search", "--install", "--follow"}, code: 2, err: "--follow reads a workspace's trail, so it cannot be combined with --install\n"},
+		{
+			name:  "search --install on a single-workspace server says so",
+			args:  []string{"audit", "search", "--install"},
+			calls: []call{{req: "GET install/audit/events?limit=50", status: 404, reply: `{"error":"not found","code":"not_found"}`, loose: true}},
+			code:  1,
+			err:   msgOneWorkspace + "\n",
+		},
+		{
+			name:  "show --install reads an event of the install's trail",
+			args:  []string{"audit", "show", "--install", id3},
+			calls: []call{{req: "GET install/audit/events/" + id3, reply: `{"event":` + event(id3, `,"status":null,"initiator":"person","route":null,"client_ip":null,"request_id":null,"run_id":null,"target_kind":null`) + `,"same_request":[],"same_run":[]}`}},
+			out: tab("id\t"+id3, "when\t2026-01-02T03:04:05Z", "action\tdashboard.viewed", "outcome\tsuccess", "status\t-", "who\tuser", "initiator\tperson", "via\tweb",
+				"route\t-", "target\t-", "client ip\t-", "request\t-", "run\t-"),
+		},
+		{name: "show --install reports a missing event", args: []string{"audit", "show", "--install", id1}, calls: []call{{req: "GET install/audit/events/" + id1, status: 404, reply: `{"error":"no audit event has this id","code":"not_found"}`}}, code: 1, err: "no audit event has this id (not_found)\n"},
 		{name: "show refuses a bad id", args: []string{"audit", "show", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{name: "show reports a missing event", args: []string{"audit", "show", id1}, calls: []call{{req: "GET audit/events/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
 		{

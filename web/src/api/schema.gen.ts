@@ -4967,6 +4967,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/install/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the install's own audit trail, newest first.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The install's trail holds what belongs to no one workspace: sign-ins, refused credentials, CLI sign-ins, workspace and member changes, install Admin grants and these reads; each workspace's own trail stays at `GET /audit/events`. It takes `q`, `since`, `until`, `cursor` and `limit` as `GET /audit/events` does and answers in the same shape. A search is itself recorded as `audit.install_search` in the install's trail with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes; a refused query is recorded as a failed `audit.install_search` every time.
+         */
+        get: operations["listInstallAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/audit/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one event of the install's audit trail with the other install events of its request.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. `same_request` holds up to 50 install events with the same `request_id` within an hour of the event, and `same_run` up to 50 with the same `run_id` within a day of it, newest first; each list includes the event itself. This read is itself recorded as `audit.install_search` with `view` `event` and the query `id:<id>`, once per caller and event in 10 minutes; an id that names no install event is recorded as a failed `audit.install_search` every time.
+         */
+        get: operations["getInstallAuditEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repairs": {
         parameters: {
             query?: never;
@@ -24328,6 +24370,101 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listInstallAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description The filter, in the forms `GET /audit/events` takes; empty matches every event in the window. */
+                q?: string;
+                /** @description Start of the window, inclusive, as an RFC 3339 time, epoch milliseconds or a relative time such as `now-7d`; 24 hours before `until` when left out. */
+                since?: string;
+                /** @description End of the window, exclusive, in the same forms; now when left out. The window is at most 366 days. */
+                until?: string;
+                /** @description The `next_cursor` of the previous page. It pins the window of the first page, so `since` and `until` are ignored with it, and it is refused with another `q`. */
+                cursor?: string;
+                /** @description Events per page, 1 to 1000; 100 by default, or the `size` of a Query DSL body. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            /** @description `since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable or belongs to another query (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline; `query_timeout` when the read runs longer than 30 seconds. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditQueryError"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getInstallAuditEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description No event of the install's trail has this id (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The read ran longer than 30 seconds (`query_timeout`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditQueryError"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const msgOneWorkspace = "this server serves one workspace; workspaces, members and install-admins need SLASHOBSERVE_WORKSPACES=multi on the server"
+const msgOneWorkspace = "this server serves one workspace; workspaces, members, install-admins and audit --install need SLASHOBSERVE_WORKSPACES=multi on the server"
 
 const installAdminLong = "\nIt needs an install Admin signed in with observe login --browser, or OBSERVE_TOKEN set to such a person token; a service-account key never reaches it."
 

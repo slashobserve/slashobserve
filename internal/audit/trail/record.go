@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	ActionSearch audit.Action = "audit.search"
-	ActionExport audit.Action = "audit.export"
+	ActionSearch        audit.Action = "audit.search"
+	ActionInstallSearch audit.Action = "audit.install_search"
+	ActionExport        audit.Action = "audit.export"
 
 	viewEvents    = "events"
 	viewFacets    = "facets"
@@ -42,6 +43,7 @@ func (r *Reader) Prepare(ctx context.Context, action audit.Action, req Request) 
 		}
 		return Prepared{}, err
 	}
+	p.Query.Trail = r.trail
 	return p, nil
 }
 
@@ -69,13 +71,13 @@ func (r *Reader) recordRead(ctx context.Context, p Prepared, v read, rows int) {
 	}
 	data := v.data()
 	data["row_count"] = rows
-	r.record(ctx, p, audit.Event{Action: ActionSearch, Status: http.StatusOK, Data: data})
+	r.record(ctx, p, audit.Event{Action: r.search, Status: http.StatusOK, Data: data})
 }
 
 func (r *Reader) readFailed(ctx context.Context, p Prepared, v read, err error) error {
 	if problem, ok := ProblemOf(err); ok {
 		r.record(ctx, p, audit.Event{
-			Action: ActionSearch, Outcome: audit.OutcomeFailed, Reason: problem.Code, Status: problem.Status,
+			Action: r.search, Outcome: audit.OutcomeFailed, Reason: problem.Code, Status: problem.Status,
 			Data: v.data(),
 		})
 	}
@@ -86,7 +88,7 @@ func (r *Reader) writeFailed(ctx context.Context, v read, text string, err error
 	if problem, ok := ProblemOf(err); ok {
 		data := v.data()
 		data["query"] = audit.RecordedQuery(text)
-		r.write(ctx, audit.Event{Action: ActionSearch, Outcome: audit.OutcomeFailed, Reason: problem.Code, Status: problem.Status, Data: data})
+		r.write(ctx, audit.Event{Action: r.search, Outcome: audit.OutcomeFailed, Reason: problem.Code, Status: problem.Status, Data: data})
 	}
 }
 
