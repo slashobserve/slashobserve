@@ -96,7 +96,7 @@ Details of Admins-only folders:
 
 ## What a public view shows
 
-A public view at `/p/<token>` shows:
+A public view at `/p/<token>` shows (`/w/<slug>/p/<token>` on a server with several workspaces):
 
 - the dashboard's title and its panels;
 - the time range and refresh pickers;

@@ -30,11 +30,12 @@ const (
 )
 
 type Handler struct {
-	svc *Service
+	svc   *Service
+	links links.Base
 }
 
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc *Service, base links.Base) *Handler {
+	return &Handler{svc: svc, links: base}
 }
 
 func (h *Handler) Register(api auth.Routes) {
@@ -407,7 +408,7 @@ func (h *Handler) resolve(c *gin.Context) {
 		h.fail(c, "resolve grafana uid", err)
 		return
 	}
-	c.JSON(http.StatusOK, resolvedJSON{DashboardID: id.String(), URL: dashboardPath(id.String())})
+	c.JSON(http.StatusOK, resolvedJSON{DashboardID: id.String(), URL: links.Dashboard(h.links.Path(c.Request.Context()), id.String(), "")})
 }
 
 func (h *Handler) fetchLink(c *gin.Context) {
@@ -428,10 +429,6 @@ func (h *Handler) fetchLink(c *gin.Context) {
 	}
 	audit.Conclude(c.Request.Context(), fetchRecord(linked))
 	c.JSON(http.StatusOK, linkedJSON{ConnectionID: linked.ConnectionID, UID: linked.UID, Title: linked.Title, JSON: string(linked.JSON)})
-}
-
-func dashboardPath(id string) string {
-	return links.Dashboard(nil, id, "")
 }
 
 func linkFailure(err error) (status int, code, message string, ok bool) {

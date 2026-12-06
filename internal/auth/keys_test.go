@@ -617,7 +617,7 @@ func TestInstanceDescribesSignInWithoutSecrets(t *testing.T) {
 		len(body["allowed_email_domains"].([]any)) != 0 || body["session_ttl_seconds"] != float64(3600) || body["version"] != "test" || body["workspace_mode"] != "single" {
 		t.Errorf("instance = %v", body)
 	}
-	if !e.svc.EmailMaySignIn("x@anything.example") || e.svc.SignInURL() != "http://so.test/login" {
+	if !e.svc.EmailMaySignIn("x@anything.example") || e.svc.SignInURL(t.Context()) != "http://so.test/login" {
 		t.Error("any domain is not allowed")
 	}
 	for email, problem := range map[string]bool{"a@b.c": false, "a b@c.d": true, "@b.c": true, "a@": true, "": true} {

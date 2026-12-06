@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +32,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/public"
@@ -131,13 +134,19 @@ func newWorld(t *testing.T, alsoServed ...workspace.Workspace) *world {
 	access := folders.NewAccess(d.DB)
 	w := &world{db: d, access: access, logs: logs, options: &options{}}
 	w.dash = dashboards.New(d.DB, queryproxy.NewRunner(registry, slog.New(slog.DiscardHandler)), access, slog.New(slog.DiscardHandler))
-	w.obs = observations.New(d.DB, access, freezer{}, &url.URL{Scheme: "https", Host: "observe.example.com"}, logger,
+	served := workspace.NewServed()
+	served.Serve(workspace.Default(), "default")
+	for i, also := range alsoServed {
+		served.Serve(also, "also-"+strconv.Itoa(i))
+	}
+	base := links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, served, false)
+	w.obs = observations.New(d.DB, access, freezer{}, base, logger,
 		observations.WithOutputs(w.dash, annotations.New(d.DB, access)), observations.WithPlacement(w.dash.Placement()))
-	w.links = public.New(d.DB, access, w.dash, registry, &url.URL{Scheme: "https", Host: "observe.example.com"}, logger,
+	w.links = public.New(d.DB, access, w.dash, registry, base, logger,
 		public.WithRCAs(w.obs), public.WithVariableOptions(w.options))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
-	handler := public.NewHandler(w.links, access, workspace.NewServed(append([]workspace.Workspace{workspace.Default()}, alsoServed...)...), logger)
-	w.api = newClient(handler.Register, handler.RegisterPublic, handler.InLinkWorkspace)
+	handler := public.NewHandler(w.links, access, served, logger)
+	w.api = newClient(handler.Register, handler.RegisterPublic, namedBy(served), handler.InLinkWorkspace)
 	return w
 }
 
@@ -217,9 +226,25 @@ type client struct {
 	people map[string]auth.Principal
 }
 
-func newClient(register func(auth.Routes), registerPublic func(*gin.RouterGroup), inLinkWorkspace gin.HandlerFunc) *client {
+func namedBy(served *workspace.Served) gin.HandlerFunc {
+	return func(g *gin.Context) {
+		slug := g.GetHeader(namedHeader)
+		if slug == "" {
+			return
+		}
+		w, ok := served.BySlug(slug)
+		if !ok {
+			w = workspace.Nowhere()
+		}
+		g.Request = g.Request.WithContext(workspace.WithNamed(g.Request.Context(), workspace.Name{Slug: slug, Workspace: w}))
+	}
+}
+
+const namedHeader = "X-Named-Workspace"
+
+func newClient(register func(auth.Routes), registerPublic func(*gin.RouterGroup), inLinkWorkspace ...gin.HandlerFunc) *client {
 	c := &client{engine: gin.New(), people: map[string]auth.Principal{}}
-	registerPublic(c.engine.Group("/api/v1/public", inLinkWorkspace))
+	registerPublic(c.engine.Group("/api/v1/public", inLinkWorkspace...))
 	c.engine.Use(func(g *gin.Context) {
 		c.mu.Lock()
 		p, ok := c.people[g.GetHeader("X-As")]
@@ -249,6 +274,15 @@ func (c *client) do(t *testing.T, as, method, target, body string) *httptest.Res
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	rec := httptest.NewRecorder()
+	c.engine.ServeHTTP(rec, req)
+	return rec
+}
+
+func (c *client) getIn(t *testing.T, slug, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+	req.Header.Set(namedHeader, slug)
 	rec := httptest.NewRecorder()
 	c.engine.ServeHTTP(rec, req)
 	return rec

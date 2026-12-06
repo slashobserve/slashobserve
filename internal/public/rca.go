@@ -170,7 +170,7 @@ func (s *Service) CreateRCALink(ctx context.Context, by auth.Principal, observat
 		return CreatedRCA{}, err
 	}
 	link := rcaLinkOf(dbsqlc.ListRCAPublicLinksRow(row), revision, s.now())
-	return CreatedRCA{Link: link, Token: token, URL: links.RCA(s.publicURL, token)}, nil
+	return CreatedRCA{Link: link, Token: token, URL: links.RCA(s.links.For(ctx), token)}, nil
 }
 
 func (s *Service) insertRCALink(ctx context.Context, by auth.Principal, observationID pgtype.UUID, params dbsqlc.CreateRCAPublicLinkParams) (dbsqlc.CreateRCAPublicLinkRow, error) {

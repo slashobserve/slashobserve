@@ -149,7 +149,7 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, id, dashboardID pg
 			at = row.TimeTo.Time
 		}
 		a, err := s.annotations.Create(ctx, by, annotations.CreateInput{
-			DashboardID: dashboardID, From: at, Text: row.Title + " " + links.Observation(nil, id.String()), Tags: []string{findings.PinTag},
+			DashboardID: dashboardID, From: at, Text: row.Title + " " + links.Observation(s.links.Path(ctx), id.String()), Tags: []string{findings.PinTag},
 			CopyOf: placement.Copied{Kind: folders.ContentObservation, ID: id},
 		})
 		switch {

@@ -384,6 +384,7 @@ The loop of an agent that takes runs:
    Next to `run` it has these top-level fields:
    - `lease_seconds` (60).
    - `session`, with a `url`, a `token` (starting `sot_`) and `expires_at`.
+     On a server with several workspaces, `url` is the run's workspace's `/w/<slug>/mcp`, and the token is accepted there and at `/mcp`, never under another workspace's base.
    - `system_prompt`, the prompt to read with the run's `kind`: its `name` (`observe`) and `arguments`.
    - Only in a claim of SlashObserve's own agent, `model`, its model provider settings, and `agent`, the settings its run loop reads: `investigation_calls` (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, 0 when unset), `investigation_calls_max`, `default_calls`, `task_calls` (each task type's call limit), `chat_calls`, `save_calls`, `suggest_calls`, `loop` (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`), `grounding` (`SLASHOBSERVE_AGENT_FINDING_GROUNDING`), `brief_sweep` (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`), `code_mode` (`SLASHOBSERVE_AGENT_CODE_MODE`), `session_renew_bytes` (0 for the default) and `max_model_calls` (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`, 0 for no limit).
      No other claimer's answer has either.

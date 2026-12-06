@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -43,27 +42,27 @@ type Freezer interface {
 }
 
 type Service struct {
-	store     *store
-	access    *folders.Access
-	freezer   Freezer
-	publicURL *url.URL
-	logger    *slog.Logger
+	store   *store
+	access  *folders.Access
+	freezer Freezer
+	links   links.Base
+	logger  *slog.Logger
 
 	dashboards  Dashboards
 	annotations Annotations
 	guard       *placement.Guard
 }
 
-func New(database *db.DB, access *folders.Access, freezer Freezer, publicURL *url.URL, logger *slog.Logger, options ...Option) *Service {
-	s := &Service{store: &store{db: database}, access: access, freezer: freezer, publicURL: publicURL, logger: logger, guard: placement.New(nil)}
+func New(database *db.DB, access *folders.Access, freezer Freezer, base links.Base, logger *slog.Logger, options ...Option) *Service {
+	s := &Service{store: &store{db: database}, access: access, freezer: freezer, links: base, logger: logger, guard: placement.New(nil)}
 	for _, option := range options {
 		option(s)
 	}
 	return s
 }
 
-func (s *Service) URL(id string) string {
-	return links.Observation(s.publicURL, id)
+func (s *Service) URL(ctx context.Context, id string) string {
+	return links.Observation(s.links.For(ctx), id)
 }
 
 func (s *Service) locate(ctx context.Context, by auth.Principal, folderID pgtype.UUID) (folders.Folder, folders.Abilities, error) {

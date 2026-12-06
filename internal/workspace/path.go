@@ -53,3 +53,14 @@ func ParsePath(escaped string) (slug, rest string, ok bool) {
 	}
 	return slug, "/" + tail, true
 }
+
+func (s *Served) ToSearch(ctx context.Context) []Workspace {
+	named, ok := Named(ctx)
+	if !ok {
+		return s.All()
+	}
+	if !s.Serves(named.Workspace) {
+		return nil
+	}
+	return []Workspace{named.Workspace}
+}
