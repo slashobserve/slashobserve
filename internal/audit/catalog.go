@@ -84,7 +84,7 @@ var (
 	callKeys          = []string{"host", "private", "tool", "arguments", "truncated"}
 	sharingKeys       = []string{"admins_only", "admins_only_before"}
 	gapKeys           = []string{"lost"}
-	pruneKeys         = []string{"partitions", "before"}
+	pruneKeys         = []string{"partitions", "before", "install_events"}
 	readKeys          = []string{"form", "since", "until", "query", "row_count"}
 	searchKeys        = []string{"view", "field"}
 	exportKeys        = []string{"format", "truncated"}
@@ -313,6 +313,12 @@ var catalog = map[Action]Spec{
 }
 
 var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected"}
+
+var installActions = []Action{"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected"}
+
+func InstallLevel(a Action) bool {
+	return slices.Contains(installActions, a)
+}
 
 func Lookup(a Action) (Spec, bool) {
 	s, ok := catalog[a]

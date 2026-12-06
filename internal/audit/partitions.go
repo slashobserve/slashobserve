@@ -42,10 +42,18 @@ func (r *Recorder) keepPartitions(ctx context.Context, now time.Time) error {
 	}
 	cutoff := utcDay(now.Add(-r.retention))
 	removed, err := r.removePartitionsBefore(ctx, cutoff)
-	if err != nil || removed == 0 {
+	if err != nil {
 		return err
 	}
-	return r.RecordNow(ctx, Event{Action: ActionPrune, Data: map[string]any{"partitions": removed, "before": cutoff.Format(time.DateOnly)}})
+	installRows, err := r.removeInstallEventsBefore(ctx, cutoff)
+	if err != nil || removed == 0 && installRows == 0 {
+		return err
+	}
+	data := map[string]any{"partitions": removed, "before": cutoff.Format(time.DateOnly)}
+	if installRows > 0 {
+		data["install_events"] = installRows
+	}
+	return r.RecordNow(ctx, Event{Action: ActionPrune, Data: data})
 }
 
 func (r *Recorder) addPartition(ctx context.Context, day time.Time) error {
@@ -100,6 +108,18 @@ func (r *Recorder) removePartitionsBefore(ctx context.Context, cutoff time.Time)
 		}
 	}
 	return removed, nil
+}
+
+func (r *Recorder) removeInstallEventsBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	var n int64
+	err := r.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		n, err = q.DeleteInstallAuditEventsBefore(ctx, pgtype.Timestamptz{Time: cutoff, Valid: true})
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("delete install audit events: %w", err)
+	}
+	return n, nil
 }
 
 func (r *Recorder) dropPartition(ctx context.Context, name string) error {

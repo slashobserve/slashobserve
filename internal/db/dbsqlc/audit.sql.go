@@ -57,6 +57,18 @@ func (q *Queries) CountCommittedAuditEvents(ctx context.Context, arg CountCommit
 	return count, err
 }
 
+const deleteInstallAuditEventsBefore = `-- name: DeleteInstallAuditEventsBefore :execrows
+DELETE FROM install_audit_events WHERE occurred_at < $1
+`
+
+func (q *Queries) DeleteInstallAuditEventsBefore(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInstallAuditEventsBefore, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAuditExportCursor = `-- name: GetAuditExportCursor :one
 SELECT xid, seq, occurred_at FROM audit_export_cursor
 `
@@ -199,12 +211,8 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 }
 
 const insertAuditEvents = `-- name: InsertAuditEvents :exec
-INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
-  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
-SELECT u.workspace_id, u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
-  NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
-  NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
-FROM (SELECT
+WITH u AS (
+SELECT
   unnest($1::uuid[]) AS workspace_id, unnest($2::uuid[]) AS id, unnest($3::timestamptz[]) AS occurred_at,
   unnest($4::text[]) AS category, unnest($5::text[]) AS action, unnest($6::text[]) AS outcome,
   unnest($7::text[]) AS reason, unnest($8::int4[]) AS status, unnest($9::int4[]) AS duration_ms,
@@ -219,7 +227,20 @@ FROM (SELECT
   unnest($34::uuid[]) AS observation_id, unnest($35::uuid[]) AS thread_id, unnest($36::uuid[]) AS chat_id,
   unnest($37::text[]) AS datasource_uid, unnest($38::jsonb[]) AS data, unnest($39::bigint[]) AS activity_seq,
   unnest($40::text[]) AS server_id, unnest($41::text[]) AS server_version
-) AS u
+), install AS (
+  INSERT INTO install_audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
+  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
+  SELECT u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
+  NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
+  NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
+  FROM u WHERE u.workspace_id IS NULL
+)
+INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
+  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
+SELECT u.workspace_id, u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
+  NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
+  NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
+FROM u WHERE u.workspace_id IS NOT NULL
 `
 
 type InsertAuditEventsParams struct {

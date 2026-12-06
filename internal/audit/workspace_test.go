@@ -181,3 +181,80 @@ func sameJSON(a, b any) bool {
 	}
 	return a == b
 }
+
+func (e *env) count(table, action string) int {
+	e.t.Helper()
+	var n int
+	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `SELECT count(*) FROM `+table+` WHERE action = $1`, action).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+func TestInMultiModeSignInEventsGoToTheInstallAuditAndTheRestStayInTheirWorkspace(t *testing.T) {
+	t.Parallel()
+	for _, multi := range []bool{false, true} {
+		e := newEnv(t, writerLimits{every: time.Hour})
+		e.rec.multi = multi
+		b := e.secondWorkspace()
+		ctx := Open(workspace.With(t.Context(), b), personScope())
+		if err := e.rec.RecordNow(ctx, Event{Action: "auth.login"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.d.InTx(workspace.With(t.Context(), b), func(q *dbsqlc.Queries) error {
+			return e.rec.Record(ctx, q, Event{Action: "auth.login"})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.rec.RecordNow(ctx, Event{Action: "dashboard.update", Data: map[string]any{"title": "a"}}); err != nil {
+			t.Fatal(err)
+		}
+		batch := []dbsqlc.InsertAuditEventParams{e.rowIn(workspace.With(t.Context(), b), Event{Action: "auth.csrf_rejected"}), e.rowIn(workspace.With(t.Context(), b), Event{Action: "dashboard.view"})}
+		if rest := e.rec.writer.flush(t.Context(), batch); len(rest) != 0 || len(e.rec.writer.held) != 0 {
+			t.Fatalf("multi=%v flush left %d rows and %d held", multi, len(rest), len(e.rec.writer.held))
+		}
+		installed, scoped := 0, 2
+		if multi {
+			installed, scoped = 2, 0
+		}
+		for _, c := range []struct {
+			table, action string
+			want          int
+		}{
+			{"install_audit_events", "auth.login", installed},
+			{"audit_events", "auth.login", scoped},
+			{"install_audit_events", "auth.csrf_rejected", installed / 2},
+			{"audit_events", "auth.csrf_rejected", scoped / 2},
+			{"audit_events", "dashboard.update", 1},
+			{"audit_events", "dashboard.view", 1},
+			{"install_audit_events", "dashboard.view", 0},
+		} {
+			if got := e.count(c.table, c.action); got != c.want {
+				t.Errorf("multi=%v %s holds %d %s events, want %d", multi, c.table, got, c.action, c.want)
+			}
+		}
+	}
+}
+
+func TestTheRetentionJobDeletesOldInstallEvents(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, writerLimits{})
+	e.rec.multi = true
+	old := e.rowIn(t.Context(), Event{Action: "auth.login"})
+	old.OccurredAt.Time = time.Now().AddDate(0, 0, -30)
+	recent := e.rowIn(t.Context(), Event{Action: "auth.login"})
+	if err := e.d.InOwnerTx(t.Context(), func(q *dbsqlc.Queries) error {
+		return q.InsertAuditEvents(t.Context(), columnsOf([]dbsqlc.InsertAuditEventParams{old, recent}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.rec.PartitionJob()(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count("install_audit_events", "auth.login"); got != 1 {
+		t.Errorf("%d install events left, want the recent one", got)
+	}
+	if data := e.one(`action = 'audit.prune'`)["data"].(map[string]any); data["install_events"] != 1.0 {
+		t.Errorf("prune = %v", data)
+	}
+}

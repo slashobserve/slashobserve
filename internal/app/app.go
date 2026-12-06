@@ -442,7 +442,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
 	recorder := audit.New(audit.Config{
-		DB: database, Server: serverID, Version: Version, Metrics: auditMetrics, Retention: cfg.AuditRetention, Logger: logger,
+		DB: database, Server: serverID, Version: Version, Metrics: auditMetrics, Retention: cfg.AuditRetention, Logger: logger, Multi: cfg.Workspaces == config.WorkspacesMulti,
 	})
 	audit.Install(recorder)
 	if prepareErr != nil {
