@@ -83,8 +83,8 @@ SELECT
   $6::text, $7::text, $8::text, $9::text, clock.at, clock.at,
   $10::uuid, $11::uuid, $12::uuid
 FROM clock
-ON CONFLICT (author_kind, author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
-RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message
+ON CONFLICT (workspace_id, author_kind, author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id
 `
 
 type CreateMessageParams struct {
@@ -141,6 +141,7 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (T
 		&i.RunFailed,
 		&i.RunRefusalCode,
 		&i.RunRefusalMessage,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -152,7 +153,7 @@ VALUES (
   $4::uuid, $5::uuid, $6::uuid,
   $7::jsonb, $8::uuid
 )
-RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id
+RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id
 `
 
 type CreateThreadParams struct {
@@ -203,6 +204,7 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) (Thr
 		&i.AgentOff,
 		&i.Anchor,
 		&i.BlockID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -270,7 +272,7 @@ const editMessage = `-- name: EditMessage :one
 UPDATE thread_messages
 SET body = $1::text, edited_at = clock_timestamp(), updated_at = clock_timestamp()
 WHERE id = $2
-RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message
+RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id
 `
 
 type EditMessageParams struct {
@@ -302,12 +304,13 @@ func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) (Threa
 		&i.RunFailed,
 		&i.RunRefusalCode,
 		&i.RunRefusalMessage,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message FROM thread_messages WHERE id = $1
+SELECT id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id FROM thread_messages WHERE id = $1
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id pgtype.UUID) (ThreadMessage, error) {
@@ -334,12 +337,13 @@ func (q *Queries) GetMessage(ctx context.Context, id pgtype.UUID) (ThreadMessage
 		&i.RunFailed,
 		&i.RunRefusalCode,
 		&i.RunRefusalMessage,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getMessageByClient = `-- name: GetMessageByClient :one
-SELECT id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message FROM thread_messages WHERE author_kind = $1 AND author_id = $2 AND client_id = $3
+SELECT id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id FROM thread_messages WHERE author_kind = $1 AND author_id = $2 AND client_id = $3
 `
 
 type GetMessageByClientParams struct {
@@ -372,6 +376,7 @@ func (q *Queries) GetMessageByClient(ctx context.Context, arg GetMessageByClient
 		&i.RunFailed,
 		&i.RunRefusalCode,
 		&i.RunRefusalMessage,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -388,7 +393,7 @@ func (q *Queries) GetRunProposalTitle(ctx context.Context, runID pgtype.UUID) (s
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id FROM threads WHERE id = $1
+SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM threads WHERE id = $1
 `
 
 func (q *Queries) GetThread(ctx context.Context, id pgtype.UUID) (Thread, error) {
@@ -419,12 +424,13 @@ func (q *Queries) GetThread(ctx context.Context, id pgtype.UUID) (Thread, error)
 		&i.AgentOff,
 		&i.Anchor,
 		&i.BlockID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getThreadOfMessage = `-- name: GetThreadOfMessage :one
-SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id FROM threads t
+SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id FROM threads t
 JOIN thread_messages m ON m.thread_id = t.id
 WHERE m.id = $1
 `
@@ -458,6 +464,7 @@ func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (Threa
 		&i.AgentOff,
 		&i.Anchor,
 		&i.BlockID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -494,7 +501,7 @@ SELECT $1::uuid, $2::text, $3::text, $4::uuid, $5::text,
   $6::text, $7::text, $8::uuid, $9::text, $10::boolean
 WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $8::uuid AND thread_id = $1::uuid)
   AND EXISTS (SELECT 1 FROM agent_requests WHERE id = $8::uuid AND thread_replied_at IS NULL)
-RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message
+RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id
 `
 
 type InsertRunReplyParams struct {
@@ -545,6 +552,7 @@ func (q *Queries) InsertRunReply(ctx context.Context, arg InsertRunReplyParams) 
 		&i.RunFailed,
 		&i.RunRefusalCode,
 		&i.RunRefusalMessage,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -574,7 +582,7 @@ func (q *Queries) ListAnsweredRuns(ctx context.Context, runIds []pgtype.UUID) ([
 }
 
 const listMentions = `-- name: ListMentions :many
-SELECT message_id, user_id, agent, name, agent_grant_id, agent_service_account_id FROM thread_mentions WHERE message_id = ANY($1::uuid[]) ORDER BY message_id, agent NULLS LAST, name, user_id, agent_grant_id, agent_service_account_id
+SELECT message_id, user_id, agent, name, agent_grant_id, agent_service_account_id, workspace_id FROM thread_mentions WHERE message_id = ANY($1::uuid[]) ORDER BY message_id, agent NULLS LAST, name, user_id, agent_grant_id, agent_service_account_id
 `
 
 func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([]ThreadMention, error) {
@@ -593,6 +601,7 @@ func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([
 			&i.Name,
 			&i.AgentGrantID,
 			&i.AgentServiceAccountID,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -605,7 +614,7 @@ func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([
 }
 
 const listMessagesByID = `-- name: ListMessagesByID :many
-SELECT id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message FROM thread_messages WHERE id = ANY($1::uuid[])
+SELECT id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id FROM thread_messages WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListMessagesByID(ctx context.Context, ids []pgtype.UUID) ([]ThreadMessage, error) {
@@ -638,6 +647,7 @@ func (q *Queries) ListMessagesByID(ctx context.Context, ids []pgtype.UUID) ([]Th
 			&i.RunFailed,
 			&i.RunRefusalCode,
 			&i.RunRefusalMessage,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -702,7 +712,7 @@ func (q *Queries) ListReplyQuotes(ctx context.Context, messageIds []pgtype.UUID)
 }
 
 const listThreadMessages = `-- name: ListThreadMessages :many
-SELECT m.id, m.thread_id, m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client, m.created_at, m.updated_at, m.edited_at, m.run_id, m.run_assigned_kind, m.reply_to_id, m.observation_block_id, m.client_id, m.run_failed, m.run_refusal_code, m.run_refusal_message, t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id
+SELECT m.id, m.thread_id, m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client, m.created_at, m.updated_at, m.edited_at, m.run_id, m.run_assigned_kind, m.reply_to_id, m.observation_block_id, m.client_id, m.run_failed, m.run_refusal_code, m.run_refusal_message, m.workspace_id, t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id
 FROM thread_messages m
 JOIN threads t ON t.id = m.thread_id
 WHERE (t.dashboard_id = $1::uuid
@@ -774,6 +784,7 @@ func (q *Queries) ListThreadMessages(ctx context.Context, arg ListThreadMessages
 			&i.ThreadMessage.RunFailed,
 			&i.ThreadMessage.RunRefusalCode,
 			&i.ThreadMessage.RunRefusalMessage,
+			&i.ThreadMessage.WorkspaceID,
 			&i.Thread.ID,
 			&i.Thread.DashboardID,
 			&i.Thread.DashboardVersion,
@@ -798,6 +809,7 @@ func (q *Queries) ListThreadMessages(ctx context.Context, arg ListThreadMessages
 			&i.Thread.AgentOff,
 			&i.Thread.Anchor,
 			&i.Thread.BlockID,
+			&i.Thread.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -956,7 +968,7 @@ func (q *Queries) LockSharedRunsInThread(ctx context.Context, arg LockSharedRuns
 }
 
 const lockThreadForWrite = `-- name: LockThreadForWrite :one
-SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id FROM threads WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM threads WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockThreadForWrite(ctx context.Context, id pgtype.UUID) (Thread, error) {
@@ -987,6 +999,7 @@ func (q *Queries) LockThreadForWrite(ctx context.Context, id pgtype.UUID) (Threa
 		&i.AgentOff,
 		&i.Anchor,
 		&i.BlockID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -1162,7 +1175,7 @@ func (q *Queries) SetMessageRunRefusal(ctx context.Context, arg SetMessageRunRef
 const setThreadAgent = `-- name: SetThreadAgent :one
 UPDATE threads SET agent_kind = $1::text, agent_id = $2::uuid, agent_off = $3
 WHERE id = $4
-RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id
+RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id
 `
 
 type SetThreadAgentParams struct {
@@ -1205,6 +1218,7 @@ func (q *Queries) SetThreadAgent(ctx context.Context, arg SetThreadAgentParams) 
 		&i.AgentOff,
 		&i.Anchor,
 		&i.BlockID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -1222,7 +1236,7 @@ SET status = $1::text,
   resolved_by_version = CASE WHEN $1::text = 'resolved' THEN $8::integer END,
   updated_at = clock_timestamp()
 WHERE id = $9 AND status <> $1::text
-RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id
+RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id
 `
 
 type SetThreadStatusParams struct {
@@ -1275,6 +1289,7 @@ func (q *Queries) SetThreadStatus(ctx context.Context, arg SetThreadStatusParams
 		&i.AgentOff,
 		&i.Anchor,
 		&i.BlockID,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -1297,7 +1312,7 @@ func (q *Queries) ShareRunInThread(ctx context.Context, arg ShareRunInThreadPara
 }
 
 const threadTranscript = `-- name: ThreadTranscript :many
-SELECT m.id, m.thread_id, m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client, m.created_at, m.updated_at, m.edited_at, m.run_id, m.run_assigned_kind, m.reply_to_id, m.observation_block_id, m.client_id, m.run_failed, m.run_refusal_code, m.run_refusal_message
+SELECT m.id, m.thread_id, m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client, m.created_at, m.updated_at, m.edited_at, m.run_id, m.run_assigned_kind, m.reply_to_id, m.observation_block_id, m.client_id, m.run_failed, m.run_refusal_code, m.run_refusal_message, m.workspace_id
 FROM thread_messages m
 WHERE m.thread_id = $1
   AND ($2::uuid IS NULL
@@ -1342,6 +1357,7 @@ func (q *Queries) ThreadTranscript(ctx context.Context, arg ThreadTranscriptPara
 			&i.RunFailed,
 			&i.RunRefusalCode,
 			&i.RunRefusalMessage,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}

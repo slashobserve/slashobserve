@@ -907,7 +907,7 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 		return scalar[string](t, e.d, query+` RETURNING id::text`, args...)
 	}
 	message := func(thread, body string, p auth.Principal) string {
-		return insert(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
+		return insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
 	}
 	failedRun := func(columns, values string, args ...any) string {
 		return insert(`INSERT INTO agent_requests (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, status, `+columns+`) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', 'failed', `+values+`)`, append([]any{w.ann.ID}, args...)...)
@@ -916,15 +916,15 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 	w.owned = e.add(t, Entry{Type: TypeDashboardCreated, TargetID: dash, Owner: OnDashboard(dash), Actor: by(w.ann)})
 	e.add(t, Entry{Type: TypeDashboardCreated, TargetID: uid(t, other), Owner: OnDashboard(uid(t, other)), Actor: by(w.bob)})
 
-	first := insert(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1)`, w.dash)
+	first := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	hey := message(first, "hey @[Ann](user:"+w.ann.ID+")\n look  at p99", w.bob)
 	w.mention = e.add(t, Entry{Type: TypeThreadMentioned, TargetID: uid(t, first), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": hey, "mentioned": map[string]any{"kind": "user", "id": w.ann.ID}}})
 
-	second := insert(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1)`, w.dash)
+	second := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	asked := message(second, "why is p99 high?", w.ann)
 	run := insert(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, thread_message_id) VALUES ('00000000-0000-0000-0000-000000000001', 'why is p99 high?', 'ask', 'user', $1, 'Ann', $2)`, w.ann.ID, asked)
-	answer := insert(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, run_id) VALUES ($1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
+	answer := insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
 	w.reply = e.add(t, Entry{Type: TypeThreadReplied, TargetID: uid(t, second), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": answer, "object": map[string]any{"kind": "annotation", "id": w.dash}}})
 

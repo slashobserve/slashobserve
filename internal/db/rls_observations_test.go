@@ -380,7 +380,7 @@ func TestTakingTheObservationMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *
 			t.Errorf("%s after the way back is %s, want %s", index, got, want)
 		}
 	}
-	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"agent_request_builds", "agent_requests", "chat_queued_turns", "chats", "evidence_pins", "findings", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "public_links", "run_sessions", "run_tokens", "snapshots"}}
+	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"agent_request_builds", "agent_requests", "chat_queued_turns", "chats", "evidence_pins", "findings", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "public_links", "run_sessions", "run_tokens", "snapshots", "thread_mentions", "thread_messages", "thread_reads", "threads"}}
 	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
 		t.Errorf("after the way back: %s", problem)
 	}

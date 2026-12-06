@@ -210,8 +210,8 @@ func TestAnAnswerSharedInAThreadIsReadByThoseWhoReadTheThread(t *testing.T) {
 	run := w.chatRun(t, vi)
 	f := w.save(t, vi, findings.SaveInput{AgentRequestID: run})
 	obs := w.observation(t, w.user(t, "ed", auth.RoleEditor), w.general, "Thread home")
-	thread := w.uuid(t, `INSERT INTO threads (observation_id) VALUES ($1) RETURNING id`, obs)
-	message := w.uuid(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, run_id) VALUES ($1, 'see', 'user', $2, 'vi', $3) RETURNING id`, thread, vi.ID, run)
+	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, obs)
+	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'vi', $3) RETURNING id`, thread, vi.ID, run)
 	w.exec(t, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, message, run)
 
 	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/findings/"+f.ID), 404)
@@ -247,8 +247,8 @@ func TestASavedAnswerWhoseObservationIsHiddenStaysReadableThroughItsThread(t *te
 	hidden := w.observation(t, admin, foldertest.AdminsOnly(t, w.db, "Admins"), "Hidden")
 	w.exec(t, `UPDATE agent_requests SET observation_id = $1 WHERE id = $2`, hidden, run)
 	f := w.save(t, admin, findings.SaveInput{AgentRequestID: run})
-	thread := w.uuid(t, `INSERT INTO threads (observation_id) VALUES ($1) RETURNING id`, hidden)
-	message := w.uuid(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, run_id) VALUES ($1, 'see', 'user', $2, 'admin', $3) RETURNING id`, thread, admin.ID, run)
+	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, hidden)
+	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'admin', $3) RETURNING id`, thread, admin.ID, run)
 	w.exec(t, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, message, run)
 	w.svc.ReadThreadsWith(func(context.Context, auth.Principal, pgtype.UUID) error { return nil })
 
