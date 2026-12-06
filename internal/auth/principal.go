@@ -18,6 +18,8 @@ type Principal struct {
 	Groups []string      `json:"-"`
 
 	InstallAdmin bool `json:"install_admin,omitempty"`
+
+	CLISession string `json:"-"`
 }
 
 type principalKey struct{}

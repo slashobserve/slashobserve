@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -232,7 +233,7 @@ func TestSigningSomeoneOutEndsTheirSessionsAndConnectedAgents(t *testing.T) {
 	e := newEnv(t)
 	root := e.person("root", auth.RoleAdmin)
 	pat := e.person("pat", auth.RoleEditor)
-	e.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (sha256('a'), $1, now() + interval '1 hour'), (sha256('b'), $2, now() + interval '1 hour')`, pat.ID, root.ID)
+	e.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) VALUES (sha256('a'), $1, now() + interval '1 hour', 'browser'), (sha256('c'), $1, now() + interval '1 hour', 'cli'), (sha256('b'), $2, now() + interval '1 hour', 'browser')`, pat.ID, root.ID)
 	client := e.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', '{http://127.0.0.1/cb}') RETURNING id`)
 	e.d.Exec(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'r', now() + interval '1 day')`, client, pat.ID)
 
@@ -242,7 +243,7 @@ func TestSigningSomeoneOutEndsTheirSessionsAndConnectedAgents(t *testing.T) {
 	if got := e.one(`SELECT (SELECT count(*) FROM sessions WHERE user_id = $1) || ':' || (SELECT count(*) FROM oauth_grants WHERE revoked_at IS NULL)`, pat.ID); got != "0:0" {
 		t.Errorf("sessions:grants left = %s", got)
 	}
-	if got := e.one(`SELECT data::text FROM activity`); got != `{"name": "pat", "grants": 1, "sessions": 1}` {
+	if got := e.one(`SELECT data::text FROM activity`); got != `{"name": "pat", "grants": 1, "sessions": 2}` {
 		t.Errorf("activity data = %s", got)
 	}
 	if code, body := e.do(root, http.MethodDelete, "/api/v1/users/"+unknownID+"/sessions", ""); code != http.StatusNotFound || body["code"] != "not_found" {
@@ -625,11 +626,87 @@ func TestInMultiModeAnInstallAdminReachesSomeoneWhoIsOnlyInAnotherWorkspace(t *t
 	if code, body := e.do(root, http.MethodDelete, users, ""); code != http.StatusNoContent {
 		t.Errorf("deleting = %d %v", code, body)
 	}
-	if got := e.activity(); !slices.Equal(got, []string{"user.signed_out_everywhere", "user.deactivated", "user.reactivated", "user.deactivated", "user.removed"}) {
-		t.Errorf("activity = %v", got)
+	if got := e.activity(); len(got) != 0 {
+		t.Errorf("a change to a person across workspaces wrote workspace activity %v", got)
 	}
 	if code, body := e.do(root, http.MethodPost, users+"/deactivate", ""); code != http.StatusNotFound {
 		t.Errorf("deactivating someone deleted = %d %v", code, body)
+	}
+}
+
+func (e env) auditActions(table string) string {
+	e.t.Helper()
+	return e.one(`SELECT coalesce(string_agg(action, ',' ORDER BY occurred_at, seq), '') FROM ` + table + ` WHERE action LIKE 'user.%'`)
+}
+
+func (e env) changeAcrossWorkspaces(in workspace.Workspace, by auth.Principal, person string) {
+	e.t.Helper()
+	users := "/api/v1/users/" + person
+	for _, step := range []struct{ method, path string }{
+		{http.MethodDelete, users + "/sessions"},
+		{http.MethodPost, users + "/deactivate"},
+		{http.MethodPost, users + "/reactivate"},
+		{http.MethodPost, users + "/deactivate"},
+		{http.MethodDelete, users},
+	} {
+		if code, body := e.doIn(in, by, step.method, step.path, ""); code < 200 || code > 299 {
+			e.t.Errorf("%s %s = %d %v", step.method, step.path, code, body)
+		}
+	}
+}
+
+const personChanges = "user.sign_out_everywhere,user.deactivate,user.reactivate,user.deactivate,user.remove"
+
+func TestInMultiModeAPersonChangeAtTheRootIsAnInstallAuditEventOnly(t *testing.T) {
+	e := newEnv(t, true)
+	audit.Install(audit.New(audit.Config{DB: e.d.DB, Multi: true}))
+	t.Cleanup(func() { audit.Install(nil) })
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	e.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (sha256('pat'), $1, now() + interval '1 hour')`, pat.ID)
+	workspaceAdmin := root
+	workspaceAdmin.InstallAdmin = false
+	users := "/api/v1/users/" + pat.ID
+	for _, c := range []struct{ method, path string }{
+		{http.MethodDelete, users + "/sessions"},
+		{http.MethodPost, users + "/deactivate"},
+		{http.MethodPost, users + "/reactivate"},
+		{http.MethodDelete, users},
+	} {
+		if code, body := e.doIn(workspace.Nowhere(), workspaceAdmin, c.method, c.path, ""); code != http.StatusForbidden || body["code"] != "forbidden_role" {
+			t.Errorf("a workspace-only Admin at the root on %s %s = %d %v", c.method, c.path, code, body)
+		}
+	}
+
+	e.changeAcrossWorkspaces(workspace.Nowhere(), root, pat.ID)
+	if got := e.activity(); len(got) != 0 {
+		t.Errorf("a change at the root wrote workspace activity %v", got)
+	}
+	if got := e.auditActions("install_audit_events"); got != personChanges {
+		t.Errorf("install audit = %q, want %q", got, personChanges)
+	}
+	if got := e.auditActions("audit_events"); got != "" {
+		t.Errorf("a workspace's audit trail holds %q", got)
+	}
+}
+
+func TestInSingleModeAPersonChangeStaysInTheWorkspaceLog(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	e.changeAcrossWorkspaces(workspace.Default(), root, pat.ID)
+	if got := e.activity(); !slices.Equal(got, []string{"user.signed_out_everywhere", "user.deactivated", "user.reactivated", "user.deactivated", "user.removed"}) {
+		t.Errorf("activity = %v", got)
+	}
+	if got := e.one(`SELECT string_agg(DISTINCT workspace_id::text, ',') FROM activity`); got != workspace.DefaultID {
+		t.Errorf("activity recorded in %s, want the default workspace", got)
+	}
+	if got := e.auditActions("audit_events"); got != personChanges {
+		t.Errorf("workspace audit = %q, want %q", got, personChanges)
+	}
+	if got := e.auditActions("install_audit_events"); got != "" {
+		t.Errorf("single mode wrote install audit %q", got)
 	}
 }
 

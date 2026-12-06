@@ -297,6 +297,21 @@ const schemaWebhookFormat = z.enum(["generic","slack","teams"])
 const schemaWebhook = z.strictObject({ id: z.string(), name: z.string(), url: z.string(), format: schemaWebhookFormat, event_types: z.array(schemaActivityType), owner: schemaActor, enabled: z.boolean(), state: z.enum(["disabled","retrying","sending"]), disabled_reason: z.nullable(z.enum(["manual","gone","failing","owner","secret_unreadable"])), disabled_at: z.nullable(z.string()), consecutive_failures: z.number(), next_attempt_at: z.string(), waiting_events: z.nullable(z.strictObject({ count: z.number(), more: z.boolean() })), created_at: z.string(), updated_at: z.string() })
 const schemaWebhookList = z.strictObject({ webhooks: z.array(schemaWebhook) })
 const schemaWebhookWithSecret = z.strictObject({ webhook: schemaWebhook, secret: z.string() })
+const schemaWorkspace = z.strictObject({ id: z.string(), slug: z.string(), name: z.string(), state: z.enum(["active","suspended","deleting"]), first: z.boolean(), member_count: z.number(), created_at: z.string(), state_changed_at: z.string(), allowed_actions: z.array(z.enum(["rename","suspend","resume","delete"])) })
+const schemaWorkspaceList = z.strictObject({ workspaces: z.array(schemaWorkspace) })
+const schemaCreateWorkspaceRequest = z.strictObject({ slug: z.string(), name: z.string() })
+const schemaUpdateWorkspaceRequest = z.strictObject({ name: z.exactOptional(z.string()), state: z.exactOptional(z.enum(["active","suspended"])) })
+const schemaWorkspaceMember = z.strictObject({ id: z.string(), name: z.string(), email: z.string(), role: schemaRole, role_source: schemaRoleSource, role_group: z.nullable(z.string()), role_locked: z.boolean(), state: z.enum(["active","deactivated"]), install_admin: z.boolean(), joined_at: z.string() })
+const schemaWorkspaceMemberList = z.strictObject({ members: z.array(schemaWorkspaceMember), next_cursor: z.nullable(z.string()) })
+const schemaSetWorkspaceMemberRequest = z.strictObject({ role: schemaRole })
+const schemaInstallUser = z.strictObject({ id: z.string(), name: z.string(), email: z.string(), state: z.enum(["active","deactivated"]), install_admin: z.boolean(), install_admin_source: z.union([z.literal("admin_emails"), z.literal("first_user"), z.literal("manual"), z.null()]), workspace_count: z.number(), created_at: z.string() })
+const schemaCLISignInRequest = z.strictObject({ id: z.string(), label: z.nullable(z.string()), redirect_host: z.string(), person: z.strictObject({ name: z.string(), email: z.string() }), expires_at: z.string() })
+const schemaCLISignInAnswer = z.strictObject({ redirect_to: z.string() })
+const schemaCLISignInCode = z.strictObject({ code: z.string(), code_verifier: z.string(), redirect_uri: z.string() })
+const schemaCLISignInToken = z.strictObject({ token: z.string(), id: z.string(), name: z.string(), expires_at: z.string() })
+const schemaCLISession = z.strictObject({ id: z.string(), label: z.nullable(z.string()), created_at: z.string(), expires_at: z.string(), current: z.boolean() })
+const schemaCLISessionList = z.strictObject({ sessions: z.array(schemaCLISession) })
+const schemaInstallUserList = z.strictObject({ users: z.array(schemaInstallUser), next_cursor: z.nullable(z.string()) })
 const schemaWorkspaceSettings = z.strictObject({ id: z.string(), slug: z.string(), name: z.string(), settings: z.array(z.strictObject({ key: z.enum(["activity_retention","agent_run_timeout","agent_run_max_cost_usd","agent_daily_max_cost_usd","agent_run_max_model_calls"]), value: z.string(), default: z.string(), source: z.enum(["environment","workspace","default"]), environment: z.nullable(z.string()) })), limits: z.strictObject({ datasources: z.number(), agent_runs_per_day: z.number(), daily_spend_usd: z.number() }), can_change_limits: z.boolean() })
 const schemaUpdateWorkspaceSettingsRequest = z.strictObject({ settings: z.exactOptional(z.record(z.string(), z.nullable(z.string()))), limits: z.exactOptional(z.strictObject({ datasources: z.exactOptional(z.nullable(z.number())), agent_runs_per_day: z.exactOptional(z.nullable(z.number())), daily_spend_usd: z.exactOptional(z.nullable(z.number())) })) })
 const schemaSecretKeyRotation = z.strictObject({ version: z.number(), resealed: z.strictObject({ datasources: z.number(), mcp_sources: z.number(), grafana_connections: z.number(), webhooks: z.number(), model_providers: z.number(), unreadable: z.number() }) })
@@ -685,6 +700,21 @@ export const componentSchemas = {
   Webhook: schemaWebhook,
   WebhookList: schemaWebhookList,
   WebhookWithSecret: schemaWebhookWithSecret,
+  Workspace: schemaWorkspace,
+  WorkspaceList: schemaWorkspaceList,
+  CreateWorkspaceRequest: schemaCreateWorkspaceRequest,
+  UpdateWorkspaceRequest: schemaUpdateWorkspaceRequest,
+  WorkspaceMember: schemaWorkspaceMember,
+  WorkspaceMemberList: schemaWorkspaceMemberList,
+  SetWorkspaceMemberRequest: schemaSetWorkspaceMemberRequest,
+  InstallUser: schemaInstallUser,
+  CLISignInRequest: schemaCLISignInRequest,
+  CLISignInAnswer: schemaCLISignInAnswer,
+  CLISignInCode: schemaCLISignInCode,
+  CLISignInToken: schemaCLISignInToken,
+  CLISession: schemaCLISession,
+  CLISessionList: schemaCLISessionList,
+  InstallUserList: schemaInstallUserList,
   WorkspaceSettings: schemaWorkspaceSettings,
   UpdateWorkspaceSettingsRequest: schemaUpdateWorkspaceSettingsRequest,
   SecretKeyRotation: schemaSecretKeyRotation,
@@ -785,6 +815,13 @@ export const responseSchemas = {
   "/auth/logout": { post: { 204: null, 403: schemaError, 500: schemaError } },
   "/auth/session": { get: { 200: schemaSessionState, 500: schemaError } },
   "/me": { get: { 200: schemaPrincipal, 401: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/authorize": { get: { 302: null, 400: null, 401: schemaError } },
+  "/auth/cli/requests/{id}": { get: { 200: schemaCLISignInRequest, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/requests/{id}/approve": { post: { 200: schemaCLISignInAnswer, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/requests/{id}/deny": { post: { 200: schemaCLISignInAnswer, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/token": { post: { 200: schemaCLISignInToken, 400: schemaError, 429: schemaError, 500: schemaError } },
+  "/me/cli-sessions": { get: { 200: schemaCLISessionList, 401: schemaError, 403: schemaError, 500: schemaError } },
+  "/me/cli-sessions/{id}": { delete: { 204: null, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/instance": { get: { 200: schemaInstance, 401: schemaError, 404: schemaError, 500: schemaError } },
   "/me/workspaces": { get: { 200: schemaMemberWorkspaces, 401: schemaError, 500: schemaError } },
   "/service-accounts": { get: { 200: schemaServiceAccountList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaServiceAccount, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
@@ -989,6 +1026,14 @@ export const responseSchemas = {
   "/workspace": { patch: { 200: schemaWorkspaceSettings, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/workspace/settings": { get: { 200: schemaWorkspaceSettings, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaWorkspaceSettings, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 422: schemaError, 500: schemaError } },
   "/workspace/secret-key/rotate": { post: { 200: schemaSecretKeyRotation, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
+  "/workspaces": { get: { 200: schemaWorkspaceList, 401: schemaError, 403: schemaError, 500: schemaError }, post: { 201: schemaWorkspace, 400: schemaError, 401: schemaError, 403: schemaError, 409: schemaError, 413: schemaError, 500: schemaError } },
+  "/workspaces/{id}": { delete: { 200: schemaWorkspace, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 500: schemaError }, patch: { 200: schemaWorkspace, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 413: schemaError, 500: schemaError } },
+  "/workspaces/{id}/members": { get: { 200: schemaWorkspaceMemberList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/workspaces/{id}/members/{user_id}": { put: { 200: schemaWorkspaceMember, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
+  "/install-admins/{user_id}": { put: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
+  "/install/users": { get: { 200: schemaInstallUserList, 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError } },
+  "/install/audit/events": { get: { 200: schemaAuditEventList, 400: schemaError, 401: schemaError, 403: schemaError, 422: schemaAuditQueryError, 500: schemaError } },
+  "/install/audit/events/{id}": { get: { 200: schemaAuditEventDetail, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaAuditQueryError, 500: schemaError } },
   "/repairs": { get: { 200: schemaRepairList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 202: schemaRepairsQueued, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError, 503: schemaError } },
   "/dashboards/{id}/star": { put: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/stars": { get: { 200: z.strictObject({ items: z.array(z.strictObject({ id: z.string(), title: z.string(), folder_id: z.string(), folder_title: z.string(), starred_at: z.string() })) }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

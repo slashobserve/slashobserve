@@ -468,6 +468,30 @@ func TestAnAppendRefusesWhatItCannotRecord(t *testing.T) {
 	if err == nil || err.Error() != `activity type "dashboard.created" is not an administrative type` {
 		t.Errorf("AppendAdmin of a workspace type = %v", err)
 	}
+	for _, c := range []struct {
+		name string
+		by   actor.Actor
+		typ  string
+		data any
+		want string
+	}{
+		{"workspace type", by(bob), TypeDashboardCreated, nil, `activity type "dashboard.created" is not an administrative type`},
+		{"actor without an id", actor.Actor{Kind: auth.KindUser, ID: "me"}, TypeUserRemoved, nil, "activity actor: actor id:"},
+		{"data JSON cannot hold", by(bob), TypeUserRemoved, map[string]any{"c": make(chan int)}, "marshal activity data:"},
+	} {
+		err := e.d.InTx(t.Context(), func(q *dbsqlc.Queries) error { return AuditAdminOnly(t.Context(), q, c.by, c.typ, target, c.data) })
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("AuditAdminOnly %s: err = %v, want %q", c.name, err, c.want)
+		}
+	}
+	if err := e.d.InTx(t.Context(), func(q *dbsqlc.Queries) error {
+		return AuditAdminOnly(t.Context(), q, by(bob), TypeUserRemoved, target, map[string]string{"name": "Bob"})
+	}); err != nil {
+		t.Fatalf("AuditAdminOnly = %v", err)
+	}
+	if got := scalar[string](t, e.d, `SELECT action || ':' || target_name FROM audit_events WHERE action LIKE 'user.%'`); got != "user.remove:Bob" {
+		t.Errorf("audit of an audit-only change = %q", got)
+	}
 	for _, owner := range []Owner{General(), {}, OnObservation(pgtype.UUID{})} {
 		err := e.d.InTx(t.Context(), func(q *dbsqlc.Queries) error { return Move(t.Context(), q, owner, target) })
 		if want := fmt.Sprintf("activity of a %q owner does not move", owner.kind); err == nil || err.Error() != want {

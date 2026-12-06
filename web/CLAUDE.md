@@ -60,9 +60,10 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
   At the root nothing changes, so single mode keeps today's paths and keys.
 - `_authed` only checks the session: at the root through `/api/v1/auth/session`, under a base through the workspace's `/me`; a 404 there, or no role at the root, throws `OutsideWorkspace`, which the root error component renders as "Workspace not found" or "You are not a member of any workspace".
   Its sign-in redirect keeps the base in `return_to`, and `/login` reloads the document only for a `return_to` under another base.
-- Every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`) and the consent page.
+- Every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`), the consent page and the CLI sign-in page (`_authed/cli-login/$requestId`).
 - Every dashboard link comes from `src/lib/links.ts`, whose `slugOf` matches Go's `links.Slug`; the old `/dashboards`, `/folders`, `/observe` and `/builds` routes only redirect.
 - `/connect/$requestId` navigates to the server's `redirect_to` and never stores it.
+- `/cli-login/$requestId` navigates only to an `http` loopback `redirect_to` (`loopbackUrl`) and never stores it.
 - `/p/$token` sits outside `_authed`, requests only `/api/v1/public/`, renders `PublicPanel` (never `PanelContainer`, whose menu calls the signed-in API) and keeps only `from`, `to`, `refresh` and `var-` search keys.
 - A chat with `read_only` or `redacted` shows no composer, loads no dashboard history and offers no build action.
 - A shell route declares `staticData.crumbs`, sets its title with `useDocumentTitle` and never renders `<main>`.

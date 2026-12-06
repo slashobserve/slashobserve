@@ -27,6 +27,20 @@ paths:
     $ref: "./paths/auth.yaml#/auth-session"
   /me:
     $ref: "./paths/auth.yaml#/me"
+  /auth/cli/authorize:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-authorize"
+  /auth/cli/requests/{id}:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-requests-id"
+  /auth/cli/requests/{id}/approve:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-requests-id-approve"
+  /auth/cli/requests/{id}/deny:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-requests-id-deny"
+  /auth/cli/token:
+    $ref: "./paths/cli-auth.yaml#/auth-cli-token"
+  /me/cli-sessions:
+    $ref: "./paths/cli-auth.yaml#/me-cli-sessions"
+  /me/cli-sessions/{id}:
+    $ref: "./paths/cli-auth.yaml#/me-cli-sessions-id"
   /instance:
     $ref: "./paths/auth.yaml#/instance"
   /me/workspaces:
@@ -435,6 +449,22 @@ paths:
     $ref: "./paths/workspace-settings.yaml#/workspace-settings"
   /workspace/secret-key/rotate:
     $ref: "./paths/workspace-secret-key.yaml#/workspace-secret-key-rotate"
+  /workspaces:
+    $ref: "./paths/workspaces.yaml#/workspaces"
+  /workspaces/{id}:
+    $ref: "./paths/workspaces.yaml#/workspaces-id"
+  /workspaces/{id}/members:
+    $ref: "./paths/workspaces.yaml#/workspaces-id-members"
+  /workspaces/{id}/members/{user_id}:
+    $ref: "./paths/workspaces.yaml#/workspaces-id-members-userid"
+  /install-admins/{user_id}:
+    $ref: "./paths/workspaces.yaml#/install-admins-userid"
+  /install/users:
+    $ref: "./paths/workspaces.yaml#/install-users"
+  /install/audit/events:
+    $ref: "./paths/install-audit.yaml#/install-audit-events"
+  /install/audit/events/{id}:
+    $ref: "./paths/install-audit.yaml#/install-audit-events-id"
   /repairs:
     $ref: "./paths/repairs.yaml#/repairs"
   /dashboards/{id}/star:
@@ -9834,6 +9864,256 @@ components:
         secret:
           type: string
           description: The signing secret, `whsec_` and 43 characters. It is shown only in this response.
+    Workspace:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, state, first, member_count, created_at, state_changed_at, allowed_actions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 63
+          description: Names the workspace in URLs and `group=slug:role` mappings; it never changes.
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, suspended, deleting]
+          description: Where the workspace is in the workspace lifecycle of `docs/reference/states.md`.
+        first:
+          type: boolean
+          description: True for the workspace the install started with, which is never suspended or deleted.
+        member_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        state_changed_at:
+          type: string
+          format: date-time
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum: [rename, suspend, resume, delete]
+          description: What an install Admin can do to the workspace in its state.
+    WorkspaceList:
+      type: object
+      additionalProperties: false
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/Workspace"
+    CreateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 63
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+    UpdateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        state:
+          type: string
+          enum: [active, suspended]
+    WorkspaceMember:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, role_source, role_group, role_locked, state, install_admin, joined_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        role_source:
+          $ref: "#/components/schemas/RoleSource"
+        role_group:
+          type: string
+          nullable: true
+          description: The identity-provider group that decided the role when role_source is group.
+        role_locked:
+          type: boolean
+          description: True when the membership cannot be changed or removed through the API.
+        state:
+          type: string
+          enum: [active, deactivated]
+        install_admin:
+          type: boolean
+        joined_at:
+          type: string
+          format: date-time
+    WorkspaceMemberList:
+      type: object
+      additionalProperties: false
+      required: [members, next_cursor]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceMember"
+        next_cursor:
+          type: string
+          nullable: true
+    SetWorkspaceMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+    InstallUser:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, state, install_admin, install_admin_source, workspace_count, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        state:
+          type: string
+          enum: [active, deactivated]
+        install_admin:
+          type: boolean
+        install_admin_source:
+          type: string
+          nullable: true
+          enum: [admin_emails, first_user, manual, null]
+          description: Where the install Admin grant comes from; only a `manual` one can be revoked through the API.
+        workspace_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+    CLISignInRequest:
+      type: object
+      additionalProperties: false
+      required: [id, label, redirect_host, person, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          nullable: true
+          description: The host name the CLI gave; not verified.
+        redirect_host:
+          type: string
+          description: The loopback address and port the browser returns to.
+        person:
+          type: object
+          additionalProperties: false
+          required: [name, email]
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+        expires_at:
+          type: string
+          format: date-time
+    CLISignInAnswer:
+      type: object
+      additionalProperties: false
+      required: [redirect_to]
+      properties:
+        redirect_to:
+          type: string
+    CLISignInCode:
+      type: object
+      additionalProperties: false
+      required: [code, code_verifier, redirect_uri]
+      properties:
+        code:
+          type: string
+        code_verifier:
+          type: string
+        redirect_uri:
+          type: string
+    CLISignInToken:
+      type: object
+      additionalProperties: false
+      required: [token, id, name, expires_at]
+      properties:
+        token:
+          type: string
+          description: The person token; shown once and stored by the server only as its SHA-256.
+        id:
+          type: string
+          format: uuid
+          description: The CLI session, which `DELETE /me/cli-sessions/{id}` ends.
+        name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    CLISession:
+      type: object
+      additionalProperties: false
+      required: [id, label, created_at, expires_at, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        current:
+          type: boolean
+    CLISessionList:
+      type: object
+      additionalProperties: false
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CLISession"
+    InstallUserList:
+      type: object
+      additionalProperties: false
+      required: [users, next_cursor]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/InstallUser"
+        next_cursor:
+          type: string
+          nullable: true
     WorkspaceSettings:
       type: object
       additionalProperties: false
@@ -12028,7 +12308,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Forbidden:
-      description: The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`.
+      description: The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`, and a person token from `observe login --browser` outside install Admin routes is `person_token_scope`.
       content:
         application/json:
           schema:

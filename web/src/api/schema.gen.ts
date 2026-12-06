@@ -85,6 +85,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/cli/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start signing the observe CLI in as the person signed in to this browser.
+         * @description `observe login --browser` opens this address in the browser. Only a browser cookie session starts a sign-in: a request with an `Authorization` header gets 401, so a token never makes another token. Without a session nothing is stored, and the browser goes through `/auth/login` and comes back here. With one, the server stores a pending request for 10 minutes, sets a short-lived HttpOnly cookie that binds it to this browser, and sends the browser to the consent page `/cli-login/{id}`. A person has at most 5 pending requests, and the per-address sign-in limit applies. Other problems send the browser back to `redirect_uri` with `error` (`invalid_request`, `too_many_sign_ins`, `too_many_pending` or `server_error`), `error_description` and `state`.
+         */
+        get: operations["authorizeCLISignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a pending CLI sign-in so the person can allow or cancel it.
+         * @description Only the person who started it, in the browser that started it and with a browser cookie session, may read it. A request with an `Authorization` header gets 401, another browser gets 403 `browser_mismatch`, and another person, an answered or an expired request gets 404.
+         */
+        get: operations["getCLISignInRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow the observe CLI to act as the signed-in person.
+         * @description Answers once. `redirect_to` is the CLI's loopback address with a one-time `code` (valid 60 seconds) and the CLI's `state`; the browser follows it. The same rules as reading the request apply, and the cookie session passes the cross-origin check.
+         */
+        post: operations["approveCLISignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/requests/{id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a CLI sign-in.
+         * @description Answers once and forgets the request; `redirect_to` is the CLI's loopback address with `error=access_denied` and the CLI's `state`. The same rules as reading the request apply.
+         */
+        post: operations["denyCLISignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/cli/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade a CLI sign-in code for a person token.
+         * @description The CLI sends the code with its PKCE verifier and redirect URI, and no `Authorization` header. The code is used up by the first attempt, right or wrong. The token (`sop_`) lasts `SLASHOBSERVE_CLI_SESSION_TTL` with no refresh, and a person keeps at most 20, the oldest ending first. It is accepted only as a Bearer on `/api/v1`, and only on routes for install Admins and for any signed-in person (`/me`, `/instance`, `/me/cli-sessions`); every other route answers 403 `person_token_scope`. 30 attempts a minute are allowed from one address.
+         */
+        post: operations["exchangeCLISignInCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/cli-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's live CLI sessions, newest first.
+         * @description Only signed-in people may call it; a service-account key gets 403 `forbidden`.
+         */
+        get: operations["listMyCLISessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/cli-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End one of the caller's CLI sessions; its token stops working at once.
+         * @description Only signed-in people may call it; a service-account key gets 403 `forbidden`.
+         */
+        delete: operations["endMyCLISession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instance": {
         parameters: {
             query?: never;
@@ -4688,6 +4836,193 @@ export interface paths {
          * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. Datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets and model provider keys are sealed with a data key of their workspace, which `SLASHOBSERVE_SECRET_KEY` seals in turn. This makes a new data key, seals every stored credential again with it, and keeps the old key only to open anything a slow server wrote in the meantime. No credential changes, so nothing else needs editing, and the response never carries key material. `resealed` counts the values sealed again for each kind, and `unreadable` counts the ones `SLASHOBSERVE_SECRET_KEY` cannot open, which stay as they are.
          */
         post: operations["rotateWorkspaceSecretKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the install's workspaces.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Workspaces are sorted by when they were created, the first workspace first, and include suspended and deleting ones.
+         */
+        get: operations["listWorkspaces"];
+        put?: never;
+        /**
+         * Create a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The slug names the workspace in URLs and in `group=slug:role` mappings and never changes. The workspace starts active with no members; every server serves it within seconds.
+         */
+        post: operations["createWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a workspace and, once no server serves it, its data.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The workspace moves to `deleting` and stops being served at once; the `workspace_purge` job then deletes its data and secret keys in batches and marks it `purged`. Its audit events stay until audit retention removes them. Deleting cannot be undone, and the first workspace is never deleted (`first_workspace`).
+         */
+        delete: operations["deleteWorkspace"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename, suspend or resume a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. `name` renames the workspace and `state` suspends (`suspended`) or resumes (`active`) it; a field left out is unchanged, and a state the workspace is already in changes nothing. A suspended workspace is not served: its members cannot sign in to it, and its jobs, triggers and webhooks stop until it is resumed. The first workspace can be renamed but never suspended (`first_workspace`), and a deleting workspace changes no more (`invalid_transition`).
+         */
+        patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/workspaces/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List a workspace's members, earliest first.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Members are ordered by when they joined the workspace, so paging stays stable while people join.
+         */
+        get: operations["listWorkspaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a person to a workspace or change their role in it.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The person must have signed in once. The role is recorded as chosen by an install Admin (`manual`). A role that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping decides is locked and answers 409 with code `role_locked`, since the next sign-in would set it again. A deleting workspace takes no new members (`workspace_deleting`).
+         */
+        put: operations["setWorkspaceMember"];
+        post?: never;
+        /**
+         * Remove a person from a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. In one transaction the membership, the person's team memberships and folder grants in the workspace go, and the agents they connected to it are disconnected. Their dashboards, observations and other saved work stay in the workspace. A membership that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping gives is locked (`role_locked`), since the next sign-in would add it again.
+         */
+        delete: operations["removeWorkspaceMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install-admins/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make a person an install Admin.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. An install Admin manages every workspace, its members and the install's people; it gives no role inside a workspace. Granting someone who is already an install Admin changes nothing.
+         */
+        put: operations["grantInstallAdmin"];
+        post?: never;
+        /**
+         * Stop a person being an install Admin.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Only a grant made through this API can be revoked; one from SLASHOBSERVE_ADMIN_EMAILS or being the first person is locked (`role_locked`). The last install Admin cannot be revoked (`last_admin`). Revoking someone who is not an install Admin changes nothing.
+         */
+        delete: operations["revokeInstallAdmin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List everyone who has signed in to the install, earliest first.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. People are ordered by when they first signed in, so paging stays stable while people sign in. Use it to find someone's id before adding them to a workspace.
+         */
+        get: operations["listInstallUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the install's own audit trail, newest first.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The install's trail holds what belongs to no one workspace: sign-ins, refused credentials, CLI sign-ins, workspace and member changes, install Admin grants and these reads; each workspace's own trail stays at `GET /audit/events`. It takes `q`, `since`, `until`, `cursor` and `limit` as `GET /audit/events` does and answers in the same shape. A search is itself recorded as `audit.install_search` in the install's trail with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes; a refused query is recorded as a failed `audit.install_search` every time.
+         */
+        get: operations["listInstallAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/audit/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one event of the install's audit trail with the other install events of its request.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. `same_request` holds up to 50 install events with the same `request_id` within an hour of the event, and `same_run` up to 50 with the same `run_id` within a day of it, newest first; each list includes the event itself. This read is itself recorded as `audit.install_search` with `view` `event` and the query `id:<id>`, once per caller and event in 10 minutes; an id that names no install event is recorded as a failed `audit.install_search` every time.
+         */
+        get: operations["getInstallAuditEvent"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10211,6 +10546,131 @@ export interface components {
             /** @description The signing secret, `whsec_` and 43 characters. It is shown only in this response. */
             secret: string;
         };
+        Workspace: {
+            /** Format: uuid */
+            id: string;
+            /** @description Names the workspace in URLs and `group=slug:role` mappings; it never changes. */
+            slug: string;
+            name: string;
+            /**
+             * @description Where the workspace is in the workspace lifecycle of `docs/reference/states.md`.
+             * @enum {string}
+             */
+            state: "active" | "suspended" | "deleting";
+            /** @description True for the workspace the install started with, which is never suspended or deleted. */
+            first: boolean;
+            member_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            state_changed_at: string;
+            /** @description What an install Admin can do to the workspace in its state. */
+            allowed_actions: ("rename" | "suspend" | "resume" | "delete")[];
+        };
+        WorkspaceList: {
+            workspaces: components["schemas"]["Workspace"][];
+        };
+        CreateWorkspaceRequest: {
+            slug: string;
+            name: string;
+        };
+        UpdateWorkspaceRequest: {
+            name?: string;
+            /** @enum {string} */
+            state?: "active" | "suspended";
+        };
+        WorkspaceMember: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            role: components["schemas"]["Role"];
+            role_source: components["schemas"]["RoleSource"];
+            /** @description The identity-provider group that decided the role when role_source is group. */
+            role_group: string | null;
+            /** @description True when the membership cannot be changed or removed through the API. */
+            role_locked: boolean;
+            /** @enum {string} */
+            state: "active" | "deactivated";
+            install_admin: boolean;
+            /** Format: date-time */
+            joined_at: string;
+        };
+        WorkspaceMemberList: {
+            members: components["schemas"]["WorkspaceMember"][];
+            next_cursor: string | null;
+        };
+        SetWorkspaceMemberRequest: {
+            role: components["schemas"]["Role"];
+        };
+        InstallUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            state: "active" | "deactivated";
+            install_admin: boolean;
+            /**
+             * @description Where the install Admin grant comes from; only a `manual` one can be revoked through the API.
+             * @enum {string|null}
+             */
+            install_admin_source: "admin_emails" | "first_user" | "manual" | null;
+            workspace_count: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CLISignInRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @description The host name the CLI gave; not verified. */
+            label: string | null;
+            /** @description The loopback address and port the browser returns to. */
+            redirect_host: string;
+            person: {
+                name: string;
+                email: string;
+            };
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CLISignInAnswer: {
+            redirect_to: string;
+        };
+        CLISignInCode: {
+            code: string;
+            code_verifier: string;
+            redirect_uri: string;
+        };
+        CLISignInToken: {
+            /** @description The person token; shown once and stored by the server only as its SHA-256. */
+            token: string;
+            /**
+             * Format: uuid
+             * @description The CLI session, which `DELETE /me/cli-sessions/{id}` ends.
+             */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CLISession: {
+            /** Format: uuid */
+            id: string;
+            label: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            current: boolean;
+        };
+        CLISessionList: {
+            sessions: components["schemas"]["CLISession"][];
+        };
+        InstallUserList: {
+            users: components["schemas"]["InstallUser"][];
+            next_cursor: string | null;
+        };
         WorkspaceSettings: {
             /** Format: uuid */
             id: string;
@@ -11412,7 +11872,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`. */
+        /** @description The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`, and a person token from `observe login --browser` outside install Admin routes is `person_token_scope`. */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -11675,6 +12135,236 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["WorkspaceNotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    authorizeCLISignIn: {
+        parameters: {
+            query: {
+                /** @description Exactly `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`. */
+                redirect_uri: string;
+                /** @description Returned unchanged to the redirect URI; 1 to 256 bytes. */
+                state: string;
+                code_challenge: string;
+                code_challenge_method: "S256";
+                /** @description The CLI's host name, shown on the consent page and in the list of CLI sessions; control characters are dropped and it is cut to 64 characters. */
+                label?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `/auth/login`, to the consent page, or back to `redirect_uri` with an error. */
+            302: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The redirect URI is not a loopback callback, so the browser has nowhere safe to return; a plain text page. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCLISignInRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pending sign-in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description This browser did not start the sign-in (`browser_mismatch`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    approveCLISignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in is allowed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInAnswer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description This browser did not start the sign-in (`browser_mismatch`), or the request failed the cross-origin check (`csrf_rejected`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    denyCLISignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in is cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInAnswer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description This browser did not start the sign-in (`browser_mismatch`), or the request failed the cross-origin check (`csrf_rejected`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    exchangeCLISignInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLISignInCode"];
+            };
+        };
+        responses: {
+            /** @description The person token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISignInToken"];
+                };
+            };
+            /** @description `invalid_request` (a malformed body or an `Authorization` header), `invalid_grant` (an unknown, used or expired code, or a verifier or redirect URI that does not match) or `account_deactivated`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address in the last minute (`too_many_requests`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listMyCLISessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's CLI sessions; `current` marks the one making the request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLISessionList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    endMyCLISession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -23480,6 +24170,432 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every workspace that is not purged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    createWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace is created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Another workspace, a deleting one included, has this slug (`slug_taken`); a purged workspace frees its slug. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    deleteWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace, now deleting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The first workspace cannot be deleted (`first_workspace`), or the workspace is already deleting (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The first workspace cannot be suspended (`first_workspace`), or the workspace's state does not allow the change (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listWorkspaceMembers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkspaceMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The member with their role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The role is locked (`role_locked`), the change would leave the workspace with no active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    removeWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is no longer a member. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The membership is locked (`role_locked`), the person is the workspace's last active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    grantInstallAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is an install Admin. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    revokeInstallAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is not an install Admin. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The grant is locked (`role_locked`) or the person is the last install Admin (`last_admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listInstallUsers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallUserList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listInstallAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description The filter, in the forms `GET /audit/events` takes; empty matches every event in the window. */
+                q?: string;
+                /** @description Start of the window, inclusive, as an RFC 3339 time, epoch milliseconds or a relative time such as `now-7d`; 24 hours before `until` when left out. */
+                since?: string;
+                /** @description End of the window, exclusive, in the same forms; now when left out. The window is at most 366 days. */
+                until?: string;
+                /** @description The `next_cursor` of the previous page. It pins the window of the first page, so `since` and `until` are ignored with it, and it is refused with another `q`. */
+                cursor?: string;
+                /** @description Events per page, 1 to 1000; 100 by default, or the `size` of a Query DSL body. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            /** @description `since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable or belongs to another query (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline; `query_timeout` when the read runs longer than 30 seconds. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditQueryError"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getInstallAuditEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description No event of the install's trail has this id (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The read ran longer than 30 seconds (`query_timeout`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditQueryError"];
                 };
             };
             500: components["responses"]["Internal"];

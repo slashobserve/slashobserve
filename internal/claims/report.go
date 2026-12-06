@@ -42,7 +42,7 @@ func renewedAnswer(now time.Time) ReportAnswer {
 }
 
 func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (ReportAnswer, error) {
-	row, err := s.claimedRun(ctx, c, in.RunID, in.Attempt, in.ClaimEpoch)
+	ctx, row, err := s.claimedRun(ctx, c, in.RunID, in.Attempt, in.ClaimEpoch)
 	if err != nil {
 		return ReportAnswer{}, err
 	}
@@ -83,7 +83,7 @@ type ReleaseAnswer struct {
 }
 
 func (s *Service) Release(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (ReleaseAnswer, error) {
-	row, err := s.claimedRun(ctx, c, runID, attempt, claimEpoch)
+	ctx, row, err := s.claimedRun(ctx, c, runID, attempt, claimEpoch)
 	if err != nil {
 		return ReleaseAnswer{}, err
 	}
@@ -103,35 +103,44 @@ func (s *Service) Release(ctx context.Context, c Claimer, runID string, attempt,
 	return ReleaseAnswer{State: stored.State}, nil
 }
 
-func (s *Service) ClaimedRun(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (revisions.Request, error) {
-	row, err := s.claimedRun(ctx, c, runID, attempt, claimEpoch)
+func (s *Service) ClaimedRun(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (context.Context, revisions.Request, error) {
+	ctx, row, err := s.claimedRun(ctx, c, runID, attempt, claimEpoch)
 	if err != nil {
-		return revisions.Request{}, err
+		return ctx, revisions.Request{}, err
 	}
 	requester, err := s.runs.Requester(ctx, row)
 	if errors.Is(err, auth.ErrPrincipalGone) {
-		return revisions.Request{}, ErrNotYourRun
+		return ctx, revisions.Request{}, ErrNotYourRun
 	}
 	if err != nil {
-		return revisions.Request{}, err
+		return ctx, revisions.Request{}, err
 	}
 	req := revisions.RequestOf(row)
 	req.RequestedBy = requester
-	return req, nil
+	return ctx, req, nil
 }
 
-func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (dbsqlc.AgentRequest, error) {
+func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (context.Context, dbsqlc.AgentRequest, error) {
 	id, err := db.ParseUUID(runID)
 	if err != nil || attempt < 1 || attempt > math.MaxInt32 || claimEpoch < 0 || claimEpoch > math.MaxInt32 {
-		return dbsqlc.AgentRequest{}, ErrNotYourRun
+		return ctx, dbsqlc.AgentRequest{}, ErrNotYourRun
 	}
-	row, err := s.db.Queries().GetClaimedAgentRequest(ctx, dbsqlc.GetClaimedAgentRequestParams{
-		ID: id, Attempts: int32(attempt), ClaimedBy: textOf(c.claimant().Key()), ClaimEpoch: int32(claimEpoch),
+	params := dbsqlc.GetClaimedAgentRequestParams{ID: id, Attempts: int32(attempt), ClaimedBy: textOf(c.claimant().Key()), ClaimEpoch: int32(claimEpoch)}
+	walk := firstFound(s.logger, "claimed_run_lookup_failed", s.placesOf(ctx, c, id), func(in context.Context) (dbsqlc.AgentRequest, bool, error) {
+		row, err := s.db.Queries().GetClaimedAgentRequest(in, params)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return row, false, nil
+		}
+		return row, err == nil, err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.AgentRequest{}, ErrNotYourRun
+	switch {
+	case walk.found:
+		s.runPlaces.remember(walk.in, id)
+		return walk.in, walk.value, nil
+	case len(walk.failures) > 0:
+		return ctx, dbsqlc.AgentRequest{}, walk.err()
 	}
-	return row, err
+	return ctx, dbsqlc.AgentRequest{}, ErrNotYourRun
 }
 
 type runDeadline struct {
