@@ -83,7 +83,7 @@ Datasource credentials never reach the browser.
 - The datasources list returns health only, with no address, user or secret.
 - Only an Admin can read a datasource's address and login.
 - No route returns a stored credential.
-  The server seals passwords, tokens, API keys and header values with `SLASHOBSERVE_SECRET_KEY` and writes them, never reads them back.
+  The server seals passwords, tokens, API keys and header values with the workspace's data key, itself sealed with `SLASHOBSERVE_SECRET_KEY`, and writes them, never reads them back.
 - An address given in the app passes the outbound allowlist and address checks.
   Only an Admin can add, change or remove a datasource; see [Add datasources in the app](../connect/datasources-in-the-app.md).
 - A query error shows the datasource's own error text, truncated and never naming an address, so people can fix a query from it.
@@ -91,6 +91,33 @@ Datasource credentials never reach the browser.
 
 The browser gets panel data from the server's query proxy.
 The proxy runs only the queries stored in a saved dashboard, and it rejects any query text sent to it with `403 query_not_in_spec`.
+
+### How stored secrets are sealed
+
+Each workspace seals its stored secrets with a key of its own, so a secret sealed in one workspace cannot be opened in another.
+The key layout has two levels:
+
+- **The install key** is `SLASHOBSERVE_SECRET_KEY`.
+  It never seals a credential directly once the workspace has a key.
+  It only seals each workspace's data keys.
+- **The workspace data key** is random, made by the server the first time the workspace needs it, and kept in the `workspace_secret_keys` table sealed with the install key.
+  The key's version and the workspace are bound into that seal, so a stored data key cannot be copied to another workspace or passed off as another version.
+  It seals the workspace's datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets.
+
+Every sealed value starts with a short header that names the data key version, and is also bound to the row that holds it, so a value copied to another row does not open.
+A value without the header is read as sealed by the install key, which is how 0.1.6 stored them.
+The first start after an upgrade seals every stored secret again with its workspace's data key, one table at a time, and the values stay readable all the way through; [Upgrades and backups](upgrades-and-backups.md#databases-from-older-releases) covers what that asks of you.
+
+An Admin rotates a workspace's data key with `observe workspace rotate-secret-key` or `POST /api/v1/workspace/secret-key/rotate`.
+The server makes a new active key, seals every stored secret again with it, and keeps the old key as retired, so a value a slow server wrote with the old key still opens.
+Rotating changes nothing a person sees: no datasource, source, connection or webhook needs to be edited.
+The audit trail records each rotation as `workspace.secret_key_rotate`, and the server never logs, audits or returns key material.
+No agent or MCP tool reads or rotates a key.
+
+The install key still has to be kept: changing it makes every data key unreadable, and with them every stored secret.
+Deleting a workspace destroys its data keys, which leaves anything sealed with them unreadable.
+A backup taken before still holds them, sealed with the install key of that time.
+Without `SLASHOBSERVE_SECRET_KEY` the server stores no credential and the rotation answers `409 secret_key_missing`.
 
 ### The three exceptions to saved queries
 
