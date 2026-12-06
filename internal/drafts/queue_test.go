@@ -267,6 +267,7 @@ func TestEachReportedCallIsCountedByItsOutcome(t *testing.T) {
 	}{
 		{tools.DraftFailureCallTimeout, "call_timeout"},
 		{tools.DraftFailureRateLimited, "rate_limited"},
+		{tools.DraftFailureProviderAuth, "provider_auth"},
 		{tools.DraftFailureProviderError, "provider_error"},
 		{tools.DraftFailureNoFixture, "error"},
 		{tools.DraftFailureError, "error"},

@@ -22,6 +22,7 @@ const (
 
 	DraftFailureCallTimeout   = "call_timeout"
 	DraftFailureRateLimited   = "rate_limited"
+	DraftFailureProviderAuth  = "provider_auth"
 	DraftFailureProviderError = "provider_error"
 	DraftFailureNoFixture     = "no_fixture"
 	DraftFailureError         = "error"
@@ -40,7 +41,7 @@ const (
 		`"tool_calls":{"type":"array","maxItems":16,"items":{"type":"object","properties":{` +
 		`"id":{"type":"string"},"name":{"type":"string"},"input":{"type":"object"}},"required":["id","name","input"],"additionalProperties":false}}},` +
 		`"required":["stop"],"additionalProperties":false,"description":"The model's turn."},` +
-		`"failure":{"type":"string","enum":["call_timeout","rate_limited","provider_error","no_fixture","error"],"description":"Why the model call failed, instead of turn."},` +
+		`"failure":{"type":"string","enum":["call_timeout","rate_limited","provider_auth","provider_error","no_fixture","error"],"description":"Why the model call failed, instead of turn."},` +
 		`"usage":{"type":"object","properties":{` +
 		`"input_tokens":{"type":"integer","minimum":0},"output_tokens":{"type":"integer","minimum":0},` +
 		`"cache_read_tokens":{"type":"integer","minimum":0},"cache_write_tokens":{"type":"integer","minimum":0}},"additionalProperties":false,"description":"The model use of this turn."},` +

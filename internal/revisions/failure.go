@@ -6,6 +6,7 @@ const (
 	FailureRunTimeout          FailureCode = "run_timeout"
 	FailureCallTimeout         FailureCode = "call_timeout"
 	FailureRateLimited         FailureCode = "rate_limited"
+	FailureProviderAuth        FailureCode = "provider_auth"
 	FailureProviderError       FailureCode = "provider_error"
 	FailureOutputLimit         FailureCode = "output_limit"
 	FailureNoToolCall          FailureCode = "no_tool_call"
