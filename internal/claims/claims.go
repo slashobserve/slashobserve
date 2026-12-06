@@ -75,6 +75,7 @@ type Service struct {
 	hubs          *workspace.Keyed[*hub]
 	anyWorkspace  *hub
 	nextWorkspace atomic.Uint32
+	runPlaces     runPlaces
 	waiting       atomic.Int64
 	poll          time.Duration
 }

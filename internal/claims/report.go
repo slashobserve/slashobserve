@@ -125,14 +125,20 @@ func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attem
 	if err != nil || attempt < 1 || attempt > math.MaxInt32 || claimEpoch < 0 || claimEpoch > math.MaxInt32 {
 		return ctx, dbsqlc.AgentRequest{}, ErrNotYourRun
 	}
-	for _, in := range s.claimsIn(ctx, c) {
-		row, err := s.db.Queries().GetClaimedAgentRequest(in, dbsqlc.GetClaimedAgentRequestParams{
-			ID: id, Attempts: int32(attempt), ClaimedBy: textOf(c.claimant().Key()), ClaimEpoch: int32(claimEpoch),
-		})
+	params := dbsqlc.GetClaimedAgentRequestParams{ID: id, Attempts: int32(attempt), ClaimedBy: textOf(c.claimant().Key()), ClaimEpoch: int32(claimEpoch)}
+	walk := firstFound(s.logger, "claimed_run_lookup_failed", s.placesOf(ctx, c, id), func(in context.Context) (dbsqlc.AgentRequest, bool, error) {
+		row, err := s.db.Queries().GetClaimedAgentRequest(in, params)
 		if errors.Is(err, pgx.ErrNoRows) {
-			continue
+			return row, false, nil
 		}
-		return in, row, err
+		return row, err == nil, err
+	})
+	switch {
+	case walk.found:
+		s.runPlaces.remember(walk.in, id)
+		return walk.in, walk.value, nil
+	case len(walk.failures) > 0:
+		return ctx, dbsqlc.AgentRequest{}, walk.err()
 	}
 	return ctx, dbsqlc.AgentRequest{}, ErrNotYourRun
 }
