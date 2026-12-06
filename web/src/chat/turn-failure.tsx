@@ -178,7 +178,11 @@ function failureHeading(request: FailedRequest): string | null {
   }
 }
 
-const selfContained = new Set(["call_ceiling", "daily_spend_limit"])
+const selfContained = new Set([
+  "call_ceiling",
+  "daily_spend_limit",
+  "daily_run_limit",
+])
 
 function ceilingOf(usage: FailedRequest["usage"]): Ceiling | null {
   if (usage == null) return null

@@ -211,6 +211,7 @@ describe("Settings page", () => {
         "Appearance",
         "Home dashboard",
         "Connected agents",
+        "Workspace",
         "Server",
         "Sign-in",
         "Outbound access",

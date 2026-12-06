@@ -55,33 +55,35 @@ func (q *Queries) ActivityXid(ctx context.Context, seq int64) (pgtype.Uint64, er
 }
 
 const insertActivity = `-- name: InsertActivity :one
-INSERT INTO activity (type, target_kind, target_id, dashboard_id, finding_id, saved_search_id, observation_id, folder_id, actor_kind, actor_id, actor_name, origin, origin_client, run_id, data)
+INSERT INTO activity (workspace_id, type, target_kind, target_id, dashboard_id, finding_id, saved_search_id, observation_id, folder_id, actor_kind, actor_id, actor_name, origin, origin_client, run_id, data)
 VALUES (
-  $1::text,
+  coalesce($1::uuid, current_setting('slashobserve.workspace_id')::uuid),
   $2::text,
-  $3::uuid,
-  CASE WHEN $4::text = 'dashboard' THEN $5::uuid END,
-  CASE WHEN $4::text = 'observation' AND $2::text = 'finding' THEN $3::uuid END,
-  CASE WHEN $4::text = 'saved_search' THEN $5::uuid END,
-  CASE WHEN $4::text = 'observation' THEN $5::uuid END,
-  CASE $4::text
-    WHEN 'dashboard' THEN (SELECT d.folder_id FROM dashboards d WHERE d.id = $5::uuid)
-    WHEN 'saved_search' THEN (SELECT s.folder_id FROM saved_searches s WHERE s.id = $5::uuid)
-    WHEN 'observation' THEN (SELECT o.folder_id FROM observations o WHERE o.id = $5::uuid)
+  $3::text,
+  $4::uuid,
+  CASE WHEN $5::text = 'dashboard' THEN $6::uuid END,
+  CASE WHEN $5::text = 'observation' AND $3::text = 'finding' THEN $4::uuid END,
+  CASE WHEN $5::text = 'saved_search' THEN $6::uuid END,
+  CASE WHEN $5::text = 'observation' THEN $6::uuid END,
+  CASE $5::text
+    WHEN 'dashboard' THEN (SELECT d.folder_id FROM dashboards d WHERE d.id = $6::uuid)
+    WHEN 'saved_search' THEN (SELECT s.folder_id FROM saved_searches s WHERE s.id = $6::uuid)
+    WHEN 'observation' THEN (SELECT o.folder_id FROM observations o WHERE o.id = $6::uuid)
     WHEN 'general' THEN general_folder_id()
   END,
-  $6::text,
-  $7::uuid,
-  $8::text,
+  $7::text,
+  $8::uuid,
   $9::text,
   $10::text,
-  $11::uuid,
-  $12::jsonb
+  $11::text,
+  $12::uuid,
+  $13::jsonb
 )
 RETURNING seq
 `
 
 type InsertActivityParams struct {
+	WorkspaceID  pgtype.UUID
 	Type         string
 	TargetKind   string
 	TargetID     pgtype.UUID
@@ -99,6 +101,7 @@ type InsertActivityParams struct {
 // No row lock on the owner: a delete holds that row and then cascades into child rows an appender may already hold.
 func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) (int64, error) {
 	row := q.db.QueryRow(ctx, insertActivity,
+		arg.WorkspaceID,
 		arg.Type,
 		arg.TargetKind,
 		arg.TargetID,
@@ -118,7 +121,7 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 }
 
 const listActivity = `-- name: ListActivity :many
-SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id
+SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id, a.workspace_id
 FROM activity a
 WHERE a.xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (a.folder_id = ANY($1::uuid[])
@@ -201,6 +204,7 @@ func (q *Queries) ListActivity(ctx context.Context, arg ListActivityParams) ([]A
 			&i.FindingID,
 			&i.SavedSearchID,
 			&i.ObservationID,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -213,7 +217,7 @@ func (q *Queries) ListActivity(ctx context.Context, arg ListActivityParams) ([]A
 }
 
 const listActivityAfter = `-- name: ListActivityAfter :many
-SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id
+SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folder_id, a.actor_kind, a.actor_id, a.actor_name, a.origin, a.origin_client, a.run_id, a.data, a.created_at, a.finding_id, a.saved_search_id, a.observation_id, a.workspace_id
 FROM activity a
 WHERE a.xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (a.folder_id = ANY($1::uuid[])
@@ -294,6 +298,7 @@ func (q *Queries) ListActivityAfter(ctx context.Context, arg ListActivityAfterPa
 			&i.FindingID,
 			&i.SavedSearchID,
 			&i.ObservationID,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}

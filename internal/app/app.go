@@ -290,30 +290,18 @@ func rolePolicyOf(cfg config.Config) (auth.RolePolicy, error) {
 	return policy, nil
 }
 
-func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Service, keyring *secretkeys.Keyring, served *workspace.Served, cfg config.Config, logger *slog.Logger) error {
+func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Service, keyring *secretkeys.Keyring, served *workspace.Served, cfg config.Config, logger *slog.Logger) (workspaceFiles, error) {
 	if err := resealStoredSecrets(ctx, keyring, served, logger); err != nil {
-		return err
+		return workspaceFiles{}, err
 	}
 	if err := authService.ReconcileRoles(ctx); err != nil {
-		return withheld("role_reconcile_failed", err)
+		return workspaceFiles{}, withheld("role_reconcile_failed", err)
 	}
-	if err := database.WithSessionLock(ctx, "service_accounts", func(ctx context.Context) error {
-		return authService.EnsureProvisioned(ctx, fileAccounts(cfg.ServiceAccounts))
-	}); err != nil {
-		return serviceAccountsExit(err)
+	files, err := loadWorkspaceFiles(ctx, database, served, cfg, os.LookupEnv)
+	if err != nil {
+		return workspaceFiles{}, err
 	}
-	if err := database.WithSessionLock(ctx, "mcp_sources", func(ctx context.Context) error {
-		return inboundmcp.New(inboundmcp.Deps{DB: database, Key: keyring}).Provision(ctx, cfg.MCPSources)
-	}); err != nil {
-		return mcpSourcesExit(err)
-	}
-	return nil
-}
-
-func approveListedTools(ctx context.Context, service *inboundmcp.Service, cfg config.Config, logger *slog.Logger) {
-	if err := service.ApproveListed(ctx, cfg.MCPSources); err != nil && ctx.Err() == nil {
-		logger.ErrorContext(ctx, "MCP source approvals from the provisioning file failed", slog.String("failure", err.Error()))
-	}
+	return files, files.reconcile(ctx, database, authService, keyring)
 }
 
 func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
@@ -441,16 +429,17 @@ func Run(ctx context.Context, set extension.Set) error {
 	folderAccess := folders.NewAccess(database)
 	accessRequests := accessrequests.New(database, folderAccess)
 	authService.RecordChanges(database, accessrequests.ChangeLog{ChangeLog: activity.AuthChanges{}, Requests: accessRequests})
-	if err := reconcileStartup(ctx, database, authService, keyring, served, cfg, logger); err != nil {
+	files, err := reconcileStartup(ctx, database, authService, keyring, served, cfg, logger)
+	if err != nil {
 		return err
 	}
 
-	slots := queryproxy.NewSlots(maxConcurrentQueries(cfg.Datasources), membership.Share)
-	serverMetrics.DatasourceSlots(func() []metrics.SlotUsage { return slotUsage(slots) })
 	auditReader := trail.NewReader(database, logger)
-	if err := addAuditDatasource(registry, slots, auditReader, logger); err != nil {
-		return described("audit_datasource_failed", err)
+	slots, err := files.newSlots(ctx, cfg, registry, membership.Share, auditReader, logger)
+	if err != nil {
+		return err
 	}
+	serverMetrics.DatasourceSlots(func() []metrics.SlotUsage { return slotUsage(slots) })
 
 	runner := queryproxy.NewRunner(registry, logger, queryproxy.WithSlots(slots), queryproxy.WithMetrics(serverMetrics.Proxy()))
 	dashboardsService := dashboards.New(database, runner, folderAccess, logger)
@@ -648,7 +637,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	stopAuditFolder := startInBackground(ctx, auditfolder.New(database, dashboardsService, folderAccess, dashprovision.Principal, logger).Start)
 	defer stopAuditFolder()
 
-	provisioner := dashprovision.New(logger, dashboardsService, folderAccess, database, cfg.ProvisionDir)
+	provisioner := dashprovision.NewSet(logger, dashboardsService, folderAccess, database, files.targets)
 	provisionCtx, stopProvisioning := context.WithCancel(ctx)
 	provisionDone := make(chan struct{})
 	go func() {
@@ -664,7 +653,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	datasourceAdmin := datasourceadmin.New(datasourceadmin.Deps{
 		DB: database, Registry: registry, Slots: slots, Key: keyring,
-		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Logger: logger,
+		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Settings: workspaceSettings, Logger: logger,
 	})
 	if err := datasourceAdmin.Load(ctx); err != nil {
 		return withheld("datasources_load_failed", err)
@@ -682,7 +671,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopGrafana()
 
 	stopApprovals := startBackground(ctx, "MCP source approvals", func(ctx context.Context) {
-		approveListedTools(ctx, mcpSourcesService, cfg, logger)
+		files.approveListed(ctx, mcpSourcesService, logger)
 	}, logger)
 	defer stopApprovals()
 
@@ -714,6 +703,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			grafanaconn.NewHandler(grafanaService),
 			webhooks.NewHandler(webhooksService, logger),
 			secretkeys.NewHandler(keyring, logger),
+			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, PublicURL: cfg.PublicURL, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
 			activity.NewHandler(activityStore, logger),
@@ -1242,7 +1232,7 @@ func registerAuditExport(ctx context.Context, jobs *scheduler.Scheduler, export 
 	if export.Endpoint == nil {
 		return func() {}
 	}
-	cursor := auditexport.NewCursor(database.Queries())
+	cursor := auditexport.NewCursor(database)
 	sender := auditexport.NewSender(export.Endpoint, export.Headers)
 	exporter := auditexport.New(reader, cursor, sender.Send, m, logger)
 	jobs.Register(auditexport.JobName, auditexport.JobEvery, exporter.Run)

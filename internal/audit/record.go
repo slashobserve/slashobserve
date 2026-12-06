@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 var (
@@ -155,7 +156,7 @@ func (r *Recorder) insertNow(ctx context.Context, row dbsqlc.InsertAuditEventPar
 	}
 	ictx, cancel := context.WithTimeout(ctx, r.writer.limits.timeout)
 	defer cancel()
-	err := r.db.Queries().InsertAuditEvent(ictx, row)
+	err := r.db.InOwnerTx(ictx, func(q *dbsqlc.Queries) error { return q.InsertAuditEvent(ictx, row) })
 	if err == nil {
 		return nil
 	}
@@ -186,6 +187,7 @@ func (r *Recorder) row(ctx context.Context, e Event) (dbsqlc.InsertAuditEventPar
 		outcome = OutcomeSuccess
 	}
 	row := dbsqlc.InsertAuditEventParams{
+		WorkspaceID:   workspaceOf(ctx),
 		ID:            pgtype.UUID{Bytes: id, Valid: true},
 		OccurredAt:    pgtype.Timestamptz{Time: time.Now().UTC().Truncate(time.Microsecond), Valid: true},
 		Category:      string(spec.Category),
@@ -239,6 +241,14 @@ func (r *Recorder) row(ctx context.Context, e Event) (dbsqlc.InsertAuditEventPar
 		}
 	}
 	return row, nil
+}
+
+func workspaceOf(ctx context.Context) pgtype.UUID {
+	w, ok := workspace.From(ctx)
+	if !ok {
+		w = workspace.Default()
+	}
+	return pgtype.UUID{Bytes: w.ID, Valid: true}
 }
 
 func (r *Recorder) declaredData(spec Spec, outcome Outcome, data map[string]any) ([]byte, error) {

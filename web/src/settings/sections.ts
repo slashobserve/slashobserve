@@ -4,6 +4,7 @@ export type SettingsSectionId =
   | "appearance"
   | "connected-agents"
   | "home-dashboard"
+  | "workspace"
   | "server"
   | "sign-in"
   | "outbound-access"
@@ -62,6 +63,7 @@ const adminGroups: readonly SettingsGroup[] = [
   {
     label: "Workspace",
     sections: [
+      { id: "workspace", label: "Workspace" },
       ...memberWorkspaceSections,
       outboundAccessSection,
       { id: "agent-access", label: "Agent access" },

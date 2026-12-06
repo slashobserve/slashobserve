@@ -358,14 +358,11 @@ func gapSize(row dbsqlc.InsertAuditEventParams) int64 {
 }
 
 func (w *Writer) write(ctx context.Context, batch []dbsqlc.InsertAuditEventParams) error {
-	rows := make([]dbsqlc.CopyAuditEventsParams, len(batch))
-	for i, row := range batch {
-		rows[i] = dbsqlc.CopyAuditEventsParams(row)
-	}
+	columns := columnsOf(batch)
 	start := time.Now()
 	wctx, cancel := context.WithTimeout(ctx, w.limits.timeout)
 	defer cancel()
-	_, err := w.recorder.db.Queries().CopyAuditEvents(wctx, rows)
+	err := w.recorder.db.InOwnerTx(wctx, func(q *dbsqlc.Queries) error { return q.InsertAuditEvents(wctx, columns) })
 	w.recorder.metrics.BatchWritten(time.Since(start))
 	return err
 }

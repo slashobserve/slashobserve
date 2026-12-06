@@ -127,6 +127,7 @@ func recordOf(e trail.Event) logRecord {
 	if data := string(e.Data); data != "" && data != "{}" {
 		a.text(prefix+"data", &data)
 	}
+	a.text(prefix+"workspace_id", &e.WorkspaceID)
 	a.text(prefix+"server_id", &e.ServerID)
 	a.text(prefix+"server_version", &e.ServerVersion)
 	r.Attributes = a.list

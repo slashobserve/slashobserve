@@ -14,6 +14,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/audit/filter"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -55,12 +56,12 @@ func newChecker(t *testing.T) *checker {
 		{tag: "system", kind: "system", action: "job.run", outcome: "unknown", origin: "job", targetName: "axb"},
 	}}
 	for i, s := range c.seeds {
-		d.Exec(t, `INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, initiator,
+		d.Exec(t, `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, initiator,
 origin, tool, client_ip, credential_id, target_kind, target_id, target_name, datasource_uid, data, server_id, server_version)
-VALUES ($1, $2, 'content', $3, $4, nullif($5, ''), nullif($6, 0), nullif($7, 0), coalesce(nullif($8, ''), 'user'), $9, nullif($10, ''), 'person',
+VALUES ($19, $1, $2, 'content', $3, $4, nullif($5, ''), nullif($6, 0), nullif($7, 0), coalesce(nullif($8, ''), 'user'), $9, nullif($10, ''), 'person',
 $11, nullif($12, ''), nullif($13, '')::inet, $14, nullif($15, ''), nullif($16, ''), $17, nullif($18, ''), '{"query":"rate(http_requests_total[5m])"}', 'test', 'test')`,
 			uuid.New(), now.Add(-time.Duration(i+1)*time.Minute), s.action, s.outcome, s.reason, s.status, s.duration, s.kind,
-			uuid.NullUUID{UUID: s.actorID, Valid: s.actorID != uuid.Nil}, s.actor, s.origin, s.tool, s.ip, s.tag, s.targetKind, s.targetID, s.targetName, s.datasource)
+			uuid.NullUUID{UUID: s.actorID, Valid: s.actorID != uuid.Nil}, s.actor, s.origin, s.tool, s.ip, s.tag, s.targetKind, s.targetID, s.targetName, s.datasource, workspace.DefaultID)
 	}
 	return c
 }

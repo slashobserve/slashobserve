@@ -8,6 +8,7 @@ const (
 	webhooksAdminOnly    = "Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
 	providersAdminOnly   = "Only an Admin adds, changes or removes a workspace's model providers, signed in or with an Admin service-account key; no agent or MCP tool reads or changes a provider's address or key."
 	rotationAdminOnly    = "Only an Admin rotates a workspace's secret key, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
+	settingsAdminOnly    = "Workspace settings and limits are an Admin's decision, signed in or with an Admin service-account key; no agent or MCP tool reads or changes them."
 	adminPausesAll       = "Only an Admin pauses or resumes every saved agent at once, signed in or with an Admin service-account key; no agent, MCP tool or trigger does."
 	mcpSources           = "MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them"
 	publicRoutes         = "Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential)."
@@ -196,6 +197,9 @@ var exceptions = map[string]missing{
 	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/test":                                        {mcp: webhooksAdminOnly},
 	"POST /workspace/secret-key/rotate":                               {mcp: rotationAdminOnly},
+	"GET /workspace/settings":                                         {mcp: settingsAdminOnly},
+	"PATCH /workspace/settings":                                       {mcp: settingsAdminOnly},
+	"PATCH /workspace":                                                {mcp: settingsAdminOnly},
 	"PUT /chats/{id}/queued-turn":                                     {mcp: notBuilt, cli: notBuilt},
 	"PUT /dashboards/{id}/star":                                       {cli: starsKeys},
 	"PUT /folders/{id}/permissions":                                   {mcp: notBuilt},

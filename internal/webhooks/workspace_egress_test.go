@@ -90,11 +90,13 @@ func TestSlowEndpointsOfOneWorkspaceDoNotDelayAnother(t *testing.T) {
 	for i := range maxConcurrent {
 		create(inA, fmt.Sprintf("slow %d", i), fmt.Sprintf("slow%d", i))
 	}
-	create(inB, "fast", "fast")
+	fast := create(inB, "fast", "fast")
 	source := create(inA, "source", "source")
 	name := "renamed"
-	if _, err := e.svc.Update(inA, e.admin, uuidOf(t, source), Patch{Name: &name}); err != nil {
-		t.Fatal(err)
+	for ctx, id := range map[context.Context]string{inA: source, inB: fast} {
+		if _, err := e.svc.Update(ctx, e.admin, uuidOf(t, id), Patch{Name: &name}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	passes := make(chan struct{}, 2)

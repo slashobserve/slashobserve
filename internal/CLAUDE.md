@@ -34,7 +34,7 @@ Only packages whose purpose the name does not make obvious.
   A job, mount path or readiness name the server already uses, or a route it already serves, stops startup as `extension_invalid` (`newHandler`).
   The edition gets a copy of the public URL.
 - `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`; an edition gets only `SLASHOBSERVE_EE_*` through `config.EditionLookup`); process settings stay in `Config`, workspace settings are defined in `config/workspace.go`.
-- `workspacesettings`: the one writer of `workspace_settings` and the reader of a workspace's settings (`For(ctx)`); `app` seeds the environment's values into the first workspace at start (`config/CLAUDE.md`).
+- `workspacesettings`: the one writer of `workspace_settings` and the reader of a workspace's settings (`For(ctx)`) and limits (`limit.*` rows, capped by `config.Capped`; `MayChangeLimits` is the one place that decides who may change a limit); `app` seeds the environment's values into the first workspace at start (`config/CLAUDE.md`).
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
