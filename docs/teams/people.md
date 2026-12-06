@@ -4,6 +4,7 @@ description: How people join, how an Admin invites, deactivates, reactivates and
 ---
 
 The People page lists everyone who has signed in, and the people invited who have not signed in yet.
+On a server with several workspaces it lists the members of the workspace you are in; see [People in several workspaces](#people-in-several-workspaces).
 Only Admins see it.
 Use it to invite people with a role, to stop someone from signing in, and to group people into teams that share folders.
 
