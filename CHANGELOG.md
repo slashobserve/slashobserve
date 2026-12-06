@@ -107,6 +107,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A provider's key is sealed with the workspace's data key, is write-only, and is sealed again by `observe workspace rotate-secret-key`.
   Removing a provider, or one of its models, is refused with `409 provider_in_use` while a saved agent, a trigger or a queued run or chat turn names it, and a run whose provider was removed meanwhile fails rather than moving to another provider.
   Models of an OpenAI-compatible provider are unpriced, so triggers refuse them.
+  Providers can also come from a file: `SLASHOBSERVE_MODEL_PROVIDERS_FILE` for the first workspace and `<slug>/model-providers.yaml` under `SLASHOBSERVE_PROVISION_DIR` for the others, with keys from `secretEnv` or `secretFile`; a bad file stops the server at start, keys are sealed again at each start, and a provider from the file answers `409 provisioned` to an edit or removal and shows read only; migration 00047 adds `model_providers.provisioned`.
 - Spend and call limits for the built-in agent (#458, #465, #469).
   `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` (unset or `0` is no limit, at most 1000000) caps what built-in runs spend in a UTC day, finished and running together; past it a new request fails `daily_spend_limit` with no steps, and a sum the server cannot read fails it `daily_spend_unread`.
   `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000, unset is no limit) stops an attempt at that many model calls, failed ones included, and fails the request `model_call_limit` with its build kept.
