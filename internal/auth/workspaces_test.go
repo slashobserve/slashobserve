@@ -114,6 +114,22 @@ func TestAnExistingPersonAcceptsAPendingInviteAtSignIn(t *testing.T) {
 	}
 }
 
+func TestInSingleModeOnlyAFirstSignInAcceptsAnInvite(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.signIn("root@example.com")
+	e.signIn("pat@example.com")
+	e.d.Exec(t, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
+		SELECT $1, 'pat@example.com', 'viewer', 'user', id, 'root' FROM users WHERE email = 'root@example.com'`, workspace.Default().ID)
+	e.signIn("pat@example.com")
+	if got := e.one(`SELECT m.role || ':' || m.role_source FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'pat@example.com'`); got != "editor:default" {
+		t.Errorf("pat = %s, want the role of the first sign-in kept as before", got)
+	}
+	if got := e.one(`SELECT count(*)::text FROM user_invites`); got != "1" {
+		t.Errorf("%s invites left, want the invite of an existing person left pending", got)
+	}
+}
+
 func TestOneWorkspaceFailingToSettleStillSignsThePersonIn(t *testing.T) {
 	t.Parallel()
 	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleEditor, Workspace: "payments"}, {Group: "pay", Role: RoleViewer}}})

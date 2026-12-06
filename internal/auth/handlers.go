@@ -331,7 +331,7 @@ func (s *Service) registerUser(ctx context.Context, id identity) (dbsqlc.UpsertU
 }
 
 func (s *Service) joinWorkspace(ctx context.Context, q *dbsqlc.Queries, user dbsqlc.UpsertUserRow, id identity) error {
-	if id.EmailVerified {
+	if id.EmailVerified && (user.Inserted || s.cfg.Multi) {
 		manual, err := q.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
 		switch {
 		case err == nil:
