@@ -273,11 +273,11 @@ func (c Catalogue) RunModel(chosen string) string {
 }
 
 func (c Catalogue) Lost(chosen string) bool {
-	if chosen == "" || c.Empty() {
+	if _, found := c.entry(chosen); found {
 		return false
 	}
-	_, found := c.entry(chosen)
-	return !found
+	_, _, record := RecordModel(chosen)
+	return record
 }
 
 func (c Catalogue) Takes(model, effort string) bool {

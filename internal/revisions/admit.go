@@ -15,7 +15,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
 )
@@ -25,7 +24,6 @@ const (
 
 	actsForAnotherMessage    = "this agent acts for another person"
 	modelProviderGoneMessage = "the model provider this run asked for no longer exists"
-	modelNotOfferedMessage   = "the model this run asked for is no longer offered, so it did not run on another one"
 	noObservationMessage     = "No observation to write into; the answer stays on this run"
 	noSaveMessage            = "the agent finished without saving a dashboard"
 
@@ -150,19 +148,12 @@ func (s *Service) admitModel(ctx context.Context, row dbsqlc.AgentRequest, req R
 		return Request{}, s.checkFailedAdmission(ctx, row, checkModelCatalogue, err)
 	}
 	if models.Lost(row.Model.String) {
-		s.finishLogged(ctx, row, outcome{message: goneMessage(row.Model.String), code: "agent_model_provider_gone", failure: FailureProviderError})
+		s.finishLogged(ctx, row, outcome{message: modelProviderGoneMessage, code: "agent_model_provider_gone", failure: FailureProviderError})
 		return Request{}, settled
 	}
 	req.Model = models.RunModel(row.Model.String)
 	req.Effort = models.RunEffort(req.Model, row.Effort.String, req.Investigates())
 	return req, admitted
-}
-
-func goneMessage(chosen string) string {
-	if _, _, record := catalogue.RecordModel(chosen); record {
-		return modelProviderGoneMessage
-	}
-	return modelNotOfferedMessage
 }
 
 func noObservationStep(attempt int) Step {

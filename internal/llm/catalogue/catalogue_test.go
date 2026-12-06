@@ -309,7 +309,7 @@ func TestARunOnARecordTakesTheRecordsEffortDefaults(t *testing.T) {
 	}
 }
 
-func TestAModelThatIsNoLongerOfferedIsLost(t *testing.T) {
+func TestOnlyAModelOfAProviderThatIsGoneIsLost(t *testing.T) {
 	t.Parallel()
 	c := merged()
 	for ask, want := range map[string]bool{
@@ -318,19 +318,12 @@ func TestAModelThatIsNoLongerOfferedIsLost(t *testing.T) {
 		"llama":                 false,
 		"prov-zzzzzzzz/llama":   true,
 		"prov-aaaaaaaa/missing": true,
-		"unknown-bare-name":     true,
+		"unknown-bare-name":     false,
 		"":                      false,
 	} {
 		if got := c.Lost(ask); got != want {
 			t.Errorf("Lost(%q) = %v, want %v", ask, got, want)
 		}
-	}
-}
-
-func TestNothingIsLostWhileNoModelIsOffered(t *testing.T) {
-	t.Parallel()
-	if (Catalogue{}).Lost("claude") {
-		t.Error("a model is lost although the agent is off")
 	}
 }
 
