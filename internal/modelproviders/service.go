@@ -58,7 +58,12 @@ type Deps struct {
 	Lister         Lister
 	Prices         pricing.Table
 	Now            func() time.Time
+	Limits         Limits
 	Logger         *slog.Logger
+}
+
+type Limits interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
 }
 
 type Service struct {
@@ -72,6 +77,8 @@ type Service struct {
 	lister         Lister
 	prices         pricing.Table
 	now            func() time.Time
+	limits         Limits
+	retryEvery     time.Duration
 	logger         *slog.Logger
 }
 
@@ -81,7 +88,7 @@ func New(d Deps) *Service {
 	}
 	return &Service{
 		db: d.DB, key: d.Key, domains: d.Domains, outboundLocked: d.OutboundLocked, env: d.Env, envList: d.EnvList, envHost: d.EnvHost,
-		lister: d.Lister, prices: d.Prices, now: d.Now, logger: d.Logger,
+		lister: d.Lister, prices: d.Prices, now: d.Now, limits: d.Limits, retryEvery: listRetryEvery, logger: d.Logger,
 	}
 }
 
@@ -103,7 +110,11 @@ func (s *Service) Environment(ctx context.Context) (Environment, error) {
 	if err != nil {
 		return Environment{}, err
 	}
-	entries := s.envCatalogue(list).View().Models
+	costLimited, err := s.costLimited(ctx)
+	if err != nil {
+		return Environment{}, err
+	}
+	entries := s.envCatalogue(list, costLimited).View().Models
 	return Environment{Configured: true, Provider: s.env.Provider, Host: s.envHost, Models: entries, Typed: slices.Clone(s.env.Models), List: list, Listed: s.envList.Provider != ""}, nil
 }
 
@@ -247,6 +258,11 @@ func applyUpdate(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, current
 	})
 	if err != nil {
 		return locked, row, err
+	}
+	if locked.BaseUrl != row.BaseUrl || patch.APIKey != nil {
+		if err := q.ClearModelList(ctx, row.Uid); err != nil {
+			return locked, row, err
+		}
 	}
 	return locked, row, audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(row), Data: updatedData(locked, row, patch.APIKey != nil)})
 }

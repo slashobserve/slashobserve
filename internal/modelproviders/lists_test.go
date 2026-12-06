@@ -3,6 +3,7 @@ package modelproviders
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -11,21 +12,26 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/llm/listing"
+	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type fakeLister struct {
-	mu        sync.Mutex
-	down      bool
-	answers   map[string][]listing.Model
-	failures  map[string]string
-	requested []listing.Request
+	mu          sync.Mutex
+	down        bool
+	echoKey     bool
+	unavailable map[string]bool
+	answers     map[string][]listing.Model
+	failures    map[string]string
+	requested   []listing.Request
+	during      func()
 }
 
 func newFakeLister() *fakeLister {
-	return &fakeLister{answers: map[string][]listing.Model{}, failures: map[string]string{}}
+	return &fakeLister{answers: map[string][]listing.Model{}, failures: map[string]string{}, unavailable: map[string]bool{}}
 }
 
 func (f *fakeLister) Available() bool {
@@ -36,10 +42,22 @@ func (f *fakeLister) Available() bool {
 
 func (f *fakeLister) List(_ context.Context, req listing.Request) ([]listing.Model, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.requested = append(f.requested, req)
 	key := req.Provider + "@" + req.BaseURL
-	if code, failed := f.failures[key]; failed {
+	during := f.during
+	f.during = nil
+	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch code, failed := f.failures[key]; {
+	case f.echoKey:
+		return nil, fmt.Errorf("%w: %s", listing.ErrUnavailable, req.APIKey)
+	case f.unavailable[key]:
+		return nil, listing.ErrUnavailable
+	case failed:
 		return nil, &listing.Failure{Code: code}
 	}
 	return f.answers[key], nil
@@ -445,5 +463,290 @@ func TestARefreshThatFailsToReachTheAgentStoresNothing(t *testing.T) {
 	}
 	if n := e.oneID(`SELECT count(*)::text FROM model_provider_lists`); n != "0" {
 		t.Errorf("%s lists stored", n)
+	}
+}
+
+func listedIDs(t *testing.T, e *env, key string) []string {
+	t.Helper()
+	list, err := e.svc.listFor(e.ctx(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range list.Models {
+		ids = append(ids, m.ID)
+	}
+	return ids
+}
+
+func TestAnEmptyAnswerIsAFailureThatKeepsTheLastList(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[anthropicEnv] = claudeModels()
+	e := newEnv(t, withLister(lister))
+	e.do(http.MethodPost, "/refresh", "")
+
+	lister.answers[anthropicEnv] = []listing.Model{}
+	r := e.do(http.MethodPost, "/refresh", "")
+	list := r.body["environment"].(map[string]any)["model_list"].(map[string]any)
+	problem, _ := list["error"].(map[string]any)
+	if problem["code"] != listing.FailureEmpty {
+		t.Errorf("error = %v", list["error"])
+	}
+	if got := listedIDs(t, e, EnvironmentKey); strings.Join(got, " ") != "claude-new claude-sonnet-5-5" {
+		t.Errorf("list = %v", got)
+	}
+}
+
+func TestARefreshKeepsTheModelsThatSomethingStillNames(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[anthropicEnv] = claudeModels()
+	lister.answers[vllmKey] = []listing.Model{{ID: "llama", Label: "llama"}, {ID: "mistral", Label: "Mistral"}}
+	e := newEnv(t, withLister(lister))
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+	e.do(http.MethodPost, "/refresh", "")
+	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model) VALUES ($1, $2, 'why', 'ask', 'Ada', $3)`, serverWS.ID, chat, StoredModel(uid, "mistral"))
+	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model, client_id) VALUES ($1, $2, 'why', 'ask', 'Ada', 'claude-new', gen_random_uuid())`, serverWS.ID, chat)
+
+	lister.answers[anthropicEnv] = []listing.Model{{ID: "claude-sonnet-5-5", Label: "Claude Sonnet"}}
+	lister.answers[vllmKey] = []listing.Model{{ID: "llama", Label: "llama"}}
+	e.do(http.MethodPost, "/refresh", "")
+	if got := listedIDs(t, e, uid); strings.Join(got, " ") != "llama mistral" {
+		t.Errorf("record list = %v", got)
+	}
+	if got := listedIDs(t, e, EnvironmentKey); strings.Join(got, " ") != "claude-sonnet-5-5 claude-new" {
+		t.Errorf("environment list = %v", got)
+	}
+	cat, _ := e.svc.For(e.ctx())
+	if cat.Lost("claude-new") || cat.Lost(StoredModel(uid, "mistral")) {
+		t.Error("a model something names is lost")
+	}
+
+	e.d.Exec(t, `DELETE FROM chat_queued_turns`)
+	e.do(http.MethodPost, "/refresh", "")
+	if got := listedIDs(t, e, uid); strings.Join(got, " ") != "llama" {
+		t.Errorf("record list once nothing names mistral = %v", got)
+	}
+	if got := listedIDs(t, e, EnvironmentKey); strings.Join(got, " ") != "claude-sonnet-5-5" {
+		t.Errorf("environment list once nothing names claude-new = %v", got)
+	}
+	cat, _ = e.svc.For(e.ctx())
+	if !cat.Lost("claude-new") {
+		t.Error("a model that was dropped is not lost")
+	}
+}
+
+func TestAChangedKeyOrAddressClearsTheOldListButKeepsWhatWasHidden(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}, {ID: "llama", Label: "llama"}}
+	e := newEnv(t, withLister(lister))
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+	e.do(http.MethodPut, "/"+id+"/hidden-models", `{"models":["mistral"]}`)
+
+	lister.down = true
+	r := e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-2"}`)
+	list := modelListOfBody(t, r)
+	if len(list["models"].([]any)) != 0 || list["fetched_at"] != nil {
+		t.Errorf("the old list stays after a new key: %v", list)
+	}
+	if hidden := e.oneID(`SELECT array_to_string(hidden, ',') FROM model_provider_lists WHERE provider = $1`, uid); hidden != "mistral" {
+		t.Errorf("hidden = %q", hidden)
+	}
+	if got := strings.Join(catalogueIDs(t, e), " "); strings.Contains(got, uid+"/mistral") || !strings.Contains(got, uid+"/qwen") {
+		t.Errorf("a record with a cleared list offers %s", got)
+	}
+
+	lister.down = false
+	lister.failures[vllmKey] = listing.FailureUnreachable
+	r = e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-3"}`)
+	list = modelListOfBody(t, r)
+	if problem, _ := list["error"].(map[string]any); problem["code"] != listing.FailureUnreachable || len(list["models"].([]any)) != 0 {
+		t.Errorf("list after a failed fetch = %v", list)
+	}
+	if got := strings.Join(catalogueIDs(t, e), " "); strings.Contains(got, uid+"/mistral") {
+		t.Errorf("catalogue = %s", got)
+	}
+}
+
+func TestAFetchThatFinishesAfterTheProviderWasRemovedStoresNothing(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	e := newEnv(t, withLister(lister))
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+
+	lister.during = func() {
+		if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNoContent {
+			t.Errorf("remove = %d %s", r.status, r.raw)
+		}
+	}
+	_ = e.svc.Refresh(e.ctx())
+	if n := e.oneID(`SELECT count(*)::text FROM model_provider_lists WHERE provider = $1`, uid); n != "0" {
+		t.Errorf("%s list rows of a removed provider", n)
+	}
+}
+
+func TestAFetchThatStartedBeforeTheAddressOrKeyChangedIsDiscarded(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]string{
+		"address": `UPDATE model_providers SET base_url = 'http://other.example.com:8000/v1'`,
+		"key":     `UPDATE model_providers SET key_ciphertext = '\x0102'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			lister := newFakeLister()
+			lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
+			e := newEnv(t, withLister(lister))
+			id := e.add(openAICompatible("vLLM"))
+			uid := uidOf(e, id)
+
+			lister.answers[vllmKey] = []listing.Model{{ID: "from-the-old-address", Label: "x"}}
+			lister.during = func() { e.d.Exec(t, change) }
+			_ = e.svc.Refresh(e.ctx())
+			if got := listedIDs(t, e, uid); strings.Join(got, " ") != "mistral" {
+				t.Errorf("list = %v, want the one stored before the change", got)
+			}
+		})
+	}
+}
+
+type fixedLimits struct {
+	mu  sync.Mutex
+	run float64
+}
+
+func (f *fixedLimits) For(context.Context) (config.WorkspaceSettings, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return config.WorkspaceSettings{AgentRunMaxCostUSD: f.run}, nil
+}
+
+func (f *fixedLimits) set(run float64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.run = run
+}
+
+func TestACostLimitKeepsUnpricedFetchedModelsOutOfTheCatalogue(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[anthropicEnv] = []listing.Model{{ID: "claude-haiku-5-5", Label: "Haiku"}, {ID: "claude-unpriced", Label: "Unpriced"}}
+	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	limits := &fixedLimits{}
+	e := newEnv(t, withLister(lister), func(o *options) {
+		o.limits = limits
+		o.env.Prices = pricing.Default()
+		o.prices = pricing.Default()
+	})
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+	e.do(http.MethodPost, "/refresh", "")
+	if got := strings.Join(catalogueIDs(t, e), " "); !strings.Contains(got, "anthropic/claude-unpriced") || !strings.Contains(got, uid+"/mistral") {
+		t.Fatalf("without a limit = %s", got)
+	}
+
+	limits.set(1)
+	got := strings.Join(catalogueIDs(t, e), " ")
+	for _, gone := range []string{"anthropic/claude-unpriced", uid + "/mistral"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("under a limit %s is offered: %s", gone, got)
+		}
+	}
+	for _, kept := range []string{"anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5", uid + "/llama"} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("under a limit %s is not offered: %s", kept, got)
+		}
+	}
+	r := e.do(http.MethodGet, "", "")
+	for _, m := range r.body["environment"].(map[string]any)["models"].([]any) {
+		if m.(map[string]any)["model"] == "claude-unpriced" {
+			t.Error("the settings page lists an unpriced model that cannot run")
+		}
+	}
+}
+
+func TestARefreshThatLosesTheAgentHalfwayKeepsWhatItStored(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[anthropicEnv] = claudeModels()
+	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	e := newEnv(t, withLister(lister))
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+
+	lister.answers[vllmKey] = []listing.Model{{ID: "newer", Label: "Newer"}}
+	lister.unavailable[vllmKey] = true
+	r := e.do(http.MethodPost, "/refresh", "")
+	e.problem(r, http.StatusServiceUnavailable, "agent_unavailable")
+	if got := listedIDs(t, e, EnvironmentKey); strings.Join(got, " ") != "claude-new claude-sonnet-5-5" {
+		t.Errorf("a provider the agent could still list = %v", got)
+	}
+	if got := listedIDs(t, e, uid); strings.Join(got, " ") != "mistral" {
+		t.Errorf("the provider that lost the agent changed to %v", got)
+	}
+}
+
+func TestTheRefreshLoopRetriesAfterAMinuteWhenAnAnswerWasLostThenGivesUp(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[anthropicEnv] = claudeModels()
+	lister.unavailable[anthropicEnv] = true
+	e := newEnv(t, withLister(lister))
+	e.svc.retryEvery = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(e.ctx())
+	done := make(chan struct{})
+	go func() {
+		e.svc.RunLists(ctx, workspace.NewServed(serverWS), time.Hour)
+		close(done)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(lister.calls()) < maxListRetries+1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	calls := len(lister.calls())
+	cancel()
+	<-done
+	if calls != maxListRetries+1 {
+		t.Errorf("%d attempts, want the first and %d retries", calls, maxListRetries)
+	}
+}
+
+func TestTheRefreshLoopRetriesAfterATimeoutAndStopsOnceItWorks(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.failures[anthropicEnv] = listing.FailureTimeout
+	e := newEnv(t, withLister(lister))
+	e.svc.retryEvery = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(e.ctx())
+	done := make(chan struct{})
+	go func() {
+		e.svc.RunLists(ctx, workspace.NewServed(serverWS), time.Hour)
+		close(done)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(lister.calls()) < 3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	lister.mu.Lock()
+	delete(lister.failures, anthropicEnv)
+	lister.answers[anthropicEnv] = claudeModels()
+	lister.mu.Unlock()
+	for len(listedIDs(t, e, EnvironmentKey)) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	settled := len(lister.calls())
+	time.Sleep(100 * time.Millisecond)
+	after := len(lister.calls())
+	cancel()
+	<-done
+	if after > settled+1 {
+		t.Errorf("%d more attempts after a good answer", after-settled)
 	}
 }

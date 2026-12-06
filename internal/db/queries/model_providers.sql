@@ -92,3 +92,12 @@ SET hidden = EXCLUDED.hidden, updated_at = now();
 
 -- name: DeleteModelProviderList :exec
 DELETE FROM model_provider_lists WHERE provider = @provider;
+
+-- name: LockModelProviderForList :one
+SELECT base_url, key_ciphertext FROM model_providers WHERE uid = @uid FOR SHARE;
+
+-- name: GetModelProviderListForUpdate :one
+SELECT * FROM model_provider_lists WHERE provider = @provider FOR UPDATE;
+
+-- name: ClearModelList :exec
+UPDATE model_provider_lists SET models = '[]'::jsonb, fetched_at = NULL, failure = NULL, updated_at = now() WHERE provider = @provider;

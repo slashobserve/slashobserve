@@ -71,6 +71,7 @@ func envInput() catalogue.Input {
 type options struct {
 	env     catalogue.Input
 	lister  Lister
+	limits  Limits
 	envList listing.Request
 	lock    allowlist.Lock
 	key     sealed.Sealer
@@ -89,7 +90,7 @@ func newEnv(t *testing.T, edit ...func(*options)) *env {
 	store := allowlist.New(d.DB, opts.lock, logger)
 	e := &env{t: t, d: d, logs: logs, logger: logger, domains: store, ws: serverWS}
 	e.svc = New(Deps{
-		DB: d.DB, Key: opts.key, Domains: store, OutboundLocked: opts.lock.Locked, Env: opts.env, EnvList: opts.envList, Lister: opts.lister,
+		DB: d.DB, Key: opts.key, Domains: store, OutboundLocked: opts.lock.Locked, Env: opts.env, EnvList: opts.envList, Lister: opts.lister, Limits: opts.limits,
 		EnvHost: "", Prices: opts.prices, Logger: logger,
 	})
 	e.admin = e.user("Ada", auth.RoleAdmin)
@@ -235,15 +236,26 @@ func TestOnlyAnAdminReachesTheProviders(t *testing.T) {
 
 func TestAProviderKeyNeverLeavesTheServer(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	lister := newFakeLister()
+	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	e := newEnv(t, withLister(lister))
 	id := e.add(openAICompatible("vLLM"))
 	e.do(http.MethodGet, "", "")
 	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-rotated","label":"vLLM 2"}`)
 	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-again","base_url":"http://169.254.169.254/v1"}`)
 	e.do(http.MethodPost, "", `{"kind":"openai","label":"bad","api_key":"`+leakyKey+`-bad","models":[" "]}`)
+	e.do(http.MethodPost, "/refresh", "")
+	e.do(http.MethodPut, "/"+id+"/hidden-models", `{"models":["mistral"]}`)
+	lister.failures[vllmKey] = listing.FailureUnauthorized
+	e.do(http.MethodPost, "/refresh", "")
+	lister.echoKey = true
+	e.do(http.MethodPost, "/refresh", "")
+	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-last"}`)
+	lister.echoKey = false
+	stored := e.oneID(`SELECT coalesce(string_agg(models::text || coalesce(failure, '') || array_to_string(hidden, ','), ' '), '') FROM model_provider_lists`)
 	e.do(http.MethodDelete, "/"+id, "")
 
-	rotated, again := leakyKey+"-rotated", leakyKey+"-again"
+	rotated, again, last := leakyKey+"-rotated", leakyKey+"-again", leakyKey+"-last"
 	var audited strings.Builder
 	for _, action := range []string{"model_provider.create", "model_provider.update", "model_provider.delete"} {
 		for _, ev := range e.d.AuditEvents(t, action) {
@@ -251,15 +263,15 @@ func TestAProviderKeyNeverLeavesTheServer(t *testing.T) {
 			audited.Write(raw)
 		}
 	}
-	surfaces := map[string]string{"responses": strings.Join(e.seen, "\n"), "logs": e.logs.String(), "audit": audited.String()}
+	surfaces := map[string]string{"responses": strings.Join(e.seen, "\n"), "logs": e.logs.String(), "audit": audited.String(), "stored lists": stored}
 	for name, text := range surfaces {
-		for _, secret := range []string{leakyKey, rotated, again, "-bad"} {
+		for _, secret := range []string{leakyKey, rotated, again, last, "-bad", "env-key"} {
 			if strings.Contains(text, secret) {
 				t.Errorf("%s contain %q", name, secret)
 			}
 		}
 	}
-	if surfaces["audit"] == "" || surfaces["logs"] == "" {
+	if surfaces["audit"] == "" || surfaces["logs"] == "" || !strings.Contains(surfaces["logs"], "model_list_refresh_failed") {
 		t.Error("the leak check read nothing")
 	}
 }

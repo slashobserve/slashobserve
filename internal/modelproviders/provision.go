@@ -231,6 +231,11 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, key 
 	if err != nil {
 		return dbsqlc.ModelProvider{}, err
 	}
+	if !keySame || row.BaseUrl != updated.BaseUrl {
+		if err := q.ClearModelList(ctx, updated.Uid); err != nil {
+			return dbsqlc.ModelProvider{}, err
+		}
+	}
 	return updated, audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(updated), Data: updatedData(row, updated, !keySame)})
 }
 

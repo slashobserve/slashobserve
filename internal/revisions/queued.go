@@ -337,7 +337,9 @@ func (s *Service) startQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTur
 	}
 }
 
-var errQueuedModelProviderGone = errors.New(modelProviderGoneMessage)
+type modelGoneError struct{ message string }
+
+func (e *modelGoneError) Error() string { return e.message }
 
 func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) error {
 	q := s.db.Queries()
@@ -359,9 +361,10 @@ func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) e
 		return s.queuedTurnFailed(ctx, turn, chat, fmt.Errorf("load chat owner: %w", err))
 	}
 	start, err := s.queuedStartRequest(ctx, turn, chat)
+	var gone *modelGoneError
 	switch {
-	case errors.Is(err, errQueuedModelProviderGone):
-		return s.refuseQueuedTurn(ctx, turn, chat, queuedRefusal{failure: FailureProviderError, message: modelProviderGoneMessage})
+	case errors.As(err, &gone):
+		return s.refuseQueuedTurn(ctx, turn, chat, queuedRefusal{failure: FailureProviderError, message: gone.message})
 	case err != nil:
 		return s.queuedTurnFailed(ctx, turn, chat, err)
 	}
@@ -392,7 +395,7 @@ func (s *Service) queuedStartRequest(ctx context.Context, turn dbsqlc.ChatQueued
 		return StartRequest{}, fmt.Errorf("read the model catalogue: %w", err)
 	}
 	if models.Lost(turn.Model.String) {
-		return StartRequest{}, errQueuedModelProviderGone
+		return StartRequest{}, &modelGoneError{message: goneMessage(turn.Model.String)}
 	}
 	model := models.RunModel(turn.Model.String)
 	if turn.Model.Valid && model != "" {

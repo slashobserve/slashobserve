@@ -290,7 +290,7 @@ func TestARunOnARecordTakesTheRecordsEffortDefaults(t *testing.T) {
 	}
 }
 
-func TestOnlyAModelOfAProviderThatIsGoneIsLost(t *testing.T) {
+func TestAModelThatIsNoLongerOfferedIsLost(t *testing.T) {
 	t.Parallel()
 	c := merged()
 	for ask, want := range map[string]bool{
@@ -299,12 +299,42 @@ func TestOnlyAModelOfAProviderThatIsGoneIsLost(t *testing.T) {
 		"llama":                 false,
 		"prov-zzzzzzzz/llama":   true,
 		"prov-aaaaaaaa/missing": true,
-		"unknown-bare-name":     false,
+		"unknown-bare-name":     true,
 		"":                      false,
 	} {
 		if got := c.Lost(ask); got != want {
 			t.Errorf("Lost(%q) = %v, want %v", ask, got, want)
 		}
+	}
+}
+
+func TestNothingIsLostWhileNoModelIsOffered(t *testing.T) {
+	t.Parallel()
+	if (Catalogue{}).Lost("claude") {
+		t.Error("a model is lost although the agent is off")
+	}
+}
+
+func TestACostLimitLeavesOutUnpricedFetchedModelsButNotTypedOnes(t *testing.T) {
+	t.Parallel()
+	in := Input{
+		Provider: "anthropic", Models: []string{"claude-sonnet-5-5", "typed-unpriced"}, Efforts: anthropicEfforts, Effort: "medium", Prices: pricing.Default(),
+		Fetched: fetched("claude-haiku-5-5", "claude-unpriced", "typed-unpriced"),
+	}
+	if got := idsOf(New(in)); got != "claude-sonnet-5-5 typed-unpriced claude-haiku-5-5 claude-unpriced" {
+		t.Errorf("without a limit = %q", got)
+	}
+	in.PricedOnly = true
+	limited := New(in)
+	if got := idsOf(limited); got != "claude-sonnet-5-5 typed-unpriced claude-haiku-5-5" {
+		t.Errorf("with a limit = %q", got)
+	}
+	if _, err := limited.Resolve(text("claude-unpriced"), nil); !errors.Is(err, ErrModelNotAllowed) {
+		t.Errorf("an unpriced fetched model is accepted under a limit: %v", err)
+	}
+	record := New(Input{Provider: "prov-aaaaaaaa", Record: true, Efforts: []string{"low"}, Fetched: fetched("m1"), PricedOnly: true})
+	if !record.Empty() {
+		t.Error("a record with no prices offers a fetched model under a limit")
 	}
 }
 

@@ -11,6 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearModelList = `-- name: ClearModelList :exec
+UPDATE model_provider_lists SET models = '[]'::jsonb, fetched_at = NULL, failure = NULL, updated_at = now() WHERE provider = $1
+`
+
+func (q *Queries) ClearModelList(ctx context.Context, provider string) error {
+	_, err := q.db.Exec(ctx, clearModelList, provider)
+	return err
+}
+
 const countStoredModelNames = `-- name: CountStoredModelNames :one
 SELECT
   (SELECT count(*) FROM agents WHERE model = $1::text)::bigint AS agents,
@@ -118,6 +127,25 @@ func (q *Queries) GetModelProviderForUpdate(ctx context.Context, id pgtype.UUID)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+	)
+	return i, err
+}
+
+const getModelProviderListForUpdate = `-- name: GetModelProviderListForUpdate :one
+SELECT workspace_id, provider, models, fetched_at, failure, hidden, updated_at FROM model_provider_lists WHERE provider = $1 FOR UPDATE
+`
+
+func (q *Queries) GetModelProviderListForUpdate(ctx context.Context, provider string) (ModelProviderList, error) {
+	row := q.db.QueryRow(ctx, getModelProviderListForUpdate, provider)
+	var i ModelProviderList
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.Provider,
+		&i.Models,
+		&i.FetchedAt,
+		&i.Failure,
+		&i.Hidden,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -266,6 +294,22 @@ func (q *Queries) ListSealedModelProviderKeys(ctx context.Context) ([]ListSealed
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockModelProviderForList = `-- name: LockModelProviderForList :one
+SELECT base_url, key_ciphertext FROM model_providers WHERE uid = $1 FOR SHARE
+`
+
+type LockModelProviderForListRow struct {
+	BaseUrl       pgtype.Text
+	KeyCiphertext []byte
+}
+
+func (q *Queries) LockModelProviderForList(ctx context.Context, uid string) (LockModelProviderForListRow, error) {
+	row := q.db.QueryRow(ctx, lockModelProviderForList, uid)
+	var i LockModelProviderForListRow
+	err := row.Scan(&i.BaseUrl, &i.KeyCiphertext)
+	return i, err
 }
 
 const lockModelProviders = `-- name: LockModelProviders :exec

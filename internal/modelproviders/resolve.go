@@ -31,21 +31,36 @@ func (s *Service) For(ctx context.Context) (catalogue.Catalogue, error) {
 	if err != nil {
 		return catalogue.Catalogue{}, err
 	}
+	costLimited, err := s.costLimited(ctx)
+	if err != nil {
+		return catalogue.Catalogue{}, err
+	}
 	parts := make([]catalogue.Catalogue, 0, len(rows)+1)
-	parts = append(parts, s.envCatalogue(lists[EnvironmentKey]))
+	parts = append(parts, s.envCatalogue(lists[EnvironmentKey], costLimited))
 	for _, row := range rows {
-		parts = append(parts, s.catalogueOf(row, lists[row.Uid]))
+		parts = append(parts, s.catalogueOf(row, lists[row.Uid], costLimited))
 	}
 	return catalogue.Merge(parts...), nil
 }
 
-func (s *Service) envCatalogue(list ModelList) catalogue.Catalogue {
+func (s *Service) costLimited(ctx context.Context) (bool, error) {
+	if s.limits == nil {
+		return false, nil
+	}
+	settings, err := s.limits.For(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read the workspace cost limits: %w", err)
+	}
+	return settings.AgentRunMaxCostUSD > 0 || settings.AgentDailyMaxCostUSD > 0, nil
+}
+
+func (s *Service) envCatalogue(list ModelList, costLimited bool) catalogue.Catalogue {
 	in := s.env
-	in.Fetched, in.Hidden = list.Models, list.Hidden
+	in.Fetched, in.Hidden, in.PricedOnly = list.Models, list.Hidden, costLimited
 	return catalogue.New(in)
 }
 
-func (s *Service) catalogueOf(row dbsqlc.ModelProvider, list ModelList) catalogue.Catalogue {
+func (s *Service) catalogueOf(row dbsqlc.ModelProvider, list ModelList, costLimited bool) catalogue.Catalogue {
 	effort, questionEffort := row.DefaultEffort.String, row.DefaultEffort.String
 	if row.Kind == KindAnthropic {
 		effort = cmp.Or(effort, defaultAnthropicEffort)
@@ -62,6 +77,7 @@ func (s *Service) catalogueOf(row dbsqlc.ModelProvider, list ModelList) catalogu
 		Models:         row.Models,
 		Fetched:        list.Models,
 		Hidden:         list.Hidden,
+		PricedOnly:     costLimited,
 		Efforts:        effortsOf(row.Kind),
 		Effort:         effort,
 		QuestionEffort: questionEffort,

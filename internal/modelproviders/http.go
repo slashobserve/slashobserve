@@ -74,12 +74,16 @@ type listErrorJSON struct {
 
 type modelListJSON struct {
 	Models    []listedModelJSON `json:"models"`
+	Hidden    []string          `json:"hidden"`
 	FetchedAt *string           `json:"fetched_at"`
 	Error     *listErrorJSON    `json:"error"`
 }
 
 func newModelListJSON(l ModelList) modelListJSON {
-	out := modelListJSON{Models: make([]listedModelJSON, len(l.Models))}
+	out := modelListJSON{Models: make([]listedModelJSON, len(l.Models)), Hidden: slices.Clone(l.Hidden)}
+	if out.Hidden == nil {
+		out.Hidden = []string{}
+	}
 	for i, m := range l.Models {
 		out.Models[i] = listedModelJSON{ID: m.ID, Label: m.Label, Hidden: slices.Contains(l.Hidden, m.ID)}
 	}
@@ -249,7 +253,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	case errors.As(err, &invalid):
 		c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{"error": invalid.Error(), "code": "invalid_model_provider", "fields": invalid.Fields})
 	case errors.Is(err, listing.ErrUnavailable):
-		httpapi.AbortError(c, http.StatusServiceUnavailable, "agent_unavailable", err.Error())
+		httpapi.AbortError(c, http.StatusServiceUnavailable, "agent_unavailable", listing.ErrUnavailable.Error())
 	case errors.Is(err, ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrNoEnvironmentProvider):

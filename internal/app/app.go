@@ -522,7 +522,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	providers := modelproviders.New(modelproviders.Deps{
 		DB: database, Key: keyring, Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked,
 		Env: catalogueOf(cfg.LLM), EnvList: environmentList(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Lister: sidecar.modelLister(),
-		Prices: cfg.LLM.Prices, Logger: logger,
+		Prices: cfg.LLM.Prices, Limits: workspaceSettings, Logger: logger,
 	})
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, providers, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)

@@ -71,6 +71,7 @@ type Input struct {
 	Models         []string
 	Fetched        []listing.Model
 	Hidden         []string
+	PricedOnly     bool
 	Efforts        []string
 	Effort         string
 	QuestionEffort string
@@ -110,7 +111,7 @@ func (in Input) offered() []listing.Model {
 		offered = append(offered, listing.Model{ID: model, Label: label})
 	}
 	for _, f := range in.Fetched {
-		if slices.Contains(in.Hidden, f.ID) || slices.Contains(in.Models, f.ID) {
+		if slices.Contains(in.Hidden, f.ID) || slices.Contains(in.Models, f.ID) || in.PricedOnly && !in.priced(f.ID) {
 			continue
 		}
 		offered = append(offered, f)
@@ -121,13 +122,17 @@ func (in Input) offered() []listing.Model {
 	return offered
 }
 
+func (in Input) priced(model string) bool {
+	price, found := in.Prices.Lookup(model)
+	return found && price.Complete()
+}
+
 func New(in Input) Catalogue {
 	var c Catalogue
 	if in.Provider == "" {
 		return c
 	}
 	for _, model := range in.offered() {
-		price, found := in.Prices.Lookup(model.ID)
 		c.entries = append(c.entries, Entry{
 			ID:             in.Provider + "/" + model.ID,
 			Provider:       in.Provider,
@@ -137,7 +142,7 @@ func New(in Input) Catalogue {
 			Label:          model.Label,
 			Efforts:        slices.Clone(in.Efforts),
 			DefaultEffort:  textOrNil(in.Effort),
-			Priced:         found && price.Complete(),
+			Priced:         in.priced(model.ID),
 			effort:         in.Effort,
 			questionEffort: in.QuestionEffort,
 		})
@@ -258,11 +263,11 @@ func (c Catalogue) RunModel(chosen string) string {
 }
 
 func (c Catalogue) Lost(chosen string) bool {
-	if _, found := c.entry(chosen); found {
+	if chosen == "" || c.Empty() {
 		return false
 	}
-	_, _, record := RecordModel(chosen)
-	return record
+	_, found := c.entry(chosen)
+	return !found
 }
 
 func (c Catalogue) Takes(model, effort string) bool {

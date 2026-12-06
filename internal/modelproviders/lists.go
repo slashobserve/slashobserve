@@ -1,6 +1,7 @@
 package modelproviders
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,8 @@ const (
 	ListRefreshEvery = 6 * time.Hour
 
 	refreshParallel  = 4
+	maxListRetries   = 10
+	listRetryEvery   = time.Minute
 	availabilityPoll = 2 * time.Second
 	environmentLabel = "the server's model provider"
 )
@@ -103,31 +106,94 @@ func (s *Service) requestOf(ctx context.Context, row dbsqlc.ModelProvider) (list
 	return req, nil
 }
 
-func (s *Service) fetch(ctx context.Context, key string, build func() (listing.Request, error)) error {
-	req, err := build()
+type listTarget struct {
+	key     string
+	row     *dbsqlc.ModelProvider
+	stored  func(model string) string
+	request func() (listing.Request, error)
+}
+
+func (s *Service) recordTarget(ctx context.Context, row dbsqlc.ModelProvider) listTarget {
+	return listTarget{
+		key: row.Uid, row: &row,
+		stored:  func(model string) string { return StoredModel(row.Uid, model) },
+		request: func() (listing.Request, error) { return s.requestOf(ctx, row) },
+	}
+}
+
+func (s *Service) environmentTarget() listTarget {
+	return listTarget{
+		key:     EnvironmentKey,
+		stored:  func(model string) string { return model },
+		request: func() (listing.Request, error) { return s.envList, nil },
+	}
+}
+
+func (s *Service) fetch(ctx context.Context, t listTarget) (transient bool, err error) {
+	req, err := t.request()
 	var models []listing.Model
 	if err == nil {
 		models, err = s.lister.List(ctx, req)
 	}
+	if err == nil && len(models) == 0 {
+		err = &listing.Failure{Code: listing.FailureEmpty}
+	}
 	var failure *listing.Failure
 	switch {
 	case err == nil:
-		raw, err := json.Marshal(models)
+		return false, s.saveList(ctx, t, models, "")
+	case errors.As(err, &failure):
+		return failure.Code == listing.FailureTimeout, s.saveList(ctx, t, nil, failure.Code)
+	}
+	return errors.Is(err, listing.ErrUnavailable), err
+}
+
+func (s *Service) saveList(ctx context.Context, t listTarget, models []listing.Model, failure string) error {
+	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		if t.row != nil && !stillAsFetched(ctx, q, *t.row) {
+			return nil
+		}
+		current, err := q.GetModelProviderListForUpdate(ctx, t.key)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if failure != "" {
+			return q.SaveModelListFailure(ctx, dbsqlc.SaveModelListFailureParams{Provider: t.key, Failure: pgtype.Text{String: failure, Valid: true}})
+		}
+		kept, err := s.stillNamed(ctx, q, t, modelListOf(current).Models, models)
 		if err != nil {
 			return err
 		}
-		return s.db.Queries().SaveFetchedModels(ctx, dbsqlc.SaveFetchedModelsParams{
-			Provider: key, Models: raw, FetchedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
+		raw, err := json.Marshal(append(models, kept...))
+		if err != nil {
+			return err
+		}
+		return q.SaveFetchedModels(ctx, dbsqlc.SaveFetchedModelsParams{
+			Provider: t.key, Models: raw, FetchedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
 		})
-	case errors.As(err, &failure):
-		return s.db.Queries().SaveModelListFailure(ctx, dbsqlc.SaveModelListFailureParams{Provider: key, Failure: pgtype.Text{String: failure.Code, Valid: true}})
-	}
-	return err
+	})
 }
 
-type listTarget struct {
-	key     string
-	request func() (listing.Request, error)
+func stillAsFetched(ctx context.Context, q *dbsqlc.Queries, fetched dbsqlc.ModelProvider) bool {
+	locked, err := q.LockModelProviderForList(ctx, fetched.Uid)
+	return err == nil && locked.BaseUrl == fetched.BaseUrl && bytes.Equal(locked.KeyCiphertext, fetched.KeyCiphertext)
+}
+
+func (s *Service) stillNamed(ctx context.Context, q *dbsqlc.Queries, t listTarget, before, fetched []listing.Model) ([]listing.Model, error) {
+	var kept []listing.Model
+	for _, m := range before {
+		if slices.ContainsFunc(fetched, func(f listing.Model) bool { return f.ID == m.ID }) {
+			continue
+		}
+		named, err := q.StoredModelInUse(ctx, t.stored(m.ID))
+		if err != nil {
+			return nil, err
+		}
+		if named {
+			kept = append(kept, m)
+		}
+	}
+	return kept, nil
 }
 
 func (s *Service) targets(ctx context.Context) ([]listTarget, error) {
@@ -137,21 +203,26 @@ func (s *Service) targets(ctx context.Context) ([]listTarget, error) {
 	}
 	var targets []listTarget
 	if s.envList.Provider != "" {
-		targets = append(targets, listTarget{key: EnvironmentKey, request: func() (listing.Request, error) { return s.envList, nil }})
+		targets = append(targets, s.environmentTarget())
 	}
 	for _, row := range rows {
-		targets = append(targets, listTarget{key: row.Uid, request: func() (listing.Request, error) { return s.requestOf(ctx, row) }})
+		targets = append(targets, s.recordTarget(ctx, row))
 	}
 	return targets, nil
 }
 
 func (s *Service) Refresh(ctx context.Context) error {
+	_, err := s.refresh(ctx)
+	return err
+}
+
+func (s *Service) refresh(ctx context.Context) (transient bool, err error) {
 	if s.lister == nil || !s.lister.Available() {
-		return listing.ErrUnavailable
+		return true, listing.ErrUnavailable
 	}
 	targets, err := s.targets(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var (
 		wg   sync.WaitGroup
@@ -163,22 +234,24 @@ func (s *Service) Refresh(ctx context.Context) error {
 		gate <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-gate }()
-			if err := s.fetch(ctx, t.key, t.request); err != nil {
-				mu.Lock()
+			again, err := s.fetch(ctx, t)
+			mu.Lock()
+			defer mu.Unlock()
+			transient = transient || again
+			if err != nil {
 				errs = append(errs, err)
-				mu.Unlock()
 			}
 		})
 	}
 	wg.Wait()
-	return errors.Join(errs...)
+	return transient, errors.Join(errs...)
 }
 
 func (s *Service) refreshAfterSave(ctx context.Context, row dbsqlc.ModelProvider) {
 	if s.lister == nil || !s.lister.Available() {
 		return
 	}
-	err := s.fetch(ctx, row.Uid, func() (listing.Request, error) { return s.requestOf(ctx, row) })
+	_, err := s.fetch(ctx, s.recordTarget(ctx, row))
 	if err != nil && ctx.Err() == nil {
 		s.logger.WarnContext(ctx, "model list refresh failed", logattrs.Failure("model_list_refresh_failed", err, slog.String("uid", row.Uid))...)
 	}
@@ -188,11 +261,17 @@ func (s *Service) RunLists(ctx context.Context, served *workspace.Served, every 
 	if s.lister == nil {
 		return
 	}
+	retries := 0
 	for {
 		wait := availabilityPoll
 		if s.lister.Available() {
-			s.refreshEveryWorkspace(ctx, served)
 			wait = every
+			if s.refreshEveryWorkspace(ctx, served) && retries < maxListRetries {
+				retries++
+				wait = s.retryEvery
+			} else {
+				retries = 0
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -202,13 +281,16 @@ func (s *Service) RunLists(ctx context.Context, served *workspace.Served, every 
 	}
 }
 
-func (s *Service) refreshEveryWorkspace(ctx context.Context, served *workspace.Served) {
+func (s *Service) refreshEveryWorkspace(ctx context.Context, served *workspace.Served) (transient bool) {
 	for _, w := range served.All() {
 		wctx := workspace.With(ctx, w)
-		if err := s.Refresh(wctx); err != nil && ctx.Err() == nil && !errors.Is(err, listing.ErrUnavailable) {
+		again, err := s.refresh(wctx)
+		transient = transient || again
+		if err != nil && ctx.Err() == nil && !errors.Is(err, listing.ErrUnavailable) {
 			s.logger.WarnContext(wctx, "model list refresh failed", logattrs.Failure("model_list_refresh_failed", err)...)
 		}
 	}
+	return transient
 }
 
 func cleanHidden(models []string) ([]string, *config.FieldError) {
@@ -271,15 +353,13 @@ func (s *Service) SetHidden(ctx context.Context, id string, models []string) err
 		return err
 	}
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		rows, err := q.ListModelProviderLists(ctx)
-		if err != nil {
+		current, err := q.GetModelProviderListForUpdate(ctx, key)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		before := []string{}
-		for _, row := range rows {
-			if row.Provider == key {
-				before = row.Hidden
-			}
+		before := slices.Clone(current.Hidden)
+		if before == nil {
+			before = []string{}
 		}
 		for _, m := range hidden {
 			if slices.Contains(before, m) || slices.Contains(target.typed, m) {

@@ -3,6 +3,7 @@ package revisions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 )
 
 type RerunParams struct {
@@ -82,6 +84,9 @@ func (s *Service) rerunChoice(ctx context.Context, again dbsqlc.AgentRequest, p 
 		models, err := s.catalogue.For(ctx)
 		if err != nil {
 			return again, err
+		}
+		if models.Lost(again.Model.String) {
+			return again, fmt.Errorf("%w; %s is no longer offered", catalogue.ErrModelNotAllowed, again.Model.String)
 		}
 		kept := models.RunModel(again.Model.String)
 		model = &kept

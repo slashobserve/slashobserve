@@ -25,6 +25,7 @@ const (
 	FailureError        = "error"
 	FailureRefused      = "address_refused"
 	FailureKey          = "key_unreadable"
+	FailureEmpty        = "empty_list"
 )
 
 var Failures = []string{
@@ -43,6 +44,7 @@ var failureTexts = map[string]string{
 	FailureError:        "the model list could not be fetched",
 	FailureRefused:      "the address of this provider cannot be called; check the outbound allowlist",
 	FailureKey:          "the stored key cannot be read; enter it again",
+	FailureEmpty:        "the provider listed no models, so the last list is kept",
 }
 
 var ErrUnavailable = errors.New("the built-in agent is not running, so models cannot be listed")
