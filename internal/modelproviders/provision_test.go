@@ -14,6 +14,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
+	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -327,4 +329,49 @@ func TestAProvisionedKeyNeverLeavesTheServer(t *testing.T) {
 	if surfaces["audit"] == "" || surfaces["responses"] == "" || surfaces["errors"] == "" {
 		t.Error("the leak check read nothing")
 	}
+}
+
+func TestAnAddressTheAppWouldRefuseStopsTheStart(t *testing.T) {
+	t.Parallel()
+	pattern, err := domains.ParsePattern("*.internal.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true, Domains: domains.List{pattern}} })
+	entry := fileEntry("main", "From file", "")
+	entry.BaseURL = "http://stranger.example.org/v1"
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); !isInvalidIn(err, "baseUrl") {
+		t.Errorf("a host that is not on the list = %v", err)
+	}
+	entry.BaseURL = "http://10.0.0.5:8000/v1"
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); !isInvalidIn(err, "baseUrl") {
+		t.Errorf("an address with no domain name = %v", err)
+	}
+	if list, _ := e.svc.List(e.ctx()); len(list) != 0 {
+		t.Errorf("%d providers were stored", len(list))
+	}
+	entry.BaseURL = vllm
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); err != nil {
+		t.Fatal(err)
+	}
+	entry.BaseURL = "http://stranger.example.org/v1"
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); !isInvalidIn(err, "baseUrl") {
+		t.Errorf("a changed address = %v", err)
+	}
+	if p := e.onlyProvider(); p.BaseURL != vllm {
+		t.Errorf("the address became %s", p.BaseURL)
+	}
+}
+
+func isInvalidIn(err error, field string) bool {
+	var invalid *InvalidError
+	if !errors.As(err, &invalid) {
+		return false
+	}
+	for _, f := range invalid.Fields {
+		if f.Field == field {
+			return true
+		}
+	}
+	return false
 }

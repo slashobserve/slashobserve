@@ -95,7 +95,7 @@ modelProviders:
 - A key changes in the file's environment variable or key file, and the server seals the new value at the next start.
   Nothing reloads a running server.
 - A bad entry stops the server at start, with a message that names the file and the entry.
-  So does a label or uid that a provider added in the app already holds, a key without `SLASHOBSERVE_SECRET_KEY`, and a file with entries on a server with no `SLASHOBSERVE_LLM_PROVIDER`.
+  So does a `baseUrl` that the app would refuse (a host off a locked [outbound allowlist](outbound-access.md), or an address with no domain name on one), a label or uid that a provider added in the app already holds, a key without `SLASHOBSERVE_SECRET_KEY`, and a file with entries on a server with no `SLASHOBSERVE_LLM_PROVIDER`.
 - The file does not touch the [outbound allowlist](outbound-access.md).
   Allow the provider's domain yourself, or a run that claims it fails with `is not on the outbound allowlist`.
 

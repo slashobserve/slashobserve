@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -77,7 +78,7 @@ func withRow(rows []dbsqlc.ModelProvider, row dbsqlc.ModelProvider) []dbsqlc.Mod
 	return append(rows, row)
 }
 
-func checkEntry(e config.ModelProvider) (checked, error) {
+func (s *Service) checkEntry(ctx context.Context, e config.ModelProvider) (checked, error) {
 	clean, err := checkFields(e.Kind, e.Label, e.BaseURL, e.Models, e.DefaultEffort)
 	if err != nil {
 		return checked{}, inFileTerms(err)
@@ -90,7 +91,12 @@ func checkEntry(e config.ModelProvider) (checked, error) {
 			return checked{}, invalidField("secretEnv or secretFile", problem.Message)
 		}
 	}
-	return clean, nil
+	err = s.mayConnect(ctx, clean.host)
+	var refused *egress.HostError
+	if errors.Is(err, ErrAddressRefused) || errors.As(err, &refused) {
+		return checked{}, invalidField("baseUrl", err.Error())
+	}
+	return clean, err
 }
 
 func invalidField(field, message string) error {
@@ -113,7 +119,7 @@ func inFileTerms(err error) error {
 }
 
 func (s *Service) provisionOne(ctx context.Context, q *dbsqlc.Queries, e config.ModelProvider, rows []dbsqlc.ModelProvider) (dbsqlc.ModelProvider, error) {
-	clean, err := checkEntry(e)
+	clean, err := s.checkEntry(ctx, e)
 	if err != nil {
 		return dbsqlc.ModelProvider{}, err
 	}
