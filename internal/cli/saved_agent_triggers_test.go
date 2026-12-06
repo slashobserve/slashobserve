@@ -102,5 +102,33 @@ func TestSavedAgentTriggers(t *testing.T) {
 		},
 		{name: "wakes refuses a bad limit", args: []string{"agents", "wakes", id1, "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},
 		{name: "wakes refuses a bad trigger id", args: []string{"agents", "wakes", id1, "--trigger", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "agents", "triggers", "list", id1}, code: 1, err: msgSignIn + "\n"},
+		{name: "create needs a key", bare: true, args: []string{"--server", "{server}", "agents", "triggers", "create", id1, "--kind", "schedule", "--interval", "60"}, code: 1, err: msgSignIn + "\n"},
+		{name: "delete needs a key", bare: true, args: []string{"--server", "{server}", "agents", "triggers", "delete", id1, id3}, code: 1, err: msgSignIn + "\n"},
+		{name: "wakes needs a key", bare: true, args: []string{"--server", "{server}", "agents", "wakes", id1}, code: 1, err: msgSignIn + "\n"},
+		{name: "list reports a refusal", args: []string{"agents", "triggers", "list", id1}, calls: []call{{req: "GET saved-agents/" + id1 + "/triggers", status: 404, reply: `{"error":"no","code":"not_found"}`}}, code: 1, err: "no (not_found)\n"},
+		{name: "backtest reports a refusal", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60"}, calls: []call{{req: "POST saved-agents/" + id1 + "/triggers/backtest", body: `{"kind":"schedule","schedule":{"interval_seconds":60}}`, status: 403, reply: `{"error":"no","code":"forbidden"}`}}, code: 1, err: "no (forbidden)\n"},
+		{name: "update reports a refusal", args: []string{"agents", "triggers", "update", id1, id3, "--state", "paused"}, calls: []call{{req: "PATCH saved-agents/" + id1 + "/triggers/" + id3, body: `{"state":"paused"}`, status: 403, reply: `{"error":"no","code":"forbidden"}`}}, code: 1, err: "no (forbidden)\n"},
+		{name: "delete reports a refusal", args: []string{"agents", "triggers", "delete", id1, id3}, calls: []call{{req: "DELETE saved-agents/" + id1 + "/triggers/" + id3, status: 403, reply: `{"error":"no","code":"forbidden"}`}}, code: 1, err: "no (forbidden)\n"},
+		{name: "wakes reports a refusal", args: []string{"agents", "wakes", id1}, calls: []call{{req: "GET saved-agents/" + id1 + "/wakes?limit=50", status: 404, reply: `{"error":"no","code":"not_found"}`}}, code: 1, err: "no (not_found)\n"},
+		{name: "wakes refuses a bad agent id", args: []string{"agents", "wakes", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{
+			name:  "create sends every event scope and a rule interval",
+			args:  []string{"agents", "triggers", "create", id1, "--kind", "event", "--event-type", "run.failed", "--dashboard", id2, "--observation", id2},
+			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers", body: `{"event":{"dashboard_id":"` + id2 + `","observation_id":"` + id2 + `","types":["run.failed"]},"kind":"event"}`, status: 201, reply: event}},
+			out:   id3 + "  active\n", err: "Added trigger " + id3 + "\n",
+		},
+		{
+			name:  "update changes how often a rule is read",
+			args:  []string{"agents", "triggers", "update", id1, id3, "--datasource", "prom", "--signal", "error_rate", "--service", "checkout", "--comparison", "above", "--threshold", "5", "--interval", "120"},
+			calls: []call{{req: "PATCH saved-agents/" + id1 + "/triggers/" + id3, body: `{"rule":{"comparison":"above","datasource_uid":"prom","hold_seconds":0,"interval_seconds":120,"service":"checkout","signal":"error_rate","threshold":5}}`, reply: rule}},
+			out:   "Updated trigger " + id3 + "\n",
+		},
+		{
+			name:  "backtest notes a truncated count and an unknown estimate",
+			args:  []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60"},
+			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers/backtest", body: `{"kind":"schedule","schedule":{"interval_seconds":60}}`, reply: `{"kind":"event","from":"` + at1 + `","to":"` + at1 + `","matching":1000,"would_wake":9,"truncated":true,"no_data":false,"series":[],"threshold":null,"estimated_spend_usd":null,"upper_bound_spend_usd":2}`}},
+			out:   "matched 1000, would have woken the agent 9 times in 7 days (counted up to the first 1000 events)\nestimated model spend: unknown, the agent has no priced run yet  upper bound: $2.00\n",
+		},
 	})
 }
