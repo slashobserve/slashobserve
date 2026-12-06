@@ -279,4 +279,8 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('imports_grafana_uid_key'::regclass)`); !strings.Contains(got, "(grafana_uid)") {
 		t.Errorf("the Grafana uid key after the way back is %s", got)
 	}
+	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"annotations", "applied_dashboards", "dashboard_versions", "dashboards", "imports", "provision_errors", "provisioned_dashboards", "starter_content"}}
+	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
+		t.Errorf("after the way back: %s", problem)
+	}
 }

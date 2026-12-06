@@ -138,7 +138,7 @@ SELECT d.id, d.title, d.created_at, d.folder_id,
     OR coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"no_data"}]'::jsonb
     OR coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"variable_failed"}]'::jsonb)::boolean AS old_check_problems
 FROM dashboards d
-JOIN folders f ON f.id = d.folder_id
+JOIN folders f ON f.id = d.folder_id AND f.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 LEFT JOIN dashboard_health h ON h.dashboard_id = d.id;
 
 ALTER TABLE dashboard_stars DROP CONSTRAINT dashboard_stars_dashboard_id_fkey,
