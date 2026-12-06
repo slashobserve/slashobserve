@@ -39,11 +39,12 @@ func (r *Reader) positioned(ctx context.Context, c filter.Compiled, timeout time
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var xid string
-			e, err := scanEvent(rows, &xid)
+			var xid, workspaceID string
+			e, err := scanEvent(rows, &xid, &workspaceID)
 			if err != nil {
 				return err
 			}
+			e.WorkspaceID = workspaceID
 			at := filter.Position{Seq: e.Seq}
 			if at.Xid, err = strconv.ParseUint(xid, 10, 64); err != nil {
 				return fmt.Errorf("read audit position: %w", err)

@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -185,6 +186,13 @@ func TestEventsOfEveryWorkspaceAreExportedAndMeasuredTogether(t *testing.T) {
 	got, err := e.exporter.Source.Since(context.Background(), filter.Position{}, 10)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("Since = %d events, %v, want the events of both workspaces", len(got), err)
+	}
+	workspaces := map[string]bool{}
+	for _, p := range got {
+		workspaces[p.Event.WorkspaceID] = true
+	}
+	if !workspaces[workspace.DefaultID] || !workspaces[other.String()] {
+		t.Errorf("the events name the workspaces %v, want the default one and %s", workspaces, other)
 	}
 	if oldest, err := e.cursor.Oldest(context.Background()); err != nil || oldest.IsZero() {
 		t.Errorf("Oldest = %v, %v", oldest, err)
@@ -453,7 +461,7 @@ func TestEventsBecomeOTLPLogRecords(t *testing.T) {
 	events := []trail.Event{
 		{ID: "id1", Seq: 4, OccurredAt: "2026-05-01T10:00:00.5Z", Category: "access", Action: "dashboard.view", Outcome: "denied",
 			Status: &status, DurationMs: &dur, ActorKind: "user", ActorName: str("Ada"), Initiator: "person", Origin: "web",
-			TraceID: str("4bf92f3577b34da6a3ce929d0e0e4736"), Data: json.RawMessage(`{"needed_role":"editor"}`), ServerID: "s1", ServerVersion: "v1"},
+			TraceID: str("4bf92f3577b34da6a3ce929d0e0e4736"), Data: json.RawMessage(`{"needed_role":"editor"}`), ServerID: "s1", ServerVersion: "v1", WorkspaceID: "0190a0a0-0000-7000-8000-0000000000b1"},
 		{ID: "id2", OccurredAt: "nope", Action: "job.run", Outcome: "failed", TraceID: str("00000000000000000000000000000000"), Data: json.RawMessage(`{}`)},
 		{ID: "id3", Action: "auth.login", Outcome: "success", TraceID: str("XYZ")},
 	}
@@ -484,7 +492,7 @@ func TestEventsBecomeOTLPLogRecords(t *testing.T) {
 	}
 	for k, v := range map[string]string{
 		"http.response.status_code": "int:403", prefix + "seq": "int:4", prefix + "duration_ms": "int:12", prefix + "actor_name": "Ada",
-		prefix + "data": `{"needed_role":"editor"}`, prefix + "server_id": "s1", "event.name": "dashboard.view",
+		prefix + "data": `{"needed_role":"editor"}`, prefix + "server_id": "s1", prefix + "workspace_id": "0190a0a0-0000-7000-8000-0000000000b1", "event.name": "dashboard.view",
 	} {
 		if attrs[k] != v {
 			t.Errorf("%s = %q, want %q", k, attrs[k], v)

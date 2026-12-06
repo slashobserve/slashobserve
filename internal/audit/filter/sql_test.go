@@ -98,10 +98,10 @@ func TestCountFollowAndFacetsReadTheSameMatches(t *testing.T) {
 	}
 
 	follow, err := q.Follow(window, Position{Xid: 18446744073709551615, Seq: 7}, 50)
-	wantFollow := "SELECT " + strings.Join(eventColumns, ", ") + ", xid::text " + scope + " AND xid < pg_snapshot_xmin(pg_current_snapshot())" +
+	wantFollow := "SELECT " + strings.Join(eventColumns, ", ") + ", xid::text, workspace_id::text " + scope + " AND xid < pg_snapshot_xmin(pg_current_snapshot())" +
 		" AND (xid, seq) > ($4::text::xid8, $5::bigint) ORDER BY audit_events.xid, audit_events.seq LIMIT $6"
 	if err != nil || follow.SQL != wantFollow || !reflect.DeepEqual(follow.Args, append(base, "18446744073709551615", int64(7), 50)) ||
-		follow.Columns[len(follow.Columns)-1] != "xid::text" || len(follow.Columns) != len(eventColumns)+1 || follow.Limit != 50 {
+		follow.Columns[len(follow.Columns)-2] != "xid::text" || follow.Columns[len(follow.Columns)-1] != "workspace_id::text" || len(follow.Columns) != len(eventColumns)+2 || follow.Limit != 50 {
 		t.Errorf("Follow = %+v, %v", follow, err)
 	}
 

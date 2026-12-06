@@ -144,7 +144,7 @@ func (q Query) Follow(w Window, after Position, limit int) (Compiled, error) {
 	if err != nil {
 		return Compiled{}, err
 	}
-	columns := append(slices.Clone(eventColumns), "xid::text")
+	columns := append(slices.Clone(eventColumns), "xid::text", "workspace_id::text")
 	sql := "SELECT " + strings.Join(columns, ", ") + " FROM " + tableName + " WHERE " + where +
 		" AND xid < pg_snapshot_xmin(pg_current_snapshot())" +
 		" AND (xid, seq) > (" + b.add(strconv.FormatUint(after.Xid, 10)) + "::text::xid8, " + b.add(after.Seq) + "::bigint)" +
