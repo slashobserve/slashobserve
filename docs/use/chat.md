@@ -756,7 +756,8 @@ For a dashboard you cannot comment on, the box says "You cannot ask about `<titl
 
 The box holds its text over one row of controls: the **Run kind** chip, who reads the message, the model and effort menu and a round send button.
 The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**, and opens a menu of the three.
-A kind this box does not offer is greyed out in the menu with the reason, such as "Starting an investigation here needs the Editor role." or "Revise changes a dashboard, so it needs a chat about one."
+A kind this box does not offer is greyed out in the menu, and hovering it or moving to it with the arrow keys shows the reason in a tooltip, such as "Starting an investigation here needs the Editor role." or "Revise changes a dashboard, so it needs a chat about one."
+  A screen reader reads the reason as the item's description.
 
 - **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
 - **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
