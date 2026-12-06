@@ -538,10 +538,10 @@ The server checks the requester once more when the build commits, and the reques
 
 ### Tools in a run
 
-The server has 145 tools: MCP clients get 140, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
+The server has 147 tools: MCP clients get 140, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list` and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
 A run offers 94 of them in a new-dashboard or revision request, 95 in an investigation and 63 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 146 tools, MCP clients outside a run still get 140 and an investigation offers 96.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 148 tools, MCP clients outside a run still get 140 and an investigation offers 96.
 Those are an Admin's counts: inside a run each tool needs the same role as over MCP, except `save_finding`, and a run session does not list a tool above the requester's role.
 
 - Reads are offered in every run.
@@ -569,10 +569,11 @@ Anything else is refused with `out_of_scope` and a message that names where the 
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run cannot create, rename or move a folder, an observation, a dashboard or a saved search into a place others read; that is refused with `restricted_answer`.
 
-The other 46 tools are left out of every run, each for a reason:
+The other 48 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run` and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
+- `claim_model_list` and `finish_model_list`: only the server's own agent lists a provider's models, over its claim connection.
 - `create_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment` and `reopen_comment`: the server answers and resolves threads after a run.
 - `start_run`, `retry_run`, `rerun_run`, `continue_run` and `cancel_run`: a new run would escape the cost and call limits of this one.
 - `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its finding.
@@ -628,6 +629,11 @@ The process also makes the model calls of a query draft, the `draft_query` tool 
 The server reads the datasource, writes the request and checks each answer; the process takes the draft with `claim_draft`, calls the model and sends each turn back with `finish_draft`.
 A draft waits in the memory of the server that received it and is answered by that server's process only.
 While that process is not running, a draft answers `agent_unavailable`, and a draft whose process stops before it answers ends with `agent_unavailable` too.
+
+The process also lists a model provider's models for the server.
+The server writes the request with the provider's kind, address and key, and the process takes it with `claim_model_list`, calls the provider's `GET /v1/models` (never a generation) and sends the models or the failure back with `finish_model_list`.
+The server itself calls no provider, and the key goes to the process only with that request.
+The address is checked as for a run, and a request waits in the memory of the server that received it, like a draft.
 
 The sidecar reaches the server only over the loopback address, with a token that is new for every start of the process.
 The server refuses that token on any request that carries a forwarding header (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto` or `X-Real-Ip`).

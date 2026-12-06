@@ -3,6 +3,7 @@ import { draftLoop } from "./draft"
 import { loadEnv, mcpUrl } from "./env"
 import { configureLog, log } from "./log"
 import { ClaimClient, McpClient } from "./mcp"
+import { modelListLoop } from "./modellist"
 import { createSession } from "./session/factory"
 import { exitCodes, shutdownGraceMs, shutdownOutcome } from "./shutdown"
 import { version } from "./version"
@@ -29,6 +30,7 @@ async function main(): Promise<number> {
       handback,
     }),
     draftLoop(client, createSession, controller.signal),
+    modelListLoop(client, controller.signal),
   ]).then(() => base.close())
   const outcome = await shutdownOutcome(
     work,

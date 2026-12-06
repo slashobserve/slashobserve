@@ -150,8 +150,8 @@ func TestSurfacesDifferOnlyByNamedVariants(t *testing.T) {
 func TestToolsLeftOutOfRuns(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		"apply_suggested_change", "backtest_agent_trigger", "cancel_run", "claim_draft", "claim_run", "conclude_run", "continue_run",
-		"create_agent_trigger", "create_comment", "create_public_link", "create_saved_agent", "draft_agent", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft",
+		"apply_suggested_change", "backtest_agent_trigger", "cancel_run", "claim_draft", "claim_model_list", "claim_run", "conclude_run", "continue_run",
+		"create_agent_trigger", "create_comment", "create_public_link", "create_saved_agent", "draft_agent", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft", "finish_model_list",
 		"finish_run", "get_run_brief", "get_saved_agent", "list_agent_triggers", "list_agent_wakes", "list_models", "list_public_links", "list_saved_agents", "make_dashboard", "merge_proposal", "pause_saved_agent", "preview_share_answer",
 		"release_run", "reopen_comment", "reply_to_comment", "report_run", "rerun_run", "resolve_comment",
 		"restore_dashboard_version", "resume_saved_agent", "retry_run", "run_dashboard_health", "run_saved_agent", "save_run_answer", "set_chat_scope",

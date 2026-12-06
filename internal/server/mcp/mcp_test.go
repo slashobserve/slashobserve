@@ -34,7 +34,7 @@ func TestAKeyListsItsToolsWithoutPersonOnlyOnesWhileAPersonSeesThem(t *testing.T
 			t.Errorf("a person does not list %s", name)
 		}
 	}
-	for _, name := range []string{"save_finding", "claim_draft", "note_hypotheses", "list_more_tools"} {
+	for _, name := range []string{"save_finding", "claim_draft", "claim_model_list", "note_hypotheses", "list_more_tools"} {
 		if _, listed := byPerson[name]; listed {
 			t.Errorf("/mcp serves the agent-only tool %s", name)
 		}
