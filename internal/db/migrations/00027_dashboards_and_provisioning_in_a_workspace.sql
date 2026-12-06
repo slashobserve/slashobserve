@@ -7,6 +7,8 @@ ALTER TABLE dashboards DROP CONSTRAINT dashboards_folder_id_fkey,
     ADD CONSTRAINT dashboards_folder_id_fkey FOREIGN KEY (workspace_id, folder_id) REFERENCES folders (workspace_id, id) ON DELETE RESTRICT;
 DROP INDEX dashboards_updated_at_id_idx;
 CREATE INDEX dashboards_updated_at_id_idx ON dashboards USING btree (workspace_id, updated_at DESC, id DESC);
+DROP INDEX dashboards_created_by_idx;
+CREATE INDEX dashboards_created_by_idx ON dashboards USING btree (workspace_id, created_by_id);
 ALTER TABLE dashboards ENABLE ROW LEVEL SECURITY;
 CREATE POLICY dashboards_workspace ON dashboards
     USING (workspace_id = current_setting('slashobserve.workspace_id')::uuid)
@@ -40,6 +42,8 @@ ALTER TABLE annotations ALTER COLUMN workspace_id SET DEFAULT current_setting('s
 ALTER TABLE annotations ADD CONSTRAINT annotations_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) NOT VALID;
 ALTER TABLE annotations DROP CONSTRAINT annotations_dashboard_id_fkey,
     ADD CONSTRAINT annotations_dashboard_id_fkey FOREIGN KEY (workspace_id, dashboard_id) REFERENCES dashboards (workspace_id, id) ON DELETE CASCADE NOT VALID;
+DROP INDEX annotations_dashboard_time_idx;
+CREATE INDEX annotations_dashboard_time_idx ON annotations USING btree (workspace_id, dashboard_id, time_from);
 ALTER TABLE annotations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY annotations_workspace ON annotations
     USING (workspace_id = current_setting('slashobserve.workspace_id')::uuid)
@@ -179,6 +183,8 @@ ALTER TABLE applied_dashboards DROP COLUMN workspace_id;
 DROP POLICY annotations_workspace ON annotations;
 ALTER TABLE annotations DISABLE ROW LEVEL SECURITY;
 DELETE FROM annotations WHERE workspace_id <> '00000000-0000-0000-0000-000000000001';
+DROP INDEX annotations_dashboard_time_idx;
+CREATE INDEX annotations_dashboard_time_idx ON annotations USING btree (dashboard_id, time_from);
 ALTER TABLE annotations DROP CONSTRAINT annotations_dashboard_id_fkey,
     ADD CONSTRAINT annotations_dashboard_id_fkey FOREIGN KEY (dashboard_id) REFERENCES dashboards(id) ON DELETE CASCADE;
 ALTER TABLE annotations DROP COLUMN workspace_id;
@@ -205,6 +211,8 @@ ALTER TABLE dashboards DISABLE ROW LEVEL SECURITY;
 DELETE FROM dashboards WHERE workspace_id <> '00000000-0000-0000-0000-000000000001';
 DROP INDEX dashboards_updated_at_id_idx;
 CREATE INDEX dashboards_updated_at_id_idx ON dashboards USING btree (updated_at DESC, id DESC);
+DROP INDEX dashboards_created_by_idx;
+CREATE INDEX dashboards_created_by_idx ON dashboards USING btree (created_by_id);
 ALTER TABLE dashboards DROP CONSTRAINT dashboards_folder_id_fkey,
     ADD CONSTRAINT dashboards_folder_id_fkey FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE RESTRICT;
 ALTER TABLE dashboards DROP CONSTRAINT dashboards_workspace_id_id_key;

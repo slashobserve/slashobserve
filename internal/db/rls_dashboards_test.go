@@ -226,6 +226,11 @@ func TestDashboardsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('imports_grafana_uid_key'::regclass)`); !strings.Contains(got, "(workspace_id, grafana_uid)") {
 		t.Errorf("the Grafana uid key is %s, want it led by workspace_id", got)
 	}
+	for index, want := range map[string]string{"annotations_dashboard_time_idx": "(workspace_id, dashboard_id, time_from)", "dashboards_created_by_idx": "(workspace_id, created_by_id)"} {
+		if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef($1::regclass)`, index); !strings.Contains(got, want) {
+			t.Errorf("%s is %s, want %s", index, got, want)
+		}
+	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	q := d.Queries()
 	if got, err := q.GetDashboard(ctx, pgUUID(t, dash)); err != nil || got.Dashboard.Title != "Kept" {
@@ -278,6 +283,11 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 	}
 	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('imports_grafana_uid_key'::regclass)`); !strings.Contains(got, "(grafana_uid)") {
 		t.Errorf("the Grafana uid key after the way back is %s", got)
+	}
+	for index, want := range map[string]string{"annotations_dashboard_time_idx": "(dashboard_id, time_from)", "dashboards_created_by_idx": "(created_by_id)"} {
+		if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef($1::regclass)`, index); !strings.Contains(got, want) {
+			t.Errorf("%s after the way back is %s, want %s", index, got, want)
+		}
 	}
 	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"annotations", "applied_dashboards", "dashboard_versions", "dashboards", "imports", "provision_errors", "provisioned_dashboards", "starter_content"}}
 	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
