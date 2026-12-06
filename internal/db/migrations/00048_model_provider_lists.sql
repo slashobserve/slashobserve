@@ -17,7 +17,15 @@ CREATE POLICY model_provider_lists_workspace ON model_provider_lists
 ALTER TABLE model_providers DROP CONSTRAINT model_providers_models_check;
 
 -- +goose Down
-UPDATE model_providers SET models = ARRAY['model'] WHERE cardinality(models) = 0;
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM model_providers WHERE cardinality(models) = 0) THEN
+        RAISE EXCEPTION 'cannot roll back 00048: a model provider has no typed models; give each one at least one model first';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
 ALTER TABLE model_providers ADD CONSTRAINT model_providers_models_check CHECK ((cardinality(models) > 0));
 DROP POLICY model_provider_lists_workspace ON model_provider_lists;
 DROP TABLE model_provider_lists;
