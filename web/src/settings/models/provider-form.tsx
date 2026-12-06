@@ -22,6 +22,7 @@ import { effortName } from "@/settings/format"
 import { cn } from "@/lib/utils"
 
 import {
+  defaultEffortLabel,
   effortsOf,
   emptyInput,
   inputOf,
@@ -231,7 +232,7 @@ export function ProviderForm({
       <Field id={`${baseId}-effort`} label="Default effort">
         <Select
           items={[
-            { value: providerDefault, label: "Provider's default" },
+            { value: providerDefault, label: defaultEffortLabel(values.kind) },
             ...efforts.map((effort) => ({
               value: effort,
               label: effortName(effort),
@@ -249,7 +250,9 @@ export function ProviderForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} align="start">
-            <SelectItem value={providerDefault}>Provider's default</SelectItem>
+            <SelectItem value={providerDefault}>
+              {defaultEffortLabel(values.kind)}
+            </SelectItem>
             {efforts.map((effort) => (
               <SelectItem key={effort} value={effort}>
                 {effortName(effort)}

@@ -267,6 +267,28 @@ describe("Models settings", () => {
     ).toEqual({ label: "Renamed" })
   })
 
+  it("names the effort an Anthropic provider applies when none is set", async () => {
+    const { user } = modelsPage({
+      "GET /model-providers": {
+        environment,
+        providers: [
+          provider({ kind: "anthropic", label: "Claude", base_url: null }),
+          provider({
+            id: "00000000-0000-4000-8000-0000000000a2",
+            uid: "prov-m2m2m2m2",
+          }),
+        ],
+      },
+    })
+    await user.click(await screen.findByRole("button", { name: "Edit Claude" }))
+    const panel = await screen.findByRole("complementary", {
+      name: "Edit Claude",
+    })
+    expect(
+      within(panel).getByRole("combobox", { name: "Default effort" })
+    ).toHaveTextContent("Medium (default)")
+  })
+
   it("removes a provider after confirming and keeps the dialog open when it is in use", async () => {
     const { user, calls } = modelsPage({
       "DELETE /model-providers/00000000-0000-4000-8000-0000000000a1": problem(

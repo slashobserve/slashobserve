@@ -27,6 +27,10 @@ export function effortsOf(kind: ProviderKind): string[] {
   return efforts[kind]
 }
 
+export function defaultEffortLabel(kind: ProviderKind): string {
+  return kind === "anthropic" ? "Medium (default)" : "Provider's default"
+}
+
 export function isProviderKind(value: string): value is ProviderKind {
   return providerKinds.some((kind) => kind.value === value)
 }
