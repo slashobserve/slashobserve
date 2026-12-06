@@ -21,8 +21,6 @@ const (
 	SourceDefault     = "default"
 )
 
-const sourceEnvironment = SourceEnvironment
-
 type Store struct {
 	db          *db.DB
 	logger      *slog.Logger
@@ -83,7 +81,7 @@ func (s *Store) SeedFromEnvironment(ctx context.Context) error {
 			return err
 		}
 		for _, key := range keys {
-			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: s.environment[key], Source: sourceEnvironment}); err != nil {
+			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: s.environment[key], Source: SourceEnvironment}); err != nil {
 				return err
 			}
 		}

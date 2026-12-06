@@ -130,46 +130,31 @@ func (h *Handler) update(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusForbidden, "forbidden", "you may not change this workspace's limits")
 		return
 	}
-	var done Changed
-	if len(req.Settings) > 0 {
-		changes := make([]Change, 0, len(req.Settings))
-		for key, value := range req.Settings {
-			changes = append(changes, Change{Key: key, Value: value})
-		}
-		slices.SortFunc(changes, func(a, b Change) int { return compare(a.Key, b.Key) })
-		changed, err := h.store.Change(ctx, changes)
-		if h.refuse(c, err) {
+	settings := make([]Change, 0, len(req.Settings))
+	for key, value := range req.Settings {
+		settings = append(settings, Change{Key: key, Value: value})
+	}
+	slices.SortFunc(settings, func(a, b Change) int { return compare(a.Key, b.Key) })
+	limits := make([]Change, 0, len(req.Limits))
+	for field, value := range req.Limits {
+		key, known := limitFields[field]
+		if !known {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "unknown limit "+strconv.Quote(field))
 			return
 		}
-		done = changed
-	}
-	var limitsDone Changed
-	if len(req.Limits) > 0 {
-		changes := make([]Change, 0, len(req.Limits))
-		for field, value := range req.Limits {
-			key, known := limitFields[field]
-			if !known {
-				httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "unknown limit "+strconv.Quote(field))
-				return
-			}
-			change := Change{Key: key}
-			if value != nil {
-				text := strconv.FormatFloat(*value, 'f', -1, 64)
-				change.Value = &text
-			}
-			changes = append(changes, change)
+		change := Change{Key: key}
+		if value != nil {
+			text := strconv.FormatFloat(*value, 'f', -1, 64)
+			change.Value = &text
 		}
-		slices.SortFunc(changes, func(a, b Change) int { return compare(a.Key, b.Key) })
-		changed, err := h.store.ChangeLimits(ctx, changes)
-		if h.refuse(c, err) {
-			return
-		}
-		limitsDone = changed
+		limits = append(limits, change)
 	}
-	if len(done.Set)+len(done.Reset)+len(limitsDone.Set)+len(limitsDone.Reset) == 0 {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "send settings or limits to change")
+	slices.SortFunc(limits, func(a, b Change) int { return compare(a.Key, b.Key) })
+	applied, err := h.store.Apply(ctx, settings, limits)
+	if h.refuse(c, err) {
 		return
 	}
+	done, limitsDone := applied.Settings, applied.Limits
 	audit.Conclude(ctx, audit.Result{
 		Action:  actionSettingsUpdate,
 		Outcome: audit.OutcomeSuccess,
@@ -215,6 +200,8 @@ func (h *Handler) refuse(c *gin.Context, err error) bool {
 		httpapi.AbortError(c, http.StatusUnprocessableEntity, "invalid_setting", invalid.Error())
 	case errors.As(err, &unknown):
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", unknown.Error())
+	case errors.Is(err, ErrNothingToChange):
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "send settings or limits to change")
 	case errors.Is(err, ErrDailySpendOverCap):
 		httpapi.AbortError(c, http.StatusUnprocessableEntity, "over_limit", err.Error())
 	default:

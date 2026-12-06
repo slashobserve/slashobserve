@@ -291,3 +291,17 @@ func TestAWorkspaceThatCannotBeReadAnswersAPlainFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestARequestWithABadLimitChangesNothingAndIsNotAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"agent_run_max_model_calls":"30"},"limits":{"datasources":-1}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("PATCH = %d %s", w.Code, w.Body)
+	}
+	if value, source := e.read().setting("agent_run_max_model_calls"); value != "0" || source != "default" {
+		t.Errorf("the settings half of a refused request stayed: %q from %s", value, source)
+	}
+	if rows := e.auditRows(); strings.Contains(rows, "success") {
+		t.Errorf("a refused request was audited as done: %s", rows)
+	}
+}

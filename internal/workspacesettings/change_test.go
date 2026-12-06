@@ -1,6 +1,7 @@
 package workspacesettings_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -13,12 +14,22 @@ import (
 
 func text(v string) *string { return &v }
 
+func change(ctx context.Context, store *workspacesettings.Store, changes []workspacesettings.Change) (workspacesettings.Changed, error) {
+	applied, err := store.Apply(ctx, changes, nil)
+	return applied.Settings, err
+}
+
+func changeLimits(ctx context.Context, store *workspacesettings.Store, changes []workspacesettings.Change) (workspacesettings.Changed, error) {
+	applied, err := store.Apply(ctx, nil, changes)
+	return applied.Limits, err
+}
+
 func TestAChangeInOneWorkspaceLeavesTheOtherAlone(t *testing.T) {
 	d := dbtest.New(t)
 	store, _ := storeFor(t, d, loadEnv(t, nil))
 	a := defaultCtx(t)
 	b, _ := otherWorkspace(t, d)
-	done, err := store.Change(a, []workspacesettings.Change{
+	done, err := change(a, store, []workspacesettings.Change{
 		{Key: config.KeyAgentDailyMaxCostUSD, Value: text("12.5")},
 		{Key: config.KeyActivityRetention, Value: text("48h")},
 	})
@@ -28,7 +39,7 @@ func TestAChangeInOneWorkspaceLeavesTheOtherAlone(t *testing.T) {
 	if len(done.Set) != 2 {
 		t.Errorf("changed = %v", done.Set)
 	}
-	if _, err := store.ChangeLimits(a, []workspacesettings.Change{{Key: config.KeyLimitDatasources, Value: text("5")}}); err != nil {
+	if _, err := changeLimits(a, store, []workspacesettings.Change{{Key: config.KeyLimitDatasources, Value: text("5")}}); err != nil {
 		t.Fatal(err)
 	}
 	gotA, _ := store.For(a)
@@ -60,7 +71,7 @@ func TestASettingFromTheEnvironmentIsRefusedWithItsVariable(t *testing.T) {
 	if err := store.SeedFromEnvironment(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, err := store.Change(ctx, []workspacesettings.Change{
+	_, err := change(ctx, store, []workspacesettings.Change{
 		{Key: config.KeyAgentRunTimeout, Value: text("30m")},
 		{Key: config.KeyAgentDailyMaxCostUSD, Value: text("5")},
 	})
@@ -75,7 +86,7 @@ func TestASettingFromTheEnvironmentIsRefusedWithItsVariable(t *testing.T) {
 	if got.AgentDailyMaxCostUSD != 40 || got.AgentRunTimeout == 30*time.Minute {
 		t.Errorf("a refused request changed something: %+v", got)
 	}
-	if _, err := store.Change(ctx, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD}}); err == nil {
+	if _, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD}}); err == nil {
 		t.Error("a reset of an environment setting was accepted")
 	}
 }
@@ -87,7 +98,7 @@ func TestAnEnvironmentSettingOnlyBindsTheFirstWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, _ := otherWorkspace(t, d)
-	if _, err := store.Change(other, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("9")}}); err != nil {
+	if _, err := change(other, store, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("9")}}); err != nil {
 		t.Fatalf("another workspace was refused: %v", err)
 	}
 	got, _ := store.For(other)
@@ -100,10 +111,10 @@ func TestAResetReturnsASettingToItsDefault(t *testing.T) {
 	d := dbtest.New(t)
 	store, _ := storeFor(t, d, loadEnv(t, nil))
 	ctx := defaultCtx(t)
-	if _, err := store.Change(ctx, []workspacesettings.Change{{Key: config.KeyAgentRunMaxModelCalls, Value: text("30")}}); err != nil {
+	if _, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentRunMaxModelCalls, Value: text("30")}}); err != nil {
 		t.Fatal(err)
 	}
-	done, err := store.Change(ctx, []workspacesettings.Change{{Key: config.KeyAgentRunMaxModelCalls}})
+	done, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentRunMaxModelCalls}})
 	if err != nil || len(done.Reset) != 1 {
 		t.Fatalf("done = %+v, err = %v", done, err)
 	}
@@ -129,7 +140,7 @@ func TestABadValueOrKeyChangesNothing(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			changes := append([]workspacesettings.Change{{Key: config.KeyAgentRunMaxModelCalls, Value: text("30")}}, tc.changes...)
-			if _, err := store.Change(ctx, changes); err == nil || !errors.As(err, tc.target) {
+			if _, err := change(ctx, store, changes); err == nil || !errors.As(err, tc.target) {
 				t.Fatalf("err = %v", err)
 			}
 			if got, _ := store.For(ctx); got != config.DefaultWorkspaceSettings() {
@@ -137,7 +148,7 @@ func TestABadValueOrKeyChangesNothing(t *testing.T) {
 			}
 		})
 	}
-	if _, err := store.Change(ctx, nil); !errors.Is(err, workspacesettings.ErrNothingToChange) {
+	if _, err := change(ctx, store, nil); !errors.Is(err, workspacesettings.ErrNothingToChange) {
 		t.Errorf("an empty change: %v", err)
 	}
 }
@@ -147,7 +158,7 @@ func TestTheDailySpendLimitCapsAndRefuses(t *testing.T) {
 	store, _ := storeFor(t, d, loadEnv(t, nil))
 	ctx := defaultCtx(t)
 	other, _ := otherWorkspace(t, d)
-	if _, err := store.ChangeLimits(ctx, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD, Value: text("100")}}); err != nil {
+	if _, err := changeLimits(ctx, store, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD, Value: text("100")}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := store.For(ctx)
@@ -157,19 +168,19 @@ func TestTheDailySpendLimitCapsAndRefuses(t *testing.T) {
 	if other, _ := store.For(other); other.AgentDailyMaxCostUSD != 0 {
 		t.Errorf("the limit reached another workspace: %v", other.AgentDailyMaxCostUSD)
 	}
-	if _, err := store.Change(ctx, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("150")}}); !errors.Is(err, workspacesettings.ErrDailySpendOverCap) {
+	if _, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("150")}}); !errors.Is(err, workspacesettings.ErrDailySpendOverCap) {
 		t.Fatalf("over the limit: %v", err)
 	}
-	if _, err := store.Change(ctx, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("60")}}); err != nil {
+	if _, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("60")}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.ChangeLimits(ctx, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD, Value: text("20")}}); err != nil {
+	if _, err := changeLimits(ctx, store, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD, Value: text("20")}}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := store.For(ctx); got.AgentDailyMaxCostUSD != 20 {
 		t.Errorf("a lowered limit did not cap the setting: %v", got.AgentDailyMaxCostUSD)
 	}
-	if _, err := store.ChangeLimits(ctx, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD}}); err != nil {
+	if _, err := changeLimits(ctx, store, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD}}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := store.For(ctx); got.AgentDailyMaxCostUSD != 60 {
@@ -202,22 +213,17 @@ func TestARenameChangesOnlyItsOwnWorkspace(t *testing.T) {
 	}
 }
 
-func TestTheLimitEntriesOfAWorkspaceAreItsOwnLimitsOnly(t *testing.T) {
+func TestALoweredLimitDoesNotBlockAnUnrelatedChange(t *testing.T) {
 	d := dbtest.New(t)
 	store, _ := storeFor(t, d, loadEnv(t, nil))
-	a := defaultCtx(t)
-	b, _ := otherWorkspace(t, d)
-	if _, err := store.Change(a, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("9")}}); err != nil {
+	ctx := defaultCtx(t)
+	if _, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentDailyMaxCostUSD, Value: text("60")}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.ChangeLimits(a, []workspacesettings.Change{{Key: config.KeyLimitAgentRunsPerDay, Value: text("30")}}); err != nil {
+	if _, err := changeLimits(ctx, store, []workspacesettings.Change{{Key: config.KeyLimitDailySpendUSD, Value: text("20")}}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.LimitEntries(a)
-	if err != nil || len(got) != 1 || got[config.KeyLimitAgentRunsPerDay] != "30" {
-		t.Errorf("limit entries of A = %v, %v", got, err)
-	}
-	if other, err := store.LimitEntries(b); err != nil || len(other) != 0 {
-		t.Errorf("limit entries of B = %v, %v", other, err)
+	if _, err := change(ctx, store, []workspacesettings.Change{{Key: config.KeyAgentRunMaxModelCalls, Value: text("30")}}); err != nil {
+		t.Errorf("a change that leaves the daily spend alone = %v", err)
 	}
 }

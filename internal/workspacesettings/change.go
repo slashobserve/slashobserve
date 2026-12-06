@@ -77,35 +77,18 @@ func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
 	return out, nil
 }
 
-func (s *Store) LimitEntries(ctx context.Context) (map[string]string, error) {
-	rows, err := s.db.Queries().ListWorkspaceSettings(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read the workspace limits: %w", err)
-	}
-	out := make(map[string]string, len(config.WorkspaceLimitKeys()))
-	for _, row := range rows {
-		if slices.Contains(config.WorkspaceLimitKeys(), row.Key) {
-			out[row.Key] = row.Value
-		}
-	}
-	return out, nil
+type Applied struct {
+	Settings Changed
+	Limits   Changed
 }
 
-func (s *Store) Change(ctx context.Context, changes []Change) (Changed, error) {
-	return s.write(ctx, changes, SourceWorkspace, false)
-}
-
-func (s *Store) ChangeLimits(ctx context.Context, changes []Change) (Changed, error) {
-	return s.write(ctx, changes, SourceWorkspace, true)
-}
-
-func (s *Store) write(ctx context.Context, changes []Change, source string, limits bool) (Changed, error) {
-	if len(changes) == 0 {
-		return Changed{}, ErrNothingToChange
+func (s *Store) Apply(ctx context.Context, settings, limits []Change) (Applied, error) {
+	if len(settings)+len(limits) == 0 {
+		return Applied{}, ErrNothingToChange
 	}
-	var done Changed
+	var done Applied
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		done = Changed{}
+		done = Applied{}
 		if err := q.LockWorkspaceSettings(ctx); err != nil {
 			return err
 		}
@@ -117,20 +100,22 @@ func (s *Store) write(ctx context.Context, changes []Change, source string, limi
 		for _, row := range rows {
 			stored[row.Key] = row
 		}
-		for _, change := range changes {
-			if err := s.apply(ctx, q, stored, change, source, limits, &done); err != nil {
+		for _, change := range settings {
+			if err := s.apply(ctx, q, stored, change, false, &done.Settings); err != nil {
 				return err
 			}
 		}
-		if limits {
-			return nil
+		for _, change := range limits {
+			if err := s.apply(ctx, q, stored, change, true, &done.Limits); err != nil {
+				return err
+			}
 		}
-		return s.checkCeiling(ctx, q)
+		return s.checkCeiling(ctx, q, settings)
 	})
 	return done, err
 }
 
-func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]dbsqlc.ListWorkspaceSettingsRow, change Change, source string, limits bool, done *Changed) error {
+func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]dbsqlc.ListWorkspaceSettingsRow, change Change, limits bool, done *Changed) error {
 	env, known := environmentOf(change.Key, limits)
 	if !known {
 		return &UnknownSettingError{Key: change.Key}
@@ -147,7 +132,7 @@ func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]
 		return &InvalidValueError{Err: err}
 	}
 	done.Set = append(done.Set, change.Key)
-	return q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: change.Key, Value: value, Source: source})
+	return q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: change.Key, Value: value, Source: SourceWorkspace})
 }
 
 func environmentOf(key string, limits bool) (string, bool) {
@@ -162,18 +147,21 @@ func environmentOf(key string, limits bool) (string, bool) {
 	return "", false
 }
 
-func (s *Store) checkCeiling(ctx context.Context, q *dbsqlc.Queries) error {
+func (s *Store) checkCeiling(ctx context.Context, q *dbsqlc.Queries, settings []Change) error {
+	if !slices.ContainsFunc(settings, func(c Change) bool { return c.Key == config.KeyAgentDailyMaxCostUSD && c.Value != nil }) {
+		return nil
+	}
 	rows, err := q.ListWorkspaceSettings(ctx)
 	if err != nil {
 		return err
 	}
-	settings := config.DefaultWorkspaceSettings()
+	effective := config.DefaultWorkspaceSettings()
 	for _, row := range rows {
-		if next, err := withRow(settings, row.Key, row.Value); err == nil {
-			settings = next
+		if next, err := withRow(effective, row.Key, row.Value); err == nil {
+			effective = next
 		}
 	}
-	if ceiling := settings.Limits.DailySpendUSD; ceiling > 0 && settings.AgentDailyMaxCostUSD > ceiling {
+	if ceiling := effective.Limits.DailySpendUSD; ceiling > 0 && effective.AgentDailyMaxCostUSD > ceiling {
 		return fmt.Errorf("%w: at most $%g", ErrDailySpendOverCap, ceiling)
 	}
 	return nil
