@@ -65,7 +65,7 @@ Every address on this page then starts with that base: a dashboard is `/w/<slug>
 Links the app copies for you, such as a dashboard's share link, an observation's link or a trace link, carry the base, so whoever opens them lands in the same workspace.
 A link that starts with `/` in a text panel, a comment, a finding or an annotation, and a dashboard or data link in a dashboard, opens in the workspace you are in, unless it already starts with `/w/`.
 
-Opening the server's root address takes you to your first workspace.
+Opening the server's root address takes you to the workspace you last opened in this browser, or else to your first workspace.
 Signing in from a page in a workspace brings you back to that page.
 Recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into are kept per workspace on this browser.
 

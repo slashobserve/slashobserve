@@ -99,7 +99,7 @@ A rejected panel answers `422 invalid_spec` with `issues` that name the failing 
 | A redirect from a path under a base | Its `Location` stays under the base. |
 | In multi mode, a workspace route at the root with a session | `403 forbidden_role`; name the workspace in the path. |
 | In multi mode, a key at the root | Served in the key's own workspace, so scripts written before multi mode keep working. |
-| In multi mode, a web page at the root with a session | `302` to the same page under your home workspace: the first workspace if you belong to it, otherwise the oldest active one you joined. |
+| In multi mode, a web page at the root with a session | `302` to the same page under your home workspace: the workspace whose pages this browser last opened, if you are still an active member, otherwise the first workspace if you belong to it, otherwise the oldest active one you joined. |
 | A public link token or an agent run token under a base | Served only when it belongs to that workspace; at the root it is served in its own workspace. |
 
 A slug that is renamed stops answering at once, and links that spell the old slug answer `404`.

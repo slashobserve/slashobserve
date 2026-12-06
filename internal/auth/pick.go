@@ -1,9 +1,11 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,6 +18,11 @@ import (
 const MaxKeyWalk = 64
 
 const activeWorkspace = "active"
+
+const (
+	lastWorkspaceCookie = "so_last_workspace"
+	lastWorkspaceTTL    = 365 * 24 * time.Hour
+)
 
 func (s *Service) KeyWorkspace(c *gin.Context) workspace.Workspace {
 	return s.keyWorkspace(c.Request.Context(), c.GetHeader("Authorization"), loginAddress(c))
@@ -67,7 +74,21 @@ func (s *Service) Home(r *http.Request) (string, bool) {
 		s.logger.WarnContext(r.Context(), "home workspace not found", logattrs.Failure("home_workspace_lookup_failed", err)...)
 		return "", false
 	}
-	return s.homeOf(joined)
+	return s.homeOf(joined, s.lastWorkspaceOf(r))
+}
+
+func (s *Service) RememberWorkspace(w http.ResponseWriter, r *http.Request, slug string) {
+	if s.lastWorkspaceOf(r) == slug {
+		return
+	}
+	http.SetCookie(w, BrowserCookie(s.lastWorkspace, slug, int(lastWorkspaceTTL.Seconds()), s.secureCookies))
+}
+
+func (s *Service) lastWorkspaceOf(r *http.Request) string {
+	if c, err := r.Cookie(s.lastWorkspace); err == nil {
+		return c.Value
+	}
+	return ""
 }
 
 func (s *Service) personWorkspaces(ctx context.Context, user pgtype.UUID) ([]dbsqlc.ListPersonWorkspacesRow, error) {
@@ -79,21 +100,24 @@ func (s *Service) personWorkspaces(ctx context.Context, user pgtype.UUID) ([]dbs
 	return joined, err
 }
 
-func (s *Service) homeOf(joined []dbsqlc.ListPersonWorkspacesRow) (string, bool) {
-	home, found := "", false
+func (s *Service) homeOf(joined []dbsqlc.ListPersonWorkspacesRow, last string) (string, bool) {
+	first, oldest := "", ""
 	for _, j := range joined {
 		w := workspace.Workspace{ID: j.ID.Bytes}
 		if j.State != activeWorkspace || !s.cfg.Served.Serves(w) {
 			continue
 		}
-		if w == workspace.Default() {
+		switch {
+		case j.Slug == last:
 			return j.Slug, true
-		}
-		if !found {
-			home, found = j.Slug, true
+		case w == workspace.Default():
+			first = j.Slug
+		case oldest == "":
+			oldest = j.Slug
 		}
 	}
-	return home, found
+	home := cmp.Or(first, oldest)
+	return home, home != ""
 }
 
 func (s *Service) WarnPastKeyWalk(ctx context.Context) {

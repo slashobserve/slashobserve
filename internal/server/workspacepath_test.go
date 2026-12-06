@@ -41,6 +41,16 @@ func (p *pathWorld) last() seenRequest {
 	return p.seen
 }
 
+type landing struct {
+	home func(*http.Request) (string, bool)
+}
+
+func (l landing) Home(r *http.Request) (string, bool) { return l.home(r) }
+
+func (landing) RememberWorkspace(w http.ResponseWriter, _ *http.Request, slug string) {
+	w.Header().Add("Set-Cookie", "last="+slug)
+}
+
 func newPathWorld(t *testing.T, multi bool, home func(*http.Request) (string, bool)) *pathWorld {
 	t.Helper()
 	p := &pathWorld{payments: workspace.Workspace{ID: uuid.New()}}
@@ -53,8 +63,12 @@ func newPathWorld(t *testing.T, multi bool, home func(*http.Request) (string, bo
 		p.note(r)
 		rw.WriteHeader(http.StatusOK)
 	}
+	var land Landing
+	if home != nil {
+		land = landing{home: home}
+	}
 	p.h = newServer(t, Options{
-		Served: served, Multi: multi, Home: home, Auth: as(auth.RoleViewer),
+		Served: served, Multi: multi, Landing: land, Auth: as(auth.RoleViewer),
 		KeyWorkspace: func(*gin.Context) workspace.Workspace { return workspace.Nowhere() },
 		API: []Registrar{routesFunc(func(r auth.Routes) {
 			r.GET("/here", auth.RoleViewer, func(c *gin.Context) { p.note(c.Request); ok(c) })
@@ -193,6 +207,22 @@ func TestAMultiRootPageGoesToTheHomeWorkspace(t *testing.T) {
 	}
 	if rec := serve(p.h, http.MethodGet, "/d/abc"); rec.Code == http.StatusFound {
 		t.Error("a request without a session was sent home")
+	}
+}
+
+func TestAWorkspacePageIsRememberedForTheNextLanding(t *testing.T) {
+	t.Parallel()
+	p := newPathWorld(t, true, func(*http.Request) (string, bool) { return "", false })
+	if got := serve(p.h, http.MethodGet, "/w/payments/d/abc").Header().Get("Set-Cookie"); got != "last=payments" {
+		t.Errorf("a payments page set %q", got)
+	}
+	for _, target := range []string{"/w/no-such/d/abc", "/d/abc", "/w/payments/api/v1/here", "/w/payments/assets/app.js"} {
+		if got := serve(p.h, http.MethodGet, target).Header().Get("Set-Cookie"); got != "" {
+			t.Errorf("%s set %q", target, got)
+		}
+	}
+	if got := serve(p.h, http.MethodHead, "/w/payments/d/abc").Header().Get("Set-Cookie"); got != "" {
+		t.Errorf("a HEAD of a payments page set %q", got)
 	}
 }
 

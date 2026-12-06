@@ -787,7 +787,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Served:          served,
 		Multi:           cfg.Workspaces == config.WorkspacesMulti,
 		KeyWorkspace:    authService.KeyWorkspace,
-		Home:            authService.Home,
+		Landing:         authService,
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
 		PublicURL:       cfg.PublicURL,

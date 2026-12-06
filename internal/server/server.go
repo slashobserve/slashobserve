@@ -59,7 +59,7 @@ type Options struct {
 	Served          *workspace.Served
 	Multi           bool
 	KeyWorkspace    func(*gin.Context) workspace.Workspace
-	Home            func(*http.Request) (string, bool)
+	Landing         Landing
 	Readiness       []Check
 	ReadyDetails    map[string]string
 	Phase           func() Phase
@@ -90,7 +90,7 @@ func New(opts Options) (http.Handler, error) {
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {
 		return nil, err
 	}
-	keyWorkspace, home := multiHooks(opts)
+	keyWorkspace, landing := multiHooks(opts)
 	engine.Use(inWorkspace(opts.Workspace, keyWorkspace))
 	if opts.Metrics != nil {
 		engine.Use(observeRequests(opts.Metrics))
@@ -132,7 +132,7 @@ func New(opts Options) (http.Handler, error) {
 		engine.Any(m.Path, append(recordRequests, gin.WrapH(m.Handler))...)
 	}
 	dist := webDist()
-	registerWebFiles(engine, opts.Redirects, dist, home)
+	registerWebFiles(engine, opts.Redirects, dist, landing)
 	if checked != nil {
 		if err := checked.checkRoutes(engine, opts.Multi); err != nil {
 			return nil, err
@@ -141,11 +141,16 @@ func New(opts Options) (http.Handler, error) {
 	return compressReads(newWorkspacePaths(engine, opts, dist))
 }
 
-func multiHooks(opts Options) (func(*gin.Context) workspace.Workspace, func(*http.Request) (string, bool)) {
+type Landing interface {
+	Home(*http.Request) (string, bool)
+	RememberWorkspace(http.ResponseWriter, *http.Request, string)
+}
+
+func multiHooks(opts Options) (func(*gin.Context) workspace.Workspace, Landing) {
 	if !opts.Multi {
 		return nil, nil
 	}
-	return opts.KeyWorkspace, opts.Home
+	return opts.KeyWorkspace, opts.Landing
 }
 
 func inWorkspace(fixed workspace.Workspace, keyWorkspace func(*gin.Context) workspace.Workspace) gin.HandlerFunc {
