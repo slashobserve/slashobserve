@@ -131,7 +131,8 @@ func (s *Service) touchSeen(ctx context.Context, row dbsqlc.GetSessionUserRow) {
 }
 
 func (s *Service) sessionPrincipalOf(ctx context.Context, row dbsqlc.GetSessionUserRow) Principal {
-	p := Principal{Kind: KindUser, ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: s.storedRole(ctx, "user_id", row.ID.String(), row.Role), Groups: row.Groups}
+	role := s.storedRole(ctx, "user_id", row.ID.String(), row.Role)
+	p := Principal{Kind: KindUser, ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: role, Groups: row.Groups, InstallAdmin: s.installAdmin(KindUser, role, row.InstallAdminSource)}
 	authenticated(ctx, p, audit.AuthSession, row.SessionID)
 	return p
 }
@@ -217,9 +218,14 @@ func (s *Service) storedRole(ctx context.Context, idAttr, id, stored string) Rol
 	return role
 }
 
-func (s *Service) lookupKey(ctx context.Context, header string) (dbsqlc.GetKeyPrincipalRow, bool, error) {
+func keyToken(header string) (string, bool) {
 	scheme, token, found := strings.Cut(header, " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") || !opaquetoken.Shaped(token, keyPrefix) {
+	return token, found && strings.EqualFold(scheme, "Bearer") && opaquetoken.Shaped(token, keyPrefix)
+}
+
+func (s *Service) lookupKey(ctx context.Context, header string) (dbsqlc.GetKeyPrincipalRow, bool, error) {
+	token, ok := keyToken(header)
+	if !ok {
 		return dbsqlc.GetKeyPrincipalRow{}, false, nil
 	}
 	row, err := s.queries.GetKeyPrincipal(ctx, opaquetoken.Hash(token))
@@ -245,7 +251,8 @@ func (s *Service) bearerPrincipal(ctx context.Context, header string) (Principal
 			s.logger.WarnContext(ctx, "update key last used", logattrs.Failure("key_touch_failed", err)...)
 		}
 	}
-	p := Principal{Kind: KindServiceAccount, ID: row.ServiceAccountID.String(), Name: row.Name, Role: s.storedRole(ctx, "service_account_id", row.ServiceAccountID.String(), row.Role)}
+	role := s.storedRole(ctx, "service_account_id", row.ServiceAccountID.String(), row.Role)
+	p := Principal{Kind: KindServiceAccount, ID: row.ServiceAccountID.String(), Name: row.Name, Role: role, InstallAdmin: s.installAdmin(KindServiceAccount, role, pgtype.Text{})}
 	authenticated(ctx, p, audit.AuthAPIKey, row.KeyID)
 	return p, true, nil
 }

@@ -5364,6 +5364,8 @@ export interface components {
             name: string;
             email?: string;
             role: components["schemas"]["Role"];
+            /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
+            install_admin?: boolean;
         };
         Instance: {
             /** Format: uri */
@@ -5380,6 +5382,11 @@ export interface components {
             session_ttl_seconds: number;
             /** @description The server's release version, `dev` for a local build. */
             version: string;
+            /**
+             * @description `multi` when SLASHOBSERVE_WORKSPACES lets the install serve several workspaces, `single` otherwise.
+             * @enum {string}
+             */
+            workspace_mode: "single" | "multi";
         };
         SessionState: {
             authenticated: boolean;
@@ -11929,6 +11936,13 @@ export interface operations {
                     "application/json": components["schemas"]["Person"];
                 };
             };
+            /** @description The person is deactivated; in multi-workspace mode they belong to no workspace the request is in, so there is no person to show. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11956,6 +11970,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Person"];
                 };
+            };
+            /** @description The person is active; in multi-workspace mode they belong to no workspace the request is in, so there is no person to show. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

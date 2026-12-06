@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,7 +19,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/ratelimit"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 var ErrPrincipalGone = errors.New("principal no longer exists")
@@ -35,6 +38,8 @@ type Config struct {
 	ProviderName        string
 	RolePolicy          RolePolicy
 	Version             string
+	Multi               bool
+	Served              *workspace.Served
 }
 
 type Service struct {
@@ -49,6 +54,7 @@ type Service struct {
 	sessionCookie string
 	loginCookie   string
 	loginLimit    *ratelimit.Window
+	keyMissLimit  *ratelimit.Window
 
 	providerMu   sync.Mutex
 	discovery    singleflight.Group
@@ -80,6 +86,7 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 		sessionCookie: CookieName("so_session", secure),
 		loginCookie:   CookieName("so_login", secure),
 		loginLimit:    ratelimit.New(loginsPerAddressPerMinute, time.Minute, nil),
+		keyMissLimit:  ratelimit.New(keyMissesPerAddressPerMinute, time.Minute, nil),
 	}
 	return s, nil
 }
@@ -130,6 +137,36 @@ func (s *Service) assignRole(ctx context.Context, q *dbsqlc.Queries, user dbsqlc
 	return s.settleRole(ctx, q, user.ID, RoleInputs{Email: user.Email, EmailTrusted: emailVerified, Groups: groups, FirstUser: user.FirstUser}, !user.Inserted)
 }
 
+func (s *Service) installAdmin(kind PrincipalKind, role Role, source pgtype.Text) bool {
+	if !s.cfg.Multi {
+		return role == RoleAdmin
+	}
+	return kind == KindUser && source.Valid
+}
+
+func (s *Service) settleInstallAdmin(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, in InstallAdminInputs) error {
+	want := ResolveInstallAdmin(in, s.cfg.RolePolicy)
+	if want == in.Current {
+		return nil
+	}
+	return q.SetInstallAdminSource(ctx, dbsqlc.SetInstallAdminSourceParams{ID: id, Source: pgtype.Text{String: string(want), Valid: want != ""}})
+}
+
+func (s *Service) reconcileInstallAdmins(ctx context.Context) error {
+	users, err := s.queries.ListUsersForInstallAdmins(ctx)
+	if err != nil {
+		return fmt.Errorf("list users for install admins: %w", err)
+	}
+	for _, u := range users {
+		current := RoleSource(u.InstallAdminSource.String)
+		in := InstallAdminInputs{Email: u.Email, EmailTrusted: current == SourceAdminEmails, FirstUser: u.FirstUser, Current: current}
+		if err := s.settleInstallAdmin(ctx, s.queries, u.ID, in); err != nil {
+			return fmt.Errorf("set install admin: %w", err)
+		}
+	}
+	return nil
+}
+
 func (s *Service) writeRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, decision RoleDecision) error {
 	if err := q.SetMembershipRole(ctx, setMembershipRoleParams(id, decision)); err != nil {
 		return err
@@ -137,17 +174,49 @@ func (s *Service) writeRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UU
 	return q.MirrorFirstWorkspaceMembership(ctx, id)
 }
 
-func (s *Service) settleRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, in RoleInputs, record bool) error {
-	if err := q.EnsureMembership(ctx, id); err != nil {
-		return err
+func (s *Service) servedWorkspaces(ctx context.Context) []workspace.Workspace {
+	if s.cfg.Served != nil {
+		return s.cfg.Served.All()
 	}
-	before, err := q.GetUserForRole(ctx, id)
+	if w, ok := workspace.From(ctx); ok {
+		return []workspace.Workspace{w}
+	}
+	return []workspace.Workspace{workspace.Default()}
+}
+
+func (s *Service) placeOf(ctx context.Context, member bool) Place {
+	w, ok := workspace.From(ctx)
+	if !ok {
+		w = workspace.Default()
+	}
+	first := w.ID == workspace.Default().ID
+	p := Place{Other: !first, NoDefault: s.cfg.Multi && (!first || !member)}
+	if s.cfg.Served != nil {
+		p.Slug = s.cfg.Served.Slug(w)
+	}
+	return p
+}
+
+func (s *Service) writeOrEnd(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, decision RoleDecision) error {
+	if decision.Role == "" {
+		return q.DeleteMembership(ctx, id)
+	}
+	return s.writeRole(ctx, q, id, decision)
+}
+
+func (s *Service) settleRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, in RoleInputs, record bool) error {
+	before, err := q.GetUserForSettle(ctx, id)
 	if err != nil {
 		return err
 	}
+	member := before.Role != ""
 	in.Manual = manualRole(before.ManualRole)
+	in.Place = s.placeOf(ctx, member)
 	decision := ResolveRole(in, s.cfg.RolePolicy)
-	if err := s.writeRole(ctx, q, id, decision); err != nil {
+	if decision.Role == "" && !member {
+		return nil
+	}
+	if err := s.writeOrEnd(ctx, q, id, decision); err != nil {
 		return err
 	}
 	if !record || Role(before.Role) == decision.Role {
@@ -158,16 +227,28 @@ func (s *Service) settleRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.U
 }
 
 func (s *Service) ReconcileRoles(ctx context.Context) error {
-	users, err := s.queries.ListUsersForRoles(ctx)
+	if err := s.reconcileInstallAdmins(ctx); err != nil {
+		return err
+	}
+	for _, w := range s.servedWorkspaces(ctx) {
+		if err := s.reconcileRolesIn(workspace.With(ctx, w)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) reconcileRolesIn(ctx context.Context) error {
+	members, err := s.queries.ListUsersForRoles(ctx)
 	if err != nil {
 		return fmt.Errorf("list users for roles: %w", err)
 	}
 	changed := 0
-	for _, u := range users {
+	for _, u := range members {
 		keepsAdminByEmail := RoleSource(u.RoleSource) == SourceAdminEmails
-		in := RoleInputs{Email: u.Email, EmailTrusted: keepsAdminByEmail, Groups: u.Groups, FirstUser: u.FirstUser, Manual: manualRole(u.ManualRole)}
-		want := setMembershipRoleParams(u.ID, ResolveRole(in, s.cfg.RolePolicy))
-		if u.Role == want.Role && u.RoleSource == want.RoleSource && u.RoleGroup == want.RoleGroup {
+		in := RoleInputs{Email: u.Email, EmailTrusted: keepsAdminByEmail, Groups: u.Groups, FirstUser: u.FirstUser, Manual: manualRole(u.ManualRole), Place: s.placeOf(ctx, true)}
+		want := ResolveRole(in, s.cfg.RolePolicy)
+		if u.Role == string(want.Role) && u.RoleSource == string(want.Source) && u.RoleGroup.String == want.Group {
 			continue
 		}
 		if err := s.inTx(ctx, func(q *dbsqlc.Queries) error { return s.settleRole(ctx, q, u.ID, in, true) }); err != nil {
@@ -177,6 +258,30 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	}
 	s.logger.InfoContext(ctx, "roles reconciled", slog.Int("changed", changed))
 	return nil
+}
+
+func (s *Service) joinServedWorkspaces(ctx context.Context, user dbsqlc.UpsertUserRow, id identity) {
+	for _, w := range s.servedWorkspaces(ctx) {
+		wctx := workspace.With(ctx, w)
+		if err := s.inTx(wctx, func(q *dbsqlc.Queries) error { return s.joinWorkspace(wctx, q, user, id) }); err != nil {
+			s.logger.WarnContext(wctx, "workspace membership not settled at sign-in", logattrs.Failure("membership_settle_failed", err, slog.String("user_id", user.ID.String()))...)
+		}
+	}
+	s.warnUnknownMappedWorkspaces(ctx, user, id.Groups)
+}
+
+func (s *Service) warnUnknownMappedWorkspaces(ctx context.Context, user dbsqlc.UpsertUserRow, groups []string) {
+	if s.cfg.Served == nil {
+		return
+	}
+	for _, gr := range s.cfg.RolePolicy.GroupRoles {
+		if gr.Workspace == "" || !slices.Contains(groups, gr.Group) {
+			continue
+		}
+		if _, ok := s.cfg.Served.BySlug(gr.Workspace); !ok {
+			s.logger.WarnContext(ctx, "group mapping names a workspace this server does not serve; skipped", slog.String("user_id", user.ID.String()), slog.String("workspace_slug", gr.Workspace))
+		}
+	}
 }
 
 func (s *Service) Principal(ctx context.Context, kind PrincipalKind, id string) (Principal, error) {
@@ -193,7 +298,8 @@ func (s *Service) Principal(ctx context.Context, kind PrincipalKind, id string) 
 		if err != nil {
 			return Principal{}, err
 		}
-		return Principal{Kind: KindUser, ID: uid.String(), Email: row.Email, Name: row.Name, Role: s.storedRole(ctx, "user_id", id, row.Role), Groups: row.Groups}, nil
+		role := s.storedRole(ctx, "user_id", id, row.Role)
+		return Principal{Kind: KindUser, ID: uid.String(), Email: row.Email, Name: row.Name, Role: role, Groups: row.Groups, InstallAdmin: s.installAdmin(KindUser, role, row.InstallAdminSource)}, nil
 	case KindServiceAccount:
 		row, err := s.queries.GetServiceAccountPrincipal(ctx, uid)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -202,7 +308,8 @@ func (s *Service) Principal(ctx context.Context, kind PrincipalKind, id string) 
 		if err != nil {
 			return Principal{}, err
 		}
-		return Principal{Kind: KindServiceAccount, ID: uid.String(), Name: row.Name, Role: s.storedRole(ctx, "service_account_id", id, row.Role)}, nil
+		role := s.storedRole(ctx, "service_account_id", id, row.Role)
+		return Principal{Kind: KindServiceAccount, ID: uid.String(), Name: row.Name, Role: role, InstallAdmin: s.installAdmin(KindServiceAccount, role, pgtype.Text{})}, nil
 	}
 	return Principal{}, fmt.Errorf("unknown principal kind %q", kind)
 }

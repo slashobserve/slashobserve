@@ -788,3 +788,25 @@ func TestPhasesMoveOnlyAlongTheMachine(t *testing.T) {
 		t.Errorf("PhaseNames = %v", PhaseNames())
 	}
 }
+
+func TestARequestRunsInThePickedWorkspaceOrTheFixedOne(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	fixed, picked := workspace.Default(), workspace.Workspace{ID: uuid.New()}
+	for _, c := range []struct {
+		pick func(*gin.Context) workspace.Workspace
+		want workspace.Workspace
+	}{
+		{nil, fixed},
+		{func(*gin.Context) workspace.Workspace { return picked }, picked},
+	} {
+		var got workspace.Workspace
+		r := gin.New()
+		r.Use(inWorkspace(fixed, c.pick))
+		r.GET("/", func(ctx *gin.Context) { got, _ = workspace.From(ctx.Request.Context()) })
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+		if got != c.want {
+			t.Errorf("request ran in %v, want %v", got.ID, c.want.ID)
+		}
+	}
+}

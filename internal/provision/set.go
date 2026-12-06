@@ -15,32 +15,40 @@ import (
 
 type Target struct {
 	Workspace workspace.Workspace
-	Slug      string
 	Dir       string
 }
 
 type Set struct {
-	by    map[uuid.UUID]*Provisioner
-	order []workspace.Workspace
+	open func(dir string) *Provisioner
+	skip func() []string
+
+	mu sync.RWMutex
+	by map[uuid.UUID]*Provisioner
 }
 
-func NewSet(logger *slog.Logger, dash *dashboards.Service, access *folders.Access, database *db.DB, targets []Target) *Set {
-	set := &Set{by: make(map[uuid.UUID]*Provisioner, len(targets))}
-	var others []string
-	for _, t := range targets {
-		if t.Workspace.ID != workspace.Default().ID {
-			others = append(others, t.Slug)
-		}
+func NewSet(logger *slog.Logger, dash *dashboards.Service, access *folders.Access, database *db.DB, targets []Target, otherFolders func() []string) *Set {
+	set := &Set{
+		open: func(dir string) *Provisioner { return New(logger, dash, access, database, dir) },
+		skip: otherFolders,
+		by:   make(map[uuid.UUID]*Provisioner, len(targets)),
 	}
 	for _, t := range targets {
-		p := New(logger, dash, access, database, t.Dir)
-		if t.Workspace.ID == workspace.Default().ID {
-			p.skip = others
-		}
-		set.by[t.Workspace.ID] = p
-		set.order = append(set.order, t.Workspace)
+		set.Add(t)
 	}
 	return set
+}
+
+func (s *Set) Add(t Target) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.by[t.Workspace.ID]; ok {
+		return
+	}
+	p := s.open(t.Dir)
+	if t.Workspace.ID == workspace.Default().ID {
+		p.skip = s.skip
+	}
+	s.by[t.Workspace.ID] = p
 }
 
 func (s *Set) of(ctx context.Context) (*Provisioner, bool) {
@@ -48,6 +56,8 @@ func (s *Set) of(ctx context.Context) (*Provisioner, bool) {
 	if !ok {
 		return nil, false
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	p, ok := s.by[w.ID]
 	return p, ok
 }
@@ -68,14 +78,10 @@ func (s *Set) Report(ctx context.Context) (Report, error) {
 	return p.Report(ctx)
 }
 
-func (s *Set) Watch(ctx context.Context) {
-	var wg sync.WaitGroup
-	for _, w := range s.order {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			s.by[w.ID].Watch(workspace.With(ctx, w))
-		}()
-	}
-	wg.Wait()
+func (s *Set) Watch(ctx context.Context, served *workspace.Served) {
+	served.Each(ctx, func(ctx context.Context) {
+		if p, ok := s.of(ctx); ok {
+			p.Watch(ctx)
+		}
+	})
 }

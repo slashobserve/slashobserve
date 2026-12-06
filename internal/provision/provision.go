@@ -54,7 +54,7 @@ type Provisioner struct {
 	folders    *folders.Access
 	store      store
 	dir        string
-	skip       []string
+	skip       func() []string
 
 	mu      sync.Mutex
 	logged  map[string]string
@@ -130,7 +130,7 @@ func (p *Provisioner) run(ctx context.Context, requested bool) error {
 }
 
 func (p *Provisioner) provisionAll(ctx context.Context, requested bool) error {
-	files, err := specfiles.Scan(p.dir, p.skip...)
+	files, err := specfiles.Scan(p.dir, p.skipped()...)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDirUnreadable, err)
 	}
@@ -188,6 +188,13 @@ func (p *Provisioner) noteGone(ctx context.Context, rows []dbsqlc.ProvisionedDas
 	return nil
 }
 
+func (p *Provisioner) skipped() []string {
+	if p.skip == nil {
+		return nil
+	}
+	return p.skip()
+}
+
 func (p *Provisioner) Watch(ctx context.Context) {
 	if p.dir == "" {
 		return
@@ -198,7 +205,7 @@ func (p *Provisioner) Watch(ctx context.Context) {
 	var seen string
 	unreadable := false
 	for {
-		stamp, err := fingerprint(p.dir, p.skip)
+		stamp, err := fingerprint(p.dir, p.skipped())
 		switch {
 		case err != nil:
 			if !unreadable {

@@ -28,6 +28,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
+	"github.com/slashobserve/slashobserve/internal/workspaces"
 )
 
 var update = flag.Bool("update", false, "rewrite docs/reference/states.md")
@@ -119,6 +120,8 @@ func stateDocs(t *testing.T) []lifecycle.Doc {
 			"`GET /datasources` and `POST /datasources/{uid}/recheck` return the `health_state` of each datasource, from the last check the answering server ran."),
 		machine(server.PhaseMachine, server.PhaseMachine.Doc("Server process",
 			"A server process moves through these phases from start to exit: `GET /readyz` returns the current one as `phase`, the `slashobserve_server_phase` series is 1 for it, and each move writes one server log line with the name in the Event column and the new phase as its `phase` attribute, not an activity event.")),
+		machine(workspaces.Machine, workspaces.Machine.Doc("Workspace",
+			"A workspace an install Admin creates moves through these states: a server serves only active ones, a suspended workspace keeps its data, and a deleted one is purged once every server has stopped serving it.")),
 	}
 }
 

@@ -40,13 +40,14 @@ func everyone(lifecycle.Who) bool { return true }
 func TestWhoNamesEveryRole(t *testing.T) {
 	t.Parallel()
 	want := map[lifecycle.Who]string{
-		lifecycle.Requester: "requester",
-		lifecycle.Starter:   "anyone who may start one",
-		lifecycle.Commenter: "commenter",
-		lifecycle.Editor:    "editor",
-		lifecycle.Admin:     "admin",
-		lifecycle.System:    "server",
-		lifecycle.Who(0):    "who(0)",
+		lifecycle.Requester:    "requester",
+		lifecycle.Starter:      "anyone who may start one",
+		lifecycle.Commenter:    "commenter",
+		lifecycle.Editor:       "editor",
+		lifecycle.Admin:        "admin",
+		lifecycle.System:       "server",
+		lifecycle.InstallAdmin: "install admin",
+		lifecycle.Who(0):       "who(0)",
 	}
 	for w, name := range want {
 		if got := w.String(); got != name {

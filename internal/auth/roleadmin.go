@@ -47,11 +47,11 @@ func (s *Service) SetManualRole(ctx context.Context, q *dbsqlc.Queries, by Princ
 	if err != nil {
 		return err
 	}
-	decision := ResolveRole(RoleInputs{Email: user.Email, Groups: user.Groups, FirstUser: first, Manual: role}, s.cfg.RolePolicy)
+	decision := ResolveRole(RoleInputs{Email: user.Email, Groups: user.Groups, FirstUser: first, Manual: role, Place: s.placeOf(ctx, true)}, s.cfg.RolePolicy)
 	if leavesNoAdmin(admins, userID, decision.Role) {
 		return ErrLastAdmin
 	}
-	if err := s.writeRole(ctx, q, userID, decision); err != nil {
+	if err := s.writeOrEnd(ctx, q, userID, decision); err != nil {
 		return err
 	}
 	if Role(user.Role) == decision.Role {

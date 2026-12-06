@@ -17,6 +17,7 @@ type instanceResponse struct {
 	AnyEmailDomain    bool     `json:"any_email_domain"`
 	SessionTTLSeconds int64    `json:"session_ttl_seconds"`
 	Version           string   `json:"version"`
+	WorkspaceMode     string   `json:"workspace_mode"`
 }
 
 func (s *Service) instance(c *gin.Context) {
@@ -33,6 +34,7 @@ func (s *Service) instance(c *gin.Context) {
 		AnyEmailDomain:    s.cfg.AllowAnyEmailDomain,
 		SessionTTLSeconds: int64(s.cfg.SessionTTL / time.Second),
 		Version:           s.cfg.Version,
+		WorkspaceMode:     s.workspaceMode(),
 	})
 }
 
@@ -44,4 +46,11 @@ func (s *Service) issuerWithoutUserInfo() string {
 	u.User = nil
 
 	return u.String()
+}
+
+func (s *Service) workspaceMode() string {
+	if s.cfg.Multi {
+		return "multi"
+	}
+	return "single"
 }

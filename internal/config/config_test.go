@@ -87,6 +87,7 @@ func TestDefaults(t *testing.T) {
 		"PublicURL":             cfg.PublicURL.String(),
 		"BrowserSignIn":         cfg.BrowserSignIn,
 		"SessionTTL":            cfg.SessionTTL,
+		"Workspaces":            cfg.Workspaces,
 		"Workspace":             cfg.Workspace,
 		"WorkspaceFromEnv":      len(cfg.WorkspaceFromEnv),
 		"AuditRetention":        cfg.AuditRetention,
@@ -119,6 +120,7 @@ func TestDefaults(t *testing.T) {
 		"BrowserSignIn":         false,
 		"SessionTTL":            168 * time.Hour,
 		"Workspace":             config.WorkspaceSettings{ActivityRetention: 4320 * time.Hour},
+		"Workspaces":            config.WorkspacesSingle,
 		"WorkspaceFromEnv":      0,
 		"AuditRetention":        8760 * time.Hour,
 		"AuditExport":           true,
@@ -192,6 +194,7 @@ func TestEveryVariableIsRead(t *testing.T) {
 		{"provider errors", map[string]string{"SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS": "true"}, func(c config.Config) any { return c.LLM.LogProviderErrors }, true},
 		{"provision dir", map[string]string{"SLASHOBSERVE_PROVISION_DIR": "/etc/so"}, func(c config.Config) any { return c.ProvisionDir }, "/etc/so"},
 		{"metrics off", map[string]string{"SLASHOBSERVE_METRICS": "false"}, func(c config.Config) any { return c.Metrics }, false},
+		{"workspaces multi", map[string]string{"SLASHOBSERVE_WORKSPACES": "multi"}, func(c config.Config) any { return c.Workspaces }, config.WorkspacesMulti},
 		{"secret key hex", map[string]string{"SLASHOBSERVE_SECRET_KEY": hexKey}, func(c config.Config) any { return len(c.SecretKey.Reveal()) }, 32},
 		{"secret key base64", map[string]string{"SLASHOBSERVE_SECRET_KEY": base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 33)))}, func(c config.Config) any { return c.SecretKey.Reveal() }, strings.Repeat("k", 33)},
 		{"secret key raw url base64", map[string]string{"SLASHOBSERVE_SECRET_KEY": base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("\xfb", 32)))}, func(c config.Config) any { return c.SecretKey.Reveal() }, strings.Repeat("\xfb", 32)},
@@ -267,12 +270,12 @@ func TestBrowserSignIn(t *testing.T) {
 		"SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS", "Example.com, example.com,b.example.org",
 		"SLASHOBSERVE_AUTH_PROVIDER_NAME", strings.Repeat("é", 64),
 		"SLASHOBSERVE_ADMIN_EMAILS", " Ada@Example.com,,ada@example.com, bob@example.com",
-		"SLASHOBSERVE_OIDC_GROUP_ROLES", "ops=Admin, team=a=editor ,, readers = viewer",
+		"SLASHOBSERVE_OIDC_GROUP_ROLES", "ops=Admin, team=a=editor ,, readers = viewer, pay=Payments:Admin",
 	))
 	got := []any{cfg.BrowserSignIn, cfg.OIDCIssuerURL, cfg.OIDCInternalURL.String(), cfg.OIDCClientID, cfg.OIDCClientSecret.Reveal(), cfg.AllowedEmailDomains, cfg.AllowAnyEmailDomain, cfg.AuthProviderName, cfg.AdminEmails, cfg.OIDCGroupRoles}
 	want := []any{true, "https://id.example.com/realms/main", "http://dex:5556", "slashobserve", "oidc-secret", []string{"example.com", "b.example.org"}, false, strings.Repeat("é", 64),
 		[]string{"ada@example.com", "bob@example.com"},
-		[]config.GroupRoleSetting{{Group: "ops", Role: "admin"}, {Group: "team=a", Role: "editor"}, {Group: "readers", Role: "viewer"}}}
+		[]config.GroupRoleSetting{{Group: "ops", Role: "admin"}, {Group: "team=a", Role: "editor"}, {Group: "readers", Role: "viewer"}, {Group: "pay", Role: "admin", Workspace: "payments"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %#v\nwant %#v", got, want)
 	}
@@ -357,6 +360,9 @@ func TestRefusedValues(t *testing.T) {
 		{"group name control", with(signIn, "SLASHOBSERVE_OIDC_GROUP_ROLES", "a\x01b=admin"), "SLASHOBSERVE_OIDC_GROUP_ROLES: entry 1 needs a group name of 1 to 256 bytes without control characters"},
 		{"group name long", with(signIn, "SLASHOBSERVE_OIDC_GROUP_ROLES", strings.Repeat("g", 257)+"=admin"), "SLASHOBSERVE_OIDC_GROUP_ROLES: entry 1 needs a group name of 1 to 256 bytes without control characters"},
 		{"group role", with(signIn, "SLASHOBSERVE_OIDC_GROUP_ROLES", "ops=Owner"), `SLASHOBSERVE_OIDC_GROUP_ROLES: entry 1 has role "owner", want one of admin, editor, commenter, viewer`},
+		{"group role workspace", with(signIn, "SLASHOBSERVE_OIDC_GROUP_ROLES", "ops=pay--ments:admin"), `SLASHOBSERVE_OIDC_GROUP_ROLES: entry 1 names workspace "pay--ments", want lowercase letters, digits and single hyphens`},
+		{"group role workspace role", with(signIn, "SLASHOBSERVE_OIDC_GROUP_ROLES", "ops=payments:owner"), `SLASHOBSERVE_OIDC_GROUP_ROLES: entry 1 has role "owner", want one of admin, editor, commenter, viewer`},
+		{"workspaces mode", map[string]string{"SLASHOBSERVE_WORKSPACES": "Multi"}, `SLASHOBSERVE_WORKSPACES: must be single or multi, got "Multi"`},
 		{"group roles too many", with(signIn, "SLASHOBSERVE_OIDC_GROUP_ROLES", strings.Join(manyRoles, ",")), "SLASHOBSERVE_OIDC_GROUP_ROLES: at most 100 entries, got 101"},
 		{"session ttl unit", map[string]string{"SLASHOBSERVE_SESSION_TTL": "7d"}, `SLASHOBSERVE_SESSION_TTL: time: unknown unit "d" in duration "7d"`},
 		{"session ttl short", map[string]string{"SLASHOBSERVE_SESSION_TTL": "4m59s"}, `SLASHOBSERVE_SESSION_TTL: must be between 5m0s and 720h0m0s, got "4m59s"`},

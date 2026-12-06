@@ -167,8 +167,8 @@ LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_s
 WHERE u.id = ANY(@ids::uuid[]);
 
 -- name: MentionCandidates :many
-SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups, lower(coalesce(nullif(u.name, ''), u.email))::text AS sort_key FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+SELECT u.id, u.name, u.email, m.role, u.groups, lower(coalesce(nullif(u.name, ''), u.email))::text AS sort_key FROM users u
+JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id <> @self::uuid
   AND (u.name ILIKE @pattern::text ESCAPE '\' OR u.email ILIKE @pattern::text ESCAPE '\')
   AND (lower(coalesce(nullif(u.name, ''), u.email)), u.id) > (@after_key::text, @after_id::uuid)

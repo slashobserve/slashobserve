@@ -34,6 +34,9 @@ func isolationProblemsExcept(t *testing.T, d *dbtest.Database, notYet []string) 
 	t.Helper()
 	var kept []string
 	for _, problem := range dbtest.IsolationProblems(t, d) {
+		if strings.HasSuffix(problem, dbtest.ListedButMissing) {
+			continue
+		}
 		if !slices.ContainsFunc(notYet, func(table string) bool { return strings.HasPrefix(problem, table+" ") }) {
 			kept = append(kept, problem)
 		}

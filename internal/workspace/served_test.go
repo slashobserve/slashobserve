@@ -1,7 +1,11 @@
 package workspace_test
 
 import (
+	"context"
+	"slices"
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/google/uuid"
 
@@ -62,4 +66,104 @@ func TestKeyedStateIsPerWorkspace(t *testing.T) {
 	if seen != 3 {
 		t.Errorf("Each visited %d, want 3", seen)
 	}
+}
+
+func TestAServedSetGrowsAndShrinksWhileTheServerRuns(t *testing.T) {
+	t.Parallel()
+	other := workspace.Workspace{ID: uuid.New()}
+	served := workspace.NewServed(workspace.Default())
+	if served.Serves(other) || served.Slug(workspace.Default()) != "" {
+		t.Fatal("a new set serves only what it was given, with no slug yet")
+	}
+	served.Serve(other, "payments")
+	served.Serve(workspace.Default(), "default")
+	if !served.Serves(other) || served.Slug(other) != "payments" || served.Slug(workspace.Default()) != "default" || len(served.All()) != 2 {
+		t.Fatalf("after Serve: %v, slug %q", served.All(), served.Slug(other))
+	}
+	served.Retire(other)
+	served.Retire(other)
+	if served.Serves(other) || served.Slug(other) != "" || len(served.All()) != 1 {
+		t.Errorf("after Retire: %v", served.All())
+	}
+}
+
+func TestAServedSetListsInTheOrderItWasGivenThenTheRestByID(t *testing.T) {
+	t.Parallel()
+	ids := []uuid.UUID{uuid.MustParse("00000000-0000-0000-0000-00000000000a"), uuid.MustParse("00000000-0000-0000-0000-00000000000b"), uuid.MustParse("00000000-0000-0000-0000-00000000000c"), uuid.MustParse("00000000-0000-0000-0000-00000000000d")}
+	a, b, c, d := workspace.Workspace{ID: ids[0]}, workspace.Workspace{ID: ids[1]}, workspace.Workspace{ID: ids[2]}, workspace.Workspace{ID: ids[3]}
+	served := workspace.NewServed(a, b, c, d)
+	if got := served.All(); !slices.Equal(got, []workspace.Workspace{a, b, c, d}) {
+		t.Errorf("unordered = %v, want by id", got)
+	}
+	served.Order([]workspace.Workspace{c, {ID: uuid.New()}, a})
+	if got := served.All(); !slices.Equal(got, []workspace.Workspace{c, a, b, d}) {
+		t.Errorf("ordered = %v, want c and a in the given order, then b and d by id", got)
+	}
+}
+
+func TestASlugFindsOnlyAServedWorkspace(t *testing.T) {
+	t.Parallel()
+	other := workspace.Workspace{ID: uuid.New()}
+	served := workspace.NewServed(workspace.Default())
+	served.Serve(other, "payments")
+	if got, ok := served.BySlug("payments"); !ok || got != other {
+		t.Errorf("BySlug(payments) = %v %v", got, ok)
+	}
+	if _, ok := served.BySlug(""); ok {
+		t.Error("an empty slug found a workspace without one")
+	}
+	served.Retire(other)
+	if _, ok := served.BySlug("payments"); ok {
+		t.Error("a retired workspace is still found by its slug")
+	}
+}
+
+func TestEachRunsALoopPerServedWorkspaceAndFollowsChanges(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		other := workspace.Workspace{ID: uuid.New()}
+		served := workspace.NewServed(workspace.Default())
+		var mu sync.Mutex
+		live := map[uuid.UUID]int{}
+		started := map[uuid.UUID]int{}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			served.Each(ctx, func(ctx context.Context) {
+				w, _ := workspace.From(ctx)
+				mu.Lock()
+				live[w.ID]++
+				started[w.ID]++
+				mu.Unlock()
+				<-ctx.Done()
+				mu.Lock()
+				live[w.ID]--
+				mu.Unlock()
+			})
+		}()
+		count := func(m map[uuid.UUID]int, w workspace.Workspace) int {
+			synctest.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			return m[w.ID]
+		}
+		if count(live, workspace.Default()) != 1 || count(live, other) != 0 {
+			t.Fatal("Each did not start one loop for the served workspace only")
+		}
+		served.Serve(other, "payments")
+		served.Serve(other, "payments")
+		if count(live, other) != 1 || count(started, other) != 1 {
+			t.Fatal("a served workspace did not get exactly one loop")
+		}
+		served.Retire(other)
+		if count(live, other) != 0 || count(live, workspace.Default()) != 1 {
+			t.Fatal("retiring a workspace did not stop its loop alone")
+		}
+		cancel()
+		<-done
+		if count(live, workspace.Default()) != 0 {
+			t.Error("Each returned before its loops stopped")
+		}
+	})
 }

@@ -55,6 +55,7 @@ type DatasourceUsage interface {
 type Options struct {
 	Logger          *slog.Logger
 	Workspace       workspace.Workspace
+	Pick            func(*gin.Context) workspace.Workspace
 	Readiness       []Check
 	ReadyDetails    map[string]string
 	Phase           func() Phase
@@ -85,7 +86,7 @@ func New(opts Options) (http.Handler, error) {
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {
 		return nil, err
 	}
-	engine.Use(inWorkspace(opts.Workspace))
+	engine.Use(inWorkspace(opts.Workspace, opts.Pick))
 	if opts.Metrics != nil {
 		engine.Use(observeRequests(opts.Metrics))
 	}
@@ -134,8 +135,12 @@ func New(opts Options) (http.Handler, error) {
 	return compressReads(engine)
 }
 
-func inWorkspace(w workspace.Workspace) gin.HandlerFunc {
+func inWorkspace(fixed workspace.Workspace, pick func(*gin.Context) workspace.Workspace) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		w := fixed
+		if pick != nil {
+			w = pick(c)
+		}
 		c.Request = c.Request.WithContext(workspace.With(c.Request.Context(), w))
 		c.Next()
 	}

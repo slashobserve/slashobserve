@@ -8,7 +8,8 @@ const (
 	RoleEditor    Role = "editor"
 	RoleAdmin     Role = "admin"
 
-	RoleSignedIn Role = "signed_in"
+	RoleSignedIn     Role = "signed_in"
+	RoleInstallAdmin Role = "install_admin"
 )
 
 type RoleSource string

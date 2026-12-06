@@ -48,6 +48,7 @@ type Config struct {
 	Metrics   Metrics
 	Retention time.Duration
 	Logger    *slog.Logger
+	Multi     bool
 }
 
 type Recorder struct {
@@ -59,6 +60,7 @@ type Recorder struct {
 	logger    *slog.Logger
 	writer    *Writer
 	inflight  atomic.Int64
+	multi     bool
 
 	queryRepeats *Repeats
 }
@@ -77,6 +79,7 @@ func New(cfg Config) *Recorder {
 		metrics:   cfg.Metrics,
 		retention: cfg.Retention,
 		logger:    cfg.Logger,
+		multi:     cfg.Multi,
 
 		queryRepeats: NewRepeats(),
 	}
@@ -122,7 +125,7 @@ func (r *Recorder) Record(ctx context.Context, q *dbsqlc.Queries, e Event) error
 	if err != nil {
 		return err
 	}
-	if err := q.InsertAuditEvent(ctx, row); err != nil {
+	if err := insertOne(ctx, q, row); err != nil {
 		return fmt.Errorf("insert audit event: %w", err)
 	}
 	if st := stateOf(ctx); st != nil {
@@ -156,7 +159,7 @@ func (r *Recorder) insertNow(ctx context.Context, row dbsqlc.InsertAuditEventPar
 	}
 	ictx, cancel := context.WithTimeout(ctx, r.writer.limits.timeout)
 	defer cancel()
-	err := r.db.InOwnerTx(ictx, func(q *dbsqlc.Queries) error { return q.InsertAuditEvent(ictx, row) })
+	err := r.db.InOwnerTx(ictx, func(q *dbsqlc.Queries) error { return insertOne(ictx, q, row) })
 	if err == nil {
 		return nil
 	}
@@ -165,6 +168,13 @@ func (r *Recorder) insertNow(ctx context.Context, row dbsqlc.InsertAuditEventPar
 		return nil
 	}
 	return fmt.Errorf("insert audit event: %w", err)
+}
+
+func insertOne(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.InsertAuditEventParams) error {
+	if !row.WorkspaceID.Valid {
+		return q.InsertAuditEvents(ctx, columnsOf([]dbsqlc.InsertAuditEventParams{row}))
+	}
+	return q.InsertAuditEvent(ctx, row)
 }
 
 func (r *Recorder) row(ctx context.Context, e Event) (dbsqlc.InsertAuditEventParams, error) {
@@ -187,7 +197,7 @@ func (r *Recorder) row(ctx context.Context, e Event) (dbsqlc.InsertAuditEventPar
 		outcome = OutcomeSuccess
 	}
 	row := dbsqlc.InsertAuditEventParams{
-		WorkspaceID:   workspaceOf(ctx),
+		WorkspaceID:   r.workspaceOf(ctx, e.Action),
 		ID:            pgtype.UUID{Bytes: id, Valid: true},
 		OccurredAt:    pgtype.Timestamptz{Time: time.Now().UTC().Truncate(time.Microsecond), Valid: true},
 		Category:      string(spec.Category),
@@ -243,7 +253,10 @@ func (r *Recorder) row(ctx context.Context, e Event) (dbsqlc.InsertAuditEventPar
 	return row, nil
 }
 
-func workspaceOf(ctx context.Context) pgtype.UUID {
+func (r *Recorder) workspaceOf(ctx context.Context, a Action) pgtype.UUID {
+	if r.multi && InstallLevel(a) {
+		return pgtype.UUID{}
+	}
 	w, ok := workspace.From(ctx)
 	if !ok {
 		w = workspace.Default()

@@ -65,7 +65,7 @@ func (e *httpEnv) user(name string, role auth.Role) auth.Principal {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
+	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role, InstallAdmin: role == auth.RoleAdmin}
 }
 
 func (e *httpEnv) call(method, path, body string) *httptest.ResponseRecorder {
@@ -270,10 +270,18 @@ func TestARenameIsValidatedAndAudited(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAdminMayChangeLimitsForNow(t *testing.T) {
-	for role, want := range map[auth.Role]bool{auth.RoleAdmin: true, auth.RoleEditor: false, auth.RoleViewer: false} {
-		if got := workspacesettings.MayChangeLimits(auth.Principal{Role: role}); got != want {
-			t.Errorf("%s = %v", role, got)
+func TestOnlyAnInstallAdminMayChangeLimits(t *testing.T) {
+	for _, c := range []struct {
+		by   auth.Principal
+		want bool
+	}{
+		{auth.Principal{Role: auth.RoleAdmin, InstallAdmin: true}, true},
+		{auth.Principal{Role: auth.RoleAdmin}, false},
+		{auth.Principal{Role: auth.RoleViewer, InstallAdmin: true}, true},
+		{auth.Principal{Role: auth.RoleEditor}, false},
+	} {
+		if got := workspacesettings.MayChangeLimits(c.by); got != c.want {
+			t.Errorf("%+v = %v, want %v", c.by, got, c.want)
 		}
 	}
 }

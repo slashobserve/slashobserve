@@ -383,7 +383,7 @@ func (c *changeLog) RoleChanged(_ context.Context, _ *dbsqlc.Queries, _ Principa
 func TestManualRolesRespectLockedSourcesAndTheLastAdmin(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, func(c *Config, _ *fakeIssuer) {
-		c.RolePolicy = RolePolicy{GroupRoles: []GroupRole{{"ops", RoleCommenter}}}
+		c.RolePolicy = RolePolicy{GroupRoles: []GroupRole{{Group: "ops", Role: RoleCommenter}}}
 	})
 	log := &changeLog{}
 	e.svc.RecordChanges(e.d.DB, log)
@@ -455,7 +455,7 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 
 	var done Deactivation
 	if err := run(func(q *dbsqlc.Queries) (err error) {
-		done, err = Deactivate(t.Context(), q, root, ids["pat@example.com"])
+		done, err = e.svc.Deactivate(t.Context(), q, root, ids["pat@example.com"])
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -473,26 +473,26 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 		t.Errorf("a deactivated session = %d", w.Code)
 	}
 	if err := run(func(q *dbsqlc.Queries) (err error) {
-		done, err = Deactivate(t.Context(), q, root, ids["pat@example.com"])
+		done, err = e.svc.Deactivate(t.Context(), q, root, ids["pat@example.com"])
 		return err
 	}); err != nil || done.Changed {
 		t.Errorf("deactivating twice = %+v %v", done, err)
 	}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Deactivate(t.Context(), q, root, ids["root@example.com"])
+		_, err := e.svc.Deactivate(t.Context(), q, root, ids["root@example.com"])
 		return err
 	}); !errors.Is(err, ErrDeactivateSelf) {
 		t.Errorf("self = %v", err)
 	}
 	other := Principal{Kind: KindUser, ID: ids["pat@example.com"].String(), Role: RoleAdmin}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Deactivate(t.Context(), q, other, ids["root@example.com"])
+		_, err := e.svc.Deactivate(t.Context(), q, other, ids["root@example.com"])
 		return err
 	}); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("last admin = %v", err)
 	}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Deactivate(t.Context(), q, root, pgtype.UUID{Valid: true})
+		_, err := e.svc.Deactivate(t.Context(), q, root, pgtype.UUID{Valid: true})
 		return err
 	}); !errors.Is(err, ErrNoUser) {
 		t.Errorf("unknown = %v", err)
@@ -501,14 +501,14 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 	var back Reactivation
 	for _, want := range []bool{true, false} {
 		if err := run(func(q *dbsqlc.Queries) (err error) {
-			back, err = Reactivate(t.Context(), q, ids["pat@example.com"])
+			back, err = e.svc.Reactivate(t.Context(), q, ids["pat@example.com"])
 			return err
 		}); err != nil || back.Changed != want {
 			t.Errorf("reactivate = %+v %v, want changed %v", back, err, want)
 		}
 	}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Reactivate(t.Context(), q, pgtype.UUID{Valid: true})
+		_, err := e.svc.Reactivate(t.Context(), q, pgtype.UUID{Valid: true})
 		return err
 	}); !errors.Is(err, ErrNoUser) {
 		t.Errorf("reactivate unknown = %v", err)
@@ -524,7 +524,7 @@ func TestReconcilingRolesAppliesTheCurrentPolicyToEveryone(t *testing.T) {
 	e.signIn("ops@example.com", func(c map[string]any) { c["groups"] = []any{"ops"} })
 	e.signIn("pat@example.com")
 	e.d.Exec(t, `UPDATE workspace_members SET role_source = 'admin_emails' WHERE user_id = (SELECT id FROM users WHERE email = 'root@example.com')`)
-	e.svc.cfg.RolePolicy = RolePolicy{AdminEmails: []string{"root@example.com"}, GroupRoles: []GroupRole{{"ops", RoleViewer}}}
+	e.svc.cfg.RolePolicy = RolePolicy{AdminEmails: []string{"root@example.com"}, GroupRoles: []GroupRole{{Group: "ops", Role: RoleViewer}}}
 	if err := e.svc.ReconcileRoles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +543,9 @@ func TestReconcilingRolesAppliesTheCurrentPolicyToEveryone(t *testing.T) {
 func TestResolveRoleOrdersAdminEmailsFirstUserGroupsManualThenDefault(t *testing.T) {
 	t.Parallel()
 	viewer := RoleViewer
-	policy := RolePolicy{AdminEmails: []string{"boss@example.com"}, GroupRoles: []GroupRole{{"a", RoleViewer}, {"b", RoleEditor}, {"c", RoleCommenter}}}
+	policy := RolePolicy{AdminEmails: []string{"boss@example.com"}, GroupRoles: []GroupRole{{"a", RoleViewer, ""}, {"b", RoleEditor, ""}, {"c", RoleCommenter, ""}, {"pay", RoleAdmin, "payments"}}}
+	payments := Place{Slug: "payments", Other: true, NoDefault: true}
+	elsewhere := Place{Slug: "search", Other: true, NoDefault: true}
 	cases := []struct {
 		in     RoleInputs
 		policy RolePolicy
@@ -555,6 +557,14 @@ func TestResolveRoleOrdersAdminEmailsFirstUserGroupsManualThenDefault(t *testing
 		{RoleInputs{FirstUser: true}, RolePolicy{}, RoleDecision{RoleAdmin, SourceFirstUser, ""}},
 		{RoleInputs{Groups: []string{"a", "c", "b"}, Manual: &viewer}, policy, RoleDecision{RoleEditor, SourceGroup, "b"}},
 		{RoleInputs{Groups: []string{"z"}, Manual: &viewer}, policy, RoleDecision{RoleViewer, SourceManual, ""}},
+		{RoleInputs{Groups: []string{"pay", "b"}}, policy, RoleDecision{RoleEditor, SourceGroup, "b"}},
+		{RoleInputs{Groups: []string{"pay", "b"}, Place: payments}, policy, RoleDecision{RoleAdmin, SourceGroup, "pay"}},
+		{RoleInputs{Groups: []string{"pay", "b"}, Place: elsewhere}, policy, RoleDecision{}},
+		{RoleInputs{Email: "boss@example.com", EmailTrusted: true, Place: payments}, policy, RoleDecision{}},
+		{RoleInputs{FirstUser: true, Place: payments}, RolePolicy{}, RoleDecision{}},
+		{RoleInputs{Manual: &viewer, Place: elsewhere}, policy, RoleDecision{RoleViewer, SourceManual, ""}},
+		{RoleInputs{FirstUser: true, Place: Place{NoDefault: true}}, RolePolicy{}, RoleDecision{RoleAdmin, SourceFirstUser, ""}},
+		{RoleInputs{Email: "new@example.com", Place: Place{NoDefault: true}}, policy, RoleDecision{}},
 	}
 	for _, c := range cases {
 		if got := ResolveRole(c.in, c.policy); got != c.want {
@@ -604,7 +614,7 @@ func TestInstanceDescribesSignInWithoutSecrets(t *testing.T) {
 	e.svc.cfg.IssuerURL = "https://user:pass@idp.example/realm"
 	body := decode(t, e.do(req{path: "/api/v1/instance", header: bearer(token)}))
 	if body["oidc_issuer_url"] != "https://idp.example/realm" || body["mcp_url"] != "http://so.test/mcp" || body["any_email_domain"] != true ||
-		len(body["allowed_email_domains"].([]any)) != 0 || body["session_ttl_seconds"] != float64(3600) || body["version"] != "test" {
+		len(body["allowed_email_domains"].([]any)) != 0 || body["session_ttl_seconds"] != float64(3600) || body["version"] != "test" || body["workspace_mode"] != "single" {
 		t.Errorf("instance = %v", body)
 	}
 	if !e.svc.EmailMaySignIn("x@anything.example") || e.svc.SignInURL() != "http://so.test/login" {

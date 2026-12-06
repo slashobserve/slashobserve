@@ -32,9 +32,9 @@ func (h *Handler) deactivate(c *gin.Context) {
 		return
 	}
 	var done auth.Deactivation
-	err = h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err = h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
-		if done, err = auth.Deactivate(ctx, q, caller, id); err != nil {
+		if done, err = h.auth.Deactivate(ctx, q, caller, id); err != nil {
 			return err
 		}
 		done.Grants = grants
@@ -58,12 +58,12 @@ func (h *Handler) deactivate(c *gin.Context) {
 		h.fail(c, "revoke a deactivated person's grants", err, slog.String("user_id", id.String()))
 		return
 	}
-	person, ok := h.person(c, id)
+	person, here, ok := h.personHere(c, id)
 	if !ok {
 		return
 	}
 	h.logger.InfoContext(ctx, "deactivated a person", slog.String("actor_id", caller.ID), slog.String("user_id", id.String()), slog.Int64("sessions", done.Sessions), slog.Int64("grants", done.Grants))
-	c.JSON(http.StatusOK, person)
+	respondWithPerson(c, person, here)
 }
 
 func (h *Handler) reactivate(c *gin.Context) {
@@ -73,8 +73,8 @@ func (h *Handler) reactivate(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	caller := httpapi.Caller(c)
-	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		done, err := auth.Reactivate(ctx, q, id)
+	err := h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
+		done, err := h.auth.Reactivate(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -88,12 +88,12 @@ func (h *Handler) reactivate(c *gin.Context) {
 		h.fail(c, "reactivate a person", err, slog.String("user_id", id.String()))
 		return
 	}
-	person, ok := h.person(c, id)
+	person, here, ok := h.personHere(c, id)
 	if !ok {
 		return
 	}
 	h.logger.InfoContext(ctx, "reactivated a person", slog.String("actor_id", caller.ID), slog.String("user_id", id.String()))
-	c.JSON(http.StatusOK, person)
+	respondWithPerson(c, person, here)
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -135,4 +135,12 @@ func (h *Handler) remove(c *gin.Context) {
 	}
 	h.logger.InfoContext(ctx, "removed a person", slog.String("actor_id", caller.ID), slog.String("user_id", id.String()))
 	c.Status(http.StatusNoContent)
+}
+
+func respondWithPerson(c *gin.Context, person personJSON, here bool) {
+	if !here {
+		c.Status(http.StatusNoContent)
+		return
+	}
+	c.JSON(http.StatusOK, person)
 }

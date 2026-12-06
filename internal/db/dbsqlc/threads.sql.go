@@ -1031,8 +1031,8 @@ func (q *Queries) MarkThreadRead(ctx context.Context, arg MarkThreadReadParams) 
 }
 
 const mentionCandidates = `-- name: MentionCandidates :many
-SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups, lower(coalesce(nullif(u.name, ''), u.email))::text AS sort_key FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+SELECT u.id, u.name, u.email, m.role, u.groups, lower(coalesce(nullif(u.name, ''), u.email))::text AS sort_key FROM users u
+JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id <> $1::uuid
   AND (u.name ILIKE $2::text ESCAPE '\' OR u.email ILIKE $2::text ESCAPE '\')
   AND (lower(coalesce(nullif(u.name, ''), u.email)), u.id) > ($3::text, $4::uuid)

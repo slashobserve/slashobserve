@@ -17,13 +17,16 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/inboundmcp"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
+	dashprovision "github.com/slashobserve/slashobserve/internal/provision"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 func writeWorkspaceFile(t *testing.T, dir, name, body string) {
@@ -165,7 +168,7 @@ func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Slug != "" {
+	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Dir != cfg.ProvisionDir {
 		t.Fatalf("files = %+v", files)
 	}
 	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring)); err != nil {
@@ -174,6 +177,47 @@ func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
 	var total int
 	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM service_accounts WHERE provisioned`).Scan(&total); err != nil || total != 0 {
 		t.Errorf("provisioned accounts = %d, %v", total, err)
+	}
+}
+
+func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *testing.T) {
+	d, acme, _, cfg, authService, ring := provisioningEnv(t)
+	logger, _ := logtest.New()
+	registry, err := provision.Build(logger, cfg.Datasources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	provisioner := dashprovision.NewSet(logger, nil, nil, d.DB, []dashprovision.Target{{Workspace: workspace.Default(), Dir: cfg.ProvisionDir}}, nil)
+	a := admission{
+		db: d.DB, cfg: cfg, lookup: func(string) (string, bool) { return "", false }, auth: authService, keyring: ring,
+		registry: registry, slots: queryproxy.NewSlots(nil, func(total int) int { return total }), provisioner: provisioner,
+		mcpSources: inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: ring}), providers: providersOf(d, ring),
+		settings: workspacesettings.New(d.DB, logger, map[string]string{"run_limit": "5"}), logger: logger,
+	}
+	for range 2 {
+		if err := a.admit(t.Context(), acme, "acme"); err != nil {
+			t.Fatalf("admit = %v", err)
+		}
+	}
+	if got := namesIn(t, d, `SELECT name FROM service_accounts WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"acme-ci"}) {
+		t.Errorf("acme service accounts = %v", got)
+	}
+	if got := namesIn(t, d, `SELECT key || '=' || value || ':' || source FROM workspace_settings WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"run_limit=5:environment"}) {
+		t.Errorf("acme settings = %v, want the environment's", got)
+	}
+	if got := namesIn(t, d, `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`, acme.ID); !slices.Equal(got, []string{modelproviders.ProvisionedUID("acme-main")}) {
+		t.Errorf("acme model providers = %v", got)
+	}
+	if got := namesIn(t, d, `SELECT version::text FROM workspace_secret_keys WHERE workspace_id = $1`, acme.ID); len(got) != 1 {
+		t.Errorf("acme secret keys = %v", got)
+	}
+	in, err := registry.Describe(datasource.WithAccess(workspace.With(t.Context(), acme), datasource.Access{System: true}), "acme-prom")
+	if err != nil || in.Source != datasource.SourceFile {
+		t.Errorf("acme datasource = %+v, %v", in, err)
+	}
+	if report, err := provisioner.Report(workspace.With(t.Context(), acme)); err != nil || report.Dir != filepath.Join(cfg.ProvisionDir, "acme") {
+		t.Errorf("acme provisioning = %q, %v", report.Dir, err)
 	}
 }
 

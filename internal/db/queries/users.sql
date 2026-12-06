@@ -63,15 +63,20 @@ DELETE FROM sessions WHERE user_id = @user_id;
 SELECT first_user FROM users WHERE id = @id;
 
 -- name: ListUsersForRoles :many
-SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
-FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, m.role, m.role_source, m.role_group, u.first_user
+FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 ORDER BY u.created_at, u.id;
 
--- name: EnsureMembership :exec
-INSERT INTO workspace_members (user_id, role)
-VALUES (@user_id, 'editor')
-ON CONFLICT (workspace_id, user_id) DO NOTHING;
+-- name: GetUserForSettle :one
+SELECT u.id, u.email, u.name, coalesce(m.role, '')::text AS role, m.manual_role
+FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = @id
+FOR UPDATE OF u;
+
+-- name: DeleteMembership :exec
+DELETE FROM workspace_members WHERE user_id = @user_id AND workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: SetMembershipRole :exec
 INSERT INTO workspace_members (user_id, role, role_source, role_group)
@@ -86,7 +91,7 @@ WHERE u.id = @id AND m.user_id = u.id AND m.workspace_id = '00000000-0000-0000-0
   AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: GetUserPrincipal :one
-SELECT u.id, u.email, u.name, m.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+SELECT u.id, u.email, u.name, m.role, u.install_admin_source, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = @id AND u.deactivated_at IS NULL;
 
@@ -98,6 +103,28 @@ WHERE user_id = @id AND workspace_id = current_setting('slashobserve.workspace_i
 SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL
 FOR UPDATE OF m;
+
+-- name: LockAdminsBeside :many
+SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.role = 'admin' AND u.deactivated_at IS NULL
+  AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id
+    WHERE t.user_id = @user_id AND t.role = 'admin' AND w.state <> 'deleting')
+ORDER BY m.workspace_id, m.user_id
+FOR UPDATE OF m;
+
+-- name: LockInstallAdmins :many
+SELECT id FROM users WHERE install_admin_source IS NOT NULL AND deactivated_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: GetMemberForDeactivation :one
+SELECT u.id, u.name, u.deactivated_at FROM users u
+WHERE u.id = @id AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = @workspace_id::uuid)
+FOR UPDATE;
+
+-- name: GetUserForDeactivation :one
+SELECT id, name, deactivated_at FROM users WHERE id = @id FOR UPDATE;
+
+-- name: GetUserStanding :one
+SELECT name, deactivated_at FROM users WHERE id = @id;
 
 -- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
@@ -114,3 +141,9 @@ WHERE id = @id;
 
 -- name: RemoveDeactivatedUser :one
 DELETE FROM users WHERE id = @id AND deactivated_at IS NOT NULL RETURNING name;
+
+-- name: SetInstallAdminSource :exec
+UPDATE users SET install_admin_source = sqlc.narg('source') WHERE id = @id;
+
+-- name: ListUsersForInstallAdmins :many
+SELECT id, email, first_user, install_admin_source FROM users ORDER BY created_at, id;

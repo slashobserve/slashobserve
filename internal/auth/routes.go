@@ -10,12 +10,29 @@ import (
 
 func RequireRole(floor Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if p, ok := FromContext(c.Request.Context()); !ok || (floor != RoleSignedIn && !p.Role.AtLeast(floor)) {
-			c.AbortWithStatusJSON(http.StatusForbidden, forbidden.NeedsRole(string(floor)))
+		if p, ok := FromContext(c.Request.Context()); !ok || !reaches(p, floor) {
+			c.AbortWithStatusJSON(http.StatusForbidden, forbidden.NeedsRole(string(neededRole(floor))))
 			return
 		}
 		c.Next()
 	}
+}
+
+func reaches(p Principal, floor Role) bool {
+	switch floor {
+	case RoleSignedIn:
+		return true
+	case RoleInstallAdmin:
+		return p.InstallAdmin
+	}
+	return p.Role.AtLeast(floor)
+}
+
+func neededRole(floor Role) Role {
+	if floor == RoleInstallAdmin {
+		return RoleAdmin
+	}
+	return floor
 }
 
 type Routes struct {

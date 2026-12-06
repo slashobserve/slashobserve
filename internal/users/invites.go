@@ -124,7 +124,7 @@ func (h *Handler) createInvite(c *gin.Context) {
 	member := false
 	err = h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
-		if member, err = q.EmailHasSignedIn(ctx, email); err != nil || member {
+		if member, err = q.EmailIsMember(ctx, email); err != nil || member {
 			return err
 		}
 		previous, err := q.LockInviteRole(ctx, email)

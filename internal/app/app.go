@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -94,6 +95,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspaces"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
@@ -209,6 +211,65 @@ func checkDatabase(ctx context.Context, q *dbsqlc.Queries, sources []config.Data
 	return ws, nil
 }
 
+func refuseOtherWorkspaces(ctx context.Context, q *dbsqlc.Queries, mode config.WorkspacesMode) error {
+	if mode == config.WorkspacesMulti {
+		return nil
+	}
+	live, err := q.ListLiveWorkspaces(ctx)
+	if err != nil {
+		return withheld("workspace_lookup_failed", err)
+	}
+	if len(live) > 1 {
+		return described("workspaces_refused", fmt.Errorf("SLASHOBSERVE_WORKSPACES is single, but %d workspaces exist; set it to multi to serve them", len(live)))
+	}
+	return nil
+}
+
+func pickIn(mode config.WorkspacesMode, authService *auth.Service) func(*gin.Context) workspace.Workspace {
+	if mode != config.WorkspacesMulti {
+		return nil
+	}
+	return authService.Pick
+}
+
+func otherFolders(mode config.WorkspacesMode, sets workspaces.Sets) func() []string {
+	if mode != config.WorkspacesMulti {
+		return nil
+	}
+	return sets.OtherSlugs
+}
+
+func registerPurge(jobs *scheduler.Scheduler, mode config.WorkspacesMode, service *workspaces.Service) {
+	if mode == config.WorkspacesMulti {
+		jobs.Register("workspace_purge", time.Minute, service.PurgeJob())
+	}
+}
+
+func watchWorkspaces(ctx context.Context, mode config.WorkspacesMode, watcher *workspaces.Watcher, logger *slog.Logger) func() {
+	if mode != config.WorkspacesMulti {
+		return func() {}
+	}
+	return startBackground(ctx, "workspace watcher", watcher.Run, logger)
+}
+
+func servedAtBoot(ctx context.Context, q *dbsqlc.Queries, first workspace.Workspace, mode config.WorkspacesMode) (workspaces.Sets, error) {
+	rows, err := q.ListWorkspaces(ctx)
+	if err != nil {
+		return workspaces.Sets{}, withheld("workspace_lookup_failed", err)
+	}
+	if mode != config.WorkspacesMulti {
+		rows = slices.DeleteFunc(rows, func(r dbsqlc.ListWorkspacesRow) bool { return r.ID.Bytes != first.ID })
+	}
+	sets := workspaces.NewSets()
+	for _, row := range sets.Track(rows) {
+		sets.Served.Serve(workspace.Workspace{ID: row.ID.Bytes}, row.Slug)
+	}
+	if mode != config.WorkspacesMulti {
+		sets.Kept = sets.Served
+	}
+	return sets, nil
+}
+
 func rowSecurity(ctx context.Context, database *db.DB, logger *slog.Logger) string {
 	enforced, err := database.RowSecurityEnforced(ctx)
 	if err != nil {
@@ -297,7 +358,7 @@ func rolePolicyOf(cfg config.Config) (auth.RolePolicy, error) {
 		if !ok {
 			return auth.RolePolicy{}, fmt.Errorf("SLASHOBSERVE_OIDC_GROUP_ROLES: unknown role %q", entry.Role)
 		}
-		policy.GroupRoles = append(policy.GroupRoles, auth.GroupRole{Group: entry.Group, Role: role})
+		policy.GroupRoles = append(policy.GroupRoles, auth.GroupRole{Group: entry.Group, Role: role, Workspace: entry.Workspace})
 	}
 	return policy, nil
 }
@@ -325,7 +386,7 @@ func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
 	return out
 }
 
-func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, logger *slog.Logger) (*auth.Service, error) {
+func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, served *workspace.Served, logger *slog.Logger) (*auth.Service, error) {
 	rolePolicy, err := rolePolicyOf(cfg)
 	if err != nil {
 		return nil, described("invalid_config", err)
@@ -342,6 +403,8 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		ProviderName:        cfg.AuthProviderName,
 		RolePolicy:          rolePolicy,
 		Version:             Version,
+		Multi:               cfg.Workspaces == config.WorkspacesMulti,
+		Served:              served,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -411,19 +474,20 @@ func Run(ctx context.Context, set extension.Set) error {
 	ctx = workspace.With(ctx, workspace.Default())
 	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
 	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()), logger)
-	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
+	appliedMigrations, boot, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
 	recorder := audit.New(audit.Config{
-		DB: database, Server: serverID, Version: Version, Metrics: auditMetrics, Retention: cfg.AuditRetention, Logger: logger,
+		DB: database, Server: serverID, Version: Version, Metrics: auditMetrics, Retention: cfg.AuditRetention, Logger: logger, Multi: cfg.Workspaces == config.WorkspacesMulti,
 	})
 	audit.Install(recorder)
 	if prepareErr != nil {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
+	ws, sets := boot.first, boot.sets
+	served, kept := sets.Served, sets.Kept
 	ctx = workspace.With(ctx, ws)
-	served := workspace.NewServed(ws)
 	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
@@ -435,13 +499,14 @@ func Run(ctx context.Context, set extension.Set) error {
 	stopFleet := startFleet(ctx, membership, logger)
 	defer stopFleet()
 
-	authService, err := newAuthService(ctx, cfg, database.Queries(), logger)
+	authService, err := newAuthService(ctx, cfg, database.Queries(), served, logger)
 	if err != nil {
 		return err
 	}
 	folderAccess := folders.NewAccess(database)
 	accessRequests := accessrequests.New(database, folderAccess)
 	authService.RecordChanges(database, accessrequests.ChangeLog{ChangeLog: activity.AuthChanges{}, Requests: accessRequests})
+	authService.WarnPastKeyWalk(ctx)
 	files, err := reconcileStartup(ctx, database, authService, keyring, served, cfg, logger)
 	if err != nil {
 		return err
@@ -621,14 +686,14 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
 	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
-	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, workspaceSettings)))
+	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(kept, activity.PruneJob(database, workspaceSettings)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
-	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(served, webhooks.PruneJob(database)))
-	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
+	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(kept, webhooks.PruneJob(database)))
+	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(kept, mcpauth.PruneJob(database)))
 	jobs.Register("oauth_clients_prune", time.Hour, mcpauth.PruneClientsJob(database))
-	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
+	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(kept, claims.PruneJob(database)))
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
@@ -636,6 +701,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))
+	registerPurge(jobs, cfg.Workspaces, workspaces.New(database, keyring, logger))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -652,12 +718,12 @@ func Run(ctx context.Context, set extension.Set) error {
 	stopAuditFolder := startInBackground(ctx, auditfolder.New(database, dashboardsService, folderAccess, dashprovision.Principal, logger).Start)
 	defer stopAuditFolder()
 
-	provisioner := dashprovision.NewSet(logger, dashboardsService, folderAccess, database, files.targets)
+	provisioner := dashprovision.NewSet(logger, dashboardsService, folderAccess, database, files.targets, otherFolders(cfg.Workspaces, sets))
 	provisionCtx, stopProvisioning := context.WithCancel(ctx)
 	provisionDone := make(chan struct{})
 	go func() {
 		defer close(provisionDone)
-		provisioner.Watch(provisionCtx)
+		provisioner.Watch(provisionCtx, served)
 	}()
 	defer func() {
 		stopProvisioning()
@@ -690,6 +756,12 @@ func Run(ctx context.Context, set extension.Set) error {
 	}, logger)
 	defer stopApprovals()
 
+	stopWorkspaceWatch := watchWorkspaces(ctx, cfg.Workspaces, workspaces.NewWatcher(database, sets, admission{
+		db: database, cfg: cfg, lookup: os.LookupEnv, auth: authService, keyring: keyring, registry: registry,
+		slots: slots, provisioner: provisioner, mcpSources: mcpSourcesService, providers: providers, settings: workspaceSettings, logger: logger,
+	}.admit, authService.WarnPastKeyWalk, logger), logger)
+	defer stopWorkspaceWatch()
+
 	webhooksService := webhooks.NewService(webhooks.Deps{
 		DB: database, Activity: activityStore, Principals: authService, Domains: outbound, Sender: egressClient, Key: keyring, Logger: logger,
 	})
@@ -703,6 +775,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		Workspace:       ws,
+		Pick:            pickIn(cfg.Workspaces, authService),
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
 		PublicURL:       cfg.PublicURL,
@@ -1193,21 +1266,42 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
-func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
+func seedSettings(ctx context.Context, settings *workspacesettings.Store, kept *workspace.Served) error {
+	for _, w := range kept.All() {
+		if err := settings.SeedFromEnvironment(workspace.With(ctx, w)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type bootWorkspaces struct {
+	first workspace.Workspace
+	sets  workspaces.Sets
+}
+
+func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, bootWorkspaces, error) {
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
-		return applied, workspace.Workspace{}, migrationExit(err)
+		return applied, bootWorkspaces{}, migrationExit(err)
 	}
 	ws, err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger)
 	if err != nil {
-		return applied, workspace.Workspace{}, err
+		return applied, bootWorkspaces{}, err
 	}
-	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {
-		return applied, workspace.Workspace{}, withheld("workspace_settings_failed", err)
+	if err := refuseOtherWorkspaces(ctx, database.Queries(), cfg.Workspaces); err != nil {
+		return applied, bootWorkspaces{}, err
+	}
+	sets, err := servedAtBoot(workspace.With(ctx, ws), database.Queries(), ws, cfg.Workspaces)
+	if err != nil {
+		return applied, bootWorkspaces{}, err
+	}
+	if err := seedSettings(ctx, settings, sets.Kept); err != nil {
+		return applied, bootWorkspaces{}, withheld("workspace_settings_failed", err)
 	}
 	phases.Enter(server.PhaseProvisioning)
-	return applied, ws, nil
+	return applied, bootWorkspaces{first: ws, sets: sets}, nil
 }
 
 func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, served *workspace.Served, logger *slog.Logger) error {

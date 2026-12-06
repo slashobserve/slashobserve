@@ -9,7 +9,7 @@ RETURNING id, email, role, created_by_name, created_at, updated_at, (xmax = 0)::
 
 -- name: ListInvites :many
 SELECT i.id, i.email, i.role, i.created_by_name, i.created_at, i.updated_at,
-  EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(i.email))::boolean AS member
+  EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = i.workspace_id WHERE lower(u.email) = lower(i.email))::boolean AS member
 FROM user_invites i
 WHERE sqlc.narg('cursor_created_at')::timestamptz IS NULL
   OR (i.created_at, i.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid)
@@ -19,8 +19,10 @@ LIMIT @row_limit;
 -- name: DeleteInvite :one
 DELETE FROM user_invites WHERE id = @id RETURNING email;
 
--- name: EmailHasSignedIn :one
-SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower(@email::text));
+-- name: EmailIsMember :one
+SELECT EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id
+  AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+  WHERE lower(u.email) = lower(@email::text));
 
 -- name: AcceptInvite :one
 WITH invite AS (
