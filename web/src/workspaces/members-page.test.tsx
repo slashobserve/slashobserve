@@ -218,6 +218,72 @@ describe("A workspace's members", () => {
     ).toBeInTheDocument()
   })
 
+  it("lists a deleting workspace's members without controls", async () => {
+    members({
+      "GET /workspaces": {
+        workspaces: [{ ...payments, state: "deleting", allowed_actions: [] }],
+      },
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Members of Payments",
+    })
+    expect(await within(grid).findByText("Sam Lee")).toBeInTheDocument()
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /^Remove/ })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Add people" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("names the role the server stored and offers no locked member", async () => {
+    const { user } = members({
+      "GET /install/users": {
+        users: [
+          tom,
+          fixture(componentSchemas.InstallUser, {
+            id: priya.id,
+            name: priya.name,
+            email: priya.email,
+          }),
+        ],
+        next_cursor: null,
+      },
+      [`PUT ${membersPath}/${tom.id}`]: fixture(
+        componentSchemas.WorkspaceMember,
+        {
+          id: tom.id,
+          name: tom.name,
+          role: "admin",
+          role_source: "group",
+          role_group: "sre",
+          role_locked: true,
+        }
+      ),
+    })
+    await user.click(await screen.findByRole("button", { name: "Add people" }))
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add people to Payments",
+    })
+    await user.type(within(dialog).getByLabelText("Person"), "priya")
+    expect(
+      await screen.findByRole("option", { name: /Admin here, locked/ })
+    ).toHaveAttribute("aria-disabled", "true")
+    await user.clear(within(dialog).getByLabelText("Person"))
+    await user.type(within(dialog).getByLabelText("Person"), "tom")
+    await user.click(await screen.findByRole("option", { name: /Tom Reyes/ }))
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add to Payments" })
+    )
+    expect(
+      await screen.findByText("Tom Reyes is Admin in Payments")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("The role is locked. From the sre group.")
+    ).toBeInTheDocument()
+  })
+
   it("says when the workspace no longer exists", async () => {
     members({ "GET /workspaces": { workspaces: [] } })
     expect(

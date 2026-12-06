@@ -58,8 +58,10 @@ Anyone else who opens it, and every visitor on a `single` server, sees "Only ins
 - **Delete** asks you to type the workspace's address, because deleting purges its data and cannot be undone.
 - **Members** lists the workspace's members with their role and where it comes from.
   **Add people** picks anyone who has signed in to the server and gives them a role; picking someone who is already a member changes their role.
-  A locked role shows its lock and offers no controls; change the setting or the group instead.
+  A locked role shows its lock and offers no controls, and Add people does not offer that person; change the setting or the group instead.
+  When a setting or a group sets the role of someone you add, they get that role, and the confirmation names it.
   **Remove** takes the person out of this workspace only.
+  While a workspace is being deleted, its members are listed without controls.
 
 The sections below describe what each change does and the API routes behind it.
 

@@ -20,6 +20,7 @@ import {
   useCreateWorkspace,
   useDeleteWorkspace,
   useUpdateWorkspace,
+  useWorkspaceChanging,
   workspaceProblems,
   type Workspace,
 } from "./manage-queries"
@@ -391,12 +392,13 @@ export function WorkspaceChangeDialog({
     suspend: SuspendForm,
     delete: DeleteForm,
   }
+  const changing = useWorkspaceChanging()
   const Form = change === null ? null : forms[change.kind]
   return (
     <Dialog
       open={change !== null}
       onOpenChange={(next) => {
-        if (!next) onClose()
+        if (!next && !changing) onClose()
       }}
     >
       <DialogContent finalFocus={() => change?.trigger ?? true}>

@@ -214,6 +214,7 @@ export const myWorkspaceKeys = {
 export const installKeys = {
   all: ["install"] as const,
   workspaces: () => ["install", "workspaces"] as const,
+  workspaceChanges: () => ["install", "workspaces", "changes"] as const,
   members: (workspaceId: string) =>
     ["install", "workspaces", workspaceId, "members"] as const,
   users: () => ["install", "users"] as const,

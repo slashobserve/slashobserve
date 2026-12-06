@@ -1,5 +1,6 @@
 import {
   queryOptions,
+  useIsMutating,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
@@ -102,6 +103,7 @@ export function useCreateWorkspace() {
 export function useUpdateWorkspace() {
   const refresh = useRefreshAfter()
   return useMutation({
+    mutationKey: installKeys.workspaceChanges(),
     mutationFn: ({
       id,
       ...body
@@ -120,12 +122,17 @@ export function useUpdateWorkspace() {
 export function useDeleteWorkspace() {
   const refresh = useRefreshAfter()
   return useMutation({
+    mutationKey: installKeys.workspaceChanges(),
     mutationFn: (id: string) =>
       installApi
         .DELETE("/workspaces/{id}", { params: { path: { id } } })
         .then(unwrap),
     onSettled: refresh,
   })
+}
+
+export function useWorkspaceChanging(): boolean {
+  return useIsMutating({ mutationKey: installKeys.workspaceChanges() }) > 0
 }
 
 export function useSetMember(workspaceId: string) {

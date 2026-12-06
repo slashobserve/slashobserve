@@ -272,6 +272,39 @@ describe("Manage workspaces", () => {
     expect(await screen.findByText("Resumed Support")).toBeInTheDocument()
   })
 
+  it("keeps the dialog open on Escape until a change is answered", async () => {
+    let answer: (response: Response) => void = () => undefined
+    const pending = new Promise<Response>((resolve) => {
+      answer = resolve
+    })
+    const { user } = manage({
+      [`DELETE /workspaces/${support.id}`]: () => pending,
+    })
+    const menu = await openMenu(user, "Support")
+    await user.click(within(menu).getByRole("menuitem", { name: "Delete" }))
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete Support?",
+    })
+    await user.type(
+      within(dialog).getByLabelText("Type support to confirm"),
+      "support"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete workspace" })
+    )
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Delete workspace" })
+      ).toHaveAttribute("aria-busy", "true")
+    )
+    await user.keyboard("{Escape}")
+    expect(dialog).toBeInTheDocument()
+    answer(problem(409, "invalid_transition"))
+    expect(
+      await within(dialog).findByText(/changed state since the page loaded/)
+    ).toBeInTheDocument()
+  })
+
   it("deletes a workspace only once its address is typed", async () => {
     const { user, calls } = manage({
       [`DELETE /workspaces/${support.id}`]: { ...support, state: "deleting" },

@@ -75,10 +75,12 @@ function MemberRole({
   member: WorkspaceMember
 }) {
   const setRole = useSetMember(workspace.id)
-  if (member.role_locked) {
+  if (member.role_locked || workspace.state === "deleting") {
     return (
       <span className="inline-flex min-h-7 items-center gap-1.5">
-        <LockIcon aria-hidden="true" className="size-3 flex-none" />
+        {member.role_locked ? (
+          <LockIcon aria-hidden="true" className="size-3 flex-none" />
+        ) : null}
         {roleLabels[member.role]}
       </span>
     )
@@ -95,8 +97,8 @@ function MemberRole({
         setRole.mutate(
           { userId: member.id, role },
           {
-            onSuccess: () =>
-              toast.success(`${member.name} is now ${roleLabels[role]}`),
+            onSuccess: (stored) =>
+              toast.success(`${member.name} is now ${roleLabels[stored.role]}`),
             onError: (error) => toast.error(problemText(error, memberProblems)),
           }
         )
@@ -116,7 +118,7 @@ function RemoveMember({
   const remove = useRemoveMember(workspace.id)
   const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  if (member.role_locked) return null
+  if (member.role_locked || workspace.state === "deleting") return null
 
   return (
     <>
@@ -212,7 +214,7 @@ function AddPeopleButton({
   const [role, setRole] = useState<Role>(defaultRole)
   const [problem, setProblem] = useState<string | null>(null)
   const people = useQuery({ ...installUsersQuery(), enabled: open })
-  const roleHere = new Map(members.map((member) => [member.id, member.role]))
+  const memberHere = new Map(members.map((member) => [member.id, member]))
 
   function close() {
     setOpen(false)
@@ -232,9 +234,14 @@ function AddPeopleButton({
     add.mutate(
       { userId: person.id, role },
       {
-        onSuccess: () => {
+        onSuccess: (stored) => {
           toast.success(
-            `${person.name} is ${roleLabels[role]} in ${workspace.name}`
+            `${stored.name} is ${roleLabels[stored.role]} in ${workspace.name}`,
+            stored.role_locked
+              ? {
+                  description: `The role is locked. ${roleSourceHint({ ...stored, role_set_by: null })}.`,
+                }
+              : {}
           )
           close()
         },
@@ -262,7 +269,7 @@ function AddPeopleButton({
               <DialogTitle>Add people to {workspace.name}</DialogTitle>
               <DialogDescription>
                 Anyone who has signed in to this server. Someone who is already
-                a member gets the role you pick.
+                a member gets the role you pick, unless their role is locked.
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
@@ -295,16 +302,22 @@ function AddPeopleButton({
                     <ComboboxEmpty>Nobody matches</ComboboxEmpty>
                     <ComboboxList>
                       {(candidate: InstallUser) => {
-                        const here = roleHere.get(candidate.id)
+                        const here = memberHere.get(candidate.id)
                         return (
-                          <ComboboxItem key={candidate.id} value={candidate}>
+                          <ComboboxItem
+                            key={candidate.id}
+                            value={candidate}
+                            disabled={here?.role_locked === true}
+                          >
                             <span className="flex min-w-0 flex-col leading-[1.3]">
                               <span className="truncate">{candidate.name}</span>
                               <span className="truncate text-xs text-muted-foreground">
                                 {candidate.email}
                                 {here === undefined
                                   ? null
-                                  : `, ${roleLabels[here]} here`}
+                                  : here.role_locked
+                                    ? `, ${roleLabels[here.role]} here, locked`
+                                    : `, ${roleLabels[here.role]} here`}
                               </span>
                             </span>
                           </ComboboxItem>
