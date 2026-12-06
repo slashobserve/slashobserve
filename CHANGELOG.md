@@ -172,7 +172,13 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- A run kind the composer cannot offer, such as Revise outside a chat about a dashboard, explains why in a tooltip instead of inline text in the menu, and stays reachable with the keyboard.
+<<<<<<< HEAD
 - The model menu chooses the effort on a stepped slider, with one stop per level, a note for each level and a **Use default** reset, and a Claude model with no label shows by family and version, such as Haiku 5.5, instead of its id.
+=======
+- A run or draft whose model provider refuses the API key (a 401 or 403, or an authentication or permission error) now fails with the new code `provider_auth` instead of `provider_error`.
+  It is not retried and offers no Resume, and the run card says the key was refused and where an Admin replaces it: Settings > Models for a provider added there, the server's `SLASHOBSERVE_LLM_*` environment otherwise.
+>>>>>>> origin/main
 - The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
   `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` and `SLASHOBSERVE_ACTIVITY_RETENTION` still win and set the first workspace's values at every start, so servers that share a database must share these values.
   The configuration reference marks every setting as a process or a workspace setting.
@@ -217,6 +223,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Fixed
 
+- The Grafana import report's filter tabs use the app's tabs instead of curved underlines, list All first, show each count as a badge and mute empty groups; the report opens on Needs a look when it has panels, else All.
 - Two overlapping `update_panels` calls no longer lose a panel, and a save that answered success is always in the saved version (#458).
   A write that loses answers `build_changed` after three reads, a rebase no longer runs queries while the run session's row is locked, and a run whose build keeps changing restarts from the latest version.
 - A finished dashboard build opens on the dashboard instead of bouncing back to the chat, because reads report the committed result (`settled`, `result_kind`, `result_version`, `dashboard_id`, `build_state`) from the moment it is written (#458).

@@ -186,8 +186,14 @@ describe("Import page", () => {
     expect(within(datasources).getByText("Prometheus")).toBeInTheDocument()
     const tabs = screen.getByRole("tablist", { name: "Filter panels" })
     expect(
+      within(tabs)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent)
+    ).toEqual(["All 2", "Needs a look 1", "Partial 0", "Placeholders 1"])
+    expect(
       within(tabs).getByRole("tab", { name: "Needs a look 1" })
     ).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Needs a look 1")
     expect(screen.getByText("World map")).toBeInTheDocument()
     expect(screen.getByText("geomap is not supported")).toBeInTheDocument()
     await user.click(
@@ -215,6 +221,21 @@ describe("Import page", () => {
     ).toBeInTheDocument()
   })
 
+  it("mutes an empty filter but keeps it selectable", async () => {
+    const { user } = importApp()
+    await chooseFile(user)
+    const tabs = await screen.findByRole("tablist", { name: "Filter panels" })
+    const partial = within(tabs).getByRole("tab", { name: "Partial 0" })
+    const active = within(tabs).getByRole("tab", { name: "Placeholders 1" })
+    expect(within(partial).getByText("0")).toHaveClass("text-muted-foreground")
+    expect(within(active).getByText("1")).not.toHaveClass(
+      "text-muted-foreground"
+    )
+    await user.click(partial)
+    expect(partial).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByText("Nothing in this group.")).toBeInTheDocument()
+  })
+
   it("moves between report filters with the arrow keys and shows every option", async () => {
     const { user } = importApp()
     await chooseFile(user)
@@ -222,23 +243,24 @@ describe("Import page", () => {
     const attention = within(tabs).getByRole("tab", { name: "Needs a look 1" })
     attention.focus()
     await user.keyboard("{ArrowRight}")
-    expect(
-      within(tabs).getByRole("tab", { name: "Partial 0" })
-    ).toHaveAttribute("aria-selected", "true")
+    const partial = within(tabs).getByRole("tab", { name: "Partial 0" })
+    expect(partial).toHaveAttribute("aria-selected", "true")
+    expect(partial).toHaveFocus()
     expect(screen.getByText("Nothing in this group.")).toBeInTheDocument()
     await user.keyboard("{End}")
     expect(
-      within(tabs).getByRole("tab", { name: "All panels 2" })
+      within(tabs).getByRole("tab", { name: "Placeholders 1" })
     ).toHaveFocus()
-    expect(screen.getByText("Latency")).toBeInTheDocument()
+    expect(screen.getByText("World map")).toBeInTheDocument()
+    expect(screen.queryByText("Latency")).not.toBeInTheDocument()
     await user.keyboard("{ArrowRight}")
-    expect(
-      within(tabs).getByRole("tab", { name: "Needs a look 1" })
-    ).toHaveFocus()
+    expect(within(tabs).getByRole("tab", { name: "All 2" })).toHaveFocus()
+    expect(screen.getByText("Latency")).toBeInTheDocument()
     await user.keyboard("{ArrowLeft}{Home}")
-    expect(
-      within(tabs).getByRole("tab", { name: "Needs a look 1" })
-    ).toHaveAttribute("aria-selected", "true")
+    expect(within(tabs).getByRole("tab", { name: "All 2" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
     await user.click(
       screen.getByRole("button", { name: "Show every option, block by block" })
     )

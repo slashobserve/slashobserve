@@ -584,6 +584,7 @@ See [Run cost](../connect/llm-providers.md#run-cost).
 The value is `true` or `false`.
 `true` adds the provider's error message to the `llm call finished` line of a failed call, as `provider_error_message`.
 The server removes the API key, replaces control characters and keeps at most 1024 bytes.
+A call the provider refused for its API key (`provider_auth`) never logs its message.
 A provider can echo parts of the prompt back in that message.
 Use it for debugging, and not on a server whose logs many people read.
 See [Logging](../operate/logging.md).

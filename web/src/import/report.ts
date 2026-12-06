@@ -19,10 +19,10 @@ export type ReportLine = {
 }
 
 export const reportFilters: { id: ReportFilter; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "attention", label: "Needs a look" },
   { id: "partial", label: "Partial" },
   { id: "placeholder", label: "Placeholders" },
-  { id: "all", label: "All panels" },
 ]
 
 export function filterCounts(

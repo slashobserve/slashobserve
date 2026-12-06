@@ -208,6 +208,43 @@ describe("the Anthropic session", () => {
     expect(error).toMatchObject({ failure: "rate_limited", status: 429 })
   })
 
+  it.each([
+    [
+      401,
+      {
+        type: "error",
+        error: {
+          type: "authentication_error",
+          message: "invalid x-api-key sk-test-secret",
+        },
+        request_id: "req_auth",
+      },
+    ],
+    [
+      403,
+      {
+        type: "error",
+        error: {
+          type: "permission_error",
+          message: "sk-test-secret may not use this resource",
+        },
+      },
+    ],
+  ])(
+    "classifies %d as a refused key, makes one request and never carries the key",
+    async (status, payload) => {
+      const { session: s, requests } = session(() => jsonError(status, payload))
+      const error: unknown = await s
+        .next(undefined, io())
+        .catch((e: unknown) => e)
+      expect(requests).toHaveLength(1)
+      expect(error).toMatchObject({ failure: "provider_auth", status })
+      expect(JSON.stringify(error)).not.toContain("sk-test-secret")
+      expect(String(error)).not.toContain("sk-test-secret")
+      expect((error as CallError).providerMessage).toBe("")
+    }
+  )
+
   it("reads tool calls and counts cached tokens apart from fresh input", async () => {
     const { session: s, requests } = session((_request, nth) =>
       nth === 0

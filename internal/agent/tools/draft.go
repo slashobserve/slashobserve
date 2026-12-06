@@ -58,13 +58,14 @@ const (
 )
 
 var (
-	ErrDraftUnavailable = errors.New("no model is configured")
-	ErrDraftInvalid     = errors.New("invalid draft request")
-	ErrDraftNotFound    = errors.New("datasource not found")
-	ErrDraftTooMany     = fmt.Errorf("you already have %d questions in flight; wait for one to finish", maxDraftsPerCaller)
-	ErrDraftBusy        = fmt.Errorf("the server is answering %d questions; try again shortly", maxDraftsInFlight)
-	ErrDraftProvider    = errors.New("the model provider failed")
-	ErrDraftTimeout     = fmt.Errorf("the draft did not finish within %d seconds", int(DraftDeadline.Seconds()))
+	ErrDraftUnavailable  = errors.New("no model is configured")
+	ErrDraftInvalid      = errors.New("invalid draft request")
+	ErrDraftNotFound     = errors.New("datasource not found")
+	ErrDraftTooMany      = fmt.Errorf("you already have %d questions in flight; wait for one to finish", maxDraftsPerCaller)
+	ErrDraftBusy         = fmt.Errorf("the server is answering %d questions; try again shortly", maxDraftsInFlight)
+	ErrDraftProvider     = errors.New("the model provider failed")
+	ErrDraftProviderAuth = errors.New("the model provider refused the server's API key; it may have expired or been revoked")
+	ErrDraftTimeout      = fmt.Errorf("the draft did not finish within %d seconds", int(DraftDeadline.Seconds()))
 )
 
 var draftCodes = []struct {
@@ -75,6 +76,7 @@ var draftCodes = []struct {
 	{ErrDraftNotFound, "not_found"},
 	{ErrDraftTooMany, "too_many_requests"},
 	{ErrDraftBusy, "agent_busy"},
+	{ErrDraftProviderAuth, "provider_auth"},
 	{ErrDraftProvider, "provider_error"},
 	{ErrDraftTimeout, "draft_timeout"},
 	{ErrDraftStopped, "agent_unavailable"},
@@ -396,6 +398,8 @@ func modelFailure(err error) error {
 		return &CannotTranslate{Reason: reasonNoReplay}
 	case DraftFailureRateLimited:
 		return fmt.Errorf("%w: rate limited; try again shortly", ErrDraftProvider)
+	case DraftFailureProviderAuth:
+		return ErrDraftProviderAuth
 	case DraftFailureProviderError, DraftFailureCallTimeout:
 		return ErrDraftProvider
 	}

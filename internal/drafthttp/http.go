@@ -58,6 +58,7 @@ var statusByCode = map[string]int{
 	"not_found":         http.StatusNotFound,
 	"too_many_requests": http.StatusTooManyRequests,
 	"agent_busy":        http.StatusTooManyRequests,
+	"provider_auth":     http.StatusBadGateway,
 	"provider_error":    http.StatusBadGateway,
 	"agent_unavailable": http.StatusServiceUnavailable,
 	"draft_timeout":     http.StatusGatewayTimeout,
