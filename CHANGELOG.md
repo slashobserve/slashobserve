@@ -78,6 +78,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - In a multi-workspace server, the web app runs under `/w/<slug>/`: every page, API call, live stream, copied link and share link carries the workspace's address, and a root-relative link in a text panel, comment, finding, annotation or dashboard link opens in the current workspace.
 - Opening a workspace that does not exist, or that you are not a member of, shows "Workspace not found" with a link to your own workspace; with no workspace at all the app says so and offers Sign out.
 - Signing in from a page in a workspace brings you back to that page.
+- The sidebar shows the workspace you are in, and in multi-workspace mode it switches between your workspaces, with your role in each and Manage workspaces for install Admins (#542).
 - Recent dashboards, recent observations, prompt history, the data sources last used in Explore and for trace logs, the last import folder and the home dashboard check are kept per workspace in the browser.
 - The API keys page's CLI and MCP snippets use the workspace's address.
 - The People page's deactivate, reactivate, remove and sign out everywhere, and the CLI sign-in page, call the install's root API.
