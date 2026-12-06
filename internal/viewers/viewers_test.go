@@ -134,7 +134,7 @@ func TestOthersStopsAtFiftyViewers(t *testing.T) {
 	e := newEnv(t)
 	dash := e.dashboard(t)
 	e.d.Exec(t, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) SELECT 'test', 'u' || n, 'u' || n || '@example.com', 'U' || lpad(n::text, 2, '0') FROM generate_series(1, 52) n RETURNING id)
-INSERT INTO dashboard_viewers (dashboard_id, user_id, seen_at) SELECT $1, id, now() FROM u`, dash)
+INSERT INTO dashboard_viewers (workspace_id, dashboard_id, user_id, seen_at) SELECT '00000000-0000-0000-0000-000000000001', $1, id, now() FROM u`, dash)
 	first := auth.Principal{Kind: auth.KindUser, ID: scalar[string](t, e.d, `SELECT id::text FROM users WHERE name = 'U01'`)}
 	others, err := e.service.Others(t.Context(), first, dash)
 	if err != nil || len(others) != 50 || others[0].Name != "U02" || others[49].Name != "U51" {
