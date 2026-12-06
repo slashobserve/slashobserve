@@ -1,6 +1,7 @@
 auth-cli-authorize:
   get:
     operationId: authorizeCLISignIn
+    x-scope: install
     x-audit: { none: "records auth.cli_authorize itself, and nothing when it sends the browser to sign in first" }
     x-surfaces:
       cli: [observe login]
@@ -69,6 +70,7 @@ auth-cli-requests-id:
         format: uuid
   get:
     operationId: getCLISignInRequest
+    x-scope: install
     x-audit: { none: "reads a pending CLI sign-in; the answer is recorded", target: { kind: cli_login_request, id: path.id } }
     summary: Read a pending CLI sign-in so the person can allow or cancel it.
     description: >-
@@ -103,6 +105,7 @@ auth-cli-requests-id-approve:
         format: uuid
   post:
     operationId: approveCLISignIn
+    x-scope: install
     x-audit: { action: auth.cli_approve, target: { kind: cli_login_request, id: path.id } }
     summary: Allow the observe CLI to act as the signed-in person.
     description: >-
@@ -138,6 +141,7 @@ auth-cli-requests-id-deny:
         format: uuid
   post:
     operationId: denyCLISignIn
+    x-scope: install
     x-audit: { action: auth.cli_approve, target: { kind: cli_login_request, id: path.id } }
     summary: Cancel a CLI sign-in.
     description: >-
@@ -165,6 +169,7 @@ auth-cli-requests-id-deny:
 auth-cli-token:
   post:
     operationId: exchangeCLISignInCode
+    x-scope: install
     x-audit: { action: auth.cli_login, target: { kind: cli_session } }
     x-surfaces:
       cli: [observe login]
