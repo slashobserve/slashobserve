@@ -115,8 +115,7 @@ The audit trail records each rotation as `workspace.secret_key_rotate`, and the 
 No agent or MCP tool reads or rotates a key.
 
 The install key still has to be kept: changing it makes every data key unreadable, and with them every stored secret.
-Deleting a workspace destroys its data keys, which leaves anything sealed with them unreadable.
-A backup taken before still holds them, sealed with the install key of that time.
+The server then makes a new data key at its next start so that credentials entered again can be saved, and the old keys wait in the database for the old install key to come back.
 Without `SLASHOBSERVE_SECRET_KEY` the server stores no credential and the rotation answers `409 secret_key_missing`.
 
 ### The three exceptions to saved queries

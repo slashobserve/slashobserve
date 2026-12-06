@@ -303,6 +303,8 @@ Saving one of these without the key answers `409 secret_key_missing`.
 An Admin can make a workspace's data key new without changing this key, with `observe workspace rotate-secret-key`.
 
 Changing the key makes the stored secrets unreadable until each one is entered again.
+At the next start the server cannot open each workspace's data key, logs `secret_key_changed`, and makes a new data key, so credentials you enter again are saved and work.
+The old data keys stay in the database, so setting the old key back makes the old values readable again.
 A datasource shows as Unavailable.
 Every webhook is disabled with the reason `secret_unreadable` until you rotate its secret and enable it.
 
