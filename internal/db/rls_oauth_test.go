@@ -171,7 +171,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 43); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 44); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
@@ -262,7 +262,7 @@ func TestTakingTheOAuthMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testin
 		}
 	}
 
-	if err := db.MigrateDownTo(t.Context(), raw.DB, 43); err != nil {
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 44); err != nil {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]int{"oauth_grants": 1, "oauth_tokens": 1} {
