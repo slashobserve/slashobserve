@@ -71,6 +71,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
   `GET /api/v1/me/workspaces` lists your workspaces and their addresses, and sign-in, sign-out and your workspace list answer only at the root.
   A run or OAuth token used on another workspace's `/mcp` address is refused with 401, and the built-in agent's token works only on `/mcp` at the root.
   Single mode is unchanged at the root, and a page under the first workspace's address redirects to the same page at the root.
+- The `observe` CLI works in one workspace of a multi-workspace server: `observe login` saves the key's workspace next to the server and the key, `--workspace`, `OBSERVE_WORKSPACE` or a server address ending in `/w/<slug>` names one, and printed links and `observe open` point into it.
+  `observe workspaces mine` lists the workspaces you belong to, and `observe login --browser`, `workspaces`, `members`, `install-admins` and `audit --install` always go to the server's own address.
 - With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
 - Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
 - Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.
