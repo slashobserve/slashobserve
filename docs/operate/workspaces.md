@@ -115,6 +115,7 @@ The first workspace can be renamed but never suspended or deleted, because the s
 Deactivating, reactivating, removing and signing out a person act on every workspace, so in `multi` mode they need an install Admin.
 In `multi` mode they answer only at the server's own address, `/api/v1/users/...`, and answer 404 under a workspace's base.
 There the request runs in no workspace, so deactivate and reactivate answer 204 with no body instead of 200 with the person.
+They are recorded only in the install's audit trail, as the [audit events](#audit-events) below list, and in no workspace's activity log.
 
 ## Manage workspaces from the CLI
 
@@ -188,3 +189,4 @@ An install Admin reads them with `observe audit search --install` and `observe a
 | `workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge` | A workspace is created, renamed, suspended, resumed, deleted or purged. |
 | `member.add`, `member.set_role`, `member.remove` | An install Admin adds a member, changes their role or removes them. `data` holds `user_id`, `user_name`, `role` and `from_role`, and for a removal the `teams`, `grants` and `folder_grants` taken away. |
 | `install_admin.grant`, `install_admin.revoke` | An install Admin grants or revokes install Admin. |
+| `user.sign_out_everywhere`, `user.deactivate`, `user.reactivate`, `user.remove` | An install Admin signs a person out everywhere, deactivates, reactivates or removes them. These write no row to a workspace's activity log. |

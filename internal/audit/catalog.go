@@ -341,6 +341,7 @@ var installActions = []Action{
 	"workspace.create", "workspace.update", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
 	"member.add", "member.set_role", "member.remove", "install_admin.grant", "install_admin.revoke",
 	"audit.install_search",
+	"user.sign_out_everywhere", "user.deactivate", "user.reactivate", "user.remove",
 }
 
 func InstallLevel(a Action) bool {

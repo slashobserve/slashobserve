@@ -73,10 +73,12 @@ type Handler struct {
 	auth   *auth.Service
 	access *folders.Access
 	logger *slog.Logger
+
+	personLog personLog
 }
 
 func NewHandler(database *db.DB, authService *auth.Service, access *folders.Access, logger *slog.Logger) *Handler {
-	return &Handler{db: database, auth: authService, access: access, logger: logger}
+	return &Handler{db: database, auth: authService, access: access, logger: logger, personLog: personLogFor(authService.Multi())}
 }
 
 func (h *Handler) Register(api auth.Routes) {
@@ -367,7 +369,7 @@ func (h *Handler) signOut(c *gin.Context) {
 		if sessions, err = q.DeleteUserSessions(ctx, id); err != nil {
 			return err
 		}
-		return activity.AppendAdmin(ctx, q, activity.By(ctx, caller), activity.TypeUserSignedOutEverywhere, id, signedOutData{Name: name, Sessions: sessions, Grants: grants})
+		return h.personLog(ctx, q, activity.By(ctx, caller), activity.TypeUserSignedOutEverywhere, id, signedOutData{Name: name, Sessions: sessions, Grants: grants})
 	})
 	if err != nil {
 		fail("sign a person out everywhere", err)
