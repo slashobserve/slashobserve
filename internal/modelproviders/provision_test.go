@@ -235,7 +235,7 @@ func TestABadEntryIsRefusedByNameWithoutItsKey(t *testing.T) {
 		{"models", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: "L", Key: datasource.NewSecret(leakyKey)}, "models: must list 1 to 50 models"},
 		{"missing key", config.ModelProvider{UID: "bad", Kind: KindAnthropic, Label: "L", Models: []string{"m"}}, "secretEnv or secretFile: is required for this kind of provider"},
 		{"key with a newline", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: "L", Models: []string{"m"}, Key: datasource.NewSecret("a\n" + leakyKey)}, "secretEnv or secretFile: must be 1 to 4096 characters on one line"},
-		{"label of an app provider", fileEntry("bad", "taken", ""), `label "taken" is already used`},
+		{"label of an app provider", fileEntry("bad", "taken", ""), `label: "taken" is already used`},
 	}
 	for _, tc := range cases {
 		err := e.svc.Provision(e.ctx(), []config.ModelProvider{good, tc.entry})
@@ -285,7 +285,7 @@ func TestAFileUIDThatAnAppProviderAlreadyHoldsIsRefused(t *testing.T) {
 	e := newEnv(t)
 	e.d.Exec(t, `INSERT INTO model_providers (id, workspace_id, uid, kind, label, base_url, models) VALUES (gen_random_uuid(), $1, $2, 'openai_compatible', 'raw', $3, ARRAY['llama'])`, serverWS.ID, ProvisionedUID("main"), vllm)
 	err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("main", "L", "")})
-	if err == nil || !strings.Contains(err.Error(), `model provider "main": uid is already used by a model provider added in the app`) {
+	if err == nil || !strings.Contains(err.Error(), `model provider "main": uid: is already used by a model provider added in the app`) {
 		t.Errorf("err = %v", err)
 	}
 }

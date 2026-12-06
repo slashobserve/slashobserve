@@ -83,14 +83,18 @@ func checkEntry(e config.ModelProvider) (checked, error) {
 		return checked{}, inFileTerms(err)
 	}
 	if e.Key.IsZero() && clean.kind != KindOpenAICompatible {
-		return checked{}, &InvalidError{Fields: []config.FieldError{{Field: "secretEnv or secretFile", Message: "is required for this kind of provider"}}}
+		return checked{}, invalidField("secretEnv or secretFile", "is required for this kind of provider")
 	}
 	if !e.Key.IsZero() {
 		if problem := checkKey(e.Key.Reveal()); problem != nil {
-			return checked{}, &InvalidError{Fields: []config.FieldError{{Field: "secretEnv or secretFile", Message: problem.Message}}}
+			return checked{}, invalidField("secretEnv or secretFile", problem.Message)
 		}
 	}
 	return clean, nil
+}
+
+func invalidField(field, message string) error {
+	return &InvalidError{Fields: []config.FieldError{{Field: field, Message: message}}}
 }
 
 func inFileTerms(err error) error {
@@ -117,14 +121,14 @@ func (s *Service) provisionOne(ctx context.Context, q *dbsqlc.Queries, e config.
 	index := slices.IndexFunc(rows, func(r dbsqlc.ModelProvider) bool { return r.Uid == uid })
 	for i, other := range rows {
 		if i != index && strings.EqualFold(other.Label, clean.label) {
-			return dbsqlc.ModelProvider{}, fmt.Errorf("label %q is already used by another model provider", clean.label)
+			return dbsqlc.ModelProvider{}, invalidField("label", fmt.Sprintf("%q is already used by another model provider", clean.label))
 		}
 	}
 	switch {
 	case index < 0:
 		return s.provisionNew(ctx, q, e.Key, uid, clean, len(rows))
 	case !rows[index].Provisioned:
-		return dbsqlc.ModelProvider{}, errors.New("uid is already used by a model provider added in the app")
+		return dbsqlc.ModelProvider{}, invalidField("uid", "is already used by a model provider added in the app")
 	}
 	return s.provisionExisting(ctx, q, e.Key, rows[index], clean)
 }

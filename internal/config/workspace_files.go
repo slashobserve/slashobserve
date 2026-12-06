@@ -17,11 +17,12 @@ const (
 )
 
 type WorkspaceFiles struct {
-	Dir             string
-	Datasources     []Datasource
-	ServiceAccounts []ServiceAccount
-	MCPSources      []MCPSource
-	ModelProviders  []ModelProvider
+	Dir                string
+	Datasources        []Datasource
+	ServiceAccounts    []ServiceAccount
+	MCPSources         []MCPSource
+	ModelProviders     []ModelProvider
+	ModelProvidersFile string
 }
 
 func LoadWorkspaceFiles(lookup func(string) (string, bool), provisionDir, slug string) (WorkspaceFiles, error) {
@@ -32,7 +33,7 @@ func LoadWorkspaceFiles(lookup func(string) (string, bool), provisionDir, slug s
 	if err != nil {
 		return WorkspaceFiles{}, err
 	}
-	out := WorkspaceFiles{Dir: dir}
+	out := WorkspaceFiles{Dir: dir, ModelProvidersFile: filepath.Join(dir, WorkspaceModelProvidersFile)}
 	var errs []error
 	read := func(name string, load func(path string) error) {
 		path := filepath.Join(dir, name)
