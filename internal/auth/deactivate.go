@@ -9,6 +9,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 var ErrDeactivateSelf = errors.New("cannot deactivate self")
@@ -20,15 +21,18 @@ type Deactivation struct {
 	Grants   int64
 }
 
-func Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgtype.UUID) (Deactivation, error) {
-	admins, err := q.LockAdmins(ctx)
+func (s *Service) Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgtype.UUID) (Deactivation, error) {
+	admins, err := q.LockAdminsBeside(ctx, userID)
 	if err != nil {
 		return Deactivation{}, err
 	}
-	user, err := q.GetUserForRole(ctx, userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Deactivation{}, ErrNoUser
+	var installAdmins []pgtype.UUID
+	if s.cfg.Multi {
+		if installAdmins, err = q.LockInstallAdmins(ctx); err != nil {
+			return Deactivation{}, err
+		}
 	}
+	user, err := memberForDeactivation(ctx, q, userID)
 	if err != nil {
 		return Deactivation{}, err
 	}
@@ -38,7 +42,7 @@ func Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgt
 	if by.ID == userID.String() {
 		return Deactivation{}, ErrDeactivateSelf
 	}
-	if leavesNoAdmin(admins, userID, "") {
+	if leavesAWorkspaceWithoutAnAdmin(admins, userID) || leavesNoAdmin(installAdmins, userID, "") {
 		return Deactivation{}, ErrLastAdmin
 	}
 	var byID pgtype.UUID
@@ -51,6 +55,33 @@ func Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgt
 		return Deactivation{}, err
 	}
 	return d, nil
+}
+
+func memberForDeactivation(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.GetMemberForDeactivationRow, error) {
+	w, ok := workspace.From(ctx)
+	if !ok {
+		w = workspace.Default()
+	}
+	user, err := q.GetMemberForDeactivation(ctx, dbsqlc.GetMemberForDeactivationParams{ID: userID, WorkspaceID: pgtype.UUID{Bytes: w.ID, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user, ErrNoUser
+	}
+	return user, err
+}
+
+func leavesAWorkspaceWithoutAnAdmin(admins []dbsqlc.LockAdminsBesideRow, target pgtype.UUID) bool {
+	alone := map[pgtype.UUID]bool{}
+	for _, a := range admins {
+		if a.UserID == target {
+			alone[a.WorkspaceID] = true
+		}
+	}
+	for _, a := range admins {
+		if a.UserID != target {
+			delete(alone, a.WorkspaceID)
+		}
+	}
+	return len(alone) > 0
 }
 
 func CountUserOAuthGrants(ctx context.Context, database *db.DB, userID pgtype.UUID) (int64, error) {
@@ -80,10 +111,7 @@ type Reactivation struct {
 }
 
 func Reactivate(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (Reactivation, error) {
-	user, err := q.GetUserForRole(ctx, userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Reactivation{}, ErrNoUser
-	}
+	user, err := memberForDeactivation(ctx, q, userID)
 	if err != nil {
 		return Reactivation{}, err
 	}

@@ -32,9 +32,9 @@ func (h *Handler) deactivate(c *gin.Context) {
 		return
 	}
 	var done auth.Deactivation
-	err = h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err = h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
-		if done, err = auth.Deactivate(ctx, q, caller, id); err != nil {
+		if done, err = h.auth.Deactivate(ctx, q, caller, id); err != nil {
 			return err
 		}
 		done.Grants = grants
@@ -73,7 +73,7 @@ func (h *Handler) reactivate(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	caller := httpapi.Caller(c)
-	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		done, err := auth.Reactivate(ctx, q, id)
 		if err != nil {
 			return err

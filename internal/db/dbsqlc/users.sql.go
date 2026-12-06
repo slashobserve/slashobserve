@@ -48,6 +48,30 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (i
 	return result.RowsAffected(), nil
 }
 
+const getMemberForDeactivation = `-- name: GetMemberForDeactivation :one
+SELECT u.id, u.name, u.deactivated_at FROM users u
+WHERE u.id = $1 AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = $2::uuid)
+FOR UPDATE
+`
+
+type GetMemberForDeactivationParams struct {
+	ID          pgtype.UUID
+	WorkspaceID pgtype.UUID
+}
+
+type GetMemberForDeactivationRow struct {
+	ID            pgtype.UUID
+	Name          string
+	DeactivatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetMemberForDeactivation(ctx context.Context, arg GetMemberForDeactivationParams) (GetMemberForDeactivationRow, error) {
+	row := q.db.QueryRow(ctx, getMemberForDeactivation, arg.ID, arg.WorkspaceID)
+	var i GetMemberForDeactivationRow
+	err := row.Scan(&i.ID, &i.Name, &i.DeactivatedAt)
+	return i, err
+}
+
 const getPerson = `-- name: GetPerson :one
 SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   m.role, m.role_source, m.role_group, m.manual_role_by_name,
@@ -435,6 +459,63 @@ func (q *Queries) LockAdmins(ctx context.Context) ([]pgtype.UUID, error) {
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockAdminsBeside = `-- name: LockAdminsBeside :many
+SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.role = 'admin' AND u.deactivated_at IS NULL
+  AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t WHERE t.user_id = $1 AND t.role = 'admin')
+ORDER BY m.workspace_id, m.user_id
+FOR UPDATE OF m
+`
+
+type LockAdminsBesideRow struct {
+	WorkspaceID pgtype.UUID
+	UserID      pgtype.UUID
+}
+
+func (q *Queries) LockAdminsBeside(ctx context.Context, userID pgtype.UUID) ([]LockAdminsBesideRow, error) {
+	rows, err := q.db.Query(ctx, lockAdminsBeside, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockAdminsBesideRow
+	for rows.Next() {
+		var i LockAdminsBesideRow
+		if err := rows.Scan(&i.WorkspaceID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockInstallAdmins = `-- name: LockInstallAdmins :many
+SELECT id FROM users WHERE install_admin_source IS NOT NULL AND deactivated_at IS NULL ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockInstallAdmins(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockInstallAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

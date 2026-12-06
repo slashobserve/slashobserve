@@ -1,11 +1,14 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -143,5 +146,36 @@ func TestAJoinIsRecordedFromNoRoleRatherThanAPlaceholder(t *testing.T) {
 	e.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"readers"} })
 	if len(log.roles) != 1 || log.roles[0].From != "" || log.roles[0].To != RoleViewer {
 		t.Errorf("role changes = %+v, want one from no role to viewer", log.roles)
+	}
+}
+
+func TestInMultiModeTheLastActiveInstallAdminIsNotDeactivated(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(c *Config, _ *fakeIssuer) {
+		c.Multi = true
+		c.RolePolicy = RolePolicy{AdminEmails: []string{"a@example.com", "b@example.com"}}
+	})
+	e.signIn("a@example.com")
+	e.signIn("b@example.com")
+	e.signIn("c@example.com")
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, 'admin' FROM users WHERE email = 'c@example.com'`)
+	e.d.Exec(t, `UPDATE users SET deactivated_at = now() WHERE email = 'b@example.com'`)
+	var a pgtype.UUID
+	if err := a.Scan(e.one(`SELECT id::text FROM users WHERE email = 'a@example.com'`)); err != nil {
+		t.Fatal(err)
+	}
+	b := Principal{Kind: KindUser, ID: e.one(`SELECT id::text FROM users WHERE email = 'b@example.com'`), Name: "b", InstallAdmin: true}
+	deactivate := func() error {
+		return e.d.InOwnerTx(t.Context(), func(q *dbsqlc.Queries) error {
+			_, err := e.svc.Deactivate(t.Context(), q, b, a)
+			return err
+		})
+	}
+	if err := deactivate(); !errors.Is(err, ErrLastAdmin) {
+		t.Errorf("deactivating the last active install Admin = %v, want ErrLastAdmin", err)
+	}
+	e.d.Exec(t, `UPDATE users SET install_admin_source = 'manual' WHERE email = 'c@example.com'`)
+	if err := deactivate(); err != nil {
+		t.Errorf("deactivating once another install Admin is active = %v", err)
 	}
 }

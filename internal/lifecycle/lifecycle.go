@@ -16,6 +16,7 @@ const (
 	Editor
 	Admin
 	System
+	InstallAdmin
 )
 
 func (w Who) String() string {
@@ -32,6 +33,8 @@ func (w Who) String() string {
 		return "admin"
 	case System:
 		return "server"
+	case InstallAdmin:
+		return "install admin"
 	}
 	return fmt.Sprintf("who(%d)", int(w))
 }

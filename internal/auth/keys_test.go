@@ -455,7 +455,7 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 
 	var done Deactivation
 	if err := run(func(q *dbsqlc.Queries) (err error) {
-		done, err = Deactivate(t.Context(), q, root, ids["pat@example.com"])
+		done, err = e.svc.Deactivate(t.Context(), q, root, ids["pat@example.com"])
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -473,26 +473,26 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 		t.Errorf("a deactivated session = %d", w.Code)
 	}
 	if err := run(func(q *dbsqlc.Queries) (err error) {
-		done, err = Deactivate(t.Context(), q, root, ids["pat@example.com"])
+		done, err = e.svc.Deactivate(t.Context(), q, root, ids["pat@example.com"])
 		return err
 	}); err != nil || done.Changed {
 		t.Errorf("deactivating twice = %+v %v", done, err)
 	}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Deactivate(t.Context(), q, root, ids["root@example.com"])
+		_, err := e.svc.Deactivate(t.Context(), q, root, ids["root@example.com"])
 		return err
 	}); !errors.Is(err, ErrDeactivateSelf) {
 		t.Errorf("self = %v", err)
 	}
 	other := Principal{Kind: KindUser, ID: ids["pat@example.com"].String(), Role: RoleAdmin}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Deactivate(t.Context(), q, other, ids["root@example.com"])
+		_, err := e.svc.Deactivate(t.Context(), q, other, ids["root@example.com"])
 		return err
 	}); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("last admin = %v", err)
 	}
 	if err := run(func(q *dbsqlc.Queries) error {
-		_, err := Deactivate(t.Context(), q, root, pgtype.UUID{Valid: true})
+		_, err := e.svc.Deactivate(t.Context(), q, root, pgtype.UUID{Valid: true})
 		return err
 	}); !errors.Is(err, ErrNoUser) {
 		t.Errorf("unknown = %v", err)

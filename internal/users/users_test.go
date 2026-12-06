@@ -31,12 +31,13 @@ type env struct {
 	auth *auth.Service
 }
 
-func newEnv(t *testing.T) env {
+func newEnv(t *testing.T, multi ...bool) env {
 	t.Helper()
 	d := dbtest.New(t)
 	svc, err := auth.New(auth.Config{
 		PublicURL:           &url.URL{Scheme: "http", Host: "so.test"},
 		AllowedEmailDomains: []string{"example.com"},
+		Multi:               len(multi) > 0 && multi[0],
 	}, d.Queries(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +57,7 @@ func (e env) one(sql string, args ...any) string {
 func (e env) person(name string, role auth.Role) auth.Principal {
 	e.t.Helper()
 	id := e.one(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id FROM u`, name, string(role))
-	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Email: name + "@example.com", Role: role}
+	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Email: name + "@example.com", Role: role, InstallAdmin: role == auth.RoleAdmin}
 }
 
 func (e env) do(p auth.Principal, method, path, body string) (int, map[string]any) {
@@ -265,7 +266,7 @@ func TestDeactivateReactivateAndRemoveFollowThePersonLifecycle(t *testing.T) {
 	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+root.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "cannot_deactivate_self" {
 		t.Errorf("self = %d %v", code, body)
 	}
-	other := auth.Principal{Kind: auth.KindUser, ID: pat.ID, Name: "pat", Role: auth.RoleAdmin}
+	other := auth.Principal{Kind: auth.KindUser, ID: pat.ID, Name: "pat", Role: auth.RoleAdmin, InstallAdmin: true}
 	if code, body := e.do(other, http.MethodPost, "/api/v1/users/"+root.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "last_admin" {
 		t.Errorf("last admin = %d %v", code, body)
 	}
@@ -435,10 +436,17 @@ func TestATeamCountCapsNewTeams(t *testing.T) {
 
 func TestThePersonMachineOffersMovesOnlyToSignedInAdmins(t *testing.T) {
 	t.Parallel()
-	admin := auth.Principal{Kind: auth.KindUser, ID: "a", Role: auth.RoleAdmin}
-	key := auth.Principal{Kind: auth.KindServiceAccount, ID: "k", Role: auth.RoleAdmin}
+	admin := auth.Principal{Kind: auth.KindUser, ID: "a", Role: auth.RoleAdmin, InstallAdmin: true}
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: "k", Role: auth.RoleAdmin, InstallAdmin: true}
 	if got := allowedActions(facts{state: StateActive, caller: key}); len(got) != 0 {
 		t.Errorf("a key is offered %v", got)
+	}
+	workspaceAdmin := auth.Principal{Kind: auth.KindUser, ID: "w", Role: auth.RoleAdmin}
+	if got := allowedActions(facts{state: StateActive, caller: workspaceAdmin}); !slices.Equal(got, []Action{ActionSetRole}) {
+		t.Errorf("a workspace Admin who is not an install Admin is offered %v, want only set_role", got)
+	}
+	if got := allowedActions(facts{state: StateDeactivated, caller: workspaceAdmin}); !slices.Equal(got, []Action{ActionSetRole}) {
+		t.Errorf("a workspace Admin is offered %v on a deactivated person, want only set_role", got)
 	}
 	if got := allowedActions(facts{state: StateActive, caller: admin}); !slices.Equal(got, []Action{ActionSetRole, ActionSignOut, ActionDeactivate}) {
 		t.Errorf("active = %v", got)
@@ -558,5 +566,47 @@ func TestOnlyAMemberOfTheWorkspaceIsRefusedAnInviteOrShownAsJoined(t *testing.T)
 	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'viewer')`, away.ID)
 	if got := listed(); got != true {
 		t.Errorf("an invite of someone who joined is listed with member %v", got)
+	}
+}
+
+func TestInMultiModeOnlyAnInstallAdminEndsOrRestoresSomeonesAccess(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, true)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	workspaceAdmin := root
+	workspaceAdmin.InstallAdmin = false
+	for _, c := range []struct{ method, path string }{
+		{http.MethodDelete, "/api/v1/users/" + pat.ID + "/sessions"},
+		{http.MethodPost, "/api/v1/users/" + pat.ID + "/deactivate"},
+		{http.MethodPost, "/api/v1/users/" + pat.ID + "/reactivate"},
+		{http.MethodDelete, "/api/v1/users/" + pat.ID},
+	} {
+		if code, body := e.do(workspaceAdmin, c.method, c.path, ""); code != http.StatusForbidden || body["code"] != "forbidden_role" || body["needed_role"] != "admin" {
+			t.Errorf("a workspace Admin on %s %s = %d %v", c.method, c.path, code, body)
+		}
+	}
+	if code, body := e.do(workspaceAdmin, http.MethodPatch, "/api/v1/users/"+pat.ID, `{"role":"viewer"}`); code != http.StatusOK {
+		t.Errorf("a workspace Admin setting a role = %d %v", code, body)
+	}
+	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusOK || body["state"] != "deactivated" {
+		t.Errorf("an install Admin deactivating = %d %v", code, body)
+	}
+}
+
+func TestDeactivationRefusesTheLastAdminOfAnyOfTheirWorkspaces(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, true)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	b := workspace.Workspace{ID: uuid.New()}
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, b.ID, pat.ID)
+	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "last_admin" {
+		t.Errorf("deactivating the only Admin of workspace B from the first workspace = %d %v", code, body)
+	}
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, b.ID, root.ID)
+	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusOK || body["state"] != "deactivated" {
+		t.Errorf("deactivating once B has another Admin = %d %v", code, body)
 	}
 }

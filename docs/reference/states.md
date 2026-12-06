@@ -482,10 +482,10 @@ A person is someone who signs in, returned by `GET /users` with `state` and `all
 | `join` | - | `active` | `auth.login` | server |
 | `join` | `invited` | `active` | `auth.login` | server |
 | `set_role` | `active`, `deactivated` | - | `user.role_changed` | admin |
-| `sign_out` | `active` | - | `user.signed_out_everywhere` | admin |
-| `deactivate` | `active` | `deactivated` | `user.deactivated` | admin |
-| `reactivate` | `deactivated` | `active` | `user.reactivated` | admin |
-| `remove` | `deactivated` | `removed` | `user.removed` | admin |
+| `sign_out` | `active` | - | `user.signed_out_everywhere` | install admin |
+| `deactivate` | `active` | `deactivated` | `user.deactivated` | install admin |
+| `reactivate` | `deactivated` | `active` | `user.reactivated` | install admin |
+| `remove` | `deactivated` | `removed` | `user.removed` | install admin |
 
 ## Scheduled job
 

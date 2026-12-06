@@ -57,10 +57,10 @@ var PersonMachine = lifecycle.Machine[State, Action]{
 		{Action: ActionJoin, To: []State{StateActive}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionJoin, From: []State{StateInvited}, To: []State{StateActive}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionSetRole, From: []State{StateActive, StateDeactivated}, Event: activity.TypeUserRoleChanged, Who: []lifecycle.Who{lifecycle.Admin}},
-		{Action: ActionSignOut, From: []State{StateActive}, Event: activity.TypeUserSignedOutEverywhere, Who: []lifecycle.Who{lifecycle.Admin}},
-		{Action: ActionDeactivate, From: []State{StateActive}, To: []State{StateDeactivated}, Who: []lifecycle.Who{lifecycle.Admin}},
-		{Action: ActionReactivate, From: []State{StateDeactivated}, To: []State{StateActive}, Event: activity.TypeUserReactivated, Who: []lifecycle.Who{lifecycle.Admin}},
-		{Action: ActionRemove, From: []State{StateDeactivated}, To: []State{StateRemoved}, Who: []lifecycle.Who{lifecycle.Admin}},
+		{Action: ActionSignOut, From: []State{StateActive}, Event: activity.TypeUserSignedOutEverywhere, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
+		{Action: ActionDeactivate, From: []State{StateActive}, To: []State{StateDeactivated}, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
+		{Action: ActionReactivate, From: []State{StateDeactivated}, To: []State{StateActive}, Event: activity.TypeUserReactivated, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
+		{Action: ActionRemove, From: []State{StateDeactivated}, To: []State{StateRemoved}, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
 	},
 }
 
@@ -83,7 +83,16 @@ func factsOf(caller auth.Principal, id pgtype.UUID, source auth.RoleSource, deac
 }
 
 func (f facts) can(w lifecycle.Who) bool {
-	return w == lifecycle.Admin && f.caller.Kind == auth.KindUser && f.caller.Role == auth.RoleAdmin
+	if f.caller.Kind != auth.KindUser {
+		return false
+	}
+	switch w {
+	case lifecycle.Admin:
+		return f.caller.Role == auth.RoleAdmin
+	case lifecycle.InstallAdmin:
+		return f.caller.InstallAdmin
+	}
+	return false
 }
 
 func (f facts) blocked(a Action) bool {

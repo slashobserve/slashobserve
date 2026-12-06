@@ -104,6 +104,21 @@ SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL
 FOR UPDATE OF m;
 
+-- name: LockAdminsBeside :many
+SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.role = 'admin' AND u.deactivated_at IS NULL
+  AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t WHERE t.user_id = @user_id AND t.role = 'admin')
+ORDER BY m.workspace_id, m.user_id
+FOR UPDATE OF m;
+
+-- name: LockInstallAdmins :many
+SELECT id FROM users WHERE install_admin_source IS NOT NULL AND deactivated_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: GetMemberForDeactivation :one
+SELECT u.id, u.name, u.deactivated_at FROM users u
+WHERE u.id = @id AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = @workspace_id::uuid)
+FOR UPDATE;
+
 -- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
