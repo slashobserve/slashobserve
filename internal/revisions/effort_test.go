@@ -318,3 +318,22 @@ func TestARunOnAProviderThatWentAwayFailsAtClaimInsteadOfMovingToTheDefaultModel
 		t.Error("a bare model name failed instead of keeping the fallback")
 	}
 }
+
+func TestAQueuedTurnOnAProviderThatWentAwayFailsInsteadOfMovingToTheDefaultModel(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(twoProviders()))
+	ada := w.user("Ada", auth.RoleEditor)
+	first := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
+	chat := first["chat_id"].(string)
+	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare", "model": "prov-aaaaaaaa/llama"}, http.StatusOK)
+	w.failWith(first["id"].(string), FailureProviderError)
+
+	w.svc.catalogue = testCatalogue("claude", "haiku")
+	if n, err := w.svc.StartDueQueuedTurns(t.Context()); err != nil || n != 1 {
+		t.Fatalf("started = %d, %v", n, err)
+	}
+	w.noClaim(builtin)
+	if state, failure, message := w.turnOutcome(chat, "Then compare"); state != "failed" || failure != string(FailureProviderError) || message != modelProviderGoneMessage {
+		t.Errorf("the queued turn = %s %s %q", state, failure, message)
+	}
+}
