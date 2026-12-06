@@ -40,7 +40,7 @@ func withBadKey(c cliCase) cliCase {
 
 func TestEveryCommandGroupPrintsItsHelpWhenRunAlone(t *testing.T) {
 	t.Parallel()
-	runsAReport := map[string]bool{"health": true}
+	runsAReport := map[string]bool{"health": true, "settings": true}
 	var groups [][]string
 	var walk func(*cobra.Command, []string)
 	walk = func(c *cobra.Command, path []string) {
