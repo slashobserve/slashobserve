@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	Extension  = "x-audit"
-	APIPrefix  = "/api/v1"
-	pathSource = "path."
+	Extension        = "x-audit"
+	APIPrefix        = "/api/v1"
+	pathSource       = "path."
+	requestWorkspace = "request.workspace"
 )
 
 type Declaration struct {
@@ -64,8 +65,8 @@ func (d Declaration) check() error {
 		return errors.New("a none declaration's target must name the path parameter of the id a refused read is about")
 	case d.Target != nil && d.Target.Kind == "":
 		return errors.New("its target has no kind")
-	case d.Target != nil && d.Target.ID != "" && !strings.HasPrefix(d.Target.ID, pathSource):
-		return fmt.Errorf("its target id %q must name a path parameter as path.<name>", d.Target.ID)
+	case d.Target != nil && d.Target.ID != "" && d.Target.ID != requestWorkspace && !strings.HasPrefix(d.Target.ID, pathSource):
+		return fmt.Errorf("its target id %q must name a path parameter as path.<name>, or be %s", d.Target.ID, requestWorkspace)
 	}
 	return nil
 }

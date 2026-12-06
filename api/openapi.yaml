@@ -63,6 +63,8 @@ paths:
     $ref: "./paths/users.yaml#/users-id-deactivate"
   /users/{id}/reactivate:
     $ref: "./paths/users.yaml#/users-id-reactivate"
+  /users/{id}/membership:
+    $ref: "./paths/users.yaml#/users-id-membership"
   /jobs:
     $ref: "./paths/jobs.yaml#/jobs"
   /invites:

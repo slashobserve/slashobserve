@@ -60,6 +60,7 @@ var exceptions = map[string]missing{
 	"DELETE /teams/{id}/members/{user_id}":                            {mcp: noDelete},
 	"DELETE /threads/{thread_id}/share":                               {mcp: notBuilt},
 	"DELETE /users/{id}":                                              {mcp: noDelete, cli: notBuilt},
+	"DELETE /users/{id}/membership":                                   {mcp: noDelete, cli: notBuilt},
 	"DELETE /users/{id}/sessions":                                     {mcp: noDelete, cli: notBuilt},
 	"DELETE /webhooks/{id}":                                           {mcp: webhooksAdminOnly},
 	"DELETE /workspaces/{id}":                                         {mcp: installAdminsOnly},

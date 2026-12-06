@@ -204,7 +204,7 @@ func TestAMultiRootPageGoesToTheHomeWorkspace(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Vary") != "Cookie" {
 		t.Errorf("the home redirect has Cache-Control %q and Vary %q", rec.Header().Get("Cache-Control"), rec.Header().Get("Vary"))
 	}
-	for _, target := range []string{"/login", "/connect/abc", "/cli-login/abc", "/p/tok", "/rca/tok", "/w/payments/d/abc"} {
+	for _, target := range []string{"/login", "/connect/abc", "/cli-login/abc", "/p/tok", "/rca/tok", "/workspaces", "/workspaces/abc", "/w/payments/d/abc"} {
 		if rec := serve(p.h, http.MethodGet, target, "Cookie", "so_session=x"); rec.Code == http.StatusFound {
 			t.Errorf("%s was sent home", target)
 		}

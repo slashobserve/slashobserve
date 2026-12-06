@@ -34,7 +34,7 @@ func webDist() fs.FS {
 	return dist
 }
 
-var rootOnlyPages = []string{"/login", "/connect", "/cli-login", "/p", "/rca"}
+var rootOnlyPages = []string{"/login", "/connect", "/cli-login", "/p", "/rca", "/workspaces"}
 
 func registerWebFiles(engine *gin.Engine, redirects Redirects, dist fs.FS, landing Landing) {
 	index, indexErr := fs.ReadFile(dist, "index.html")

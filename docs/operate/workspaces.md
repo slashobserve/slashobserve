@@ -70,6 +70,7 @@ Each change also shows inside the workspace: its activity feed and its own audit
 ### Remove a member
 
 `DELETE /api/v1/workspaces/{id}/members/{user_id}` removes a person from one workspace.
+An Admin of the workspace, signed in, can do the same there with `DELETE /w/<slug>/api/v1/users/{id}/membership`, which acts on the workspace in its address and needs no install Admin.
 In one transaction the server deletes the membership, the person's team memberships and folder grants in that workspace, and disconnects the agents they connected to it.
 Their dashboards, observations and the rest of what they made stay in the workspace.
 Their access ends at their next request, because the server reads the role from the membership on every request.

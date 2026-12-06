@@ -85,6 +85,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - An MCP client can connect to one workspace at `<public url>/w/<slug>/mcp`, or connect `<public url>/mcp` and pick the workspace on the consent page; a connection works only in the workspace it was approved in.
 - In multi-workspace mode, opening the server's root address takes you to the workspace you last opened in that browser, while you are still a member of it.
 - A person who belongs to no workspace sees up to three install Admins they can ask for an invite; `GET /api/v1/me/workspaces` returns them in `ask`.
+- In multi-workspace mode a workspace Admin can remove a member from that workspace with `DELETE /api/v1/users/{id}/membership`; the person keeps their other memberships.
 - With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
 - Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
 - Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.

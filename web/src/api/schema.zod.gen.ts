@@ -835,6 +835,7 @@ export const responseSchemas = {
   "/users/{id}/sessions": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/users/{id}/deactivate": { post: { 200: schemaPerson, 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/users/{id}/reactivate": { post: { 200: schemaPerson, 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/users/{id}/membership": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/jobs": { get: { 200: schemaScheduledJobList, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/invites": { get: { 200: schemaInviteList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 200: schemaInvite, 201: schemaInvite, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/invites/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

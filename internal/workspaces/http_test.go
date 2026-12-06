@@ -1,6 +1,7 @@
 package workspaces
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -40,8 +43,9 @@ func TestAllowedActionsKeepTheFirstWorkspaceActive(t *testing.T) {
 
 type api struct {
 	env
-	router *gin.Engine
-	root   string
+	router      *gin.Engine
+	root        string
+	authService *auth.Service
 }
 
 func newAPI(t *testing.T) api {
@@ -52,7 +56,7 @@ func newAPI(t *testing.T) api {
 		t.Fatal(err)
 	}
 	authService.RecordChanges(e.d.DB, activity.AuthChanges{})
-	a := api{env: e}
+	a := api{env: e, authService: authService}
 	a.root = a.person("root")
 	e.d.Exec(t, `UPDATE users SET install_admin_source = 'manual' WHERE id = $1`, a.root)
 	caller := auth.Principal{Kind: auth.KindUser, ID: a.root, Name: "root", InstallAdmin: true}
@@ -256,6 +260,95 @@ func TestMemberChangesKeepAWorkspaceAdminAndShowInThatWorkspace(t *testing.T) {
 	a.expect(http.MethodDelete, members+sam, "", http.StatusConflict, "workspace_deleting")
 	if got := a.one(`SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, pay, sam); got != "admin" {
 		t.Errorf("sam's role in the deleting workspace = %s", got)
+	}
+}
+
+func TestAWorkspaceAdminRemovesAMemberFromTheirOwnWorkspaceOnly(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w, err := a.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay := w.ID.String()
+	pat, sam, kim := a.person("pat"), a.person("sam"), a.person("kim")
+	members := "/workspaces/" + pay + "/members/"
+	a.expect(http.MethodPut, members+pat, `{"role":"admin"}`, http.StatusOK, "")
+	a.expect(http.MethodPut, members+sam, `{"role":"viewer"}`, http.StatusOK, "")
+
+	in := func(caller auth.Principal) api {
+		router := gin.New()
+		g := router.Group("/api/v1", func(c *gin.Context) {
+			ctx := workspace.With(auth.WithPrincipal(c.Request.Context(), caller), w)
+			c.Request = c.Request.WithContext(ctx)
+			c.Next()
+		})
+		NewHandler(a.svc, a.authService, a.d.DB, a.svc.logger).Register(auth.NewRoutes(g))
+		return api{env: a.env, router: router, root: a.root, authService: a.authService}
+	}
+	patAdmin := in(auth.Principal{Kind: auth.KindUser, ID: pat, Name: "pat", Role: auth.RoleAdmin})
+	samViewer := in(auth.Principal{Kind: auth.KindUser, ID: sam, Name: "sam", Role: auth.RoleViewer})
+	adminKey := in(auth.Principal{Kind: auth.KindServiceAccount, ID: uuid.NewString(), Name: "ci", Role: auth.RoleAdmin})
+
+	samViewer.expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden_role")
+	adminKey.expect(http.MethodDelete, "/users/"+sam+"/membership", "", http.StatusForbidden, "forbidden")
+	patAdmin.expect(http.MethodDelete, "/users/"+kim+"/membership", "", http.StatusNotFound, "not_found")
+	patAdmin.expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusConflict, "last_admin")
+	patAdmin.expect(http.MethodDelete, "/users/"+sam+"/membership", "", http.StatusNoContent, "")
+
+	if got := a.one(`SELECT (SELECT count(*) FROM workspace_members WHERE workspace_id = $1 AND user_id = $3) || ':' || (SELECT count(*) FROM workspace_members WHERE workspace_id = $2 AND user_id = $3)`, pay, first, sam); got != "0:1" {
+		t.Errorf("sam's memberships in payments:first = %s, want 0:1", got)
+	}
+	removed := a.d.AuditEvents(t, "member.remove")
+	if len(removed) != 1 || removed[0].TargetKind != "workspace" || removed[0].TargetID != pay || removed[0].Data["user_id"] != sam || removed[0].Data["from_role"] != "viewer" {
+		t.Errorf("member.remove events = %+v", removed)
+	}
+
+	locked := a.person("lee")
+	a.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role, role_source) VALUES ($1, $2, 'viewer', 'admin_emails')`, pay, locked)
+	patAdmin.expect(http.MethodDelete, "/users/"+locked+"/membership", "", http.StatusConflict, "role_locked")
+
+	a.expect(http.MethodDelete, "/workspaces/"+pay, "", http.StatusOK, "")
+	patAdmin.expect(http.MethodDelete, "/users/"+locked+"/membership", "", http.StatusConflict, "workspace_deleting")
+}
+
+func TestARefusedMembershipRemovalIsRecordedAgainstTheRequestWorkspace(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w, err := a.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay := w.ID.String()
+	pat, sam := a.person("pat"), a.person("sam")
+	members := "/workspaces/" + pay + "/members/"
+	a.expect(http.MethodPut, members+pat, `{"role":"admin"}`, http.StatusOK, "")
+	a.expect(http.MethodPut, members+sam, `{"role":"viewer"}`, http.StatusOK, "")
+
+	rec := audit.New(audit.Config{DB: a.d.DB, Multi: true})
+	mw, err := rec.Middleware()
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := func(caller auth.Principal) api {
+		router := gin.New()
+		router.Use(mw)
+		g := router.Group("/api/v1", func(c *gin.Context) {
+			c.Request = c.Request.WithContext(workspace.With(auth.WithPrincipal(c.Request.Context(), caller), w))
+			c.Next()
+		})
+		NewHandler(a.svc, a.authService, a.d.DB, a.svc.logger).Register(auth.NewRoutes(g))
+		return api{env: a.env, router: router, root: a.root, authService: a.authService}
+	}
+	as(auth.Principal{Kind: auth.KindUser, ID: sam, Name: "sam", Role: auth.RoleViewer}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden_role")
+	as(auth.Principal{Kind: auth.KindUser, ID: pat, Name: "pat", Role: auth.RoleAdmin}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusConflict, "last_admin")
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	rec.Run(stopped)
+
+	got := a.one(`SELECT coalesce(string_agg(concat_ws(':', outcome, reason, target_kind, target_id), ' ' ORDER BY outcome), '') FROM install_audit_events WHERE action = 'member.remove'`)
+	if want := "denied:forbidden_role:workspace:" + pay + " failed:last_admin:workspace:" + pay; got != want {
+		t.Errorf("member.remove in the install trail = %q, want %q", got, want)
 	}
 }
 
