@@ -203,6 +203,9 @@ func TestPendingOAuthRequestsLeaveTheirWorkspaceAndComeBackToTheDefault(t *testi
 	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('oauth_requests_expires_idx'::regclass)`); !strings.Contains(got, "(workspace_id, expires_at)") {
 		t.Errorf("oauth_requests_expires_idx after the way back is %s", got)
 	}
+	if err := d.EnsureAppRole(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if !enforced(t, d) {
 		t.Error("row security reads as not enforced after the way back")
 	}
@@ -236,13 +239,16 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if err := db.MigrateTo(t.Context(), d, 51); err != nil {
+	if _, err := d.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {
 		t.Errorf("the migration rewrote a table: %s, then %s", before, after)
 	}
-	for table, want := range map[string]int{"oauth_requests": 1, "oauth_codes": 1, "oauth_grants": 1, "oauth_tokens": 2} {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM oauth_requests`); n != 1 {
+		t.Errorf("%d pending requests after the upgrade, want 1", n)
+	}
+	for table, want := range map[string]int{"oauth_codes": 1, "oauth_grants": 1, "oauth_tokens": 2} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, workspace.DefaultID); n != want {
 			t.Errorf("%s has %d rows in the one workspace, want %d", table, n, want)
 		}
@@ -251,7 +257,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 		{"oauth_grants_live_idx", "(workspace_id, client_id, user_id) WHERE (revoked_at IS NULL)"},
 		{"oauth_grants_created_idx", "(workspace_id, created_at DESC, id DESC)"},
 		{"oauth_codes_expires_idx", "(workspace_id, expires_at)"},
-		{"oauth_requests_expires_idx", "(workspace_id, expires_at)"},
+		{"oauth_requests_expires_idx", "(expires_at)"},
 		{"oauth_tokens_expires_idx", "(workspace_id, expires_at)"},
 		{"oauth_grants_user_idx", "(user_id, created_at DESC, id DESC)"},
 		{"oauth_tokens_grant_idx", "(grant_id)"},

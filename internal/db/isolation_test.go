@@ -65,6 +65,19 @@ func isolationProblemsExcept(t *testing.T, d *dbtest.Database, notYet []string) 
 	return kept
 }
 
+var sharedSince = map[string]int64{"oauth_requests": 52}
+
+func withoutSharedAfter(problems []string, version int64) []string {
+	return slices.DeleteFunc(problems, func(problem string) bool {
+		for table, since := range sharedSince {
+			if version < since && problem == table+sharedButIn {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 func TestTheWayBackMustLeaveEachListedTableOutOfItsWorkspace(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
