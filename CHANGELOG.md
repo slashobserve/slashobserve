@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00043 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00045 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -204,6 +204,9 @@ The Breaking changes below affect how revisions and investigations end, panel se
   Runs, their builds, sessions and run tokens, chats and their queued turns, and proposals and their revisions follow (migrations 00036 and 00037, with the large indexes built concurrently); a run's client id is unique within a workspace, a run token on `/mcp` opens in its run's workspace, and run claims and queued turns run per workspace.
   Threads, their messages, mentions and reads follow (migrations 00038 and 00039, with the large indexes built concurrently); a message's client id is unique within a workspace, and a thread, its messages and their mentions can only point at dashboards, runs, observations, findings, proposals and service accounts of their own workspace.
   Activity, the inbox, access requests and audit events follow (migrations 00042 and 00043, with the activity indexes built concurrently; 4.2 seconds for 5 million audit events, without rewriting a table); the inbox read marker is kept per person in each workspace, the audit writer inserts each batch with every event's workspace, and the audit export reads every workspace and gives each OTLP record a `slashobserve.audit.workspace_id` attribute.
+  MCP authorization requests, codes, grants and tokens follow (migration 00045); registered OAuth clients stay shared by every workspace, and the grant keys of codes, tokens and thread mentions are composite on the workspace.
+  Signing a person out everywhere and deactivating them end their connected agents in every workspace, a deactivated person's refresh token is refused, and a run assigned to a grant its workspace cannot see no longer authenticates.
+  Pruning unused OAuth clients and orphaned agent workers runs as two install-level jobs, `oauth_clients_prune` and `agent_workers_prune`, because a prune under one workspace's policy would delete rows another workspace still uses.
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.

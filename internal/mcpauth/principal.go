@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/grantmode"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type Access struct {
@@ -21,6 +22,7 @@ type Access struct {
 	Client    string
 	GrantID   string
 	Mode      grantmode.Mode
+	Workspace workspace.Workspace
 }
 
 func (s *Server) Authenticate(ctx context.Context, header string) (Access, bool, error) {
@@ -28,7 +30,18 @@ func (s *Server) Authenticate(ctx context.Context, header string) (Access, bool,
 	if !found || !strings.EqualFold(scheme, "Bearer") || !opaquetoken.Shaped(token, accessPrefix) {
 		return Access{}, false, nil
 	}
-	row, err := s.db.Queries().GetOAuthAccess(ctx, dbsqlc.GetOAuthAccessParams{TokenHash: opaquetoken.Hash(token), Resource: s.resource})
+	hash := opaquetoken.Hash(token)
+	access, held, err := inHoldingWorkspace(ctx, s.served, func(wctx context.Context) (Access, bool, error) {
+		return s.accessIn(wctx, hash)
+	})
+	if err != nil || !held {
+		return Access{}, false, err
+	}
+	return access, access.GrantID != "", nil
+}
+
+func (s *Server) accessIn(ctx context.Context, hash []byte) (Access, bool, error) {
+	row, err := s.db.Queries().GetOAuthAccess(ctx, dbsqlc.GetOAuthAccessParams{TokenHash: hash, Resource: s.resource})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Access{}, false, nil
 	}
@@ -37,7 +50,7 @@ func (s *Server) Authenticate(ctx context.Context, header string) (Access, bool,
 	}
 	principal, err := s.people.Principal(ctx, auth.KindUser, row.UserID.String())
 	if errors.Is(err, auth.ErrPrincipalGone) {
-		return Access{}, false, nil
+		return Access{}, true, nil
 	}
 	if err != nil {
 		return Access{}, false, err
@@ -45,7 +58,8 @@ func (s *Server) Authenticate(ctx context.Context, header string) (Access, bool,
 	if !row.LastUsedAt.Valid || time.Since(row.LastUsedAt.Time) > grantTouchInterval {
 		s.touch(ctx, row.ID)
 	}
-	return Access{Principal: principal, Client: row.Name.String, GrantID: row.ID.String(), Mode: grantmode.Parse(row.Mode)}, true, nil
+	w, _ := workspace.From(ctx)
+	return Access{Principal: principal, Client: row.Name.String, GrantID: row.ID.String(), Mode: grantmode.Parse(row.Mode), Workspace: w}, true, nil
 }
 
 func (s *Server) touch(ctx context.Context, grantID pgtype.UUID) {

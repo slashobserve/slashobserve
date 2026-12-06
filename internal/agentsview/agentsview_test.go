@@ -67,7 +67,7 @@ func (f fixture) grant(owner auth.Principal, client any, live bool) string {
 	if !live {
 		expires = "now() - interval '1 second'"
 	}
-	return f.one(`INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'https://so/mcp', `+expires+`) RETURNING id`, clientID, owner.ID)
+	return f.one(`INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'https://so/mcp', `+expires+`) RETURNING id`, clientID, owner.ID)
 }
 
 func (f fixture) serviceAccount(name string, takesRuns bool) string {

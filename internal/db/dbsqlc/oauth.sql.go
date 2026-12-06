@@ -43,6 +43,17 @@ func (q *Queries) ConsumeOAuthRequest(ctx context.Context, arg ConsumeOAuthReque
 	return i, err
 }
 
+const countLiveUserOAuthGrants = `-- name: CountLiveUserOAuthGrants :one
+SELECT count(*) FROM oauth_grants WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) CountLiveUserOAuthGrants(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveUserOAuthGrants, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOAuthSlots = `-- name: CountOAuthSlots :one
 SELECT ((SELECT count(*) FROM oauth_grants g
         WHERE g.user_id = $1 AND oauth_grant_live(g))
@@ -820,7 +831,7 @@ const setMyOAuthGrantMode = `-- name: SetMyOAuthGrantMode :one
 WITH g AS (
   UPDATE oauth_grants og SET mode = $1
   WHERE og.id = $2 AND og.user_id = $3 AND oauth_grant_live(og)
-  RETURNING og.id, og.client_id, og.user_id, og.resource, og.created_at, og.expires_at, og.last_used_at, og.revoked_at, og.revoked_reason, og.revoked_by, og.mode
+  RETURNING og.id, og.client_id, og.user_id, og.resource, og.created_at, og.expires_at, og.last_used_at, og.revoked_at, og.revoked_reason, og.revoked_by, og.mode, og.workspace_id
 )
 SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redirect_uris,
        g.user_id, u.name AS user_name, u.email AS user_email,

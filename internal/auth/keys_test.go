@@ -449,7 +449,7 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 		ids[email] = u
 	}
 	client := e.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', '{http://127.0.0.1/cb}') RETURNING id`)
-	e.d.Exec(t, `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'r', now() + interval '1 day')`, client, ids["pat@example.com"])
+	e.d.Exec(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'r', now() + interval '1 day')`, client, ids["pat@example.com"])
 	root := Principal{Kind: KindUser, ID: ids["root@example.com"].String(), Name: "root", Role: RoleAdmin}
 	run := func(fn func(q *dbsqlc.Queries) error) error { return e.d.InTx(t.Context(), fn) }
 
@@ -460,8 +460,14 @@ func TestDeactivationEndsSessionsAndGrantsButNeverTheCallerOrTheLastAdmin(t *tes
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !done.Changed || done.Sessions != 1 || done.Grants != 1 || done.Name != "pat" {
+	if !done.Changed || done.Sessions != 1 || done.Name != "pat" {
 		t.Errorf("deactivation = %+v", done)
+	}
+	if n, err := CountUserOAuthGrants(t.Context(), e.d.DB, ids["pat@example.com"]); err != nil || n != 1 {
+		t.Errorf("live grants before revoking = %d, %v", n, err)
+	}
+	if n, err := RevokeUserOAuth(t.Context(), e.d.DB, ids["root@example.com"], ids["pat@example.com"]); err != nil || n != 1 {
+		t.Errorf("revoked grants = %d, %v", n, err)
 	}
 	if w := e.do(req{path: "/api/v1/probe", cookies: []*http.Cookie{pat}}); w.Code != http.StatusUnauthorized {
 		t.Errorf("a deactivated session = %d", w.Code)

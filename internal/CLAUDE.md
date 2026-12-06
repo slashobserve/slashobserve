@@ -69,6 +69,8 @@ Only packages whose purpose the name does not make obvious.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
 - `mcpauth`: the OAuth 2.1 server for MCP clients and `Authenticate`, the only reader of OAuth access tokens; `auth` never imports it.
   `oauth_grant_live(g)` is the one SQL rule of a live grant; only revoke statements test `revoked_at IS NULL` alone.
+  A token, code or refresh hash carries no workspace, so `Authenticate`, the code exchange, the refresh and the revoke look it up in each served workspace in turn (`inHoldingWorkspace`) and run in the one that holds it; a hash held only by a workspace the server does not serve is refused like an unknown one.
+  An access token's workspace goes on `Access.Workspace`, and `/mcp` then runs in it.
   A connection request is bound to the browser that started it: `/oauth/authorize` sets the `so_connect` cookie (`browserBinding`, reused while the browser holds one), the request stores only its SHA-256, and the consent routes answer any other browser 403 `browser_mismatch` and neither show nor consume it.
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `public`: public links, `EffectiveSelections` and the stored RCA view, which never touches the live observation.

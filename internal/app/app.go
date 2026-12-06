@@ -614,7 +614,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopAuditExport()
 	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(served, webhooks.PruneJob(database)))
 	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
+	jobs.Register("oauth_clients_prune", time.Hour, mcpauth.PruneClientsJob(database))
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
+	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
 	jobs.Register("saved_agent_triggers", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EvaluateTriggers))
@@ -684,7 +686,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	}).Run, logger)
 	defer stopWebhooks()
 
-	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share}, database, authService)
+	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share, Served: served}, database, authService)
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		Workspace:       ws,
@@ -1055,7 +1057,7 @@ func (m mcpCredentials) Authenticate(ctx context.Context, header string) (mcp.Cr
 		return mcp.Credential{}, ok, err
 	}
 	claimer := &claims.Claimer{Kind: revisions.AssignGrant, ID: access.GrantID, Person: access.Principal.ID, Client: access.Client}
-	return mcp.Credential{Principal: access.Principal, OAuth: true, Client: access.Client, Claimer: claimer, Mode: access.Mode}, true, nil
+	return mcp.Credential{Principal: access.Principal, OAuth: true, Client: access.Client, Claimer: claimer, Mode: access.Mode, Workspace: &access.Workspace}, true, nil
 }
 
 func oauthMounts(oauthServer *mcpauth.Server) []server.Mount {

@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/ratelimit"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type People interface {
@@ -29,6 +30,7 @@ type Config struct {
 	PublicURL *url.URL
 	Logger    *slog.Logger
 	Share     func(total int) int
+	Served    *workspace.Served
 }
 
 type route struct {
@@ -39,6 +41,7 @@ type route struct {
 type Server struct {
 	db       *db.DB
 	people   People
+	served   *workspace.Served
 	logger   *slog.Logger
 	issuer   string
 	resource string
@@ -61,6 +64,7 @@ func New(cfg Config, database *db.DB, people People) *Server {
 	s := &Server{
 		db:             database,
 		people:         people,
+		served:         cfg.Served,
 		logger:         logger,
 		issuer:         strings.TrimSuffix(cfg.PublicURL.String(), "/"),
 		resource:       cfg.PublicURL.JoinPath("mcp").String(),
@@ -218,4 +222,15 @@ func single(values url.Values, key string) (string, bool) {
 
 func canonicalEqual(a, b string) bool {
 	return canonicalResource(a) == canonicalResource(b)
+}
+
+func inHoldingWorkspace[T any](ctx context.Context, served *workspace.Served, try func(context.Context) (T, bool, error)) (T, bool, error) {
+	var none T
+	for _, w := range served.All() {
+		v, held, err := try(workspace.With(ctx, w))
+		if err != nil || held {
+			return v, held, err
+		}
+	}
+	return none, false, nil
 }

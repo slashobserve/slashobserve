@@ -480,6 +480,9 @@ func TestPruneDropsExpiredTokensAndGoneWorkers(t *testing.T) {
 	if err := PruneJob(w.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err := PruneWorkersJob(w.d.DB)(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	var tokens, workers int
 	db := w.d.SQLDB(t)
 	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM run_tokens), (SELECT count(*) FROM agent_workers)`).Scan(&tokens, &workers); err != nil {
@@ -489,8 +492,68 @@ func TestPruneDropsExpiredTokensAndGoneWorkers(t *testing.T) {
 		t.Errorf("after prune: %d tokens, %d workers", tokens, workers)
 	}
 	w.d.Exec(t, `ALTER TABLE agent_workers RENAME TO agent_workers_gone`)
-	if err := PruneJob(w.d.DB)(t.Context()); err == nil {
+	if err := PruneWorkersJob(w.d.DB)(t.Context()); err == nil {
 		t.Errorf("prune without its table succeeded")
+	}
+}
+
+func TestPruneWorkersKeepsTheWorkersOfAnotherWorkspacesGrantsAndAccounts(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	b := uuid.New()
+	w.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, b, "b-"+b.String()[:8])
+	user := w.user("Ada")
+	scalar := func(sql string, args ...any) string {
+		t.Helper()
+		var v string
+		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), sql, args...).Scan(&v); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return v
+	}
+	client := scalar(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', ARRAY['https://a.example/cb']) RETURNING id`)
+	grant := scalar(`INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id::text`, b, client, user.ID)
+	account := scalar(`INSERT INTO service_accounts (name, workspace_id) VALUES ('bot', $1) RETURNING id::text`, b)
+	w.d.Exec(t, `INSERT INTO agent_workers (id, principal_kind, principal_id) VALUES ('grant:' || $1::text, 'grant', $1::uuid), ('service_account:' || $2::text, 'service_account', $2::uuid)`, grant, account)
+
+	if err := PruneWorkersJob(w.d.DB)(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar(`SELECT count(*)::text FROM agent_workers`); got != "2" {
+		t.Errorf("%s workers left after a prune that saw them held by another workspace, want 2", got)
+	}
+	w.d.Exec(t, `DELETE FROM oauth_grants WHERE id = $1`, grant)
+	w.d.Exec(t, `DELETE FROM service_accounts WHERE id = $1`, account)
+	if err := PruneWorkersJob(w.d.DB)(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar(`SELECT count(*)::text FROM agent_workers`); got != "0" {
+		t.Errorf("%s workers left after their grant and account were gone, want 0", got)
+	}
+}
+
+func TestARunAssignedToAGrantItsWorkspaceCannotSeeIsRefused(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	b := uuid.New()
+	w.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, b, "b-"+b.String()[:8])
+	user := w.user("Ada")
+	row := w.ask(user, prompt("Why is checkout slow?"))
+	offer := w.offer(w.svc.BuiltIn())
+	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); err != nil || !found {
+		t.Fatalf("the run's own token = %v, %v", found, err)
+	}
+	var client, grant string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', ARRAY['https://a.example/cb']) RETURNING id::text`).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id::text`, b, client, user.ID).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	w.d.Exec(t, `UPDATE agent_requests SET assigned_kind = 'grant', assigned_id = $2::uuid WHERE id = $1`, row.ID, grant)
+
+	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); err != nil || found {
+		t.Errorf("a token of a run assigned to a grant that its workspace cannot see = %v, %v", found, err)
 	}
 }
 

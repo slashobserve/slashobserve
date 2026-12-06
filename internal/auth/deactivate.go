@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
@@ -49,13 +50,28 @@ func Deactivate(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgt
 	if d.Sessions, err = q.DeleteUserSessions(ctx, userID); err != nil {
 		return Deactivation{}, err
 	}
-	if _, err := q.DeleteUnusedUserOAuthCodes(ctx, userID); err != nil {
-		return Deactivation{}, err
-	}
-	if d.Grants, err = q.RevokeUserOAuthGrants(ctx, dbsqlc.RevokeUserOAuthGrantsParams{By: byID, UserID: userID}); err != nil {
-		return Deactivation{}, err
-	}
 	return d, nil
+}
+
+func CountUserOAuthGrants(ctx context.Context, database *db.DB, userID pgtype.UUID) (int64, error) {
+	var n int64
+	err := database.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		n, err = q.CountLiveUserOAuthGrants(ctx, userID)
+		return err
+	})
+	return n, err
+}
+
+func RevokeUserOAuth(ctx context.Context, database *db.DB, by, userID pgtype.UUID) (int64, error) {
+	var grants int64
+	err := database.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		if _, err = q.DeleteUnusedUserOAuthCodes(ctx, userID); err != nil {
+			return err
+		}
+		grants, err = q.RevokeUserOAuthGrants(ctx, dbsqlc.RevokeUserOAuthGrantsParams{By: by, UserID: userID})
+		return err
+	})
+	return grants, err
 }
 
 type Reactivation struct {

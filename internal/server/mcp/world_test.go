@@ -230,7 +230,7 @@ func newWorld(t *testing.T, o options) *world {
 	if o.noMetaURL {
 		opts.ResourceMetadataURL = ""
 	}
-	creds := credentials{keys: people, runs: cl, oauth: mcpauth.New(mcpauth.Config{PublicURL: publicURL, Logger: logger}, d.DB, people)}
+	creds := credentials{keys: people, runs: cl, oauth: mcpauth.New(mcpauth.Config{PublicURL: publicURL, Logger: logger, Served: workspace.NewServed(workspace.Default())}, d.DB, people)}
 	recordRequests, flush := recorder(t, d, o.audit)
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
@@ -280,11 +280,11 @@ func (w *world) oauthGrant(p auth.Principal, client, mode string) (grantID, toke
 	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ($1, ARRAY['http://127.0.0.1/cb']) RETURNING id`, client).Scan(&clientID); err != nil {
 		w.t.Fatal(err)
 	}
-	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at, mode) VALUES ($1, $2, $3, now() + interval '1 day', $4) RETURNING id`,
+	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at, mode) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, now() + interval '1 day', $4) RETURNING id`,
 		clientID, p.ID, publicURL.JoinPath("mcp").String(), mode).Scan(&grantID); err != nil {
 		w.t.Fatal(err)
 	}
-	w.d.Exec(w.t, `INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) VALUES ($1, $2, 'access', now() + interval '1 hour')`, hash, grantID)
+	w.d.Exec(w.t, `INSERT INTO oauth_tokens (workspace_id, token_hash, grant_id, kind, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'access', now() + interval '1 hour')`, hash, grantID)
 	return grantID, token
 }
 
