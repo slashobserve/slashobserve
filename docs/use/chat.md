@@ -807,6 +807,7 @@ Type `#` to name a thing in the workspace, and `@` in a comment box to mention a
 - The message still sends as text, with each token as its name.
   It also sends each chip and token as a typed reference with its id, so the agent works from the dashboard, panel, datasource, service or saved search itself and not only from a name in the text.
   A token that a chip already names counts once, and the scope's time window goes as one `time_range` reference.
+  Only a message that starts a run carries them, never a comment to the team, and at most 20 go, keeping the things you named before the page's chips.
   The server checks that you can read each reference before the run starts and leaves out one you cannot, or that no longer exists, without saying which; the box notes "1 reference left out: you can't read it or it no longer exists".
 - A token you cannot read shows amber, with "You can't read `<name>`.", **Remove it** and, for a datasource or a service, **Ask for access**, which sends the same read-access request as **Ask an admin** on a turn.
   The box sends nothing while such a token is in it.

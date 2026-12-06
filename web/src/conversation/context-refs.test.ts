@@ -5,6 +5,8 @@ import type { ContextChip } from "@/chat/context-chips"
 import {
   contextLabel,
   contextRefs,
+  leftOutText,
+  maxContextRefs,
   refInputOf,
   withContext,
 } from "./context-refs"
@@ -209,5 +211,53 @@ describe("the references a message carries", () => {
         to: null,
       })
     ).toEqual({ label: "Ann", title: "Person: Ann" })
+  })
+})
+
+describe("the cap on references", () => {
+  const chips = Array.from({ length: 15 }, (_, i) =>
+    chip({ kind: "saved_search", id: `s${i}` })
+  )
+  const tokens = Array.from({ length: 8 }, (_, i) =>
+    token({ kind: "datasource", id: `d${i}`, name: `d${i}`, detail: "" })
+  )
+
+  it("keeps the named things before the page's chips when there are too many", () => {
+    const refs = contextRefs({
+      chips,
+      tokens,
+      subject: null,
+      window: { from: "now-1h", to: "now" },
+    })
+    expect(refs).toHaveLength(maxContextRefs)
+    expect(refs.filter((ref) => ref.kind === "datasource")).toHaveLength(8)
+    expect(refs.some((ref) => ref.kind === "time_range")).toBe(true)
+    expect(refs.filter((ref) => ref.kind === "saved_search")).toHaveLength(11)
+    expect(refs.slice(0, 11).every((ref) => ref.kind === "saved_search")).toBe(
+      true
+    )
+  })
+
+  it("sends everything under the cap in order", () => {
+    expect(
+      contextRefs({
+        chips: chips.slice(0, 2),
+        tokens,
+        subject: null,
+        window: null,
+      })
+    ).toHaveLength(10)
+  })
+})
+
+describe("the note about left out references", () => {
+  it("says nothing for none and counts the rest", () => {
+    expect(leftOutText(0)).toBeNull()
+    expect(leftOutText(1)).toBe(
+      "1 reference left out: you can't read it or it no longer exists"
+    )
+    expect(leftOutText(3)).toBe(
+      "3 references left out: you can't read them or they no longer exist"
+    )
   })
 })

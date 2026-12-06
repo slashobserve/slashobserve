@@ -1219,6 +1219,64 @@ describe("tokens", () => {
     })
   })
 
+  it("sends no context with a comment to the team", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": threadSent(),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace(null)}
+        subject={dashboard}
+        size="line"
+        contextChips={[
+          {
+            id: "dashboard",
+            label: "Dashboard: Checkout",
+            covers: { kind: "dashboard", id: "d1" },
+          },
+        ]}
+      />
+    )
+    await user.type(field(), "Looks slow")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(api.sent("POST", "/threads")).toHaveLength(1))
+    expect(api.sent("POST", "/threads")[0]?.body).not.toHaveProperty("context")
+  })
+
+  it("notes how many references the server left out", async () => {
+    fakeApi({
+      ...workspace,
+      "POST /observe": {
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "r9",
+          status: "queued",
+          context_dropped: 1,
+        }),
+      },
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        subject={{ kind: "dashboard", id: "d7" }}
+        contextChips={[
+          {
+            id: "dashboard",
+            label: "Dashboard: Checkout overview",
+            covers: { kind: "dashboard", id: "d7" },
+          },
+        ]}
+      />
+    )
+    await user.type(field(), "why is it slow{Enter}")
+    expect(
+      await screen.findByText(
+        "1 reference left out: you can't read it or it no longer exists"
+      )
+    ).toBeVisible()
+  })
+
   it("sends no context when nothing is attached", async () => {
     const api = fakeApi(workspace)
     const { user } = await renderSignedIn(

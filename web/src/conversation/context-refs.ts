@@ -41,6 +41,26 @@ function mentionRefs(body: string): ContextRef[] {
   })
 }
 
+export const maxContextRefs = 20
+
+type Ranked = { ref: ContextRef; rank: number }
+
+const tokenRank = 0
+const windowRank = 1
+const chipRank = 2
+
+function capped(ranked: readonly Ranked[]): ContextRef[] {
+  if (ranked.length <= maxContextRefs) return ranked.map(({ ref }) => ref)
+  const kept = new Set(
+    ranked
+      .map((entry, index) => ({ rank: entry.rank, index }))
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .slice(0, maxContextRefs)
+      .map(({ index }) => index)
+  )
+  return ranked.flatMap((entry, index) => (kept.has(index) ? [entry.ref] : []))
+}
+
 export function contextRefs(input: {
   chips: readonly ContextChip[]
   tokens: readonly ThingToken[]
@@ -48,28 +68,32 @@ export function contextRefs(input: {
   window: { from: string; to: string } | null
   mentions?: string
 }): ContextRef[] {
-  const covered: Covered[] = input.chips.flatMap((chip) =>
-    chip.covers === undefined ? [] : [chip.covers]
-  )
-  const named: Covered[] = input.tokens.map((token) => token.thing)
-  const refs: ContextRef[] = []
+  const ranked: Ranked[] = []
   const seen = new Set<string>()
-  for (const thing of [...covered, ...named]) {
-    const ref = refOf(thing, input.subject)
-    if (ref === null || seen.has(keyOf(ref))) continue
+  function add(ref: ContextRef | null, rank: number) {
+    if (ref === null || seen.has(keyOf(ref))) return
     seen.add(keyOf(ref))
-    refs.push(ref)
+    ranked.push({ ref, rank })
   }
-  for (const ref of mentionRefs(input.mentions ?? "")) {
-    if (!seen.has(keyOf(ref))) {
-      seen.add(keyOf(ref))
-      refs.push(ref)
-    }
+  for (const chip of input.chips) {
+    if (chip.covers !== undefined)
+      add(refOf(chip.covers, input.subject), chipRank)
   }
+  for (const token of input.tokens) {
+    add(refOf(token.thing, input.subject), tokenRank)
+  }
+  for (const ref of mentionRefs(input.mentions ?? "")) add(ref, tokenRank)
   if (input.window !== null) {
-    refs.push({ kind: "time_range", ...input.window })
+    add({ kind: "time_range", ...input.window }, windowRank)
   }
-  return refs
+  return capped(ranked)
+}
+
+export function leftOutText(count: number): string | null {
+  if (count <= 0) return null
+  return count === 1
+    ? "1 reference left out: you can't read it or it no longer exists"
+    : `${count} references left out: you can't read them or they no longer exist`
 }
 
 export function withContext(refs: readonly ContextRef[] | undefined): {

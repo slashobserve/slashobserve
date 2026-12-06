@@ -127,6 +127,7 @@ export type SentMessage = {
   runRefusal: NonNullable<Message["run_refusal"]> | null
   to: ThreadSent["to"]
   replayed: boolean
+  contextDropped: number
 }
 
 type ThreadSent = components["schemas"]["ThreadSent"]
@@ -140,6 +141,7 @@ function sentMessage(body: ThreadSent): SentMessage {
     run: body.message.run ?? null,
     runRefusal: body.message.run_refusal ?? null,
     replayed: body.replayed,
+    contextDropped: body.context_dropped ?? 0,
   }
 }
 
