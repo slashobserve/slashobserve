@@ -160,7 +160,7 @@ It runs this series:
 4. The agent builds alone on two servers with 16 agent workers.
 
 To run one pass on the stack as it is, with the running servers as replicas, use `scripts/replicas.sh load [--only viewers|streams|mcp|agent] <label>`.
-The tool refuses to run against anything but this stack: a loopback target on port 58080 is the demo and one on 8080 is a local server, and both are rejected.
+The tool refuses to run against anything but this stack: a loopback target on port 8080 is the demo or a local server, and it is rejected.
 Another host needs `--remote <host>` with that exact host name.
 It never prints a key and deletes or resets nothing.
 

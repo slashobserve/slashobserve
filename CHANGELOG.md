@@ -16,6 +16,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Breaking changes
 
+- The demo stack serves SlashObserve on port 8080 again, where it was on 58080; Dex stays on 55556 and the shop on 58081.
+  Run `make demo-down` and `make demo` to move a running demo, or set `SLASHOBSERVE_HOST_PORT=58080` to keep the old port.
 - Every revision by the built-in agent ends in a proposal, an Editor's included (#465, #468).
   A revise run, a health repair and `POST /api/v1/observe` with `kind` `revise` no longer save a version: the run succeeds with `result_kind` `proposal` and a `proposal_id`, and the dashboard stays as it is until the proposal is merged or discarded.
   A proposal an Editor's own revise opens has `awaits` `requester` and is that person's Inbox item; one a Commenter's revise opens has `awaits` `editors`.

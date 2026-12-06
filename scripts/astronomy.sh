@@ -10,7 +10,7 @@ MIN_COMPOSE="2.24.4"
 WAIT_TIMEOUT=900
 CHECK_WAIT="${ASTRONOMY_CHECK_WAIT:-180}"
 
-export SLASHOBSERVE_HOST_PORT="${SLASHOBSERVE_HOST_PORT:-58080}"
+export SLASHOBSERVE_HOST_PORT="${SLASHOBSERVE_HOST_PORT:-8080}"
 export SLASHOBSERVE_DEX_HOST_PORT="${SLASHOBSERVE_DEX_HOST_PORT:-55556}"
 export ASTRONOMY_SHOP_HOST_PORT="${ASTRONOMY_SHOP_HOST_PORT:-58081}"
 export ASTRONOMY_DIR
@@ -64,7 +64,7 @@ Environment:
   ASTRONOMY_PROJECT           the compose project name (default slashobserve-astronomy)
   ASTRONOMY_STATE_DIR         where the key and the flag file live (default deploy/astronomy/.state)
   ASTRONOMY_COMPOSE_FILES     more compose files to layer on top, separated by colons
-  SLASHOBSERVE_HOST_PORT      host port of the server (default 58080)
+  SLASHOBSERVE_HOST_PORT      host port of the server (default 8080)
   SLASHOBSERVE_DEX_HOST_PORT  host port of Dex (default 55556)
   ASTRONOMY_SHOP_HOST_PORT    host port of the shop, its Jaeger UI and its flag UI (default 58081)
   SLASHOBSERVE_IMAGE          the server image: the tag a build gets (default
