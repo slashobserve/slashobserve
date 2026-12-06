@@ -193,6 +193,34 @@ func mergedWith(row dbsqlc.ModelProvider, patch Patch) (checked, error) {
 	return checkFields(row.Kind, pick(patch.Label, row.Label), pick(patch.BaseURL, row.BaseUrl.String), pickList(patch.Models, row.Models), pick(patch.DefaultEffort, row.DefaultEffort.String))
 }
 
+func applyUpdate(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, current dbsqlc.ModelProvider, patch Patch, sealedKey []byte, addressUntouched bool) (before, row dbsqlc.ModelProvider, err error) {
+	locked, err := q.GetModelProviderForUpdate(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return before, row, ErrNotFound
+	}
+	if err != nil {
+		return before, row, err
+	}
+	if addressUntouched && locked.BaseUrl.String != current.BaseUrl.String {
+		return before, row, errChangedMeanwhile
+	}
+	clean, err := mergedWith(locked, patch)
+	if err != nil {
+		return before, row, err
+	}
+	if err := checkModelsStillNamed(ctx, q, locked, clean.models); err != nil {
+		return before, row, err
+	}
+	row, err = q.UpdateModelProvider(ctx, dbsqlc.UpdateModelProviderParams{
+		ID: id, Label: clean.label, BaseUrl: textOrNull(clean.baseURL), Models: clean.models,
+		DefaultEffort: textOrNull(clean.defaultEffort), ReplacesKey: patch.APIKey != nil, KeyCiphertext: sealedKey,
+	})
+	if err != nil {
+		return locked, row, err
+	}
+	return locked, row, audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(row), Data: updatedData(locked, row, patch.APIKey != nil)})
+}
+
 func (s *Service) updateOnce(ctx context.Context, by auth.Principal, id pgtype.UUID, patch Patch) (Provider, error) {
 	var before, row dbsqlc.ModelProvider
 	current, err := s.db.Queries().GetModelProvider(ctx, id)
@@ -219,32 +247,9 @@ func (s *Service) updateOnce(ctx context.Context, by auth.Principal, id pgtype.U
 		return Provider{}, err
 	}
 	err = s.saveOnAllowedHost(ctx, by, host, func(q *dbsqlc.Queries) error {
-		locked, err := q.GetModelProviderForUpdate(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if addressUntouched && locked.BaseUrl.String != current.BaseUrl.String {
-			return errChangedMeanwhile
-		}
-		clean, err := mergedWith(locked, patch)
-		if err != nil {
-			return err
-		}
-		before = locked
-		if err := checkModelsStillNamed(ctx, q, locked, clean.models); err != nil {
-			return err
-		}
-		row, err = q.UpdateModelProvider(ctx, dbsqlc.UpdateModelProviderParams{
-			ID: id, Label: clean.label, BaseUrl: textOrNull(clean.baseURL), Models: clean.models,
-			DefaultEffort: textOrNull(clean.defaultEffort), ReplacesKey: patch.APIKey != nil, KeyCiphertext: sealedKey,
-		})
-		if err != nil {
-			return err
-		}
-		return audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(row), Data: updatedData(before, row, patch.APIKey != nil)})
+		var err error
+		before, row, err = applyUpdate(ctx, q, id, current, patch, sealedKey, addressUntouched)
+		return err
 	})
 	if err != nil {
 		return Provider{}, uniqueLabel(err)

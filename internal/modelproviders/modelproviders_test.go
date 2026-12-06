@@ -733,7 +733,7 @@ func TestAnEditKeepsTheFieldsAConcurrentEditChanged(t *testing.T) {
 	release := make(chan struct{})
 	holder := make(chan error, 1)
 	go func() {
-		holder <- e.d.DB.InTx(e.ctx(), func(q *dbsqlc.Queries) error {
+		holder <- e.d.InTx(e.ctx(), func(q *dbsqlc.Queries) error {
 			if _, err := q.GetModelProviderForUpdate(e.ctx(), pgID); err != nil {
 				return err
 			}

@@ -136,18 +136,23 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 	req := RequestOf(row)
 	req.RequestedBy = requester
 	if row.Model.Valid {
-		models, err := s.catalogue.For(ctx)
-		if err != nil {
-			s.logger.ErrorContext(ctx, "read the model catalogue of an agent request", logattrs.Failure("agent_catalogue_failed", err, logAttrs(row)...)...)
-			return Request{}, s.checkFailedAdmission(ctx, row, checkModelCatalogue, err)
-		}
-		if models.Lost(row.Model.String) {
-			s.finishLogged(ctx, row, outcome{message: modelProviderGoneMessage, code: "agent_model_provider_gone", failure: FailureProviderError})
-			return Request{}, settled
-		}
-		req.Model = models.RunModel(row.Model.String)
-		req.Effort = models.RunEffort(req.Model, row.Effort.String, req.Investigates())
+		return s.admitModel(ctx, row, req)
 	}
+	return req, admitted
+}
+
+func (s *Service) admitModel(ctx context.Context, row dbsqlc.AgentRequest, req Request) (Request, admission) {
+	models, err := s.catalogue.For(ctx)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read the model catalogue of an agent request", logattrs.Failure("agent_catalogue_failed", err, logAttrs(row)...)...)
+		return Request{}, s.checkFailedAdmission(ctx, row, checkModelCatalogue, err)
+	}
+	if models.Lost(row.Model.String) {
+		s.finishLogged(ctx, row, outcome{message: modelProviderGoneMessage, code: "agent_model_provider_gone", failure: FailureProviderError})
+		return Request{}, settled
+	}
+	req.Model = models.RunModel(row.Model.String)
+	req.Effort = models.RunEffort(req.Model, row.Effort.String, req.Investigates())
 	return req, admitted
 }
 
