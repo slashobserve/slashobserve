@@ -1340,3 +1340,75 @@ func TestAWriteFromAStaleReadOfATriggerChangesNothing(t *testing.T) {
 		t.Errorf("cursor %v %v, want %v %v: a stale write rewound it", after.CursorXid, after.CursorSeq, before.CursorXid, before.CursorSeq)
 	}
 }
+
+func TestAnAgentIsCreatedWithItsTriggersInOneStep(t *testing.T) {
+	e := newTriggerEnv(t)
+	in := basic("Checkout watcher")
+	in.Triggers = []TriggerInput{ruleInput("checkout", 5), eventInput(activity.TypeObservationCreated)}
+	agent, err := e.service.Create(t.Context(), e.people["Ed"], in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.mustList(agent)
+	if len(got) != 2 || got[0].Kind != KindRule || got[1].Kind != KindEvent {
+		t.Fatalf("triggers %+v, want the rule and the event", got)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM audit_events WHERE action = 'saved_agent.trigger_create'`); n != "2" {
+		t.Errorf("%s trigger audit events, want 2", n)
+	}
+}
+
+func TestACreateWithABadTriggerSavesNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		triggers []TriggerInput
+		code     string
+	}{
+		"a rule with an unknown signal after a good event": {[]TriggerInput{eventInput(activity.TypeObservationCreated), func() TriggerInput {
+			bad := ruleInput("checkout", 5)
+			bad.Rule.Signal = "mood"
+			return bad
+		}()}, CodeInvalidTrigger},
+		"a trigger of an unknown kind": {[]TriggerInput{{Kind: "weekly"}}, CodeInvalidTrigger},
+		"more triggers than an agent holds": {func() []TriggerInput {
+			out := make([]TriggerInput, MaxTriggersPerAgent+1)
+			for i := range out {
+				out[i] = schedule(3600)
+			}
+			return out
+		}(), CodeTriggerLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTriggerEnv(t)
+			in := basic("Checkout watcher")
+			in.Triggers = c.triggers
+			_, err := e.service.Create(t.Context(), e.people["Ed"], in)
+			wantInvalid(t, err, c.code)
+			if n := e.scalar(`SELECT count(*)::text FROM agents`); n != "0" {
+				t.Errorf("%s agents saved, want none", n)
+			}
+			if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "0" {
+				t.Errorf("%s observations made, want none", n)
+			}
+		})
+	}
+}
+
+func TestACreateOnARealProviderStartsItsTriggersPausedAndRefusesActive(t *testing.T) {
+	e := newTriggerEnv(t)
+	e.service.TriggersStartPaused = true
+	in := basic("Checkout watcher")
+	in.Triggers = []TriggerInput{schedule(3600)}
+	agent, err := e.service.Create(t.Context(), e.people["Ed"], in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.mustList(agent); len(got) != 1 || got[0].State != TriggerPaused {
+		t.Errorf("triggers %+v, want one paused", got)
+	}
+	active := TriggerActive
+	loud := schedule(3600)
+	loud.State = &active
+	in.Name, in.Triggers = "Another watcher", []TriggerInput{loud}
+	_, err = e.service.Create(t.Context(), e.people["Ed"], in)
+	wantInvalid(t, err, CodeInvalidTrigger)
+}

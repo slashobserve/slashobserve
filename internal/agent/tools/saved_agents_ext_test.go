@@ -164,3 +164,20 @@ func TestARealProviderRefusesATriggerCreatedActiveFromMCP(t *testing.T) {
 		t.Errorf("create_agent_trigger = %s, want it paused", created.raw)
 	}
 }
+
+func TestASavedAgentIsCreatedWithItsTriggersFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	every := map[string]any{"kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}}
+	created := w.savedAgent(map[string]any{"name": "With triggers", "triggers": []any{every}})
+	listed := w.ok(w.editor, "list_agent_triggers", map[string]any{"id": created.str("id")})
+	if len(listed.list("triggers")) != 1 {
+		t.Fatalf("list_agent_triggers = %s", listed.raw)
+	}
+
+	tooFast := map[string]any{"kind": "schedule", "schedule": map[string]any{"interval_seconds": 5}}
+	wantCode(t, w.call(w.editor, "create_saved_agent", map[string]any{"name": "Refused", "instructions": "x", "triggers": []any{every, tooFast}}), "invalid_trigger")
+	if n := w.count(`SELECT count(*) FROM agents WHERE name = 'Refused'`); n != 0 {
+		t.Errorf("%d agents saved with a refused trigger, want none", n)
+	}
+}

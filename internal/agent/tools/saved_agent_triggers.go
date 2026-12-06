@@ -39,6 +39,7 @@ const (
 		`"cooldown_seconds":{"type":"integer","minimum":0,"maximum":604800,"description":"Quiet time after a wake. Default 1800 (0 for a schedule)."},` +
 		`"state":{"type":"string","enum":["active","paused"]}`
 
+	schemaTriggerItem        = `{"type":"object","properties":{"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["kind"],"additionalProperties":false}`
 	schemaCreateAgentTrigger = `{"type":"object","properties":{` + propAgentID + `,"kind":{"type":"string","enum":["event","rule","schedule"]},` + propTriggerFilters + `},"required":["id","kind"],"additionalProperties":false}`
 	schemaUpdateAgentTrigger = `{"type":"object","properties":{` + propAgentID + `,"trigger_id":{"type":"string","format":"uuid","description":"From list_agent_triggers."},` + propTriggerFilters + `},"required":["id","trigger_id"],"additionalProperties":false}`
 	schemaListAgentWakes     = `{"type":"object","properties":{` + propAgentID + `,` +

@@ -122,6 +122,10 @@ A rule wake also adds one section to the agent's observation, headed with the ag
 The agent's finding follows in the same observation.
 An agent whose owner has lost access starts nothing: the wake is refused and the agent moves to `stopped_lost_access`.
 
+A create can carry a `triggers` list (at most 20).
+The agent and all its triggers are then saved in one step, each trigger checked as a single create would be, and if any is refused nothing is saved.
+Over the CLI, `observe agents create --triggers-file triggers.json` takes the same list as JSON.
+
 ### Backtest
 
 Before you save a trigger, **Backtest** replays it over the last 7 days and saves nothing.

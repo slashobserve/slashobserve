@@ -8103,6 +8103,12 @@ components:
           exclusiveMinimum: true
           maximum: 100000
           description: Default 50.
+        triggers:
+          type: array
+          maxItems: 20
+          description: Triggers saved with the agent, in one step with it. Each is checked like a trigger added later, and a refused one saves nothing.
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false

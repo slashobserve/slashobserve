@@ -18,6 +18,14 @@ func TestSavedAgents(t *testing.T) {
 	if err := os.WriteFile(file, []byte("  Watch checkout\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	triggersFile := filepath.Join(t.TempDir(), "triggers.json")
+	if err := os.WriteFile(triggersFile, []byte(`[{"kind":"schedule","schedule":{"interval_seconds":300}}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badTriggersFile := filepath.Join(t.TempDir(), "bad.json")
+	if err := os.WriteFile(badTriggersFile, []byte(`{"kind":"schedule"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	runCases(t, []cliCase{
 		{
 			name:  "list prints the saved agents",
@@ -52,6 +60,15 @@ func TestSavedAgents(t *testing.T) {
 			out:   "Checkout\n",
 			err:   "Saved agent " + id1 + "\n",
 		},
+		{
+			name:  "create saves the agent with its triggers in one call",
+			args:  []string{"agents", "create", "--name", "Checkout", "--instructions", "Watch it", "--triggers-file", triggersFile},
+			calls: []call{{req: "POST saved-agents", body: `{"name":"Checkout","instructions":"Watch it","triggers":[{"kind":"schedule","schedule":{"interval_seconds":300}}]}`, status: 201, reply: agent("")}},
+			out:   "Checkout\n",
+			err:   "Saved agent " + id1 + "\n",
+		},
+		{name: "create refuses a missing triggers file", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--triggers-file", triggersFile + ".none"}, code: 2, err: "cannot read " + triggersFile + ".none: open " + triggersFile + ".none: no such file or directory\n"},
+		{name: "create refuses a triggers file that is not a list", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--triggers-file", badTriggersFile}, code: 2, err: "--triggers-file must hold a JSON list of trigger bodies: json: cannot unmarshal object into Go value of type []map[string]interface {}\n"},
 		{name: "create needs a name", args: []string{"agents", "create", "--instructions", "x"}, code: 2, err: "--name <name> is required\n"},
 		{name: "create needs instructions", args: []string{"agents", "create", "--name", "n"}, code: 2, err: "--instructions <text> or --instructions-file <path> is required\n"},
 		{name: "create refuses both instruction sources", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--instructions-file", file}, code: 2, err: "--instructions and --instructions-file exclude each other\n"},

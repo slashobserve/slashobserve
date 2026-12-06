@@ -3613,7 +3613,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -9165,6 +9165,8 @@ export interface components {
             cost_cap_usd?: number;
             /** @description Default 50. */
             monthly_cap_usd?: number;
+            /** @description Triggers saved with the agent, in one step with it. Each is checked like a trigger added later, and a refused one saves nothing. */
+            triggers?: components["schemas"]["CreateSavedAgentTriggerRequest"][];
         };
         UpdateSavedAgentRequest: {
             name?: string;
@@ -20432,7 +20434,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["TooLarge"];
-            /** @description A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`) or the model has no price (`model_unpriced`). */
+            /** @description A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`), the model has no price (`model_unpriced`) or a trigger is refused (`invalid_trigger`, `trigger_limit`). */
             422: {
                 headers: {
                     [name: string]: unknown;

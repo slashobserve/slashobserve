@@ -58,6 +58,7 @@ saved-agents:
       `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies.
       `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet.
       A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`.
+      `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`).
       The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
     requestBody:
       required: true
@@ -86,7 +87,7 @@ saved-agents:
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":
-        description: A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`) or the model has no price (`model_unpriced`).
+        description: A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`), the model has no price (`model_unpriced`) or a trigger is refused (`invalid_trigger`, `trigger_limit`).
         content:
           application/json:
             schema:

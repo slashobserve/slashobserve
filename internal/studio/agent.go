@@ -106,6 +106,7 @@ type Input struct {
 	Effort         *string
 	CostCapUSD     *float64
 	MonthlyCapUSD  *float64
+	Triggers       []TriggerInput
 }
 
 type Patch struct {
