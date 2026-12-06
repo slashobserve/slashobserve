@@ -512,3 +512,27 @@ func TestDeactivatingSomeoneEndsTheirConnectedAgentsInEveryWorkspace(t *testing.
 		t.Errorf("activity data = %s", got)
 	}
 }
+
+func TestARevokeThatFailsIsReportedAndLeavesTheGrantsToBeRevokedAgain(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	inSecondWorkspaceOf(e, pat.ID)
+	e.d.Exec(t, `CREATE FUNCTION refuse_revoke() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'revoke refused'; END $$`)
+	e.d.Exec(t, `CREATE TRIGGER refuse_revoke BEFORE UPDATE ON oauth_grants FOR EACH ROW EXECUTE FUNCTION refuse_revoke()`)
+
+	if code, _ := e.do(root, http.MethodDelete, "/api/v1/users/"+pat.ID+"/sessions", ""); code != http.StatusInternalServerError {
+		t.Errorf("sign out with a failing revoke = %d", code)
+	}
+	if code, _ := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusInternalServerError {
+		t.Errorf("deactivate with a failing revoke = %d", code)
+	}
+	e.d.Exec(t, `DROP TRIGGER refuse_revoke ON oauth_grants`)
+	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", ""); code != http.StatusOK {
+		t.Fatalf("deactivate again = %d %v", code, body)
+	}
+	if got := e.one(`SELECT count(*)::text FROM oauth_grants WHERE revoked_at IS NULL`); got != "0" {
+		t.Errorf("%s live grants left after the retry", got)
+	}
+}
