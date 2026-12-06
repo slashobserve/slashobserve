@@ -453,6 +453,34 @@ func TestTheRefreshLoopWaitsForTheAgentThenFetchesEveryInterval(t *testing.T) {
 	}
 }
 
+func TestAWorkspaceServedAfterTheLoopStartedIsFetchedAtOnce(t *testing.T) {
+	t.Parallel()
+	lister := newFakeLister()
+	lister.answers[anthropicEnv] = claudeModels()
+	e := newEnv(t, withLister(lister))
+	served := workspace.NewServed()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		e.svc.RunLists(ctx, served, time.Hour)
+		close(done)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	if n := len(lister.calls()); n != 0 {
+		t.Fatalf("%d requests with no workspace served", n)
+	}
+	served.Serve(serverWS, "default")
+	deadline := time.Now().Add(10 * time.Second)
+	for len(listedIDs(t, e, EnvironmentKey)) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if got := listedIDs(t, e, EnvironmentKey); len(got) == 0 {
+		t.Error("a workspace admitted at runtime was not fetched before the next interval")
+	}
+}
+
 func TestARefreshThatFailsToReachTheAgentStoresNothing(t *testing.T) {
 	t.Parallel()
 	lister := newFakeLister()

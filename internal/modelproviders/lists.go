@@ -261,12 +261,16 @@ func (s *Service) RunLists(ctx context.Context, served *workspace.Served, every 
 	if s.lister == nil {
 		return
 	}
+	served.Each(ctx, func(wctx context.Context) { s.runWorkspaceLists(wctx, every) })
+}
+
+func (s *Service) runWorkspaceLists(ctx context.Context, every time.Duration) {
 	retries := 0
 	for {
 		wait := availabilityPoll
 		if s.lister.Available() {
 			wait = every
-			if s.refreshEveryWorkspace(ctx, served) && retries < maxListRetries {
+			if s.refreshLogged(ctx) && retries < maxListRetries {
 				retries++
 				wait = s.retryEvery
 			} else {
@@ -281,14 +285,10 @@ func (s *Service) RunLists(ctx context.Context, served *workspace.Served, every 
 	}
 }
 
-func (s *Service) refreshEveryWorkspace(ctx context.Context, served *workspace.Served) (transient bool) {
-	for _, w := range served.All() {
-		wctx := workspace.With(ctx, w)
-		again, err := s.refresh(wctx)
-		transient = transient || again
-		if err != nil && ctx.Err() == nil && !errors.Is(err, listing.ErrUnavailable) {
-			s.logger.WarnContext(wctx, "model list refresh failed", logattrs.Failure("model_list_refresh_failed", err)...)
-		}
+func (s *Service) refreshLogged(ctx context.Context) (transient bool) {
+	transient, err := s.refresh(ctx)
+	if err != nil && ctx.Err() == nil && !errors.Is(err, listing.ErrUnavailable) {
+		s.logger.WarnContext(ctx, "model list refresh failed", logattrs.Failure("model_list_refresh_failed", err)...)
 	}
 	return transient
 }
