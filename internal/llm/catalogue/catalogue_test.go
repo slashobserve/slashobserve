@@ -23,6 +23,25 @@ func anthropic() Catalogue {
 	})
 }
 
+func TestDisplayNameTurnsAClaudeIdIntoItsFamilyAndVersionAndLeavesOthersAlone(t *testing.T) {
+	t.Parallel()
+	for id, want := range map[string]string{
+		"claude-haiku-5-5":           "Haiku 5.5",
+		"claude-sonnet-5-5":          "Sonnet 5.5",
+		"claude-opus-5-5":            "Opus 5.5",
+		"claude-fable-5-2":           "Fable 5.2",
+		"claude-sonnet-4-5-20250929": "claude-sonnet-4-5-20250929",
+		"claude-sonnet-4-20250514":   "claude-sonnet-4-20250514",
+		"claude-unpriced":            "claude-unpriced",
+		"gpt-5":                      "gpt-5",
+		"":                           "",
+	} {
+		if got := DisplayName(id); got != want {
+			t.Errorf("DisplayName(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
 func text(s string) *string { return &s }
 
 func TestTheViewListsEachModelWithItsProviderFormIdEffortsAndPrice(t *testing.T) {
@@ -32,7 +51,7 @@ func TestTheViewListsEachModelWithItsProviderFormIdEffortsAndPrice(t *testing.T)
 		t.Fatalf("view = %+v", view)
 	}
 	first := view.Models[0]
-	if first.ID != "anthropic/claude-sonnet-5-5" || first.Provider != "anthropic" || first.Model != "claude-sonnet-5-5" || first.Label != "claude-sonnet-5-5" || !first.Priced {
+	if first.ID != "anthropic/claude-sonnet-5-5" || first.Provider != "anthropic" || first.Model != "claude-sonnet-5-5" || first.Label != "Sonnet 5.5" || !first.Priced {
 		t.Errorf("first = %+v", first)
 	}
 	if !slices.Equal(first.Efforts, anthropicEfforts) || first.DefaultEffort == nil || *first.DefaultEffort != "medium" {

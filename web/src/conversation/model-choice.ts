@@ -87,10 +87,6 @@ export function sentChoice(
   return effort === null ? { model: picked.id } : { model: picked.id, effort }
 }
 
-export function defaultEffortOffered(entry: ModelEntry): boolean {
-  return entry.efforts.length > 0 && entry.default_effort === null
-}
-
 export function withModelChoice<T extends object>(
   input: T,
   sent: SentChoice

@@ -21,7 +21,6 @@ import {
   choiceAfterEffort,
   choiceAfterModel,
   choiceHidden,
-  defaultEffortOffered,
   choiceText,
   providerGroups,
   resolveChoice,
@@ -406,11 +405,8 @@ describe("model choice", () => {
     })
   })
 
-  it("offers a Default effort only where the model has none of its own", () => {
+  it("leaves the effort unset where the model has none of its own", () => {
     const quiet = entry({ default_effort: null })
-    expect(defaultEffortOffered(quiet)).toBe(true)
-    expect(defaultEffortOffered(sonnet)).toBe(false)
-    expect(defaultEffortOffered(haiku)).toBe(false)
     const open = { models: [quiet], default_model: quiet.id }
     expect(resolveChoice(null, open)).toEqual({ entry: quiet, effort: null })
     expect(
