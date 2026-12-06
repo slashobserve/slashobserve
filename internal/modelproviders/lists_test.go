@@ -27,11 +27,11 @@ type fakeLister struct {
 	answers     map[string][]listing.Model
 	failures    map[string]string
 	requested   []listing.Request
-	during      func()
+	during      map[string]func()
 }
 
 func newFakeLister() *fakeLister {
-	return &fakeLister{answers: map[string][]listing.Model{}, failures: map[string]string{}, unavailable: map[string]bool{}}
+	return &fakeLister{answers: map[string][]listing.Model{}, failures: map[string]string{}, unavailable: map[string]bool{}, during: map[string]func(){}}
 }
 
 func (f *fakeLister) Available() bool {
@@ -44,8 +44,8 @@ func (f *fakeLister) List(_ context.Context, req listing.Request) ([]listing.Mod
 	f.mu.Lock()
 	f.requested = append(f.requested, req)
 	key := req.Provider + "@" + req.BaseURL
-	during := f.during
-	f.during = nil
+	during := f.during[key]
+	delete(f.during, key)
 	f.mu.Unlock()
 	if during != nil {
 		during()
@@ -508,8 +508,9 @@ func TestARefreshKeepsTheModelsThatSomethingStillNames(t *testing.T) {
 	uid := uidOf(e, id)
 	e.do(http.MethodPost, "/refresh", "")
 	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	other := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
 	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model) VALUES ($1, $2, 'why', 'ask', 'Ada', $3)`, serverWS.ID, chat, StoredModel(uid, "mistral"))
-	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model, client_id) VALUES ($1, $2, 'why', 'ask', 'Ada', 'claude-new', gen_random_uuid())`, serverWS.ID, chat)
+	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model) VALUES ($1, $2, 'why', 'ask', 'Ada', 'claude-new')`, serverWS.ID, other)
 
 	lister.answers[anthropicEnv] = []listing.Model{{ID: "claude-sonnet-5-5", Label: "Claude Sonnet"}}
 	lister.answers[vllmKey] = []listing.Model{{ID: "llama", Label: "llama"}}
@@ -520,9 +521,9 @@ func TestARefreshKeepsTheModelsThatSomethingStillNames(t *testing.T) {
 	if got := listedIDs(t, e, EnvironmentKey); strings.Join(got, " ") != "claude-sonnet-5-5 claude-new" {
 		t.Errorf("environment list = %v", got)
 	}
-	cat, _ := e.svc.For(e.ctx())
-	if cat.Lost("claude-new") || cat.Lost(StoredModel(uid, "mistral")) {
-		t.Error("a model something names is lost")
+	offered := strings.Join(catalogueIDs(t, e), " ")
+	if !strings.Contains(offered, "anthropic/claude-new") || !strings.Contains(offered, uid+"/mistral") {
+		t.Errorf("a model something names is not offered: %s", offered)
 	}
 
 	e.d.Exec(t, `DELETE FROM chat_queued_turns`)
@@ -533,9 +534,8 @@ func TestARefreshKeepsTheModelsThatSomethingStillNames(t *testing.T) {
 	if got := listedIDs(t, e, EnvironmentKey); strings.Join(got, " ") != "claude-sonnet-5-5" {
 		t.Errorf("environment list once nothing names claude-new = %v", got)
 	}
-	cat, _ = e.svc.For(e.ctx())
-	if !cat.Lost("claude-new") {
-		t.Error("a model that was dropped is not lost")
+	if offered := strings.Join(catalogueIDs(t, e), " "); strings.Contains(offered, "claude-new") || strings.Contains(offered, uid+"/mistral") {
+		t.Errorf("a dropped model is still offered: %s", offered)
 	}
 }
 
@@ -581,7 +581,7 @@ func TestAFetchThatFinishesAfterTheProviderWasRemovedStoresNothing(t *testing.T)
 	id := e.add(openAICompatible("vLLM"))
 	uid := uidOf(e, id)
 
-	lister.during = func() {
+	lister.during[vllmKey] = func() {
 		if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNoContent {
 			t.Errorf("remove = %d %s", r.status, r.raw)
 		}
@@ -607,7 +607,7 @@ func TestAFetchThatStartedBeforeTheAddressOrKeyChangedIsDiscarded(t *testing.T) 
 			uid := uidOf(e, id)
 
 			lister.answers[vllmKey] = []listing.Model{{ID: "from-the-old-address", Label: "x"}}
-			lister.during = func() { e.d.Exec(t, change) }
+			lister.during[vllmKey] = func() { e.d.Exec(t, change) }
 			_ = e.svc.Refresh(e.ctx())
 			if got := listedIDs(t, e, uid); strings.Join(got, " ") != "mistral" {
 				t.Errorf("list = %v, want the one stored before the change", got)
