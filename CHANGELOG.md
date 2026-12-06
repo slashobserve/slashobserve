@@ -60,6 +60,13 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Added
 
+- Multi-workspace mode, off by default: `SLASHOBSERVE_WORKSPACES=multi` serves every active workspace from one install, and each request runs in the workspace its API key or session belongs to (migrations 00046 and 00048).
+  A person's role now lives in their membership of a workspace (`workspace_members`), and the role they had moves to their membership of the first workspace.
+  Install Admins manage workspaces and people: in multi mode only an install Admin deactivates, reactivates, deletes or signs out a person, and `first_user` and `SLASHOBSERVE_ADMIN_EMAILS` grant Admin in the first workspace and install Admin.
+  `SLASHOBSERVE_OIDC_GROUP_ROLES` accepts `group=slug:role` to map a group to a role in one workspace; a value without a workspace still means the first one.
+  A workspace is created, suspended, resumed or deleted, and a deleted workspace's rows are purged once no server serves it; its audit events stay until audit retention removes them.
+  In multi mode, sign-ins and workspace changes go to an install-level audit, which audit retention also prunes.
+  Single mode is unchanged.
 - Saved agents in the new Agent Studio, the Agents page renamed.
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
@@ -172,6 +179,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- An invite is judged by membership of its own workspace, and a person who already exists accepts their pending invites at their next sign-in.
 - A run or draft whose model provider refuses the API key (a 401 or 403, or an authentication or permission error) now fails with the new code `provider_auth` instead of `provider_error`.
   It is not retried and offers no Resume, and the run card says the key was refused and where an Admin replaces it: Settings > Models for a provider added there, the server's `SLASHOBSERVE_LLM_*` environment otherwise.
 - The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
