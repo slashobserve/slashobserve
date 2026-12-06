@@ -467,7 +467,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return described("findings_setup_failed", err)
 	}
 	publicLinks := public.New(database, folderAccess, dashboardsService, registry, cfg.PublicURL, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
-	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, logger)
+	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"
 	viewersService := viewers.New(database)
 	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, PublicURL: cfg.PublicURL, Logger: logger, Job: healthJob})
@@ -745,7 +745,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
 		},
-		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
+		Public:          []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
+		PublicWorkspace: publicLinksHandler.InLinkWorkspace,
 		Mounts: slices.Concat([]server.Mount{{
 			Path: "/mcp",
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{

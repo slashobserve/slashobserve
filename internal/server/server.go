@@ -64,6 +64,7 @@ type Options struct {
 	DatasourceUsage DatasourceUsage
 	API             []Registrar
 	Public          []PublicRegistrar
+	PublicWorkspace gin.HandlerFunc
 	Mounts          []Mount
 	Redirects       Redirects
 	Metrics         RequestMetrics
@@ -109,6 +110,9 @@ func New(opts Options) (http.Handler, error) {
 		opts.Logger.Warn("api contract check enabled")
 	}
 	public := apiGroup.Group(publicPrefix, noStore)
+	if opts.PublicWorkspace != nil {
+		public.Use(opts.PublicWorkspace)
+	}
 	for _, r := range opts.Public {
 		r.RegisterPublic(public)
 	}

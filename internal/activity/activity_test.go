@@ -101,7 +101,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', coalesce($1::uuid, general_folde
 }
 
 func (e *env) observation(t *testing.T, title string, by auth.Principal) string {
-	return scalar[string](t, e.d, `INSERT INTO observations (folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES (general_folder_id(), $1, 'user', $2, $3) RETURNING id::text`, title, by.ID, by.Name)
+	return scalar[string](t, e.d, `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', general_folder_id(), $1, 'user', $2, $3) RETURNING id::text`, title, by.ID, by.Name)
 }
 
 func by(p auth.Principal) actor.Actor {

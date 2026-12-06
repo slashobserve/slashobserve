@@ -52,7 +52,7 @@ func TestExistingFindsWhatAlreadyCoversTheAskWhereTheCallerMayLook(t *testing.T)
 	hidden := e.dashboard("Node Exporter Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
 	e.indexed(hidden, 1, nodeTerms(40))
 	e.dashboard("Billing", "")
-	obs := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	obs := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 	e.indexed(obs, 0, nodeTerms(0))
 
 	got, err := svc.Existing(t.Context(), ed, ExistingRequest{AskInput: AskInput{Text: "create a node exporter dashboard", DatasourceTypes: []string{"prometheus"}}})
@@ -121,7 +121,7 @@ func TestExistingGradesAnObservationWithDataPanelsAsTheSame(t *testing.T) {
 	e := newEnv(t)
 	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
 	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
-	obs := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	obs := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 	e.indexed(obs, 0, nodeTerms(2))
 
 	got, err := svc.Existing(t.Context(), e.people["Ed"], ExistingRequest{AskInput: AskInput{Text: "node exporter outage"}})
@@ -170,7 +170,7 @@ func TestResolveFillsWhatItIsNowAndLeavesOutWhatTheCallerCannotSee(t *testing.T)
 	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
 	open := e.dashboard("Node Exporter Full", "")
 	hidden := e.dashboard("Node Exporter Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
-	obs := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Node exporter outage', 'down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	obs := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Node exporter outage', 'down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 
 	refs := []Ref{{KindDashboard, open}, {KindDashboard, hidden}, {KindObservation, obs}, {KindDashboard, "not-a-uuid"}, {KindComment, open}}
 	got, err := svc.Resolve(t.Context(), e.people["Ed"], refs)
