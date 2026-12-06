@@ -1261,6 +1261,15 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
+func seedSettings(ctx context.Context, settings *workspacesettings.Store, kept *workspace.Served) error {
+	for _, w := range kept.All() {
+		if err := settings.SeedFromEnvironment(workspace.With(ctx, w)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type bootWorkspaces struct {
 	first  workspace.Workspace
 	served *workspace.Served
@@ -1280,12 +1289,12 @@ func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacese
 	if err := refuseOtherWorkspaces(ctx, database.Queries(), cfg.Workspaces); err != nil {
 		return applied, bootWorkspaces{}, err
 	}
-	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {
-		return applied, bootWorkspaces{}, withheld("workspace_settings_failed", err)
-	}
 	served, kept, err := servedAtBoot(workspace.With(ctx, ws), database.Queries(), ws, cfg.Workspaces)
 	if err != nil {
 		return applied, bootWorkspaces{}, err
+	}
+	if err := seedSettings(ctx, settings, kept); err != nil {
+		return applied, bootWorkspaces{}, withheld("workspace_settings_failed", err)
 	}
 	phases.Enter(server.PhaseProvisioning)
 	return applied, bootWorkspaces{first: ws, served: served, kept: kept}, nil

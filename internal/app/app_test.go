@@ -39,6 +39,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -637,5 +638,26 @@ func TestHostOfNamesTheHostWithoutThePortOrNothing(t *testing.T) {
 	u, _ := url.Parse("https://gateway.example.com:8443/v1")
 	if got := hostOf(u); got != "gateway.example.com" {
 		t.Errorf("host = %q", got)
+	}
+}
+
+func TestABootSeedsTheEnvironmentsSettingsIntoEveryKeptWorkspace(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'paused', 'Paused', 'suspended')`)
+	_, kept, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), config.WorkspacesMulti)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger, _ := logtest.New()
+	if err := seedSettings(t.Context(), workspacesettings.New(d.DB, logger, map[string]string{"run_limit": "5"}), kept); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT string_agg(w.slug || ':' || s.value || ':' || s.source, ' ' ORDER BY w.slug) FROM workspace_settings s JOIN workspaces w ON w.id = s.workspace_id WHERE s.key = 'run_limit'`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "default:5:environment paused:5:environment" {
+		t.Errorf("seeded %s", got)
 	}
 }
