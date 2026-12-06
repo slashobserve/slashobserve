@@ -7,6 +7,7 @@ The built-in agent turns a prompt into a saved dashboard version by calling tool
 It writes no dashboard text of its own.
 The only dashboard a run produces is a complete [ObserveSpec](observespec.md) document saved through a tool, and a run that only answers a question ends in a saved finding.
 The agent is on only when an LLM provider is configured; see [LLM providers](../connect/llm-providers.md).
+This page explains how a run works: the tool loop, what a save checks, whose permissions it uses, and the limits, guards and failure codes that bound it.
 
 For example, you type "show checkout error rate and p95 latency by route" in the chat home.
 The agent lists the real metrics and labels in your Prometheus, drafts one panel, runs its query to see that it returns data, and saves it.
@@ -736,3 +737,23 @@ See [Run cost](../connect/llm-providers.md#run-cost) for the price table.
 | `SLASHOBSERVE_LLM_MAX_TOKENS` | 16000 | Output limit of a model call. |
 
 [Configuration](../reference/configuration.md) describes every variable.
+
+## Related resources
+
+How-to guides:
+
+- [Chat and follow-ups](../use/chat.md) to ask the agent for a dashboard and watch the build.
+- [LLM providers](../connect/llm-providers.md) and [Local models](../connect/local-models.md) to connect a model.
+- [Models and providers](../operate/models-and-providers.md) to offer more models.
+
+Concepts:
+
+- [ObserveSpec](observespec.md), the document a run saves.
+- [Investigate](investigate.md), the run that ends in a finding.
+- [Proposals](proposals.md), where a revision ends.
+- [Versions](versions.md), what a save records.
+
+Reference:
+
+- [Configuration](../reference/configuration.md#llm) for the settings that shape a run.
+- [MCP](../use/mcp.md) for the tools a connected agent calls.

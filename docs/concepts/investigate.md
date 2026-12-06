@@ -12,28 +12,21 @@ The agent queries the error and latency series, then saves a short conclusion wi
 The conclusion and the panels appear in an observation at `/o/<id>`, filed in the dashboard's folder.
 
 [Investigate](../use/investigate.md) covers asking from the web app.
-This page covers what an investigation is, what it may do, and how to start one from the CLI, the HTTP API and MCP.
+This page explains what an investigation is, what it may do, and how to start one from the CLI, the HTTP API and MCP.
 
 ## Start an investigation
 
-1. Sign in once with a service-account key with the Editor role, as [CLI](../use/cli.md#sign-in) shows.
-2. Ask the question:
+From the CLI, sign in once with a service-account key with the Editor role, as [CLI](../use/cli.md#sign-in) shows, then ask the question:
 
-   ```sh
-   observe investigate why did checkout errors rise after 10:00
-   ```
+```sh
+observe investigate why did checkout errors rise after 10:00
+```
 
-   The command follows the run while the agent reads your datasources, then prints the finding with its title, its answer and its address.
-3. Narrow the question with a flag.
-   `--dashboard <id>` makes the question about a dashboard, and `--panel <panel-id>` narrows it to one of its panels.
-   `--from now-6h --to now` sets the window the agent looks at.
-
-   ```sh
-   observe investigate --dashboard <id> --panel <panel-id> --from now-6h --to now what changed
-   ```
-
-4. To write into an observation you already have, pass `--observation <id>`.
-   Without it, the investigation is private: its finding stays on the run until you save it with `observe save-answer <request-id>`.
+The command follows the run while the agent reads your datasources, then prints the finding with its title, its answer and its address.
+[Start one from a terminal](../use/investigate.md#start-one-from-a-terminal) shows the same, and [`observe investigate` flags](#observe-investigate-flags) lists every flag.
+`--dashboard`, `--panel`, `--from` and `--to` narrow the question.
+`--observation <id>` writes the finding into an observation you already have.
+Without it, the investigation is private: its finding stays on the run until you save it with `observe save-answer <request-id>`.
 
 From the HTTP API, send `POST /api/v1/observe` with `kind` set to `investigate`:
 
@@ -532,3 +525,20 @@ For a saved finding, use `/api/v1/observations`, `create_observation` with `add_
 
 `save_finding` is also offered in a new-dashboard or revision request that only asks a question.
 There the answer stays on the request, where its asker and Admins can read it, until the asker files it as an observation.
+
+## Related resources
+
+How-to guides:
+
+- [Investigate](../use/investigate.md) to ask from the web app and read a finding.
+- [Chat and follow-ups](../use/chat.md) to continue an investigation in a chat.
+- [Observations](../use/observations.md) for the page a finding is written into.
+- [CLI](../use/cli.md) and [MCP](../use/mcp.md) to start one from a terminal or an agent of your own.
+
+Concepts:
+
+- [How the agent builds a dashboard](agent.md) for the tool loop, limits and guards every run shares.
+
+Reference:
+
+- [Configuration](../reference/configuration.md) for the settings that bound an investigation.

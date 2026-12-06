@@ -7,6 +7,7 @@ ObserveSpec is the JSON format of a SlashObserve dashboard.
 Every saved version of a dashboard is one ObserveSpec document, and the web app, the agent, MCP clients, the API and the Grafana importer all read and write the same one.
 The current format is version `0`, and each document says so in `specVersion`.
 You work with it when you export a dashboard as JSON to keep it in Git, edit it by hand, apply it from the CLI, or read and write it through the API and MCP.
+This page explains what a document contains: the dashboard, its panels and layout, queries and datasources, expressions, field options, transforms, rows and repeats, and how it is validated.
 
 For example, this is a whole dashboard with one panel:
 
@@ -919,3 +920,17 @@ Its `$id` is `https://slashobserve.com/schemas/observespec.v0.json`, and the doc
 Over MCP, `get_spec_guide` returns the authoring guide, the schema and an example for a model that has not seen them (see [MCP](../use/mcp.md)); inside an agent run it returns only the schema.
 
 A document cannot carry a `$schema` field, because the schema refuses unknown fields.
+
+## Related resources
+
+How-to guides:
+
+- [Dashboards as code](../use/dashboards-as-code.md) to keep documents in Git and apply them from a CI job.
+- [Edit a panel](../use/edit-panel.md) to change a panel and save a version.
+- [Import Grafana dashboards](../use/import-grafana.md) for what each Grafana option becomes.
+- [MCP](../use/mcp.md) to read and write documents from an agent of your own.
+
+Concepts:
+
+- [Datasources and variables](datasources-and-variables.md) for the fields that name a datasource and a variable.
+- [Versions](versions.md) for how a saved document becomes a version.

@@ -10,6 +10,7 @@ A version holds the whole [ObserveSpec](observespec.md) document as it was saved
 For example, Sam renames the dashboard and saves, and it goes from version 4 to version 5 with the summary `Rename to "Checkout latency"`.
 Version 4 is still there.
 If the rename was a mistake, you restore version 4, and the dashboard becomes version 6 with the contents of version 4.
+This page explains what saves a version and what it records, and how to compare, restore and duplicate versions and comment on panels.
 
 ## Compare versions
 
@@ -194,3 +195,15 @@ Details of a restore:
 
 - The summary is at most 500 characters over the API and at most 200 over MCP.
 - The restore answers `201` with the new version, and `Location` points at it.
+
+## Related resources
+
+How-to guides:
+
+- [Comments, agent requests and versions](../use/review.md) to review a dashboard in the web app.
+- [CLI](../use/cli.md) and [MCP](../use/mcp.md) to read and restore versions from a terminal or an agent.
+
+Concepts:
+
+- [ObserveSpec](observespec.md), the document every version holds.
+- [Proposals](proposals.md), where a change waits before it becomes a version.

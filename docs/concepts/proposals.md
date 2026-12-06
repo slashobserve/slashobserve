@@ -6,6 +6,7 @@ description: How every change the agent makes to a dashboard, and a change from 
 A proposal is a change to a dashboard that is saved for review instead of into the dashboard.
 It holds a whole [ObserveSpec](observespec.md) document and the version it builds on, and it changes nothing until a person who can edit merges it.
 Merging saves it as the next [version](versions.md) of the dashboard.
+This page explains who gets a proposal and who it waits for, and how to review, resolve, make, change, merge and discard one.
 
 Every revise run ends in a proposal, whoever asked for it, so the agent never changes a dashboard by itself.
 For example, Ana can edit the Checkout dashboard and asks the agent to add a p95 latency row.
@@ -259,3 +260,18 @@ Details of the list:
 - `update_dashboard` and `update_panels` save a proposal in the cases above and answer `proposed` with the `proposal_id`.
 - A save on an older version merges onto the latest one when it changed none of the panels, variables and settings that the newer versions changed.
 - `list_proposals`, `get_proposal`, `merge_proposal` and `discard_proposal` are the routes above as tools.
+
+## Related resources
+
+How-to guides:
+
+- [CLI](../use/cli.md#proposals) to list, show, merge and discard proposals from a terminal.
+- [MCP](../use/mcp.md) for the tools a connected agent uses.
+- [Agents](../use/agents.md#direct-and-propose-mode) to choose whether a connected agent saves directly or proposes.
+- [Inbox](../use/inbox.md) for where a proposal waiting for you appears.
+
+Concepts:
+
+- [Versions](versions.md), where a merged proposal lands.
+- [ObserveSpec](observespec.md), the document a proposal holds.
+- [How the agent builds a dashboard](agent.md#a-revision-ends-in-a-proposal) for the revise run that ends in one.

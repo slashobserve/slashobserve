@@ -7,6 +7,7 @@ A datasource is a configured connection to a backend such as Prometheus or Loki,
 A variable lets a viewer change what a dashboard's queries use, so one dashboard serves many services or environments without anyone editing the document.
 Use a datasource uid in every panel, and add variables when viewers need to filter, switch service or switch environment.
 Both are fields of the [ObserveSpec](observespec.md) document.
+This page explains how a dashboard names its datasources, the eight variable types, and how multi-value, All, datasource and ad hoc variables work, with the formats and limits.
 
 For example, a dashboard can offer a `job` dropdown, and the viewer's choice replaces `$job` in every query:
 
@@ -417,3 +418,19 @@ Details of the full list:
 | Ad hoc or group by `keys` | 100 |
 | Group by labels | 20 |
 | Datasource uid | 40 characters |
+
+## Related resources
+
+How-to guides:
+
+- [Add datasources in the app](../connect/datasources-in-the-app.md) to add a datasource without a file.
+- [Datasources file](../reference/datasources-file.md) to keep datasources in version control.
+- [Edit a panel](../use/edit-panel.md) to change a panel's queries and variables.
+
+Concepts:
+
+- [ObserveSpec](observespec.md), where variables and datasources are fields.
+
+Datasource types:
+
+- [Prometheus](../connect/prometheus.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md), [Jaeger](../connect/jaeger.md), [ClickHouse](../connect/clickhouse.md), [Elasticsearch](../connect/elasticsearch.md) and [OpenSearch](../connect/opensearch.md).

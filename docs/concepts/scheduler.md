@@ -9,6 +9,7 @@ Each job has a name and an interval, and it runs once per interval across all th
 For example, `activity_prune` runs every hour.
 If you run three servers against one Postgres, one of them runs it at 10:00, one of them runs it at 11:00, and the others skip each run.
 You do not configure the schedule, and you do not start a second scheduler.
+This page explains how a job runs, what happens when a server stops, and lists every job with its interval.
 
 You see jobs in three places.
 An Admin lists them with `GET /api/v1/jobs`, which gives each job's `state`: `running`, `interrupted`, `due` or `waiting`.
@@ -178,3 +179,9 @@ Details of `workspace_purge`:
 | `slashobserve_scheduler_job_running` | gauge | `job` | 1 while this server runs the job. |
 
 The `outcome` is `succeeded`, `failed`, or `interrupted` for a run stopped by a shutdown.
+
+## Related resources
+
+- [Metrics](../operate/metrics.md) for how the server serves the scheduler series.
+- [Run more than one server](../operate/scaling.md) for what a fleet sharing one database counts on.
+- [Audit trail](../operate/audit.md) for where a failed run's `job.run` event is stored.
