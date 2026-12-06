@@ -186,6 +186,7 @@ func TestStructuredScopesTheDatasourcesAndGuide(t *testing.T) {
 	task := Task{
 		Mode: tools.ModeSuggest, Source: "web", Prompt: "why", PanelID: "p1", From: &from, TimeZone: "Europe/Berlin", AsOf: &asOf,
 		Attempt: 2, Observations: []string{"o1"}, Datasources: []string{"prom", "audit"}, Pointer: Pointer{BlockID: "b1", ThreadAsk: true},
+		Context: []revisions.ContextRef{{Kind: revisions.ContextDashboard, ID: "d1", Name: "Checkout"}},
 	}
 	d := dashboard(t)
 	build := &dashboards.Build{BaseVersion: 4, Spec: d, Saves: 2, PlannedPanels: 3}
@@ -199,6 +200,7 @@ func TestStructuredScopesTheDatasourcesAndGuide(t *testing.T) {
 		Zone: &tools.BriefZone{Label: "CET", OffsetSeconds: 3600}, AsOf: &asOf, Attempt: 2, Observations: []string{"o1"},
 		Pointer:        tools.BriefPointer{BlockID: s("b1"), ThreadAsk: true},
 		DatasourceUIDs: []string{"prom", "audit"}, Services: []string{},
+		Context: []revisions.ContextRef{{Kind: revisions.ContextDashboard, ID: "d1", Name: "Checkout"}},
 	}
 	if !reflect.DeepEqual(got.Request, wantRequest) {
 		t.Errorf("request = %+v\nwant %+v", got.Request, wantRequest)

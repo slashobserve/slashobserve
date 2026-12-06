@@ -201,6 +201,26 @@ export const runBrief = z.object({
     }),
     datasource_uids: z.array(z.string()).default([]),
     services: z.array(z.string()).default([]),
+    context: z
+      .array(
+        z.object({
+          kind: z.enum([
+            "dashboard",
+            "panel",
+            "observation",
+            "saved_search",
+            "datasource",
+            "service",
+            "time_range",
+          ]),
+          id: z.string().nullish(),
+          parent_id: z.string().nullish(),
+          name: z.string().nullish(),
+          from: z.string().nullish(),
+          to: z.string().nullish(),
+        })
+      )
+      .default([]),
   }),
   current: z
     .object({

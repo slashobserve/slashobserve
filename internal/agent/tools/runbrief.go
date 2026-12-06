@@ -7,6 +7,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/anchor"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -41,6 +42,8 @@ type BriefRequest struct {
 
 	DatasourceUIDs []string `json:"datasource_uids"`
 	Services       []string `json:"services"`
+
+	Context []revisions.ContextRef `json:"context"`
 }
 
 type BriefZone struct {
