@@ -663,7 +663,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	datasourceAdmin := datasourceadmin.New(datasourceadmin.Deps{
 		DB: database, Registry: registry, Slots: slots, Key: keyring,
-		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Logger: logger,
+		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Settings: workspaceSettings, Logger: logger,
 	})
 	if err := datasourceAdmin.Load(ctx); err != nil {
 		return withheld("datasources_load_failed", err)

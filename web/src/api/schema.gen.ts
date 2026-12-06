@@ -13259,7 +13259,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["TooLarge"];
-            /** @description The definition is not valid (`invalid_datasource`, with the fields to fix), 100 datasources already exist (`too_many_datasources`), or the outbound allowlist is full (`too_many_domains`). */
+            /** @description The definition is not valid (`invalid_datasource`, with the fields to fix), 100 datasources already exist (`too_many_datasources`), the workspace's datasource limit is reached (`datasource_limit`), or the outbound allowlist is full (`too_many_domains`). */
             422: {
                 headers: {
                     [name: string]: unknown;

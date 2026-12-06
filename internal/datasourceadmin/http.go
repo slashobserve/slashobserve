@@ -162,6 +162,7 @@ func (h *Handler) test(c *gin.Context) {
 func (h *Handler) fail(c *gin.Context, action string, err error) {
 	var invalidErr *InvalidError
 	var inUse *InUseError
+	var limited *LimitError
 	if clientgone.Handle(c, h.logger, action, err) {
 		return
 	}
@@ -182,6 +183,8 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	case errors.As(err, &inUse):
 		h.failInUse(c, inUse)
 	case folders.AbortRestricted(c, err):
+	case errors.As(err, &limited):
+		httpapi.AbortError(c, http.StatusUnprocessableEntity, "datasource_limit", limited.Error())
 	case errors.Is(err, ErrTooMany):
 		httpapi.AbortError(c, http.StatusUnprocessableEntity, "too_many_datasources", "at most 100 datasources can be added in the app")
 	case errors.Is(err, ErrAllowlistFull):
