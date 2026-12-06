@@ -212,6 +212,28 @@ describe("EffortSlider", () => {
     expect(screen.getByText("High")).toBeVisible()
   })
 
+  it("lets a model with one effort and no default be set to it and back", async () => {
+    const user = userEvent.setup()
+    const seen = vi.fn<(effort: string | null) => void>()
+    render(<Held efforts={["high"]} start={null} seen={seen} />)
+    expect(screen.queryByRole("slider")).toBeNull()
+    expect(screen.getByText("Default")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Use default" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Use High" }))
+    expect(seen).toHaveBeenLastCalledWith("high")
+    expect(screen.getByText("High")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Use High" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Use default" }))
+    expect(seen).toHaveBeenLastCalledWith(null)
+    expect(screen.getByRole("button", { name: "Use High" })).toBeVisible()
+  })
+
+  it("offers no choice for one effort that is already the model's default", () => {
+    render(<Held efforts={["high"]} start={null} defaultEffort="high" />)
+    expect(screen.getByText("Default · High")).toBeVisible()
+    expect(screen.queryByRole("button")).toBeNull()
+  })
+
   it("keeps a 44px row for the touch targets on a phone", () => {
     render(<Held efforts={five} start="max" compact />)
     expect(screen.getByRole("button", { name: "Use default" })).toHaveClass(
