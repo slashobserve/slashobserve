@@ -12,7 +12,7 @@ func TestSavedAgentsOfAnOlderDatabaseKeepAMonthlyBudgetTheirRunCapFits(t *testin
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 32); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 33); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)

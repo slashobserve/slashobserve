@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00036 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00035 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -62,6 +62,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The API is `/api/v1/saved-agents`, the MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and the CLI is `observe agents`.
 - Monthly budgets and an Admin pause for saved agents.
   Each saved agent has a `monthly_cap_usd` (default 50, at most 100000) on top of its `cost_cap_usd` per run, which may not exceed it.
+  Saved agents from before monthly budgets get a monthly budget of 50 US dollars, or their per-run budget when that is higher, and Run now counts the per-run budget of runs still going against the month, so several quick runs cannot overspend it.
   The month is the calendar month in UTC and its spend is the sum of the agent's runs' `cost_usd`; a run whose model had no price counts as its per-run cap, never as zero, and a run is capped at what is left of the month.
   At the cap the agent moves to `paused_budget`, within a minute through a leader-only job or at once when someone runs it, and runs again when the month turns or its cap is raised; `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` still applies on top.
   `GET /api/v1/saved-agents` and the agent itself now return `monthly_cap_usd`, `spent_this_month_usd` and `state_changed_at`, `POST` and `PATCH` take `monthly_cap_usd`, `observe agents create` and `update` take `--monthly-budget`, and the MCP tools take `monthly_cap_usd`.
