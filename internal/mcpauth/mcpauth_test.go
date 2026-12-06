@@ -22,13 +22,10 @@ func TestMetadataDescribesThisServerAsIssuerAndItsMCPURLAsTheResource(t *testing
 	t.Parallel()
 	e := newEnv(t)
 	if got := e.srv.Paths(); !slices.Equal(got, []string{
-		"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server",
+		"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/w/:slug/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server",
 		"/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke",
 	}) {
 		t.Errorf("Paths = %v", got)
-	}
-	if got := e.srv.ResourceMetadataURL(); got != "http://so.test/.well-known/oauth-protected-resource/mcp" {
-		t.Errorf("ResourceMetadataURL = %s", got)
 	}
 	get := func(method, path string) *httptest.ResponseRecorder {
 		return e.serve(httptest.NewRequestWithContext(t.Context(), method, path, nil))
@@ -249,7 +246,7 @@ func TestAConnectionRunsFromRegistrationToAnAuthenticatedAccessToken(t *testing.
 	delete(shown, "expires_at")
 	delete(shown["client"].(map[string]any), "registered_at")
 	body, _ := json.Marshal(shown)
-	want := fmt.Sprintf(`{"client":{"id":%q,"local":true,"name":%q,"redirect_host":"127.0.0.1:43110"},"id":%q,"person":{"email":"ana@example.com","id":%q,"name":"Ana","role":"editor"},"replaces_grant":false}`, client, clientName, id, ana.ID)
+	want := fmt.Sprintf(`{"client":{"id":%q,"local":true,"name":%q,"redirect_host":"127.0.0.1:43110"},"id":%q,"person":{"email":"ana@example.com","id":%q,"name":"Ana","role":"editor"},"replaces_grant":false,"workspace":null}`, client, clientName, id, ana.ID)
 	if string(body) != want {
 		t.Errorf("request = %s\nwant      %s", body, want)
 	}
@@ -815,7 +812,7 @@ func TestPruneJobRemovesOnlyStaleRows(t *testing.T) {
 	e.d.Exec(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at, created_at, revoked_at, revoked_reason) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, now() + interval '1 day', now() - interval '40 days', now() - interval '31 days', 'person')`, live.clientID, ana.ID, resourceURL)
 	e.d.Exec(t, `INSERT INTO oauth_codes (workspace_id, code_hash, client_id, user_id, redirect_uri, code_challenge, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, now() - interval '11 minutes')`,
 		sha("old code"), live.clientID, ana.ID, callback, challengeOf(verifier), resourceURL)
-	e.d.Exec(t, `INSERT INTO oauth_requests (workspace_id, client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, now() - interval '1 second', $5)`,
+	e.d.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash) VALUES ($1, $2, $3, $4, now() - interval '1 second', $5)`,
 		live.clientID, callback, challengeOf(verifier), resourceURL, sha("browser"))
 	e.d.Exec(t, `UPDATE oauth_tokens SET expires_at = now() - interval '1 second' WHERE kind = 'access'`)
 	if err := PruneJob(e.d.DB)(t.Context()); err != nil {

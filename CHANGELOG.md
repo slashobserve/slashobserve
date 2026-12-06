@@ -82,6 +82,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - The API keys page's CLI and MCP snippets use the workspace's address.
 - The People page's deactivate, reactivate, remove and sign out everywhere, and the CLI sign-in page, call the install's root API.
 - The CLI sign-in and MCP connect pages open for a signed-in person at the server's own address in multi-workspace mode.
+- An MCP client can connect to one workspace at `<public url>/w/<slug>/mcp`, or connect `<public url>/mcp` and pick the workspace on the consent page; a connection works only in the workspace it was approved in.
 - In multi-workspace mode, opening the server's root address takes you to the workspace you last opened in that browser, while you are still a member of it.
 - A person who belongs to no workspace sees up to three install Admins they can ask for an invite; `GET /api/v1/me/workspaces` returns them in `ask`.
 - With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
@@ -257,6 +258,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.
+- A pending MCP connection request now belongs to the install rather than a workspace (migration 00052), and the cap of 10000 pending requests counts across the install; a connection approved on `/mcp` before the server had several workspaces keeps working.
 
 ### Fixed
 

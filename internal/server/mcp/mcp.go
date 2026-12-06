@@ -65,7 +65,7 @@ type RunSessions interface {
 
 type Options struct {
 	PublicURL           *url.URL
-	ResourceMetadataURL string
+	ResourceMetadataURL func(context.Context) string
 	Version             string
 	Logger              *slog.Logger
 	Runs                RunSessions
@@ -90,7 +90,7 @@ type handler struct {
 	authn       Authenticator
 	logger      *slog.Logger
 	origin      *url.URL
-	metadataURL string
+	metadataURL func(context.Context) string
 	transport   http.Handler
 	slots       slots
 	types       func(context.Context) []spec.DatasourceType
@@ -410,7 +410,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	header := r.Header.Get("Authorization")
 	if header == "" {
-		h.unauthenticated(w, "authentication required", false)
+		h.unauthenticated(w, r, "authentication required", false)
 		return
 	}
 	cred, ok, err := h.authn.Authenticate(r.Context(), header)
@@ -425,7 +425,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok || (cred.Loopback && !isLoopbackPeer(r)) || !ofNamedWorkspace(r.Context(), cred) {
 		auth.RejectCredential(r.Context(), header)
-		h.unauthenticated(w, "invalid credentials", true)
+		h.unauthenticated(w, r, "invalid credentials", true)
 		return
 	}
 	if cred.Workspace != nil {
@@ -635,10 +635,10 @@ func canonicalHost(u *url.URL) string {
 	return net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
-func (h *handler) unauthenticated(w http.ResponseWriter, message string, tokenRefused bool) {
+func (h *handler) unauthenticated(w http.ResponseWriter, r *http.Request, message string, tokenRefused bool) {
 	challenge := `Bearer realm="slashobserve"`
-	if h.metadataURL != "" {
-		challenge += `, resource_metadata="` + h.metadataURL + `"`
+	if h.metadataURL != nil {
+		challenge += `, resource_metadata="` + h.metadataURL(r.Context()) + `"`
 		if tokenRefused {
 			challenge += `, error="invalid_token"`
 		}

@@ -71,6 +71,16 @@ These clients reach the server from Anthropic's servers, so `SLASHOBSERVE_PUBLIC
 A server on `localhost` cannot be added.
 The consent page marks these clients **Unverified** because the browser returns to `claude.ai`, not to your computer: approve when that is the host you started connecting from.
 
+### Connect to a second workspace
+
+On a server with several workspaces, each workspace has its own MCP address, `<public url>/w/<slug>/mcp`.
+Add one server entry per workspace, each with that workspace's address, and approve each once.
+You can also connect `<public url>/mcp` and pick the workspace on the consent page, which lists the workspaces you belong to.
+A connection works only in the workspace it was approved in: the server refuses its token under another workspace's address.
+A consent link for one workspace's address offers Approve only in that workspace, and answers `409` with the code `wrong_workspace` anywhere else.
+After a workspace is renamed, a connection keeps working once the client uses the new address.
+A connection approved on `<public url>/mcp` before the server had several workspaces keeps working in the workspace it was approved in.
+
 ### What an approved connection can do
 
 After you approve, the client acts with your role and your folder access, re-read on every call, so a role change takes effect at once.
@@ -566,6 +576,7 @@ This section has every rule that applies to all tools, then one entry for each t
 
 - Browser sessions are not accepted on `/mcp`, and an OAuth access token is accepted nowhere else.
 - A request without a token, or with one the server refuses, gets `401` with `WWW-Authenticate: Bearer realm="slashobserve", resource_metadata="<public url>/.well-known/oauth-protected-resource/mcp"`.
+  Under a workspace's address it names `<public url>/.well-known/oauth-protected-resource/w/<slug>/mcp` instead.
   That header is how an MCP client finds the sign-in.
   A refused token adds `error="invalid_token"`.
 - The endpoint is stateless.

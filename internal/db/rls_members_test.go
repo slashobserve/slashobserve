@@ -130,7 +130,7 @@ func TestTheMembershipMigrationKeepsEveryPersonsRole(t *testing.T) {
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_class WHERE relname = 'workspace_members'`); n != 0 {
 		t.Error("workspace_members survives the way back")
 	}
-	for _, problem := range isolationProblemsExcept(t, raw, []string{"user_invites"}) {
+	for _, problem := range withoutSharedAfter(isolationProblemsExcept(t, raw, []string{"user_invites"}), 45) {
 		t.Errorf("after the way back: %s", problem)
 	}
 }

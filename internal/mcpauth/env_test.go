@@ -63,7 +63,10 @@ type env struct {
 	people map[string]auth.Principal
 	logs   *logtest.Capture
 	flush  func()
+	audit  gin.HandlerFunc
 }
+
+const workspaceHeader = "X-Workspace"
 
 func newEnv(t *testing.T) *env { return newEnvAt(t, publicURL) }
 
@@ -80,18 +83,32 @@ func newEnvAt(t *testing.T, public string) *env {
 		t.Fatal(err)
 	}
 	mw, flush := audittest.Middleware(t, d)
-	e := &env{t: t, d: d, srv: New(Config{PublicURL: u, Logger: logger, Served: workspace.NewServed(workspace.Default())}, d.DB, people), engine: gin.New(), people: map[string]auth.Principal{}, logs: logs, flush: flush}
-	e.engine.Use(mw)
+	e := &env{t: t, d: d, people: map[string]auth.Principal{}, logs: logs, flush: flush, audit: mw}
+	e.route(New(Config{PublicURL: u, Logger: logger, Served: workspace.NewServed(workspace.Default())}, d.DB, people))
+	return e
+}
+
+func (e *env) route(srv *Server) {
+	e.srv, e.engine = srv, gin.New()
+	e.engine.Use(e.audit)
 	for _, path := range e.srv.Paths() {
 		e.engine.Any(path, gin.WrapH(e.srv))
 	}
 	api := e.engine.Group("/api/v1", func(c *gin.Context) {
-		if p, ok := e.people[c.GetHeader("X-As")]; ok {
-			c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
+		ctx := c.Request.Context()
+		if slug := c.GetHeader(workspaceHeader); slug != "" {
+			w, ok := e.srv.served.BySlug(slug)
+			if !ok {
+				w = workspace.Nowhere()
+			}
+			ctx = workspace.WithNamed(ctx, workspace.Name{Slug: slug, Workspace: w})
 		}
+		if p, ok := e.people[c.GetHeader("X-As")]; ok {
+			ctx = auth.WithPrincipal(ctx, p)
+		}
+		c.Request = c.Request.WithContext(ctx)
 	})
 	e.srv.Register(auth.NewRoutes(api))
-	return e
 }
 
 func (e *env) person(name string, role auth.Role) auth.Principal {
@@ -135,9 +152,17 @@ func (e *env) form(path string, values url.Values) *httptest.ResponseRecorder {
 
 func (e *env) api(as, method, path, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	e.t.Helper()
+	return e.apiIn("", as, method, path, body, cookies...)
+}
+
+func (e *env) apiIn(slug, as, method, path, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	e.t.Helper()
 	r := httptest.NewRequestWithContext(e.t.Context(), method, "/api/v1"+path, strings.NewReader(body))
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
+	}
+	if slug != "" {
+		r.Header.Set(workspaceHeader, slug)
 	}
 	r.Header.Set("X-As", as)
 	for _, c := range cookies {

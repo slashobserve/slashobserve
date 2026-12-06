@@ -236,7 +236,7 @@ func (q *Queries) DeleteUnusedUserOAuthCodes(ctx context.Context, userID pgtype.
 }
 
 const getOAuthAccess = `-- name: GetOAuthAccess :one
-SELECT g.id, g.user_id, g.last_used_at, g.mode, c.name
+SELECT g.id, g.user_id, g.last_used_at, g.mode, g.resource, c.name
 FROM oauth_tokens t
 JOIN oauth_grants g ON g.id = t.grant_id
 JOIN oauth_clients c ON c.id = g.client_id
@@ -244,30 +244,26 @@ WHERE t.token_hash = $1
   AND t.kind = 'access'
   AND t.expires_at > now()
   AND oauth_grant_live(g)
-  AND g.resource = $2
 `
-
-type GetOAuthAccessParams struct {
-	TokenHash []byte
-	Resource  string
-}
 
 type GetOAuthAccessRow struct {
 	ID         pgtype.UUID
 	UserID     pgtype.UUID
 	LastUsedAt pgtype.Timestamptz
 	Mode       string
+	Resource   string
 	Name       pgtype.Text
 }
 
-func (q *Queries) GetOAuthAccess(ctx context.Context, arg GetOAuthAccessParams) (GetOAuthAccessRow, error) {
-	row := q.db.QueryRow(ctx, getOAuthAccess, arg.TokenHash, arg.Resource)
+func (q *Queries) GetOAuthAccess(ctx context.Context, tokenHash []byte) (GetOAuthAccessRow, error) {
+	row := q.db.QueryRow(ctx, getOAuthAccess, tokenHash)
 	var i GetOAuthAccessRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
 		&i.LastUsedAt,
 		&i.Mode,
+		&i.Resource,
 		&i.Name,
 	)
 	return i, err
@@ -392,7 +388,7 @@ func (q *Queries) GetOAuthRefresh(ctx context.Context, tokenHash []byte) (GetOAu
 }
 
 const getOAuthRequest = `-- name: GetOAuthRequest :one
-SELECT r.id, r.client_id, r.redirect_uri, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
+SELECT r.id, r.client_id, r.redirect_uri, r.resource, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
 FROM oauth_requests r
 JOIN oauth_clients c ON c.id = r.client_id
 WHERE r.id = $1 AND r.expires_at > now()
@@ -402,6 +398,7 @@ type GetOAuthRequestRow struct {
 	ID                 pgtype.UUID
 	ClientID           string
 	RedirectUri        string
+	Resource           string
 	ExpiresAt          pgtype.Timestamptz
 	BrowserHash        []byte
 	ClientName         pgtype.Text
@@ -416,6 +413,7 @@ func (q *Queries) GetOAuthRequest(ctx context.Context, id pgtype.UUID) (GetOAuth
 		&i.ID,
 		&i.ClientID,
 		&i.RedirectUri,
+		&i.Resource,
 		&i.ExpiresAt,
 		&i.BrowserHash,
 		&i.ClientName,
