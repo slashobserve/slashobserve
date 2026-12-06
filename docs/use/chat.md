@@ -544,6 +544,7 @@ A run you stopped shows "You stopped this run." instead.
 | `run_timeout` | The run reached the server's time limit. | Try again with a narrower prompt, or continue the build. |
 | `call_timeout` | A model call took too long to answer. | Try again. |
 | `rate_limited` | The model provider is limiting requests from this server. | Wait a minute, then try again. |
+| `provider_auth` | The model provider refused the server's API key; it may have expired or been revoked. | An Admin replaces the key in **Settings**, **Models** for a provider added there, or in the server's `SLASHOBSERVE_LLM_*` environment for the server's own provider; the card says which, and an Admin also gets **Open settings** for the first. Then try again. |
 | `provider_error` | The model provider answered with an error. | Try again, and ask an admin to check the provider if it keeps failing. |
 | `output_limit` | The model's answer was cut off at its output limit. | Try again and ask for fewer panels. |
 | `no_tool_call`, `no_progress` | The agent stopped making progress. | Try again and name the metric, service or table you want. |
@@ -570,7 +571,7 @@ For `call_ceiling`, the sentence names the ceiling, the stage and the open hypot
 For `daily_spend_limit`, an Admin reads the limit in the sentence, such as "($20.00)", and also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
 A code not in the table shows the server's reason alone.
 
-An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, with **Conclude with what it has** before it when the run offers `conclude`, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, with **Conclude with what it has** before it when the run offers `conclude`, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume** (`provider_auth` shows **Try again**, because a resume fails the same way until the key is replaced); both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
 **Conclude with what it has** starts a new run in the same chat that reads nothing more and saves the finding from the evidence the stopped run kept, with 5 more model calls; the chat shows that run as it starts.
 A question asked in a chat with no dashboard that left no build shows **Resume** after it read something and then stopped on the provider (`rate_limited`, `provider_error`, `call_timeout`) or at a limit (`model_call_limit`, `budget_exhausted`, `run_timeout`): the new run keeps the question, the scope, the window and what it read, and starts with fresh limits.
 A question that stopped before its first read, was refused, or whose requester lost access shows **Try again** instead.

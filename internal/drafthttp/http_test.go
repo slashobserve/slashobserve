@@ -119,6 +119,7 @@ func TestDraftFailuresAnswerTheirCodeAndStatus(t *testing.T) {
 		{tools.ErrDraftTooMany, http.StatusTooManyRequests, "too_many_requests", tools.ErrDraftTooMany.Error()},
 		{tools.ErrDraftBusy, http.StatusTooManyRequests, "agent_busy", tools.ErrDraftBusy.Error()},
 		{tools.ErrDraftProvider, http.StatusBadGateway, "provider_error", tools.ErrDraftProvider.Error()},
+		{tools.ErrDraftProviderAuth, http.StatusBadGateway, "provider_auth", tools.ErrDraftProviderAuth.Error()},
 		{tools.ErrDraftUnavailable, http.StatusServiceUnavailable, "agent_unavailable", "No model is configured on this server, so Ask is off."},
 		{tools.ErrDraftStopped, http.StatusServiceUnavailable, "agent_unavailable", tools.ErrDraftStopped.Error()},
 		{tools.ErrDraftTimeout, http.StatusGatewayTimeout, "draft_timeout", tools.ErrDraftTimeout.Error()},

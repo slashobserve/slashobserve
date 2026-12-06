@@ -83,7 +83,7 @@ The line carries these fields:
 - `run_id`, the id of the agent request.
 - `provider`.
 - `status`, the provider's last HTTP status, or 0 when the last attempt got no answer.
-- `failure_code`, one of `call_timeout`, `rate_limited` or `provider_error`.
+- `failure_code`, one of `call_timeout`, `rate_limited`, `provider_auth` or `provider_error`.
 - `idle_timeout`, when the call stalled.
 - When the provider sent them, `provider_error_type`, `provider_error_code`, `provider_error_param`, `request_id` and `retry_after`.
 - When `status` is 0, `provider_error_reason`, which says where the call failed, and `provider_error_detail` when there is one:
@@ -96,6 +96,7 @@ The line carries these fields:
 | `no_finish` | was answered, and the stream ended without a finish reason | none |
 | `unknown_finish` | ended with a finish reason the agent does not know | the provider's finish reason |
 
+`provider_auth`, which is a 401 or 403 or an authentication or permission error from the provider, is never retried, and its log line never carries the API key.
 Before giving up, the agent retries a `rate_limited` call, a stalled call, a `provider_error` with `status` 0 and the statuses 408, 500, 502, 503, 504 and 529, up to 4 attempts in all.
 Each retry logs one `llm call retried` line at `WARN`, with `run_id` (or `draft_id` for a query draft), `attempt`, `wait_ms`, `provider`, `status`, `failure_code` and, when set, `provider_error_reason`.
 

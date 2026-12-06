@@ -69,7 +69,7 @@ datasources-uid-draft-query:
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "502":
-        description: The model provider failed (`provider_error`), or every read of the datasource failed, with the datasource's own code such as `datasource_unavailable`.
+        description: The model provider failed (`provider_error`) or refused the server's API key (`provider_auth`), or every read of the datasource failed, with the datasource's own code such as `datasource_unavailable`.
         content:
           application/json:
             schema:
@@ -145,7 +145,7 @@ saved-agents-draft:
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "502":
-        description: The model provider failed (`provider_error`).
+        description: The model provider failed (`provider_error`) or refused the server's API key (`provider_auth`).
         content:
           application/json:
             schema:
