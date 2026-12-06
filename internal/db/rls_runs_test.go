@@ -398,7 +398,7 @@ func TestRunsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 36); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 35); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
@@ -502,7 +502,7 @@ func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing
 		t.Fatal(err)
 	}
 
-	if err := db.MigrateDownTo(t.Context(), raw.DB, 36); err != nil {
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 35); err != nil {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]int{"agent_requests": 1, "chats": 1, "proposals": 0, "proposal_revisions": 0, "run_tokens": 0} {
