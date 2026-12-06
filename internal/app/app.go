@@ -780,7 +780,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	}).Run, logger)
 	defer stopWebhooks()
 
-	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share, Served: served}, database, authService)
+	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share, Served: served, Multi: cfg.Workspaces == config.WorkspacesMulti}, database, authService)
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		Workspace:       ws,

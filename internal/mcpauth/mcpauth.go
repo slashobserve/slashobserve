@@ -31,6 +31,7 @@ type Config struct {
 	Logger    *slog.Logger
 	Share     func(total int) int
 	Served    *workspace.Served
+	Multi     bool
 }
 
 type route struct {
@@ -42,6 +43,7 @@ type Server struct {
 	db       *db.DB
 	people   People
 	served   *workspace.Served
+	multi    bool
 	logger   *slog.Logger
 	issuer   string
 	resource string
@@ -65,6 +67,7 @@ func New(cfg Config, database *db.DB, people People) *Server {
 		db:             database,
 		people:         people,
 		served:         cfg.Served,
+		multi:          cfg.Multi,
 		logger:         logger,
 		issuer:         strings.TrimSuffix(cfg.PublicURL.String(), "/"),
 		resource:       cfg.PublicURL.JoinPath("mcp").String(),
@@ -162,6 +165,14 @@ func (s *Server) resourceSlug(raw string) (string, bool) {
 		return "", false
 	}
 	return slug, true
+}
+
+func (s *Server) offeredAtAuthorize(slug string) bool {
+	if slug == "" || s.multi {
+		return true
+	}
+	_, served := s.served.BySlug(slug)
+	return served
 }
 
 type oauthError struct {

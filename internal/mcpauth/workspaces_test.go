@@ -33,7 +33,7 @@ func (e *env) secondWorkspace() secondWorkspace {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	both := New(Config{PublicURL: public, Served: workspace.NewServed(workspace.Default(), b)}, e.d.DB, e.srv.people)
+	both := New(Config{PublicURL: public, Served: workspace.NewServed(workspace.Default(), b), Multi: true}, e.d.DB, e.srv.people)
 	return secondWorkspace{id: b, client: e.register(clientName, callback), user: user, both: both}
 }
 
@@ -186,7 +186,7 @@ func newTwoWorkspacesFrom(e *env) twoWorkspaces {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.route(New(Config{PublicURL: public, Logger: e.srv.logger, Served: served}, e.d.DB, e.srv.people))
+	e.route(New(Config{PublicURL: public, Logger: e.srv.logger, Served: served, Multi: true}, e.d.DB, e.srv.people))
 	return twoWorkspaces{env: e, second: second, slug: slug}
 }
 

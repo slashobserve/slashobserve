@@ -15,11 +15,22 @@ import (
 
 func pureServer(t *testing.T) *Server {
 	t.Helper()
+	return pureServerOf(t, workspace.NewServed(workspace.Default()), false)
+}
+
+func pureServerOf(t *testing.T, served *workspace.Served, multi bool) *Server {
+	t.Helper()
 	u, err := url.Parse(publicURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(Config{PublicURL: u, Served: workspace.NewServed(workspace.Default())}, nil, nil)
+	return New(Config{PublicURL: u, Served: served, Multi: multi}, nil, nil)
+}
+
+func resourceQuery(resources ...string) url.Values {
+	q := url.Values{"response_type": {"code"}, "state": {state}, "code_challenge": {challengeOf(verifier)}, "code_challenge_method": {"S256"}}
+	q["resource"] = resources
+	return q
 }
 
 func named(slug string) context.Context {
@@ -84,12 +95,8 @@ func TestAResourceIsTheBareMCPURLOrAWorkspacesUnderThePublicURL(t *testing.T) {
 
 func TestAuthorizeKeepsTheOneResourceTheClientNamed(t *testing.T) {
 	t.Parallel()
-	s := pureServer(t)
-	query := func(resources ...string) url.Values {
-		q := url.Values{"response_type": {"code"}, "state": {state}, "code_challenge": {challengeOf(verifier)}, "code_challenge_method": {"S256"}}
-		q["resource"] = resources
-		return q
-	}
+	s := pureServerOf(t, workspace.NewServed(workspace.Default()), true)
+	query := resourceQuery
 	for _, c := range []struct {
 		name      string
 		resources []string
@@ -114,5 +121,28 @@ func TestAuthorizeKeepsTheOneResourceTheClientNamed(t *testing.T) {
 		if _, bad := s.checkAuthorizeParams(query(resources...)); bad != errInvalidTarget {
 			t.Errorf("%v = %v, want invalid_target", resources, bad)
 		}
+	}
+}
+
+func TestSingleModeAuthorizeRefusesAWorkspaceItDoesNotServe(t *testing.T) {
+	t.Parallel()
+	served := workspace.NewServed(workspace.Default())
+	served.Serve(workspace.Default(), "default")
+	s := pureServerOf(t, served, false)
+	for _, resource := range []string{"http://so.test/mcp", "http://so.test/w/default/mcp"} {
+		if params, bad := s.checkAuthorizeParams(resourceQuery(resource)); bad != nil || params.resource != resource {
+			t.Errorf("%s = %q %v", resource, params.resource, bad)
+		}
+	}
+	if _, bad := s.checkAuthorizeParams(resourceQuery("http://so.test/w/other/mcp")); bad != errInvalidTarget {
+		t.Errorf("another workspace's URL = %v, want invalid_target", bad)
+	}
+}
+
+func TestMultiModeAuthorizeTakesAnySlugShapeWithoutALookup(t *testing.T) {
+	t.Parallel()
+	s := pureServerOf(t, workspace.NewServed(workspace.Default()), true)
+	if params, bad := s.checkAuthorizeParams(resourceQuery("http://so.test/w/no-such-workspace/mcp")); bad != nil || params.resource != "http://so.test/w/no-such-workspace/mcp" {
+		t.Errorf("an unknown slug = %q %v, want it stored", params.resource, bad)
 	}
 }

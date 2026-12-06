@@ -148,16 +148,25 @@ func (s *Server) checkAuthorizeParams(q url.Values) (authorizeParams, *oauthErro
 		return p, invalidRequest("a PKCE code_challenge with code_challenge_method S256 is required")
 	}
 	p.codeChallenge = challenge
-	for _, given := range q["resource"] {
-		slug, ok := s.resourceSlug(given)
-		named := s.resourceOf(slug)
-		if !ok || (p.resource != "" && named != p.resource) {
-			return p, errInvalidTarget
-		}
-		p.resource = named
+	resource, ok := s.requestedResource(q["resource"])
+	if !ok {
+		return p, errInvalidTarget
 	}
-	p.resource = cmp.Or(p.resource, s.resource)
+	p.resource = resource
 	return p, nil
+}
+
+func (s *Server) requestedResource(given []string) (string, bool) {
+	var resource string
+	for _, raw := range given {
+		slug, ok := s.resourceSlug(raw)
+		named := s.resourceOf(slug)
+		if !ok || !s.offeredAtAuthorize(slug) || (resource != "" && named != resource) {
+			return "", false
+		}
+		resource = named
+	}
+	return cmp.Or(resource, s.resource), true
 }
 
 func (s *Server) redirectFailure(w http.ResponseWriter, r *http.Request, redirectURI, state string, err error) {
