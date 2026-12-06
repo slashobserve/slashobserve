@@ -223,6 +223,21 @@ func refuseOtherWorkspaces(ctx context.Context, q *dbsqlc.Queries, mode config.W
 	return nil
 }
 
+func servedAtBoot(ctx context.Context, q *dbsqlc.Queries, first workspace.Workspace, mode config.WorkspacesMode) (*workspace.Served, error) {
+	live, err := q.ListLiveWorkspaces(ctx)
+	if err != nil {
+		return nil, withheld("workspace_lookup_failed", err)
+	}
+	served := workspace.NewServed()
+	for _, w := range live {
+		if w.State != "active" || (mode != config.WorkspacesMulti && w.ID.Bytes != first.ID) {
+			continue
+		}
+		served.Serve(workspace.Workspace{ID: w.ID.Bytes}, w.Slug)
+	}
+	return served, nil
+}
+
 func rowSecurity(ctx context.Context, database *db.DB, logger *slog.Logger) string {
 	enforced, err := database.RowSecurityEnforced(ctx)
 	if err != nil {
@@ -299,7 +314,7 @@ func rolePolicyOf(cfg config.Config) (auth.RolePolicy, error) {
 		if !ok {
 			return auth.RolePolicy{}, fmt.Errorf("SLASHOBSERVE_OIDC_GROUP_ROLES: unknown role %q", entry.Role)
 		}
-		policy.GroupRoles = append(policy.GroupRoles, auth.GroupRole{Group: entry.Group, Role: role})
+		policy.GroupRoles = append(policy.GroupRoles, auth.GroupRole{Group: entry.Group, Role: role, Workspace: entry.Workspace})
 	}
 	return policy, nil
 }
@@ -326,7 +341,7 @@ func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
 	return out
 }
 
-func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, logger *slog.Logger) (*auth.Service, error) {
+func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, served *workspace.Served, logger *slog.Logger) (*auth.Service, error) {
 	rolePolicy, err := rolePolicyOf(cfg)
 	if err != nil {
 		return nil, described("invalid_config", err)
@@ -344,6 +359,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		RolePolicy:          rolePolicy,
 		Version:             Version,
 		Multi:               cfg.Workspaces == config.WorkspacesMulti,
+		Served:              served,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -425,7 +441,10 @@ func Run(ctx context.Context, set extension.Set) error {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
 	ctx = workspace.With(ctx, ws)
-	served := workspace.NewServed(ws)
+	served, err := servedAtBoot(ctx, database.Queries(), ws, cfg.Workspaces)
+	if err != nil {
+		return err
+	}
 	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
@@ -437,7 +456,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	stopFleet := startFleet(ctx, membership, logger)
 	defer stopFleet()
 
-	authService, err := newAuthService(ctx, cfg, database.Queries(), logger)
+	authService, err := newAuthService(ctx, cfg, database.Queries(), served, logger)
 	if err != nil {
 		return err
 	}

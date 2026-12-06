@@ -63,15 +63,20 @@ DELETE FROM sessions WHERE user_id = @user_id;
 SELECT first_user FROM users WHERE id = @id;
 
 -- name: ListUsersForRoles :many
-SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
-FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, m.role, m.role_source, m.role_group, u.first_user
+FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 ORDER BY u.created_at, u.id;
 
--- name: EnsureMembership :exec
-INSERT INTO workspace_members (user_id, role)
-VALUES (@user_id, 'editor')
-ON CONFLICT (workspace_id, user_id) DO NOTHING;
+-- name: GetUserForSettle :one
+SELECT u.id, u.email, u.name, coalesce(m.role, '')::text AS role, m.manual_role
+FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = @id
+FOR UPDATE OF u;
+
+-- name: DeleteMembership :exec
+DELETE FROM workspace_members WHERE user_id = @user_id AND workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: SetMembershipRole :exec
 INSERT INTO workspace_members (user_id, role, role_source, role_group)

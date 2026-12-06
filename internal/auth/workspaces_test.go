@@ -1,0 +1,147 @@
+package auth
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+type twoWorkspaces struct {
+	*env
+	log      *changeLog
+	payments workspace.Workspace
+}
+
+func newTwoWorkspaces(t *testing.T, policy RolePolicy) twoWorkspaces {
+	t.Helper()
+	payments := workspace.Workspace{ID: uuid.New()}
+	served := workspace.NewServed()
+	served.Serve(workspace.Default(), "default")
+	served.Serve(payments, "payments")
+	e := newEnv(t, func(c *Config, _ *fakeIssuer) {
+		c.Multi = true
+		c.Served = served
+		c.RolePolicy = policy
+	})
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'payments', 'Payments')`, payments.ID)
+	log := &changeLog{}
+	e.svc.RecordChanges(e.d.DB, log)
+	return twoWorkspaces{env: e, log: log, payments: payments}
+}
+
+func (w twoWorkspaces) memberships() string {
+	w.t.Helper()
+	return w.one(`SELECT coalesce(string_agg(u.email || '@' || ws.slug || ':' || m.role || ':' || m.role_source, ' ' ORDER BY u.email, ws.slug), '')
+		FROM workspace_members m JOIN users u ON u.id = m.user_id JOIN workspaces ws ON ws.id = m.workspace_id`)
+}
+
+func TestReconcilingRolesLeavesARemovedMemberRemoved(t *testing.T) {
+	t.Parallel()
+	for _, multi := range []bool{false, true} {
+		e := newEnv(t, func(c *Config, _ *fakeIssuer) { c.Multi = multi })
+		e.signIn("root@example.com")
+		e.signIn("pat@example.com")
+		e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = (SELECT id FROM users WHERE email = 'pat@example.com')`)
+		if err := e.svc.ReconcileRoles(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.one(`SELECT count(*)::text FROM workspace_members WHERE user_id = (SELECT id FROM users WHERE email = 'pat@example.com')`); got != "0" {
+			t.Errorf("multi=%v reconcile brought back %s membership rows for a removed member", multi, got)
+		}
+	}
+}
+
+func TestMultiSignInJoinsOnlyWhereThePolicyOrAnInvitePlacesThePerson(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleAdmin, Workspace: "payments"}, {Group: "ops", Role: RoleCommenter}}})
+	w.signIn("root@example.com")
+	w.signIn("pat@example.com")
+	w.signIn("grp@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	w.signIn("ops@example.com", func(c map[string]any) { c["groups"] = []any{"ops"} })
+	if got := w.memberships(); got != "grp@example.com@payments:admin:group ops@example.com@default:commenter:group root@example.com@default:admin:first_user" {
+		t.Errorf("memberships = %s, want the first user an Admin of the first workspace only, the group mappings honoured per workspace and nobody joined by default", got)
+	}
+	if got := w.one(`SELECT string_agg(email || ':' || coalesce(install_admin_source, '-'), ' ' ORDER BY email) FROM users`); got != "grp@example.com:- ops@example.com:- pat@example.com:- root@example.com:first_user" {
+		t.Errorf("install Admins = %s", got)
+	}
+
+	w.signIn("pat@example.com")
+	if got := w.one(`SELECT count(*)::text FROM workspace_members WHERE user_id = (SELECT id FROM users WHERE email = 'pat@example.com')`); got != "0" {
+		t.Errorf("a second sign-in gave pat %s memberships, want none", got)
+	}
+}
+
+func TestAMultiGroupMembershipThatLapsesEndsTheMembership(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	w.signIn("root@example.com")
+	w.signIn("grp@example.com")
+	w.signIn("grp@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	if got := w.memberships(); got != "grp@example.com@payments:viewer:group root@example.com@default:admin:first_user" {
+		t.Fatalf("memberships after the group was granted = %s", got)
+	}
+	w.signIn("grp@example.com")
+	if got := w.memberships(); got != "root@example.com@default:admin:first_user" {
+		t.Errorf("memberships after the group lapsed = %s, want grp's payments membership gone", got)
+	}
+	if len(w.log.roles) != 2 || w.log.roles[0].From != "" || w.log.roles[0].To != RoleViewer || w.log.roles[1].From != RoleViewer || w.log.roles[1].To != "" {
+		t.Errorf("role changes = %+v, want a join from no role to viewer, then viewer to no role", w.log.roles)
+	}
+}
+
+func TestAnExistingPersonAcceptsAPendingInviteAtSignIn(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{})
+	w.signIn("root@example.com")
+	w.signIn("pat@example.com")
+	w.d.Exec(t, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
+		SELECT $1, 'Pat@example.com', 'editor', 'user', id, 'root' FROM users WHERE email = 'root@example.com'`, w.payments.ID)
+	w.signIn("pat@example.com")
+	if got := w.memberships(); got != "pat@example.com@payments:editor:manual root@example.com@default:admin:first_user" {
+		t.Errorf("memberships = %s, want pat in payments by the invite", got)
+	}
+	if got := w.one(`SELECT count(*)::text FROM user_invites`); got != "0" {
+		t.Errorf("%s invites left, want the accepted one gone", got)
+	}
+}
+
+func TestOneWorkspaceFailingToSettleStillSignsThePersonIn(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleEditor, Workspace: "payments"}, {Group: "pay", Role: RoleViewer}}})
+	w.signIn("root@example.com")
+	w.d.Exec(t, `CREATE FUNCTION refuse_payments() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.workspace_id <> '00000000-0000-0000-0000-000000000001' THEN RAISE EXCEPTION 'no payments'; END IF; RETURN NEW; END $$`)
+	w.d.Exec(t, `CREATE TRIGGER refuse_payments BEFORE INSERT ON workspace_members FOR EACH ROW EXECUTE FUNCTION refuse_payments()`)
+	session := w.signIn("grp@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	if code := w.do(req{path: "/api/v1/me", cookies: []*http.Cookie{session}}).Code; code != http.StatusOK {
+		t.Errorf("/me after a partial settle = %d", code)
+	}
+	if got := w.memberships(); got != "grp@example.com@default:viewer:group root@example.com@default:admin:first_user" {
+		t.Errorf("memberships = %s, want the first workspace settled though payments failed", got)
+	}
+	w.logs.AssertSafeFailure(t, w.logs.Find(t, "workspace membership not settled at sign-in"), "membership_settle_failed")
+
+	w.d.Exec(t, `DROP TRIGGER refuse_payments ON workspace_members`)
+	w.signIn("grp@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	if got := w.memberships(); got != "grp@example.com@default:viewer:group grp@example.com@payments:editor:group root@example.com@default:admin:first_user" {
+		t.Errorf("memberships after the next sign-in = %s, want payments repaired", got)
+	}
+}
+
+func TestAJoinIsRecordedFromNoRoleRatherThanAPlaceholder(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(c *Config, _ *fakeIssuer) {
+		c.RolePolicy = RolePolicy{GroupRoles: []GroupRole{{Group: "readers", Role: RoleViewer}}}
+	})
+	log := &changeLog{}
+	e.svc.RecordChanges(e.d.DB, log)
+	e.signIn("root@example.com")
+	e.signIn("pat@example.com")
+	e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = (SELECT id FROM users WHERE email = 'pat@example.com')`)
+	e.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"readers"} })
+	if len(log.roles) != 1 || log.roles[0].From != "" || log.roles[0].To != RoleViewer {
+		t.Errorf("role changes = %+v, want one from no role to viewer", log.roles)
+	}
+}

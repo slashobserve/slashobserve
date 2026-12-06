@@ -27,6 +27,15 @@ func (q *Queries) DeactivateUser(ctx context.Context, arg DeactivateUserParams) 
 	return err
 }
 
+const deleteMembership = `-- name: DeleteMembership :exec
+DELETE FROM workspace_members WHERE user_id = $1 AND workspace_id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+func (q *Queries) DeleteMembership(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMembership, userID)
+	return err
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :execrows
 DELETE FROM sessions WHERE user_id = $1
 `
@@ -37,17 +46,6 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const ensureMembership = `-- name: EnsureMembership :exec
-INSERT INTO workspace_members (user_id, role)
-VALUES ($1, 'editor')
-ON CONFLICT (workspace_id, user_id) DO NOTHING
-`
-
-func (q *Queries) EnsureMembership(ctx context.Context, userID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, ensureMembership, userID)
-	return err
 }
 
 const getPerson = `-- name: GetPerson :one
@@ -158,6 +156,35 @@ func (q *Queries) GetUserForRole(ctx context.Context, id pgtype.UUID) (GetUserFo
 		&i.Role,
 		&i.RoleSource,
 		&i.DeactivatedAt,
+	)
+	return i, err
+}
+
+const getUserForSettle = `-- name: GetUserForSettle :one
+SELECT u.id, u.email, u.name, coalesce(m.role, '')::text AS role, m.manual_role
+FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = $1
+FOR UPDATE OF u
+`
+
+type GetUserForSettleRow struct {
+	ID         pgtype.UUID
+	Email      string
+	Name       string
+	Role       string
+	ManualRole pgtype.Text
+}
+
+func (q *Queries) GetUserForSettle(ctx context.Context, id pgtype.UUID) (GetUserForSettleRow, error) {
+	row := q.db.QueryRow(ctx, getUserForSettle, id)
+	var i GetUserForSettleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.ManualRole,
 	)
 	return i, err
 }
@@ -341,9 +368,9 @@ func (q *Queries) ListUsersForInstallAdmins(ctx context.Context) ([]ListUsersFor
 }
 
 const listUsersForRoles = `-- name: ListUsersForRoles :many
-SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
-FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, m.role, m.role_source, m.role_group, u.first_user
+FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 ORDER BY u.created_at, u.id
 `
 

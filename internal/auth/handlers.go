@@ -313,16 +313,10 @@ func (s *Service) registerUser(ctx context.Context, id identity) (dbsqlc.UpsertU
 			if err := s.settleInstallAdmin(ctx, q, user.ID, InstallAdminInputs{Email: user.Email, EmailTrusted: id.EmailVerified, FirstUser: user.FirstUser, Current: current}); err != nil {
 				return err
 			}
-			if user.Inserted && id.EmailVerified {
-				manual, err := q.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
-				switch {
-				case err == nil:
-					s.logger.InfoContext(ctx, "invite accepted", slog.String("user_id", user.ID.String()), slog.String("role", manual.String))
-				case !errors.Is(err, pgx.ErrNoRows):
-					return err
-				}
+			if s.cfg.Multi {
+				return nil
 			}
-			return s.assignRole(ctx, q, user, id.Groups, id.EmailVerified)
+			return s.joinWorkspace(ctx, q, user, id)
 		})
 	}
 	err := attempt()
@@ -330,7 +324,23 @@ func (s *Service) registerUser(ctx context.Context, id identity) (dbsqlc.UpsertU
 	if isUniqueViolation(err) && errors.As(err, &pgErr) && pgErr.ConstraintName == firstUserIndex {
 		err = attempt()
 	}
+	if err == nil && s.cfg.Multi && !user.DeactivatedAt.Valid {
+		s.joinServedWorkspaces(ctx, user, id)
+	}
 	return user, err
+}
+
+func (s *Service) joinWorkspace(ctx context.Context, q *dbsqlc.Queries, user dbsqlc.UpsertUserRow, id identity) error {
+	if id.EmailVerified {
+		manual, err := q.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
+		switch {
+		case err == nil:
+			s.logger.InfoContext(ctx, "invite accepted", slog.String("user_id", user.ID.String()), slog.String("role", manual.String))
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+	}
+	return s.assignRole(ctx, q, user, id.Groups, id.EmailVerified)
 }
 
 func (s *Service) emailRefusal(email string, verified bool) *loginFailure {

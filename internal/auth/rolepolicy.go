@@ -6,8 +6,9 @@ import (
 )
 
 type GroupRole struct {
-	Group string
-	Role  Role
+	Group     string
+	Role      Role
+	Workspace string
 }
 
 type RolePolicy struct {
@@ -21,6 +22,13 @@ type RoleInputs struct {
 	Groups       []string
 	FirstUser    bool
 	Manual       *Role
+	Place        Place
+}
+
+type Place struct {
+	Slug      string
+	Other     bool
+	NoDefault bool
 }
 
 type RoleDecision struct {
@@ -30,17 +38,20 @@ type RoleDecision struct {
 }
 
 func ResolveRole(in RoleInputs, policy RolePolicy) RoleDecision {
-	if in.EmailTrusted && policy.listsAdmin(in.Email) {
+	if !in.Place.Other && in.EmailTrusted && policy.listsAdmin(in.Email) {
 		return RoleDecision{Role: RoleAdmin, Source: SourceAdminEmails}
 	}
-	if len(policy.AdminEmails) == 0 && in.FirstUser {
+	if !in.Place.Other && len(policy.AdminEmails) == 0 && in.FirstUser {
 		return RoleDecision{Role: RoleAdmin, Source: SourceFirstUser}
 	}
-	if d, ok := groupDecision(in.Groups, policy.GroupRoles); ok {
+	if d, ok := groupDecision(in.Groups, policy.GroupRoles, in.Place); ok {
 		return d
 	}
 	if in.Manual != nil {
 		return RoleDecision{Role: *in.Manual, Source: SourceManual}
+	}
+	if in.Place.NoDefault {
+		return RoleDecision{}
 	}
 	return RoleDecision{Role: RoleEditor, Source: SourceDefault}
 }
@@ -68,13 +79,20 @@ func (p RolePolicy) listsAdmin(email string) bool {
 	return slices.ContainsFunc(p.AdminEmails, func(e string) bool { return strings.EqualFold(e, email) })
 }
 
-func groupDecision(groups []string, mapped []GroupRole) (RoleDecision, bool) {
+func groupDecision(groups []string, mapped []GroupRole, place Place) (RoleDecision, bool) {
 	var best RoleDecision
 	for _, gr := range mapped {
-		if gr.Role.rank() <= best.Role.rank() || !slices.Contains(groups, gr.Group) {
+		if !place.mapsTo(gr.Workspace) || gr.Role.rank() <= best.Role.rank() || !slices.Contains(groups, gr.Group) {
 			continue
 		}
 		best = RoleDecision{Role: gr.Role, Source: SourceGroup, Group: gr.Group}
 	}
 	return best, best.Source == SourceGroup
+}
+
+func (p Place) mapsTo(slug string) bool {
+	if slug == "" {
+		return !p.Other
+	}
+	return slug == p.Slug
 }

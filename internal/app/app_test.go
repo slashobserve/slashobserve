@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -392,6 +393,26 @@ func TestASingleWorkspaceServerRefusesToStartWhileAnotherWorkspaceExists(t *test
 	}
 	if err := refuseOtherWorkspaces(t.Context(), d.Queries(), config.WorkspacesMulti); err != nil {
 		t.Errorf("multi with two workspaces = %v", err)
+	}
+}
+
+func TestAServerServesTheActiveWorkspacesItsModeAllows(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'acme', 'Acme', 'active'), (gen_random_uuid(), 'paused', 'Paused', 'suspended'), (gen_random_uuid(), 'gone', 'Gone', 'deleting')`)
+	for mode, want := range map[config.WorkspacesMode][]string{config.WorkspacesSingle: {"default"}, config.WorkspacesMulti: {"acme", "default"}} {
+		served, err := servedAtBoot(t.Context(), d.Queries(), workspace.Default(), mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var slugs []string
+		for _, w := range served.All() {
+			slugs = append(slugs, served.Slug(w))
+		}
+		slices.Sort(slugs)
+		if !slices.Equal(slugs, want) {
+			t.Errorf("%s serves %v, want %v", mode, slugs, want)
+		}
 	}
 }
 

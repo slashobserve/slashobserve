@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type LogFormat string
@@ -209,8 +210,9 @@ var serverEnvNames = []string{
 }
 
 type GroupRoleSetting struct {
-	Group string
-	Role  string
+	Group     string
+	Role      string
+	Workspace string
 }
 
 type LLM struct {
@@ -659,11 +661,19 @@ func loadGroupRoles(lookup func(string) (string, bool), cfg *Config) []error {
 			errs = append(errs, fmt.Errorf("%s: entry %d needs a group name of 1 to %d bytes without control characters", envOIDCGroupRoles, i+1, maxGroupNameBytes))
 			continue
 		}
+		slug, role, scoped := strings.Cut(role, ":")
+		if !scoped {
+			slug, role = "", slug
+		}
+		if scoped && !workspace.ValidSlug(slug) {
+			errs = append(errs, fmt.Errorf("%s: entry %d names workspace %q, want lowercase letters, digits and single hyphens", envOIDCGroupRoles, i+1, slug))
+			continue
+		}
 		if !slices.Contains(instanceRoles, role) {
 			errs = append(errs, fmt.Errorf("%s: entry %d has role %q, want one of %s", envOIDCGroupRoles, i+1, role, strings.Join(instanceRoles, ", ")))
 			continue
 		}
-		cfg.OIDCGroupRoles = append(cfg.OIDCGroupRoles, GroupRoleSetting{Group: group, Role: role})
+		cfg.OIDCGroupRoles = append(cfg.OIDCGroupRoles, GroupRoleSetting{Group: group, Role: role, Workspace: slug})
 	}
 	if entries > maxGroupRoles {
 		errs = append(errs, fmt.Errorf("%s: at most %d entries, got %d", envOIDCGroupRoles, maxGroupRoles, entries))

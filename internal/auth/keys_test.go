@@ -383,7 +383,7 @@ func (c *changeLog) RoleChanged(_ context.Context, _ *dbsqlc.Queries, _ Principa
 func TestManualRolesRespectLockedSourcesAndTheLastAdmin(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, func(c *Config, _ *fakeIssuer) {
-		c.RolePolicy = RolePolicy{GroupRoles: []GroupRole{{"ops", RoleCommenter}}}
+		c.RolePolicy = RolePolicy{GroupRoles: []GroupRole{{Group: "ops", Role: RoleCommenter}}}
 	})
 	log := &changeLog{}
 	e.svc.RecordChanges(e.d.DB, log)
@@ -524,7 +524,7 @@ func TestReconcilingRolesAppliesTheCurrentPolicyToEveryone(t *testing.T) {
 	e.signIn("ops@example.com", func(c map[string]any) { c["groups"] = []any{"ops"} })
 	e.signIn("pat@example.com")
 	e.d.Exec(t, `UPDATE workspace_members SET role_source = 'admin_emails' WHERE user_id = (SELECT id FROM users WHERE email = 'root@example.com')`)
-	e.svc.cfg.RolePolicy = RolePolicy{AdminEmails: []string{"root@example.com"}, GroupRoles: []GroupRole{{"ops", RoleViewer}}}
+	e.svc.cfg.RolePolicy = RolePolicy{AdminEmails: []string{"root@example.com"}, GroupRoles: []GroupRole{{Group: "ops", Role: RoleViewer}}}
 	if err := e.svc.ReconcileRoles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +543,9 @@ func TestReconcilingRolesAppliesTheCurrentPolicyToEveryone(t *testing.T) {
 func TestResolveRoleOrdersAdminEmailsFirstUserGroupsManualThenDefault(t *testing.T) {
 	t.Parallel()
 	viewer := RoleViewer
-	policy := RolePolicy{AdminEmails: []string{"boss@example.com"}, GroupRoles: []GroupRole{{"a", RoleViewer}, {"b", RoleEditor}, {"c", RoleCommenter}}}
+	policy := RolePolicy{AdminEmails: []string{"boss@example.com"}, GroupRoles: []GroupRole{{"a", RoleViewer, ""}, {"b", RoleEditor, ""}, {"c", RoleCommenter, ""}, {"pay", RoleAdmin, "payments"}}}
+	payments := Place{Slug: "payments", Other: true, NoDefault: true}
+	elsewhere := Place{Slug: "search", Other: true, NoDefault: true}
 	cases := []struct {
 		in     RoleInputs
 		policy RolePolicy
@@ -555,6 +557,14 @@ func TestResolveRoleOrdersAdminEmailsFirstUserGroupsManualThenDefault(t *testing
 		{RoleInputs{FirstUser: true}, RolePolicy{}, RoleDecision{RoleAdmin, SourceFirstUser, ""}},
 		{RoleInputs{Groups: []string{"a", "c", "b"}, Manual: &viewer}, policy, RoleDecision{RoleEditor, SourceGroup, "b"}},
 		{RoleInputs{Groups: []string{"z"}, Manual: &viewer}, policy, RoleDecision{RoleViewer, SourceManual, ""}},
+		{RoleInputs{Groups: []string{"pay", "b"}}, policy, RoleDecision{RoleEditor, SourceGroup, "b"}},
+		{RoleInputs{Groups: []string{"pay", "b"}, Place: payments}, policy, RoleDecision{RoleAdmin, SourceGroup, "pay"}},
+		{RoleInputs{Groups: []string{"pay", "b"}, Place: elsewhere}, policy, RoleDecision{}},
+		{RoleInputs{Email: "boss@example.com", EmailTrusted: true, Place: payments}, policy, RoleDecision{}},
+		{RoleInputs{FirstUser: true, Place: payments}, RolePolicy{}, RoleDecision{}},
+		{RoleInputs{Manual: &viewer, Place: elsewhere}, policy, RoleDecision{RoleViewer, SourceManual, ""}},
+		{RoleInputs{FirstUser: true, Place: Place{NoDefault: true}}, RolePolicy{}, RoleDecision{RoleAdmin, SourceFirstUser, ""}},
+		{RoleInputs{Email: "new@example.com", Place: Place{NoDefault: true}}, policy, RoleDecision{}},
 	}
 	for _, c := range cases {
 		if got := ResolveRole(c.in, c.policy); got != c.want {
