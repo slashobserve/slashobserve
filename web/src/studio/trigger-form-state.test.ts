@@ -1,0 +1,259 @@
+import { describe, expect, it } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+
+import {
+  createTriggerBody,
+  emptyTriggerForm,
+  triggerFormOf,
+  updateTriggerBody,
+  type TriggerFormState,
+} from "./trigger-form-state"
+import { durationText, triggerSentence } from "./trigger-text"
+
+const id = "0a1b2c3d-0000-4000-8000-0000000000f1"
+
+function form(patch: Partial<TriggerFormState>): TriggerFormState {
+  return { ...emptyTriggerForm, ...patch }
+}
+
+describe("createTriggerBody", () => {
+  it("builds an event trigger, scoped or not", () => {
+    expect(
+      createTriggerBody(form({ eventTypes: ["dashboard.moved"] }))
+    ).toEqual({
+      body: { kind: "event", event: { types: ["dashboard.moved"] } },
+    })
+    expect(
+      createTriggerBody(
+        form({
+          eventTypes: ["dashboard.moved"],
+          scopeKind: "observation",
+          scopeId: ` ${id} `,
+          cooldownMinutes: "10",
+        })
+      )
+    ).toEqual({
+      body: {
+        kind: "event",
+        event: { types: ["dashboard.moved"], observation_id: id },
+        cooldown_seconds: 600,
+      },
+    })
+  })
+
+  it.each([
+    [form({}), "Pick at least one event type."],
+    [
+      form({
+        eventTypes: ["dashboard.moved"],
+        scopeKind: "folder",
+        scopeId: "",
+      }),
+      "Pick a folder.",
+    ],
+    [
+      form({
+        eventTypes: ["dashboard.moved"],
+        scopeKind: "dashboard",
+        scopeId: "nope",
+      }),
+      "Paste the id of the dashboard, as it appears in its address.",
+    ],
+    [form({ kind: "rule" }), "Pick a datasource to read from."],
+    [
+      form({ kind: "rule", datasourceUid: "prom" }),
+      "Name the service to watch.",
+    ],
+    [
+      form({ kind: "rule", datasourceUid: "prom", service: "cart" }),
+      "Give the threshold as a number.",
+    ],
+    [
+      form({
+        kind: "rule",
+        datasourceUid: "prom",
+        service: "cart",
+        threshold: "5",
+        holdMinutes: "-1",
+      }),
+      "Give how long it must hold, in minutes, or 0.",
+    ],
+    [
+      form({ kind: "schedule", everyMinutes: "0.5" }),
+      "Give an interval of at least 1 minute.",
+    ],
+    [
+      form({ kind: "schedule", everyMinutes: "5", cooldownMinutes: "x" }),
+      "Give the quiet time in minutes, or leave it empty.",
+    ],
+  ])("explains what is missing", (state, problem) => {
+    expect(createTriggerBody(state)).toEqual({ problem })
+    expect(updateTriggerBody(state)).toEqual({ problem })
+  })
+
+  it("builds a rule and a schedule", () => {
+    expect(
+      createTriggerBody(
+        form({
+          kind: "rule",
+          datasourceUid: "prom",
+          service: " cart ",
+          threshold: "2.5",
+          holdMinutes: "0.5",
+        })
+      )
+    ).toEqual({
+      body: {
+        kind: "rule",
+        rule: {
+          datasource_uid: "prom",
+          signal: "error_rate",
+          service: "cart",
+          comparison: "above",
+          threshold: 2.5,
+          hold_seconds: 30,
+        },
+      },
+    })
+    expect(
+      updateTriggerBody(form({ kind: "schedule", everyMinutes: "60" }))
+    ).toEqual({ body: { schedule: { interval_seconds: 3600 } } })
+  })
+})
+
+describe("triggerFormOf", () => {
+  it("fills the form from each kind of trigger", () => {
+    const base = {
+      id,
+      agent_id: id,
+      state: "active" as const,
+      cooldown_seconds: 90,
+      next_due_at: null,
+      last_woke_at: null,
+      last_firing: null,
+      rule_status: null,
+    }
+    const event = fixture(componentSchemas.SavedAgentTrigger, {
+      ...base,
+      kind: "event",
+      event: { types: ["dashboard.moved"], dashboard_id: id },
+      rule: null,
+      schedule: null,
+    })
+    expect(triggerFormOf(event)).toMatchObject({
+      kind: "event",
+      eventTypes: ["dashboard.moved"],
+      scopeKind: "dashboard",
+      scopeId: id,
+      cooldownMinutes: "1.5",
+    })
+    const folder = fixture(componentSchemas.SavedAgentTrigger, {
+      ...base,
+      kind: "event",
+      event: { types: ["dashboard.moved"], folder_id: id },
+      rule: null,
+      schedule: null,
+    })
+    expect(triggerFormOf(folder)).toMatchObject({ scopeKind: "folder" })
+    const rule = fixture(componentSchemas.SavedAgentTrigger, {
+      ...base,
+      kind: "rule",
+      event: null,
+      rule: {
+        datasource_uid: "prom",
+        signal: "p95_latency_ms",
+        service: "cart",
+        comparison: "below",
+        threshold: 200,
+      },
+      schedule: null,
+    })
+    expect(triggerFormOf(rule)).toMatchObject({
+      signal: "p95_latency_ms",
+      comparison: "below",
+      threshold: "200",
+      holdMinutes: "0",
+    })
+    const schedule = fixture(componentSchemas.SavedAgentTrigger, {
+      ...base,
+      kind: "schedule",
+      event: null,
+      rule: null,
+      schedule: { interval_seconds: 600 },
+    })
+    expect(triggerFormOf(schedule)).toMatchObject({ everyMinutes: "10" })
+  })
+})
+
+describe("triggerSentence", () => {
+  const folder = () => "Checkout"
+  const base = fixture(componentSchemas.SavedAgentTrigger, {
+    event: null,
+    rule: null,
+    schedule: null,
+  })
+
+  it("describes each kind in a plain sentence", () => {
+    expect(
+      triggerSentence(
+        {
+          ...base,
+          kind: "rule",
+          rule: {
+            datasource_uid: "prom",
+            signal: "request_rate",
+            service: "cart",
+            comparison: "below",
+            threshold: 3,
+          },
+        },
+        folder
+      )
+    ).toBe("Request rate of cart below 3 requests a second")
+    expect(
+      triggerSentence(
+        { ...base, kind: "schedule", schedule: { interval_seconds: 60 } },
+        folder
+      )
+    ).toBe("Every minute")
+    expect(
+      triggerSentence(
+        {
+          ...base,
+          kind: "event",
+          event: { types: ["dashboard.moved"], observation_id: id },
+        },
+        folder
+      )
+    ).toBe("Dashboard moved on one observation")
+    expect(
+      triggerSentence(
+        {
+          ...base,
+          kind: "event",
+          event: { types: ["dashboard.moved"], dashboard_id: id },
+        },
+        folder
+      )
+    ).toBe("Dashboard moved on one dashboard")
+    expect(triggerSentence({ ...base, kind: "event" }, folder)).toBe("Event")
+  })
+
+  it("words durations", () => {
+    expect(
+      [45, 60, 120, 3600, 7200, 86400, 90].map((seconds) =>
+        durationText(seconds)
+      )
+    ).toEqual([
+      "45 seconds",
+      "1 minute",
+      "2 minutes",
+      "1 hour",
+      "2 hours",
+      "1 day",
+      "90 seconds",
+    ])
+  })
+})

@@ -35,6 +35,10 @@ const usd = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 })
 
+export function usdText(amount: number): string {
+  return usd.format(amount)
+}
+
 export function budgetText(costCapUsd: number): string {
   return `${usd.format(costCapUsd)} a run`
 }

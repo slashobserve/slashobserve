@@ -159,5 +159,6 @@ Every create, change, pause, resume, stop, run, delete, budget pause, Pause all 
 **Saved agents** lists every agent you can see with its owner, state, budget per run, spend this month against its monthly budget, and a **Run now** button where you may run it.
 An Admin also sees **Pause all**, and **Resume all** in a note that says when agents are paused by an Admin; everyone sees the note.
 An Editor or an Admin sees **New agent**, which opens the form to name the agent, write its instructions, pick datasources, folders and tools, choose who to tell, set a model, an effort and a budget per run and per month, and save it.
-An agent's page shows the same fields, its last runs, and a link to the observation its findings land in.
+An agent's page shows the same fields, its last runs, its triggers with each one's last firing and why a wake was refused, and a link to the observation its findings land in.
+The triggers section adds, edits, pauses, resumes and deletes triggers and runs a backtest before you save one.
 **Edit**, **Pause**, **Resume**, **Run now** and **Delete** appear only where the server allows them for you.

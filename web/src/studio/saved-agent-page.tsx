@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
@@ -36,20 +36,9 @@ import {
   type SavedAgentRun,
 } from "./queries"
 import { RunNowButton } from "./run-now-button"
+import { Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
-  )
-}
-
-function Muted({ children }: { children: ReactNode }) {
-  return <p className="text-[13px] text-muted-foreground">{children}</p>
-}
+import { TriggersSection, WakeHistory } from "./triggers-section"
 
 function Names({ items, none }: { items: readonly string[]; none: string }) {
   if (items.length === 0) return <Muted>{none}</Muted>
@@ -233,11 +222,13 @@ function Body({ agent }: { agent: SavedAgent }) {
       <Section title="Instructions">
         <p className="text-[13px] whitespace-pre-wrap">{agent.instructions}</p>
       </Section>
+      <TriggersSection agent={agent} />
       {agent.runs === null ? null : (
         <Section title="Last runs">
           <Runs runs={agent.runs} />
         </Section>
       )}
+      <WakeHistory agentId={agent.id} />
       <Section title="Reads">
         <Names
           items={datasourceNames}
