@@ -276,6 +276,61 @@ describe("Conversation", () => {
     ).toBeVisible()
   })
 
+  it("sends a queued follow-up's references again when its text is edited", async () => {
+    const queued = fixture(componentSchemas.QueuedTurn, {
+      prompt: "Then check payments",
+      kind: "ask",
+      state: "waiting",
+      context: [
+        {
+          kind: "service",
+          id: "payments",
+          parent_id: "tempo",
+          name: "payments",
+          from: null,
+          to: null,
+        },
+      ],
+    })
+    const running = run({
+      ...turns[2],
+      status: "running",
+      state: "running",
+      finished_at: null,
+      can_cancel: true,
+    })
+    const api = fakeApi(
+      routes({
+        "GET /chats/c1": {
+          ...chatOf({ queued_turn: queued }),
+          turns: [...turns.slice(0, 2), running],
+        },
+        "GET /observe/r3": { request: running },
+        "PUT /chats/c1/queued-turn": fixture(componentSchemas.Chat, {
+          id: "c1",
+          queued_turn: queued,
+        }),
+      })
+    )
+    const { user } = await renderSignedIn(
+      <Conversation requestId="r3" layout="page" />,
+      { url: "/c/r3" }
+    )
+    const row = await screen.findByRole("region", { name: "Queued follow-up" })
+    await user.click(within(row).getByRole("button", { name: "Edit" }))
+    const field = within(row).getByRole("textbox", { name: "Queued follow-up" })
+    await user.clear(field)
+    await user.type(field, "Check payments too")
+    await user.click(within(row).getByRole("button", { name: /Save/ }))
+    await waitFor(() =>
+      expect(api.sent("PUT", "/chats/c1/queued-turn")[0]?.body).toEqual({
+        prompt: "Check payments too",
+        kind: "ask",
+        context: [{ kind: "service", id: "payments", parent_id: "tempo" }],
+      })
+    )
+  })
+
   it("shows no composer in a read-only chat", async () => {
     const readOnly = run({ ...turns[2], read_only: true })
     fakeApi(routes({ "GET /observe/r3": { request: readOnly } }))

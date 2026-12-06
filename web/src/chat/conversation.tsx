@@ -177,10 +177,24 @@ function ConversationComposer({
   onSent: (request: ObserveRequest, opens: Opens) => Promise<void>
 }) {
   const narrow = useNarrow()
+  const dashboardId = subject?.kind === "dashboard" ? subject.id : null
+  const contextChips = [
+    ...(dashboardTitle === undefined || dashboardId === null
+      ? []
+      : [
+          {
+            id: "dashboard",
+            label: `Dashboard: ${dashboardTitle}`,
+            covers: { kind: "dashboard" as const, id: dashboardId },
+          },
+        ]),
+    ...panelChips(panel),
+  ]
   const model = useComposer({
     subject,
     place: { kind: "chat", chatId },
     target: panelTarget(panel),
+    contextChips,
     gate: ungated,
     runningRequestId,
     defaultKind: state.defaultKind,
@@ -189,7 +203,6 @@ function ConversationComposer({
       sent.via === "chat" ? onSent(sent.request, sent.opens) : undefined,
   })
   useFocusOnPanel(panel, model.field)
-  const dashboardId = subject?.kind === "dashboard" ? subject.id : null
   const things = usePanelThings(dashboardId)
   const hint = runHint(state.active, state.queued)
   const about =
@@ -202,18 +215,7 @@ function ConversationComposer({
       size="full"
       rows={2}
       run={hint === null ? undefined : { hint }}
-      contextChips={[
-        ...(dashboardTitle === undefined || dashboardId === null
-          ? []
-          : [
-              {
-                id: "dashboard",
-                label: `Dashboard: ${dashboardTitle}`,
-                covers: { kind: "dashboard" as const, id: dashboardId },
-              },
-            ]),
-        ...panelChips(panel),
-      ]}
+      contextChips={contextChips}
       things={things}
       placeholder={followUpPlaceholder({
         active: state.active,

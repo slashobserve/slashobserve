@@ -3,6 +3,7 @@ import type { SlashCommand } from "@/chat/slash-commands"
 
 import type { Anchor } from "./anchor"
 import type { RunKind } from "./composer-kind"
+import { withContext, type ContextRef } from "./context-refs"
 import { storeOf, type Delivery, type Place } from "./delivery"
 
 const subjectKinds = [
@@ -28,6 +29,7 @@ export type Draft = {
   replyToId?: string | undefined
   range?: { from: string; to: string } | undefined
   scope?: TurnScope | undefined
+  context?: readonly ContextRef[] | undefined
   toChosen?: boolean
 }
 
@@ -48,6 +50,7 @@ export type Send =
       anchor?: Anchor
       panelId?: string
       blockId?: string
+      context?: ContextRef[]
     }
   | {
       via: "thread.reply"
@@ -57,10 +60,17 @@ export type Send =
       clientId: string
       blockId?: string
       replyToId?: string
+      context?: ContextRef[]
     }
   | { via: "thread.apply"; threadId: string; findingId: string }
   | { via: "chat.turn"; input: ObserveInput; opens: Opens }
-  | { via: "chat.queue"; chatId: string; prompt: string; kind: RunKind }
+  | {
+      via: "chat.queue"
+      chatId: string
+      prompt: string
+      kind: RunKind
+      context?: ContextRef[]
+    }
 
 export type Planned = Send | { error: string }
 
@@ -137,6 +147,7 @@ function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
           : {}),
         ...scope,
         ...(draft.range ?? {}),
+        ...withContext(draft.context),
       }
       return { via: "chat.turn", input, opens }
     }
@@ -149,6 +160,7 @@ function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
         ...spotFields(subject, draft.target),
         ...scope,
         ...(draft.range ?? {}),
+        ...withContext(draft.context),
       }
       return { via: "chat.turn", input, opens }
     }
@@ -170,6 +182,7 @@ function asRevise(send: Send): Send {
       ? {}
       : { datasourceUids: input.datasourceUids }),
     ...(input.services === undefined ? {} : { services: input.services }),
+    ...withContext(input.context),
   }
   return { via: "chat.turn", input: revise, opens: send.opens }
 }
@@ -193,6 +206,7 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
     chatId,
     prompt: draft.body,
     kind: send.input.kind,
+    ...withContext(draft.context),
   }
 }
 
@@ -223,6 +237,7 @@ function threadSend(
         ? {}
         : { blockId: draft.target.blockId }),
       ...(draft.replyToId === undefined ? {} : { replyToId: draft.replyToId }),
+      ...withContext(draft.context),
     }
   }
   if (subject === null) return { error: noSubjectText }
@@ -240,6 +255,7 @@ function threadSend(
     ...(subject.kind === "observation" && target.blockId !== undefined
       ? { blockId: target.blockId }
       : {}),
+    ...withContext(draft.context),
   }
 }
 

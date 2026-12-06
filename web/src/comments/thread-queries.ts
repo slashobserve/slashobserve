@@ -130,6 +130,7 @@ export type SentMessage = {
 }
 
 type ThreadSent = components["schemas"]["ThreadSent"]
+type ContextInput = components["schemas"]["ContextRefInput"]
 
 function sentMessage(body: ThreadSent): SentMessage {
   return {
@@ -186,6 +187,7 @@ export function useOpenThread(target: string) {
       blockId?: string | null | undefined
       anchor?: Anchor | undefined
       timeZone?: string | undefined
+      context?: ContextInput[] | undefined
       model?: string | undefined
       effort?: string | undefined
     }) =>
@@ -205,6 +207,7 @@ export function useOpenThread(target: string) {
             ...(input.timeZone === undefined
               ? {}
               : { time_zone: input.timeZone }),
+            ...(input.context === undefined ? {} : { context: input.context }),
             ...(input.model === undefined ? {} : { model: input.model }),
             ...(input.effort === undefined ? {} : { effort: input.effort }),
           },
@@ -227,6 +230,7 @@ export function useReplyToThread(target: string) {
       blockId?: string | null | undefined
       replyToId?: string | null | undefined
       timeZone?: string | undefined
+      context?: ContextInput[] | undefined
       model?: string | undefined
       effort?: string | undefined
     }) =>
@@ -246,6 +250,7 @@ export function useReplyToThread(target: string) {
             ...(input.timeZone === undefined
               ? {}
               : { time_zone: input.timeZone }),
+            ...(input.context === undefined ? {} : { context: input.context }),
             ...(input.model === undefined ? {} : { model: input.model }),
             ...(input.effort === undefined ? {} : { effort: input.effort }),
           },

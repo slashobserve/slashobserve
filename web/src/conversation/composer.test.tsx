@@ -139,7 +139,14 @@ function Harness({
   hint,
   things = [],
 }: HarnessProps) {
-  const model = useComposer({ subject, place, gate, onSent, ...input })
+  const model = useComposer({
+    subject,
+    place,
+    gate,
+    onSent,
+    contextChips,
+    ...input,
+  })
   return (
     <Composer
       model={model}
@@ -1153,6 +1160,56 @@ describe("tokens", () => {
         prompt: "look at cart latency",
       })
     )
+  })
+
+  it("sends the page's chips and the named things as typed references, merged", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        subject={{ kind: "dashboard", id: "d7" }}
+        contextChips={[
+          {
+            id: "dashboard",
+            label: "Dashboard: Checkout overview",
+            covers: { kind: "dashboard", id: "d7" },
+          },
+          {
+            id: "panel",
+            label: "Latency",
+            covers: { kind: "panel", id: "p1" },
+          },
+        ]}
+      />
+    )
+    await user.type(field(), "why is #cart")
+    await within(
+      await screen.findByRole("listbox", { name: "Insert a token" })
+    ).findByRole("option", { name: /cart/ })
+    await user.keyboard("{Enter}")
+    await user.type(field(), "slow in the last 6 hours?{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+      dashboard_id: "d7",
+      from: "now-6h",
+      to: "now",
+      context: [
+        { kind: "dashboard", id: "d7" },
+        { kind: "panel", id: "p1", parent_id: "d7" },
+        { kind: "service", id: "cart", parent_id: "tempo" },
+        { kind: "time_range", from: "now-6h", to: "now" },
+      ],
+    })
+  })
+
+  it("sends no context when nothing is attached", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hello{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    expect(api.sent("POST", "/observe")[0]?.body).not.toHaveProperty("context")
   })
 
   it("scrolls the tokens with the box when they first show", async () => {

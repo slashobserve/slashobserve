@@ -19,6 +19,7 @@ import {
   usePromptHistory,
   type HistoryCursor,
 } from "@/chat/prompt-history"
+import type { ContextChip } from "@/chat/context-chips"
 import { emptyPromptText } from "@/chat/prompt-length"
 import {
   chatCommands,
@@ -84,6 +85,7 @@ import {
   type GateInput,
   type Place,
 } from "./delivery"
+import { contextRefs, withContext } from "./context-refs"
 import { useSentChoice, withModelChoice } from "./model-choice"
 import { inferredKind } from "./run-kind-guess"
 import {
@@ -138,6 +140,7 @@ export type ComposerInput = {
   replyToId?: string | undefined
   range?: { from: string; to: string }
   scope?: TurnScope | undefined
+  contextChips?: readonly ContextChip[]
   timeZone?: string
   runningRequestId?: string | undefined
   defaultKind?: RunKind | undefined
@@ -320,6 +323,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             anchor: send.anchor,
             timeZone: zone,
+            context: send.context,
             ...sentChoice(),
           }),
         }
@@ -334,6 +338,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             replyToId: send.replyToId,
             timeZone: zone,
+            context: send.context,
             ...sentChoice(),
           }),
         }
@@ -362,7 +367,12 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       case "chat.queue": {
         const chat = await queueTurn.mutateAsync(
           withModelChoice(
-            { chatId: send.chatId, prompt: send.prompt, kind: send.kind },
+            {
+              chatId: send.chatId,
+              prompt: send.prompt,
+              kind: send.kind,
+              ...withContext(send.context),
+            },
             sentChoice()
           )
         )
@@ -730,6 +740,10 @@ export function useComposer(input: ComposerInput): ComposerModel {
     kind: RunKind | null
     command: PageCommand | null
   }) {
+    const window =
+      time === null
+        ? null
+        : timeWindow(time.span, Date.now(), agentZone(input.timeZone))
     const plan = planSend(place, subject, delivery, {
       body: turn.body,
       clientId: turn.clientId,
@@ -738,11 +752,14 @@ export function useComposer(input: ComposerInput): ComposerModel {
       queues: input.queues === true,
       target: time === null ? input.target : withoutWindow(input.target),
       replyToId: input.replyToId,
-      range:
-        time === null
-          ? input.range
-          : timeWindow(time.span, Date.now(), agentZone(input.timeZone)),
+      range: window === null ? input.range : window,
       scope: input.scope,
+      context: contextRefs({
+        chips: input.contextChips ?? [],
+        tokens: tokenState.tokens,
+        subject,
+        window,
+      }),
       toChosen: chosen.to !== undefined,
     })
     return plan

@@ -104,6 +104,7 @@ import { AskOnDashboard } from "./ask-on-dashboard"
 import { useAskAdmin } from "./ask-admin"
 import { BuildCard } from "./build-card"
 import { ResultCard } from "./result-card"
+import { RunContext } from "./run-context"
 import { useShareFinding } from "./share-finding"
 import { StepTimeline, type AnswerTarget } from "./step-timeline"
 import {
@@ -151,6 +152,7 @@ export type TurnSummary = OriginFields & {
   proposal_id?: string | null | undefined
   from?: string | null
   to?: string | null
+  context?: ObserveRequest["context"]
 }
 
 type Props = {
@@ -627,6 +629,7 @@ export function RequestTurn({
         ) : (
           <RunTitle prompt={words} />
         )}
+        <RunContext refs={request.context ?? []} />
         <RunByline
           requester={request.requested_by}
           meta={meta}

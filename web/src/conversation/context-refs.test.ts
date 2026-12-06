@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest"
+
+import type { ContextChip } from "@/chat/context-chips"
+
+import {
+  contextLabel,
+  contextRefs,
+  refInputOf,
+  withContext,
+} from "./context-refs"
+import type { Subject } from "./send-plan"
+import type { Thing, ThingToken } from "./tokens"
+
+const dashboard: Subject = { kind: "dashboard", id: "d1" }
+
+function token(thing: Thing): ThingToken {
+  return { start: 0, end: 1, thing }
+}
+
+const cart: Thing = {
+  kind: "service",
+  id: "tempo/cart",
+  name: "cart",
+  detail: "Service in Tempo",
+  datasource: "tempo",
+}
+
+function chip(covers: ContextChip["covers"]): ContextChip {
+  return {
+    id: "chip",
+    label: "chip",
+    ...(covers === undefined ? {} : { covers }),
+  }
+}
+
+describe("the references a message carries", () => {
+  it("sends a chip and a token as typed references with ids", () => {
+    expect(
+      contextRefs({
+        chips: [
+          chip({ kind: "dashboard", id: "d1" }),
+          chip({ kind: "panel", id: "p1" }),
+        ],
+        tokens: [token(cart)],
+        subject: dashboard,
+        window: null,
+      })
+    ).toEqual([
+      { kind: "dashboard", id: "d1" },
+      { kind: "panel", id: "p1", parent_id: "d1" },
+      { kind: "service", id: "cart", parent_id: "tempo" },
+    ])
+  })
+
+  it("sends a token once when a chip already covers it", () => {
+    const refs = contextRefs({
+      chips: [chip({ kind: "dashboard", id: "d1" })],
+      tokens: [
+        token({
+          kind: "dashboard",
+          id: "d1",
+          name: "Checkout",
+          detail: "Dashboard",
+        }),
+        token({
+          kind: "datasource",
+          id: "prom",
+          name: "Prometheus",
+          detail: "prometheus",
+        }),
+      ],
+      subject: dashboard,
+      window: null,
+    })
+    expect(refs).toEqual([
+      { kind: "dashboard", id: "d1" },
+      { kind: "datasource", id: "prom" },
+    ])
+  })
+
+  it("adds the window the time chip names as a time range", () => {
+    expect(
+      contextRefs({
+        chips: [],
+        tokens: [],
+        subject: null,
+        window: { from: "now-6h", to: "now" },
+      })
+    ).toEqual([{ kind: "time_range", from: "now-6h", to: "now" }])
+  })
+
+  it("leaves out a panel that has no dashboard to belong to, and chips that cover nothing", () => {
+    expect(
+      contextRefs({
+        chips: [chip({ kind: "panel", id: "p1" }), chip(undefined)],
+        tokens: [
+          token({ kind: "panel", id: "p2", name: "Latency", detail: "Panel" }),
+        ],
+        subject: null,
+        window: null,
+      })
+    ).toEqual([])
+  })
+
+  it("keeps a service named without its datasource as its name", () => {
+    expect(
+      contextRefs({
+        chips: [],
+        tokens: [
+          token({ kind: "service", id: "cart", name: "cart", detail: "" }),
+        ],
+        subject: null,
+        window: null,
+      })
+    ).toEqual([{ kind: "service", id: "cart" }])
+  })
+
+  it("adds the field only when there is something to send", () => {
+    expect(withContext(undefined)).toEqual({})
+    expect(withContext([])).toEqual({})
+    expect(withContext([{ kind: "datasource", id: "prom" }])).toEqual({
+      context: [{ kind: "datasource", id: "prom" }],
+    })
+  })
+
+  it("turns a recorded reference back into one to send", () => {
+    expect(
+      refInputOf({
+        kind: "panel",
+        id: "p1",
+        parent_id: "d1",
+        name: "Latency",
+        from: null,
+        to: null,
+      })
+    ).toEqual({ kind: "panel", id: "p1", parent_id: "d1" })
+    expect(
+      refInputOf({
+        kind: "time_range",
+        id: null,
+        parent_id: null,
+        name: "",
+        from: "now-1h",
+        to: "now",
+      })
+    ).toEqual({ kind: "time_range", from: "now-1h", to: "now" })
+  })
+
+  it("labels a recorded reference by what the server read, falling back to its id", () => {
+    expect(
+      contextLabel({
+        kind: "dashboard",
+        id: "d1",
+        parent_id: null,
+        name: "Checkout",
+        from: null,
+        to: null,
+      })
+    ).toEqual({ label: "Checkout", title: "Dashboard: Checkout" })
+    expect(
+      contextLabel({
+        kind: "datasource",
+        id: "prom",
+        parent_id: null,
+        name: "",
+        from: null,
+        to: null,
+      }).label
+    ).toBe("prom")
+    expect(
+      contextLabel({
+        kind: "time_range",
+        id: null,
+        parent_id: null,
+        name: "",
+        from: "now-6h",
+        to: "now",
+      })
+    ).toEqual({ label: "now-6h to now", title: "Time range: now-6h to now" })
+  })
+})

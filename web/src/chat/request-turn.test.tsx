@@ -524,6 +524,62 @@ describe("RequestTurn", () => {
   })
 })
 
+describe("RequestTurn context", () => {
+  it("lists the references the question carried, by the names the server read", async () => {
+    const asked = run({
+      context: [
+        {
+          kind: "dashboard",
+          id: "d1",
+          parent_id: null,
+          name: "Checkout",
+          from: null,
+          to: null,
+        },
+        {
+          kind: "service",
+          id: "cart",
+          parent_id: "tempo",
+          name: "cart",
+          from: null,
+          to: null,
+        },
+        {
+          kind: "time_range",
+          id: null,
+          parent_id: null,
+          name: "",
+          from: "now-6h",
+          to: "now",
+        },
+      ],
+    })
+    fakeApi({ "GET /observe/r1": { request: asked } })
+    await renderSignedIn(turn(asked))
+    const list = screen.getByRole("list", {
+      name: "Context the question carries",
+    })
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Checkout", "cart", "now-6h to now"])
+    expect(within(list).getByText("Checkout").closest("li")).toHaveAttribute(
+      "title",
+      "Dashboard: Checkout"
+    )
+  })
+
+  it("shows nothing for a run with no references", async () => {
+    const plain = run()
+    fakeApi({ "GET /observe/r1": { request: plain } })
+    await renderSignedIn(turn(plain))
+    expect(
+      screen.queryByRole("list", { name: "Context the question carries" })
+    ).toBeNull()
+  })
+})
+
 describe("workingText", () => {
   it.each([
     [{ dashboard_id: null, build: null }, "Checkout", "Revising Checkout"],
