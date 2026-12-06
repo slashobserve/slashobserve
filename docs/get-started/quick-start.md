@@ -46,7 +46,7 @@ The demo runs about thirty containers; [The demo](../operate/demo.md) has the me
    ```text
    The Astronomy Shop is running at http://localhost:58081
    Its Jaeger UI is at http://localhost:58081/jaeger/ui and its feature flags at http://localhost:58081/feature/
-   SlashObserve is running at http://localhost:58080
+   SlashObserve is running at http://localhost:8080
    Sign in as admin@example.com / password (Dex, development only)
    The service-account key is in /path/to/slashobserve/deploy/astronomy/.state/keys/astronomy.key
    ```
@@ -55,7 +55,7 @@ The demo runs about thirty containers; [The demo](../operate/demo.md) has the me
 
 ## Sign in
 
-1. Open http://localhost:58080.
+1. Open http://localhost:8080.
 2. Sign in as `admin@example.com` with the password `password`.
 
 The demo's Dex has three more people, `editor@example.com`, `commenter@example.com` and `viewer@example.com`, with the same password.
@@ -124,7 +124,7 @@ The first start creates a service-account key with the Editor role for scripts, 
 `scripts/astronomy.sh key` prints the path of the file that holds it.
 
 ```sh
-export OBSERVE_SERVER=http://localhost:58080
+export OBSERVE_SERVER=http://localhost:8080
 export OBSERVE_TOKEN=$(cat "$(scripts/astronomy.sh key)")
 observe dashboards list
 ```
@@ -172,7 +172,7 @@ The shop's addresses, the stores it feeds and the datasources the server reads a
 
 | Address | What it is |
 | --- | --- |
-| http://localhost:58080 | The SlashObserve server. |
+| http://localhost:8080 | The SlashObserve server. |
 | http://localhost:58081 | The shop. |
 | http://localhost:58081/jaeger/ui | The shop's Jaeger UI. |
 | http://localhost:58081/feature/ | The shop's feature flag UI. |

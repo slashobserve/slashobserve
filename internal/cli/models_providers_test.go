@@ -20,6 +20,20 @@ func TestModelProviders(t *testing.T) {
 				id1+"\tprov-abcdefgh\tvLLM\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-"),
 		},
 		{
+			name:  "list marks a provider from the provisioning file",
+			args:  []string{"models", "providers", "list"},
+			calls: []call{{req: "GET model-providers", reply: `{"environment":` + env + `,"providers":[` + provider(`,"provisioned":true`) + `]}`}},
+			out: "Set by the server's environment: anthropic\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT",
+				id1+"\tprov-abcdefgh\tvLLM (file)\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-"),
+		},
+		{
+			name:  "edit reports a provider from the provisioning file",
+			args:  []string{"models", "providers", "edit", id1, "--label", "x"},
+			calls: []call{{req: "PATCH model-providers/" + id1, body: `{"label":"x"}`, status: 409, reply: `{"error":"managed by the file","code":"provisioned"}`}},
+			code:  1,
+			err:   "managed by the file (provisioned)\n",
+		},
+		{
 			name:  "list names the environment host",
 			args:  []string{"models", "providers", "list"},
 			calls: []call{{req: "GET model-providers", reply: `{"environment":{"provider":"openai","host":"gw.example.com","models":[]},"providers":[]}`}},

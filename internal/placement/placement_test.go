@@ -69,7 +69,7 @@ func newWorld(t *testing.T) *world {
 	d.Exec(t, `INSERT INTO datasources (uid, type, name, config, audience, workspace_id) VALUES ('audit', 'loki', 'Audit', '{}', 'admins', '00000000-0000-0000-0000-000000000001'), ('overridden', 'loki', 'O', '{}', 'everyone', '00000000-0000-0000-0000-000000000001')`)
 	w := &world{t: t, d: d, q: d.Queries(), guard: New(reg), vault: foldertest.AdminsOnly(t, d, "Vault")}
 	w.general = w.uuid(`SELECT id FROM folders WHERE general`)
-	w.owner = w.text(`INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'o', 'o@example.com', 'Owen') RETURNING id::text`)
+	w.owner = w.text(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'o', 'o@example.com', 'Owen') RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`)
 	return w
 }
 

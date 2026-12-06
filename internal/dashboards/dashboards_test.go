@@ -164,7 +164,7 @@ func (e *env) conn() *pgx.Conn {
 }
 
 func (e *env) person(name string, role auth.Role, groups ...string) auth.Principal {
-	id := e.scalar(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, lower($1) || '@example.com', $1, $2) RETURNING id::text`, name, string(role))
+	id := e.scalar(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, lower($1) || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`, name, string(role))
 	p := auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role, Groups: groups}
 	e.people[name] = p
 	return p

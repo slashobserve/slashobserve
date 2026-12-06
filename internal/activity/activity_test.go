@@ -88,7 +88,7 @@ func uid(t *testing.T, s string) pgtype.UUID {
 }
 
 func (e *env) person(t *testing.T, name string, role auth.Role) auth.Principal {
-	id := scalar[string](t, e.d, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, lower($1) || '@example.com', $1, $2) RETURNING id::text`, name, string(role))
+	id := scalar[string](t, e.d, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, lower($1) || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`, name, string(role))
 	p := auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
 	e.people[name] = p
 	return p

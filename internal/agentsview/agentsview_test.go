@@ -51,7 +51,7 @@ func (f fixture) one(sql string, args ...any) string {
 
 func (f fixture) user(name string, role auth.Role) auth.Principal {
 	f.t.Helper()
-	id := f.one(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id`, name, string(role))
+	id := f.one(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id FROM u`, name, string(role))
 	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
 }
 

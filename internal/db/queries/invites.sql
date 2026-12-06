@@ -4,7 +4,7 @@ SELECT role FROM user_invites WHERE lower(email) = lower(@email::text) FOR UPDAT
 -- name: UpsertInvite :one
 INSERT INTO user_invites (email, role, created_by_kind, created_by_id, created_by_name)
 VALUES (@email, @role, @created_by_kind, @created_by_id, @created_by_name)
-ON CONFLICT ((lower(email))) DO UPDATE SET role = EXCLUDED.role, updated_at = now()
+ON CONFLICT (workspace_id, (lower(email))) DO UPDATE SET role = EXCLUDED.role, updated_at = now()
 RETURNING id, email, role, created_by_name, created_at, updated_at, (xmax = 0)::boolean AS inserted;
 
 -- name: ListInvites :many
@@ -27,9 +27,11 @@ WITH invite AS (
   DELETE FROM user_invites WHERE lower(email) = lower(@email::text)
   RETURNING role, created_by_kind, created_by_id, created_by_name
 )
-UPDATE users u SET manual_role = invite.role,
-  manual_role_by_id = CASE WHEN invite.created_by_kind = 'user' AND EXISTS (SELECT 1 FROM users b WHERE b.id = invite.created_by_id) THEN invite.created_by_id END,
-  manual_role_by_name = nullif(invite.created_by_name, '')
+INSERT INTO workspace_members (user_id, role, role_source, manual_role, manual_role_by_id, manual_role_by_name)
+SELECT @id, invite.role, 'manual', invite.role,
+  CASE WHEN invite.created_by_kind = 'user' AND EXISTS (SELECT 1 FROM users b WHERE b.id = invite.created_by_id) THEN invite.created_by_id END,
+  nullif(invite.created_by_name, '')
 FROM invite
-WHERE u.id = @id
-RETURNING u.manual_role;
+ON CONFLICT (workspace_id, user_id) DO UPDATE SET manual_role = EXCLUDED.manual_role,
+  manual_role_by_id = EXCLUDED.manual_role_by_id, manual_role_by_name = EXCLUDED.manual_role_by_name
+RETURNING manual_role;

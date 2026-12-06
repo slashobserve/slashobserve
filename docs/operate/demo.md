@@ -20,7 +20,7 @@ You need Docker with Compose 2.24.4 or newer, `git`, `curl`, `jq` and `openssl`,
    This pulls the latest published SlashObserve image and starts the stack as the Compose project `slashobserve-astronomy`.
    The first start fetches the pinned upstream release of the shop and pulls about 12 GB of images.
    The stack is healthy about a minute after that, and the command waits until it is.
-2. Open http://localhost:58080 and sign in as `admin@example.com` with the password `password`.
+2. Open http://localhost:8080 and sign in as `admin@example.com` with the password `password`.
    Sign-in goes through Dex, which is for development only.
 3. Open the shop at http://localhost:58081 to see what the telemetry describes.
 4. A few minutes after the start, open **Astronomy Shop overview** in the folder Demo.
@@ -37,11 +37,12 @@ Stopping the demo keeps the data of every store except Jaeger, which starts empt
 | http://localhost:58081 | The shop. |
 | http://localhost:58081/jaeger/ui | Its Jaeger UI. |
 | http://localhost:58081/feature/ | Its feature flag UI. |
-| http://localhost:58080 | SlashObserve. |
+| http://localhost:8080 | SlashObserve. |
 | http://localhost:55556 | Dex, the sign-in provider. |
 
 Every port binds to 127.0.0.1.
 Set `ASTRONOMY_SHOP_HOST_PORT`, `SLASHOBSERVE_HOST_PORT` or `SLASHOBSERVE_DEX_HOST_PORT` to move the shop, SlashObserve or Dex to another port.
+SlashObserve uses 8080, the port a server you start yourself also uses, so stop that server first or set `SLASHOBSERVE_HOST_PORT`.
 
 ### Build the server from your checkout
 

@@ -73,7 +73,7 @@ func TestFoldersOfTwoWorkspacesStayApart(t *testing.T) {
 	}
 }
 
-func TestEachPersonHasOnePersonalFolderForEachWorkspace(t *testing.T) {
+func TestEachPersonHasOnePersonalFolderForEachWorkspaceTheyBelongTo(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
@@ -83,7 +83,7 @@ func TestEachPersonHasOnePersonalFolderForEachWorkspace(t *testing.T) {
 		return err
 	}
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE owner_id = $1`, w.user); got != w.aID {
-		t.Errorf("a person added outside any workspace got their personal folder in %s, want the first workspace", got)
+		t.Errorf("a person who joined the first workspace got their personal folder in %s", got)
 	}
 	if err := personal(w.a); sqlState(err) != "23505" {
 		t.Errorf("a second personal folder in workspace A = %v, want a unique violation", err)
@@ -92,15 +92,21 @@ func TestEachPersonHasOnePersonalFolderForEachWorkspace(t *testing.T) {
 		t.Errorf("the same person's personal folder in workspace B: %v", err)
 	}
 
-	joined := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', 'bo', 'bo@example.com', 'Bo', 'editor', '{}') RETURNING id::text`)
-	if _, err := pool.Exec(w.b, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', 'cy', 'cy@example.com', 'Cy', 'editor', '{}')`); err != nil {
+	alone := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', 'bo', 'bo@example.com', 'Bo', 'editor', '{}') RETURNING id::text`)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE owner_id = $1`, alone); n != 0 {
+		t.Errorf("a person who belongs to no workspace has %d personal folders", n)
+	}
+	if _, err := pool.Exec(w.b, `INSERT INTO workspace_members (user_id, role) VALUES ($1, 'editor')`, alone); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE owner_id = (SELECT id FROM users WHERE email = 'cy@example.com')`); got != w.bID {
-		t.Errorf("a person added in workspace B got their personal folder in %s", got)
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE owner_id = $1`, alone); got != w.bID {
+		t.Errorf("a person who joined workspace B got their personal folder in %s", got)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE owner_id = $1`, joined); n != 1 {
-		t.Errorf("a person has %d personal folders, want 1", n)
+	if _, err := pool.Exec(w.b, `UPDATE workspace_members SET role = 'viewer' WHERE user_id = $1`, alone); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE owner_id = $1`, alone); n != 1 {
+		t.Errorf("a person has %d personal folders after a role change, want 1", n)
 	}
 }
 
@@ -148,6 +154,7 @@ func TestRemovingAPersonClearsTheirPersonalFoldersInEveryWorkspace(t *testing.T)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	pool := db.ScopedPool(raw.DB)
 	person := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups, deactivated_at) VALUES ('test', 'dee', 'dee@example.com', 'Dee', 'editor', '{}', now()) RETURNING id::text`))
+	raw.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, w.aID, person)
 	if _, err := pool.Exec(w.b, `INSERT INTO folders (title, personal, owner_id, created_by_kind, created_by_id, created_by_name) VALUES ('My Dashboards', true, $1, 'user', $1, 'Dee')`, person); err != nil {
 		t.Fatal(err)
 	}

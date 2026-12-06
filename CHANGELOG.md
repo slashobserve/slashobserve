@@ -16,6 +16,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Breaking changes
 
+- The demo stack serves SlashObserve on port 8080 again, where it was on 58080; Dex stays on 55556 and the shop on 58081.
+  Run `make demo-down` and `make demo` to move a running demo, or set `SLASHOBSERVE_HOST_PORT=58080` to keep the old port.
 - Every revision by the built-in agent ends in a proposal, an Editor's included (#465, #468).
   A revise run, a health repair and `POST /api/v1/observe` with `kind` `revise` no longer save a version: the run succeeds with `result_kind` `proposal` and a `proposal_id`, and the dashboard stays as it is until the proposal is merged or discarded.
   A proposal an Editor's own revise opens has `awaits` `requester` and is that person's Inbox item; one a Commenter's revise opens has `awaits` `editors`.
@@ -107,6 +109,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A provider's key is sealed with the workspace's data key, is write-only, and is sealed again by `observe workspace rotate-secret-key`.
   Removing a provider, or one of its models, is refused with `409 provider_in_use` while a saved agent, a trigger or a queued run or chat turn names it, and a run whose provider was removed meanwhile fails rather than moving to another provider.
   Models of an OpenAI-compatible provider are unpriced, so triggers refuse them.
+  Providers can also come from a file: `SLASHOBSERVE_MODEL_PROVIDERS_FILE` for the first workspace and `<slug>/model-providers.yaml` under `SLASHOBSERVE_PROVISION_DIR` for the others, with keys from `secretEnv` or `secretFile`; a bad file stops the server at start, a key is sealed again at start only when its value changed or the stored one cannot be opened, and a provider from the file answers `409 provisioned` to an edit or removal and shows read only; migration 00047 adds `model_providers.provisioned`.
 - Spend and call limits for the built-in agent (#458, #465, #469).
   `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` (unset or `0` is no limit, at most 1000000) caps what built-in runs spend in a UTC day, finished and running together; past it a new request fails `daily_spend_limit` with no steps, and a sum the server cannot read fails it `daily_spend_unread`.
   `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000, unset is no limit) stops an attempt at that many model calls, failed ones included, and fails the request `model_call_limit` with its build kept.
