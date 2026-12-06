@@ -93,3 +93,6 @@ SELECT f.admins_only FROM observations o JOIN folders f ON f.id = o.folder_id WH
 
 -- name: ShareDashboardFolderAdminsOnly :one
 SELECT f.admins_only FROM dashboards d JOIN folders f ON f.id = d.folder_id WHERE d.id = @dashboard_id FOR SHARE OF f;
+
+-- name: PublicLinkWorkspace :one
+SELECT workspace_id FROM public_links WHERE token_hash = @token_hash;

@@ -42,7 +42,7 @@ func (q *Queries) ArrangeBlocks(ctx context.Context, arg ArrangeBlocksParams) er
 }
 
 const blockByID = `-- name: BlockByID :one
-SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text FROM observation_blocks WHERE id = $1
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text, workspace_id FROM observation_blocks WHERE id = $1
 `
 
 func (q *Queries) BlockByID(ctx context.Context, id pgtype.UUID) (ObservationBlock, error) {
@@ -68,12 +68,13 @@ func (q *Queries) BlockByID(ctx context.Context, id pgtype.UUID) (ObservationBlo
 		&i.UpdatedAt,
 		&i.Height,
 		&i.AgentText,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const blocksOfObservation = `-- name: BlocksOfObservation :many
-SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text FROM observation_blocks WHERE observation_id = $1 ORDER BY position
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text, workspace_id FROM observation_blocks WHERE observation_id = $1 ORDER BY position
 `
 
 func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.UUID) ([]ObservationBlock, error) {
@@ -105,6 +106,7 @@ func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.
 			&i.UpdatedAt,
 			&i.Height,
 			&i.AgentText,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -117,7 +119,7 @@ func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.
 }
 
 const blocksOfSnapshot = `-- name: BlocksOfSnapshot :many
-SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text FROM observation_blocks WHERE snapshot_id = $1
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text, workspace_id FROM observation_blocks WHERE snapshot_id = $1
 `
 
 func (q *Queries) BlocksOfSnapshot(ctx context.Context, snapshotID pgtype.UUID) ([]ObservationBlock, error) {
@@ -149,6 +151,7 @@ func (q *Queries) BlocksOfSnapshot(ctx context.Context, snapshotID pgtype.UUID) 
 			&i.UpdatedAt,
 			&i.Height,
 			&i.AgentText,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -215,7 +218,7 @@ const createObservation = `-- name: CreateObservation :one
 INSERT INTO observations (folder_id, title, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id)
 VALUES ($1, $2, $3::timestamptz, $4::timestamptz,
   $5, $6, $7, $8::text, $9::text, $10::uuid)
-RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer
+RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id
 `
 
 type CreateObservationParams struct {
@@ -263,6 +266,7 @@ func (q *Queries) CreateObservation(ctx context.Context, arg CreateObservationPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -304,7 +308,7 @@ INSERT INTO observation_blocks (observation_id, kind, state, position, width, he
   created_by_kind, created_by_id, created_by_name, origin, origin_client, agent_text)
 VALUES ($1, $2, $3, $4, $5, $6::integer, $7::jsonb, $8::uuid, $9::uuid,
   $10, $11, $12, $13::text, $14::text, $15)
-RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text
+RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text, workspace_id
 `
 
 type InsertBlockParams struct {
@@ -364,6 +368,7 @@ func (q *Queries) InsertBlock(ctx context.Context, arg InsertBlockParams) (Obser
 		&i.UpdatedAt,
 		&i.Height,
 		&i.AgentText,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -374,7 +379,7 @@ INSERT INTO snapshots (observation_id, panel, query, frames, user_scoped, time_f
 VALUES ($1, $2::jsonb, $3::jsonb, $4::jsonb, $5, $6, $7,
   $8, $9, $10, $11::text, $12::text, $13::uuid,
   $14::text[])
-RETURNING id, observation_id, panel, query, frames, user_scoped, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at, datasource_uids
+RETURNING id, observation_id, panel, query, frames, user_scoped, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at, datasource_uids, workspace_id
 `
 
 type InsertSnapshotParams struct {
@@ -429,6 +434,7 @@ func (q *Queries) InsertSnapshot(ctx context.Context, arg InsertSnapshotParams) 
 		&i.RunID,
 		&i.CreatedAt,
 		&i.DatasourceUids,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -437,7 +443,7 @@ const keepBlock = `-- name: KeepBlock :one
 UPDATE observation_blocks
 SET state = 'live', version = version + 1, updated_at = clock_timestamp()
 WHERE id = $1 AND version = $2 AND state = ANY($3::text[])
-RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text
+RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text, workspace_id
 `
 
 type KeepBlockParams struct {
@@ -469,12 +475,13 @@ func (q *Queries) KeepBlock(ctx context.Context, arg KeepBlockParams) (Observati
 		&i.UpdatedAt,
 		&i.Height,
 		&i.AgentText,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const listObservations = `-- name: ListObservations :many
-SELECT id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer FROM observations
+SELECT id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id FROM observations
 WHERE folder_id = ANY($1::uuid[])
   AND ($2::uuid IS NULL OR folder_id = $2::uuid)
   AND ($3::text IS NULL OR state = $3::text)
@@ -550,6 +557,7 @@ func (q *Queries) ListObservations(ctx context.Context, arg ListObservationsPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CopiedRestrictedAnswer,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -562,7 +570,7 @@ func (q *Queries) ListObservations(ctx context.Context, arg ListObservationsPara
 }
 
 const lockObservation = `-- name: LockObservation :one
-SELECT id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer FROM observations WHERE id = $1 FOR UPDATE
+SELECT id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id FROM observations WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockObservation(ctx context.Context, id pgtype.UUID) (Observation, error) {
@@ -586,12 +594,13 @@ func (q *Queries) LockObservation(ctx context.Context, id pgtype.UUID) (Observat
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const moveObservation = `-- name: MoveObservation :one
-UPDATE observations SET folder_id = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer
+UPDATE observations SET folder_id = $1, updated_at = clock_timestamp() WHERE id = $2 RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id
 `
 
 type MoveObservationParams struct {
@@ -620,12 +629,13 @@ func (q *Queries) MoveObservation(ctx context.Context, arg MoveObservationParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const observationByID = `-- name: ObservationByID :one
-SELECT id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer FROM observations WHERE id = $1
+SELECT id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id FROM observations WHERE id = $1
 `
 
 func (q *Queries) ObservationByID(ctx context.Context, id pgtype.UUID) (Observation, error) {
@@ -649,6 +659,7 @@ func (q *Queries) ObservationByID(ctx context.Context, id pgtype.UUID) (Observat
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -697,7 +708,7 @@ const reopenObservation = `-- name: ReopenObservation :one
 UPDATE observations
 SET state = 'open', resolved_at = NULL, updated_at = clock_timestamp()
 WHERE id = $1 AND state = ANY($2::text[])
-RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer
+RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id
 `
 
 type ReopenObservationParams struct {
@@ -726,6 +737,7 @@ func (q *Queries) ReopenObservation(ctx context.Context, arg ReopenObservationPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -734,7 +746,7 @@ const resolveObservation = `-- name: ResolveObservation :one
 UPDATE observations
 SET state = 'resolved', summary = $1, resolved_at = clock_timestamp(), updated_at = clock_timestamp()
 WHERE id = $2 AND state = ANY($3::text[])
-RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer
+RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id
 `
 
 type ResolveObservationParams struct {
@@ -764,6 +776,7 @@ func (q *Queries) ResolveObservation(ctx context.Context, arg ResolveObservation
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -796,7 +809,7 @@ func (q *Queries) ShiftBlocks(ctx context.Context, arg ShiftBlocksParams) error 
 }
 
 const snapshotByID = `-- name: SnapshotByID :one
-SELECT id, observation_id, panel, query, frames, user_scoped, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at, datasource_uids FROM snapshots WHERE id = $1
+SELECT id, observation_id, panel, query, frames, user_scoped, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at, datasource_uids, workspace_id FROM snapshots WHERE id = $1
 `
 
 func (q *Queries) SnapshotByID(ctx context.Context, id pgtype.UUID) (Snapshot, error) {
@@ -819,6 +832,7 @@ func (q *Queries) SnapshotByID(ctx context.Context, id pgtype.UUID) (Snapshot, e
 		&i.RunID,
 		&i.CreatedAt,
 		&i.DatasourceUids,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -837,7 +851,7 @@ UPDATE observation_blocks
 SET body = $1::jsonb, width = $2, height = $3::integer, position = $4, version = version + 1, updated_at = clock_timestamp(),
   agent_text = agent_text OR $5::boolean
 WHERE id = $6 AND version = $7 AND state = ANY($8::text[])
-RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text
+RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text, workspace_id
 `
 
 type UpdateBlockParams struct {
@@ -883,6 +897,7 @@ func (q *Queries) UpdateBlock(ctx context.Context, arg UpdateBlockParams) (Obser
 		&i.UpdatedAt,
 		&i.Height,
 		&i.AgentText,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -891,7 +906,7 @@ const updateObservation = `-- name: UpdateObservation :one
 UPDATE observations
 SET title = $1, time_from = $2::timestamptz, time_to = $3::timestamptz, updated_at = clock_timestamp()
 WHERE id = $4
-RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer
+RETURNING id, folder_id, title, state, summary, time_from, time_to, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, resolved_at, created_at, updated_at, copied_restricted_answer, workspace_id
 `
 
 type UpdateObservationParams struct {
@@ -927,6 +942,7 @@ func (q *Queries) UpdateObservation(ctx context.Context, arg UpdateObservationPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
