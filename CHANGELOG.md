@@ -71,6 +71,15 @@ The Breaking changes below affect how revisions and investigations end, panel se
   `GET /api/v1/me/workspaces` lists your workspaces and their addresses, and sign-in, sign-out and your workspace list answer only at the root.
   A run or OAuth token used on another workspace's `/mcp` address is refused with 401, and the built-in agent's token works only on `/mcp` at the root.
   Single mode is unchanged at the root, and a page under the first workspace's address redirects to the same page at the root.
+- With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
+- Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
+- Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.
+- Workspace, membership and install Admin changes are recorded in the install audit table, `install_audit_events`.
+- `observe login --browser` signs the CLI in as a person through their browser, with PKCE and a consent page at `/cli-login/{id}`.
+  The person token works only for install Admin work and `/me`, lasts `SLASHOBSERVE_CLI_SESSION_TTL` (12h by default, never longer than `SLASHOBSERVE_SESSION_TTL`), is never accepted on `/mcp` or as a cookie, and ends at logout, sign-out everywhere or deactivation (migration 00050).
+  A person lists and ends their CLI sessions with `GET` and `DELETE /api/v1/me/cli-sessions`.
+- `observe workspaces`, `observe members` and `observe install-admins` let an install Admin manage workspaces, memberships and install Admin grants from the CLI.
+- Audit actions `auth.cli_authorize`, `auth.cli_approve`, `auth.cli_login`, `auth.cli_logout` and `auth.scope_rejected`, and the auth method `cli_session`.
 - Saved agents in the new Agent Studio, the Agents page renamed.
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
@@ -235,6 +244,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Fixed
 
+- An install-level audit event written with its change no longer gets a second, failed event in multi-workspace mode.
 - The Grafana import report's filter tabs use the app's tabs instead of curved underlines, list All first, show each count as a badge and mute empty groups; the report opens on Needs a look when it has panels, else All.
 - Two overlapping `update_panels` calls no longer lose a panel, and a save that answered success is always in the saved version (#458).
   A write that loses answers `build_changed` after three reads, a rebase no longer runs queries while the run session's row is locked, and a run whose build keeps changing restarts from the latest version.

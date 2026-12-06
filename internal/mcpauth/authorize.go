@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/pkce"
 )
 
 type authorizeParams struct {
@@ -141,7 +142,7 @@ func (s *Server) checkAuthorizeParams(q url.Values) (authorizeParams, *oauthErro
 	}
 	challenge, okChallenge := single(q, "code_challenge")
 	method, okMethod := single(q, "code_challenge_method")
-	if !okChallenge || !okMethod || !validChallenge(challenge) || method != "S256" {
+	if !okChallenge || !okMethod || !pkce.ValidChallenge(challenge) || method != "S256" {
 		return p, invalidRequest("a PKCE code_challenge with code_challenge_method S256 is required")
 	}
 	p.codeChallenge = challenge

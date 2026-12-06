@@ -90,7 +90,7 @@ func New(opts Options) (http.Handler, error) {
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {
 		return nil, err
 	}
-	keyWorkspace, home := multiOnly(opts)
+	keyWorkspace, home := multiHooks(opts)
 	engine.Use(inWorkspace(opts.Workspace, keyWorkspace))
 	if opts.Metrics != nil {
 		engine.Use(observeRequests(opts.Metrics))
@@ -134,14 +134,14 @@ func New(opts Options) (http.Handler, error) {
 	dist := webDist()
 	registerWebFiles(engine, opts.Redirects, dist, home)
 	if checked != nil {
-		if err := checked.checkRoutes(engine); err != nil {
+		if err := checked.checkRoutes(engine, opts.Multi); err != nil {
 			return nil, err
 		}
 	}
 	return compressReads(newWorkspacePaths(engine, opts, dist))
 }
 
-func multiOnly(opts Options) (func(*gin.Context) workspace.Workspace, func(*http.Request) (string, bool)) {
+func multiHooks(opts Options) (func(*gin.Context) workspace.Workspace, func(*http.Request) (string, bool)) {
 	if !opts.Multi {
 		return nil, nil
 	}

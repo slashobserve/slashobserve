@@ -173,8 +173,8 @@ The query lint of the audit datasource accepts either name, and the `fields` lis
 | `initiator` | | enum | Who started it: `person`, `agent` or `system` |
 | `agent_id`, `agent_name` | | uuid, text | The agent that took the run |
 | `run_id` | `run` | uuid | The agent run that made the event |
-| `auth_method` | | enum | `session`, `api_key`, `oauth`, `public_link` or `none` |
-| `credential_id` | | text | The session, key, grant or public link used, never the secret |
+| `auth_method` | | enum | `session`, `cli_session`, `api_key`, `oauth`, `public_link` or `none` |
+| `credential_id` | | text | The session, CLI session, key, grant or public link used, never the secret |
 | `origin` | | enum | `web`, `cli`, `mcp`, `api`, `agent`, `job`, `provision` or `unknown` |
 | `origin_client` | | text | The connected client's name |
 | `tool` | | text | The MCP or agent tool |
@@ -238,7 +238,7 @@ The server keeps only the fields an action declares, and no event holds a messag
 | `audit.search` | `view`, `field` | The read, and the field of a count |
 | `audit.export` | `format`, `truncated` | The export's format, and whether it stopped at the limit |
 | `query.run` | `query`, `row_count`, `from`, `to`, `stream` | One datasource query; see [How queries are recorded](#how-queries-are-recorded) |
-| `auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`, `auth.workspace_refused` | `count`, `overflow` | Folded refusals; see [How refusals are folded](#how-refusals-are-folded) |
+| `auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`, `auth.scope_rejected`, `auth.workspace_refused` | `count`, `overflow` | Folded refusals; see [How refusals are folded](#how-refusals-are-folded) |
 
 Events carry no `visible_to` field.
 Who can see a run is recorded by the `run.share` and `run.withdraw` events instead.
@@ -329,7 +329,7 @@ That covers the Logs, Metrics and Traces pages, the draft previews, the agent's 
 ### How refusals are folded
 
 Repeated refusals are folded so an attack cannot flood the trail.
-`auth.credential_rejected`, `auth.csrf_rejected`, `auth.workspace_refused` and `auth.login_failed` events that share an action, reason, target, actor and provider error are one key.
+`auth.credential_rejected`, `auth.csrf_rejected`, `auth.scope_rejected`, `auth.workspace_refused` and `auth.login_failed` events that share an action, reason, target, actor and provider error are one key.
 
 - The first event of a key is written at once with `data.count` of 1.
 - The rest of that key's minute become one later event whose `data.count` is how many more there were.

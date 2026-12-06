@@ -43,6 +43,29 @@ Work through these settings before you give people access.
   An address in `SLASHOBSERVE_ADMIN_EMAILS` makes a person an Admin only when the provider reports it as verified.
   A provider that lets people set an unverified address cannot be used to claim an Admin's address.
 
+## CLI person tokens
+
+`observe login --browser` signs the CLI in as a person, so that an install Admin can run `observe workspaces`, `observe members` and `observe install-admins`.
+See [CLI](../use/cli.md).
+
+- **Only a signed-in browser starts it.**
+  `/api/v1/auth/cli/authorize` and the sign-in request routes take only a browser session cookie, and answer 401 to any request with an `Authorization` header, so a token cannot mint another token.
+  The redirect must be `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`.
+- **A sign-in request belongs to the person and the browser that started it.**
+  It sets a 10 minute HttpOnly, SameSite=Lax cookie and stores only its SHA-256 hash; another browser gets `403 browser_mismatch`.
+  A person has at most 5 waiting requests.
+- **PKCE with S256 is required.**
+  The code lasts 60 seconds and works once, and a wrong verifier still uses it up.
+  One client address can exchange 30 codes a minute on each server.
+- **The token is stored only as a SHA-256 hash**, as a session of kind `cli`.
+  It lasts `SLASHOBSERVE_CLI_SESSION_TTL`, 12 hours by default and never longer than a session, and is not renewed.
+  A person has at most 20 live CLI sessions, and the 21st sign-in ends the oldest.
+- **It reaches only install Admin work.**
+  It is accepted only as a Bearer token on `/api/v1`, and only on routes that need an install Admin or only a signed-in person, such as `/me` and signing someone out.
+  Every other route answers `403 person_token_scope` and records `auth.scope_rejected`, so an agent that finds the token on disk cannot use it to read dashboards, run queries, manage keys or approve MCP clients.
+  It is never accepted as a cookie, on `/mcp`, or on the Grafana dashboard redirect, and a browser session is never accepted as a Bearer token.
+- **It ends** at expiry, with `observe logout`, when the person ends it with `DELETE /api/v1/me/cli-sessions/{id}`, at sign out everywhere and at deactivation.
+
 ## Dashboard access
 
 - **Folders hide dashboards.**
@@ -291,6 +314,6 @@ To cut someone off:
 
 1. Remove them at the identity provider.
 2. Deactivate them on the People page; see [People](../teams/people.md).
-   This ends their sessions, disconnects their agents and refuses their next sign-in.
+   This ends their sessions, CLI person tokens included, disconnects their agents and refuses their next sign-in.
 
 **Sign out everywhere** only ends sessions and connections, a connection approved but not yet completed included, and the person can sign in again.

@@ -55,7 +55,7 @@ Deactivating stops a person from signing in and ends what they have open.
 
 In the same moment the server does these:
 
-- It deletes every session of the person, so their open tabs return to the sign-in page.
+- It deletes every session of the person, so their open tabs return to the sign-in page and the `observe` CLI they signed in with `observe login --browser` is signed out.
 - It disconnects every agent they connected over MCP.
 - It refuses their next sign-in with "This account was deactivated by an Admin. Ask an Admin to reactivate it."
 
@@ -121,6 +121,19 @@ Deleting a team ends what its name gave its members.
 Folder entries for the name stay and match no one until a team or an identity-provider group of that name exists.
 Removing a person also removes them from every team.
 
+## People in several workspaces
+
+With `SLASHOBSERVE_WORKSPACES=multi` one server serves several workspaces, and the People page lists the members of the workspace you are in.
+A person signs in once for the whole install and holds a membership, with its own role, in each workspace they belong to.
+
+- An Admin of a workspace changes roles and invites people there, as above.
+- Deactivating, reactivating, removing and signing someone out act on every workspace, so they need an install Admin.
+  When the person is not a member of the workspace you are in, deactivate and reactivate answer 204 with no body.
+- An install Admin adds people to a workspace and removes them from it.
+  Removing someone from one workspace takes their team memberships, folder grants and connected agents there, and keeps what they made.
+
+See [Run several workspaces](../operate/workspaces.md).
+
 ## Find who changed a role or an invite
 
 Role changes, invites, deactivations, reactivations, removals and sign-outs everywhere are recorded in the Audit log.
@@ -145,11 +158,12 @@ These routes need an Admin signed in to the web app:
 | Route | Use |
 | --- | --- |
 | `PATCH /api/v1/users/{id}` | Change a person's role. |
-| `DELETE /api/v1/users/{id}/sessions` | Sign a person out everywhere. |
+| `DELETE /api/v1/users/{id}/sessions` | Sign a person out everywhere, the `observe` CLI included. |
 | `POST /api/v1/users/{id}/deactivate` | Deactivate. |
 | `POST /api/v1/users/{id}/reactivate` | Reactivate. |
 | `DELETE /api/v1/users/{id}` | Remove a deactivated person. |
 
+In `multi` mode every route here except the role change needs an install Admin.
 A service-account key cannot call them, because keys never end another person's sessions or connected agents.
 Each person in `GET /api/v1/users` carries `state` (`active` or `deactivated`) and `allowed_actions`, the changes the caller may make now: `set_role` is missing while the role is locked, `deactivate` is missing on your own entry, and a key gets an empty list.
 The [states reference](../reference/states.md#person) lists every state and move.

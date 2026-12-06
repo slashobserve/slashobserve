@@ -429,6 +429,10 @@ export const connectKeys = {
   request: (id: string) => ["connect", "requests", id] as const,
 }
 
+export const cliLoginKeys = {
+  request: (id: string) => ["cli-login", "requests", id] as const,
+}
+
 export const publicKeys = {
   links: (dashboardId: string) => ["public-links", dashboardId] as const,
   dashboard: (token: string) => ["public", token] as const,

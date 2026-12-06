@@ -41,6 +41,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspaces"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
@@ -411,7 +412,7 @@ func TestAServerServesTheActiveWorkspacesItsModeAllows(t *testing.T) {
 	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state, created_at) VALUES
 		(gen_random_uuid(), 'zeta', 'Zeta', 'active', now() - interval '2 hours'),
 		(gen_random_uuid(), 'alpha', 'Alpha', 'active', now() - interval '1 hour'),
-		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now()),
+		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now() - interval '30 minutes'),
 		(gen_random_uuid(), 'gone', 'Gone', 'deleting', now())`)
 	slugsOf := func(set *workspace.Served) []string {
 		var slugs []string
@@ -516,6 +517,7 @@ var settingNames = []string{
 	"SLASHOBSERVE_LLM_PROVIDER", "SLASHOBSERVE_LLM_API_KEY", "SLASHOBSERVE_LLM_MODEL", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD", "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD",
 	"SLASHOBSERVE_SECRET_KEY", "SLASHOBSERVE_SERVICE_ACCOUNTS_FILE", "SLASHOBSERVE_DATASOURCES_FILE", "SLASHOBSERVE_METRICS", "SLASHOBSERVE_API_CONTRACT_CHECK",
 	"SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS", "SLASHOBSERVE_AGENT_WORKERS",
+	"SLASHOBSERVE_OIDC_ISSUER_URL", "SLASHOBSERVE_OIDC_CLIENT_ID", "SLASHOBSERVE_OIDC_CLIENT_SECRET", "SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS",
 }
 
 func setSettings(t *testing.T, env map[string]string) {
@@ -677,5 +679,16 @@ func TestABootSeedsTheEnvironmentsSettingsIntoEveryKeptWorkspace(t *testing.T) {
 	}
 	if got != "default:5:environment paused:5:environment" {
 		t.Errorf("seeded %s", got)
+	}
+}
+
+func TestOnlyAMultiWorkspaceServerMountsTheInstallAdminRoutes(t *testing.T) {
+	t.Parallel()
+	handler := workspaces.NewHandler(nil, nil, nil, slog.New(slog.DiscardHandler))
+	if got := installAdminAPI(config.WorkspacesSingle, handler); len(got) != 0 {
+		t.Errorf("single mode mounts %v", got)
+	}
+	if got := installAdminAPI(config.WorkspacesMulti, handler); len(got) != 1 || got[0] != handler {
+		t.Errorf("multi mode mounts %v", got)
 	}
 }

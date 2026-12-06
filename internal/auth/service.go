@@ -34,6 +34,7 @@ type Config struct {
 	ClientID            string
 	ClientSecret        string
 	SessionTTL          time.Duration
+	CLISessionTTL       time.Duration
 	AllowedEmailDomains []string
 	AllowAnyEmailDomain bool
 	ProviderName        string
@@ -57,6 +58,9 @@ type Service struct {
 	loginLimit    *ratelimit.Window
 	keyMissLimit  *ratelimit.Window
 	links         links.Base
+
+	cliBrowserCookie string
+	cliTokenLimit    *ratelimit.Window
 
 	providerMu   sync.Mutex
 	discovery    singleflight.Group
@@ -90,6 +94,9 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 		loginLimit:    ratelimit.New(loginsPerAddressPerMinute, time.Minute, nil),
 		keyMissLimit:  ratelimit.New(keyMissesPerAddressPerMinute, time.Minute, nil),
 		links:         links.NewBase(cfg.PublicURL, cfg.Served, cfg.Multi),
+
+		cliBrowserCookie: CookieName(cliBrowserCookieBase, secure),
+		cliTokenLimit:    ratelimit.New(cliTokensPerAddressPerMinute, time.Minute, nil),
 	}
 	return s, nil
 }
@@ -100,11 +107,19 @@ func (s *Service) Mount(api *gin.RouterGroup) Routes {
 	authRoutes.GET("/callback", s.callback)
 	authRoutes.POST("/logout", s.logout)
 	authRoutes.GET("/session", s.session)
+	authRoutes.GET("/cli/authorize", s.cliAuthorize)
+	authRoutes.POST("/cli/token", s.cliExchange)
+	cliRequests := NewRoutes(authRoutes.Group("/cli/requests", s.requireBrowser))
+	cliRequests.GET("/:id", RoleSignedIn, s.cliRequest)
+	cliRequests.POST("/:id/approve", RoleSignedIn, s.approveCLILogin)
+	cliRequests.POST("/:id/deny", RoleSignedIn, s.denyCLILogin)
 
 	authenticated := NewRoutes(api.Group("", s.require))
 	authenticated.GET("/me", RoleSignedIn, s.me)
 	authenticated.GET("/instance", RoleSignedIn, s.instance)
 	authenticated.GET("/me/workspaces", RoleSignedIn, s.myWorkspaces)
+	authenticated.GET("/me/cli-sessions", RoleSignedIn, RequireUser, s.listCLISessions)
+	authenticated.DELETE("/me/cli-sessions/:id", RoleSignedIn, RequireUser, s.endCLISession)
 	s.mountServiceAccounts(authenticated)
 	return authenticated
 }
