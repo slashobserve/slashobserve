@@ -53,7 +53,8 @@ type Event struct {
 	ServerID      string          `json:"server_id"`
 	ServerVersion string          `json:"server_version"`
 
-	at time.Time
+	WorkspaceID string `json:"-"`
+	at          time.Time
 }
 
 type scannedEvent struct {

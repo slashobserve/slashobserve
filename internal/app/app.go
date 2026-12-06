@@ -1209,7 +1209,7 @@ func registerAuditExport(ctx context.Context, jobs *scheduler.Scheduler, export 
 	if export.Endpoint == nil {
 		return func() {}
 	}
-	cursor := auditexport.NewCursor(database.Queries())
+	cursor := auditexport.NewCursor(database)
 	sender := auditexport.NewSender(export.Endpoint, export.Headers)
 	exporter := auditexport.New(reader, cursor, sender.Send, m, logger)
 	jobs.Register(auditexport.JobName, auditexport.JobEvery, exporter.Run)

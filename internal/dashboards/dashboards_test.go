@@ -33,6 +33,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/grantmode"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -601,7 +602,7 @@ func TestAConcurrentAppendFollowsAMove(t *testing.T) {
 	e := newEnv(t)
 	ada := e.person("Ada", auth.RoleAdmin)
 	ops := foldertest.Open(t, e.d, "Ops")
-	ctx := e.ctx(ada)
+	ctx := workspace.With(e.ctx(ada), workspace.Default())
 	waiting := func() {
 		t.Helper()
 		conn := e.conn()
