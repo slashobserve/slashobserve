@@ -36,6 +36,7 @@ const (
 	notConverted    = " needs a workspace_id uuid NOT NULL column with a foreign key to workspaces, row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on the Shared list with a reason"
 	sharedButIn     = " is on the Shared list but has a workspace_id column or a policy; take it off the list or drop them"
 	noKeyStale      = " is listed as having no foreign key to workspaces, but has one or no reason is given; take it off the list or give the reason"
+	onBothLists     = " is on both the Shared list and the NoWorkspaceKey list; it cannot be both"
 	sharedNoReason  = " is on the Shared list without a reason"
 	appRoleBroad    = " is the app role and must not be a superuser, bypass row-level security or own a table"
 	viewNotIsolated = " reads a table in a workspace, so it needs security_invoker or a workspace_id filter on every such table it reads"
@@ -50,6 +51,11 @@ func IsolationProblems(t testing.TB, d *Database, extra ...Tables) []string {
 		maps.Copy(noKey, tables.NoWorkspaceKey)
 	}
 	var problems []string
+	for _, name := range slices.Sorted(maps.Keys(noKey)) {
+		if _, both := shared[name]; both {
+			problems = append(problems, name+onBothLists)
+		}
+	}
 	found := map[string]bool{}
 	converted := map[string]bool{}
 	for _, table := range publicTables(t, d) {

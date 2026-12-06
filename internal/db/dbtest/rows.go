@@ -17,6 +17,7 @@ import (
 const (
 	insufficientPrivilege = "42501"
 	addASeed              = "add a seed for %s"
+	seedWithoutTable      = " has a seed but no such table exists; fix the Table of the seed"
 )
 
 func IsolationRowProblems(t testing.TB, d *Database, extra ...Tables) []string {
@@ -31,17 +32,36 @@ func IsolationRowProblems(t testing.TB, d *Database, extra ...Tables) []string {
 		maps.Copy(shared, tables.Shared)
 		seeds = append(seeds, tables.Seeds...)
 	}
+	tables := publicTables(t, d)
+	exists := map[string]bool{}
+	for _, table := range tables {
+		exists[table.name] = true
+	}
+	var problems []string
+	seeded := map[string]bool{}
+	var runnable []Seed
+	for _, seed := range seeds {
+		if !exists[seed.Table] {
+			problems = append(problems, seed.Table+seedWithoutTable)
+			continue
+		}
+		seeded[seed.Table] = true
+		runnable = append(runnable, seed)
+	}
 	own, other := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{own, other} {
 		d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $2)`, id, "isolation-"+id.String())
-		for _, seed := range seeds {
+		for _, seed := range runnable {
 			d.Exec(t, seed.SQL, id)
 		}
 	}
 	db := d.SQLDB(t)
-	var problems []string
-	for _, table := range publicTables(t, d) {
+	for _, table := range tables {
 		if _, isShared := shared[table.name]; isShared || table.versionTable || !table.hasColumn {
+			continue
+		}
+		if !seeded[table.name] {
+			problems = append(problems, table.name+": "+fmt.Sprintf(addASeed, table.name))
 			continue
 		}
 		c := rowCheck{ctx: ctx, db: db, role: d.AppRole(), table: table.name, quote: pgx.Identifier{table.name}.Sanitize()}

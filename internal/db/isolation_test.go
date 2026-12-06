@@ -19,13 +19,15 @@ func TestEveryTableIsInAWorkspaceOrListed(t *testing.T) {
 }
 
 const (
-	notConverted    = " needs a workspace_id uuid NOT NULL column with a foreign key to workspaces, row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on the Shared list with a reason"
-	sharedButIn     = " is on the Shared list but has a workspace_id column or a policy; take it off the list or drop them"
-	noKeyStale      = " is listed as having no foreign key to workspaces, but has one or no reason is given; take it off the list or give the reason"
-	sharedNoReason  = " is on the Shared list without a reason"
-	appRoleBroad    = " is the app role and must not be a superuser, bypass row-level security or own a table"
-	viewNotIsolated = " reads a table in a workspace, so it needs security_invoker or a workspace_id filter on every such table it reads"
-	ownerRights     = " is SECURITY DEFINER, so it runs with its owner's rights and bypasses row-level security wherever it is called"
+	notConverted      = " needs a workspace_id uuid NOT NULL column with a foreign key to workspaces, row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on the Shared list with a reason"
+	sharedButIn       = " is on the Shared list but has a workspace_id column or a policy; take it off the list or drop them"
+	stillInAWorkspace = " still has a workspace_id column, a policy or row-level security after the way back"
+	noKeyStale        = " is listed as having no foreign key to workspaces, but has one or no reason is given; take it off the list or give the reason"
+	onBothLists       = " is on both the Shared list and the NoWorkspaceKey list; it cannot be both"
+	sharedNoReason    = " is on the Shared list without a reason"
+	appRoleBroad      = " is the app role and must not be a superuser, bypass row-level security or own a table"
+	viewNotIsolated   = " reads a table in a workspace, so it needs security_invoker or a workspace_id filter on every such table it reads"
+	ownerRights       = " is SECURITY DEFINER, so it runs with its owner's rights and bypasses row-level security wherever it is called"
 )
 
 func isolationProblemsExcept(t *testing.T, d *dbtest.Database, notYet []string) []string {
@@ -36,7 +38,38 @@ func isolationProblemsExcept(t *testing.T, d *dbtest.Database, notYet []string) 
 			kept = append(kept, problem)
 		}
 	}
+	rows, err := d.SQLDB(t).QueryContext(t.Context(), `
+		SELECT c.relname FROM pg_class c
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1)
+		  AND (c.relrowsecurity
+		       OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND a.attnum > 0 AND NOT a.attisdropped)
+		       OR EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+		ORDER BY c.relname`, notYet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, table+stillInAWorkspace)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return kept
+}
+
+func TestTheWayBackMustLeaveEachListedTableOutOfItsWorkspace(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	got := isolationProblemsExcept(t, d, []string{"saved_prompts", "teams"})
+	want := []string{"saved_prompts" + stillInAWorkspace, "teams" + stillInAWorkspace}
+	if !slices.Equal(got, want) {
+		t.Errorf("problems = %q, want %q", got, want)
+	}
 }
 
 func TestATableOnlyPartlyInAWorkspaceFailsTheIsolationCheck(t *testing.T) {
@@ -160,6 +193,15 @@ func TestATableWithoutAForeignKeyToWorkspacesNeedsAReasonOnItsList(t *testing.T)
 	d.Exec(t, `ALTER TABLE trail_probe ADD FOREIGN KEY (workspace_id) REFERENCES workspaces (id)`)
 	if got, want := dbtest.IsolationProblems(t, d, listed), []string{"trail_probe" + noKeyStale}; !slices.Equal(got, want) {
 		t.Errorf("problems with a stale list = %q, want %q", got, want)
+	}
+}
+
+func TestATableOnTheSharedAndTheNoWorkspaceKeyListsIsReported(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	got := dbtest.IsolationProblems(t, d, dbtest.Tables{Shared: map[string]string{"audit_events": "A reason."}})
+	if !slices.Contains(got, "audit_events"+onBothLists) {
+		t.Errorf("problems = %q, want one for audit_events being on both lists", got)
 	}
 }
 

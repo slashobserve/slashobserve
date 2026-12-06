@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -75,5 +76,17 @@ func TestATableWithRowLevelSecurityTurnedOffFailsTheRowCheck(t *testing.T) {
 		if !strings.HasPrefix(problem, "saved_prompts: ") {
 			t.Errorf("problem %q is about another table", problem)
 		}
+	}
+}
+
+func TestASeedNamingATableThatDoesNotExistIsReported(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	probeTable(t, d, "named_probe", `USING (`+workspaceCompare+`) WITH CHECK (`+workspaceCompare+`)`)
+	wrongName := dbtest.Tables{Seeds: []dbtest.Seed{{Table: "no_such_probe", SQL: fmt.Sprintf(probeSeed, "named_probe")}}}
+	got := dbtest.IsolationRowProblems(t, d, wrongName)
+	want := []string{"no_such_probe has a seed but no such table exists; fix the Table of the seed", "named_probe: add a seed for named_probe"}
+	if !slices.Equal(got, want) {
+		t.Errorf("problems = %q, want %q", got, want)
 	}
 }
