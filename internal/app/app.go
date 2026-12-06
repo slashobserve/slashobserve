@@ -467,7 +467,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return described("findings_setup_failed", err)
 	}
 	publicLinks := public.New(database, folderAccess, dashboardsService, registry, cfg.PublicURL, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
-	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, logger)
+	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"
 	viewersService := viewers.New(database)
 	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, PublicURL: cfg.PublicURL, Logger: logger, Job: healthJob})

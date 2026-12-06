@@ -161,14 +161,8 @@ func TestObservationsAndFindingsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.PublicLinkWorkspace(w.a, hash); err == nil {
 		t.Error("workspace A looks up workspace B's public link by its token")
 	}
-	if err := raw.InOwnerTx(t.Context(), func(owner *dbsqlc.Queries) error {
-		got, err := owner.PublicLinkWorkspace(t.Context(), hash)
-		if err != nil || got.String() != w.bID {
-			t.Errorf("the owner path finds the link's workspace as %v, %v, want %s", got, err, w.bID)
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	if got, err := q.PublicLinkWorkspace(w.b, hash); err != nil || got.String() != w.bID {
+		t.Errorf("workspace B finds its link's workspace as %v, %v, want %s", got, err, w.bID)
 	}
 
 	if n, err := q.DeleteObservation(w.b, obsB.ID); err != nil || n != 1 {

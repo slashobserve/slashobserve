@@ -79,7 +79,7 @@ Only packages whose purpose the name does not make obvious.
   `Suggest` is the one builder of suggested questions, from template text with only names, times and titles filled in; a revise names only a dashboard the caller can comment on.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
 - `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
-  The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
+  The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace, except a public link, whose workspace `public.Handler.InLinkWorkspace` finds by looking its token up in each served workspace; `app` puts it on the context every loop and job derives from.
   The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
   In-memory state that holds data of a workspace (slots, limits, caches, registries) lives in a `workspace.Keyed` or a map keyed by the context's workspace, never one shared value; a context without a workspace gets its own empty bucket.
   A background loop over workspace data (the datasource sync, the webhook worker) runs once for each served workspace, in that workspace's context, and what bounds a loop (the worker's delivery slots) is counted for each workspace, so a slow workspace never delays another.
@@ -105,7 +105,7 @@ Only packages whose purpose the name does not make obvious.
 
 - Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes` with its lowest role (`auth.RequireRole`); handlers never check roles.
 - Feature packages register through `Register(api auth.Routes)` and never see a raw gin group, except `server.PublicRegistrar`.
-- Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential). A middleware (`public.Handler.InLinkWorkspace`, passed as `server.Options.PublicWorkspace`) first puts the link's workspace on the request, found by the token's hash on the owner path.
+- Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential). A middleware (`public.Handler.InLinkWorkspace`, passed as `server.Options.PublicWorkspace`) first puts the link's workspace on the request, found by the token's hash in each workspace the server serves.
 - `auth.RequireUser` is a separate principal-kind check after the role, so a key cannot manage keys whatever its role.
 - Sessions, keys, public link tokens and OAuth codes and tokens are made by `opaquetoken.New` and stored only as SHA-256.
 - Cookie-authenticated mutations pass `http.CrossOriginProtection`.

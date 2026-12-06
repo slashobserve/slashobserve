@@ -15,9 +15,9 @@ import (
 
 func TestAPublicLinkOfAnotherWorkspaceServesThatWorkspacesDashboard(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	admin := w.user(t, "admin", auth.RoleAdmin)
 	other := workspace.Workspace{ID: uuid.New()}
+	w := newWorld(t, other)
+	admin := w.user(t, "admin", auth.RoleAdmin)
 	w.db.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, other.ID)
 	ctxB := workspace.With(ctxAs(t, admin), other)
 	folder, err := w.db.Queries().CreateFolder(ctxB, dbsqlc.CreateFolderParams{Title: "Ops"})
@@ -47,4 +47,26 @@ func TestAPublicLinkOfAnotherWorkspaceServesThatWorkspacesDashboard(t *testing.T
 	if n := w.count(t, `SELECT count(*) FROM public_links WHERE last_viewed_at IS NOT NULL AND workspace_id = $1`, other.ID); n != 1 {
 		t.Errorf("viewed links of workspace B = %d, want 1", n)
 	}
+}
+
+func TestAPublicLinkOfAWorkspaceThisServerDoesNotServeIsNotFound(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	admin := w.user(t, "admin", auth.RoleAdmin)
+	other := workspace.Workspace{ID: uuid.New()}
+	w.db.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, other.ID)
+	ctxB := workspace.With(ctxAs(t, admin), other)
+	folder, err := w.db.Queries().CreateFolder(ctxB, dbsqlc.CreateFolderParams{Title: "Ops"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inB, _, err := w.dash.Create(ctxB, admin, folder.ID, []byte(boardSpec), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkB, err := w.links.Create(ctxB, admin, id(t, inB.ID), public.CreateInput{Mode: public.Mode("frozen")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, w.api.do(t, "", http.MethodGet, "/api/v1/public/"+linkB.Token, ""), 404, "not_found", "public link not found")
 }

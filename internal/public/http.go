@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -27,14 +28,15 @@ const maxBodyBytes = 16 << 10
 type Handler struct {
 	links  *Service
 	access *folders.Access
+	served *workspace.Served
 	logger *slog.Logger
 }
 
-func NewHandler(links *Service, access *folders.Access, logger *slog.Logger) *Handler {
+func NewHandler(links *Service, access *folders.Access, served *workspace.Served, logger *slog.Logger) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{links: links, access: access, logger: logger}
+	return &Handler{links: links, access: access, served: served, logger: logger}
 }
 
 type creatorJSON struct {
