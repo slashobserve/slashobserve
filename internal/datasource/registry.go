@@ -207,6 +207,29 @@ func (r *Registry) AddBuiltIn(in Instance) error {
 	return nil
 }
 
+func (r *Registry) AddWorkspaceFile(ctx context.Context, in Instance) error {
+	in.Source = SourceFile
+	in, err := normalized(in)
+	if err != nil {
+		return err
+	}
+	sp := r.spaces.For(ctx)
+	r.ownedMu.RLock()
+	defer r.ownedMu.RUnlock()
+	if _, owned := r.owned[in.UID]; owned {
+		return fmt.Errorf("duplicate datasource uid %q", in.UID)
+	}
+	sp.instancesMu.Lock()
+	defer sp.instancesMu.Unlock()
+	if _, dup := sp.instances[in.UID]; dup {
+		return fmt.Errorf("duplicate datasource uid %q", in.UID)
+	}
+	in.generation = r.generations.Add(1)
+	sp.generation = in.generation
+	sp.instances[in.UID] = in
+	return nil
+}
+
 func (r *Registry) Put(ctx context.Context, in Instance) error {
 	in.Source = SourceApp
 	in, err := normalized(in)
@@ -221,6 +244,11 @@ func (r *Registry) Put(ctx context.Context, in Instance) error {
 	}
 	sp.instancesMu.Lock()
 	old, exists := sp.instances[in.UID]
+	if exists && old.Source == SourceFile {
+		sp.instancesMu.Unlock()
+		r.ownedMu.RUnlock()
+		return ErrServerOwned
+	}
 	in.generation = r.generations.Add(1)
 	sp.generation = in.generation
 	sp.instances[in.UID] = in
@@ -265,7 +293,7 @@ func (r *Registry) Remove(ctx context.Context, uid string) bool {
 	sp := r.spaces.For(ctx)
 	sp.instancesMu.Lock()
 	old, exists := sp.instances[uid]
-	if !exists {
+	if !exists || old.Source == SourceFile {
 		sp.instancesMu.Unlock()
 		return false
 	}

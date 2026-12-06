@@ -73,7 +73,7 @@ datasources:
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":
         description: >-
-          The definition is not valid (`invalid_datasource`, with the fields to fix), 100 datasources already exist (`too_many_datasources`), or the outbound allowlist is full (`too_many_domains`).
+          The definition is not valid (`invalid_datasource`, with the fields to fix), 100 datasources already exist (`too_many_datasources`), the workspace's datasource limit is reached (`datasource_limit`), or the outbound allowlist is full (`too_many_domains`).
         content:
           application/json:
             schema:

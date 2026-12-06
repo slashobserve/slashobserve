@@ -1,6 +1,7 @@
 package provision_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -8,9 +9,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func conn(url string) config.HTTPConnection { return config.HTTPConnection{URL: url} }
@@ -140,5 +144,38 @@ func TestSecretHeadersAreSentAlongsidePlainOnes(t *testing.T) {
 	defer mu.Unlock()
 	if got.Get("X-Plain") != "a" || got.Get("X-Secret") != "s" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestWorkspaceFilesLandInOneWorkspaceAndABadOneStopsTheRest(t *testing.T) {
+	t.Parallel()
+	registry, err := provision.Build(nil, []config.Datasource{{UID: "everywhere", Prometheus: &config.PrometheusDatasource{URL: "http://upstream.example:9090"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	in := func(id string) context.Context {
+		return datasource.WithAccess(workspace.With(t.Context(), workspace.Workspace{ID: uuid.MustParse(id)}), datasource.Access{System: true})
+	}
+	acme, globex := in("00000000-0000-0000-0000-0000000000a1"), in("00000000-0000-0000-0000-0000000000b2")
+	sources := []config.Datasource{
+		{UID: "acme-loki", Audience: datasource.AudienceAdmins, Loki: &config.LokiDatasource{HTTPConnection: conn("http://loki.example:3100")}},
+		{UID: "acme-prom", Prometheus: &config.PrometheusDatasource{URL: "http://upstream.example:9090"}},
+	}
+	if err := provision.AddWorkspaceFiles(acme, registry, sources); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := registry.Describe(acme, "acme-loki"); err != nil || got.Source != datasource.SourceFile || got.Audience != datasource.AudienceAdmins {
+		t.Errorf("acme reads %+v, %v", got, err)
+	}
+	if _, err := registry.Describe(globex, "acme-loki"); !errors.Is(err, datasource.ErrNotVisible) {
+		t.Errorf("globex saw acme's datasource: %v", err)
+	}
+	if err := provision.AddWorkspaceFiles(globex, registry, []config.Datasource{{UID: "everywhere", Prometheus: &config.PrometheusDatasource{URL: "http://upstream.example:9090"}}}); err == nil {
+		t.Error("a workspace file took a uid the server owns")
+	}
+	var built *provision.BuildError
+	if err := provision.AddWorkspaceFiles(globex, registry, []config.Datasource{{UID: "empty"}}); !errors.As(err, &built) || built.UID != "empty" {
+		t.Errorf("a datasource that cannot open = %v", err)
 	}
 }

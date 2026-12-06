@@ -15,7 +15,11 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const sourceEnvironment = "environment"
+const (
+	SourceEnvironment = "environment"
+	SourceWorkspace   = "workspace"
+	SourceDefault     = "default"
+)
 
 type Store struct {
 	db          *db.DB
@@ -34,7 +38,7 @@ func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
 	}
 	settings := config.DefaultWorkspaceSettings()
 	for _, row := range rows {
-		next, err := settings.With(row.Key, row.Value)
+		next, err := withRow(settings, row.Key, row.Value)
 		switch {
 		case errors.Is(err, config.ErrUnknownWorkspaceSetting):
 			continue
@@ -44,7 +48,14 @@ func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
 		}
 		settings = next
 	}
-	return settings, nil
+	return settings.Capped(), nil
+}
+
+func withRow(settings config.WorkspaceSettings, key, raw string) (config.WorkspaceSettings, error) {
+	if slices.Contains(config.WorkspaceLimitKeys(), key) {
+		return settings.WithLimit(key, raw)
+	}
+	return settings.With(key, raw)
 }
 
 func (s *Store) fallback(ctx context.Context, settings config.WorkspaceSettings, key string) config.WorkspaceSettings {
@@ -70,7 +81,7 @@ func (s *Store) SeedFromEnvironment(ctx context.Context) error {
 			return err
 		}
 		for _, key := range keys {
-			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: s.environment[key], Source: sourceEnvironment}); err != nil {
+			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: s.environment[key], Source: SourceEnvironment}); err != nil {
 				return err
 			}
 		}

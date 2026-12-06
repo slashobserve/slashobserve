@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -36,6 +37,10 @@ type Domains interface {
 	Release(ctx context.Context, by auth.Principal, host string) error
 }
 
+type Settings interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
+}
+
 type Deps struct {
 	DB             *db.DB
 	Registry       *datasource.Registry
@@ -45,6 +50,7 @@ type Deps struct {
 	OutboundLocked bool
 	Access         *folders.Access
 	Served         *workspace.Served
+	Settings       Settings
 	Logger         *slog.Logger
 }
 
@@ -107,6 +113,7 @@ type Service struct {
 	key      sealed.Sealer
 	domains  Domains
 	access   *folders.Access
+	settings Settings
 	logger   *slog.Logger
 
 	outboundLocked bool
@@ -124,7 +131,7 @@ func New(d Deps) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Service{db: d.DB, served: d.Served, registry: d.Registry, slots: d.Slots, key: sealed.OrUnset(d.Key), domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
+	s := &Service{db: d.DB, served: d.Served, registry: d.Registry, slots: d.Slots, key: sealed.OrUnset(d.Key), domains: d.Domains, access: d.Access, settings: d.Settings, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
 	s.list = func(ctx context.Context) ([]dbsqlc.Datasource, error) { return s.db.Queries().ListDatasources(ctx) }
 	return s
 }

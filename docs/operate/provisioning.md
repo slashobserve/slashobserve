@@ -35,6 +35,34 @@ The server reads the directory once at startup and then keeps checking it.
 With several servers, one provisions at a time under a Postgres lock, and the others then find each file already saved.
 Behind a transaction-mode pooler the lock needs `SLASHOBSERVE_DATABASE_DIRECT_URL`; see [Behind a connection pooler](production.md#behind-a-connection-pooler).
 
+## Provision each workspace from its own folder
+
+A workspace has a slug, and `SLASHOBSERVE_PROVISION_DIR/<slug>/` holds the files of that workspace:
+
+```text
+/provision
+  overview.json              -> General of the first workspace
+  acme/
+    datasources.yaml         -> datasources of the workspace "acme"
+    service-accounts.yaml    -> service accounts of "acme"
+    mcp-sources.yaml         -> MCP sources of "acme"
+    orders.json              -> General of "acme"
+    shop/checkout.json       -> folder "shop" of "acme"
+```
+
+- The first workspace reads only the top-level files: the dashboards directly in `SLASHOBSERVE_PROVISION_DIR`, and the files named by `SLASHOBSERVE_DATASOURCES_FILE`, `SLASHOBSERVE_SERVICE_ACCOUNTS_FILE` and `SLASHOBSERVE_MCP_SOURCES_FILE`.
+  A server with one workspace behaves exactly as before.
+- Every other workspace the server serves reads only its own folder.
+  The files have the same formats as the three settings' files, and a missing file or folder provisions nothing.
+  A file that does not parse stops the server at start with a message naming its path.
+- A folder named for the slug of a workspace the server serves is not read as a folder of the first workspace.
+  A folder named for a slug no workspace has is an ordinary folder of the first workspace.
+- A datasource, service account, MCP source or dashboard goes into its own workspace only, and a uid or name may repeat in two workspaces.
+  Datasources from the top-level file belong to the server and stay visible to every workspace, as they are today.
+  A datasource from a workspace folder is visible and queryable in that workspace only, and shows as provisioned, so the app does not change or remove it.
+- The status and run endpoints under `/api/v1/provision` answer for the workspace of the request, and `dir` is its folder.
+- A workspace's dashboards at the top of its folder go to its General folder, which the workspace must already have.
+
 ## Choose the folder of a dashboard
 
 Each file whose name ends in `.json` is one dashboard.

@@ -25,7 +25,7 @@ func (a *app) workspaceCommand() *cobra.Command {
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.workspaceRotateSecretKeyCommand())
+	cmd.AddCommand(a.workspaceRotateSecretKeyCommand(), a.workspaceSettingsCommand(), a.workspaceRenameCommand())
 	return cmd
 }
 

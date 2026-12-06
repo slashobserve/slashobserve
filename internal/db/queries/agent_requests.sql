@@ -671,6 +671,11 @@ SELECT (
     WHERE r.status = 'running' AND r.assigned_kind = 'builtin' AND r.run_usage IS NULL), 0)
 )::float8 AS cost_usd;
 
+-- name: CountBuiltinRunsStartedSince :one
+SELECT count(*)::bigint FROM agent_requests
+WHERE assigned_kind = 'builtin' AND started_at >= @since
+  AND coalesce(failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread');
+
 -- name: ListSavedAgentRuns :many
 SELECT id, state, created_at, finished_at, failure_code FROM agent_requests
 WHERE scope #>> '{agent,id}' = @agent_id::text
