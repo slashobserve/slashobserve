@@ -35,10 +35,18 @@ type Reader struct {
 	timeout       time.Duration
 	followTimeout time.Duration
 	searches      *audit.Repeats
+	trail         filter.Trail
+	search        audit.Action
 }
 
 func NewReader(d *db.DB, logger *slog.Logger) *Reader {
-	return &Reader{db: d, logger: logger, now: time.Now, timeout: StatementTimeout, followTimeout: FollowTimeout, searches: audit.NewRepeats()}
+	return &Reader{db: d, logger: logger, now: time.Now, timeout: StatementTimeout, followTimeout: FollowTimeout, searches: audit.NewRepeats(), search: ActionSearch}
+}
+
+func NewInstallReader(d *db.DB, logger *slog.Logger) *Reader {
+	r := NewReader(d, logger)
+	r.trail, r.search = filter.InstallTrail, ActionInstallSearch
+	return r
 }
 
 func (r *Reader) Now() time.Time {
@@ -87,6 +95,9 @@ type Detail struct {
 }
 
 func (r *Reader) read(ctx context.Context, fn func(db.Rows) error) error {
+	if r.trail == filter.InstallTrail {
+		return r.readAcrossWorkspaces(ctx, r.timeout, fn)
+	}
 	return r.readWithin(ctx, r.timeout, fn)
 }
 
@@ -410,6 +421,7 @@ func (r *Reader) around(ctx context.Context, text string, at time.Time, span tim
 	if err != nil {
 		return nearby{}, err
 	}
+	q.Trail = r.trail
 	p := Prepared{Text: text, Query: q, Window: filter.Window{From: at.Add(-span), To: at.Add(span)}}
 	page, err := r.events(ctx, p, limit)
 	return nearby{p: p, page: page}, err

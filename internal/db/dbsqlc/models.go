@@ -695,6 +695,7 @@ type InstallAuditEvent struct {
 	ActivitySeq   pgtype.Int8
 	ServerID      string
 	ServerVersion string
+	Search        interface{}
 }
 
 type Instance struct {

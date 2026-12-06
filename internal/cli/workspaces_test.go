@@ -208,6 +208,20 @@ func TestPersonOnlyCommandsChooseTheirCredential(t *testing.T) {
 			err:   "The workspace has no members\n",
 		},
 		{
+			name: "audit --install uses the saved person token instead of the saved key", bare: true, env: xdg,
+			files: map[string]string{config: `{"server":"{server}","token":"so_sk_other",` + person("{server}", testKey) + `}`},
+			args:  []string{"audit", "search", "--install", "--json"},
+			calls: []call{{req: "GET install/audit/events?limit=50", reply: `{"events":[],"next_cursor":null}`}},
+			out:   "{reply:0}\n",
+		},
+		{
+			name: "audit without --install keeps the saved key", bare: true, env: xdg,
+			files: map[string]string{config: `{"server":"{server}","token":"` + testKey + `",` + person("{server}", "sop_other") + `}`},
+			args:  []string{"audit", "show", id1, "--json"},
+			calls: []call{{req: "GET audit/events/" + id1, reply: `{}`}},
+			out:   "{reply:0}\n",
+		},
+		{
 			name: "a saved key alone is never used", bare: true, env: xdg,
 			files: map[string]string{config: `{"server":"{server}","token":"` + testKey + `"}`},
 			args:  []string{"install-admins", "list"},
