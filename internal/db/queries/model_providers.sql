@@ -2,8 +2,8 @@
 SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: InsertModelProvider :one
-INSERT INTO model_providers (id, uid, kind, label, base_url, key_ciphertext, models, default_effort)
-VALUES (@id, @uid, @kind, @label, sqlc.narg('base_url'), sqlc.narg('key_ciphertext'), @models, sqlc.narg('default_effort'))
+INSERT INTO model_providers (id, uid, kind, label, base_url, key_ciphertext, models, default_effort, provisioned)
+VALUES (@id, @uid, @kind, @label, sqlc.narg('base_url'), sqlc.narg('key_ciphertext'), @models, sqlc.narg('default_effort'), @provisioned)
 RETURNING *;
 
 -- name: ListModelProviders :many
@@ -27,6 +27,18 @@ SET label = @label,
   key_ciphertext = CASE WHEN @replaces_key::boolean THEN sqlc.narg('key_ciphertext') ELSE key_ciphertext END,
   updated_at = now()
 WHERE id = @id
+RETURNING *;
+
+-- name: UpdateProvisionedModelProvider :one
+UPDATE model_providers
+SET kind = @kind,
+  label = @label,
+  base_url = sqlc.narg('base_url'),
+  models = @models,
+  default_effort = sqlc.narg('default_effort'),
+  key_ciphertext = sqlc.narg('key_ciphertext'),
+  updated_at = now()
+WHERE id = @id AND provisioned
 RETURNING *;
 
 -- name: DeleteModelProvider :execrows

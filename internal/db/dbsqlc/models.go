@@ -709,6 +709,7 @@ type ModelProvider struct {
 	DefaultEffort pgtype.Text
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	Provisioned   bool
 }
 
 type OauthClient struct {

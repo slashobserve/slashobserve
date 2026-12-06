@@ -5377,7 +5377,7 @@ components:
     ModelProvider:
       type: object
       additionalProperties: false
-      required: [id, uid, kind, label, base_url, key_set, models, default_effort, created_at, updated_at]
+      required: [id, uid, kind, label, base_url, key_set, models, default_effort, provisioned, created_at, updated_at]
       properties:
         id:
           type: string
@@ -5410,6 +5410,9 @@ components:
         default_effort:
           type: string
           nullable: true
+        provisioned:
+          type: boolean
+          description: True for a provider the server keeps in step with its model providers file. Changing or removing it answers 409 `provisioned`.
         created_at:
           type: string
           format: date-time

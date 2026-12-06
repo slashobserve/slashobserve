@@ -123,7 +123,7 @@ model-providers-id:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
-        description: The label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`).
+        description: The provider comes from the model providers file (`provisioned`), the label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`).
         content:
           application/json:
             schema:
@@ -161,7 +161,7 @@ model-providers-id:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
-        description: A saved agent, a queued run or a queued chat turn names it (`provider_in_use`).
+        description: The provider comes from the model providers file (`provisioned`), or a saved agent, a queued run or a queued chat turn names it (`provider_in_use`).
         content:
           application/json:
             schema:

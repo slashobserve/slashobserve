@@ -230,6 +230,9 @@ func (s *Service) updateOnce(ctx context.Context, by auth.Principal, id pgtype.U
 	if err != nil {
 		return Provider{}, fmt.Errorf("get model provider: %w", err)
 	}
+	if current.Provisioned {
+		return Provider{}, ErrProvisioned
+	}
 	planned, err := mergedWith(current, patch)
 	if err != nil {
 		return Provider{}, err
@@ -270,6 +273,9 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 		}
 		if err != nil {
 			return err
+		}
+		if row.Provisioned {
+			return ErrProvisioned
 		}
 		inUse, err := q.ModelProviderInUse(ctx, row.Uid+"/")
 		if err != nil {
