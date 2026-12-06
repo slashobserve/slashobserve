@@ -126,16 +126,17 @@ Removing a person also removes them from every team.
 With `SLASHOBSERVE_WORKSPACES=multi` one server serves several workspaces, and the People page lists the members of the workspace you are in.
 A person signs in once for the whole install and holds a membership, with its own role, in each workspace they belong to.
 
-- An Admin of a workspace changes roles and invites people there, as above.
-- Deactivating, reactivating, removing and signing someone out act on every workspace, so they need an install Admin.
+- An Admin of a workspace changes roles there, as above, and **Invite people** opens **Invite to <workspace>**, so the invite is for this workspace.
+- An Admin of a workspace removes a member from that workspace only: choose **More** on their row, then **Remove from workspace**, and confirm.
+  It is not offered for you, or for someone whose membership comes from `SLASHOBSERVE_ADMIN_EMAILS`, being the first person, or a group mapping, because the next sign-in would add it again.
+  The API call is `DELETE /w/<slug>/api/v1/users/{id}/membership`; a key cannot make it, so it needs a signed-in Admin.
+- Deactivating, reactivating, removing a person from the server and signing them out everywhere act on every workspace, so only an install Admin sees them.
+  An install Admin sees **Remove from workspace** first and these actions after it.
   When the person is not a member of the workspace you are in, deactivate and reactivate answer 204 with no body.
-- An install Admin adds people to a workspace and removes them from it.
-- An Admin of a workspace removes a member from that workspace only, with `DELETE /w/<slug>/api/v1/users/{id}/membership`.
-  A key cannot; the call needs a signed-in Admin.
+- An install Admin also adds people to any workspace and removes them from it, as [Give people a membership](../operate/workspaces.md#give-people-a-membership) describes.
 
 Removing someone from one workspace takes their team memberships, folder grants and connected agents there, and keeps what they made.
-
-See [Run several workspaces](../operate/workspaces.md).
+They keep their sign-in and their other workspaces.
 
 ## Find who changed a role or an invite
 

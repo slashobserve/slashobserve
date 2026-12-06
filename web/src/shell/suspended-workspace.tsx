@@ -1,0 +1,116 @@
+import { useQuery } from "@tanstack/react-query"
+
+import type { components } from "@/api/schema.gen"
+import { Button } from "@/components/ui/button"
+import { useDocumentTitle } from "@/lib/document-title"
+import { roleLabels } from "@/lib/roles"
+import { base } from "@/lib/workspace-base"
+import {
+  myWorkspacesQuery,
+  workspaceHome,
+  type MemberWorkspace,
+} from "@/workspaces/queries"
+import { WorkspaceMark } from "@/workspaces/workspace-mark"
+
+import { OutsideWorkspacePage } from "./outside-workspace"
+import { useSignOut } from "./use-sign-out"
+
+type InstallAdminContact = components["schemas"]["InstallAdminContact"]
+
+function SuspendedWorkspacePage({
+  workspace,
+  others,
+  ask,
+}: {
+  workspace: MemberWorkspace
+  others: readonly MemberWorkspace[]
+  ask: readonly InstallAdminContact[]
+}) {
+  const title = `${workspace.name} is suspended`
+  useDocumentTitle(`${title} - SlashObserve`)
+  const { signOut, pending } = useSignOut()
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="text-2xl font-semibold wrap-anywhere">{title}</h1>
+      <p className="max-w-md text-sm text-muted-foreground">
+        Its members cannot open it, and its jobs, triggers and webhooks are
+        stopped. Its data is kept, and an install Admin can resume it.
+      </p>
+      {ask.length > 0 ? (
+        <ul aria-label="Install Admins who can resume it" className="text-sm">
+          {ask.map((admin) => (
+            <li key={admin.email}>
+              {admin.name}{" "}
+              <a href={`mailto:${admin.email}`} className="underline">
+                {admin.email}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {others.length > 0 ? (
+        <nav
+          aria-label="Your other workspaces"
+          className="flex w-full max-w-xs flex-col gap-1 text-left"
+        >
+          <span className="px-2 text-xs text-muted-foreground">
+            Your other workspaces
+          </span>
+          <ul className="flex flex-col gap-1">
+            {others.map((other) => (
+              <li key={other.slug}>
+                <a
+                  href={workspaceHome(other.slug)}
+                  className="flex min-h-11 items-center gap-2.5 rounded-control border px-2 py-1 text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:min-h-12"
+                >
+                  <WorkspaceMark name={other.name} />
+                  <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
+                    <span className="truncate text-sm font-medium">
+                      {other.name}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {roleLabels[other.role]}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : (
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() => void signOut()}
+        >
+          Sign out
+        </Button>
+      )}
+    </main>
+  )
+}
+
+export function WorkspaceUnavailablePage({
+  workspaceBase = base,
+}: {
+  workspaceBase?: string
+}) {
+  const slug = workspaceBase === "" ? null : workspaceBase.slice("/w/".length)
+  const mine = useQuery({ ...myWorkspacesQuery(), enabled: slug !== null })
+  if (slug !== null && mine.isPending) return null
+  const suspended = mine.data?.workspaces.find(
+    (workspace) => workspace.slug === slug && workspace.state === "suspended"
+  )
+  if (mine.data === undefined || suspended === undefined) {
+    return <OutsideWorkspacePage workspaceBase={workspaceBase} />
+  }
+  return (
+    <SuspendedWorkspacePage
+      workspace={suspended}
+      others={mine.data.workspaces.filter(
+        (workspace) => workspace.state === "active"
+      )}
+      ask={mine.data.ask}
+    />
+  )
+}

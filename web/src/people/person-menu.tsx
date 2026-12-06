@@ -27,21 +27,36 @@ import {
   actionsFor,
   lifecycleProblems,
   removalText,
+  usePeopleScope,
   usePersonAction,
   type PersonAction,
 } from "./person-lifecycle"
 import type { User } from "./queries"
 
 const labels: Record<PersonAction, string> = {
+  remove_from_workspace: "Remove from workspace",
   deactivate: "Deactivate",
   reactivate: "Reactivate",
   remove: "Remove",
 }
 
-const done: Record<PersonAction, string> = {
-  deactivate: "Deactivated",
-  reactivate: "Reactivated",
-  remove: "Removed",
+function title(action: PersonAction, user: User, workspace: string | null) {
+  return action === "remove_from_workspace"
+    ? `Remove ${user.name} from ${workspace ?? "this workspace"}?`
+    : `${labels[action]} ${user.name}?`
+}
+
+function doneText(action: PersonAction, user: User, workspace: string | null) {
+  switch (action) {
+    case "remove_from_workspace":
+      return `Removed ${user.name} from ${workspace ?? "this workspace"}`
+    case "deactivate":
+      return `Deactivated ${user.name}`
+    case "reactivate":
+      return `Reactivated ${user.name}`
+    case "remove":
+      return `Removed ${user.name}`
+  }
 }
 
 function destructive(action: PersonAction): boolean {
@@ -53,7 +68,25 @@ function keysNote(count: number): string {
   return `They created ${keys}, which keep working because a key acts as its service account. Revoke them on the API keys page if they should stop.`
 }
 
-function Description({ user, action }: { user: User; action: PersonAction }) {
+function Description({
+  user,
+  action,
+  workspace,
+}: {
+  user: User
+  action: PersonAction
+  workspace: string | null
+}) {
+  if (action === "remove_from_workspace") {
+    const here = workspace ?? "this workspace"
+    return (
+      <AlertDialogDescription>
+        Their team memberships and folder grants in {here} go, and the agents
+        they connected to it are disconnected. What they made stays. They keep
+        their sign-in and their other workspaces.
+      </AlertDialogDescription>
+    )
+  }
   if (action === "remove") {
     return (
       <AlertDialogDescription>
@@ -101,7 +134,8 @@ export function PersonMenu({ user }: { user: User }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [confirming, setConfirming] = useState<PersonAction | null>(null)
   const change = usePersonAction()
-  const actions = actionsFor(user, principal.id)
+  const scope = usePeopleScope()
+  const actions = actionsFor(user, principal.id, scope)
 
   if (actions.length === 0) return null
 
@@ -118,7 +152,7 @@ export function PersonMenu({ user }: { user: User }) {
     const action = confirming
     change.mutateAsync({ id: user.id, action }).then(
       () => {
-        toast.success(`${done[action]} ${user.name}`)
+        toast.success(doneText(action, user, scope.workspace))
         setConfirming(null)
       },
       () => {}
@@ -159,9 +193,13 @@ export function PersonMenu({ user }: { user: User }) {
             <>
               <AlertDialogHeader>
                 <AlertDialogTitle className="wrap-anywhere">
-                  {labels[confirming]} {user.name}?
+                  {title(confirming, user, scope.workspace)}
                 </AlertDialogTitle>
-                <Description user={user} action={confirming} />
+                <Description
+                  user={user}
+                  action={confirming}
+                  workspace={scope.workspace}
+                />
               </AlertDialogHeader>
               {change.isError ? (
                 <Alert variant="destructive">

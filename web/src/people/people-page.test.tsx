@@ -163,6 +163,9 @@ describe("People page", () => {
     await user.click(
       await screen.findByRole("button", { name: "More for Grace Hopper" })
     )
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+    ).toEqual(["Deactivate"])
     await user.click(
       await screen.findByRole("menuitem", { name: "Deactivate" })
     )
@@ -336,6 +339,140 @@ describe("People page", () => {
       .getAllByText(/^(Ada Lovelace|Grace Hopper)$/)
       .map((cell) => cell.textContent)
     expect(names).toEqual(["Ada Lovelace", "Grace Hopper"])
+  })
+})
+
+async function peopleInPayments(installAdmin: boolean, routes: Routes = {}) {
+  history.replaceState(null, "", "/w/payments/people")
+  vi.resetModules()
+  const app = await import("@/test/web-app")
+  return app.renderApp("/people", {
+    base: "/w/payments",
+    principal: { ...app.ada, install_admin: installAdmin },
+    routes: {
+      "GET /users": { users: [me, grace, linus], next_cursor: null },
+      "GET /invites": { invites: [], next_cursor: null },
+      "GET /teams": { teams: [] },
+      "GET /instance": fixture(componentSchemas.Instance, {
+        workspace_mode: "multi",
+      }),
+      "GET /me/workspaces": {
+        workspaces: [
+          {
+            slug: "payments",
+            name: "Payments",
+            role: "admin",
+            state: "active",
+            url: "http://localhost/w/payments/",
+          },
+        ],
+        ask: [],
+      },
+      ...routes,
+    },
+  })
+}
+
+async function menuFor(
+  user: Awaited<ReturnType<typeof peopleInPayments>>["user"],
+  name: string
+) {
+  await user.click(
+    await screen.findByRole("button", { name: `More for ${name}` })
+  )
+  return screen.findByRole("menu")
+}
+
+describe("People in a multi-workspace server", () => {
+  afterEach(() => {
+    history.replaceState(null, "", "/")
+  })
+
+  it("offers a workspace Admin only Remove from workspace", async () => {
+    const { user } = await peopleInPayments(false)
+    const menu = await menuFor(user, "Grace Hopper")
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Remove from workspace"])
+    expect(
+      screen.queryByRole("button", { name: /^Sign out .* everywhere$/ })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "More for Linus" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers an install Admin Remove from workspace first, then the install actions", async () => {
+    const { user } = await peopleInPayments(true)
+    const menu = await menuFor(user, "Grace Hopper")
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Remove from workspace", "Deactivate"])
+    expect(
+      screen.getAllByRole("button", { name: /^Sign out .* everywhere$/ }).length
+    ).toBeGreaterThan(0)
+  })
+
+  it("removes a person from this workspace through its base", async () => {
+    const { user, sent } = await peopleInPayments(false, {
+      "DELETE /users/u-grace/membership": undefined,
+    })
+    const menu = await menuFor(user, "Grace Hopper")
+    await user.click(
+      within(menu).getByRole("menuitem", { name: "Remove from workspace" })
+    )
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Remove Grace Hopper from Payments?",
+    })
+    expect(dialog).toHaveTextContent("They keep their sign-in")
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove from workspace" })
+    )
+    await waitFor(() =>
+      expect(
+        sent.filter(
+          (call) =>
+            call.method === "DELETE" &&
+            call.path === "/users/u-grace/membership"
+        )
+      ).toEqual([expect.objectContaining({ base: "/w/payments" })])
+    )
+    expect(
+      await screen.findByText("Removed Grace Hopper from Payments")
+    ).toBeInTheDocument()
+  })
+
+  it("says why a removal from the workspace was refused", async () => {
+    const { user } = await peopleInPayments(false, {
+      "DELETE /users/u-grace/membership": problem(409, "last_admin"),
+    })
+    const menu = await menuFor(user, "Grace Hopper")
+    await user.click(
+      within(menu).getByRole("menuitem", { name: "Remove from workspace" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove from workspace" })
+    )
+    expect(
+      await within(dialog).findByText(
+        "At least one active Admin must remain in this workspace."
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("names the workspace an invite is for", async () => {
+    const { user } = await peopleInPayments(false)
+    await user.click(
+      await screen.findByRole("button", { name: "Invite people" })
+    )
+    expect(
+      await screen.findByRole("dialog", { name: "Invite to Payments" })
+    ).toBeInTheDocument()
   })
 })
 
