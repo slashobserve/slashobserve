@@ -21,6 +21,7 @@ func merge(row dbsqlc.Agent, p Patch) Input {
 		TellUserIDs:    row.TellUserIds,
 		TellTeamIDs:    row.TellTeamIds,
 		CostCapUSD:     &row.CostCapUsd,
+		MonthlyCapUSD:  &row.MonthlyCapUsd,
 	}
 	in.Model, in.Effort = textPtr(row.Model), textPtr(row.Effort)
 	if p.Name != nil {
@@ -53,13 +54,16 @@ func merge(row dbsqlc.Agent, p Patch) Input {
 	if p.CostCapUSD != nil {
 		in.CostCapUSD = p.CostCapUSD
 	}
+	if p.MonthlyCapUSD != nil {
+		in.MonthlyCapUSD = p.MonthlyCapUSD
+	}
 	return in
 }
 
 func storedOf(row dbsqlc.Agent) checked {
 	out := checked{
 		name: row.Name, instructions: row.Instructions, datasources: row.DatasourceUids, folders: row.FolderIds, tools: row.Tools,
-		tellUsers: row.TellUserIds, tellTeams: row.TellTeamIds, costCap: row.CostCapUsd,
+		tellUsers: row.TellUserIds, tellTeams: row.TellTeamIds, costCap: row.CostCapUsd, monthlyCap: row.MonthlyCapUsd,
 	}
 	out.model, out.effort = textPtr(row.Model), textPtr(row.Effort)
 	return out
@@ -88,6 +92,7 @@ func (c checked) differences(from checked) []string {
 		{"model", equalText(c.model, from.model)},
 		{"effort", equalText(c.effort, from.effort)},
 		{"cost_cap_usd", c.costCap == from.costCap},
+		{"monthly_cap_usd", c.monthlyCap == from.monthlyCap},
 	} {
 		if !f.same {
 			changed = append(changed, f.field)
@@ -151,6 +156,10 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	for _, t := range teamRows {
 		teams[t.ID] = t.Name
 	}
+	spend, err := s.spendOf(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Agent, len(rows))
 	for i, row := range rows {
 		out[i] = Agent{
@@ -164,15 +173,22 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			Tell:           Tell{Users: people(row.TellUserIds, users), Teams: people(row.TellTeamIds, teams)},
 			Activation:     row.Activation,
 			CostCapUSD:     row.CostCapUsd,
+			MonthlyCapUSD:  row.MonthlyCapUsd,
+			SpentUSD:       spend[row.ID],
 			State:          State(row.State),
+			StateChangedAt: row.StateChangedAt.Time,
 			ObservationID:  row.ObservationID.String(),
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
-			AllowedActions: Machine.Allowed(State(row.State), capabilities(by, row)),
+			AllowedActions: ownActions(Machine.Allowed(State(row.State), capabilities(by, row))),
 		}
 		out[i].Model, out[i].Effort = textPtr(row.Model), textPtr(row.Effort)
 	}
 	return out, nil
+}
+
+func ownActions(all []Action) []Action {
+	return slices.DeleteFunc(all, func(a Action) bool { return a == ActionPauseAll || a == ActionResumeAll })
 }
 
 func people(ids []pgtype.UUID, names map[pgtype.UUID]string) []Person {

@@ -3642,6 +3642,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/pause-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause every saved agent in the workspace at once.
+         * @description Admin only, signed in or with an Admin service-account key; no agent, MCP tool or trigger can call it. Every `active` and `paused_budget` agent moves to `paused_admin`; agents their owners paused and agents stopped for lost access stay as they are. Nothing runs a `paused_admin` agent until Resume all, and a run already queued for one ends as failed with `saved_agent_refused` when a worker claims it.
+         */
+        post: operations["pauseAllSavedAgents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/resume-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume every saved agent an Admin paused.
+         * @description Admin only, signed in or with an Admin service-account key; no agent, MCP tool or trigger can call it. Every `paused_admin` agent becomes `active`; the budget check then moves any that has used its monthly budget to `paused_budget` within a minute.
+         */
+        post: operations["resumeAllSavedAgents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-agents/{id}": {
         parameters: {
             query?: never;
@@ -3707,7 +3747,7 @@ export interface paths {
         put?: never;
         /**
          * Resume a paused or stopped saved agent.
-         * @description Open to the owner and Admins. The scope is checked again against the owner first, so an agent whose owner still cannot read it answers 422 `scope_not_readable` and stays stopped.
+         * @description Open to the owner and Admins. A `paused_budget` agent runs again when the month turns or its `monthly_cap_usd` is raised, and a `paused_admin` agent when an Admin resumes them all, so this answers 409 `invalid_transition` for both. The scope is checked again against the owner first, so an agent whose owner still cannot read it answers 422 `scope_not_readable` and stays stopped.
          */
         post: operations["resumeSavedAgent"];
         delete?: never;
@@ -3729,7 +3769,7 @@ export interface paths {
         put?: never;
         /**
          * Run a saved agent now.
-         * @description Open to the owner and Admins while the agent is `active`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
+         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
          */
         post: operations["runSavedAgent"];
         delete?: never;
@@ -8941,8 +8981,17 @@ export interface components {
             activation: "manual";
             /** @description The most one run may cost, in US dollars. The server's own limit still applies. */
             cost_cap_usd: number;
+            /** @description The most the agent's runs may cost in a calendar month (UTC), in US dollars. At the cap the agent moves to `paused_budget` until the month turns or the cap is raised. The workspace's daily limit still applies. */
+            monthly_cap_usd: number;
+            /** @description What the agent's runs have cost since the month began, from each run's `cost_usd`. A run whose model had no price counts as its cost cap, never as zero. */
+            spent_this_month_usd: number;
             /** @enum {string} */
-            state: "active" | "paused" | "stopped_lost_access";
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            /**
+             * Format: date-time
+             * @description When the agent last moved to its state; an edit does not change it.
+             */
+            state_changed_at: string;
             /**
              * Format: uuid
              * @description The agent's observation, where its findings land; null after it was deleted until the next Run now.
@@ -8973,8 +9022,10 @@ export interface components {
             model?: string;
             /** @description An effort that model takes. */
             effort?: string;
-            /** @description Default 1. */
+            /** @description Default 1. It may not exceed `monthly_cap_usd`. */
             cost_cap_usd?: number;
+            /** @description Default 50. */
+            monthly_cap_usd?: number;
         };
         UpdateSavedAgentRequest: {
             name?: string;
@@ -8989,6 +9040,12 @@ export interface components {
             /** @description An empty string clears the effort. */
             effort?: string;
             cost_cap_usd?: number;
+            /** @description Raising it above what the agent spent lets a `paused_budget` agent run again at once. */
+            monthly_cap_usd?: number;
+        };
+        SavedAgentsMoved: {
+            /** @description How many saved agents changed state. */
+            changed: number;
         };
         SavedAgentStarted: {
             /**
@@ -20051,7 +20108,7 @@ export interface operations {
     listSavedAgents: {
         parameters: {
             query?: {
-                state?: "active" | "paused" | "stopped_lost_access";
+                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
                 limit?: number;
                 /** @description The `next_cursor` of the previous page. */
                 cursor?: string;
@@ -20140,6 +20197,52 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    pauseAllSavedAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many agents moved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentsMoved"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    resumeAllSavedAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many agents moved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentsMoved"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Internal"];
         };
     };
@@ -20342,7 +20445,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The agent is not active (`invalid_transition`) or its owner lost access and it was just stopped (`saved_agent_stopped`). */
+            /** @description The agent is not active (`invalid_transition`), its owner lost access and it was just stopped (`saved_agent_stopped`), or it has used its monthly budget (`saved_agent_budget_spent`). */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -91,3 +91,15 @@ func TestARunOfASavedAgentKeepsItsFindingInTheAgentsObservation(t *testing.T) {
 		}
 	}
 }
+
+func TestASavedAgentsMonthlyBudgetIsSetAndRaisedFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	created := w.savedAgent(map[string]any{"name": "Budgeted", "monthly_cap_usd": 30})
+	wantIn(t, created, `"monthly_cap_usd":30`, `"spent_this_month_usd":0`)
+	id := created.str("id")
+
+	wantCode(t, w.call(w.editor, "update_saved_agent", map[string]any{"id": id, "cost_cap_usd": 31}), "invalid_saved_agent")
+	raised := w.ok(w.editor, "update_saved_agent", map[string]any{"id": id, "monthly_cap_usd": 60, "cost_cap_usd": 31})
+	wantIn(t, raised, `"monthly_cap_usd":60`)
+}

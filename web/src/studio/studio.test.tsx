@@ -24,7 +24,10 @@ function savedAgent(patch: Record<string, unknown> = {}) {
     effort: null,
     activation: "manual",
     cost_cap_usd: 1.5,
+    monthly_cap_usd: 40,
+    spent_this_month_usd: 12.4,
     state: "active",
+    state_changed_at: "2026-12-04T10:00:00Z",
     observation_id: observationId,
     allowed_actions: ["update", "pause", "run", "delete"],
     runs: null,
@@ -97,6 +100,83 @@ describe("Saved agents tab", () => {
     })
   })
 
+  it("shows the month's spend, the budget states and an Admin's Pause all", async () => {
+    const { user, calls } = app(
+      "/agents",
+      {
+        "GET /saved-agents": {
+          saved_agents: [
+            savedAgent(),
+            savedAgent({
+              id: "0a1b2c3d-0000-4000-8000-0000000000c2",
+              name: "Ad canary",
+              state: "paused_budget",
+              spent_this_month_usd: 20,
+              monthly_cap_usd: 20,
+              allowed_actions: ["update", "delete"],
+            }),
+          ],
+          next_cursor: null,
+        },
+        "POST /saved-agents/pause-all": { changed: 2 },
+      },
+      asRole("admin")
+    )
+    const grid = await screen.findByRole("grid", { name: "Saved agents" })
+    expect(within(grid).getByText("$12.40 of $40.00")).toBeInTheDocument()
+    expect(within(grid).getByText("$20.00 of $20.00")).toBeInTheDocument()
+    expect(within(grid).getByText("Paused: budget spent")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Pause all" }))
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents/pause-all")).toHaveLength(1)
+    })
+  })
+
+  it("tells everyone when an Admin paused the agents and lets only an Admin resume them", async () => {
+    const held = {
+      saved_agents: [
+        savedAgent({
+          state: "paused_admin",
+          allowed_actions: ["update", "delete"],
+        }),
+      ],
+      next_cursor: null,
+    }
+    const admin = app(
+      "/agents",
+      {
+        "GET /saved-agents": held,
+        "POST /saved-agents/resume-all": { changed: 1 },
+      },
+      asRole("admin")
+    )
+    expect(
+      await screen.findByText(/1 saved agent is paused by an Admin since/)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
+    await admin.user.click(screen.getByRole("button", { name: "Resume all" }))
+    await waitFor(() => {
+      expect(admin.calls("POST", "/saved-agents/resume-all")).toHaveLength(1)
+    })
+  })
+
+  it("offers an Editor neither Pause all nor Resume all", async () => {
+    app("/agents", {
+      "GET /saved-agents": {
+        saved_agents: [
+          savedAgent({
+            state: "paused_admin",
+            allowed_actions: ["update", "delete"],
+          }),
+        ],
+        next_cursor: null,
+      },
+    })
+    await screen.findByText(/paused by an Admin since/)
+    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull()
+  })
+
   it("invites an Editor to save the first agent", async () => {
     app("/agents", {
       "GET /saved-agents": { saved_agents: [], next_cursor: null },
@@ -149,6 +229,9 @@ describe("Saved agent page", () => {
     expect(screen.getByText("Watch checkout for errors.")).toBeInTheDocument()
     expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
     expect(screen.getByText("At most $1.50 a run.")).toBeInTheDocument()
+    expect(
+      screen.getByText("$12.40 of $40.00 spent this month.")
+    ).toBeInTheDocument()
     expect(screen.getByText("query_range")).toBeInTheDocument()
     expect(
       screen.getByText("Refused: the agent was paused or stopped")
@@ -242,6 +325,9 @@ describe("Saved agent form", () => {
     const budget = screen.getByLabelText("Budget per run (USD)")
     await user.clear(budget)
     await user.type(budget, "2.5")
+    const monthly = screen.getByLabelText("Budget per month (USD)")
+    await user.clear(monthly)
+    await user.type(monthly, "30")
     await user.click(screen.getByRole("button", { name: "Save agent" }))
     await waitFor(() => {
       expect(calls("POST", "/saved-agents")).toHaveLength(1)
@@ -252,10 +338,30 @@ describe("Saved agent form", () => {
       datasource_uids: ["prom"],
       tools: ["query_range"],
       cost_cap_usd: 2.5,
+      monthly_cap_usd: 30,
     })
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
     })
+  })
+
+  it("refuses a run budget above the month's", async () => {
+    const { user, calls } = app("/agents/new")
+    await user.type(await screen.findByLabelText("Name"), "Checkout watcher")
+    await user.type(
+      screen.getByLabelText("What to watch and when to report"),
+      "Watch checkout."
+    )
+    const monthly = screen.getByLabelText("Budget per month (USD)")
+    await user.clear(monthly)
+    await user.type(monthly, "0.5")
+    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    expect(
+      await screen.findByText(
+        "The budget per run cannot be more than the budget per month."
+      )
+    ).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents")).toHaveLength(0)
   })
 
   it("asks for a name and instructions before saving", async () => {

@@ -148,3 +148,43 @@ func TestTheToolListOfAnAgentIsTheOwnersNotTheEditingAdmins(t *testing.T) {
 	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id=nope", ""), http.StatusBadRequest)
 	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id=0190a5c0-0000-7000-8000-0000000000ff", ""), http.StatusNotFound)
 }
+
+func TestTheAPIShowsAndChangesTheMonthlyBudget(t *testing.T) {
+	e := newEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"x","monthly_cap_usd":40}`), http.StatusCreated)
+	id := created["id"].(string)
+	if created["monthly_cap_usd"] != 40.0 || created["spent_this_month_usd"] != 0.0 || created["state_changed_at"] == "" {
+		t.Errorf("created %v", created)
+	}
+	patched := decodeBody(t, e.do("Ed", http.MethodPatch, "/saved-agents/"+id, `{"monthly_cap_usd":60}`), http.StatusOK)
+	if patched["monthly_cap_usd"] != 60.0 {
+		t.Errorf("patched %v", patched)
+	}
+	got := decodeBody(t, e.do("Ed", http.MethodPatch, "/saved-agents/"+id, `{"cost_cap_usd":61}`), http.StatusUnprocessableEntity)
+	if got["code"] != CodeInvalid {
+		t.Errorf("a run cap above the month's: %v", got)
+	}
+}
+
+func TestTheAPIPausesAndResumesEveryAgentForAdminsOnly(t *testing.T) {
+	e := newEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"x"}`), http.StatusCreated)
+	id := created["id"].(string)
+
+	for _, path := range []string{"/saved-agents/pause-all", "/saved-agents/resume-all"} {
+		decodeBody(t, e.do("Ed", http.MethodPost, path, ""), http.StatusForbidden)
+	}
+	if got := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/pause-all", ""), http.StatusOK); got["changed"] != 1.0 {
+		t.Errorf("pause all %v", got)
+	}
+	run := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/"+id+"/run", ""), http.StatusConflict)
+	if run["state"] != "paused_admin" || run["reason"] == "" || !strings.Contains(run["error"].(string), "paused by an Admin") {
+		t.Errorf("run on an admin-paused agent %v, want 409 naming why", run)
+	}
+	if got := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/resume-all", ""), http.StatusOK); got["changed"] != 1.0 {
+		t.Errorf("resume all %v", got)
+	}
+	if got := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/resume-all", ""), http.StatusOK); got["changed"] != 0.0 {
+		t.Errorf("a second resume all %v", got)
+	}
+}

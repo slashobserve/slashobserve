@@ -1,18 +1,33 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
 
-import { loadProblemText } from "@/api/errors"
+import { loadProblemText, problemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
-import { buttonVariants } from "@/components/ui/button"
+import { RelativeTime } from "@/components/relative-time"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
+import { toast } from "sonner"
 
-import { savedAgentsQuery, type SavedAgent } from "./queries"
+import {
+  savedAgentProblems,
+  savedAgentsQuery,
+  usePauseAllSavedAgents,
+  useResumeAllSavedAgents,
+  type SavedAgent,
+} from "./queries"
 import { RunNowButton } from "./run-now-button"
-import { budgetText, mayDo, SavedAgentStatus, savedAgentLink } from "./state"
+import {
+  budgetText,
+  mayDo,
+  monthText,
+  SavedAgentStatus,
+  savedAgentLink,
+} from "./state"
 
 function rowId(row: SavedAgent): string {
   return row.id
@@ -57,6 +72,16 @@ const columns: DataGridColumn<SavedAgent>[] = [
     ),
   },
   {
+    id: "month",
+    header: "Spend this month",
+    width: 170,
+    cell: (row) => (
+      <span className="text-muted-foreground">
+        {monthText(row.spent_this_month_usd, row.monthly_cap_usd)}
+      </span>
+    ),
+  },
+  {
     id: "actions",
     header: "Actions",
     action: true,
@@ -65,6 +90,62 @@ const columns: DataGridColumn<SavedAgent>[] = [
     cell: (row) => (mayDo(row, "run") ? <RunNowButton agent={row} /> : null),
   },
 ]
+
+function AdminPause({ agents }: { agents: SavedAgent[] }) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const pauseAll = usePauseAllSavedAgents()
+  const resumeAll = useResumeAllSavedAgents()
+  const isAdmin = roleAtLeast(principal.role, "admin")
+  const held = agents.filter((a) => a.state === "paused_admin")
+  const canPause = agents.some(
+    (a) => a.state === "active" || a.state === "paused_budget"
+  )
+  const fail = (error: unknown) =>
+    toast.error(problemText(error, savedAgentProblems))
+  const since = held.reduce(
+    (latest, a) => (a.state_changed_at > latest ? a.state_changed_at : latest),
+    ""
+  )
+  return (
+    <div className="mb-3 flex flex-col gap-3">
+      {held.length === 0 ? null : (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {held.length === 1
+                ? "1 saved agent is paused by an Admin"
+                : `${held.length} saved agents are paused by an Admin`}{" "}
+              since <RelativeTime iso={since} />. Nothing runs them until an
+              Admin resumes them all.
+            </span>
+            {isAdmin ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={resumeAll.isPending}
+                onClick={() => resumeAll.mutate(undefined, { onError: fail })}
+              >
+                Resume all
+              </Button>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      )}
+      {isAdmin && canPause ? (
+        <div className="flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pauseAll.isPending}
+            onClick={() => pauseAll.mutate(undefined, { onError: fail })}
+          >
+            Pause all
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 export function NewAgentLink() {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -103,11 +184,14 @@ export function SavedAgentsTab() {
     )
   }
   return (
-    <DataGrid
-      label="Saved agents"
-      rows={agents}
-      columns={columns}
-      rowId={rowId}
-    />
+    <>
+      <AdminPause agents={agents} />
+      <DataGrid
+        label="Saved agents"
+        rows={agents}
+        columns={columns}
+        rowId={rowId}
+      />
+    </>
   )
 }

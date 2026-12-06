@@ -137,19 +137,25 @@ A saved agent is a named set of instructions, scope, tools, model and budget tha
 
 | State | Meaning | Actions |
 | --- | --- | --- |
-| `active` | Saved and ready: Run now starts a run as its owner. | `update`, `pause`, `run`, `delete` |
+| `active` | Saved and ready: Run now starts a run as its owner. | `update`, `pause`, `run`, `pause_all`, `delete` |
 | `paused` | Switched off by its owner or an Admin; nothing runs it until it is resumed. | `update`, `resume`, `delete` |
+| `paused_budget` | Reached its monthly budget; it runs again when the month turns or someone raises the budget. | `update`, `pause_all`, `delete` |
+| `paused_admin` | Paused with every saved agent by an Admin; nothing runs it until an Admin resumes them all. | `update`, `resume_all`, `delete` |
 | `stopped_lost_access` | Stopped by the server because its owner can no longer read a datasource or folder in its scope; resume it once the access is back or change its scope. | `update`, `resume`, `delete` |
 
 | Action | From | To | Event | By |
 | --- | --- | --- | --- | --- |
 | `create` | - | `active` | `saved_agent.create` | editor |
-| `update` | `active`, `paused`, `stopped_lost_access` | - | `saved_agent.update` | requester, admin |
+| `update` | `active`, `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access` | - | `saved_agent.update` | requester, admin |
 | `pause` | `active` | `paused` | `saved_agent.pause` | requester, admin |
 | `resume` | `paused`, `stopped_lost_access` | `active` | `saved_agent.resume` | requester, admin |
 | `run` | `active` | - | `saved_agent.run` | requester, admin |
 | `stop` | `active`, `paused` | `stopped_lost_access` | `saved_agent.stop` | server |
-| `delete` | `active`, `paused`, `stopped_lost_access` | - | `saved_agent.delete` | requester, admin |
+| `pause_all` | `active`, `paused_budget` | `paused_admin` | `saved_agent.pause_all` | admin |
+| `resume_all` | `paused_admin` | `active` | `saved_agent.resume_all` | admin |
+| `budget_pause` | `active` | `paused_budget` | `saved_agent.pause_budget` | server |
+| `budget_resume` | `paused_budget` | `active` | `saved_agent.resume_budget` | server |
+| `delete` | `active`, `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access` | - | `saved_agent.delete` | requester, admin |
 
 ## Proposal
 

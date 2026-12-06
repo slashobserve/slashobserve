@@ -6,6 +6,7 @@ const (
 	noDelete             = "No MCP tool deletes anything"
 	peoplesDecisions     = "No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
 	webhooksAdminOnly    = "Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
+	adminPausesAll       = "Only an Admin pauses or resumes every saved agent at once, signed in or with an Admin service-account key; no agent, MCP tool or trigger does."
 	mcpSources           = "MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them"
 	publicRoutes         = "Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential)."
 	authOutside          = "Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes`"
@@ -175,6 +176,8 @@ var exceptions = map[string]missing{
 	"POST /provision/apply":                                           {mcp: notBuilt},
 	"POST /provision/run":                                             {mcp: notBuilt, cli: notBuilt},
 	"POST /repairs":                                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /saved-agents/pause-all":                                    {mcp: adminPausesAll},
+	"POST /saved-agents/resume-all":                                   {mcp: adminPausesAll},
 	"POST /service-accounts":                                          {mcp: notBuilt, cli: keysCannotManageKeys},
 	"POST /service-accounts/{id}/keys":                                {mcp: notBuilt, cli: keysCannotManageKeys},
 	"POST /teams":                                                     {mcp: notBuilt},

@@ -15,7 +15,7 @@ saved-agents:
         in: query
         schema:
           type: string
-          enum: [active, paused, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
       - name: limit
         in: query
         schema:
@@ -228,6 +228,53 @@ saved-agents-id:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-pause-all:
+  post:
+    operationId: pauseAllSavedAgents
+    x-audit: { action: saved_agent.pause_all, target: { kind: saved_agent } }
+    x-surfaces:
+      cli: [observe agents pause-all]
+    summary: Pause every saved agent in the workspace at once.
+    description: >-
+      Admin only, signed in or with an Admin service-account key; no agent, MCP tool or trigger can call it.
+      Every `active` and `paused_budget` agent moves to `paused_admin`; agents their owners paused and agents stopped for lost access stay as they are.
+      Nothing runs a `paused_admin` agent until Resume all, and a run already queued for one ends as failed with `saved_agent_refused` when a worker claims it.
+    responses:
+      "200":
+        description: How many agents moved.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentsMoved"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-resume-all:
+  post:
+    operationId: resumeAllSavedAgents
+    x-audit: { action: saved_agent.resume_all, target: { kind: saved_agent } }
+    x-surfaces:
+      cli: [observe agents resume-all]
+    summary: Resume every saved agent an Admin paused.
+    description: >-
+      Admin only, signed in or with an Admin service-account key; no agent, MCP tool or trigger can call it.
+      Every `paused_admin` agent becomes `active`; the budget check then moves any that has used its monthly budget to `paused_budget` within a minute.
+    responses:
+      "200":
+        description: How many agents moved.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentsMoved"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agents-id-pause:
   parameters:
     - name: id
@@ -288,6 +335,7 @@ saved-agents-id-resume:
     summary: Resume a paused or stopped saved agent.
     description: >-
       Open to the owner and Admins.
+      A `paused_budget` agent runs again when the month turns or its `monthly_cap_usd` is raised, and a `paused_admin` agent when an Admin resumes them all, so this answers 409 `invalid_transition` for both.
       The scope is checked again against the owner first, so an agent whose owner still cannot read it answers 422 `scope_not_readable` and stays stopped.
     responses:
       "200":
@@ -336,7 +384,9 @@ saved-agents-id-run:
       cli: [observe agents run]
     summary: Run a saved agent now.
     description: >-
-      Open to the owner and Admins while the agent is `active`.
+      Open to the owner and Admins while the agent is `active` and under its monthly budget.
+      A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run.
+      The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`.
       Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation.
       The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for.
       If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run.
@@ -362,7 +412,7 @@ saved-agents-id-run:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
-        description: The agent is not active (`invalid_transition`) or its owner lost access and it was just stopped (`saved_agent_stopped`).
+        description: The agent is not active (`invalid_transition`), its owner lost access and it was just stopped (`saved_agent_stopped`), or it has used its monthly budget (`saved_agent_budget_spent`).
         content:
           application/json:
             schema:

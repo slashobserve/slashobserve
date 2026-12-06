@@ -1,8 +1,8 @@
 -- name: InsertSavedAgent :one
 INSERT INTO agents (name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids,
-  model, effort, cost_cap_usd, observation_id)
+  model, effort, cost_cap_usd, monthly_cap_usd, observation_id)
 VALUES (@name, @owner_kind, @owner_id, @instructions, @datasource_uids::text[], @folder_ids::uuid[], @tools::text[],
-  @tell_user_ids::uuid[], @tell_team_ids::uuid[], sqlc.narg('model')::text, sqlc.narg('effort')::text, @cost_cap_usd,
+  @tell_user_ids::uuid[], @tell_team_ids::uuid[], sqlc.narg('model')::text, sqlc.narg('effort')::text, @cost_cap_usd, @monthly_cap_usd,
   sqlc.narg('observation_id')::uuid)
 RETURNING *;
 
@@ -31,13 +31,13 @@ LIMIT @row_limit;
 UPDATE agents
 SET name = @name, instructions = @instructions, datasource_uids = @datasource_uids::text[], folder_ids = @folder_ids::uuid[],
     tools = @tools::text[], tell_user_ids = @tell_user_ids::uuid[], tell_team_ids = @tell_team_ids::uuid[],
-    model = sqlc.narg('model')::text, effort = sqlc.narg('effort')::text, cost_cap_usd = @cost_cap_usd,
+    model = sqlc.narg('model')::text, effort = sqlc.narg('effort')::text, cost_cap_usd = @cost_cap_usd, monthly_cap_usd = @monthly_cap_usd,
     updated_at = clock_timestamp()
 WHERE id = @id
 RETURNING *;
 
 -- name: SetSavedAgentState :one
-UPDATE agents SET state = @state, updated_at = clock_timestamp() WHERE id = @id RETURNING *;
+UPDATE agents SET state = @state, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = @id RETURNING *;
 
 -- name: SetSavedAgentObservation :one
 UPDATE agents SET observation_id = @observation_id WHERE id = @id RETURNING *;
@@ -55,3 +55,25 @@ SELECT u.id, COALESCE(NULLIF(u.name, ''), u.email)::text AS name FROM users u WH
 
 -- name: SavedAgentTellTeams :many
 SELECT t.id, t.name FROM teams t WHERE t.id = ANY(@ids::uuid[]);
+
+-- name: ListSavedAgentsInStates :many
+SELECT * FROM agents WHERE state = ANY(@states::text[]) ORDER BY id;
+
+-- name: MoveSavedAgentsState :many
+UPDATE agents SET state = @to_state, state_changed_at = clock_timestamp(), updated_at = clock_timestamp()
+WHERE state = ANY(@from_states::text[])
+RETURNING *;
+
+-- name: SavedAgentSpendSince :many
+SELECT a.id AS agent_id,
+  coalesce(sum(CASE
+    WHEN r.run_usage IS NOT NULL THEN coalesce((r.run_usage->>'cost_usd')::float8,
+      CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN a.cost_cap_usd END, 0)
+    WHEN s.state->'live' IS NOT NULL THEN coalesce((s.state->'live'->>'cost_usd')::float8,
+      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN a.cost_cap_usd END, 0)
+    ELSE 0 END), 0)::float8 AS cost_usd
+FROM agents a
+LEFT JOIN agent_requests r ON r.scope #>> '{agent,id}' = a.id::text AND r.created_at >= @since
+LEFT JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts AND r.run_usage IS NULL AND r.status = 'running'
+WHERE a.id = ANY(@agent_ids::uuid[])
+GROUP BY a.id;

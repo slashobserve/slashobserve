@@ -47,11 +47,18 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if !s.Priced(textPtr(row.Model)) {
 		return Started{}, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
 	}
+	remaining, within, err := s.withinBudget(ctx, row)
+	switch {
+	case err != nil:
+		return Started{}, err
+	case !within:
+		return Started{}, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetSpentMessage(row)}
+	}
 	observation, err := s.observationOf(ctx, owner, row)
 	if err != nil {
 		return Started{}, err
 	}
-	run, err := s.Runs.Start(revisions.WithAgent(ctx, scopeOf(row)), owner, requestFor(row, observation))
+	run, err := s.Runs.Start(revisions.WithAgent(ctx, scopeOf(row, remaining)), owner, requestFor(row, observation))
 	if err != nil {
 		return Started{}, err
 	}
@@ -64,8 +71,8 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	return Started{RunID: run.ID.String(), State: revisions.State(run.State)}, nil
 }
 
-func scopeOf(row dbsqlc.Agent) revisions.AgentScope {
-	return revisions.AgentScope{ID: row.ID.String(), Name: row.Name, Tools: row.Tools, FolderIDs: uuidStrings(row.FolderIds), CostCapUSD: row.CostCapUsd}
+func scopeOf(row dbsqlc.Agent, remaining float64) revisions.AgentScope {
+	return revisions.AgentScope{ID: row.ID.String(), Name: row.Name, Tools: row.Tools, FolderIDs: uuidStrings(row.FolderIds), CostCapUSD: min(row.CostCapUsd, remaining)}
 }
 
 func requestFor(row dbsqlc.Agent, observation pgtype.UUID) revisions.StartRequest {
@@ -127,7 +134,7 @@ func (s *Service) stop(ctx context.Context, row dbsqlc.Agent, why string, cause 
 		}
 		return nil
 	}
-	_, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, verify)
+	_, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, map[string]any{}, verify)
 	switch {
 	case errors.Is(err, errNotStoppable), errors.Is(err, ErrNotFound):
 		return &InvalidInputError{Code: CodeStopped, Message: why, Cause: cause}
@@ -150,11 +157,13 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 	case err != nil:
 		return err
 	}
-	switch State(row.State) {
-	case StatePaused:
-		return &revisions.SavedAgentRefusal{Message: row.Name + " is paused, so this run did not start"}
-	case StateStoppedLostAccess:
-		return &revisions.SavedAgentRefusal{Message: row.Name + " is stopped because its owner lost access to part of its scope, so this run did not start"}
+	if why, blocked := noRunReasons[State(row.State)]; blocked {
+		return &revisions.SavedAgentRefusal{Message: row.Name + " " + why}
+	}
+	if _, within, err := s.withinBudget(ctx, row); err != nil {
+		return err
+	} else if !within {
+		return &revisions.SavedAgentRefusal{Message: budgetSpentMessage(row) + ", so this run did not start"}
 	}
 	if !s.Priced(textPtr(row.Model)) {
 		return &revisions.SavedAgentRefusal{Message: row.Name + ": " + unpricedMessage}

@@ -332,6 +332,10 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents"
   /saved-agent-tools:
     $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/pause-all:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-pause-all"
+  /saved-agents/resume-all:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-resume-all"
   /saved-agents/{id}:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id"
   /saved-agents/{id}/pause:
@@ -7835,7 +7839,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, state, observation_id, allowed_actions, runs, created_at, updated_at]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, allowed_actions, runs, created_at, updated_at]
       properties:
         id:
           type: string
@@ -7897,9 +7901,23 @@ components:
           exclusiveMinimum: true
           maximum: 10000
           description: The most one run may cost, in US dollars. The server's own limit still applies.
+        monthly_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 100000
+          description: The most the agent's runs may cost in a calendar month (UTC), in US dollars. At the cap the agent moves to `paused_budget` until the month turns or the cap is raised. The workspace's daily limit still applies.
+        spent_this_month_usd:
+          type: number
+          minimum: 0
+          description: What the agent's runs have cost since the month began, from each run's `cost_usd`. A run whose model had no price counts as its cost cap, never as zero.
         state:
           type: string
-          enum: [active, paused, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+        state_changed_at:
+          type: string
+          format: date-time
+          description: When the agent last moved to its state; an edit does not change it.
         observation_id:
           type: string
           format: uuid
@@ -7987,7 +8005,13 @@ components:
           minimum: 0
           exclusiveMinimum: true
           maximum: 10000
-          description: Default 1.
+          description: Default 1. It may not exceed `monthly_cap_usd`.
+        monthly_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 100000
+          description: Default 50.
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -8039,6 +8063,21 @@ components:
           minimum: 0
           exclusiveMinimum: true
           maximum: 10000
+        monthly_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 100000
+          description: Raising it above what the agent spent lets a `paused_budget` agent run again at once.
+    SavedAgentsMoved:
+      type: object
+      additionalProperties: false
+      required: [changed]
+      properties:
+        changed:
+          type: integer
+          minimum: 0
+          description: How many saved agents changed state.
     SavedAgentStarted:
       type: object
       additionalProperties: false
