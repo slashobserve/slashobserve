@@ -80,9 +80,11 @@ func (s *Service) Run(ctx context.Context) {
 		err := s.listen(ctx, revisions.WakeChannel, func() {
 			established = true
 			s.hubs.Each((*hub).wake)
+			s.anyWorkspace.wake()
 		}, func(payload string) {
 			if in, ok := s.served.Admit(ctx, s.logger, revisions.WakeChannel, revisions.WakeWorkspace(payload)); ok {
 				s.hubs.For(in).wake()
+				s.anyWorkspace.wake()
 			}
 		})
 		if ctx.Err() != nil {

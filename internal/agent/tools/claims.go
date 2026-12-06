@@ -118,7 +118,7 @@ var errClaimsNotConfigured = errors.New("claims are not configured")
 
 type ClaimService interface {
 	Claim(ctx context.Context, c claims.Claimer, wait time.Duration) (claims.Offer, error)
-	ClaimedRun(ctx context.Context, c claims.Claimer, runID string, attempt, claimEpoch int) (revisions.Request, error)
+	ClaimedRun(ctx context.Context, c claims.Claimer, runID string, attempt, claimEpoch int) (context.Context, revisions.Request, error)
 	Report(ctx context.Context, c claims.Claimer, in claims.ReportInput) (claims.ReportAnswer, error)
 	Release(ctx context.Context, c claims.Claimer, runID string, attempt, claimEpoch int) (claims.ReleaseAnswer, error)
 }
@@ -276,7 +276,7 @@ func (r *Registry) getRunBrief(ctx context.Context, input json.RawMessage) (Resu
 	if res, ok := checkRunRef(in.runRefInput); !ok {
 		return res, nil
 	}
-	return r.asClaimedRun(ctx, in.runRefInput, func(claimer claims.Claimer, req revisions.Request) (Result, error) {
+	return r.asClaimedRun(ctx, in.runRefInput, func(ctx context.Context, claimer claims.Claimer, req revisions.Request) (Result, error) {
 		answer, err := r.deps.RunSessions.Brief(ctx, req, in.Reason)
 		if err != nil {
 			return claimFailure(ctx, err)
@@ -310,7 +310,7 @@ func (r *Registry) reportRun(ctx context.Context, input json.RawMessage) (Result
 	if !ok {
 		return res, nil
 	}
-	return r.asClaimedRun(ctx, in.runRefInput, func(claimer claims.Claimer, req revisions.Request) (Result, error) {
+	return r.asClaimedRun(ctx, in.runRefInput, func(ctx context.Context, claimer claims.Claimer, req revisions.Request) (Result, error) {
 		answer, err := r.report(ctx, claimer, req, in, usage, task)
 		if err != nil {
 			return claimFailure(ctx, err)
@@ -388,7 +388,7 @@ func (r *Registry) finishRun(ctx context.Context, input json.RawMessage) (Result
 	if !ok {
 		return res, nil
 	}
-	return r.asClaimedRun(ctx, in.runRefInput, func(claimer claims.Claimer, req revisions.Request) (Result, error) {
+	return r.asClaimedRun(ctx, in.runRefInput, func(ctx context.Context, claimer claims.Claimer, req revisions.Request) (Result, error) {
 		answer, err := r.deps.RunSessions.Finish(ctx, req, RunFinish{
 			Outcome: in.Outcome, FailureCode: in.FailureCode, Message: in.Message, Commit: in.Commit, Usage: usage,
 		})
@@ -427,16 +427,16 @@ func (r *Registry) asClaimer(ctx context.Context, use func(claims.Claimer) (Resu
 	return use(claimer)
 }
 
-func (r *Registry) asClaimedRun(ctx context.Context, ref runRefInput, use func(claims.Claimer, revisions.Request) (Result, error)) (Result, error) {
+func (r *Registry) asClaimedRun(ctx context.Context, ref runRefInput, use func(context.Context, claims.Claimer, revisions.Request) (Result, error)) (Result, error) {
 	return r.asClaimer(ctx, func(claimer claims.Claimer) (Result, error) {
 		if r.deps.RunSessions == nil {
 			return Result{}, errClaimsNotConfigured
 		}
-		req, err := r.deps.Claims.ClaimedRun(ctx, claimer, ref.RunID, ref.Attempt, ref.ClaimEpoch)
+		inRun, req, err := r.deps.Claims.ClaimedRun(ctx, claimer, ref.RunID, ref.Attempt, ref.ClaimEpoch)
 		if err != nil {
 			return claimFailure(ctx, err)
 		}
-		return use(claimer, req)
+		return use(inRun, claimer, req)
 	})
 }
 

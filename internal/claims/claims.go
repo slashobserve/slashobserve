@@ -58,22 +58,24 @@ type Settings interface {
 }
 
 type Service struct {
-	db          *db.DB
-	runs        *revisions.Service
-	listen      events.Listener
-	served      *workspace.Served
-	publicURL   *url.URL
-	internalURL *url.URL
-	instanceID  string
-	model       func(question bool) *ModelSettings
-	providers   ModelProviders
-	agent       *AgentSettings
-	settings    Settings
-	logger      *slog.Logger
-	steps       *revisions.Steps
-	hubs        *workspace.Keyed[*hub]
-	waiting     atomic.Int64
-	poll        time.Duration
+	db            *db.DB
+	runs          *revisions.Service
+	listen        events.Listener
+	served        *workspace.Served
+	publicURL     *url.URL
+	internalURL   *url.URL
+	instanceID    string
+	model         func(question bool) *ModelSettings
+	providers     ModelProviders
+	agent         *AgentSettings
+	settings      Settings
+	logger        *slog.Logger
+	steps         *revisions.Steps
+	hubs          *workspace.Keyed[*hub]
+	anyWorkspace  *hub
+	nextWorkspace atomic.Uint32
+	waiting       atomic.Int64
+	poll          time.Duration
 }
 
 func New(c Config) *Service {
@@ -97,6 +99,7 @@ func New(c Config) *Service {
 		poll:        pollEvery,
 	}
 	s.hubs = workspace.NewKeyed(func() *hub { return newHub(&s.waiting) })
+	s.anyWorkspace = newHub(&s.waiting)
 	return s
 }
 

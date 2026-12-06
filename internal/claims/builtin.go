@@ -97,6 +97,26 @@ func (s *Service) sessionBase(c Claimer) *url.URL {
 	return s.publicURL
 }
 
+func (s *Service) claimsIn(ctx context.Context, c Claimer) []context.Context {
+	if c.Kind != revisions.AssignBuiltin {
+		return []context.Context{ctx}
+	}
+	served := s.served.All()
+	start := int(s.nextWorkspace.Add(1))
+	out := make([]context.Context, len(served))
+	for i := range served {
+		out[i] = workspace.With(ctx, served[(start+i)%len(served)])
+	}
+	return out
+}
+
+func (s *Service) hubFor(ctx context.Context, c Claimer) *hub {
+	if c.Kind == revisions.AssignBuiltin {
+		return s.anyWorkspace
+	}
+	return s.hubs.For(ctx)
+}
+
 func (s *Service) ReleaseHeld(ctx context.Context, c Claimer) error {
 	var errs []error
 	for _, w := range s.served.All() {
