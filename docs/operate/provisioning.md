@@ -80,7 +80,7 @@ modelProviders:
 ```
 
 - `uid`, `kind`, `label` and `models` are required, and the other fields follow the rules of a provider added in the app, for the kind.
-  `uid` is yours: it is 1 to 40 letters, digits, dashes or underscores, and it is how the file tells an entry from the one before it.
+  `uid` is yours: it is 1 to 40 characters, starts with a letter or digit, and holds only letters, digits, dashes or underscores (`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`), and it is how the file tells an entry from the one before it.
   The server derives the stored provider UID, the `prov-` id that starts a model id, from it, so the same `uid` gives the same model ids on every restart and in every workspace.
 - A key is never written in the file.
   Name an environment variable with `secretEnv`, whose name starts with `SLASHOBSERVE_`, or a file with `secretFile`.
