@@ -795,6 +795,9 @@ describe("failure texts", () => {
   it("words a failure with or without a build to keep", () => {
     expect(failureText(null)).toBeNull()
     expect(failureText("nope")).toBeNull()
+    expect(failureText("daily_run_limit")?.meaning).toBe(
+      "The workspace reached its limit of agent runs for the day, so the run did not start.",
+    )
     expect(failureText("canceled")?.next).toBe(
       "Save what was built, continue it, or try again."
     )

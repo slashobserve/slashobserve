@@ -560,6 +560,7 @@ A run you stopped shows "You stopped this run." instead.
 | `call_ceiling` | Stopped at the 30-call ceiling in Test. H1 is still open; 4 pieces of evidence are kept. | Continue it with more calls, or ask a narrower question. |
 | `daily_spend_limit` | The workspace reached its daily agent spend limit. An admin can raise it in Settings. | Try again after midnight UTC, or ask an admin to raise the limit. |
 | `daily_spend_unread` | The server could not read today's agent spend, so the run did not start. | Try again. |
+| `daily_run_limit` | The workspace reached its limit of agent runs for the day, so the run did not start. | Try again after midnight UTC, or ask an admin to raise the [limit](../operate/workspace-settings.md#limits-on-a-workspace). |
 | `too_many_requests` | Your queued follow-up did not start, because too many of your runs were queued or running. | Ask it again when one of them ends. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |

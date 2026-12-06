@@ -99,6 +99,11 @@ const texts: Record<string, FailureText> = {
       "The workspace reached its daily agent spend limit, so the run did not start.",
     next: "Try again after midnight UTC, or ask an admin to raise the limit.",
   },
+  daily_run_limit: {
+    meaning:
+      "The workspace reached its limit of agent runs for the day, so the run did not start.",
+    next: "Try again after midnight UTC, or ask an admin to raise the limit.",
+  },
   daily_spend_unread: {
     meaning:
       "The server could not read today's agent spend, so the run did not start.",

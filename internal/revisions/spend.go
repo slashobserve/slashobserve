@@ -60,8 +60,8 @@ func checksDailySpend(c Claimant, row dbsqlc.AgentRequest) bool {
 	return c.Kind == AssignBuiltin && assigneeOf(row).builtin() && row.ClaimEpoch == 1
 }
 
-func (s *Service) dailySpendGate(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (admission, bool) {
-	refused, known := s.dailySpendRefusal(ctx, c, row)
+func (s *Service) dailyGate(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (admission, bool) {
+	refused, known := s.dailyRefusal(ctx, c, row)
 	switch {
 	case !known:
 		_ = s.releaseLogged(ctx, row, false)
@@ -73,10 +73,41 @@ func (s *Service) dailySpendGate(ctx context.Context, c Claimant, row dbsqlc.Age
 	return admitted, false
 }
 
-func (s *Service) dailySpendRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
+func (s *Service) dailyRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
 	if !checksDailySpend(c, row) {
 		return nil, true
 	}
+	if refused, known = s.dailySpendRefusal(ctx, row); refused != nil || !known {
+		return refused, known
+	}
+	return s.dailyRunRefusal(ctx, row)
+}
+
+func (s *Service) dailyRunRefusal(ctx context.Context, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
+	if s.settings == nil {
+		return nil, true
+	}
+	workspace, err := s.settings.For(ctx)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read the daily agent run limit; the run is released", logattrs.Failure("agent_daily_run_limit_unread", err, logAttrs(row)...)...)
+		return nil, false
+	}
+	limit := workspace.Limits.AgentRunsPerDay
+	if limit == 0 {
+		return nil, true
+	}
+	started, err := s.db.Queries().CountBuiltinRunsStartedSince(ctx, pgtype.Timestamptz{Time: utcDayStart(time.Now()), Valid: true})
+	if err != nil {
+		s.logger.ErrorContext(ctx, "count today's agent runs; the run is released", logattrs.Failure("agent_daily_run_count_failed", err, logAttrs(row)...)...)
+		return nil, false
+	}
+	if started <= int64(limit) {
+		return nil, true
+	}
+	return &outcome{message: FailureMessage(FailureDailyRunLimit, SourceOf(row)), code: "agent_daily_run_limit", failure: FailureDailyRunLimit}, true
+}
+
+func (s *Service) dailySpendRefusal(ctx context.Context, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
 	limit, ok, err := s.DailySpendLimit(ctx)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "read the daily agent spend limit; the run is released", logattrs.Failure("agent_daily_spend_limit_unread", err, logAttrs(row)...)...)

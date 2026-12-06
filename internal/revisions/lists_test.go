@@ -271,3 +271,40 @@ func TestTheRunDeskAnswersTheSameRunsAsTheAPI(t *testing.T) {
 		t.Errorf("another person read the build")
 	}
 }
+
+type runLimit int
+
+func (r runLimit) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{Limits: config.WorkspaceLimits{AgentRunsPerDay: int(r)}}, nil
+}
+
+func TestTheDailyRunLimitStopsTheRunPastItWithAPlainReason(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithSettings(runLimit(1)), WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleViewer)
+	var ids []string
+	for _, question := range []string{"Why is search slow?", "Why is checkout slow?", "Why is login slow?"} {
+		ids = append(ids, w.ask(ada, question))
+	}
+	held := w.claim(builtin)
+	if held.Row.ID.String() != ids[0] {
+		t.Fatalf("the first claim took %s", held.Row.ID)
+	}
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
+		t.Fatal(err)
+	}
+	w.noClaim(builtin)
+	for _, id := range ids[1:] {
+		got := w.get(ada, id)
+		if got["state"] != "failed" || got["failure_code"] != string(FailureDailyRunLimit) || len(got["steps"].([]any)) != 0 {
+			t.Errorf("a run past the daily run limit = %v", got)
+		}
+		if msg, _ := got["error"].(string); !strings.Contains(msg, "limit of agent runs for the day") {
+			t.Errorf("the reason is %q", msg)
+		}
+	}
+	w.svc.settings = runLimit(0)
+	if got := w.get(ada, ids[0])["failure_code"]; got != string(FailureProviderError) {
+		t.Errorf("a run inside the limit = %v", got)
+	}
+}
