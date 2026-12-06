@@ -2,6 +2,7 @@ import * as z from "zod/mini"
 
 import type { WireFrame } from "@/dashboards/queries"
 import { parsePayload } from "@/lib/parse"
+import { apiBase } from "@/lib/workspace-base"
 
 export type TailEvent =
   | { type: "ready"; from: string }
@@ -21,7 +22,7 @@ export function tailUrl(
   if (from !== null) params.set("from", from)
   params.set("limit", String(linesPerEvent))
   if (timezone !== undefined) params.set("timezone", timezone)
-  return `/api/v1/datasources/${encodeURIComponent(uid)}/tail?${params}`
+  return `${apiBase}/datasources/${encodeURIComponent(uid)}/tail?${params}`
 }
 
 const readyFrame = z.object({ from: z.string() })

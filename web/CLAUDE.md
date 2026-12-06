@@ -55,7 +55,11 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 
 ## Routes and shell
 
-- `_authed` only checks the session; every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`) and the consent page.
+- `src/lib/workspace-base.ts` reads the workspace base (`/w/<slug>`, or empty at the root) once from the address, and is the one source of it: the router's `basepath`, `api` and every raw API path (`apiBase`; ESLint refuses an `/api/v1` string elsewhere, except the root `auth` calls in `lib/auth.ts`), and whether `/login`'s `return_to` leaves it (`leavesBase`).
+  At the root nothing changes, so single mode keeps today's paths.
+- `_authed` only checks the session: at the root through `/api/v1/auth/session`, under a base through the workspace's `/me`; a 404 there, or no role at the root, throws `OutsideWorkspace`, which the root error component renders as "Workspace not found" or "You are not a member of any workspace".
+  Its sign-in redirect keeps the base in `return_to`, and `/login` reloads the document only for a `return_to` under another base.
+- Every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`) and the consent page.
 - Every dashboard link comes from `src/lib/links.ts`, whose `slugOf` matches Go's `links.Slug`; the old `/dashboards`, `/folders`, `/observe` and `/builds` routes only redirect.
 - `/connect/$requestId` navigates to the server's `redirect_to` and never stores it.
 - `/p/$token` sits outside `_authed`, requests only `/api/v1/public/`, renders `PublicPanel` (never `PanelContainer`, whose menu calls the signed-in API) and keeps only `from`, `to`, `refresh` and `var-` search keys.

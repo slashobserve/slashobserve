@@ -56,6 +56,17 @@ describe("getSession", () => {
     expect(auth.sessionEnded()).toBe(false)
   })
 
+  it("signs in nowhere when the person has no role at the root", async () => {
+    answer(
+      Response.json({ authenticated: true, principal: { ...ada, role: "" } })
+    )
+    await expect(auth.getSession()).resolves.toEqual({
+      authenticated: true,
+      principal: null,
+    })
+    expect(auth.signedInPrincipalId()).toBeUndefined()
+  })
+
   it("refuses an answer of the wrong shape", async () => {
     answer(Response.json({ authenticated: "yes" }))
     await expect(auth.getSession()).rejects.toThrow("unexpected response")
@@ -176,6 +187,7 @@ describe("catchUpWithSession", () => {
 
 describe("reduceSession", () => {
   const out = { authenticated: false } as const
+  const outside = { authenticated: true, principal: null } as const
 
   it.each([
     [
@@ -219,6 +231,16 @@ describe("reduceSession", () => {
       { status: "signed_out" },
     ],
     [
+      unknownSession,
+      { type: "answered", session: outside } as const,
+      { status: "outside" },
+    ],
+    [
+      { status: "outside" } as const,
+      { type: "answered", session: out } as const,
+      { status: "ended" },
+    ],
+    [
       { status: "ended" } as const,
       { type: "left" } as const,
       { status: "signed_out" },
@@ -239,5 +261,50 @@ describe("reduceSession", () => {
     expect(agreesWith(state, out)).toBe(false)
     expect(agreesWith({ status: "ended" }, out)).toBe(true)
     expect(agreesWith(unknownSession, signedIn)).toBe(false)
+    expect(agreesWith({ status: "outside" }, outside)).toBe(true)
+    expect(agreesWith(state, outside)).toBe(false)
+  })
+})
+
+describe("in a workspace", () => {
+  beforeEach(async () => {
+    history.replaceState(null, "", "/w/payments/d/1")
+    vi.resetModules()
+    auth = await import("./auth")
+  })
+
+  afterEach(() => {
+    history.replaceState(null, "", "/")
+  })
+
+  it("reads the signed-in person from the workspace", async () => {
+    answer(Response.json(ada))
+    await expect(auth.getSession()).resolves.toEqual(signedIn)
+    expect(fetch).toHaveBeenCalledWith(
+      "/w/payments/api/v1/me",
+      expect.objectContaining({ credentials: "same-origin" })
+    )
+    expect(auth.signedInPrincipalId()).toBe("u1")
+  })
+
+  it("is signed out when the workspace answers 401", async () => {
+    answer(Response.json({ code: "unauthorized" }, { status: 401 }))
+    await expect(auth.getSession()).resolves.toEqual({ authenticated: false })
+  })
+
+  it("is outside the workspace when it answers 404", async () => {
+    answer(Response.json({ code: "not_found" }, { status: 404 }))
+    await expect(auth.getSession()).resolves.toEqual({
+      authenticated: true,
+      principal: null,
+    })
+    expect(auth.signedInPrincipalId()).toBeUndefined()
+  })
+
+  it("fails the check on another status or shape", async () => {
+    answer(new Response("", { status: 502 }))
+    await expect(auth.getSession()).rejects.toThrow("session check failed: 502")
+    answer(Response.json({ ...ada, role: "owner" }))
+    await expect(auth.getSession()).rejects.toThrow("unexpected response")
   })
 })
