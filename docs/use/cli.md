@@ -10,6 +10,15 @@ It calls the server's HTTP API with a service-account key, so it can do what tha
 Most commands accept `--json`, which prints the API response unchanged, so a script or an agent can read it.
 This page starts with your first ten minutes: install, sign in and a first prompt.
 Later sections group the commands by what you do with them, and [Reference](#reference) lists every command and flag.
+This page helps an engineer or an agent work with a SlashObserve server from a terminal or a script.
+
+## Before you start
+
+- You need a running server and its address; for a first try, see the [Quick start](../get-started/quick-start.md).
+- You need a service-account key, which an Admin creates on the API keys page; see [Service-account keys](../operate/service-account-keys.md).
+  What a command may do depends on the key's role.
+- The installer needs macOS or Linux on amd64 or arm64, and `curl` or `wget`.
+- To ask the agent for a dashboard, the server needs a model; see [LLM providers](../connect/llm-providers.md).
 
 ## Install
 
@@ -2630,3 +2639,11 @@ Every command also takes the global flags.
 | `people uninvite <invite id>` | None. |
 | `teams list`, `create <name>`, `delete <id>`, `add <team> <person>`, `remove <team> <person>` | None. |
 | `workspace rotate-secret-key` | None. |
+
+## See also
+
+- [Quick start](../get-started/quick-start.md) runs a server to point the CLI at.
+- [MCP](mcp.md) gives an agent the same tools without a shell.
+- [Dashboards as code](dashboards-as-code.md) keeps dashboards as files in Git.
+- [Service-account keys](../operate/service-account-keys.md) creates and revokes the keys the CLI signs in with.
+- [Chat and follow-ups](chat.md) covers what a prompt does.
