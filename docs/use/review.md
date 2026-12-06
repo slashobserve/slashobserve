@@ -4,10 +4,17 @@ description: Review a dashboard with comments, send changes to the agent, and co
 ---
 
 Every dashboard keeps its comments, the requests people sent to the agent and its saved versions in one place, the **Activity** tab of its side panel.
-Use it to discuss a panel with your team, to ask the agent a question, and to compare or restore an earlier version.
+This page helps anyone who can view a dashboard discuss a panel with the team, ask the agent a question, and compare or restore an earlier version.
 
 Versions are immutable and linear.
 Each save adds the next version number, and nothing edits or deletes an earlier one.
+
+## Before you start
+
+- To read the Activity tab and compare versions, you need to be able to view the dashboard.
+- To comment or ask the agent, you need Comment on the dashboard's folder; [Who can comment](#who-can-comment) has the rules.
+- To ask the agent, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+- To restore a version, you need Edit on the dashboard's folder.
 
 ## Comment on a panel and ask the agent
 
@@ -453,8 +460,9 @@ A restored panel can therefore show no data if its datasource has changed since,
 
 If someone saved a newer version while the dialog was open, it says "Version M was saved meanwhile." and the button changes to "Restore on top of version P".
 
-## Related pages
+## See also
 
+- [Ask and comment on a dashboard](ask-and-comment.md) comments on and asks about a spot of a panel.
 - [Chat and follow-ups](chat.md) for what the agent does with a request.
 - [Edit a panel](edit-panel.md) to fix a panel by hand, which also saves a version.
 - [MCP](mcp.md) for agents that read and resolve comments from outside.
