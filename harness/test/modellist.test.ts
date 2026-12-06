@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
-import { listModels, modelListLoop, type Fetcher } from "../src/modellist"
+import {
+  isChatModelId,
+  listModels,
+  modelListLoop,
+  type Fetcher,
+} from "../src/modellist"
 import type { ModelListApi } from "../src/mcp"
 import type {
   ClaimModelListAnswer,
@@ -154,6 +159,39 @@ describe("listing an OpenAI provider", () => {
     })
     expect(seen[0]?.url).toBe("https://api.openai.com/v1/models")
     expect(seen[0]?.headers.get("authorization")).toBe(`Bearer ${secret}`)
+  })
+
+  it("leaves out the ids that are not chat models", async () => {
+    const ids = [
+      "gpt-5",
+      "text-embedding-3-small",
+      "tts-1",
+      "gpt-4o-mini-tts",
+      "whisper-1",
+      "dall-e-3",
+      "gpt-image-1",
+      "omni-moderation-latest",
+      "gpt-4o-transcribe",
+      "babbage-002",
+      "davinci-002",
+      "llama-3.3-70b",
+    ]
+    const { report } = await listed(job({ provider: "openai" }), () =>
+      json({ data: ids.map((id) => ({ id })) })
+    )
+    expect(report).toEqual({
+      id: "models-1",
+      models: [
+        { id: "gpt-5", label: "gpt-5" },
+        { id: "llama-3.3-70b", label: "llama-3.3-70b" },
+      ],
+    })
+  })
+
+  it("keeps an id that only contains one of those words inside another word", () => {
+    expect(isChatModelId("gpt-5")).toBe(true)
+    expect(isChatModelId("outts-model")).toBe(true)
+    expect(isChatModelId("GPT-4O-MINI-TTS")).toBe(false)
   })
 
   it("sends no authorization to a compatible address without a key", async () => {

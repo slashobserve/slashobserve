@@ -67,6 +67,7 @@ The built-in agent asks each provider for its models with `GET /v1/models`, whic
 The server makes no model call itself: the request goes to the agent harness over its local channel, and the harness holds the key only for that request.
 
 - Every fetched model is offered in the model picker, with the name the provider gives it: Anthropic sends a display name, and OpenAI and the OpenAI-compatible servers send ids only, so the id is the name.
+  From an OpenAI or OpenAI-compatible list the harness leaves out ids that are clearly not chat models: embedding, tts, whisper, dall-e, gpt-image, moderation, transcribe, babbage and davinci.
 - Models typed for a provider, `SLASHOBSERVE_LLM_MODELS` for the server's own, are always offered and come first.
   `SLASHOBSERVE_LLM_MODEL` stays the default.
 - The lists are fetched when a provider is added or its address or key changes, once when the server starts with the agent up, every 6 hours, and when an Admin chooses **Refresh** in **Settings**, **Models**, runs `observe models providers refresh` or calls `POST /api/v1/model-providers/refresh`.

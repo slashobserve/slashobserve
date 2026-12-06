@@ -153,6 +153,26 @@ async function anthropicModels(
   return models
 }
 
+const notChatModels = [
+  "embedding",
+  "tts",
+  "whisper",
+  "dall-e",
+  "gpt-image",
+  "moderation",
+  "transcribe",
+  "babbage",
+  "davinci",
+]
+
+const notChatModelId = new RegExp(
+  `(?:^|[^a-z0-9])(?:${notChatModels.join("|")})`
+)
+
+export function isChatModelId(id: string): boolean {
+  return !notChatModelId.test(id.toLowerCase())
+}
+
 async function openaiModels(
   job: ModelListJob,
   fetcher: Fetcher,
@@ -168,7 +188,9 @@ async function openaiModels(
     openaiPage,
     await getJson(fetcher, `${root}/models`, headers, signal)
   )
-  return body.data.map((m) => ({ id: m.id, label: m.id }))
+  return body.data
+    .filter((m) => isChatModelId(m.id))
+    .map((m) => ({ id: m.id, label: m.id }))
 }
 
 export async function listModels(
