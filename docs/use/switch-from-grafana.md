@@ -3,7 +3,7 @@ title: Switch from Grafana
 description: Move a Grafana team over in order, from connecting a Grafana and importing every dashboard to repairing, checking health, sharing, keeping dashboards in Git and opening old links.
 ---
 
-This page walks a team through the move from Grafana in the order that works: each step leaves the dashboards in a better state for the next one.
+This page walks an Admin and their team through the move from Grafana in the order that works: each step leaves the dashboards in a better state for the next one.
 
 1. [Connect](#connect) the server to a running Grafana.
 2. [Import](#import) every dashboard with its folders in one run.
@@ -19,7 +19,7 @@ None of them shows the connection form, the import report or the repair queue.
 
 ## Before you start
 
-You need two things, one on each side.
+You need the Admin role to connect and import, and two things, one on each side.
 
 1. Set `SLASHOBSERVE_SECRET_KEY` on the server; see [Configuration](../reference/configuration.md#stored-secrets).
    The server encrypts each token with a key derived from it, and adding a connection without it fails with `409 secret_key_missing`.
@@ -352,3 +352,10 @@ Without a configured model provider the call answers 503 `agent_unavailable`.
 | `409 invalid_transition` | The import is not running, so it cannot be stopped. |
 | `422 too_many_domains` | The host is not allowed yet and 100 outbound domains are already allowed. |
 | `502 grafana_unavailable` | Grafana could not be reached, refused the token or gave an answer the server cannot read. |
+
+## See also
+
+- [Import Grafana dashboards](import-grafana.md) imports one dashboard and explains the report.
+- [Dashboard health](dashboard-health.md) lists the dashboards that still have problems.
+- [Public links and TV mode](public-links.md) shares dashboards outside the team.
+- [Dashboards as code](dashboards-as-code.md) keeps dashboards in Git.
