@@ -119,8 +119,7 @@ export function providerProblems(
     problems.apiKey = `The key can be at most ${maxKeyCharacters} characters.`
   }
   const models = modelList(input.models)
-  if (models.length === 0) problems.models = "List at least one model."
-  else if (models.length > maxModels) {
+  if (models.length > maxModels) {
     problems.models = `List at most ${maxModels} models.`
   } else if (new Set(models).size !== models.length) {
     problems.models = "A model is listed twice."

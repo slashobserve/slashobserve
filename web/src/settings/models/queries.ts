@@ -12,6 +12,7 @@ import type { components } from "@/api/schema.gen"
 
 export type ModelProvider = components["schemas"]["ModelProvider"]
 export type ModelProviderList = components["schemas"]["ModelProviderList"]
+export type FetchedModelList = components["schemas"]["FetchedModelList"]
 export type ProviderKind = ModelProvider["kind"]
 export type CreateProviderBody =
   components["schemas"]["CreateModelProviderRequest"]
@@ -52,6 +53,30 @@ export function useUpdateProvider() {
         .PATCH("/model-providers/{id}", { params: { path: { id } }, body })
         .then(unwrap),
     onSuccess: () => refresh(queryClient),
+  })
+}
+
+export function useRefreshModelLists() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: () => api.POST("/model-providers/refresh").then(unwrap),
+    onSettled: () => refresh(queryClient),
+  })
+}
+
+export function useSetHiddenModels() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: ({ target, models }: { target: string; models: string[] }) =>
+      api
+        .PUT("/model-providers/{id}/hidden-models", {
+          params: { path: { id: target } },
+          body: { models },
+        })
+        .then(unwrap),
+    onSettled: () => refresh(queryClient),
   })
 }
 

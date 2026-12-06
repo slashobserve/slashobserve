@@ -1,6 +1,11 @@
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { LoaderCircleIcon, LockIcon, PlusIcon } from "lucide-react"
+import {
+  LoaderCircleIcon,
+  LockIcon,
+  PlusIcon,
+  RefreshCwIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -26,11 +31,13 @@ import {
 import { SettingsSection } from "@/settings/settings-section"
 import type { SettingsPanel } from "@/settings/sections"
 
+import { FetchedModels } from "./fetched-models"
 import { ProviderPanel } from "./provider-panel"
 import { kindLabel, providerProblemText } from "./provider-problems"
 import {
   modelProvidersQuery,
   useDeleteProvider,
+  useRefreshModelLists,
   type ModelProvider,
   type ModelProviderList,
 } from "./queries"
@@ -53,20 +60,23 @@ export function ModelsSettings({ panelOpen, onPanel }: Props) {
       title="Models"
       description="The model provider the server is configured with, and the providers added to this workspace. A run can pick any of their models."
       action={
-        <Button
-          ref={addButton}
-          variant={panelOpen ? "outline" : "default"}
-          className="narrow:h-11"
-          disabled={!addable}
-          focusableWhenDisabled
-          onClick={() => {
-            setEditingId(null)
-            onPanel({ kind: "model-provider-add" })
-          }}
-        >
-          <PlusIcon aria-hidden="true" />
-          Add provider
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <RefreshButton disabled={!addable} />
+          <Button
+            ref={addButton}
+            variant={panelOpen ? "outline" : "default"}
+            className="narrow:h-11"
+            disabled={!addable}
+            focusableWhenDisabled
+            onClick={() => {
+              setEditingId(null)
+              onPanel({ kind: "model-provider-add" })
+            }}
+          >
+            <PlusIcon aria-hidden="true" />
+            Add provider
+          </Button>
+        </div>
       }
     >
       {query.isError && query.data === undefined ? (
@@ -118,6 +128,35 @@ export function ModelsSettings({ panelOpen, onPanel }: Props) {
   )
 }
 
+function RefreshButton({ disabled }: { disabled: boolean }) {
+  const refresh = useRefreshModelLists()
+  return (
+    <Button
+      variant="outline"
+      className="narrow:h-11"
+      disabled={disabled || refresh.isPending}
+      focusableWhenDisabled
+      aria-busy={refresh.isPending}
+      onClick={() =>
+        refresh.mutate(undefined, {
+          onSuccess: () => toast.success("Model lists refreshed"),
+          onError: (error) => toast.error(providerProblemText(error)),
+        })
+      }
+    >
+      {refresh.isPending ? (
+        <LoaderCircleIcon
+          aria-hidden="true"
+          className="motion-safe:animate-spin"
+        />
+      ) : (
+        <RefreshCwIcon aria-hidden="true" />
+      )}
+      Refresh models
+    </Button>
+  )
+}
+
 function EnvironmentCard({
   environment,
 }: {
@@ -154,7 +193,14 @@ function EnvironmentCard({
         mono
         note={<EnvChip name="SLASHOBSERVE_LLM_MODELS" />}
       >
-        {environment.models.map((entry) => entry.model).join(", ")}
+        {environment.typed_models.join(", ")}
+      </SettingsRow>
+      <SettingsRow label="Fetched models">
+        <FetchedModels
+          target="environment"
+          list={environment.model_list}
+          typed={environment.typed_models}
+        />
       </SettingsRow>
     </SettingsCard>
   )
@@ -217,9 +263,11 @@ function ProvidersCard({
                   {kindLabel(provider.kind)}
                   {provider.base_url === null ? "" : ` · ${provider.base_url}`}
                 </span>
-                <span className="font-mono text-xs wrap-anywhere">
-                  {provider.models.join(", ")}
-                </span>
+                {provider.models.length === 0 ? null : (
+                  <span className="font-mono text-xs wrap-anywhere">
+                    {provider.models.join(", ")}
+                  </span>
+                )}
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <LockIcon aria-hidden="true" className="size-3 flex-none" />
                   {provider.key_set ? "Key stored" : "No key"}
@@ -257,6 +305,13 @@ function ProvidersCard({
                 >
                   Remove
                 </Button>
+              </div>
+              <div className="w-full">
+                <FetchedModels
+                  target={provider.id}
+                  list={provider.model_list}
+                  typed={provider.models}
+                />
               </div>
             </li>
           ))}

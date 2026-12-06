@@ -195,10 +195,14 @@ const schemaSuggestion = z.strictObject({ id: z.string(), dashboard_id: z.string
 const schemaSuggestionEnvelope = z.strictObject({ suggestion: schemaSuggestion })
 const schemaModelEntry = z.strictObject({ id: z.string(), provider: z.string(), provider_label: z.string(), environment: z.boolean(), model: z.string(), label: z.string(), efforts: z.array(z.string()), default_effort: z.nullable(z.string()), priced: z.boolean() })
 const schemaModelCatalogue = z.strictObject({ models: z.array(schemaModelEntry), default_model: z.nullable(z.string()) })
-const schemaModelProvider = z.strictObject({ id: z.string(), uid: z.string(), kind: z.enum(["anthropic","openai","openai_compatible"]), label: z.string(), base_url: z.nullable(z.string()), key_set: z.boolean(), models: z.array(z.string()), default_effort: z.nullable(z.string()), provisioned: z.boolean(), created_at: z.string(), updated_at: z.string() })
-const schemaEnvironmentModelProvider = z.strictObject({ provider: z.string(), host: z.nullable(z.string()), models: z.array(schemaModelEntry) })
+const schemaFetchedModel = z.strictObject({ id: z.string(), label: z.string(), hidden: z.boolean() })
+const schemaFetchedModelListError = z.strictObject({ code: z.enum(["unauthorized","forbidden","rate_limited","not_found","unreachable","timeout","bad_response","error","address_refused","key_unreadable"]), message: z.string() })
+const schemaFetchedModelList = z.strictObject({ models: z.array(schemaFetchedModel), fetched_at: z.nullable(z.string()), error: z.nullable(schemaFetchedModelListError) })
+const schemaModelProvider = z.strictObject({ id: z.string(), uid: z.string(), kind: z.enum(["anthropic","openai","openai_compatible"]), label: z.string(), base_url: z.nullable(z.string()), key_set: z.boolean(), models: z.array(z.string()), default_effort: z.nullable(z.string()), provisioned: z.boolean(), model_list: schemaFetchedModelList, created_at: z.string(), updated_at: z.string() })
+const schemaEnvironmentModelProvider = z.strictObject({ provider: z.string(), host: z.nullable(z.string()), models: z.array(schemaModelEntry), typed_models: z.array(z.string()), model_list: schemaFetchedModelList })
+const schemaSetHiddenModelsRequest = z.strictObject({ models: z.array(z.string()) })
 const schemaModelProviderList = z.strictObject({ environment: z.nullable(schemaEnvironmentModelProvider), providers: z.array(schemaModelProvider) })
-const schemaCreateModelProviderRequest = z.strictObject({ kind: z.enum(["anthropic","openai","openai_compatible"]), label: z.string(), base_url: z.exactOptional(z.string()), api_key: z.exactOptional(z.string()), models: z.array(z.string()), default_effort: z.exactOptional(z.string()) })
+const schemaCreateModelProviderRequest = z.strictObject({ kind: z.enum(["anthropic","openai","openai_compatible"]), label: z.string(), base_url: z.exactOptional(z.string()), api_key: z.exactOptional(z.string()), models: z.exactOptional(z.array(z.string())), default_effort: z.exactOptional(z.string()) })
 const schemaUpdateModelProviderRequest = z.strictObject({ label: z.exactOptional(z.string()), base_url: z.exactOptional(z.string()), api_key: z.exactOptional(z.string()), models: z.exactOptional(z.array(z.string())), default_effort: z.exactOptional(z.string()) })
 const schemaInvalidModelProviderError = z.strictObject({ error: z.string(), code: z.literal("invalid_model_provider"), fields: z.array(z.strictObject({ field: z.string(), message: z.string() })) })
 const schemaAgentInfo = z.strictObject({ available: z.boolean(), provider: z.nullable(z.string()), model: z.nullable(z.string()), models: z.exactOptional(z.array(z.string())), effort: z.nullable(z.enum(["low","medium","high","xhigh","max"])), daily_max_cost_usd: z.nullable(z.number()), today_cost_usd: z.nullable(z.number()) })
@@ -577,8 +581,12 @@ export const componentSchemas = {
   SuggestionEnvelope: schemaSuggestionEnvelope,
   ModelEntry: schemaModelEntry,
   ModelCatalogue: schemaModelCatalogue,
+  FetchedModel: schemaFetchedModel,
+  FetchedModelListError: schemaFetchedModelListError,
+  FetchedModelList: schemaFetchedModelList,
   ModelProvider: schemaModelProvider,
   EnvironmentModelProvider: schemaEnvironmentModelProvider,
+  SetHiddenModelsRequest: schemaSetHiddenModelsRequest,
   ModelProviderList: schemaModelProviderList,
   CreateModelProviderRequest: schemaCreateModelProviderRequest,
   UpdateModelProviderRequest: schemaUpdateModelProviderRequest,
@@ -885,7 +893,9 @@ export const responseSchemas = {
   "/agent": { get: { 200: schemaAgentInfo, 401: schemaError, 500: schemaError } },
   "/models": { get: { 200: schemaModelCatalogue, 401: schemaError, 500: schemaError } },
   "/model-providers": { get: { 200: schemaModelProviderList, 401: schemaError, 403: schemaError, 500: schemaError }, post: { 201: schemaModelProvider, 400: schemaError, 401: schemaError, 403: schemaError, 409: schemaError, 413: schemaError, 422: schemaInvalidModelProviderError, 500: schemaError } },
+  "/model-providers/refresh": { post: { 200: schemaModelProviderList, 401: schemaError, 403: schemaError, 500: schemaError, 503: schemaError } },
   "/model-providers/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError }, patch: { 200: schemaModelProvider, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaInvalidModelProviderError, 500: schemaError } },
+  "/model-providers/{id}/hidden-models": { put: { 200: schemaModelProviderList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaInvalidModelProviderError, 500: schemaError } },
   "/observe": { get: { 200: z.strictObject({ requests: z.array(schemaRequestSummary), next_cursor: z.nullable(z.string()), summary: z.nullable(z.strictObject({ total: z.number(), people: z.nullable(z.number()) })) }), 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError }, post: { 200: schemaAgentRequestEnvelope, 202: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 503: schemaError } },
   "/chats": { get: { 200: schemaChatList, 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/chats/{id}": { get: { 200: schemaChatDetail, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

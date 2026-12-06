@@ -217,7 +217,7 @@ export function ProviderForm({
         id={`${baseId}-models`}
         label="Models"
         error={problems.models}
-        hint="One model name per line, as the provider calls it."
+        hint="Optional. The provider's own list is fetched after saving; name a model here to always offer it. One name per line, as the provider calls it."
       >
         <Textarea
           id={`${baseId}-models`}
