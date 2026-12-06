@@ -223,6 +223,7 @@ type Annotation struct {
 	Origin                 pgtype.Text
 	OriginClient           pgtype.Text
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type AppliedDashboard struct {
@@ -231,6 +232,7 @@ type AppliedDashboard struct {
 	ContentSha256 string
 	AppliedByID   pgtype.UUID
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type AuditEvent struct {
@@ -334,6 +336,7 @@ type Dashboard struct {
 	FolderID               pgtype.UUID
 	CreatedRunID           pgtype.UUID
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type DashboardHealth struct {
@@ -342,6 +345,7 @@ type DashboardHealth struct {
 	CheckedAt   pgtype.Timestamptz
 	Skipped     string
 	Issues      []byte
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardHealthStatus struct {
@@ -390,24 +394,28 @@ type DashboardVersion struct {
 	DatasourceUids   []string
 	Unverified       []byte
 	MergedProposalID pgtype.UUID
+	WorkspaceID      pgtype.UUID
 }
 
 type DashboardView struct {
 	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
 	ViewedAt    pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardViewDay struct {
 	DashboardID pgtype.UUID
 	UserID      pgtype.UUID
 	Day         pgtype.Date
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardViewer struct {
 	DashboardID pgtype.UUID
 	UserID      pgtype.UUID
 	SeenAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Datasource struct {
@@ -459,6 +467,7 @@ type EvidencePin struct {
 	BlockID          pgtype.UUID
 	PinnedByID       pgtype.UUID
 	PinnedAt         pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type Finding struct {
@@ -500,6 +509,7 @@ type Finding struct {
 	Coverage           []byte
 	Hypotheses         []byte
 	Existing           []byte
+	WorkspaceID        pgtype.UUID
 }
 
 type Folder struct {
@@ -601,6 +611,7 @@ type Import struct {
 	CreatedByEmail  pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	GrafanaUid      string
+	WorkspaceID     pgtype.UUID
 }
 
 type InboxCursor struct {
@@ -745,6 +756,7 @@ type Observation struct {
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type ObservationBlock struct {
@@ -767,6 +779,7 @@ type ObservationBlock struct {
 	UpdatedAt     pgtype.Timestamptz
 	Height        pgtype.Int4
 	AgentText     bool
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationDashboard struct {
@@ -776,6 +789,7 @@ type ObservationDashboard struct {
 	CreatedByKind string
 	CreatedByID   pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationPin struct {
@@ -783,6 +797,7 @@ type ObservationPin struct {
 	DashboardID   pgtype.UUID
 	AnnotationID  pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationRca struct {
@@ -802,6 +817,7 @@ type ObservationRca struct {
 	OriginClient     pgtype.Text
 	RunID            pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type OidcLoginState struct {
@@ -855,9 +871,10 @@ type ProposalRevision struct {
 }
 
 type ProvisionError struct {
-	Path    string
-	Message string
-	SeenAt  pgtype.Timestamptz
+	Path        string
+	Message     string
+	SeenAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type ProvisionedDashboard struct {
@@ -867,6 +884,7 @@ type ProvisionedDashboard struct {
 	FolderTitle   string
 	LastError     string
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type PublicLink struct {
@@ -884,6 +902,7 @@ type PublicLink struct {
 	LastViewedAt  pgtype.Timestamptz
 	RcaID         pgtype.UUID
 	Label         string
+	WorkspaceID   pgtype.UUID
 }
 
 type QueryTerm struct {
@@ -1012,12 +1031,14 @@ type Snapshot struct {
 	RunID          pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	DatasourceUids []string
+	WorkspaceID    pgtype.UUID
 }
 
 type StarterContent struct {
-	Key      string
-	Ref      pgtype.UUID
-	SeededAt pgtype.Timestamptz
+	Key         string
+	Ref         pgtype.UUID
+	SeededAt    pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Team struct {

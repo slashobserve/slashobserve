@@ -19,10 +19,10 @@ func TestWriteKeepsTheLatestDashboardVersionAndTheLatestObservationWrite(t *test
 	t.Parallel()
 	d := dbtest.New(t)
 	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ('00000000-0000-0000-0000-0000000000a1', 't', 's', 's@example.com', 'S', 'editor')`)
-	d.Exec(t, `INSERT INTO dashboards (id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-		VALUES ('00000000-0000-0000-0000-0000000000d1', 'D', 1, 'user', '00000000-0000-0000-0000-0000000000a1', 'S', 'direct')`)
-	d.Exec(t, `INSERT INTO observations (id, folder_id, title, created_by_kind, created_by_id, created_by_name)
-		VALUES ('00000000-0000-0000-0000-0000000000e1', general_folder_id(), 'O', 'user', '00000000-0000-0000-0000-0000000000a1', 'S')`)
+	d.Exec(t, `INSERT INTO dashboards (workspace_id, id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+		VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000d1', 'D', 1, 'user', '00000000-0000-0000-0000-0000000000a1', 'S', 'direct')`)
+	d.Exec(t, `INSERT INTO observations (workspace_id, id, folder_id, title, created_by_kind, created_by_id, created_by_name)
+		VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000e1', general_folder_id(), 'O', 'user', '00000000-0000-0000-0000-0000000000a1', 'S')`)
 	dashboard := pgtype.UUID{Bytes: [16]byte{15: 0xd1}, Valid: true}
 	observation := pgtype.UUID{Bytes: [16]byte{15: 0xe1}, Valid: true}
 	ctx := t.Context()

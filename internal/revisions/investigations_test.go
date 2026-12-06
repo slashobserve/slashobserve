@@ -30,8 +30,8 @@ func (o *observationsFake) OpenForRun(_ context.Context, _ *dbsqlc.Queries, in R
 func (w *world) observation(folder pgtype.UUID, by auth.Principal) pgtype.UUID {
 	w.t.Helper()
 	var id pgtype.UUID
-	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO observations (folder_id, title, created_by_kind, created_by_id, created_by_name)
-		VALUES (coalesce($1, general_folder_id()), 'Checkout errors', 'user', $2, $3) RETURNING id`, folder, mustUUID(w.t, by.ID), by.Name).Scan(&id)
+	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name)
+		VALUES ('00000000-0000-0000-0000-000000000001', coalesce($1, general_folder_id()), 'Checkout errors', 'user', $2, $3) RETURNING id`, folder, mustUUID(w.t, by.ID), by.Name).Scan(&id)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -41,8 +41,8 @@ func (w *world) observation(folder pgtype.UUID, by auth.Principal) pgtype.UUID {
 func (w *world) block(observation pgtype.UUID, by auth.Principal) pgtype.UUID {
 	w.t.Helper()
 	var id pgtype.UUID
-	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO observation_blocks (observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name)
-		VALUES ($1, 'text', 0, '{"markdown":"x"}', 'user', $2, $3) RETURNING id`, observation, mustUUID(w.t, by.ID), by.Name).Scan(&id)
+	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 0, '{"markdown":"x"}', 'user', $2, $3) RETURNING id`, observation, mustUUID(w.t, by.ID), by.Name).Scan(&id)
 	if err != nil {
 		w.t.Fatal(err)
 	}

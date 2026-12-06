@@ -126,8 +126,8 @@ func TestANewReleaseUpdatesAStarterAndKeepsSomeoneElsesEditsAsACopy(t *testing.T
 		t.Fatal(err)
 	}
 	overview := e.strings(`SELECT ref::text FROM starter_content WHERE key = 'audit/dashboards/overview'`)[0]
-	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
-		SELECT dashboard_id, 2, 1, spec, 'my edit', 'user', gen_random_uuid(), 'Ada' FROM dashboard_versions WHERE dashboard_id = $1 AND version = 1`, overview)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
+		SELECT '00000000-0000-0000-0000-000000000001', dashboard_id, 2, 1, spec, 'my edit', 'user', gen_random_uuid(), 'Ada' FROM dashboard_versions WHERE dashboard_id = $1 AND version = 1`, overview)
 	e.d.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1`, overview)
 
 	e.seed.shipped = func() ([]Starter, error) {

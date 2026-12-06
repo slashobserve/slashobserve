@@ -29,7 +29,7 @@ INSERT INTO observation_rcas (observation_id, revision, title, summary, observat
 VALUES ($1, $2, $3, $4::text, $5,
   $6::timestamptz, $7::timestamptz, $8::jsonb,
   $9, $10, $11, $12::text, $13::text, $14::uuid)
-RETURNING id, observation_id, revision, title, summary, observation_state, time_from, time_to, content, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at
+RETURNING id, observation_id, revision, title, summary, observation_state, time_from, time_to, content, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at, workspace_id
 `
 
 type InsertRCAParams struct {
@@ -84,6 +84,7 @@ func (q *Queries) InsertRCA(ctx context.Context, arg InsertRCAParams) (Observati
 		&i.OriginClient,
 		&i.RunID,
 		&i.CreatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -198,7 +199,7 @@ func (q *Queries) NextRCARevision(ctx context.Context, observationID pgtype.UUID
 }
 
 const rCAByRevision = `-- name: RCAByRevision :one
-SELECT id, observation_id, revision, title, summary, observation_state, time_from, time_to, content, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at FROM observation_rcas WHERE observation_id = $1 AND revision = $2
+SELECT id, observation_id, revision, title, summary, observation_state, time_from, time_to, content, created_by_kind, created_by_id, created_by_name, origin, origin_client, run_id, created_at, workspace_id FROM observation_rcas WHERE observation_id = $1 AND revision = $2
 `
 
 type RCAByRevisionParams struct {
@@ -226,6 +227,7 @@ func (q *Queries) RCAByRevision(ctx context.Context, arg RCAByRevisionParams) (O
 		&i.OriginClient,
 		&i.RunID,
 		&i.CreatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -248,7 +250,7 @@ func (q *Queries) RCAHasUserScopedSnapshot(ctx context.Context, rcaID pgtype.UUI
 }
 
 const rCASnapshot = `-- name: RCASnapshot :one
-SELECT s.id, s.observation_id, s.panel, s.query, s.frames, s.user_scoped, s.time_from, s.time_to, s.created_by_kind, s.created_by_id, s.created_by_name, s.origin, s.origin_client, s.run_id, s.created_at, s.datasource_uids FROM snapshots s WHERE s.id = $1 AND s.observation_id = $2
+SELECT s.id, s.observation_id, s.panel, s.query, s.frames, s.user_scoped, s.time_from, s.time_to, s.created_by_kind, s.created_by_id, s.created_by_name, s.origin, s.origin_client, s.run_id, s.created_at, s.datasource_uids, s.workspace_id FROM snapshots s WHERE s.id = $1 AND s.observation_id = $2
 `
 
 type RCASnapshotParams struct {
@@ -276,6 +278,7 @@ func (q *Queries) RCASnapshot(ctx context.Context, arg RCASnapshotParams) (Snaps
 		&i.RunID,
 		&i.CreatedAt,
 		&i.DatasourceUids,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

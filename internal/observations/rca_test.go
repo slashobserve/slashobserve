@@ -36,8 +36,8 @@ func (w *world) publish(t *testing.T, as, observation string) rcaJSON {
 
 func (w *world) share(t *testing.T, by auth.Principal, rca string) {
 	t.Helper()
-	w.db.Exec(t, `INSERT INTO public_links (rca_id, token_hash, display_prefix, variables, created_by_kind, created_by_id)
-		VALUES ($1, sha256(gen_random_uuid()::text::bytea), 'so_pub', 'frozen', 'user', $2)`, rca, by.ID)
+	w.db.Exec(t, `INSERT INTO public_links (workspace_id, rca_id, token_hash, display_prefix, variables, created_by_kind, created_by_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, sha256(gen_random_uuid()::text::bytea), 'so_pub', 'frozen', 'user', $2)`, rca, by.ID)
 }
 
 func TestPublishingFreezesTheLivePageIntoNumberedRevisions(t *testing.T) {
@@ -137,8 +137,8 @@ func TestPublishingAnUnchangedTextPageIsRefused(t *testing.T) {
 	if again := w.publish(t, "ed", o.ID); again.Revision != 2 {
 		t.Errorf("again = %+v", again)
 	}
-	w.db.Exec(t, `INSERT INTO observation_rcas (observation_id, revision, title, observation_state, content, created_by_kind, created_by_id, created_by_name)
-		SELECT $1, g, 'Words', 'open', '{"blocks":[]}', 'user', $2, 'ed' FROM generate_series(3, 50) g`, o.ID, ed.ID)
+	w.db.Exec(t, `INSERT INTO observation_rcas (workspace_id, observation_id, revision, title, observation_state, content, created_by_kind, created_by_id, created_by_name)
+		SELECT '00000000-0000-0000-0000-000000000001', $1, g, 'Words', 'open', '{"blocks":[]}', 'user', $2, 'ed' FROM generate_series(3, 50) g`, o.ID, ed.ID)
 	wantError(t, w.api.do(t, "ed", http.MethodPost, "/api/v1/observations/"+o.ID+"/rcas", ""), 409, "rca_limit", "an observation keeps at most 50 RCA revisions")
 	rec = w.api.do(t, "ed", http.MethodGet, "/api/v1/observations/"+o.ID+"/rcas/3", "")
 	wantStatus(t, rec, http.StatusOK)

@@ -85,7 +85,7 @@ func TestACreateRunBuildsCommitsOnceAndThenAnswersOnlyThatItEnded(t *testing.T) 
 	}
 
 	dash := w.dashboard()
-	w.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name, agent_request_id) VALUES ($1, 2, $2, 'Built', 'user', $3, 'Ada', $4)`, dash, []byte(minimalSpec), w.id(req), w.id(req))
+	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name, agent_request_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, $2, 'Built', 'user', $3, 'Ada', $4)`, dash, []byte(minimalSpec), w.id(req), w.id(req))
 	w.builds.queue(commitOut{commit: dashboards.Commit{Dashboard: dashboards.Dashboard{ID: dash.String()}, Version: dashboards.Version{VersionMeta: dashboards.VersionMeta{Number: 2}}}})
 	done := w.finish(req, tools.RunFinish{Outcome: "succeeded", Commit: true})
 	if done.State != "succeeded" || done.ResultVersion == nil || *done.ResultVersion != 2 || done.Restarted {

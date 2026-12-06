@@ -57,7 +57,7 @@ func (f fixture) user(name string, role auth.Role) auth.Principal {
 
 func (f fixture) dashboard(title string, by auth.Principal) string {
 	f.t.Helper()
-	return f.one(`INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ($1, 1, 'user', $2, $3, 'direct') RETURNING id`, title, by.ID, by.Name)
+	return f.one(`INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'user', $2, $3, 'direct') RETURNING id`, title, by.ID, by.Name)
 }
 
 func (f fixture) grant(owner auth.Principal, client any, live bool) string {

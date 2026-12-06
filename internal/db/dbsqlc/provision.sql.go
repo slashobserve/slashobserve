@@ -21,7 +21,7 @@ func (q *Queries) DeleteProvisionError(ctx context.Context, path string) error {
 }
 
 const listProvisionErrors = `-- name: ListProvisionErrors :many
-SELECT path, message, seen_at
+SELECT path, message, seen_at, workspace_id
 FROM provision_errors
 ORDER BY path COLLATE "C"
 `
@@ -35,7 +35,12 @@ func (q *Queries) ListProvisionErrors(ctx context.Context) ([]ProvisionError, er
 	var items []ProvisionError
 	for rows.Next() {
 		var i ProvisionError
-		if err := rows.Scan(&i.Path, &i.Message, &i.SeenAt); err != nil {
+		if err := rows.Scan(
+			&i.Path,
+			&i.Message,
+			&i.SeenAt,
+			&i.WorkspaceID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -47,7 +52,7 @@ func (q *Queries) ListProvisionErrors(ctx context.Context) ([]ProvisionError, er
 }
 
 const listProvisionedDashboards = `-- name: ListProvisionedDashboards :many
-SELECT path, dashboard_id, content_sha256, folder_title, last_error, updated_at
+SELECT path, dashboard_id, content_sha256, folder_title, last_error, updated_at, workspace_id
 FROM provisioned_dashboards
 ORDER BY path COLLATE "C"
 `
@@ -68,6 +73,7 @@ func (q *Queries) ListProvisionedDashboards(ctx context.Context) ([]ProvisionedD
 			&i.FolderTitle,
 			&i.LastError,
 			&i.UpdatedAt,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -96,7 +102,7 @@ func (q *Queries) SetProvisionedDashboardError(ctx context.Context, arg SetProvi
 const upsertProvisionError = `-- name: UpsertProvisionError :exec
 INSERT INTO provision_errors (path, message, seen_at)
 VALUES ($1, $2, now())
-ON CONFLICT (path) DO UPDATE SET message = EXCLUDED.message, seen_at = EXCLUDED.seen_at
+ON CONFLICT (workspace_id, path) DO UPDATE SET message = EXCLUDED.message, seen_at = EXCLUDED.seen_at
 `
 
 type UpsertProvisionErrorParams struct {
@@ -112,7 +118,7 @@ func (q *Queries) UpsertProvisionError(ctx context.Context, arg UpsertProvisionE
 const upsertProvisionedDashboard = `-- name: UpsertProvisionedDashboard :exec
 INSERT INTO provisioned_dashboards (path, dashboard_id, content_sha256, folder_title)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (path) DO UPDATE SET
+ON CONFLICT (workspace_id, path) DO UPDATE SET
   dashboard_id = EXCLUDED.dashboard_id,
   content_sha256 = EXCLUDED.content_sha256,
   folder_title = EXCLUDED.folder_title,

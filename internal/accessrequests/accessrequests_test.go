@@ -66,14 +66,14 @@ func (e env) uuid(s string) pgtype.UUID {
 
 func (e env) dashboard(title string, folder pgtype.UUID) pgtype.UUID {
 	e.t.Helper()
-	return e.uuid(e.one(`INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
-		VALUES ($1, 1, 'user', gen_random_uuid(), 'Someone', 'direct', coalesce($2, general_folder_id())) RETURNING id`, title, folder))
+	return e.uuid(e.one(`INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'user', gen_random_uuid(), 'Someone', 'direct', coalesce($2, general_folder_id())) RETURNING id`, title, folder))
 }
 
 func (e env) observation(title string, folder pgtype.UUID) pgtype.UUID {
 	e.t.Helper()
-	return e.uuid(e.one(`INSERT INTO observations (title, folder_id, created_by_kind, created_by_id, created_by_name)
-		VALUES ($1, $2, 'user', gen_random_uuid(), 'Someone') RETURNING id`, title, folder))
+	return e.uuid(e.one(`INSERT INTO observations (workspace_id, title, folder_id, created_by_kind, created_by_id, created_by_name)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', gen_random_uuid(), 'Someone') RETURNING id`, title, folder))
 }
 
 func (e env) router(p auth.Principal) *gin.Engine {

@@ -97,8 +97,8 @@ func (e *env) personalOf(p auth.Principal) pgtype.UUID {
 
 func (e *env) dashboard(folder pgtype.UUID, title string) pgtype.UUID {
 	e.t.Helper()
-	return uuidOf(e.t, scalar[string](e.t, e.d, `INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES ($1, $2, 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title, folder))
+	return uuidOf(e.t, scalar[string](e.t, e.d, `INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title, folder))
 }
 
 func uuidOf(t testing.TB, s string) pgtype.UUID {
@@ -398,7 +398,7 @@ func TestTheDashboardMiddlewareHidesWhatTheCallerCannotSee(t *testing.T) {
 	general := e.dashboard(e.general(), "Shared")
 	private := e.dashboard(e.personalOf(owner), "Mine")
 	starter := e.dashboard(e.general(), "Starter")
-	e.d.Exec(t, `INSERT INTO starter_content (key, ref) VALUES ('test/starter', $1)`, starter)
+	e.d.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', 'test/starter', $1)`, starter)
 	unknown := "0190a000-0000-7000-8000-00000000abcd"
 
 	engine := gin.New()
@@ -453,7 +453,7 @@ func TestTheFolderListDescribesEachVisibleFolder(t *testing.T) {
 	ops := foldertest.Restricted(t, e.d, "Ops", "ops")
 	e.d.Exec(t, `INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'edit')`, ops, grace.ID)
 	audit := foldertest.AdminsOnlyMadeBy(t, e.d, "Audit", ada)
-	e.d.Exec(t, `INSERT INTO starter_content (key, ref) VALUES ($1, $2)`, AuditStarterKey, audit)
+	e.d.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)`, AuditStarterKey, audit)
 	e.dashboard(ops, "One")
 	e.dashboard(ops, "Two")
 
@@ -820,7 +820,7 @@ func TestOnlyAnAdminMakesAFolderAdminsOnly(t *testing.T) {
 
 	shared := decode[folderJSON](t, e.do("Ada", http.MethodPost, "/api/v1/folders", titleBody{Title: "Shared"}))
 	dash := e.dashboard(uuidOf(t, shared.ID), "Linked")
-	e.d.Exec(t, `INSERT INTO public_links (dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id) VALUES ($1, sha256('x'), 'abc', 'frozen', 'user', gen_random_uuid())`, dash)
+	e.d.Exec(t, `INSERT INTO public_links (workspace_id, dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, sha256('x'), 'abc', 'frozen', 'user', gen_random_uuid())`, dash)
 	wantBody(t, e.do("Ada", http.MethodPut, "/api/v1/folders/"+shared.ID+"/permissions", map[string]any{"entries": []any{}, "admins_only": true}), 409,
 		`{"error":"`+ErrLinkedFolder.Error()+`","code":"admins_only_folder","allowed_actions":["create_in","move_into","rename","set_permissions","delete"]}`)
 }
@@ -1035,7 +1035,7 @@ func TestBuiltInListsWhatTheServerSeeded(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	starter := e.dashboard(e.general(), "Starter")
-	e.d.Exec(t, `INSERT INTO starter_content (key, ref) VALUES ('test/starter', $1)`, starter)
+	e.d.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', 'test/starter', $1)`, starter)
 	builtIn, err := e.access.BuiltIn(t.Context())
 	if err != nil || len(builtIn) != 1 || !builtIn[starter] {
 		t.Errorf("BuiltIn = %v, %v", builtIn, err)
