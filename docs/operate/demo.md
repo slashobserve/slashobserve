@@ -3,7 +3,7 @@ title: The demo
 description: The OpenTelemetry Astronomy Shop running on SlashObserve's stores, with feature-flag faults you switch on to have an incident to investigate.
 ---
 
-This page helps you run the demo on your own machine, switch on a fault in it and investigate the incident.
+This page helps you run the demo on your own machine, try SlashObserve on real traffic, and switch on a fault in the shop so there is an incident to investigate.
 The demo runs the OpenTelemetry project's own Astronomy Shop, about twenty services in many languages that sell telescopes, beside a SlashObserve server that reads the shop's telemetry.
 The [quick start](../get-started/quick-start.md) takes you from nothing to a signed-in server on it.
 
