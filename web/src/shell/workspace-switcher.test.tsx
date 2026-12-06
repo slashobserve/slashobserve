@@ -95,14 +95,30 @@ describe("the workspace switcher", () => {
       "/w/payments/",
       "/w/search/",
       "/w/support/",
+      "/workspaces?from=payments",
     ])
     expect(rows.map((row) => row.textContent)).toEqual([
       "PPaymentsAdmin",
       "SSearchViewer",
       "SSupportEditorSuspended",
+      "Manage workspaces",
     ])
     expect(rows[0]).toHaveAttribute("aria-current", "true")
     expect(rows[1]).not.toHaveAttribute("aria-current")
+  })
+
+  it("offers Manage workspaces only to an install Admin", async () => {
+    screenWidth(1400)
+    const { user } = await inPayments()
+    const nav = await mainNav()
+    await user.click(
+      await within(nav).findByRole("button", { name: "Workspace: Payments" })
+    )
+    const menu = await screen.findByRole("menu", { name: "Workspaces" })
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(3)
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Manage workspaces" })
+    ).not.toBeInTheDocument()
   })
 
   it("shows the workspace mark in the rail and opens the list beside it", async () => {

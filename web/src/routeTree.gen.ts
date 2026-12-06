@@ -30,6 +30,8 @@ import { Route as AuthedFoldersFolderIdRouteImport } from './routes/_authed/fold
 import { Route as AuthedObserveRequestIdRouteImport } from './routes/_authed/observe/$requestId'
 import { Route as SignedInCliLoginRequestIdRouteImport } from './routes/_signedIn/cli-login/$requestId'
 import { Route as SignedInConnectRequestIdRouteImport } from './routes/_signedIn/connect/$requestId'
+import { Route as SignedInWorkspacesIndexRouteImport } from './routes/_signedIn/workspaces/index'
+import { Route as SignedInWorkspacesWorkspaceIdRouteImport } from './routes/_signedIn/workspaces/$workspaceId'
 import { Route as AuthedShellChatIndexRouteImport } from './routes/_authed/_shell/_chat/index'
 import { Route as AuthedShellChatAskRouteImport } from './routes/_authed/_shell/_chat/ask'
 import { Route as AuthedShellAgentsIndexRouteImport } from './routes/_authed/_shell/agents/index'
@@ -174,6 +176,17 @@ const SignedInConnectRequestIdRoute =
   SignedInConnectRequestIdRouteImport.update({
     id: '/connect/$requestId',
     path: '/connect/$requestId',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInWorkspacesIndexRoute = SignedInWorkspacesIndexRouteImport.update({
+  id: '/workspaces/',
+  path: '/workspaces/',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInWorkspacesWorkspaceIdRoute =
+  SignedInWorkspacesWorkspaceIdRouteImport.update({
+    id: '/workspaces/$workspaceId',
+    path: '/workspaces/$workspaceId',
     getParentRoute: () => SignedInRoute,
   } as any)
 const AuthedShellChatIndexRoute = AuthedShellChatIndexRouteImport.update({
@@ -436,6 +449,8 @@ export interface FileRoutesByFullPath {
   '/observe/$requestId': typeof AuthedObserveRequestIdRoute
   '/cli-login/$requestId': typeof SignedInCliLoginRequestIdRoute
   '/connect/$requestId': typeof SignedInConnectRequestIdRoute
+  '/workspaces/$workspaceId': typeof SignedInWorkspacesWorkspaceIdRoute
+  '/workspaces/': typeof SignedInWorkspacesIndexRoute
   '/ask': typeof AuthedShellChatAskRoute
   '/agents/$agentRef': typeof AuthedShellAgentsAgentRefRoute
   '/agents/new': typeof AuthedShellAgentsNewRoute
@@ -497,6 +512,8 @@ export interface FileRoutesByTo {
   '/observe/$requestId': typeof AuthedObserveRequestIdRoute
   '/cli-login/$requestId': typeof SignedInCliLoginRequestIdRoute
   '/connect/$requestId': typeof SignedInConnectRequestIdRoute
+  '/workspaces/$workspaceId': typeof SignedInWorkspacesWorkspaceIdRoute
+  '/workspaces': typeof SignedInWorkspacesIndexRoute
   '/ask': typeof AuthedShellChatAskRoute
   '/agents/$agentRef': typeof AuthedShellAgentsAgentRefRoute
   '/agents/new': typeof AuthedShellAgentsNewRoute
@@ -562,6 +579,8 @@ export interface FileRoutesById {
   '/_authed/observe/$requestId': typeof AuthedObserveRequestIdRoute
   '/_signedIn/cli-login/$requestId': typeof SignedInCliLoginRequestIdRoute
   '/_signedIn/connect/$requestId': typeof SignedInConnectRequestIdRoute
+  '/_signedIn/workspaces/$workspaceId': typeof SignedInWorkspacesWorkspaceIdRoute
+  '/_signedIn/workspaces/': typeof SignedInWorkspacesIndexRoute
   '/_authed/_shell/_chat/ask': typeof AuthedShellChatAskRoute
   '/_authed/_shell/agents/$agentRef': typeof AuthedShellAgentsAgentRefRoute
   '/_authed/_shell/agents/new': typeof AuthedShellAgentsNewRoute
@@ -626,6 +645,8 @@ export interface FileRouteTypes {
     | '/observe/$requestId'
     | '/cli-login/$requestId'
     | '/connect/$requestId'
+    | '/workspaces/$workspaceId'
+    | '/workspaces/'
     | '/ask'
     | '/agents/$agentRef'
     | '/agents/new'
@@ -687,6 +708,8 @@ export interface FileRouteTypes {
     | '/observe/$requestId'
     | '/cli-login/$requestId'
     | '/connect/$requestId'
+    | '/workspaces/$workspaceId'
+    | '/workspaces'
     | '/ask'
     | '/agents/$agentRef'
     | '/agents/new'
@@ -751,6 +774,8 @@ export interface FileRouteTypes {
     | '/_authed/observe/$requestId'
     | '/_signedIn/cli-login/$requestId'
     | '/_signedIn/connect/$requestId'
+    | '/_signedIn/workspaces/$workspaceId'
+    | '/_signedIn/workspaces/'
     | '/_authed/_shell/_chat/ask'
     | '/_authed/_shell/agents/$agentRef'
     | '/_authed/_shell/agents/new'
@@ -950,6 +975,20 @@ declare module '@tanstack/react-router' {
       path: '/connect/$requestId'
       fullPath: '/connect/$requestId'
       preLoaderRoute: typeof SignedInConnectRequestIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signedIn/workspaces/': {
+      id: '/_signedIn/workspaces/'
+      path: '/workspaces'
+      fullPath: '/workspaces/'
+      preLoaderRoute: typeof SignedInWorkspacesIndexRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signedIn/workspaces/$workspaceId': {
+      id: '/_signedIn/workspaces/$workspaceId'
+      path: '/workspaces/$workspaceId'
+      fullPath: '/workspaces/$workspaceId'
+      preLoaderRoute: typeof SignedInWorkspacesWorkspaceIdRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_authed/_shell/_chat/': {
@@ -1402,11 +1441,15 @@ const AuthedRouteWithChildren =
 interface SignedInRouteChildren {
   SignedInCliLoginRequestIdRoute: typeof SignedInCliLoginRequestIdRoute
   SignedInConnectRequestIdRoute: typeof SignedInConnectRequestIdRoute
+  SignedInWorkspacesWorkspaceIdRoute: typeof SignedInWorkspacesWorkspaceIdRoute
+  SignedInWorkspacesIndexRoute: typeof SignedInWorkspacesIndexRoute
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInCliLoginRequestIdRoute: SignedInCliLoginRequestIdRoute,
   SignedInConnectRequestIdRoute: SignedInConnectRequestIdRoute,
+  SignedInWorkspacesWorkspaceIdRoute: SignedInWorkspacesWorkspaceIdRoute,
+  SignedInWorkspacesIndexRoute: SignedInWorkspacesIndexRoute,
 }
 
 const SignedInRouteWithChildren = SignedInRoute._addFileChildren(
