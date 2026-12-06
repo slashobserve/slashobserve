@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countStoredModelNames = `-- name: CountStoredModelNames :one
+SELECT
+  (SELECT count(*) FROM agents WHERE model = $1::text)::bigint AS agents,
+  (SELECT count(*) FROM agent_triggers WHERE agent_id IN (SELECT id FROM agents WHERE model = $1::text))::bigint AS triggers
+`
+
+type CountStoredModelNamesRow struct {
+	Agents   int64
+	Triggers int64
+}
+
+func (q *Queries) CountStoredModelNames(ctx context.Context, model string) (CountStoredModelNamesRow, error) {
+	row := q.db.QueryRow(ctx, countStoredModelNames, model)
+	var i CountStoredModelNamesRow
+	err := row.Scan(&i.Agents, &i.Triggers)
+	return i, err
+}
+
 const deleteModelProvider = `-- name: DeleteModelProvider :execrows
 DELETE FROM model_providers WHERE id = $1
 `
@@ -24,7 +42,7 @@ func (q *Queries) DeleteModelProvider(ctx context.Context, id pgtype.UUID) (int6
 }
 
 const getModelProvider = `-- name: GetModelProvider :one
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at FROM model_providers WHERE id = $1
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers WHERE id = $1
 `
 
 func (q *Queries) GetModelProvider(ctx context.Context, id pgtype.UUID) (ModelProvider, error) {
@@ -42,12 +60,13 @@ func (q *Queries) GetModelProvider(ctx context.Context, id pgtype.UUID) (ModelPr
 		&i.DefaultEffort,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provisioned,
 	)
 	return i, err
 }
 
 const getModelProviderByUID = `-- name: GetModelProviderByUID :one
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at FROM model_providers WHERE uid = $1
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers WHERE uid = $1
 `
 
 func (q *Queries) GetModelProviderByUID(ctx context.Context, uid string) (ModelProvider, error) {
@@ -65,12 +84,13 @@ func (q *Queries) GetModelProviderByUID(ctx context.Context, uid string) (ModelP
 		&i.DefaultEffort,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provisioned,
 	)
 	return i, err
 }
 
 const getModelProviderForUpdate = `-- name: GetModelProviderForUpdate :one
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at FROM model_providers WHERE id = $1 FOR UPDATE
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetModelProviderForUpdate(ctx context.Context, id pgtype.UUID) (ModelProvider, error) {
@@ -88,14 +108,15 @@ func (q *Queries) GetModelProviderForUpdate(ctx context.Context, id pgtype.UUID)
 		&i.DefaultEffort,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provisioned,
 	)
 	return i, err
 }
 
 const insertModelProvider = `-- name: InsertModelProvider :one
-INSERT INTO model_providers (id, uid, kind, label, base_url, key_ciphertext, models, default_effort)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at
+INSERT INTO model_providers (id, uid, kind, label, base_url, key_ciphertext, models, default_effort, provisioned)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned
 `
 
 type InsertModelProviderParams struct {
@@ -107,6 +128,7 @@ type InsertModelProviderParams struct {
 	KeyCiphertext []byte
 	Models        []string
 	DefaultEffort pgtype.Text
+	Provisioned   bool
 }
 
 func (q *Queries) InsertModelProvider(ctx context.Context, arg InsertModelProviderParams) (ModelProvider, error) {
@@ -119,6 +141,7 @@ func (q *Queries) InsertModelProvider(ctx context.Context, arg InsertModelProvid
 		arg.KeyCiphertext,
 		arg.Models,
 		arg.DefaultEffort,
+		arg.Provisioned,
 	)
 	var i ModelProvider
 	err := row.Scan(
@@ -133,12 +156,13 @@ func (q *Queries) InsertModelProvider(ctx context.Context, arg InsertModelProvid
 		&i.DefaultEffort,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provisioned,
 	)
 	return i, err
 }
 
 const listModelProviders = `-- name: ListModelProviders :many
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at FROM model_providers ORDER BY created_at, id
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers ORDER BY created_at, id
 `
 
 func (q *Queries) ListModelProviders(ctx context.Context) ([]ModelProvider, error) {
@@ -162,6 +186,7 @@ func (q *Queries) ListModelProviders(ctx context.Context) ([]ModelProvider, erro
 			&i.DefaultEffort,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Provisioned,
 		); err != nil {
 			return nil, err
 		}
@@ -264,7 +289,7 @@ SET label = $1,
   key_ciphertext = CASE WHEN $5::boolean THEN $6 ELSE key_ciphertext END,
   updated_at = now()
 WHERE id = $7
-RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at
+RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned
 `
 
 type UpdateModelProviderParams struct {
@@ -300,6 +325,58 @@ func (q *Queries) UpdateModelProvider(ctx context.Context, arg UpdateModelProvid
 		&i.DefaultEffort,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provisioned,
+	)
+	return i, err
+}
+
+const updateProvisionedModelProvider = `-- name: UpdateProvisionedModelProvider :one
+UPDATE model_providers
+SET kind = $1,
+  label = $2,
+  base_url = $3,
+  models = $4,
+  default_effort = $5,
+  key_ciphertext = $6,
+  updated_at = now()
+WHERE id = $7 AND provisioned
+RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned
+`
+
+type UpdateProvisionedModelProviderParams struct {
+	Kind          string
+	Label         string
+	BaseUrl       pgtype.Text
+	Models        []string
+	DefaultEffort pgtype.Text
+	KeyCiphertext []byte
+	ID            pgtype.UUID
+}
+
+func (q *Queries) UpdateProvisionedModelProvider(ctx context.Context, arg UpdateProvisionedModelProviderParams) (ModelProvider, error) {
+	row := q.db.QueryRow(ctx, updateProvisionedModelProvider,
+		arg.Kind,
+		arg.Label,
+		arg.BaseUrl,
+		arg.Models,
+		arg.DefaultEffort,
+		arg.KeyCiphertext,
+		arg.ID,
+	)
+	var i ModelProvider
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ID,
+		&i.Uid,
+		&i.Kind,
+		&i.Label,
+		&i.BaseUrl,
+		&i.KeyCiphertext,
+		&i.Models,
+		&i.DefaultEffort,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provisioned,
 	)
 	return i, err
 }

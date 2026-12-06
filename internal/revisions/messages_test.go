@@ -26,6 +26,8 @@ func TestAFailureMessageNamesWhatTheRunWasMissingAndWhatStillFails(t *testing.T)
 		{FailureMessage(FailureValidationExhausted, SourceInvestigate), "the finding was rejected in 3 saves in a row"},
 		{FailureMessage(FailureValidationExhausted, SourceSuggest), "the proposed panel still failed validation after 3 rejected saves in a row"},
 		{FailureMessage(FailureRateLimited, SourceObserve), "the model provider is rate limiting requests"},
+		{FailureMessage(FailureProviderAuth, SourceObserve), "the model provider refused the server's API key; it may have expired or been revoked"},
+		{FailureMessage(FailureProviderAuth, SourceInvestigate), "the model provider refused the server's API key; it may have expired or been revoked"},
 		{FailureMessage("nonsense", SourceObserve), ""},
 		{ValidationExhaustedMessage(SourcePrompt, Rejection{Panels: []string{"a", "b", "c", "d", "e", "f"}, Other: 1, Codes: []string{"grid_overlap", "odd"}}),
 			"the dashboard still failed validation after 3 rejected saves in a row; still failing: a, b, c, d, e and 2 more; ask the agent to fix them one panel at a time (last issues: panels overlapped (grid_overlap), odd)"},

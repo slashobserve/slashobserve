@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -16,7 +18,9 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	dashprovision "github.com/slashobserve/slashobserve/internal/provision"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/sealed"
@@ -68,11 +72,13 @@ func provisioningEnv(t *testing.T) (*dbtest.Database, workspace.Workspace, *work
 	}
 	writeWorkspaceFile(t, filepath.Join(root, "acme"), "datasources.yaml", "datasources:\n  - {uid: acme-prom, type: prometheus, prometheus: {url: 'http://acme-prom:9090'}}\n")
 	writeWorkspaceFile(t, filepath.Join(root, "acme"), "service-accounts.yaml", "serviceAccounts:\n  - {name: acme-ci, role: editor, keyFile: "+keyFile+"}\n")
+	writeWorkspaceFile(t, filepath.Join(root, "acme"), "model-providers.yaml", "modelProviders:\n  - {uid: acme-main, kind: openai, label: Acme, models: [gpt], secretFile: "+keyFile+"}\n")
 	writeWorkspaceFile(t, filepath.Join(root, "acme"), "mcp-sources.yaml", "mcpSources:\n  - {uid: acme-code, url: 'https://code.acme.example/mcp'}\n")
 	cfg := config.Config{
-		ProvisionDir: root,
-		Datasources:  []config.Datasource{{UID: "first-loki", Type: "loki", Loki: &config.LokiDatasource{HTTPConnection: config.HTTPConnection{URL: "http://first-loki:3100"}}}},
-		MCPSources:   []config.MCPSource{{UID: "first-code", URL: "https://code.first.example/mcp"}},
+		ProvisionDir:   root,
+		Datasources:    []config.Datasource{{UID: "first-loki", Type: "loki", Loki: &config.LokiDatasource{HTTPConnection: config.HTTPConnection{URL: "http://first-loki:3100"}}}},
+		MCPSources:     []config.MCPSource{{UID: "first-code", URL: "https://code.first.example/mcp"}},
+		ModelProviders: []config.ModelProvider{{UID: "first-main", Kind: "openai", Label: "First", Models: []string{"gpt"}, Key: datasource.NewSecret("sk-first")}},
 	}
 	public, _ := url.Parse("http://so.test")
 	authService, err := auth.New(auth.Config{PublicURL: public, IssuerURL: "http://idp.test"}, d.Queries(), logger)
@@ -80,6 +86,11 @@ func provisioningEnv(t *testing.T) (*dbtest.Database, workspace.Workspace, *work
 		t.Fatal(err)
 	}
 	ring := secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger)
+	for _, w := range []workspace.Workspace{workspace.Default(), acme} {
+		if err := ring.Ensure(workspace.With(t.Context(), w)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	files, err := loadWorkspaceFiles(t.Context(), d.DB, workspace.NewServed(workspace.Default(), acme), cfg, func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
@@ -87,16 +98,22 @@ func provisioningEnv(t *testing.T) (*dbtest.Database, workspace.Workspace, *work
 	return d, acme, &files, cfg, authService, ring
 }
 
+func providersOf(d *dbtest.Database, ring *secretkeys.Keyring) *modelproviders.Service {
+	logger, _ := logtest.New()
+	env := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude-sonnet-5-5"}})
+	return modelproviders.New(modelproviders.Deps{DB: d.DB, Key: ring, Env: env, Logger: logger})
+}
+
 func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
 	d, acme, files, cfg, authService, ring := provisioningEnv(t)
 	logger, _ := logtest.New()
-	if got := files.files[acme.ID]; len(got.Datasources) != 1 || got.Datasources[0].UID != "acme-prom" || len(got.ServiceAccounts) != 1 || len(got.MCPSources) != 1 {
+	if got := files.files[acme.ID]; len(got.Datasources) != 1 || got.Datasources[0].UID != "acme-prom" || len(got.ServiceAccounts) != 1 || len(got.MCPSources) != 1 || len(got.ModelProviders) != 1 {
 		t.Fatalf("acme files = %+v", got)
 	}
 	if got := files.files[workspace.Default().ID]; len(got.Datasources) != 1 || got.Datasources[0].UID != "first-loki" || got.Dir != cfg.ProvisionDir {
 		t.Fatalf("first workspace files = %+v", got)
 	}
-	if err := files.reconcile(t.Context(), d.DB, authService, ring); err != nil {
+	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring)); err != nil {
 		t.Fatal(err)
 	}
 	accounts := `SELECT name FROM service_accounts WHERE workspace_id = $1`
@@ -112,6 +129,13 @@ func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
 	}
 	if got := namesIn(t, d, sources, workspace.Default().ID); !slices.Equal(got, []string{"first-code"}) {
 		t.Errorf("the first workspace MCP sources = %v", got)
+	}
+	providerRows := `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`
+	if got := namesIn(t, d, providerRows, acme.ID); !slices.Equal(got, []string{modelproviders.ProvisionedUID("acme-main")}) {
+		t.Errorf("acme model providers = %v", got)
+	}
+	if got := namesIn(t, d, providerRows, workspace.Default().ID); !slices.Equal(got, []string{modelproviders.ProvisionedUID("first-main")}) {
+		t.Errorf("the first workspace model providers = %v", got)
 	}
 	registry, err := provision.Build(logger, cfg.Datasources)
 	if err != nil {
@@ -146,7 +170,7 @@ func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
 	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Slug != "" {
 		t.Fatalf("files = %+v", files)
 	}
-	if err := files.reconcile(t.Context(), d.DB, authService, ring); err != nil {
+	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring)); err != nil {
 		t.Fatal(err)
 	}
 	var total int
@@ -167,7 +191,7 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 	a := admission{
 		db: d.DB, cfg: cfg, lookup: func(string) (string, bool) { return "", false }, auth: authService, keyring: ring,
 		registry: registry, slots: queryproxy.NewSlots(nil, func(total int) int { return total }), provisioner: provisioner,
-		mcpSources: inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: ring}), logger: logger,
+		mcpSources: inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: ring}), providers: providersOf(d, ring), logger: logger,
 	}
 	for range 2 {
 		if err := a.admit(t.Context(), acme, "acme"); err != nil {
@@ -176,6 +200,9 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 	}
 	if got := namesIn(t, d, `SELECT name FROM service_accounts WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"acme-ci"}) {
 		t.Errorf("acme service accounts = %v", got)
+	}
+	if got := namesIn(t, d, `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`, acme.ID); !slices.Equal(got, []string{"acme-main"}) {
+		t.Errorf("acme model providers = %v", got)
 	}
 	if got := namesIn(t, d, `SELECT version::text FROM workspace_secret_keys WHERE workspace_id = $1`, acme.ID); len(got) != 1 {
 		t.Errorf("acme secret keys = %v", got)
@@ -186,5 +213,25 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 	}
 	if report, err := provisioner.Report(workspace.With(t.Context(), acme)); err != nil || report.Dir != filepath.Join(cfg.ProvisionDir, "acme") {
 		t.Errorf("acme provisioning = %q, %v", report.Dir, err)
+	}
+}
+
+func TestABadModelProviderEntryStopsTheStartNamingItsFile(t *testing.T) {
+	d, acme, files, _, authService, ring := provisioningEnv(t)
+	bad := files.files[acme.ID]
+	bad.ModelProviders = []config.ModelProvider{{UID: "acme-main", Kind: "gemini", Label: "Acme", Models: []string{"m"}, Key: datasource.NewSecret("sk-never-shown")}}
+	files.files[acme.ID] = bad
+	err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring))
+	var exit *exitError
+	if !errors.As(err, &exit) || exit.code != "model_providers_failed" {
+		t.Fatalf("err = %v", err)
+	}
+	for _, want := range []string{bad.ModelProvidersFile, `model provider "acme-main"`, "kind: must be one of"} {
+		if !strings.Contains(exit.detail, want) {
+			t.Errorf("detail %q lacks %q", exit.detail, want)
+		}
+	}
+	if strings.Contains(exit.detail, "sk-never-shown") {
+		t.Errorf("detail carries the key: %s", exit.detail)
 	}
 }

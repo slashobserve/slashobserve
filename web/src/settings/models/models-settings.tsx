@@ -224,6 +224,11 @@ function ProvidersCard({
                   <LockIcon aria-hidden="true" className="size-3 flex-none" />
                   {provider.key_set ? "Key stored" : "No key"}
                 </span>
+                {provider.provisioned ? (
+                  <span className="text-xs text-muted-foreground">
+                    Set by the model providers file
+                  </span>
+                ) : null}
               </div>
               <div className="flex gap-2">
                 <Button
@@ -234,6 +239,7 @@ function ProvidersCard({
                   variant="outline"
                   size="sm"
                   className="narrow:h-11"
+                  disabled={provider.provisioned}
                   aria-label={`Edit ${provider.label}`}
                   onClick={() =>
                     onEdit(provider, buttons.current.get(provider.id) ?? null)
@@ -245,6 +251,7 @@ function ProvidersCard({
                   variant="outline"
                   size="sm"
                   className="narrow:h-11"
+                  disabled={provider.provisioned}
                   aria-label={`Remove ${provider.label}`}
                   onClick={() => setRemoving(provider)}
                 >

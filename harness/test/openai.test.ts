@@ -5,6 +5,7 @@ import {
   fakeFetch,
   freshEnv,
   io,
+  jsonError,
   result,
   settings,
   sse,
@@ -196,6 +197,45 @@ describe("the OpenAI-compatible session", () => {
       content: "ERROR: nope",
     })
   })
+})
+
+describe("the OpenAI-compatible session when the key is refused", () => {
+  it.each([
+    [
+      401,
+      {
+        error: {
+          message: "Incorrect API key provided: sk-test-secret.",
+          type: "invalid_request_error",
+          param: null,
+          code: "invalid_api_key",
+        },
+      },
+    ],
+    [
+      403,
+      {
+        error: {
+          message: "sk-test-secret has no access",
+          type: "invalid_request_error",
+          code: "permission_denied",
+        },
+      },
+    ],
+  ])(
+    "classifies %d as a refused key, makes one request and never carries the key",
+    async (status, payload) => {
+      const { session: s, requests } = session(() => jsonError(status, payload))
+      const error: unknown = await s
+        .next(undefined, io())
+        .catch((e: unknown) => e)
+      expect(requests).toHaveLength(1)
+      expect(error).toMatchObject({ failure: "provider_auth", status })
+      expect(JSON.stringify(error)).not.toContain("sk-test-secret")
+      expect(String(error)).not.toContain("sk-test-secret")
+      expect(logged.join("")).not.toContain("sk-test-secret")
+    }
+  )
 })
 
 describe("openaiUsageOf", () => {

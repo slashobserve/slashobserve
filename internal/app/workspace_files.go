@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
+	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	dashprovision "github.com/slashobserve/slashobserve/internal/provision"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/sealed"
@@ -32,7 +33,7 @@ func loadWorkspaceFiles(ctx context.Context, database *db.DB, served *workspace.
 	out := workspaceFiles{served: served.All(), files: map[uuid.UUID]config.WorkspaceFiles{}}
 	for _, w := range out.served {
 		if w.ID == workspace.Default().ID {
-			out.files[w.ID] = config.WorkspaceFiles{Dir: cfg.ProvisionDir, Datasources: cfg.Datasources, ServiceAccounts: cfg.ServiceAccounts, MCPSources: cfg.MCPSources}
+			out.files[w.ID] = config.WorkspaceFiles{Dir: cfg.ProvisionDir, Datasources: cfg.Datasources, ServiceAccounts: cfg.ServiceAccounts, MCPSources: cfg.MCPSources, ModelProviders: cfg.ModelProviders, ModelProvidersFile: cfg.ModelProvidersFile}
 			out.targets = append(out.targets, dashprovision.Target{Workspace: w, Dir: cfg.ProvisionDir})
 			continue
 		}
@@ -93,7 +94,7 @@ func notYetAdded(ctx context.Context, registry *datasource.Registry, sources []c
 	})
 }
 
-func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authService *auth.Service, key sealed.Sealer) error {
+func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authService *auth.Service, key sealed.Sealer, providers *modelproviders.Service) error {
 	for _, w := range f.served {
 		wctx := workspace.With(ctx, w)
 		files := f.files[w.ID]
@@ -106,6 +107,11 @@ func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authServ
 			return inboundmcp.New(inboundmcp.Deps{DB: database, Key: key}).Provision(ctx, files.MCPSources)
 		}); err != nil {
 			return mcpSourcesExit(err)
+		}
+		if err := database.WithSessionLock(wctx, "model_providers", func(ctx context.Context) error {
+			return providers.Provision(ctx, files.ModelProviders)
+		}); err != nil {
+			return modelProvidersExit(files.ModelProvidersFile, err)
 		}
 	}
 	return nil
@@ -130,6 +136,7 @@ type admission struct {
 	slots       *queryproxy.Slots
 	provisioner *dashprovision.Set
 	mcpSources  *inboundmcp.Service
+	providers   *modelproviders.Service
 	logger      *slog.Logger
 }
 
@@ -142,7 +149,7 @@ func (a admission) admit(ctx context.Context, w workspace.Workspace, slug string
 		return err
 	}
 	one := workspaceFiles{served: []workspace.Workspace{w}, files: map[uuid.UUID]config.WorkspaceFiles{w.ID: files}}
-	if err := one.reconcile(ctx, a.db, a.auth, a.keyring); err != nil {
+	if err := one.reconcile(ctx, a.db, a.auth, a.keyring, a.providers); err != nil {
 		return err
 	}
 	if err := one.addDatasources(ctx, a.registry, a.slots, a.logger); err != nil {

@@ -38,6 +38,7 @@ With `SLASHOBSERVE_LLM_PROVIDER` unset the agent is off, so adding a provider an
 3. Choose **Add provider**.
 
 At most 20 providers fit in a workspace.
+To keep them in version control instead, [provision them from a file](provisioning.md#provision-model-providers); such a provider is read only in the app, the API and the CLI.
 The server does not check that a model name exists at the provider, so a wrong name fails the first run that uses it.
 
 The CLI does the same, and every verb needs an Admin key:

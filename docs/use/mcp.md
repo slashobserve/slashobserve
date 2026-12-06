@@ -15,7 +15,7 @@ The token is either a person's OAuth access token, which [Connect your own agent
 
 Add `<public url>/mcp` to an MCP client, approve it once in your browser, and the client acts as you.
 The steps below use Claude Code and a server at `https://observe.example.com`.
-For the demo stack, use `http://localhost:58080/mcp`.
+For the demo stack, use `http://localhost:8080/mcp`.
 The **Connect an agent** button on the [Agent Studio](agents.md) shows the Claude Code command with your address filled in.
 
 1. Add the server to Claude Code:
@@ -514,7 +514,7 @@ Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` pro
 `conclude: true` means the requester asked the investigation to conclude: stop reading and save the finding with the evidence already read; the run is not canceled, and the flag stays on every later answer.
 `lease_until` minus `server_time` is how long the lease has left, so an agent can time it on its own clock from the moment it sent the report, whatever the difference between its clock and the server's.
 
-`finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
+`finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
 An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.

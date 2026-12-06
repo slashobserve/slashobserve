@@ -310,6 +310,18 @@ func mcpSourcesExit(err error) error {
 	return withheld("mcp_sources_failed", err)
 }
 
+func modelProvidersExit(path string, err error) error {
+	var invalid *modelproviders.InvalidError
+	if path != "" {
+		err = fmt.Errorf("%s: %w", path, err)
+	}
+	switch {
+	case errors.As(err, &invalid), errors.Is(err, modelproviders.ErrNoSecretKey), errors.Is(err, modelproviders.ErrNoEnvironmentProvider), errors.Is(err, modelproviders.ErrTooMany):
+		return described("model_providers_failed", err)
+	}
+	return withheld("model_providers_failed", err)
+}
+
 func migrationExit(err error) error {
 	if errors.Is(err, db.ErrNotUpgradable) || errors.Is(err, db.ErrPrefixInUse) {
 		return described("migration_failed", err)
@@ -358,7 +370,8 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 	if err != nil {
 		return workspaceFiles{}, err
 	}
-	return files, files.reconcile(ctx, database, authService, keyring)
+	providers := modelproviders.New(modelproviders.Deps{DB: database, Key: keyring, Env: catalogueOf(cfg.LLM), Logger: logger})
+	return files, files.reconcile(ctx, database, authService, keyring, providers)
 }
 
 func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
@@ -740,7 +753,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	stopWorkspaceWatch := watchWorkspaces(ctx, cfg.Workspaces, workspaces.NewWatcher(database, served, kept, admission{
 		db: database, cfg: cfg, lookup: os.LookupEnv, auth: authService, keyring: keyring, registry: registry,
-		slots: slots, provisioner: provisioner, mcpSources: mcpSourcesService, logger: logger,
+		slots: slots, provisioner: provisioner, mcpSources: mcpSourcesService, providers: providers, logger: logger,
 	}.admit, logger), logger)
 	defer stopWorkspaceWatch()
 

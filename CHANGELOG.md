@@ -16,6 +16,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Breaking changes
 
+- The demo stack serves SlashObserve on port 8080 again, where it was on 58080; Dex stays on 55556 and the shop on 58081.
+  Run `make demo-down` and `make demo` to move a running demo, or set `SLASHOBSERVE_HOST_PORT=58080` to keep the old port.
 - Every revision by the built-in agent ends in a proposal, an Editor's included (#465, #468).
   A revise run, a health repair and `POST /api/v1/observe` with `kind` `revise` no longer save a version: the run succeeds with `result_kind` `proposal` and a `proposal_id`, and the dashboard stays as it is until the proposal is merged or discarded.
   A proposal an Editor's own revise opens has `awaits` `requester` and is that person's Inbox item; one a Commenter's revise opens has `awaits` `editors`.
@@ -107,6 +109,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A provider's key is sealed with the workspace's data key, is write-only, and is sealed again by `observe workspace rotate-secret-key`.
   Removing a provider, or one of its models, is refused with `409 provider_in_use` while a saved agent, a trigger or a queued run or chat turn names it, and a run whose provider was removed meanwhile fails rather than moving to another provider.
   Models of an OpenAI-compatible provider are unpriced, so triggers refuse them.
+  Providers can also come from a file: `SLASHOBSERVE_MODEL_PROVIDERS_FILE` for the first workspace and `<slug>/model-providers.yaml` under `SLASHOBSERVE_PROVISION_DIR` for the others, with keys from `secretEnv` or `secretFile`; a bad file stops the server at start, a key is sealed again at start only when its value changed or the stored one cannot be opened, and a provider from the file answers `409 provisioned` to an edit or removal and shows read only; migration 00047 adds `model_providers.provisioned`.
 - Spend and call limits for the built-in agent (#458, #465, #469).
   `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` (unset or `0` is no limit, at most 1000000) caps what built-in runs spend in a UTC day, finished and running together; past it a new request fails `daily_spend_limit` with no steps, and a sum the server cannot read fails it `daily_spend_unread`.
   `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000, unset is no limit) stops an attempt at that many model calls, failed ones included, and fails the request `model_call_limit` with its build kept.
@@ -169,6 +172,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- A run or draft whose model provider refuses the API key (a 401 or 403, or an authentication or permission error) now fails with the new code `provider_auth` instead of `provider_error`.
+  It is not retried and offers no Resume, and the run card says the key was refused and where an Admin replaces it: Settings > Models for a provider added there, the server's `SLASHOBSERVE_LLM_*` environment otherwise.
 - The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
   `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` and `SLASHOBSERVE_ACTIVITY_RETENTION` still win and set the first workspace's values at every start, so servers that share a database must share these values.
   The configuration reference marks every setting as a process or a workspace setting.
@@ -213,6 +218,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Fixed
 
+- The Grafana import report's filter tabs use the app's tabs instead of curved underlines, list All first, show each count as a badge and mute empty groups; the report opens on Needs a look when it has panels, else All.
 - Two overlapping `update_panels` calls no longer lose a panel, and a save that answered success is always in the saved version (#458).
   A write that loses answers `build_changed` after three reads, a rebase no longer runs queries while the run session's row is locked, and a run whose build keeps changing restarts from the latest version.
 - A finished dashboard build opens on the dashboard instead of bouncing back to the chat, because reads report the committed result (`settled`, `result_kind`, `result_version`, `dashboard_id`, `build_state`) from the moment it is written (#458).

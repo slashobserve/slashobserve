@@ -61,7 +61,7 @@ make demo
 `make demo` runs the published image beside the [OpenTelemetry Astronomy Shop](https://opentelemetry.io/docs/demo/), so nothing compiles on your machine.
 The first run pulls about 12 GB of images and needs about 4 GiB of memory.
 
-1. Open http://localhost:58080 and sign in as `admin@example.com` with the password `password`.
+1. Open http://localhost:8080 and sign in as `admin@example.com` with the password `password`.
 2. On **Home**, ask something like `checkout health by service, last hour`.
 3. Break something: `make demo-fault FLAG=paymentFailure VARIANT=50%`, then ask why checkout is failing.
 4. Reset the faults with `make demo-fault-reset`, stop with `make demo-down`, or remove all data with `make demo-reset`.
@@ -148,7 +148,7 @@ The `observe` command is a thin client of the public API.
 
 ```sh
 curl -fsSL https://slashobserve.com/install.sh | sh
-observe login --server http://localhost:58080
+observe login --server http://localhost:8080
 observe "checkout p99 latency, last 6h"
 observe investigate why did checkout errors rise after 10:00
 ```

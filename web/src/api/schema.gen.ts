@@ -7818,7 +7818,7 @@ export interface components {
             } | null;
             /** @description Why the suggestion failed, set only when the status is `failed`. */
             error: string | null;
-            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit`, `daily_spend_unread` or `daily_run_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit`, `daily_spend_unread` or `daily_run_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description Tokens, model calls and timings of the attempt that finished the suggestion. Null when no model call was attempted. */
             usage: components["schemas"]["AgentUsage"] | null;
@@ -7879,6 +7879,8 @@ export interface components {
             key_set: boolean;
             models: string[];
             default_effort: string | null;
+            /** @description True for a provider the server keeps in step with its model providers file. Changing or removing it answers 409 `provisioned`. */
+            provisioned: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -8258,7 +8260,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description The model the built-in agent runs this request on, picked with `model` when it started or else the default; null for a run of a connected agent, whose session uses its own model, and for a request made before requests recorded their model. */
             model?: string | null;
@@ -17457,7 +17459,7 @@ export interface operations {
                 };
             };
             500: components["responses"]["Internal"];
-            /** @description The model provider failed (`provider_error`), or every read of the datasource failed, with the datasource's own code such as `datasource_unavailable`. */
+            /** @description The model provider failed (`provider_error`) or refused the server's API key (`provider_auth`), or every read of the datasource failed, with the datasource's own code such as `datasource_unavailable`. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -17539,7 +17541,7 @@ export interface operations {
                 };
             };
             500: components["responses"]["Internal"];
-            /** @description The model provider failed (`provider_error`). */
+            /** @description The model provider failed (`provider_error`) or refused the server's API key (`provider_auth`). */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -18248,7 +18250,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description A saved agent, a queued run or a queued chat turn names it (`provider_in_use`). */
+            /** @description The provider comes from the model providers file (`provisioned`), or a saved agent, a queued run or a queued chat turn names it (`provider_in_use`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18296,7 +18298,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description The label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
+            /** @description The provider comes from the model providers file (`provisioned`), the label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
                     [name: string]: unknown;

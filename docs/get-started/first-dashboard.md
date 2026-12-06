@@ -4,7 +4,7 @@ description: Ask the agent for a dashboard on the demo stack, watch it work, ope
 ---
 
 This walkthrough has you ask the built-in agent for a dashboard, watch it build one from your datasources, and then change the result.
-It starts where the [quick start](quick-start.md) stops: the demo runs at http://localhost:58080 and you are signed in as `admin@example.com`.
+It starts where the [quick start](quick-start.md) stops: the demo runs at http://localhost:8080 and you are signed in as `admin@example.com`.
 
 The agent needs a model.
 You set `SLASHOBSERVE_LLM_PROVIDER` and `SLASHOBSERVE_LLM_API_KEY` before `make demo`.
