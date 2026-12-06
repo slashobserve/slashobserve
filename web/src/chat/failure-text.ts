@@ -16,6 +16,11 @@ const texts: Record<string, FailureText> = {
     meaning: "The model provider is limiting requests from this server.",
     next: "Wait a minute, then try again.",
   },
+  provider_auth: {
+    meaning:
+      "The model provider refused the server's API key; it may have expired or been revoked.",
+    next: "Ask an admin to replace the key, then try again.",
+  },
   provider_error: {
     meaning: "The model provider answered with an error.",
     next: "Try again, and ask an admin to check the provider if it keeps failing.",
@@ -147,17 +152,39 @@ const settingsLink: FailureLink = {
   hash: "workspace",
 }
 
+const modelsLink: FailureLink = { ...settingsLink, hash: "models" }
+
 const adminLinks: Record<string, FailureLink> = {
   daily_spend_limit: settingsLink,
   daily_run_limit: settingsLink,
 }
 
+const addedProviderModel = /^prov-[a-z2-7]+\//
+
+function keyInSettings(model: string | null | undefined): boolean {
+  return model != null && addedProviderModel.test(model)
+}
+
 export function failureAdminLink(
   code: string | null,
-  admin: boolean
+  admin: boolean,
+  model?: string | null
 ): FailureLink | null {
-  if (!admin || code === null || !Object.hasOwn(adminLinks, code)) return null
+  if (!admin || code === null) return null
+  if (code === "provider_auth") {
+    return keyInSettings(model) ? modelsLink : null
+  }
+  if (!Object.hasOwn(adminLinks, code)) return null
   return adminLinks[code] ?? null
+}
+
+function replaceKeyText(admin: boolean, model: string | null | undefined) {
+  const where = keyInSettings(model)
+    ? "Settings > Models"
+    : "the server's SLASHOBSERVE_LLM_* environment"
+  return admin
+    ? `Replace the key in ${where}, then try again.`
+    : `Ask an admin to replace the key in ${where}, then try again.`
 }
 
 const withoutBuild: Record<string, string> = {
@@ -223,6 +250,7 @@ export type FailureFacts = {
   admin: boolean
   ceiling: Ceiling | null
   spendLimitUsd?: number | null | undefined
+  model?: string | null | undefined
 }
 
 function listed(names: readonly string[]): string {
@@ -291,6 +319,12 @@ export function failureSentence(facts: FailureFacts): FailureSentence | null {
   }
   const text = failureText(code, facts.buildLeft)
   if (code === null || text === null) return null
+  if (code === "provider_auth") {
+    return {
+      where: text.meaning,
+      next: replaceKeyText(facts.admin, facts.model),
+    }
+  }
   const next = facts.keepsEvidence ? "Evidence so far is kept." : text.next
   const cause = Object.hasOwn(modelCauses, code) ? modelCauses[code] : undefined
   if (steps !== null && cause !== undefined) {

@@ -349,6 +349,66 @@ describe("RequestTurn", () => {
     )
   })
 
+  it.each([
+    [
+      "an environment provider",
+      "claude-sonnet-5-5",
+      "admin",
+      /Replace the key in the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
+      null,
+    ],
+    [
+      "an added provider",
+      "prov-k3m2x7qa/gpt-5",
+      "admin",
+      /Replace the key in Settings > Models, then try again\./,
+      "/settings#models",
+    ],
+    [
+      "an added provider seen by a person who is not an admin",
+      "prov-k3m2x7qa/gpt-5",
+      "editor",
+      /Ask an admin to replace the key in Settings > Models, then try again\./,
+      null,
+    ],
+  ] as const)(
+    "names the refused key of %s and offers no Resume",
+    async (_name, model, role, next, settings) => {
+      const refused = run({
+        kind: "investigate",
+        investigation: true,
+        status: "failed",
+        state: "failed",
+        model,
+        failure_code: "provider_auth",
+        error:
+          "the model provider refused the server's API key; it may have expired or been revoked",
+        allowed_actions: ["retry"],
+        steps: [step({ status: "error" }), step({ status: "error" })],
+      })
+      fakeApi({ "GET /observe/r1": { request: refused } })
+      await renderSignedIn(turn(refused), {
+        principal: { ...editor, role },
+      })
+      expect(
+        await screen.findByText(
+          /The model provider refused the server's API key; it may have expired or been revoked\./
+        )
+      ).toBeVisible()
+      expect(screen.getByText(next)).toBeVisible()
+      expect(screen.queryByText(/The model returned an error/)).toBeNull()
+      expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "Details" })).toBeNull()
+      expect(screen.getByRole("button", { name: "Try again" })).toBeVisible()
+      const link = screen.queryByRole("link", { name: "Open settings" })
+      if (settings === null) {
+        expect(link).toBeNull()
+      } else {
+        expect(link).toHaveAttribute("href", settings)
+      }
+    }
+  )
+
   it("renders a chat-only answer from the run, not from an observation", async () => {
     const answered = run({
       kind: "build",
