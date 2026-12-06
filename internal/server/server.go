@@ -73,6 +73,7 @@ type Options struct {
 	TrustedProxies  []netip.Prefix
 
 	ContractCheck bool
+	Multi         bool
 }
 
 var errNoWorkspace = errors.New("the server needs the workspace its requests run in")
@@ -128,7 +129,7 @@ func New(opts Options) (http.Handler, error) {
 	}
 	registerWebRoutes(engine, opts.Redirects)
 	if checked != nil {
-		if err := checked.checkRoutes(engine); err != nil {
+		if err := checked.checkRoutes(engine, opts.Multi); err != nil {
 			return nil, err
 		}
 	}

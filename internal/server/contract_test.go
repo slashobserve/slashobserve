@@ -126,7 +126,7 @@ func TestNewWithTheContractCheckRefusesUnimplementedOperations(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "api contract: undocumented routes [], unimplemented operations [") {
 		t.Fatalf("err = %v", err)
 	}
-	for _, served := range []string{"GET /api/v1/datasources ", "POST /api/v1/datasources/{uid}/recheck "} {
+	for _, served := range []string{"GET /api/v1/datasources ", "POST /api/v1/datasources/{uid}/recheck ", "GET /api/v1/workspaces ", "PUT /api/v1/install-admins/{user_id} "} {
 		if strings.Contains(err.Error()+" ", served) {
 			t.Errorf("%q reported unimplemented", served)
 		}
@@ -158,7 +158,7 @@ func TestCheckRoutesComparesRegisteredRoutesWithTheDocument(t *testing.T) {
 	engine.POST("/api/v1/b/:id", ok)
 	engine.DELETE("/api/v1/b/:id", ok)
 	engine.GET("/elsewhere", ok)
-	if err := ct.checkRoutes(engine); err != nil {
+	if err := ct.checkRoutes(engine, false); err != nil {
 		t.Fatalf("matching routes: %v", err)
 	}
 	engine.GET("/api/v1/c/:name/d", ok)
@@ -173,9 +173,36 @@ func TestCheckRoutesComparesRegisteredRoutesWithTheDocument(t *testing.T) {
 		{engine, "api contract: undocumented routes [GET /api/v1/c/{name}/d PUT /api/v1/a], unimplemented operations []"},
 		{partial, "api contract: undocumented routes [GET /api/v1/c/{name}/d], unimplemented operations [DELETE /api/v1/b/{id} POST /api/v1/b/{id}]"},
 	} {
-		if err := ct.checkRoutes(tc.engine); err == nil || err.Error() != tc.want {
+		if err := ct.checkRoutes(tc.engine, false); err == nil || err.Error() != tc.want {
 			t.Errorf("err = %v, want %s", err, tc.want)
 		}
+	}
+}
+
+func TestCheckRoutesRequiresMultiWorkspaceOperationsOnlyInMultiMode(t *testing.T) {
+	t.Parallel()
+	multiOnlyOp := &openapi3.Operation{Extensions: map[string]any{workspacesExtension: multiOnly}}
+	doc := &openapi3.T{Paths: openapi3.NewPaths(
+		openapi3.WithPath("/a", &openapi3.PathItem{Get: &openapi3.Operation{}}),
+		openapi3.WithPath("/workspaces", &openapi3.PathItem{Get: multiOnlyOp}),
+	)}
+	ct := &contract{doc: doc}
+	single := gin.New()
+	single.GET("/api/v1/a", ok)
+	if err := ct.checkRoutes(single, false); err != nil {
+		t.Errorf("single mode: %v", err)
+	}
+	if err := ct.checkRoutes(single, true); err == nil || err.Error() != "api contract: undocumented routes [], unimplemented operations [GET /api/v1/workspaces]" {
+		t.Errorf("multi mode without the route: %v", err)
+	}
+	multi := gin.New()
+	multi.GET("/api/v1/a", ok)
+	multi.GET("/api/v1/workspaces", ok)
+	if err := ct.checkRoutes(multi, true); err != nil {
+		t.Errorf("multi mode: %v", err)
+	}
+	if err := ct.checkRoutes(multi, false); err == nil || err.Error() != "api contract: undocumented routes [GET /api/v1/workspaces], unimplemented operations []" {
+		t.Errorf("single mode with the route: %v", err)
 	}
 }
 
