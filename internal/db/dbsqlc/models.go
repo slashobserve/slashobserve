@@ -769,6 +769,16 @@ type ModelProvider struct {
 	Provisioned   bool
 }
 
+type ModelProviderList struct {
+	WorkspaceID pgtype.UUID
+	Provider    string
+	Models      []byte
+	FetchedAt   pgtype.Timestamptz
+	Failure     pgtype.Text
+	Hidden      []string
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type OauthClient struct {
 	ID           string
 	Name         pgtype.Text

@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
@@ -60,23 +61,26 @@ type env struct {
 	domains *allowlist.Store
 }
 
-func envCatalogue() catalogue.Catalogue {
-	return catalogue.New(catalogue.Input{
+func envInput() catalogue.Input {
+	return catalogue.Input{
 		Provider: "anthropic", Models: []string{"claude-sonnet-5-5", "claude-haiku-5-5"},
 		Efforts: config.LLMEfforts("anthropic"), Effort: "medium", QuestionEffort: "low",
-	})
+	}
 }
 
 type options struct {
-	env    catalogue.Catalogue
-	lock   allowlist.Lock
-	key    sealed.Sealer
-	prices pricing.Table
+	env     catalogue.Input
+	lister  Lister
+	limits  Limits
+	envList listing.Request
+	lock    allowlist.Lock
+	key     sealed.Sealer
+	prices  pricing.Table
 }
 
 func newEnv(t *testing.T, edit ...func(*options)) *env {
 	t.Helper()
-	opts := options{env: envCatalogue(), key: installKey}
+	opts := options{env: envInput(), key: installKey}
 	for _, e := range edit {
 		e(&opts)
 	}
@@ -86,7 +90,7 @@ func newEnv(t *testing.T, edit ...func(*options)) *env {
 	store := allowlist.New(d.DB, opts.lock, logger)
 	e := &env{t: t, d: d, logs: logs, logger: logger, domains: store, ws: serverWS}
 	e.svc = New(Deps{
-		DB: d.DB, Key: opts.key, Domains: store, OutboundLocked: opts.lock.Locked, Env: opts.env,
+		DB: d.DB, Key: opts.key, Domains: store, OutboundLocked: opts.lock.Locked, Env: opts.env, EnvList: opts.envList, Lister: opts.lister, Limits: opts.limits,
 		EnvHost: "", Prices: opts.prices, Logger: logger,
 	})
 	e.admin = e.user("Ada", auth.RoleAdmin)
@@ -187,7 +191,7 @@ func TestAnAdminAddsChangesAndRemovesAProvider(t *testing.T) {
 		t.Errorf("the response carries a key field: %v", got)
 	}
 	environment := list.body["environment"].(map[string]any)
-	if environment["provider"] != "anthropic" || len(environment["models"].([]any)) != 2 {
+	if typed, _ := environment["typed_models"].([]any); environment["provider"] != "anthropic" || len(environment["models"].([]any)) != 2 || len(typed) != 2 {
 		t.Errorf("environment = %v", environment)
 	}
 
@@ -232,15 +236,26 @@ func TestOnlyAnAdminReachesTheProviders(t *testing.T) {
 
 func TestAProviderKeyNeverLeavesTheServer(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	lister := newFakeLister()
+	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	e := newEnv(t, withLister(lister))
 	id := e.add(openAICompatible("vLLM"))
 	e.do(http.MethodGet, "", "")
 	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-rotated","label":"vLLM 2"}`)
 	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-again","base_url":"http://169.254.169.254/v1"}`)
 	e.do(http.MethodPost, "", `{"kind":"openai","label":"bad","api_key":"`+leakyKey+`-bad","models":[" "]}`)
+	e.do(http.MethodPost, "/refresh", "")
+	e.do(http.MethodPut, "/"+id+"/hidden-models", `{"models":["mistral"]}`)
+	lister.failures[vllmKey] = listing.FailureUnauthorized
+	e.do(http.MethodPost, "/refresh", "")
+	lister.echoKey = true
+	e.do(http.MethodPost, "/refresh", "")
+	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-last"}`)
+	lister.echoKey = false
+	stored := e.oneID(`SELECT coalesce(string_agg(models::text || coalesce(failure, '') || array_to_string(hidden, ','), ' '), '') FROM model_provider_lists`)
 	e.do(http.MethodDelete, "/"+id, "")
 
-	rotated, again := leakyKey+"-rotated", leakyKey+"-again"
+	rotated, again, last := leakyKey+"-rotated", leakyKey+"-again", leakyKey+"-last"
 	var audited strings.Builder
 	for _, action := range []string{"model_provider.create", "model_provider.update", "model_provider.delete"} {
 		for _, ev := range e.d.AuditEvents(t, action) {
@@ -248,15 +263,15 @@ func TestAProviderKeyNeverLeavesTheServer(t *testing.T) {
 			audited.Write(raw)
 		}
 	}
-	surfaces := map[string]string{"responses": strings.Join(e.seen, "\n"), "logs": e.logs.String(), "audit": audited.String()}
+	surfaces := map[string]string{"responses": strings.Join(e.seen, "\n"), "logs": e.logs.String(), "audit": audited.String(), "stored lists": stored}
 	for name, text := range surfaces {
-		for _, secret := range []string{leakyKey, rotated, again, "-bad"} {
+		for _, secret := range []string{leakyKey, rotated, again, last, "-bad", "env-key"} {
 			if strings.Contains(text, secret) {
 				t.Errorf("%s contain %q", name, secret)
 			}
 		}
 	}
-	if surfaces["audit"] == "" || surfaces["logs"] == "" {
+	if surfaces["audit"] == "" || surfaces["logs"] == "" || !strings.Contains(surfaces["logs"], "model_list_refresh_failed") {
 		t.Error("the leak check read nothing")
 	}
 }
@@ -284,7 +299,7 @@ func TestAProviderIsCheckedBeforeItIsStored(t *testing.T) {
 	cases := []struct{ name, body, field string }{
 		{"an unknown kind", `{"kind":"gemini","label":"x","api_key":"k","models":["m"]}`, "kind"},
 		{"an empty label", `{"kind":"openai","label":" ","api_key":"k","models":["m"]}`, "label"},
-		{"no models", `{"kind":"openai","label":"x","api_key":"k","models":[]}`, "models"},
+		{"a model that is too long", `{"kind":"openai","label":"x","api_key":"k","models":["` + strings.Repeat("m", 101) + `"]}`, "models"},
 		{"a model twice", `{"kind":"openai","label":"x","api_key":"k","models":["m","m"]}`, "models"},
 		{"a model with a space", `{"kind":"openai","label":"x","api_key":"k","models":["a b"]}`, "models"},
 		{"an effort the kind does not take", `{"kind":"openai","label":"x","api_key":"k","models":["m"],"default_effort":"max"}`, "default_effort"},
@@ -395,7 +410,7 @@ func TestProvidersNeedAnEnvironmentProviderAndAKey(t *testing.T) {
 	t.Parallel()
 	t.Run("without SLASHOBSERVE_LLM_PROVIDER", func(t *testing.T) {
 		t.Parallel()
-		e := newEnv(t, func(o *options) { o.env = catalogue.Catalogue{} })
+		e := newEnv(t, func(o *options) { o.env = catalogue.Input{} })
 		e.problem(e.do(http.MethodPost, "", openAICompatible("vLLM")), http.StatusConflict, "no_environment_provider")
 		list := e.do(http.MethodGet, "", "")
 		if list.status != http.StatusOK || list.body["environment"] != nil {
@@ -522,7 +537,7 @@ func TestAnEnvironmentOnlyInstallSeesOnlyItsOwnCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := cat.View(), envCatalogue().View(); !jsonEqual(got, want) {
+	if got, want := cat.View(), catalogue.New(envInput()).View(); !jsonEqual(got, want) {
 		t.Errorf("catalogue = %+v, want %+v", got, want)
 	}
 	base := claims.ModelSettings{Provider: "anthropic", Model: "claude-sonnet-5-5", APIKey: "env-key", Effort: "medium"}
@@ -532,7 +547,7 @@ func TestAnEnvironmentOnlyInstallSeesOnlyItsOwnCatalogue(t *testing.T) {
 			t.Errorf("%q = %+v %v %v, want the environment's settings", stored, got, named, err)
 		}
 	}
-	empty := newEnv(t, func(o *options) { o.env = catalogue.Catalogue{} })
+	empty := newEnv(t, func(o *options) { o.env = catalogue.Input{} })
 	if cat, err := empty.svc.For(empty.ctx()); err != nil || !cat.Empty() {
 		t.Errorf("an install with no provider = %v %v", cat.View(), err)
 	}
@@ -565,7 +580,7 @@ func TestARunOnARecordGetsThatProvidersSettings(t *testing.T) {
 func TestAReplayInstallKeepsReplayForRecordModels(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, func(o *options) {
-		o.env = catalogue.New(catalogue.Input{Provider: "replay", Models: []string{"replay"}})
+		o.env = catalogue.Input{Provider: "replay", Models: []string{"replay"}}
 	})
 	id := e.add(openAICompatible("vLLM"))
 	base := claims.ModelSettings{Provider: "replay", Model: "replay", ReplayDir: "/replay"}

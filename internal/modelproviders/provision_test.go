@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -235,7 +236,7 @@ func TestABadEntryIsRefusedByNameWithoutItsKey(t *testing.T) {
 		{"label", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: " ", Models: []string{"m"}, Key: datasource.NewSecret(leakyKey)}, "label: must be 1 to 60 characters"},
 		{"address", config.ModelProvider{UID: "bad", Kind: KindOpenAICompatible, Label: "L", Models: []string{"m"}}, "baseUrl: is required"},
 		{"effort", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: "L", Models: []string{"m"}, DefaultEffort: "turbo", Key: datasource.NewSecret(leakyKey)}, "defaultEffort: must be one of"},
-		{"models", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: "L", Key: datasource.NewSecret(leakyKey)}, "models: must list 1 to 50 models"},
+		{"models", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: "L", Models: numberedModels(51), Key: datasource.NewSecret(leakyKey)}, "models: must list at most 50 models"},
 		{"missing key", config.ModelProvider{UID: "bad", Kind: KindAnthropic, Label: "L", Models: []string{"m"}}, "secretEnv or secretFile: is required for this kind of provider"},
 		{"key with a newline", config.ModelProvider{UID: "bad", Kind: KindOpenAI, Label: "L", Models: []string{"m"}, Key: datasource.NewSecret("a\n" + leakyKey)}, "secretEnv or secretFile: must be 1 to 4096 characters on one line"},
 		{"label of an app provider", fileEntry("bad", "taken", ""), `label: "taken" is already used`},
@@ -251,11 +252,19 @@ func TestABadEntryIsRefusedByNameWithoutItsKey(t *testing.T) {
 	}
 }
 
+func numberedModels(n int) []string {
+	models := make([]string, n)
+	for i := range models {
+		models[i] = "model-" + strconv.Itoa(i)
+	}
+	return models
+}
+
 func TestAnEntryNeedsAnEnvironmentProviderTheSecretKeyAndRoom(t *testing.T) {
 	t.Parallel()
 	t.Run("environment", func(t *testing.T) {
 		t.Parallel()
-		e := newEnv(t, func(o *options) { o.env = catalogue.Catalogue{} })
+		e := newEnv(t, func(o *options) { o.env = catalogue.Input{} })
 		if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("main", "L", "")}); !errors.Is(err, ErrNoEnvironmentProvider) {
 			t.Errorf("err = %v", err)
 		}

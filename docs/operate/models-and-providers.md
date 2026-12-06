@@ -31,7 +31,8 @@ With `SLASHOBSERVE_LLM_PROVIDER` unset the agent is off, so adding a provider an
      Write it the way `SLASHOBSERVE_LLM_BASE_URL` is written: without `/v1` for `anthropic`, with it for the OpenAI kinds.
    - **API key**, the provider's key.
      `anthropic` and `openai` need one, and `openai_compatible` may go without.
-   - **Models**, the model names the provider serves, from 1 to 50.
+   - **Models**, optional: model names to offer whatever the provider lists, up to 50.
+     The provider's own list is fetched after the save, so most providers need none; see [Fetched model lists](#fetched-model-lists).
    - **Default effort**, the effort a run uses when it names none.
      It is optional and must be one the kind takes: `low`, `medium`, `high`, `xhigh` or `max` for `anthropic`, and `none`, `minimal`, `low`, `medium`, `high` or `xhigh` for the OpenAI kinds.
      Left empty, an `anthropic` provider runs at medium, and at high for an investigation or a question about a dashboard or an observation, and the other kinds send no effort.
@@ -39,7 +40,7 @@ With `SLASHOBSERVE_LLM_PROVIDER` unset the agent is off, so adding a provider an
 
 At most 20 providers fit in a workspace.
 To keep them in version control instead, [provision them from a file](provisioning.md#provision-model-providers); such a provider is read only in the app, the API and the CLI.
-The server does not check that a model name exists at the provider, so a wrong name fails the first run that uses it.
+The server does not check that a model name you type exists at the provider, so a wrong name fails the first run that uses it.
 
 The CLI does the same, and every verb needs an Admin key:
 
@@ -50,13 +51,43 @@ observe models providers add \
   --kind openai_compatible --label vLLM \
   --base-url http://vllm.internal:8000/v1 --model llama-3.3-70b
 observe models providers list
+observe models providers refresh
 observe models providers edit <provider ID> --model llama-3.3-70b --model qwen3-32b
 observe models providers remove <provider ID>
 ```
 
-The API is `GET /api/v1/model-providers`, `POST /api/v1/model-providers`, `PATCH /api/v1/model-providers/{id}` and `DELETE /api/v1/model-providers/{id}`.
-Each change is audited as `model_provider.create`, `model_provider.update` or `model_provider.delete`.
+The API is `GET /api/v1/model-providers`, `POST /api/v1/model-providers`, `POST /api/v1/model-providers/refresh`, `PATCH /api/v1/model-providers/{id}`, `PUT /api/v1/model-providers/{id}/hidden-models` and `DELETE /api/v1/model-providers/{id}`.
+Each change is audited as `model_provider.create`, `model_provider.update` or `model_provider.delete`, and hiding models is a `model_provider.update`; a refresh changes no setting and is not audited.
 No MCP tool manages providers, because stored credentials are an Admin's to manage and never reach an agent.
+
+## Fetched model lists
+
+A provider's key can use more models than anyone types in.
+The built-in agent asks each provider for its models with `GET /v1/models`, which lists models and never generates, and the server keeps the answer.
+The server makes no model call itself: the request goes to the agent harness over its local channel, and the harness holds the key only for that request.
+
+- Every fetched model is offered in the model picker, with the name the provider gives it: Anthropic sends a display name, and OpenAI and the OpenAI-compatible servers send ids only, so the id is the name.
+  From an OpenAI or OpenAI-compatible list the harness leaves out ids that are clearly not chat models: embedding, tts, whisper, dall-e, gpt-image, moderation, transcribe, babbage and davinci.
+- Models typed for a provider, `SLASHOBSERVE_LLM_MODELS` for the server's own, are always offered and come first.
+  `SLASHOBSERVE_LLM_MODEL` stays the default.
+- The lists are fetched when a provider is added or its address or key changes, once when the server starts with the agent up, every 6 hours, and when an Admin chooses **Refresh** in **Settings**, **Models**, runs `observe models providers refresh` or calls `POST /api/v1/model-providers/refresh`.
+  A refresh answers `503 agent_unavailable` while the built-in agent is not running.
+- A fetch that fails keeps the last list and shows the reason on the provider, such as that the provider refused the key or could not be reached.
+  A fetch that succeeds but lists no models counts as a failure too, and keeps the last list.
+  Saving a provider never fails because its list could not be fetched.
+- Changing a provider's address or key drops its fetched list, because the old list belongs to the old account, and fetches a new one.
+  Until that fetch succeeds, the provider offers only its typed models and shows the reason.
+  The hidden models are kept.
+- A refresh keeps any model that a saved agent, a trigger or a queued run or chat turn names, even when the provider no longer lists it.
+- When a pass ends because the built-in agent is not running or a fetch timed out, the server tries again after a minute, up to 10 times.
+- The address checks of the provider apply to the list call: an address that is link-local, a cloud metadata address, or off the [outbound allowlist](outbound-access.md) is not called, and the provider shows that reason.
+- **Settings**, **Models** shows each provider's fetched models with the time of the last fetch, or the reason the last fetch failed, and has a **Refresh models** button.
+- An Admin can hide a fetched model by clearing its checkbox there, and it stays hidden through later fetches.
+  Hiding a model that a saved agent, a trigger or a queued run or chat turn names is refused with `409 provider_in_use`.
+  A typed model is offered even when hidden, so remove it from the typed list instead.
+- While a run cost limit or a daily cost limit is set, in the environment or in the workspace settings, a fetched model with no price in the [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table) is not offered and is refused, for the server's provider and for added providers.
+  Without a limit it stays usable.
+  A server whose price table must cover every listed model, because a cost limit is set, only has to price the models it types: fetched ones are not checked at start, they are left out of the catalogue.
 
 ## Pick a model of a provider
 

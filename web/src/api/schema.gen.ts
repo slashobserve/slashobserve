@@ -2731,15 +2731,35 @@ export interface paths {
         };
         /**
          * List the server's own model provider and the workspace's model providers.
-         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured. `providers` are the providers an Admin added to this workspace, oldest first. A response never carries a provider's key; `key_set` says whether one is stored.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured. `providers` are the providers an Admin added to this workspace, oldest first. Each provider and `environment` carry `model_list`: the models the built-in agent last listed from the provider, when, the models an Admin hid, and the error of the last failed fetch. A response never carries a provider's key; `key_set` says whether one is stored.
          */
         get: operations["listModelProviders"];
         put?: never;
         /**
          * Add a model provider to the workspace.
-         * @description Only Admins can call this endpoint. The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them. The key is stored encrypted with the workspace's data key, is never returned and never logged. A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it. The address is checked again each time a run starts on the provider. A model with no price in `SLASHOBSERVE_LLM_PRICES_FILE` stays usable by people and is refused for triggers and saved-agent runs that need a cost limit. At most 20 providers can be added. It is refused with 409 `no_environment_provider` while the server has no provider of its own, because the agent is off then.
+         * @description Only Admins can call this endpoint. The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them. `models` is optional: the models typed here are always offered, and the provider's own list, fetched by the built-in agent right after the save, adds the rest. A fetch that fails does not fail the save; the error is in `model_list.error` of the answer. The key is stored encrypted with the workspace's data key, is never returned and never logged. A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it. The address is checked again each time a run starts on the provider. A model with no price in `SLASHOBSERVE_LLM_PRICES_FILE` stays usable by people and is refused for triggers and saved-agent runs that need a cost limit. At most 20 providers can be added. It is refused with 409 `no_environment_provider` while the server has no provider of its own, because the agent is off then.
          */
         post: operations["createModelProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-providers/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch every provider's model list now.
+         * @description Only Admins can call this endpoint. The built-in agent lists the models of the server's own provider and of every provider in the workspace with `GET /v1/models`, which is never a generation, and the server keeps each list with the time it was fetched. The lists are also fetched after a provider is saved, once when the server starts with the agent up, and every 6 hours. A provider whose fetch fails keeps its last list and shows the error in `model_list.error`; the call still answers 200. The address checks of the provider apply to this call as they do to a run. It answers 503 `agent_unavailable` while the built-in agent is not running. The answer is the same as `GET /model-providers`.
+         */
+        post: operations["refreshModelLists"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2767,9 +2787,32 @@ export interface paths {
         head?: never;
         /**
          * Change a model provider's label, base URL, key, models or default effort.
-         * @description Only Admins can call this endpoint. The kind never changes. Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows. Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The base URL is checked as when adding.
+         * @description Only Admins can call this endpoint. The kind never changes. Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows. Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The provider's models are fetched again when the base URL or the key changes. The base URL is checked as when adding.
          */
         patch: operations["updateModelProvider"];
+        trace?: never;
+    };
+    "/model-providers/{id}/hidden-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The provider's id, or `environment` for the server's own provider. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose which of a provider's fetched models the composer does not offer.
+         * @description Only Admins can call this endpoint. The list replaces the provider's hidden models; send an empty list to show them all. A hidden model stays hidden through later fetches, and it is not offered in `GET /models`. Models typed for the provider are always offered, so hiding one of those changes nothing. Hiding a model that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The answer is the same as `GET /model-providers`.
+         */
+        put: operations["setHiddenModels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/observe": {
@@ -8170,21 +8213,54 @@ export interface components {
             base_url: string | null;
             /** @description Whether a key is stored. The key is never returned. */
             key_set: boolean;
+            /** @description The models typed for this provider. They are always offered, ahead of the fetched ones, and may be empty when the provider's own list is used. */
             models: string[];
             default_effort: string | null;
             /** @description True for a provider the server keeps in step with its model providers file. Changing or removing it answers 409 `provisioned`. */
             provisioned: boolean;
+            model_list: components["schemas"]["FetchedModelList"];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description The provider the server is configured with through `SLASHOBSERVE_LLM_*`. It is set by the server's environment, is not stored and cannot be changed here. */
+        /** @description The provider the server is configured with through `SLASHOBSERVE_LLM_*`. It is set by the server's environment, is not stored and cannot be changed here, except that an Admin can hide its fetched models. */
         EnvironmentModelProvider: {
             provider: string;
             /** @description The host of `SLASHOBSERVE_LLM_BASE_URL`, null when the provider's own address is used. */
             host: string | null;
             models: components["schemas"]["ModelEntry"][];
+            /** @description The models `SLASHOBSERVE_LLM_MODEL` and `SLASHOBSERVE_LLM_MODELS` name. They are always offered, so hiding one of them changes nothing. */
+            typed_models: string[];
+            model_list: components["schemas"]["FetchedModelList"];
+        };
+        FetchedModel: {
+            id: string;
+            /** @description The provider's display name for the model, or the id when it gives none. */
+            label: string;
+            /** @description Whether an Admin hid the model, so the composer does not offer it. */
+            hidden: boolean;
+        };
+        FetchedModelListError: {
+            /** @enum {string} */
+            code: "unauthorized" | "forbidden" | "rate_limited" | "not_found" | "unreachable" | "timeout" | "bad_response" | "empty_list" | "error" | "address_refused" | "key_unreadable";
+            message: string;
+        };
+        /** @description The models the provider's key can use, as the built-in agent last listed them with `GET /v1/models`. A failed fetch, or a fetch that lists no models, keeps the last list and sets `error`. */
+        FetchedModelList: {
+            models: components["schemas"]["FetchedModel"][];
+            /** @description Every id an Admin hid, including ids the current list no longer has. */
+            hidden: string[];
+            /**
+             * Format: date-time
+             * @description When the list was last fetched; null when it never was.
+             */
+            fetched_at: string | null;
+            error: components["schemas"]["FetchedModelListError"] | null;
+        };
+        SetHiddenModelsRequest: {
+            /** @description The ids to hide; the list replaces the hidden models. Send an empty list to show every model. */
+            models: string[];
         };
         ModelProviderList: {
             environment: components["schemas"]["EnvironmentModelProvider"] | null;
@@ -8198,7 +8274,8 @@ export interface components {
             base_url?: string;
             /** @description Required for `anthropic` and `openai`; optional for `openai_compatible`. */
             api_key?: string;
-            models: string[];
+            /** @description Models to offer whatever the provider lists. Optional, because the provider's own list is fetched after the save. */
+            models?: string[];
             /** @description One of the efforts the kind takes; empty or omitted lets the provider pick. */
             default_effort?: string;
         };
@@ -8207,6 +8284,7 @@ export interface components {
             base_url?: string;
             /** @description Replaces the stored key; an empty string clears it, which only `openai_compatible` allows. */
             api_key?: string;
+            /** @description Models to offer whatever the provider lists. Optional, because the provider's own list is fetched after the save. */
             models?: string[];
             default_effort?: string;
         };
@@ -18890,6 +18968,38 @@ export interface operations {
             500: components["responses"]["Internal"];
         };
     };
+    refreshModelLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers with their lists as fetched now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProviderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+            /** @description The built-in agent is not running (`agent_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     deleteModelProvider: {
         parameters: {
             query?: never;
@@ -18971,6 +19081,57 @@ export interface operations {
             };
             413: components["responses"]["TooLarge"];
             /** @description A field is not valid (`invalid_model_provider`, with the fields to fix), or the outbound allowlist is full (`too_many_domains`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidModelProviderError"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    setHiddenModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The provider's id, or `environment` for the server's own provider. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetHiddenModelsRequest"];
+            };
+        };
+        responses: {
+            /** @description The providers with the new hidden models. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProviderList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A saved agent, a queued run or a queued chat turn names a model being hidden (`provider_in_use`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description A model id is not valid (`invalid_model_provider`, with the fields to fix). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -24036,7 +24197,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The role is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`). */
+            /** @description The role is locked (`role_locked`), the change would leave the workspace with no active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24072,7 +24233,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The membership is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`). */
+            /** @description The membership is locked (`role_locked`), the person is the workspace's last active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
             409: {
                 headers: {
                     [name: string]: unknown;

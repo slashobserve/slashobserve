@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 )
 
@@ -323,5 +324,92 @@ func TestOnlyAModelOfAProviderThatIsGoneIsLost(t *testing.T) {
 		if got := c.Lost(ask); got != want {
 			t.Errorf("Lost(%q) = %v, want %v", ask, got, want)
 		}
+	}
+}
+
+func TestACostLimitLeavesOutUnpricedFetchedModelsButNotTypedOnes(t *testing.T) {
+	t.Parallel()
+	in := Input{
+		Provider: "anthropic", Models: []string{"claude-sonnet-5-5", "typed-unpriced"}, Efforts: anthropicEfforts, Effort: "medium", Prices: pricing.Default(),
+		Fetched: fetched("claude-haiku-5-5", "claude-unpriced", "typed-unpriced"),
+	}
+	if got := idsOf(New(in)); got != "claude-sonnet-5-5 typed-unpriced claude-haiku-5-5 claude-unpriced" {
+		t.Errorf("without a limit = %q", got)
+	}
+	in.PricedOnly = true
+	limited := New(in)
+	if got := idsOf(limited); got != "claude-sonnet-5-5 typed-unpriced claude-haiku-5-5" {
+		t.Errorf("with a limit = %q", got)
+	}
+	if _, err := limited.Resolve(text("claude-unpriced"), nil); !errors.Is(err, ErrModelNotAllowed) {
+		t.Errorf("an unpriced fetched model is accepted under a limit: %v", err)
+	}
+	record := New(Input{Provider: "prov-aaaaaaaa", Record: true, Efforts: []string{"low"}, Fetched: fetched("m1"), PricedOnly: true})
+	if !record.Empty() {
+		t.Error("a record with no prices offers a fetched model under a limit")
+	}
+}
+
+func fetched(ids ...string) []listing.Model {
+	models := make([]listing.Model, len(ids))
+	for i, id := range ids {
+		models[i] = listing.Model{ID: id, Label: "Label of " + id}
+	}
+	return models
+}
+
+func idsOf(c Catalogue) string {
+	var ids []string
+	for _, e := range c.View().Models {
+		ids = append(ids, e.Model)
+	}
+	return strings.Join(ids, " ")
+}
+
+func TestFetchedModelsFollowTheTypedOnesAndLeaveOutTheHiddenOnes(t *testing.T) {
+	t.Parallel()
+	c := New(Input{
+		Provider: "anthropic", Models: []string{"claude-sonnet-5-5"}, Efforts: anthropicEfforts, Effort: "medium", Prices: pricing.Default(),
+		Fetched: fetched("claude-haiku-5-5", "claude-sonnet-5-5", "claude-old", "claude-unpriced"), Hidden: []string{"claude-old", "claude-sonnet-5-5"},
+	})
+	if got := idsOf(c); got != "claude-sonnet-5-5 claude-haiku-5-5 claude-unpriced" {
+		t.Errorf("models = %q", got)
+	}
+	view := c.View()
+	if *view.DefaultModel != "anthropic/claude-sonnet-5-5" {
+		t.Errorf("default = %q", *view.DefaultModel)
+	}
+	if view.Models[0].Label != "Label of claude-sonnet-5-5" || view.Models[1].Label != "Label of claude-haiku-5-5" {
+		t.Errorf("labels = %q %q", view.Models[0].Label, view.Models[1].Label)
+	}
+	if !view.Models[1].Priced || view.Models[2].Priced {
+		t.Errorf("priced = %v %v", view.Models[1].Priced, view.Models[2].Priced)
+	}
+	if _, err := c.Resolve(text("claude-unpriced"), nil); err != nil {
+		t.Errorf("an unpriced fetched model is refused for a person: %v", err)
+	}
+	if c.Priced(text("claude-unpriced")) {
+		t.Error("an unpriced fetched model reads as priced")
+	}
+}
+
+func TestAProviderWithNoTypedModelDefaultsToItsFirstFetchedOne(t *testing.T) {
+	t.Parallel()
+	c := New(Input{Provider: "prov-aaaaaaaa", Record: true, Efforts: []string{"low"}, Fetched: fetched("m1", "m2")})
+	if got := idsOf(c); got != "m1 m2" || c.DefaultModel() != "prov-aaaaaaaa/m1" {
+		t.Errorf("models = %q, default = %q", got, c.DefaultModel())
+	}
+	if !New(Input{Provider: "prov-aaaaaaaa", Record: true, Fetched: fetched("m1"), Hidden: []string{"m1"}}).Empty() {
+		t.Error("a record whose only model is hidden still offers one")
+	}
+}
+
+func TestTheEnvironmentWithNothingTypedOrFetchedOffersItsProviderName(t *testing.T) {
+	t.Parallel()
+	if got := idsOf(New(Input{Provider: "replay"})); got != "replay" {
+		t.Errorf("models = %q", got)
+	}
+	if got := idsOf(New(Input{Provider: "replay", Fetched: fetched("a"), Hidden: []string{"a"}})); got != "replay" {
+		t.Errorf("models = %q", got)
 	}
 }

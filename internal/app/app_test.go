@@ -348,19 +348,19 @@ func TestTheBuiltInAgentListensOnlyOnLoopbackAndGetsItsSettingsFromConfig(t *tes
 		{config.LLM{Provider: config.LLMProviderAnthropic, Effort: "max"}, "max"},
 		{config.LLM{Provider: config.LLMProviderOpenAI, Effort: "high"}, ""},
 	} {
-		observe, opts := withBuiltInAgent(tc.llm, catalogueOf(tc.llm), revisions.ObserveOptions{}, nil)
+		observe, opts := withBuiltInAgent(tc.llm, builtCatalogue(tc.llm), revisions.ObserveOptions{}, nil)
 		if observe.Effort != tc.effort || observe.Provider != tc.llm.Provider || len(opts) != 2 {
 			t.Errorf("%+v reports %+v with %d options", tc.llm, observe, len(opts))
 		}
 	}
-	if observe, opts := withBuiltInAgent(config.LLM{}, catalogueOf(config.LLM{}), revisions.ObserveOptions{}, nil); observe.Provider != "" || opts != nil {
+	if observe, opts := withBuiltInAgent(config.LLM{}, builtCatalogue(config.LLM{}), revisions.ObserveOptions{}, nil); observe.Provider != "" || opts != nil {
 		t.Errorf("no provider = %+v %v", observe, opts)
 	}
 }
 
 func TestTheCatalogueListsTheConfiguredModelsWithTheProvidersEfforts(t *testing.T) {
 	t.Parallel()
-	anthropic := catalogueOf(config.LLM{Provider: config.LLMProviderAnthropic, Model: "claude-sonnet-5-5", Models: []string{"claude-sonnet-5-5", "claude-haiku-5-5"}, QuestionEffort: "high", Prices: pricing.Default()})
+	anthropic := builtCatalogue(config.LLM{Provider: config.LLMProviderAnthropic, Model: "claude-sonnet-5-5", Models: []string{"claude-sonnet-5-5", "claude-haiku-5-5"}, QuestionEffort: "high", Prices: pricing.Default()})
 	view := anthropic.View()
 	if len(view.Models) != 2 || view.Models[0].ID != "anthropic/claude-sonnet-5-5" || !view.Models[0].Priced || view.Models[0].DefaultEffort == nil || *view.Models[0].DefaultEffort != "medium" || len(view.Models[0].Efforts) != 5 {
 		t.Errorf("anthropic = %+v", view)
@@ -368,15 +368,15 @@ func TestTheCatalogueListsTheConfiguredModelsWithTheProvidersEfforts(t *testing.
 	if got := anthropic.RunEffort("claude-sonnet-5-5", "", true); got != "high" {
 		t.Errorf("a question's default effort = %q", got)
 	}
-	openai := catalogueOf(config.LLM{Provider: config.LLMProviderOpenAI, Model: "local-model", Models: []string{"local-model"}, Prices: pricing.Default()}).View()
+	openai := builtCatalogue(config.LLM{Provider: config.LLMProviderOpenAI, Model: "local-model", Models: []string{"local-model"}, Prices: pricing.Default()}).View()
 	if openai.Models[0].Priced || openai.Models[0].DefaultEffort != nil || len(openai.Models[0].Efforts) != 6 {
 		t.Errorf("openai = %+v", openai)
 	}
-	replay := catalogueOf(config.LLM{Provider: config.LLMProviderReplay, Prices: pricing.Default()}).View()
+	replay := builtCatalogue(config.LLM{Provider: config.LLMProviderReplay, Prices: pricing.Default()}).View()
 	if len(replay.Models) != 1 || replay.Models[0].ID != "replay/replay" || len(replay.Models[0].Efforts) != 5 {
 		t.Errorf("replay = %+v", replay)
 	}
-	if !catalogueOf(config.LLM{}).Empty() {
+	if !builtCatalogue(config.LLM{}).Empty() {
 		t.Error("no provider lists models")
 	}
 }
@@ -410,7 +410,7 @@ func TestAServerServesTheActiveWorkspacesItsModeAllows(t *testing.T) {
 	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state, created_at) VALUES
 		(gen_random_uuid(), 'zeta', 'Zeta', 'active', now() - interval '2 hours'),
 		(gen_random_uuid(), 'alpha', 'Alpha', 'active', now() - interval '1 hour'),
-		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now()),
+		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now() - interval '30 minutes'),
 		(gen_random_uuid(), 'gone', 'Gone', 'deleting', now())`)
 	slugsOf := func(set *workspace.Served) []string {
 		var slugs []string
@@ -628,7 +628,7 @@ func TestTheSavedAgentHooksPassTheCatalogueAnswersThroughAndItsErrors(t *testing
 		t.Errorf("choice error = %v", err)
 	}
 
-	priced := pricedBy(catalogueOf(config.LLM{Provider: config.LLMProviderAnthropic, Model: "claude-sonnet-5-5", Prices: pricing.Default()}))
+	priced := pricedBy(builtCatalogue(config.LLM{Provider: config.LLMProviderAnthropic, Model: "claude-sonnet-5-5", Prices: pricing.Default()}))
 	known, unknown := "claude-sonnet-5-5", "unpriced-model"
 	if ok, err := priced(context.Background(), &known); err != nil || !ok {
 		t.Errorf("a priced model = %v %v", ok, err)
@@ -648,6 +648,8 @@ func TestHostOfNamesTheHostWithoutThePortOrNothing(t *testing.T) {
 		t.Errorf("host = %q", got)
 	}
 }
+
+func builtCatalogue(llm config.LLM) catalogue.Catalogue { return catalogue.New(catalogueOf(llm)) }
 
 func TestABootSeedsTheEnvironmentsSettingsIntoEveryKeptWorkspace(t *testing.T) {
 	t.Parallel()

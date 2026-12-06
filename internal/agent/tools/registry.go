@@ -206,6 +206,7 @@ type Deps struct {
 	Home           *homedash.Service
 	Drafts         DraftModel
 	DraftQueue     DraftQueue
+	ModelListQueue ModelListQueue
 	DraftBudget    DraftBudget
 	MCPSources     MCPSources
 	Models         catalogue.Source

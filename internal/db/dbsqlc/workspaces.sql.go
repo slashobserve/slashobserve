@@ -270,6 +270,17 @@ func (q *Queries) ListWorkspacesToPurge(ctx context.Context, settle pgtype.Inter
 	return items, nil
 }
 
+const lockOwnWorkspaceState = `-- name: LockOwnWorkspaceState :one
+SELECT state FROM workspaces WHERE id = current_setting('slashobserve.workspace_id')::uuid FOR SHARE
+`
+
+func (q *Queries) LockOwnWorkspaceState(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, lockOwnWorkspaceState)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
 const lockWorkspace = `-- name: LockWorkspace :one
 SELECT id, slug, name, state FROM workspaces WHERE id = $1 FOR UPDATE
 `

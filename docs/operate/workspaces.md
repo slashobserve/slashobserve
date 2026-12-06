@@ -63,6 +63,9 @@ A membership comes from one of these:
 
 A role that `SLASHOBSERVE_ADMIN_EMAILS`, being the first person, or a group mapping gives is locked.
 Changing or removing it answers 409 `role_locked`, because the next sign-in would set it again; change the setting or the group instead.
+Lowering or removing a workspace's last active Admin answers 409 `last_admin`; make someone else an Admin first.
+
+Each change also shows inside the workspace: its activity feed and its own audit log record `user.role_change`, as a change made on the People page does.
 
 ### Remove a member
 
@@ -171,7 +174,7 @@ The `observe` commands above reach them only with a person token from `observe l
 | 409 `workspace_deleting` | Changing the members of a workspace being deleted. |
 | 409 `invalid_transition` | A move the workspace's state does not allow, such as renaming a deleting workspace. The answer carries `state` and `allowed_actions`. |
 | 409 `role_locked` | Changing a membership or install Admin grant that a setting or group decides. |
-| 409 `last_admin` | Revoking the last install Admin. |
+| 409 `last_admin` | Revoking the last install Admin, or lowering or removing a workspace's last active Admin. |
 
 ### Audit events
 

@@ -495,6 +495,45 @@ export const finishDraftAnswer = z.object({
 })
 export type FinishDraftAnswer = z.infer<typeof finishDraftAnswer>
 
+export const modelListJob = z.object({
+  id: z.string().min(1),
+  provider: z.string(),
+  base_url: z.string(),
+  api_key: z.string(),
+  timeout_seconds: count,
+})
+export type ModelListJob = z.infer<typeof modelListJob>
+
+export const claimModelListAnswer = z.object({
+  request: modelListJob.nullable(),
+})
+export type ClaimModelListAnswer = z.infer<typeof claimModelListAnswer>
+
+export const modelListFailures = [
+  "unauthorized",
+  "forbidden",
+  "rate_limited",
+  "not_found",
+  "unreachable",
+  "timeout",
+  "bad_response",
+  "error",
+] as const
+export type ModelListFailure = (typeof modelListFailures)[number]
+
+export const finishModelListInput = z.strictObject({
+  id: z.string().min(1),
+  models: z
+    .array(z.strictObject({ id: z.string(), label: z.string() }))
+    .max(1000)
+    .optional(),
+  failure: z.enum(modelListFailures).optional(),
+})
+export type FinishModelListInput = z.infer<typeof finishModelListInput>
+
+export const finishModelListAnswer = z.object({ done: z.boolean() })
+export type FinishModelListAnswer = z.infer<typeof finishModelListAnswer>
+
 export class ToolError extends Error {
   readonly code: string
 

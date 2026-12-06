@@ -205,6 +205,8 @@ var exceptions = map[string]missing{
 	"POST /users/{id}/deactivate":                                     {mcp: notBuilt, cli: notBuilt},
 	"POST /users/{id}/reactivate":                                     {mcp: notBuilt, cli: notBuilt},
 	"POST /model-providers":                                           {mcp: providersAdminOnly},
+	"POST /model-providers/refresh":                                   {mcp: providersAdminOnly},
+	"PUT /model-providers/{id}/hidden-models":                         {mcp: providersAdminOnly, cli: notBuilt},
 	"POST /webhooks":                                                  {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/secret":                                      {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},

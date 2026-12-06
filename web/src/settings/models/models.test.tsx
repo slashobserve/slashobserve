@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react"
+import { toast } from "sonner"
 import { describe, expect, it } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
@@ -30,13 +31,18 @@ function provider(overrides: Partial<Provider> = {}) {
     models: ["llama", "qwen"],
     default_effort: null,
     provisioned: false,
+    model_list: noList,
     ...overrides,
   })
 }
 
+const noList = { models: [], hidden: [], fetched_at: null, error: null }
+
 const environment = {
   provider: "anthropic",
   host: null,
+  typed_models: ["claude-sonnet-5-5"],
+  model_list: noList,
   models: [
     fixture(componentSchemas.ModelEntry, {
       id: "anthropic/claude-sonnet-5-5",
@@ -91,13 +97,20 @@ describe("provider problems", () => {
       { baseURL: "ftp://x.example.com" },
       { baseURL: "The URL must start with http:// or https://." },
     ],
-    [{ models: " " }, { models: "List at least one model." }],
+    [
+      { models: Array.from({ length: 51 }, (_, i) => `m${i}`).join("\n") },
+      { models: "List at most 50 models." },
+    ],
     [{ models: "a a" }, { models: "A model is listed twice." }],
     [{ kind: "openai" as const }, { apiKey: "Enter the provider's API key." }],
   ])("refuses %j", (patch, problems) => {
     expect(providerProblems({ ...valid, ...patch }, undefined)).toMatchObject(
       problems
     )
+  })
+
+  it("needs no typed model, because the provider's own list is fetched", () => {
+    expect(providerProblems({ ...valid, models: "" }, undefined)).toEqual({})
   })
 
   it("keeps a stored key unless a new one is entered or it is cleared", () => {
@@ -331,5 +344,217 @@ describe("Models settings", () => {
     expect(
       calls("DELETE", "/model-providers/00000000-0000-4000-8000-0000000000a1")
     ).toHaveLength(1)
+  })
+})
+
+describe("Fetched model lists", () => {
+  const fetchedAt = "2026-12-06T10:00:00Z"
+  const fetched = {
+    models: [
+      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", hidden: false },
+      { id: "claude-opus-5-5", label: "Claude Opus 5.5", hidden: true },
+      { id: "claude-new", label: "claude-new", hidden: false },
+    ],
+    hidden: ["claude-opus-5-5"],
+    fetched_at: fetchedAt,
+    error: null,
+  }
+  const listed = {
+    environment: { ...environment, model_list: fetched },
+    providers: [
+      provider({
+        model_list: { ...fetched, models: [fetched.models[2]!], hidden: [] },
+      }),
+    ],
+  }
+
+  it("shows what was fetched and always offers the typed models", async () => {
+    modelsPage({ "GET /model-providers": listed })
+    const server = within(
+      await screen.findByRole("region", { name: "Server provider" })
+    )
+    expect(await server.findByText("Claude Opus 5.5")).toBeInTheDocument()
+    expect(server.getByText(/3 models\s+fetched/)).toBeInTheDocument()
+    expect(server.getByText(/1 hidden/)).toBeInTheDocument()
+    expect(
+      server.getByRole("checkbox", { name: /Claude Opus 5.5/ })
+    ).not.toBeChecked()
+    expect(server.getByRole("checkbox", { name: /claude-new/ })).toBeChecked()
+    const typed = server.getByRole("checkbox", { name: /Claude Sonnet 5.5/ })
+    expect(typed).toBeChecked()
+    expect(typed).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getAllByText("Always offered")).toHaveLength(1)
+  })
+
+  it("hides and shows a fetched model of the server's provider", async () => {
+    const { user, calls } = modelsPage({
+      "GET /model-providers": listed,
+      "PUT /model-providers/environment/hidden-models": listed,
+    })
+    const server = within(
+      await screen.findByRole("region", { name: "Server provider" })
+    )
+    await user.click(
+      await server.findByRole("checkbox", { name: /claude-new/ })
+    )
+    await waitFor(() => {
+      expect(
+        calls("PUT", "/model-providers/environment/hidden-models")[0]?.body
+      ).toEqual({ models: ["claude-opus-5-5", "claude-new"] })
+    })
+    await user.click(server.getByRole("checkbox", { name: /Claude Opus 5.5/ }))
+    await waitFor(() => {
+      expect(
+        calls("PUT", "/model-providers/environment/hidden-models")[1]?.body
+      ).toEqual({ models: [] })
+    })
+  })
+
+  it("keeps the hidden ids the current list no longer has", async () => {
+    const stale = {
+      ...listed,
+      environment: {
+        ...environment,
+        model_list: {
+          ...fetched,
+          hidden: ["claude-opus-5-5", "retired-model"],
+        },
+      },
+    }
+    const { user, calls } = modelsPage({
+      "GET /model-providers": stale,
+      "PUT /model-providers/environment/hidden-models": stale,
+    })
+    const server = within(
+      await screen.findByRole("region", { name: "Server provider" })
+    )
+    expect(await server.findByText(/1 hidden/)).toBeInTheDocument()
+    await user.click(
+      await server.findByRole("checkbox", { name: /claude-new/ })
+    )
+    await waitFor(() => {
+      expect(
+        calls("PUT", "/model-providers/environment/hidden-models")[0]?.body
+      ).toEqual({ models: ["claude-opus-5-5", "retired-model", "claude-new"] })
+    })
+    await user.click(server.getByRole("checkbox", { name: /Claude Opus 5.5/ }))
+    await waitFor(() => {
+      expect(
+        calls("PUT", "/model-providers/environment/hidden-models")[1]?.body
+      ).toEqual({ models: ["retired-model"] })
+    })
+  })
+
+  it("hides a fetched model of an added provider and shows the refusal", async () => {
+    const id = "00000000-0000-4000-8000-0000000000a1"
+    const { user, calls } = modelsPage({
+      "GET /model-providers": listed,
+      [`PUT /model-providers/${id}/hidden-models`]: problem(
+        409,
+        "provider_in_use",
+        "A saved agent names claude-new."
+      ),
+    })
+    const rows = await screen.findAllByRole("checkbox", { name: /claude-new/ })
+    await user.click(rows[1]!)
+    expect(
+      await screen.findByText("A saved agent names claude-new.")
+    ).toBeInTheDocument()
+    expect(
+      calls("PUT", `/model-providers/${id}/hidden-models`)[0]?.body
+    ).toEqual({ models: ["claude-new"] })
+  })
+
+  it("says why the last fetch failed and that the earlier list is kept", async () => {
+    modelsPage({
+      "GET /model-providers": {
+        environment,
+        providers: [
+          provider({
+            model_list: {
+              ...fetched,
+              error: {
+                code: "unauthorized",
+                message: "the provider refused the key",
+              },
+            },
+          }),
+        ],
+      },
+    })
+    expect(
+      await screen.findByText(
+        "The last fetch failed: the provider refused the key. The earlier list is kept."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText("No model list fetched yet.")).toBeInTheDocument()
+  })
+
+  it("refreshes every list and says when the agent is not running", async () => {
+    const { user, calls } = modelsPage({
+      "GET /model-providers": listed,
+      "POST /model-providers/refresh": Response.json(listed),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Refresh models" })
+    )
+    expect(await screen.findByText("Model lists refreshed")).toBeInTheDocument()
+    expect(calls("POST", "/model-providers/refresh")).toHaveLength(1)
+  })
+
+  it("counts the lists that failed to refresh", async () => {
+    const failed = {
+      ...fetched,
+      error: {
+        code: "unreachable" as const,
+        message: "the provider did not answer",
+      },
+    }
+    toast.dismiss()
+    const { user } = modelsPage({
+      "GET /model-providers": listed,
+      "POST /model-providers/refresh": Response.json({
+        environment: { ...environment, model_list: failed },
+        providers: [
+          provider({ model_list: failed }),
+          provider({
+            id: "00000000-0000-4000-8000-0000000000a2",
+            uid: "prov-b2",
+          }),
+        ],
+      }),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Refresh models" })
+    )
+    expect(
+      await screen.findByText("2 of 3 model lists could not be refreshed")
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Model lists refreshed")).not.toBeInTheDocument()
+  })
+
+  it("shows the server's reason when a refresh is refused", async () => {
+    const { user } = modelsPage({
+      "POST /model-providers/refresh": problem(
+        503,
+        "agent_unavailable",
+        "the built-in agent is not running, so models cannot be listed"
+      ),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Refresh models" })
+    )
+    expect(
+      await screen.findByText(/the built-in agent is not running/)
+    ).toBeInTheDocument()
+  })
+
+  it("blocks refreshing while the server has no provider", async () => {
+    modelsPage({
+      "GET /model-providers": { environment: null, providers: [] },
+    })
+    expect(
+      await screen.findByRole("button", { name: "Refresh models" })
+    ).toHaveAttribute("aria-disabled", "true")
   })
 })

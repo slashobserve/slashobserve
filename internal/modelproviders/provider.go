@@ -81,6 +81,7 @@ type Provider struct {
 	Provisioned   bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	List          ModelList
 }
 
 type Input struct {
@@ -212,8 +213,8 @@ func cleanModels(models []string) ([]string, string) {
 		}
 		cleaned = append(cleaned, m)
 	}
-	if len(cleaned) == 0 || len(cleaned) > maxModels {
-		return nil, fmt.Sprintf("must list 1 to %d models", maxModels)
+	if len(cleaned) > maxModels {
+		return nil, fmt.Sprintf("must list at most %d models", maxModels)
 	}
 	return cleaned, ""
 }
