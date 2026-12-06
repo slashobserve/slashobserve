@@ -1,6 +1,7 @@
 package workspaces
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -308,6 +310,50 @@ func TestAWorkspaceAdminRemovesAMemberFromTheirOwnWorkspaceOnly(t *testing.T) {
 
 	a.expect(http.MethodDelete, "/workspaces/"+pay, "", http.StatusOK, "")
 	patAdmin.expect(http.MethodDelete, "/users/"+locked+"/membership", "", http.StatusConflict, "workspace_deleting")
+}
+
+func TestARefusedMembershipRemovalIsRecordedAgainstTheRequestWorkspace(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w, err := a.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay := w.ID.String()
+	pat, sam := a.person("pat"), a.person("sam")
+	members := "/workspaces/" + pay + "/members/"
+	a.expect(http.MethodPut, members+pat, `{"role":"admin"}`, http.StatusOK, "")
+	a.expect(http.MethodPut, members+sam, `{"role":"viewer"}`, http.StatusOK, "")
+
+	rec := audit.New(audit.Config{DB: a.d.DB, Multi: true})
+	mw, err := rec.Middleware()
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := func(caller auth.Principal) api {
+		router := gin.New()
+		router.Use(mw)
+		g := router.Group("/api/v1", func(c *gin.Context) {
+			c.Request = c.Request.WithContext(workspace.With(auth.WithPrincipal(c.Request.Context(), caller), w))
+			c.Next()
+		})
+		NewHandler(a.svc, a.authService, a.d.DB, a.svc.logger).Register(auth.NewRoutes(g))
+		return api{env: a.env, router: router, root: a.root, authService: a.authService}
+	}
+	as(auth.Principal{Kind: auth.KindUser, ID: sam, Name: "sam", Role: auth.RoleViewer}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusForbidden, "forbidden")
+	as(auth.Principal{Kind: auth.KindUser, ID: pat, Name: "pat", Role: auth.RoleAdmin}).expect(http.MethodDelete, "/users/"+pat+"/membership", "", http.StatusConflict, "last_admin")
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	rec.Run(stopped)
+
+	var got []string
+	for _, e := range a.d.AuditEvents(t, "member.remove") {
+		got = append(got, e.Outcome+":"+e.Reason+":"+e.TargetKind+":"+e.TargetID)
+	}
+	want := []string{"denied:forbidden:workspace:" + pay, "failed:last_admin:workspace:" + pay}
+	if !slices.Equal(got, want) {
+		t.Errorf("member.remove events = %q, want %q", got, want)
+	}
 }
 
 func TestInstallAdminGrantsAreManualAndTheLastInstallAdminStays(t *testing.T) {

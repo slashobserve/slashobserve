@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -950,6 +951,28 @@ func newTestWriter(status int) gin.ResponseWriter {
 	return c.Writer
 }
 
+func TestADeclaredTargetNamesTheRequestWorkspaceOnlyWhenItAsksTo(t *testing.T) {
+	t.Parallel()
+	w := workspace.Workspace{ID: uuid.New()}
+	ctx := workspace.With(t.Context(), w)
+	params := gin.Params{{Key: "id", Value: "u1"}}
+	for _, tc := range []struct {
+		rule *TargetRule
+		ctx  context.Context
+		want Target
+	}{
+		{&TargetRule{Kind: "workspace", ID: "request.workspace"}, ctx, Target{Kind: "workspace", ID: w.ID.String()}},
+		{&TargetRule{Kind: "workspace", ID: "request.workspace"}, t.Context(), Target{Kind: "workspace"}},
+		{&TargetRule{Kind: "workspace"}, ctx, Target{Kind: "workspace"}},
+		{&TargetRule{Kind: "user", ID: "path.id"}, ctx, Target{Kind: "user", ID: "u1"}},
+		{nil, ctx, Target{}},
+	} {
+		if got := (Declaration{Action: "member.remove", Target: tc.rule}).target(tc.ctx, params); got != tc.want {
+			t.Errorf("%+v = %+v, want %+v", tc.rule, got, tc.want)
+		}
+	}
+}
+
 func TestDeclarationsNameAnActionOrAReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -963,6 +986,7 @@ func TestDeclarationsNameAnActionOrAReason(t *testing.T) {
 		{map[string]any{"none": "x", "target": map[string]any{"kind": "dashboard"}}, "path parameter of the id"},
 		{map[string]any{"action": "a.b", "target": map[string]any{"id": "path.id"}}, "no kind"},
 		{map[string]any{"action": "a.b", "target": map[string]any{"kind": "k", "id": "query.id"}}, "must name a path parameter"},
+		{map[string]any{"action": "member.remove", "target": map[string]any{"kind": "workspace", "id": "request.workspace"}}, ""},
 		{map[string]any{"action": 3}, "{action, target}"},
 		{func() {}, "unsupported type"},
 	} {

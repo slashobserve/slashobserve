@@ -17,6 +17,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -105,7 +106,7 @@ func (r *Recorder) settle(ctx context.Context, st *state, o outcomeOf) {
 	action := o.declared.Action
 	outcome := outcomeFor(o.status, o.code, o.declared)
 	reason := o.code
-	target := o.declared.target(o.params)
+	target := o.declared.target(ctx, o.params)
 	var data map[string]any
 	if concluded != nil {
 		action = cmp.Or(concluded.Action, action)
@@ -209,13 +210,16 @@ func (r *Recorder) anyCommitted(ctx context.Context, events []written) (bool, er
 	return n > 0, err
 }
 
-func (d Declaration) target(params gin.Params) Target {
+func (d Declaration) target(ctx context.Context, params gin.Params) Target {
 	if d.Target == nil {
 		return Target{}
 	}
 	t := Target{Kind: d.Target.Kind}
 	if name, ok := d.Target.PathParam(); ok {
 		t.ID = params.ByName(name)
+	}
+	if w, ok := workspace.From(ctx); ok && d.Target.ID == requestWorkspace {
+		t.ID = w.ID.String()
 	}
 	return t
 }

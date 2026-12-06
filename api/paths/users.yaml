@@ -226,7 +226,7 @@ users-id-membership:
   delete:
     operationId: removeMembership
     x-workspaces: multi
-    x-audit: { action: member.remove, target: { kind: workspace } }
+    x-audit: { action: member.remove, target: { kind: workspace, id: request.workspace } }
     summary: Remove a person from this workspace.
     description: >-
       Admin only, from a person's session; service-account keys cannot. It exists only when SLASHOBSERVE_WORKSPACES is multi.
