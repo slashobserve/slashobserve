@@ -77,6 +77,9 @@ func TestModelProviders(t *testing.T) {
 			out:   "{reply:0}\n",
 		},
 		{name: "edit refuses a key and a clear together", args: []string{"models", "providers", "edit", id1, "--key-file", "-", "--clear-key"}, code: 2, err: "pass --key-file or --clear-key, not both\n"},
+		{name: "edit refuses an empty key", args: []string{"models", "providers", "edit", id1, "--key-file", "-"}, stdin: "\n", code: 2, err: "the credential in standard input is empty\n"},
+		{name: "edit needs a key", bare: true, args: []string{"--server", "{server}", "models", "providers", "edit", id1, "--label", "L"}, code: 1, err: msgSignIn + "\n"},
+		{name: "remove needs a key", bare: true, args: []string{"--server", "{server}", "models", "providers", "remove", id1}, code: 1, err: msgSignIn + "\n"},
 		{name: "edit needs a change", args: []string{"models", "providers", "edit", id1}, code: 2, err: "pass at least one of --label, --base-url, --key-file, --clear-key, --model or --default-effort\n"},
 		{name: "edit refuses a bad id", args: []string{"models", "providers", "edit", "x", "--label", "L"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{

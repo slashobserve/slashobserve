@@ -529,14 +529,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
 		},
-		Choice: func(ctx context.Context, model, effort *string) (string, error) {
-			choice, err := revisionsService.ResolveChoice(ctx, model, effort)
-			return choice.Model, err
-		},
-		Priced: func(ctx context.Context, model *string) (bool, error) {
-			models, err := providers.For(ctx)
-			return models.Priced(model), err
-		},
+		Choice:              chosenModel(revisionsService.ResolveChoice),
+		Priced:              pricedBy(providers),
 		Activity:            activityStore,
 		Rules:               signalsService,
 		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
@@ -1163,6 +1157,20 @@ func catalogueOf(llm config.LLM) catalogue.Catalogue {
 		QuestionEffort: llm.QuestionEffort,
 		Prices:         llm.Prices,
 	})
+}
+
+func chosenModel(resolve func(context.Context, *string, *string) (catalogue.Choice, error)) func(context.Context, *string, *string) (string, error) {
+	return func(ctx context.Context, model, effort *string) (string, error) {
+		choice, err := resolve(ctx, model, effort)
+		return choice.Model, err
+	}
+}
+
+func pricedBy(models catalogue.Source) func(context.Context, *string) (bool, error) {
+	return func(ctx context.Context, model *string) (bool, error) {
+		available, err := models.For(ctx)
+		return available.Priced(model), err
+	}
 }
 
 func hostOf(u *url.URL) string {
