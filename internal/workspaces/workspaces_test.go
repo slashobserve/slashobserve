@@ -91,7 +91,7 @@ func TestANewWorkspaceStartsWithWhatAFreshFirstWorkspaceHasAndItsSettings(t *tes
 	for table, n := range fresh {
 		want := n
 		if table == "workspace_settings" {
-			want = "2"
+			want = e.one(`SELECT ($1::int + 2)::text`, n)
 		}
 		if created[table] != want {
 			t.Errorf("%s holds %s rows of the new workspace, want %s as a freshly migrated first workspace has", table, created[table], want)
@@ -160,13 +160,12 @@ func TestAWorkspaceIsSuspendedResumedAndDeletedOnlyFromTheRightState(t *testing.
 func TestPurgingADeletedWorkspaceLeavesNoRowOfItButItsAuditEvents(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	w, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
-	if err != nil {
-		t.Fatal(err)
+	w, bystander := workspace.Workspace{ID: uuid.New()}, workspace.Workspace{ID: uuid.New()}
+	for slug, ws := range map[string]workspace.Workspace{"payments": w, "bystander": bystander} {
+		e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $2)`, ws.ID, slug)
+		dbtest.SeedEveryTable(t, e.d, ws.ID)
 	}
-	dbtest.SeedEveryTable(t, e.d, w.ID)
-	dbtest.SeedEveryTable(t, e.d, workspace.Default().ID)
-	first := e.counts(workspace.Default().ID)
+	first, beside := e.counts(workspace.Default().ID), e.counts(bystander.ID)
 	if err := e.svc.Delete(t.Context(), admin, w.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -191,9 +190,11 @@ func TestPurgingADeletedWorkspaceLeavesNoRowOfItButItsAuditEvents(t *testing.T) 
 			t.Errorf("%s still holds %s rows of the purged workspace", table, n)
 		}
 	}
-	for table, n := range e.counts(workspace.Default().ID) {
-		if first[table] != n {
-			t.Errorf("%s of the first workspace went from %s to %s rows", table, first[table], n)
+	for name, before := range map[uuid.UUID]map[string]string{workspace.Default().ID: first, bystander.ID: beside} {
+		for table, n := range e.counts(name) {
+			if before[table] != n {
+				t.Errorf("%s of workspace %s went from %s to %s rows", table, name, before[table], n)
+			}
 		}
 	}
 	if got := e.one(`SELECT count(*)::text FROM workspaces WHERE id = $1`, w.ID); got != "0" {
