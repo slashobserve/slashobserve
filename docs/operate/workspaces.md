@@ -113,7 +113,8 @@ The first workspace can be renamed but never suspended or deleted, because the s
 ## Deactivate and reactivate across workspaces
 
 Deactivating, reactivating, removing and signing out a person act on every workspace, so in `multi` mode they need an install Admin.
-When the person is not a member of the workspace the request runs in, deactivate and reactivate answer 204 with no body instead of 200 with the person, since there is no person in that workspace to show.
+In `multi` mode they answer only at the server's own address, `/api/v1/users/...`, and answer 404 under a workspace's base.
+There the request runs in no workspace, so deactivate and reactivate answer 204 with no body instead of 200 with the person.
 
 ## Manage workspaces from the CLI
 

@@ -146,6 +146,7 @@ func runPathServer(t *testing.T, mode string, prepare func(*dbtest.Database)) pa
 
 type documentedOperation struct {
 	method, path string
+	template     string
 	install      bool
 	anonymous    bool
 }
@@ -168,6 +169,7 @@ func documentedOperations(t *testing.T) []documentedOperation {
 			ops = append(ops, documentedOperation{
 				method:    method,
 				path:      filled,
+				template:  path,
 				install:   op.Extensions["x-scope"] == "install",
 				anonymous: op.Security != nil && len(*op.Security) == 0,
 			})
@@ -175,6 +177,22 @@ func documentedOperations(t *testing.T) []documentedOperation {
 	}
 	slices.SortFunc(ops, func(a, b documentedOperation) int { return strings.Compare(a.method+a.path, b.method+b.path) })
 	return ops
+}
+
+func TestInstallWideOperationsAnswerOnlyAtTheRoot(t *testing.T) {
+	t.Parallel()
+	install := map[string]bool{}
+	for _, op := range documentedOperations(t) {
+		install[op.method+" "+op.template] = op.install
+	}
+	for _, op := range []string{
+		"DELETE /users/{id}/sessions", "POST /users/{id}/deactivate", "POST /users/{id}/reactivate", "DELETE /users/{id}",
+		"GET /install/audit/events", "GET /install/audit/events/{id}",
+	} {
+		if marked, found := install[op]; !found || !marked {
+			t.Errorf("%s is documented %v with x-scope install %v, want an install operation", op, found, marked)
+		}
+	}
 }
 
 func TestAWorkspaceTheCallerIsNotAMemberOfIsNotFoundOnEveryRoute(t *testing.T) {
