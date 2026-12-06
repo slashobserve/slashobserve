@@ -246,9 +246,9 @@ func (r *Registry) commitBuild(ctx context.Context, in buildSave, saveStep strin
 		return saveFailure(ctx, err)
 	}
 	if commit.Proposal != nil {
-		return r.proposed(dashboards.SaveResult{Dashboard: commit.Dashboard, Proposal: commit.Proposal}), nil
+		return r.proposed(ctx, dashboards.SaveResult{Dashboard: commit.Dashboard, Proposal: commit.Proposal}), nil
 	}
-	out := withAdvice(ctx, r.editedOut(commit.Dashboard, commit.Version, &commit.Replayed), commit.Version.Spec)
+	out := withAdvice(ctx, r.editedOut(ctx, commit.Dashboard, commit.Version, &commit.Replayed), commit.Version.Spec)
 	out.noteDroppedVariables(in.before, commit.Version.Spec)
 	return success(finishStep(saveStep, in.changes, commit.Version.Number, versionShape(commit.Version.Spec)), out), nil
 }

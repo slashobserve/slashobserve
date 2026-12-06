@@ -30,6 +30,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
@@ -142,7 +143,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w := &world{db: d, access: access}
 	w.dash = dashboards.New(d.DB, queryproxy.NewRunner(registry, quiet), access, quiet)
 	w.ann = annotations.New(d.DB, access, annotations.WithPanels(w.dash))
-	w.obs = observations.New(d.DB, access, freezer{}, &url.URL{Scheme: "https", Host: "observe.example.com"}, quiet,
+	w.obs = observations.New(d.DB, access, freezer{}, links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false), quiet,
 		observations.WithOutputs(w.dash, w.ann), observations.WithPlacement(w.dash.Placement()))
 	w.props = proposals.New(d.DB, access, w.dash, quiet)
 	w.dash.SetProposer(w.props.Propose)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/clientgone"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
@@ -30,7 +31,7 @@ func (s *Service) DashboardRedirect(principalOf RequestPrincipal) func(*http.Req
 			}
 			return "", false
 		}
-		return dashboardPath(id.String()), true
+		return links.Dashboard(nil, id.String(), ""), true
 	}
 }
 

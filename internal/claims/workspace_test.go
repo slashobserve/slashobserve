@@ -2,11 +2,13 @@ package claims
 
 import (
 	"context"
+	"net/url"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -119,6 +121,49 @@ func TestReleasingTheRunsAClaimerHoldsReachesEveryServedWorkspace(t *testing.T) 
 		var state string
 		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM agent_requests WHERE id = $1`, run).Scan(&state); err != nil || state != "queued" {
 			t.Errorf("run %s is %s after the claimer's runs were released, %v", run, state, err)
+		}
+	}
+}
+
+func TestAMultiModeRunSessionIsAtItsWorkspacesPathAndItsTokenIsFoundOnlyThere(t *testing.T) {
+	t.Parallel()
+	b := workspace.Workspace{ID: uuid.New()}
+	served := workspace.NewServed()
+	served.Serve(workspace.Default(), "default")
+	served.Serve(b, "b")
+	w := newWorld(t, func(c *Config) {
+		c.Served = served
+		c.Links = links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, served, true)
+		c.InternalURL = &url.URL{Scheme: "http", Host: "127.0.0.1:8080"}
+	})
+	w.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
+	w.d.Exec(t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, b.ID)
+	ada := w.user("Ada")
+	inB := workspace.With(t.Context(), b)
+	if _, err := w.runs.Start(inB, ada, prompt("In workspace B")); err != nil {
+		t.Fatal(err)
+	}
+	offer, err := w.svc.Claim(inB, w.svc.BuiltIn(), 0)
+	if err != nil || offer.Run == nil {
+		t.Fatalf("claim in B = %+v, %v", offer.Run, err)
+	}
+	if offer.Session.URL != "http://127.0.0.1:8080/w/b/mcp" {
+		t.Errorf("the built-in agent's session URL = %q, want B's path on the internal address", offer.Session.URL)
+	}
+	header := "Bearer " + offer.Session.Token
+	for _, c := range []struct {
+		name  string
+		ctx   context.Context
+		found bool
+	}{
+		{"bare /mcp", t.Context(), true},
+		{"B's path", workspace.WithNamed(t.Context(), workspace.Name{Slug: "b", Workspace: b}), true},
+		{"the default workspace's path", workspace.WithNamed(t.Context(), workspace.Name{Slug: "default", Workspace: workspace.Default()}), false},
+		{"an unknown path", workspace.WithNamed(t.Context(), workspace.Name{Slug: "x", Workspace: workspace.Nowhere()}), false},
+	} {
+		access, found, err := w.svc.Authenticate(c.ctx, header)
+		if err != nil || found != c.found || (found && access.Workspace != b) {
+			t.Errorf("on %s B's run token authenticates %v in %v, %v, want found %v", c.name, found, access.Workspace, err, c.found)
 		}
 	}
 }

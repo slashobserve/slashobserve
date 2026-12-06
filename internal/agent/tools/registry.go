@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"maps"
 	"math"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -34,6 +33,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/homedash"
 	"github.com/slashobserve/slashobserve/internal/imports"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -211,7 +211,7 @@ type Deps struct {
 	MCPSources     MCPSources
 	Models         catalogue.Source
 	PublicLinks    *public.Service
-	PublicURL      *url.URL
+	Links          links.Base
 	Logger         *slog.Logger
 
 	LedgerTool bool

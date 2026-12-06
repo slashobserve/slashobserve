@@ -176,7 +176,7 @@ func (s *Service) openSession(ctx context.Context, c Claimer, row dbsqlc.AgentRe
 	if err != nil {
 		return RunSession{}, err
 	}
-	return RunSession{URL: s.sessionBase(c).JoinPath("mcp").String(), Token: secret, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
+	return RunSession{URL: s.sessionBase(ctx, c).JoinPath("mcp").String(), Token: secret, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
 }
 
 func offeredRun(req revisions.Request) OfferedRun {

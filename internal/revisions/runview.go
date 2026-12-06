@@ -127,7 +127,7 @@ func (r *RunDesk) listBody(ctx context.Context, caller auth.Principal, filter Li
 		}
 		state := states[row.ID]
 		state.build = state.progressFor(requester, caller)
-		body.Requests[i] = r.summary(row, caller, state, allowed)
+		body.Requests[i] = r.summary(ctx, row, caller, state, allowed)
 	}
 	if next != "" {
 		body.NextCursor = &next
@@ -325,7 +325,7 @@ func (r *RunDesk) attachFinding(ctx context.Context, caller auth.Principal, row 
 	if out.State != StateSucceeded || !row.ObservationID.Valid || r.opts.ObservationURL == nil {
 		return nil
 	}
-	url := r.opts.ObservationURL(row.ObservationID.String())
+	url := r.opts.ObservationURL(ctx, row.ObservationID.String())
 	out.URL = &url
 	return nil
 }
@@ -410,7 +410,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		id := row.DashboardID.String()
 		out.DashboardID = &id
 		if out.State == StateSucceeded && out.Kind == KindBuild && r.opts.DashboardURL != nil {
-			url := r.opts.DashboardURL(id, "")
+			url := r.opts.DashboardURL(ctx, id, "")
 			out.URL = &url
 		}
 	}
@@ -585,7 +585,7 @@ func (r *RunDesk) liveText(ctx context.Context, row dbsqlc.AgentRequest) *string
 	return &text
 }
 
-func (r *RunDesk) summary(row dbsqlc.ListAgentRequestsByRow, caller auth.Principal, state buildState, allowed []Action) requestSummaryJSON {
+func (r *RunDesk) summary(ctx context.Context, row dbsqlc.ListAgentRequestsByRow, caller auth.Principal, state buildState, allowed []Action) requestSummaryJSON {
 	out := requestSummaryJSON{
 		ID:            row.ID.String(),
 		Kind:          Kind(listedSource(row)),
@@ -634,12 +634,12 @@ func (r *RunDesk) summary(row dbsqlc.ListAgentRequestsByRow, caller auth.Princip
 		out.DashboardID = &id
 		out.DashboardTitle = optionalText(row.DashboardTitle)
 		if out.State == StateSucceeded && out.Kind == KindBuild && r.opts.DashboardURL != nil {
-			url := r.opts.DashboardURL(id, row.DashboardTitle.String)
+			url := r.opts.DashboardURL(ctx, id, row.DashboardTitle.String)
 			out.URL = &url
 		}
 	}
 	if out.State == StateSucceeded && row.FindingID.Valid && row.ObservationID.Valid && r.opts.ObservationURL != nil {
-		url := r.opts.ObservationURL(row.ObservationID.String())
+		url := r.opts.ObservationURL(ctx, row.ObservationID.String())
 		out.URL = &url
 	}
 	if row.ResultVersion.Valid {

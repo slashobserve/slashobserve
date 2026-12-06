@@ -30,6 +30,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
@@ -113,16 +114,16 @@ func newWorld(t *testing.T) *world {
 	access := folders.NewAccess(d.DB)
 	w := &world{db: d, access: access, logs: logs}
 	w.dash = dashboards.New(d.DB, queryproxy.NewRunner(registry, slog.New(slog.DiscardHandler)), access, slog.New(slog.DiscardHandler))
-	w.obs = observations.New(d.DB, access, freezer{}, &url.URL{Scheme: "https", Host: "observe.example.com"}, logger,
+	w.obs = observations.New(d.DB, access, freezer{}, links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false), logger,
 		observations.WithOutputs(w.dash, annotations.New(d.DB, access)), observations.WithPlacement(w.dash.Placement()))
 	w.svc, err = findings.New(d.DB, access, w.dash, w.obs, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.svc.ResolveExistingWith(search.New(d.DB, access, &url.URL{Scheme: "https", Host: "observe.example.com"}))
+	w.svc.ResolveExistingWith(search.New(d.DB, access, links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false)))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(func(api auth.Routes) {
-		findings.NewHandler(w.svc, func(f findings.Finding) string {
+		findings.NewHandler(w.svc, func(_ context.Context, f findings.Finding) string {
 			if !f.Saved() {
 				return ""
 			}

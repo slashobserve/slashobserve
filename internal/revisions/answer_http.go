@@ -89,7 +89,7 @@ func (h *ObserveHandler) saveAnswer(c *gin.Context) {
 	if saved.Outcome == AnswerCreated {
 		status = http.StatusCreated
 	}
-	c.JSON(status, savedAnswerJSON{ObservationID: saved.ObservationID, URL: h.opts.ObservationURL(saved.ObservationID), Replayed: saved.Outcome == AnswerUnchanged, Outcome: saved.Outcome})
+	c.JSON(status, savedAnswerJSON{ObservationID: saved.ObservationID, URL: h.opts.ObservationURL(c.Request.Context(), saved.ObservationID), Replayed: saved.Outcome == AnswerUnchanged, Outcome: saved.Outcome})
 }
 
 type SharedAnswer struct {

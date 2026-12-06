@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/links"
 )
 
 func TestMain(m *testing.M) {
@@ -83,7 +84,7 @@ type env struct {
 func newEnv(t *testing.T, options ...HandlerOption) *env {
 	d := dbtest.New(t)
 	e := &env{t: t, d: d, engine: gin.New(), people: map[string]auth.Principal{}}
-	e.service = New(d.DB, folders.NewAccess(d.DB), registry(t), nil, slog.Default())
+	e.service = New(d.DB, folders.NewAccess(d.DB), registry(t), links.Base{}, slog.Default())
 	group := e.engine.Group("/api/v1", func(c *gin.Context) {
 		p := e.people[c.GetHeader("X-As")]
 		ctx := datasource.WithAccess(auth.WithPrincipal(c.Request.Context(), p), datasource.Access{By: p})

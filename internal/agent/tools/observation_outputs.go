@@ -103,7 +103,7 @@ func (r *Registry) makeDashboard(ctx context.Context, input json.RawMessage) (Re
 		return r.observationOutputFailure(ctx, "Made a dashboard from an observation", err)
 	}
 	existing := !created
-	return success("Made dashboard "+dash.ID, r.savedOut(dash, ver, &existing)), nil
+	return success("Made dashboard "+dash.ID, r.savedOut(ctx, dash, ver, &existing)), nil
 }
 
 func (r *Registry) observationOutputFailure(ctx context.Context, step string, err error) (Result, error) {

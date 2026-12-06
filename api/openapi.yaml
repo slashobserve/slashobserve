@@ -619,7 +619,7 @@ components:
           format: date-time
         sign_in_url:
           type: string
-          description: The address to share with the person; signing in there with the invited email uses the invite.
+          description: The address to share with the person; signing in there with the invited email uses the invite. In multi mode it returns the person to the inviting workspace's base, `/login?return_to=/w/<slug>/`.
         member:
           type: boolean
           description: >-
@@ -10285,7 +10285,7 @@ components:
           format: uuid
         url:
           type: string
-          description: The web app path of the dashboard.
+          description: The web app path of the dashboard, under the workspace's base in multi mode.
     FetchGrafanaLinkRequest:
       type: object
       additionalProperties: false
@@ -10413,7 +10413,7 @@ components:
           description: "`pub_` plus 43 base64url characters, returned only in this response."
         url:
           type: string
-          description: The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/p/<token>`.
+          description: The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/p/<token>`, or `<SLASHOBSERVE_PUBLIC_URL>/w/<slug>/p/<token>` in multi mode.
     PublicDashboard:
       type: object
       additionalProperties: false
@@ -10978,7 +10978,7 @@ components:
           description: How many messages the observation's discussion thread holds, replies included; 0 while it has no thread.
         url:
           type: string
-          description: "`<SLASHOBSERVE_PUBLIC_URL>/o/<id>`."
+          description: "`<SLASHOBSERVE_PUBLIC_URL>/o/<id>`, or `<SLASHOBSERVE_PUBLIC_URL>/w/<slug>/o/<id>` in multi mode."
         created_by:
           $ref: "#/components/schemas/Actor"
         created_at:
@@ -11546,7 +11546,7 @@ components:
           description: "`pub_` plus 43 base64url characters, returned only in this response."
         url:
           type: string
-          description: The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/rca/<token>`.
+          description: The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/rca/<token>`, or `<SLASHOBSERVE_PUBLIC_URL>/w/<slug>/rca/<token>` in multi mode.
     PublicRCA:
       type: object
       additionalProperties: false

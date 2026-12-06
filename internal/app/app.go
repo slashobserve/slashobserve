@@ -525,18 +525,19 @@ func Run(ctx context.Context, set extension.Set) error {
 	annotationsService := annotations.New(database, folderAccess, annotations.WithPanels(dashboardsService))
 	annotationsHandler := annotations.NewHandler(annotationsService, logger)
 	activityStore := activity.NewStore(database, folderAccess)
-	searchService := search.New(database, folderAccess, cfg.PublicURL)
-	savedSearchesService := savedsearches.New(database, folderAccess, registry, cfg.PublicURL, logger)
-	observationsService := observations.New(database, folderAccess, proxyHandler, cfg.PublicURL, logger, observations.WithOutputs(dashboardsService, annotationsService), observations.WithPlacement(dashboardsService.Placement()))
+	linkBase := links.NewBase(cfg.PublicURL, served, cfg.Workspaces == config.WorkspacesMulti)
+	searchService := search.New(database, folderAccess, linkBase)
+	savedSearchesService := savedsearches.New(database, folderAccess, registry, linkBase, logger)
+	observationsService := observations.New(database, folderAccess, proxyHandler, linkBase, logger, observations.WithOutputs(dashboardsService, annotationsService), observations.WithPlacement(dashboardsService.Placement()))
 	findingsService, err := findings.New(database, folderAccess, dashboardsService, observationsService, logger)
 	if err != nil {
 		return described("findings_setup_failed", err)
 	}
-	publicLinks := public.New(database, folderAccess, dashboardsService, registry, cfg.PublicURL, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
+	publicLinks := public.New(database, folderAccess, dashboardsService, registry, linkBase, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
 	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"
 	viewersService := viewers.New(database)
-	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, PublicURL: cfg.PublicURL, Logger: logger, Job: healthJob})
+	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, Links: linkBase, Logger: logger, Job: healthJob})
 	threadsService := threads.NewService(database, folderAccess, dashboardsService, annotationsService, observationsService, proposalsService)
 	proposalsService.OnClosed(threadsService)
 	threadsService.ShowAnswersWith(findingsService.ShowIn, findingsService.HideFrom)
@@ -546,11 +547,13 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
 	findingsService.ResolveExistingWith(searchService)
-	findingURL := savedFindingURL(cfg.PublicURL)
+	findingURL := savedFindingURL(linkBase)
 	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{
-		DashboardURL:       func(id, title string) string { return links.Dashboard(cfg.PublicURL, id, title) },
-		ObservationURL:     func(id string) string { return links.Observation(cfg.PublicURL, id) },
+		DashboardURL: func(ctx context.Context, id, title string) string {
+			return links.Dashboard(linkBase.For(ctx), id, title)
+		},
+		ObservationURL:     func(ctx context.Context, id string) string { return links.Observation(linkBase.For(ctx), id) },
 		Finding:            findingOfRequest(findingsService, findingURL),
 		SaveAnswer:         saveAnswerOf(findingsService),
 		ShareAnswer:        shareAnswerOf(threadsService),
@@ -606,7 +609,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
-		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
+		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, Links: linkBase, InternalURL: sidecar.internalURL(),
 		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
@@ -654,7 +657,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		DraftQueue:     sidecar.draftQueue(),
 		ModelListQueue: sidecar.modelListQueue(),
 		DraftBudget:    draftbudget.New(database),
-		PublicURL:      cfg.PublicURL,
+		Links:          linkBase,
 		MCPSources:     mcpSourcesService,
 		Models:         providers,
 		PublicLinks:    publicLinks,
@@ -788,11 +791,11 @@ func Run(ctx context.Context, set extension.Set) error {
 			accessrequests.NewHandler(accessRequests, logger),
 			proposals.NewHandler(proposalsService, folderAccess.RequireDashboard(folders.NeedView), logger),
 			imports.NewHandler(importsService, folderAccess),
-			grafanaconn.NewHandler(grafanaService),
+			grafanaconn.NewHandler(grafanaService, linkBase),
 			webhooks.NewHandler(webhooksService, logger),
 			secretkeys.NewHandler(keyring, logger),
 			workspacesettings.NewHandler(workspaceSettings, logger),
-			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, PublicURL: cfg.PublicURL, Logger: logger})),
+			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, Links: linkBase, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
 			activity.NewHandler(activityStore, logger),
 			trail.NewHandler(auditReader, authService, logger),
@@ -872,22 +875,22 @@ func readableDatasourceNames(registry *datasource.Registry) findings.DatasourceN
 	}
 }
 
-func savedFindingURL(publicURL *url.URL) func(findings.Finding) string {
-	return func(f findings.Finding) string {
+func savedFindingURL(base links.Base) func(context.Context, findings.Finding) string {
+	return func(ctx context.Context, f findings.Finding) string {
 		if !f.Saved() {
 			return ""
 		}
-		return links.Observation(publicURL, f.ObservationID)
+		return links.Observation(base.For(ctx), f.ObservationID)
 	}
 }
 
-func findingOfRequest(service *findings.Service, findingURL func(f findings.Finding) string) func(context.Context, auth.Principal, pgtype.UUID) (json.RawMessage, bool, error) {
+func findingOfRequest(service *findings.Service, findingURL func(ctx context.Context, f findings.Finding) string) func(context.Context, auth.Principal, pgtype.UUID) (json.RawMessage, bool, error) {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (json.RawMessage, bool, error) {
 		f, found, err := service.ForRequest(ctx, by, requestID)
 		if err != nil || !found {
 			return nil, found, err
 		}
-		raw, err := json.Marshal(findings.JSONOf(f, findingURL(f)))
+		raw, err := json.Marshal(findings.JSONOf(f, findingURL(ctx, f)))
 		return raw, err == nil, err
 	}
 }
@@ -895,7 +898,7 @@ func findingOfRequest(service *findings.Service, findingURL func(f findings.Find
 type threadAnswers struct {
 	findings *findings.Service
 	runs     *revisions.Service
-	url      func(f findings.Finding) string
+	url      func(ctx context.Context, f findings.Finding) string
 }
 
 func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgtype.UUID) (threads.Answer, bool, error) {
@@ -903,7 +906,7 @@ func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgt
 	if err != nil || !found {
 		return threads.Answer{}, false, err
 	}
-	answer, err := answerOf(run, f, by, a.url(f))
+	answer, err := answerOf(run, f, by, a.url(ctx, f))
 	if err != nil {
 		return threads.Answer{}, false, err
 	}

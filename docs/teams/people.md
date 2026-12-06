@@ -19,6 +19,7 @@ You send the sign-in link yourself.
 1. Choose **People** in the sidebar, then **Invite people**.
 2. Enter the email, pick the **Role** the person should have, and confirm.
    The dialog shows the sign-in link, which is the `/login` page of your server.
+   On a server with several workspaces, the link returns the person to your workspace after they sign in.
 3. Choose **Copy** and send the link.
    The invite appears under **Pending invites**, where you can change its role, choose **Copy sign-in link** again or choose **Withdraw** and confirm.
 

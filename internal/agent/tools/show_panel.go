@@ -193,7 +193,7 @@ func (r *Registry) adhocPanel(ctx context.Context, in showPanelInput, points int
 	dash.Panels[0].Title = title
 	from, to := cmp.Or(in.From, defaultFrom), cmp.Or(in.To, defaultTo)
 	openURL := func(ran queryproxy.Result) string {
-		return r.exploreURL(inst, exploredQuery(in, ran), from, to)
+		return r.exploreURL(ctx, inst, exploredQuery(in, ran), from, to)
 	}
 	return shownPanel{
 		title:       title,
@@ -216,15 +216,15 @@ func exploredQuery(in showPanelInput, ran queryproxy.Result) string {
 	return ran.Queries[0].Executed
 }
 
-func (r *Registry) exploreURL(inst datasource.Instance, query, from, to string) string {
+func (r *Registry) exploreURL(ctx context.Context, inst datasource.Instance, query, from, to string) string {
 	address := url.Values{"from": {from}, "to": {to}, "q": {query}}
 	switch t := typeOf(inst); {
 	case t == spec.Prometheus:
-		return links.Metrics(r.deps.PublicURL, inst.UID, address)
+		return links.Metrics(r.deps.Links.For(ctx), inst.UID, address)
 	case isSpanStore(t):
-		return links.Traces(r.deps.PublicURL, inst.UID, address)
+		return links.Traces(r.deps.Links.For(ctx), inst.UID, address)
 	}
-	return links.Logs(r.deps.PublicURL, inst.UID, address)
+	return links.Logs(r.deps.Links.For(ctx), inst.UID, address)
 }
 
 func (r *Registry) savedPanel(ctx context.Context, in showPanelInput, points int) (shownPanel, Result, bool, error) {
@@ -257,7 +257,7 @@ func (r *Registry) panelOfDashboard(ctx context.Context, dashboardID string, d *
 	if !exists {
 		return shownPanel{}, toolError(string(queryproxy.CodePanelNotFound), "this dashboard has no panel "+clip(in.Panel, maxStepNameBytes)), false, nil
 	}
-	link := links.Dashboard(r.deps.PublicURL, dashboardID, d.Title)
+	link := links.Dashboard(r.deps.Links.For(ctx), dashboardID, d.Title)
 	entry, found := d.FindDataPanel(in.Panel)
 	if !found || !slices.Contains(chartTypes, listed.Panel.Type) {
 		return shownPanel{}, invalid("panel %s is a %s panel, which the chart view does not draw; open %s", listed.Panel.ID, listed.Panel.Type, link), false, nil

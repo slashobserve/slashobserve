@@ -557,7 +557,7 @@ The panel shows the server's reason when you lack it, when the observation is in
 ### Share a revision over HTTP
 
 A person with Manage on the folder creates a link with `POST /api/v1/observations/{id}/rcas/{revision}/public-links`, and revokes it with `DELETE /api/v1/observations/{id}/public-links/{link_id}`.
-The link's address is `<public url>/rca/<token>`, and the token is shown once, when the link is created.
+The link's address is `<public url>/rca/<token>`, or `<public url>/w/<slug>/rca/<token>` on a server with several workspaces, and the token is shown once, when the link is created.
 A link can expire at a time you choose, and it stops working then; revoking it stops it at once.
 An observation has at most 20 links across all its revisions, and one more answers 409 `too_many_links`.
 

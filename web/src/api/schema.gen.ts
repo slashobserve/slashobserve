@@ -5378,7 +5378,7 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
-            /** @description The address to share with the person; signing in there with the invited email uses the invite. */
+            /** @description The address to share with the person; signing in there with the invited email uses the invite. In multi mode it returns the person to the inviting workspace's base, `/login?return_to=/w/<slug>/`. */
             sign_in_url: string;
             /** @description True when someone with this email, ignoring case, has signed in already, for example a person whose email changed to it after the invite was sent. The invite is never applied to a person who has signed in before, so it will not apply; withdraw it. Always false on the invite `POST /invites` returns. */
             member: boolean;
@@ -10411,7 +10411,7 @@ export interface components {
         GrafanaResolved: {
             /** Format: uuid */
             dashboard_id: string;
-            /** @description The web app path of the dashboard. */
+            /** @description The web app path of the dashboard, under the workspace's base in multi mode. */
             url: string;
         };
         FetchGrafanaLinkRequest: {
@@ -10486,7 +10486,7 @@ export interface components {
             link: components["schemas"]["PublicLink"];
             /** @description `pub_` plus 43 base64url characters, returned only in this response. */
             token: string;
-            /** @description The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/p/<token>`. */
+            /** @description The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/p/<token>`, or `<SLASHOBSERVE_PUBLIC_URL>/w/<slug>/p/<token>` in multi mode. */
             url: string;
         };
         PublicDashboard: {
@@ -10805,7 +10805,7 @@ export interface components {
             can_pin: boolean;
             /** @description How many messages the observation's discussion thread holds, replies included; 0 while it has no thread. */
             message_count: number;
-            /** @description `<SLASHOBSERVE_PUBLIC_URL>/o/<id>`. */
+            /** @description `<SLASHOBSERVE_PUBLIC_URL>/o/<id>`, or `<SLASHOBSERVE_PUBLIC_URL>/w/<slug>/o/<id>` in multi mode. */
             url: string;
             created_by: components["schemas"]["Actor"];
             /** Format: date-time */
@@ -11123,7 +11123,7 @@ export interface components {
             link: components["schemas"]["RCAPublicLink"];
             /** @description `pub_` plus 43 base64url characters, returned only in this response. */
             token: string;
-            /** @description The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/rca/<token>`. */
+            /** @description The address that opens the link, `<SLASHOBSERVE_PUBLIC_URL>/rca/<token>`, or `<SLASHOBSERVE_PUBLIC_URL>/w/<slug>/rca/<token>` in multi mode. */
             url: string;
         };
         /** @description A published RCA as a public link shows it, which is the RCA without the observation id and without actor ids. */

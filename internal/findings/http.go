@@ -1,6 +1,7 @@
 package findings
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -338,7 +339,7 @@ func JSONOf(f Finding, url string) FindingJSON {
 
 type Handler struct {
 	service    *Service
-	findingURL func(f Finding) string
+	findingURL func(ctx context.Context, f Finding) string
 	logger     *slog.Logger
 }
 
@@ -346,7 +347,7 @@ func MarkDeprecated(c *gin.Context) {
 	c.Header("Deprecation", deprecationValue)
 }
 
-func NewHandler(service *Service, findingURL func(f Finding) string, logger *slog.Logger) *Handler {
+func NewHandler(service *Service, findingURL func(ctx context.Context, f Finding) string, logger *slog.Logger) *Handler {
 	return &Handler{service: service, findingURL: findingURL, logger: logger}
 }
 
@@ -392,8 +393,8 @@ func (h *Handler) shareTargets(c *gin.Context) {
 	}
 }
 
-func (h *Handler) render(f Finding) FindingJSON {
-	return JSONOf(f, h.findingURL(f))
+func (h *Handler) render(ctx context.Context, f Finding) FindingJSON {
+	return JSONOf(f, h.findingURL(ctx, f))
 }
 
 func (h *Handler) list(c *gin.Context) {
@@ -425,7 +426,7 @@ func (h *Handler) list(c *gin.Context) {
 	}
 	body := findingListJSON{Findings: make([]FindingJSON, len(rows))}
 	for i, f := range rows {
-		body.Findings[i] = h.render(f)
+		body.Findings[i] = h.render(c.Request.Context(), f)
 	}
 	if next != "" {
 		body.NextCursor = &next
@@ -447,7 +448,7 @@ func (h *Handler) get(c *gin.Context) {
 	if f.Saved() {
 		c.Header("Link", "</api/v1/observations/"+f.ObservationID+">; rel=\"successor-version\"")
 	}
-	c.JSON(http.StatusOK, envelopeOf(h.render(f), f.Folder, f.Abilities))
+	c.JSON(http.StatusOK, envelopeOf(h.render(c.Request.Context(), f), f.Folder, f.Abilities))
 }
 
 func (h *Handler) saveDashboard(c *gin.Context) {

@@ -52,8 +52,8 @@ type observationManagedOut struct {
 	ChatRename revisions.SharedTitle `json:"chat_rename,omitempty"`
 }
 
-func (r *Registry) observationManaged(o observations.Observation) observationManagedOut {
-	return observationManagedOut{ObservationID: o.ID, Title: o.Title, State: string(o.State), FolderID: o.FolderID, URL: r.deps.Observations.URL(o.ID), ChatRename: o.ChatRename}
+func (r *Registry) observationManaged(ctx context.Context, o observations.Observation) observationManagedOut {
+	return observationManagedOut{ObservationID: o.ID, Title: o.Title, State: string(o.State), FolderID: o.FolderID, URL: r.deps.Observations.URL(ctx, o.ID), ChatRename: o.ChatRename}
 }
 
 func (r *Registry) observationManageFailure(ctx context.Context, step string, err error) (Result, error) {
@@ -102,7 +102,7 @@ func (r *Registry) updateObservation(ctx context.Context, input json.RawMessage)
 	if err != nil {
 		return r.observationManageFailure(ctx, "Updated an observation", err)
 	}
-	return success("Updated observation "+o.ID+chatRenameNote[o.ChatRename], r.observationManaged(o)), nil
+	return success("Updated observation "+o.ID+chatRenameNote[o.ChatRename], r.observationManaged(ctx, o)), nil
 }
 
 var chatRenameNote = map[revisions.SharedTitle]string{
@@ -134,7 +134,7 @@ func (r *Registry) moveObservation(ctx context.Context, input json.RawMessage) (
 	if err != nil {
 		return r.observationManageFailure(ctx, "Moved an observation", err)
 	}
-	return success("Moved observation "+o.ID, r.observationManaged(o)), nil
+	return success("Moved observation "+o.ID, r.observationManaged(ctx, o)), nil
 }
 
 func (r *Registry) reopenObservation(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -156,5 +156,5 @@ func (r *Registry) reopenObservation(ctx context.Context, input json.RawMessage)
 	if err != nil {
 		return r.observationManageFailure(ctx, "Reopened an observation", err)
 	}
-	return success("Reopened observation "+o.ID, r.observationManaged(o)), nil
+	return success("Reopened observation "+o.ID, r.observationManaged(ctx, o)), nil
 }

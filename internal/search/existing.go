@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -104,7 +105,7 @@ func (s *Service) Existing(ctx context.Context, by auth.Principal, r ExistingReq
 		if verdict.Grade == GradeNone {
 			continue
 		}
-		out.Matches = append(out.Matches, s.matchOf(row, verdict))
+		out.Matches = append(out.Matches, matchOf(s.links.For(ctx), row, verdict))
 	}
 	slices.SortFunc(out.Matches, compareMatches)
 	if limit := cmp.Or(r.Limit, MaxExistingMatches); len(out.Matches) > limit {
@@ -137,8 +138,8 @@ func candidateOf(row dbsqlc.ExistingCandidatesRow) Candidate {
 	}
 }
 
-func (s *Service) matchOf(row dbsqlc.ExistingCandidatesRow, v Verdict) Match {
-	m := s.matchAt(Kind(row.Kind), row.ID.String(), row.Title, row.FolderID.String(), row.FolderTitle, row.Owner, row.ChangedBy, row.ChangedAt.Time)
+func matchOf(base *url.URL, row dbsqlc.ExistingCandidatesRow, v Verdict) Match {
+	m := matchAt(base, Kind(row.Kind), row.ID.String(), row.Title, row.FolderID.String(), row.FolderTitle, row.Owner, row.ChangedBy, row.ChangedAt.Time)
 	m.Grade, m.Score, m.Why = v.Grade, v.Score, v.Why
 	return m
 }
@@ -198,18 +199,19 @@ func (s *Service) Resolve(ctx context.Context, by auth.Principal, refs []Ref) ([
 		return nil, fmt.Errorf("resolve existing matches: %w", err)
 	}
 	out := make([]Match, len(rows))
+	base := s.links.For(ctx)
 	for i, row := range rows {
-		out[i] = s.matchAt(Kind(row.Kind), row.ID.String(), row.Title, row.FolderID.String(), row.FolderTitle, row.Owner, row.ChangedBy, row.ChangedAt.Time)
+		out[i] = matchAt(base, Kind(row.Kind), row.ID.String(), row.Title, row.FolderID.String(), row.FolderTitle, row.Owner, row.ChangedBy, row.ChangedAt.Time)
 	}
 	return out, nil
 }
 
-func (s *Service) matchAt(kind Kind, id, title, folderID, folderTitle, owner, changedBy string, changedAt time.Time) Match {
+func matchAt(base *url.URL, kind Kind, id, title, folderID, folderTitle, owner, changedBy string, changedAt time.Time) Match {
 	m := Match{Kind: kind, ID: id, Title: title, Folder: ResultFolder{ID: folderID, Title: folderTitle}, Owner: owner, ChangedBy: changedBy, ChangedAt: changedAt.UTC()}
 	if kind == KindDashboard {
-		m.URL = links.Dashboard(s.publicURL, id, title)
+		m.URL = links.Dashboard(base, id, title)
 	} else {
-		m.URL = links.Observation(s.publicURL, id)
+		m.URL = links.Observation(base, id)
 	}
 	return m
 }

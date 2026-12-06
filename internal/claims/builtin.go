@@ -90,11 +90,11 @@ func (s *Service) modelFor(ctx context.Context, c Claimer, req revisions.Request
 	return settings, nil
 }
 
-func (s *Service) sessionBase(c Claimer) *url.URL {
+func (s *Service) sessionBase(ctx context.Context, c Claimer) *url.URL {
 	if c.Kind == revisions.AssignBuiltin && s.internalURL != nil {
-		return s.internalURL
+		return s.links.Under(ctx, s.internalURL)
 	}
-	return s.publicURL
+	return s.links.For(ctx)
 }
 
 func (s *Service) ReleaseHeld(ctx context.Context, c Claimer) error {
