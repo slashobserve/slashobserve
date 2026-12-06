@@ -551,14 +551,15 @@ A workspace an install Admin creates moves through these states: a server serves
 
 | State | Meaning | Actions |
 | --- | --- | --- |
-| `active` | Served: its members sign in to it, and its jobs, triggers and webhooks run. | `suspend`, `delete` |
-| `suspended` | Not served: requests, jobs and triggers stop, and its data is kept and still pruned. | `resume`, `delete` |
+| `active` | Served: its members sign in to it, and its jobs, triggers and webhooks run. | `rename`, `suspend`, `delete` |
+| `suspended` | Not served: requests, jobs and triggers stop, and its data is kept and still pruned. | `rename`, `resume`, `delete` |
 | `deleting` | Not served; once every server has stopped serving it, the server deletes its data. | - |
 | `purged` | Its data and its secret keys are gone; its audit events stay until audit retention removes them. Final. | - |
 
 | Action | From | To | Event | By |
 | --- | --- | --- | --- | --- |
 | `create` | - | `active` | `workspace.create` | install admin |
+| `rename` | `active`, `suspended` | - | `workspace.update` | install admin |
 | `suspend` | `active` | `suspended` | `workspace.suspend` | install admin |
 | `resume` | `suspended` | `active` | `workspace.resume` | install admin |
 | `delete` | `active`, `suspended` | `deleting` | `workspace.delete` | install admin |

@@ -25,7 +25,7 @@ type MemberRemoval struct {
 	Folders int64
 }
 
-func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgtype.UUID, role Role) (MemberChange, error) {
+func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal, slug string, userID pgtype.UUID, role Role) (MemberChange, error) {
 	user, err := lockForMembership(ctx, q, userID)
 	if err != nil {
 		return MemberChange{}, err
@@ -33,7 +33,9 @@ func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal
 	if source := RoleSource(user.RoleSource); source.Locked() {
 		return MemberChange{}, &RoleLockedError{Source: source}
 	}
-	decision := ResolveRole(RoleInputs{Email: user.Email, Groups: user.Groups, FirstUser: user.FirstUser, Manual: &role, Place: s.placeOf(ctx, true)}, s.cfg.RolePolicy)
+	place := s.placeOf(ctx, true)
+	place.Slug = slug
+	decision := ResolveRole(RoleInputs{Email: user.Email, Groups: user.Groups, FirstUser: user.FirstUser, Manual: &role, Place: place}, s.cfg.RolePolicy)
 	if err := s.writeRole(ctx, q, userID, decision); err != nil {
 		return MemberChange{}, err
 	}

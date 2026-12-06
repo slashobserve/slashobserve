@@ -1,0 +1,369 @@
+workspaces:
+  get:
+    operationId: listWorkspaces
+    x-workspaces: multi
+    x-audit: { none: "list read; lists are not recorded" }
+    summary: List the install's workspaces.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      Workspaces are sorted by when they were created, the first workspace first, and include suspended and deleting ones.
+    responses:
+      "200":
+        description: Every workspace that is not purged.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/WorkspaceList"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: createWorkspace
+    x-workspaces: multi
+    x-audit: { action: workspace.create, target: { kind: workspace } }
+    summary: Create a workspace.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      The slug names the workspace in URLs and in `group=slug:role` mappings and never changes.
+      The workspace starts active with no members; every server serves it within seconds.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/CreateWorkspaceRequest"
+    responses:
+      "201":
+        description: The workspace is created.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Workspace"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "409":
+        description: Another workspace, purged ones included, has this slug (`slug_taken`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+workspaces-id:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  patch:
+    operationId: updateWorkspace
+    x-workspaces: multi
+    x-audit: { action: workspace.update, target: { kind: workspace, id: path.id } }
+    summary: Rename, suspend or resume a workspace.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      `name` renames the workspace and `state` suspends (`suspended`) or resumes (`active`) it; a field left out is unchanged, and a state the workspace is already in changes nothing.
+      A suspended workspace is not served: its members cannot sign in to it, and its jobs, triggers and webhooks stop until it is resumed.
+      The first workspace can be renamed but never suspended (`first_workspace`), and a deleting workspace changes no more (`invalid_transition`).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/UpdateWorkspaceRequest"
+    responses:
+      "200":
+        description: The workspace after the change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Workspace"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The first workspace cannot be suspended (`first_workspace`), or the workspace's state does not allow the change (`invalid_transition`).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+                - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: deleteWorkspace
+    x-workspaces: multi
+    x-audit: { action: workspace.delete, target: { kind: workspace, id: path.id } }
+    summary: Delete a workspace and, once no server serves it, its data.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      The workspace moves to `deleting` and stops being served at once; the `workspace_purge` job then deletes its data and secret keys in batches and marks it `purged`.
+      Its audit events stay until audit retention removes them. Deleting cannot be undone, and the first workspace is never deleted (`first_workspace`).
+    responses:
+      "200":
+        description: The workspace, now deleting.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Workspace"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The first workspace cannot be deleted (`first_workspace`), or the workspace is already deleting (`invalid_transition`).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+                - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+workspaces-id-members:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listWorkspaceMembers
+    x-workspaces: multi
+    x-audit: { none: "list read; lists are not recorded" }
+    summary: List a workspace's members, earliest first.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      Members are ordered by when they joined the workspace, so paging stays stable while people join.
+    parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      - name: cursor
+        in: query
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of members.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/WorkspaceMemberList"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+workspaces-id-members-userid:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    operationId: setWorkspaceMember
+    x-workspaces: multi
+    x-audit: { action: member.set_role, target: { kind: workspace, id: path.id } }
+    summary: Add a person to a workspace or change their role in it.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      The person must have signed in once. The role is recorded as chosen by an install Admin (`manual`).
+      A role that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping decides is locked and answers 409 with code `role_locked`, since the next sign-in would set it again.
+      A deleting workspace takes no new members (`workspace_deleting`).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/SetWorkspaceMemberRequest"
+    responses:
+      "200":
+        description: The member with their role.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/WorkspaceMember"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The role is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: removeWorkspaceMember
+    x-workspaces: multi
+    x-audit: { action: member.remove, target: { kind: workspace, id: path.id } }
+    summary: Remove a person from a workspace.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      In one transaction the membership, the person's team memberships and folder grants in the workspace go, and the agents they connected to it are disconnected.
+      Their dashboards, observations and other saved work stay in the workspace.
+      A membership that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping gives is locked (`role_locked`), since the next sign-in would add it again.
+    responses:
+      "204":
+        description: The person is no longer a member.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The membership is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+install-admins-userid:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    operationId: grantInstallAdmin
+    x-workspaces: multi
+    x-audit: { action: install_admin.grant, target: { kind: user, id: path.user_id } }
+    summary: Make a person an install Admin.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      An install Admin manages every workspace, its members and the install's people; it gives no role inside a workspace.
+      Granting someone who is already an install Admin changes nothing.
+    responses:
+      "204":
+        description: The person is an install Admin.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: revokeInstallAdmin
+    x-workspaces: multi
+    x-audit: { action: install_admin.revoke, target: { kind: user, id: path.user_id } }
+    summary: Stop a person being an install Admin.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      Only a grant made through this API can be revoked; one from SLASHOBSERVE_ADMIN_EMAILS or being the first person is locked (`role_locked`).
+      The last install Admin cannot be revoked (`last_admin`). Revoking someone who is not an install Admin changes nothing.
+    responses:
+      "204":
+        description: The person is not an install Admin.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The grant is locked (`role_locked`) or the person is the last install Admin (`last_admin`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+install-users:
+  get:
+    operationId: listInstallUsers
+    x-workspaces: multi
+    x-audit: { none: "list read; lists are not recorded" }
+    summary: List everyone who has signed in to the install, earliest first.
+    description: >-
+      Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
+      People are ordered by when they first signed in, so paging stays stable while people sign in.
+      Use it to find someone's id before adding them to a workspace.
+    parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      - name: cursor
+        in: query
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of people.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/InstallUserList"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
