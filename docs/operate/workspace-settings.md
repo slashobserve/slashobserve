@@ -21,13 +21,15 @@ The page shows these settings:
 | --- | --- | --- |
 | Name | none | What people see for the workspace. 1 to 80 characters on one line. The slug that names its [provisioning folder](provisioning.md#provision-each-workspace-from-its-own-folder) does not change. |
 | Activity retention | `activity_retention` | How long to keep activity events, from `24h` to `87600h`. The page writes it in days. |
-| Spend a day | `agent_daily_max_cost_usd` | What the built-in agent may spend in one UTC day, in US dollars. `0` is no limit. |
-| Spend a run | `agent_run_max_cost_usd` | The cost cap of one run, in US dollars. `0` is no limit. |
+| Spend a day | `agent_daily_max_cost_usd` | What the built-in agent may spend in one UTC day, in US dollars. Leave it empty for no limit. |
+| Spend a run | `agent_run_max_cost_usd` | The cost cap of one run, in US dollars. Leave it empty for no limit. |
 | Model calls | `agent_run_max_model_calls` | Model calls one attempt of a built-in run may make, `20` to `2000`. Leave it empty for no limit. |
-| Run time limit | `agent_run_timeout` | The cap on one agent run. `0` is no limit. |
+| Run time limit | `agent_run_timeout` | The cap on one agent run. The page writes it in minutes, and an empty field is no limit. |
 | Allowed domains | none | The [outbound access](outbound-access.md) list, in its own card on the page. |
 
-Audit retention and sign-in show on the page as read-only, because they belong to the whole install and stay in the server's environment.
+An emptied field returns the setting to its default.
+Audit retention shows on the page as read-only, because it belongs to the whole install and stays in the server's environment, and sign-in has its own section.
+The page leaves out the workspace's address and the install Admin's controls over limits, which come with several workspaces on one server.
 
 ## Settings the environment gives
 

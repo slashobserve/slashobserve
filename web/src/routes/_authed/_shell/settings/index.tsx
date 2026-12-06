@@ -25,6 +25,7 @@ import {
   type SettingsPanel,
   type SettingsSectionId,
 } from "@/settings/sections"
+import { WorkspaceSection } from "@/settings/workspace-section"
 import { ServerSection } from "@/settings/server-section"
 import { SettingsNav, SettingsSectionSelect } from "@/settings/settings-nav"
 import { SignInSection } from "@/settings/sign-in-section"
@@ -129,6 +130,8 @@ function SelectedSection({
       return <HomeDashboardSection />
     case "connected-agents":
       return <ConnectedAgentsSection />
+    case "workspace":
+      return <WorkspaceSection />
     case "server":
       return <ServerSection />
     case "sign-in":

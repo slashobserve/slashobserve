@@ -145,7 +145,7 @@ const adminLinks: Record<string, FailureLink> = {
   daily_spend_limit: {
     label: "Open settings",
     to: "/settings",
-    hash: "server",
+    hash: "workspace",
   },
 }
 

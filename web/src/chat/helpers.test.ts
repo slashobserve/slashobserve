@@ -785,7 +785,7 @@ describe("failure texts", () => {
     expect(failureAdminLink("daily_spend_limit", true)).toEqual({
       label: "Open settings",
       to: "/settings",
-      hash: "server",
+      hash: "workspace",
     })
     expect(failureAdminLink("daily_spend_limit", false)).toBeNull()
     expect(failureAdminLink(null, true)).toBeNull()
@@ -796,7 +796,7 @@ describe("failure texts", () => {
     expect(failureText(null)).toBeNull()
     expect(failureText("nope")).toBeNull()
     expect(failureText("daily_run_limit")?.meaning).toBe(
-      "The workspace reached its limit of agent runs for the day, so the run did not start.",
+      "The workspace reached its limit of agent runs for the day, so the run did not start."
     )
     expect(failureText("canceled")?.next).toBe(
       "Save what was built, continue it, or try again."
