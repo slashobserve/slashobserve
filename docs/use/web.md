@@ -3,9 +3,15 @@ title: Addresses and viewing tools in the web app
 description: The short addresses of Home, the inbox, dashboards, folders, chats, builds, observations, proposals, agents, logs and traces, their title slugs and old forms, the base a workspace adds to them, selecting a panel to act on it and arranging panels, the tools for viewing a dashboard at full size, in Inspect and on a phone, with the dashboards list and a dashboard's More menu, a pointer to TV mode, the sidebar, and the light and dark theme.
 ---
 
-This page covers how to find your way around the web app and how to view a dashboard.
+This page helps anyone who uses the web app find their way around it and view a dashboard.
 Every page that belongs to one dashboard, folder or agent request has a short address you can paste into an incident, a runbook or a chat.
 The sections below follow what you want to do, and the Reference at the end lists every address and key.
+
+## Before you start
+
+- Sign in as a person who can view the dashboards you work with.
+- A task that needs more, such as Edit on a dashboard or the Editor role, says so where it occurs.
+- To use the app on a phone, open the same address in the phone's browser; [Use the app on a phone or a narrow screen](#use-the-app-on-a-phone-or-a-narrow-screen) says what changes.
 
 ## Share the address of a page
 
@@ -615,3 +621,11 @@ The **More** menu of a dashboard has:
   **TV mode for this folder** cycles through the folder's dashboards and is left out in a personal folder.
 - **Chart hover**, also Cmd/Ctrl+O, chooses how hovering one time chart shows on the others.
 - **Delete dashboard...**, when you can edit the dashboard, asks for confirmation.
+
+## See also
+
+- [Keyboard shortcuts](keyboard-shortcuts.md) lists every key.
+- [Public links and TV mode](public-links.md) shares a dashboard and shows it on a wall.
+- [Search](search.md) finds past work by its words.
+- [Dashboard health](dashboard-health.md) lists the dashboards with problems.
+- [Home](home.md) is the page the app opens on.
