@@ -457,7 +457,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	ctx = workspace.With(ctx, workspace.Default())
 	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
 	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()), logger)
-	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
+	appliedMigrations, boot, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -468,11 +468,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	if prepareErr != nil {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
+	ws, served, kept := boot.first, boot.served, boot.kept
 	ctx = workspace.With(ctx, ws)
-	served, kept, err := servedAtBoot(ctx, database.Queries(), ws, cfg.Workspaces)
-	if err != nil {
-		return err
-	}
 	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
@@ -1251,24 +1248,34 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
-func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
+type bootWorkspaces struct {
+	first  workspace.Workspace
+	served *workspace.Served
+	kept   *workspace.Served
+}
+
+func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, bootWorkspaces, error) {
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
-		return applied, workspace.Workspace{}, migrationExit(err)
+		return applied, bootWorkspaces{}, migrationExit(err)
 	}
 	ws, err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger)
 	if err != nil {
-		return applied, workspace.Workspace{}, err
+		return applied, bootWorkspaces{}, err
 	}
 	if err := refuseOtherWorkspaces(ctx, database.Queries(), cfg.Workspaces); err != nil {
-		return applied, workspace.Workspace{}, err
+		return applied, bootWorkspaces{}, err
 	}
 	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {
-		return applied, workspace.Workspace{}, withheld("workspace_settings_failed", err)
+		return applied, bootWorkspaces{}, withheld("workspace_settings_failed", err)
+	}
+	served, kept, err := servedAtBoot(workspace.With(ctx, ws), database.Queries(), ws, cfg.Workspaces)
+	if err != nil {
+		return applied, bootWorkspaces{}, err
 	}
 	phases.Enter(server.PhaseProvisioning)
-	return applied, ws, nil
+	return applied, bootWorkspaces{first: ws, served: served, kept: kept}, nil
 }
 
 func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, served *workspace.Served, logger *slog.Logger) error {

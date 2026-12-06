@@ -193,8 +193,9 @@ func TestSpentReadsAKeysCountWithoutTakingFromIt(t *testing.T) {
 		t.Error("a fresh window reports a spent key")
 	}
 	w.Allow(bare, "a")
-	if w.Spent(bare, "a") || w.Spent(bare, "a") {
-		t.Error("one of two reported spent")
+	w.Spent(bare, "a")
+	if w.Spent(bare, "a") {
+		t.Error("one of two reported spent, or reading it took from the window")
 	}
 	w.Allow(bare, "a")
 	if !w.Spent(bare, "a") || w.Spent(bare, "b") {

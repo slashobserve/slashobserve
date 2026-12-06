@@ -294,6 +294,17 @@ type Config struct {
 	Workspaces WorkspacesMode
 }
 
+func loadWorkspacesMode(lookup func(string) (string, bool), cfg *Config) []error {
+	switch mode := WorkspacesMode(get(lookup, envWorkspaces)); mode {
+	case "":
+	case WorkspacesSingle, WorkspacesMulti:
+		cfg.Workspaces = mode
+	default:
+		return []error{fmt.Errorf("%s: must be %s or %s, got %q", envWorkspaces, WorkspacesSingle, WorkspacesMulti, mode)}
+	}
+	return nil
+}
+
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, AuditRetention: defaultAuditRetention, Workspace: DefaultWorkspaceSettings(), Workspaces: WorkspacesSingle}
 	var errs []error
@@ -325,14 +336,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		}
 	}
 
-	switch mode := WorkspacesMode(get(lookup, envWorkspaces)); mode {
-	case "":
-	case WorkspacesSingle, WorkspacesMulti:
-		cfg.Workspaces = mode
-	default:
-		errs = append(errs, fmt.Errorf("%s: must be %s or %s, got %q", envWorkspaces, WorkspacesSingle, WorkspacesMulti, mode))
-	}
-
+	errs = append(errs, loadWorkspacesMode(lookup, &cfg)...)
 	errs = append(errs, loadURLs(lookup, &cfg)...)
 	errs = append(errs, loadOIDC(lookup, &cfg)...)
 	errs = append(errs, loadSessionTTL(lookup, &cfg)...)

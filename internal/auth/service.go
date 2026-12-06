@@ -188,7 +188,7 @@ func (s *Service) placeOf(ctx context.Context, member bool) Place {
 		w = workspace.Default()
 	}
 	first := w.ID == workspace.Default().ID
-	p := Place{Other: !first, NoDefault: s.cfg.Multi && !(first && member)}
+	p := Place{Other: !first, NoDefault: s.cfg.Multi && (!first || !member)}
 	if s.cfg.Served != nil {
 		p.Slug = s.cfg.Served.Slug(w)
 	}
