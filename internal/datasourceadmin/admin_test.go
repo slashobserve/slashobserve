@@ -25,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -680,4 +681,42 @@ func TestReconcileReportsAnUnreadableTable(t *testing.T) {
 		t.Error("reconcile on a closed pool")
 	}
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")), http.StatusInternalServerError, "internal", "internal error")
+}
+
+func TestADatasourceStillConnectsAfterItsCredentialsAreResealedWithTheWorkspaceKey(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	p := newProm(t)
+	body := promBody("metrics", p.URL)
+	body["username"] = "reader"
+	body["secrets"] = map[string]any{"password": sealedB, "headers": map[string]string{"X-Scope": sealedC}}
+	if rec := e.do(t, admin, http.MethodPost, "/datasources", body); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	ctx := workspace.With(t.Context(), workspace.Default())
+	ring := secretkeys.New(e.db.DB, sealed.Key(bytes.Repeat([]byte{7}, 32)))
+	done, err := ring.Reseal(ctx)
+	if err != nil || done.Datasources != 1 {
+		t.Fatalf("reseal = %+v, %v", done, err)
+	}
+	logger, _ := logtest.New()
+	reg, err := datasource.NewRegistry(logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := datasourceadmin.New(datasourceadmin.Deps{DB: e.db.DB, Registry: reg, Slots: &slots{total: map[string]int{}}, Key: ring, Domains: e.domains, Access: folders.NewAccess(e.db.DB), Served: workspace.NewServed(workspace.Default()), Logger: logger})
+	if err := svc.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	in, err := reg.For(admins(ctx), "metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Datasource.CheckHealth(ctx); err != nil {
+		t.Fatalf("health after the upgrade = %v", err)
+	}
+	h := p.seen()[len(p.seen())-1]
+	if h.Get("X-Scope") != sealedC || !strings.HasPrefix(h.Get("Authorization"), "Basic ") {
+		t.Errorf("the resealed credentials did not reach the datasource: %v", h)
+	}
 }

@@ -256,6 +256,7 @@ var catalog = map[Action]Spec{
 	"webhook.secret_rotate":              change(CategoryAdmin, webhookKeys),
 	"webhook.delete":                     change(CategoryAdmin, webhookKeys),
 	"webhook.skip":                       change(CategoryAdmin),
+	"workspace.secret_key_rotate":        change(CategoryAdmin),
 	"webhook.test":                       change(CategoryAdmin),
 	"mcp_client.connect":                 change(CategoryAdmin, grantKeys),
 	"mcp_client.disconnect":              change(CategoryAdmin, grantKeys),

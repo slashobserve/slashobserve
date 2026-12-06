@@ -42,12 +42,12 @@ func TestAdminsRegisterChangeAndRemoveSourcesThroughTheAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plain, err := sealed.Key(secretKey).Open(secretPurpose, row.ID, stored); err != nil || string(plain) != apiKey {
+	if plain, err := sealed.Key(secretKey).Open(t.Context(), sealed.PurposeMCPSourceSecret, row.ID, stored); err != nil || string(plain) != apiKey {
 		t.Errorf("the sealed secret does not open with its row id: %v", err)
 	}
 	other := row.ID
 	other.Bytes[0] ^= 1
-	if _, err := sealed.Key(secretKey).Open(secretPurpose, other, stored); err == nil {
+	if _, err := sealed.Key(secretKey).Open(t.Context(), sealed.PurposeMCPSourceSecret, other, stored); err == nil {
 		t.Error("the sealed secret opens for another row")
 	}
 
@@ -400,7 +400,7 @@ func TestADiscoveryThatFailsMarksTheSourceUnreachableAndSaysWhy(t *testing.T) {
 		{"the secret key changed", func(e *env) {
 			e.svc.key = sealed.Key("another key entirely")
 		}, FailureUnreadable, ""},
-		{"the secret key is gone", func(e *env) { e.svc.key = nil }, FailureNoSecretKey, ""},
+		{"the secret key is gone", func(e *env) { e.svc.key = sealed.Key(nil) }, FailureNoSecretKey, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

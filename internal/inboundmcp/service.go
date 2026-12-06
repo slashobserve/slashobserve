@@ -26,9 +26,7 @@ import (
 )
 
 const (
-	MaxSources = 50
-	// Stored secrets are sealed under this label, so it keeps the feature's earlier name.
-	secretPurpose   = "slashobserve context source secret v1"
+	MaxSources      = 50
 	uniqueViolation = "23505"
 )
 
@@ -61,7 +59,7 @@ type Domains interface {
 type Deps struct {
 	Limits    Limits
 	DB        *db.DB
-	Key       sealed.Key
+	Key       sealed.Sealer
 	Domains   Domains
 	Connector Connector
 	Logger    *slog.Logger
@@ -71,7 +69,7 @@ type Service struct {
 	limits    Limits
 	gate      gate
 	db        *db.DB
-	key       sealed.Key
+	key       sealed.Sealer
 	domains   Domains
 	connector Connector
 	logger    *slog.Logger
@@ -82,7 +80,7 @@ func New(d Deps) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{limits: d.Limits.filled(), db: d.DB, key: d.Key, domains: d.Domains, connector: d.Connector, logger: logger}
+	return &Service{limits: d.Limits.filled(), db: d.DB, key: sealed.OrUnset(d.Key), domains: d.Domains, connector: d.Connector, logger: logger}
 }
 
 type ToolCounts struct {
@@ -283,18 +281,18 @@ func (s *Service) Tools(ctx context.Context, uid string) ([]Tool, error) {
 	return out, nil
 }
 
-func (s *Service) seal(id pgtype.UUID, secret string) ([]byte, error) {
+func (s *Service) seal(ctx context.Context, id pgtype.UUID, secret string) ([]byte, error) {
 	if !s.key.Set() {
 		return nil, ErrNoSecretKey
 	}
-	return s.key.Seal(secretPurpose, id, []byte(secret))
+	return s.key.Seal(ctx, sealed.PurposeMCPSourceSecret, id, []byte(secret))
 }
 
-func (s *Service) open(row dbsqlc.McpSource) (datasource.Secret, string) {
+func (s *Service) open(ctx context.Context, row dbsqlc.McpSource) (datasource.Secret, string) {
 	if len(row.Secret) == 0 {
 		return datasource.Secret{}, ""
 	}
-	plain, err := s.key.Open(secretPurpose, row.ID, row.Secret)
+	plain, err := s.key.Open(ctx, sealed.PurposeMCPSourceSecret, row.ID, row.Secret)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return datasource.Secret{}, FailureNoSecretKey
@@ -406,7 +404,7 @@ func (s *Service) create(ctx context.Context, by auth.Principal, in Input, provi
 	id := newID()
 	params := dbsqlc.InsertMCPSourceParams{ID: id, Uid: in.UID, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Provisioned: provisioned}
 	if in.Secret != "" {
-		if params.Secret, err = s.seal(id, in.Secret); err != nil {
+		if params.Secret, err = s.seal(ctx, id, in.Secret); err != nil {
 			return Source{}, err
 		}
 	}
@@ -462,7 +460,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, uid string, p P
 	if row.Provisioned {
 		return Source{}, ErrProvisioned
 	}
-	next, err := s.patched(row, p)
+	next, err := s.patched(ctx, row, p)
 	if err != nil {
 		return Source{}, err
 	}
@@ -515,7 +513,7 @@ func (p Patch) checkStoredSecret(row dbsqlc.McpSource, in Input, host string) er
 	return nil
 }
 
-func (s *Service) patched(row dbsqlc.McpSource, p Patch) (revision, error) {
+func (s *Service) patched(ctx context.Context, row dbsqlc.McpSource, p Patch) (revision, error) {
 	in := p.applied(row).normalized()
 	if err := p.checkSecretChange(); err != nil {
 		return revision{}, err
@@ -533,7 +531,7 @@ func (s *Service) patched(row dbsqlc.McpSource, p Patch) (revision, error) {
 	}}
 	switch {
 	case p.Secret != nil:
-		if out.params.Secret, err = s.seal(row.ID, in.Secret); err != nil {
+		if out.params.Secret, err = s.seal(ctx, row.ID, in.Secret); err != nil {
 			return revision{}, err
 		}
 		out.credentials = true

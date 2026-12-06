@@ -23,8 +23,7 @@ import (
 )
 
 const (
-	secretsKeyLabel = "slashobserve datasource secrets v1"
-	pollEvery       = 10 * time.Second
+	pollEvery = 10 * time.Second
 )
 
 type Slots interface {
@@ -41,7 +40,7 @@ type Deps struct {
 	DB             *db.DB
 	Registry       *datasource.Registry
 	Slots          Slots
-	Key            sealed.Key
+	Key            sealed.Sealer
 	Domains        Domains
 	OutboundLocked bool
 	Access         *folders.Access
@@ -105,7 +104,7 @@ type Service struct {
 	served   *workspace.Served
 	registry *datasource.Registry
 	slots    Slots
-	key      sealed.Key
+	key      sealed.Sealer
 	domains  Domains
 	access   *folders.Access
 	logger   *slog.Logger
@@ -125,7 +124,7 @@ func New(d Deps) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Service{db: d.DB, served: d.Served, registry: d.Registry, slots: d.Slots, key: d.Key, domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
+	s := &Service{db: d.DB, served: d.Served, registry: d.Registry, slots: d.Slots, key: sealed.OrUnset(d.Key), domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
 	s.list = func(ctx context.Context) ([]dbsqlc.Datasource, error) { return s.db.Queries().ListDatasources(ctx) }
 	return s
 }
@@ -187,7 +186,7 @@ func (s *Service) applyLocked(ctx context.Context, row dbsqlc.Datasource, allowe
 	if known, ok := applied[row.Uid]; ok && known.sameRow(v) {
 		return
 	}
-	instance, total := s.instanceOf(row, v.blocked)
+	instance, total := s.instanceOf(ctx, row, v.blocked)
 	if err := s.registry.Put(ctx, instance); err != nil {
 		_ = instance.Datasource.Close()
 		v.failed = true
@@ -216,14 +215,14 @@ func (s *Service) blocked(row dbsqlc.Datasource, allowed domains.List) bool {
 	return problem == nil && s.refusal(allowed, host, false) != nil
 }
 
-func (s *Service) instanceOf(row dbsqlc.Datasource, blocked bool) (datasource.Instance, int) {
+func (s *Service) instanceOf(ctx context.Context, row dbsqlc.Datasource, blocked bool) (datasource.Instance, int) {
 	instance := datasource.Instance{UID: row.Uid, Name: row.Name, Audience: datasource.Audience(row.Audience), Source: datasource.SourceApp}
 	if blocked {
 		instance.Datasource = datasource.NewUnavailable(row.Type, datasource.Errorf(datasource.ErrOutboundBlocked, "the address is not on the outbound allowlist"))
 		return instance, 0
 	}
 	var def Definition
-	ds, total, err := s.open(row, &def)
+	ds, total, err := s.open(ctx, row, &def)
 	if err != nil {
 		s.logger.Warn("stored datasource cannot be used", logattrs.Failure(failureCode(err), err, slog.String("uid", row.Uid), slog.String("type", row.Type))...)
 		instance.Datasource = datasource.NewUnavailable(row.Type, err)
@@ -234,11 +233,11 @@ func (s *Service) instanceOf(row dbsqlc.Datasource, blocked bool) (datasource.In
 	return instance, total
 }
 
-func (s *Service) open(row dbsqlc.Datasource, def *Definition) (datasource.Datasource, int, error) {
+func (s *Service) open(ctx context.Context, row dbsqlc.Datasource, def *Definition) (datasource.Datasource, int, error) {
 	if err := json.Unmarshal(row.Config, def); err != nil {
 		return nil, 0, datasource.Errorf(datasource.ErrNotLoadable, definitionNotJSON)
 	}
-	secrets, err := s.secretsOf(row)
+	secrets, err := s.secretsOf(ctx, row)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -253,12 +252,12 @@ func (s *Service) open(row dbsqlc.Datasource, def *Definition) (datasource.Datas
 	return ds, cfg.MaxConcurrentQueries, nil
 }
 
-func (s *Service) secretsOf(row dbsqlc.Datasource) (Secrets, error) {
+func (s *Service) secretsOf(ctx context.Context, row dbsqlc.Datasource) (Secrets, error) {
 	var secrets Secrets
 	if len(row.Secrets) == 0 {
 		return secrets, nil
 	}
-	plain, err := s.key.Open(secretsKeyLabel, row.ID, row.Secrets)
+	plain, err := s.key.Open(ctx, sealed.PurposeDatasourceSecrets, row.ID, row.Secrets)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return secrets, datasource.Errorf(datasource.ErrNoSecretKey, "no secret key is set")
@@ -271,7 +270,7 @@ func (s *Service) secretsOf(row dbsqlc.Datasource) (Secrets, error) {
 	return secrets, nil
 }
 
-func sealSecrets(key sealed.Key, id pgtype.UUID, secrets Secrets) ([]byte, error) {
+func sealSecrets(ctx context.Context, key sealed.Sealer, id pgtype.UUID, secrets Secrets) ([]byte, error) {
 	if secrets.Empty() {
 		return nil, nil
 	}
@@ -279,5 +278,5 @@ func sealSecrets(key sealed.Key, id pgtype.UUID, secrets Secrets) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	return key.Seal(secretsKeyLabel, id, plain)
+	return key.Seal(ctx, sealed.PurposeDatasourceSecrets, id, plain)
 }

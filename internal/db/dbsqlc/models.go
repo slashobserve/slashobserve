@@ -1201,6 +1201,15 @@ type Workspace struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type WorkspaceSecretKey struct {
+	WorkspaceID pgtype.UUID
+	Version     int32
+	SealedKey   []byte
+	State       string
+	CreatedAt   pgtype.Timestamptz
+	RetiredAt   pgtype.Timestamptz
+}
+
 type WorkspaceSetting struct {
 	WorkspaceID pgtype.UUID
 	Key         string

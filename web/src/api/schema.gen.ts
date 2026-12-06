@@ -4477,6 +4477,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace/secret-key/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the key that seals the workspace's stored credentials.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. Datasource credentials, MCP source headers, Grafana connection tokens and webhook signing secrets are sealed with a data key of their workspace, which `SLASHOBSERVE_SECRET_KEY` seals in turn. This makes a new data key, seals every stored credential again with it, and keeps the old key only to open anything a slow server wrote in the meantime. No credential changes, so nothing else needs editing, and the response never carries key material. `resealed` counts the values sealed again for each kind, and `unreadable` counts the ones `SLASHOBSERVE_SECRET_KEY` cannot open, which stay as they are.
+         */
+        post: operations["rotateWorkspaceSecretKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repairs": {
         parameters: {
             query?: never;
@@ -9821,6 +9841,18 @@ export interface components {
             webhook: components["schemas"]["Webhook"];
             /** @description The signing secret, `whsec_` and 43 characters. It is shown only in this response. */
             secret: string;
+        };
+        SecretKeyRotation: {
+            /** @description The version of the data key that is active now. Versions count up for each workspace from 1. */
+            version: number;
+            resealed: {
+                datasources: number;
+                mcp_sources: number;
+                grafana_connections: number;
+                webhooks: number;
+                /** @description Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were. */
+                unreadable: number;
+            };
         };
         CreateWebhookRequest: {
             name: string;
@@ -22368,6 +22400,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    rotateWorkspaceSecretKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version of the new key and what was sealed again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretKeyRotation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

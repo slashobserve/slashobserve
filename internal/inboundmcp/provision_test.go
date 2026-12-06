@@ -52,7 +52,7 @@ func TestProvisioningKeepsFileSourcesInStepWithTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plain, err := sealed.Key(secretKey).Open(secretPurpose, row.ID, row.Secret); err != nil || string(plain) != apiKey || strings.Contains(string(row.Secret), apiKey) {
+	if plain, err := sealed.Key(secretKey).Open(t.Context(), sealed.PurposeMCPSourceSecret, row.ID, row.Secret); err != nil || string(plain) != apiKey || strings.Contains(string(row.Secret), apiKey) {
 		t.Errorf("the provisioned secret is not sealed to its row: %v", err)
 	}
 	refused := `{"error":"this MCP source is defined in the MCP sources file on the server and cannot be changed here","code":"provisioned"}`

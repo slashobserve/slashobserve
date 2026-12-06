@@ -18,7 +18,7 @@ type Discovery struct {
 }
 
 func (s *Service) fetch(ctx context.Context, row dbsqlc.McpSource) ([]Found, string, error) {
-	secret, failure := s.open(row)
+	secret, failure := s.open(ctx, row)
 	if failure != "" {
 		return nil, failure, nil
 	}

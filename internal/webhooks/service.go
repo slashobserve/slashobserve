@@ -30,7 +30,7 @@ type Deps struct {
 	Principals Principals
 	Domains    egress.Allowlist
 	Sender     Sender
-	Key        sealed.Key
+	Key        sealed.Sealer
 	Logger     *slog.Logger
 }
 
@@ -41,12 +41,12 @@ type Service struct {
 	principals Principals
 	domains    egress.Allowlist
 	sender     Sender
-	key        sealed.Key
+	key        sealed.Sealer
 	logger     *slog.Logger
 }
 
 func NewService(d Deps) *Service {
-	return &Service{db: d.DB, activity: d.Activity, source: source{store: d.Activity}, principals: d.Principals, domains: d.Domains, sender: d.Sender, key: d.Key, logger: d.Logger}
+	return &Service{db: d.DB, activity: d.Activity, source: source{store: d.Activity}, principals: d.Principals, domains: d.Domains, sender: d.Sender, key: sealed.OrUnset(d.Key), logger: d.Logger}
 }
 
 type Input struct {
@@ -192,7 +192,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Crea
 		return Created{}, err
 	}
 	id := newID()
-	ciphertext, err := sealSecret(s.key, id, secret)
+	ciphertext, err := sealSecret(ctx, s.key, id, secret)
 	if err != nil {
 		return Created{}, err
 	}
@@ -486,7 +486,7 @@ func (s *Service) RotateSecret(ctx context.Context, by auth.Principal, id pgtype
 	if err != nil {
 		return Created{}, err
 	}
-	ciphertext, err := sealSecret(s.key, id, secret)
+	ciphertext, err := sealSecret(ctx, s.key, id, secret)
 	if err != nil {
 		return Created{}, err
 	}
@@ -523,7 +523,7 @@ func (s *Service) Test(ctx context.Context, id pgtype.UUID) (Delivery, error) {
 	if err != nil {
 		return Delivery{}, fmt.Errorf("get webhook: %w", err)
 	}
-	secret, err := openSecret(s.key, id, row.SecretCiphertext)
+	secret, err := openSecret(ctx, s.key, id, row.SecretCiphertext)
 	if err != nil {
 		return Delivery{}, err
 	}

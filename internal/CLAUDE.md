@@ -47,7 +47,8 @@ Only packages whose purpose the name does not make obvious.
   `egress/allowlist/` holds the outbound domain table and the `SLASHOBSERVE_OUTBOUND_DOMAINS` lock.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
   `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, the private one and `datasource.NewDialer` included.
-- `sealed`: the only place a stored secret is sealed or opened (`SLASHOBSERVE_SECRET_KEY`, one HKDF purpose per kind, the owning row's id as additional data).
+- `sealed`: the only place a stored secret is sealed or opened (one HKDF purpose per kind, the owning row's id as additional data). A `Key` is the install key (`SLASHOBSERVE_SECRET_KEY`); a `DataKey` is a workspace's key and adds a version header. Callers hold a `sealed.Sealer`, never a key.
+- `secretkeys`: the `Sealer` that every caller gets (`Keyring`): each workspace's data key, sealed by the install key in `workspace_secret_keys`, found from the ctx workspace. It re-seals stored secrets at the first start and on rotation, and `Destroy` drops a workspace's keys; a new sealed column needs an entry in `columns` in `reseal.go`.
 - `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`, which counts per workspace through `draft_query_spend.workspace_id` under the bare principal key.
 - `drafts`: the in-memory queue whose model turns the harness answers through `claim_draft` and `finish_draft`; no listening harness answers `agent_unavailable` before anything is read.
 - `tailhttp`: the SSE live tail; one poller per stream, 5 per person, no query slot.

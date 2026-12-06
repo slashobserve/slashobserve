@@ -81,6 +81,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/scheduler"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/search"
+	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/server"
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
 	"github.com/slashobserve/slashobserve/internal/signals"
@@ -288,7 +289,10 @@ func rolePolicyOf(cfg config.Config) (auth.RolePolicy, error) {
 	return policy, nil
 }
 
-func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Service, cfg config.Config) error {
+func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Service, keyring *secretkeys.Keyring, cfg config.Config, logger *slog.Logger) error {
+	if err := resealStoredSecrets(ctx, keyring, logger); err != nil {
+		return err
+	}
 	if err := authService.ReconcileRoles(ctx); err != nil {
 		return withheld("role_reconcile_failed", err)
 	}
@@ -298,7 +302,7 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 		return serviceAccountsExit(err)
 	}
 	if err := database.WithSessionLock(ctx, "mcp_sources", func(ctx context.Context) error {
-		return inboundmcp.New(inboundmcp.Deps{DB: database, Key: sealed.Key(cfg.SecretKey.Reveal())}).Provision(ctx, cfg.MCPSources)
+		return inboundmcp.New(inboundmcp.Deps{DB: database, Key: keyring}).Provision(ctx, cfg.MCPSources)
 	}); err != nil {
 		return mcpSourcesExit(err)
 	}
@@ -404,6 +408,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	ctx = workspace.With(ctx, workspace.Default())
 	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
+	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()))
 	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
@@ -435,7 +440,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	folderAccess := folders.NewAccess(database)
 	accessRequests := accessrequests.New(database, folderAccess)
 	authService.RecordChanges(database, accessrequests.ChangeLog{ChangeLog: activity.AuthChanges{}, Requests: accessRequests})
-	if err := reconcileStartup(ctx, database, authService, cfg); err != nil {
+	if err := reconcileStartup(ctx, database, authService, keyring, cfg, logger); err != nil {
 		return err
 	}
 
@@ -549,7 +554,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
 	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
-		DB: database, Key: sealed.Key(cfg.SecretKey.Reveal()), Domains: outbound,
+		DB: database, Key: keyring, Domains: outbound,
 		Connector: inboundmcp.MCPConnector{Trip: egressClient.CallTripper(), PrivateTrip: egressClient.PrivateCallTripper(), Version: Version}, Logger: logger,
 	})
 	var startHealthRun func(context.Context)
@@ -656,7 +661,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	assetsClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger, CacheTTL: time.Hour, CacheBytes: 64 << 20})
 
 	datasourceAdmin := datasourceadmin.New(datasourceadmin.Deps{
-		DB: database, Registry: registry, Slots: slots, Key: sealed.Key(cfg.SecretKey.Reveal()),
+		DB: database, Registry: registry, Slots: slots, Key: keyring,
 		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Logger: logger,
 	})
 	if err := datasourceAdmin.Load(ctx); err != nil {
@@ -668,7 +673,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	grafanaCtx, stopGrafana := context.WithCancel(ctx)
 	grafanaService := grafanaconn.New(grafanaCtx, grafanaconn.Deps{
 		DB: database, Egress: egressClient, Domains: outbound, Imports: importsService, Access: folderAccess,
-		Principals: authService, Served: served, InstanceID: serverID, SecretKey: []byte(cfg.SecretKey.Reveal()), Logger: logger,
+		Principals: authService, Served: served, InstanceID: serverID, SecretKey: keyring, Logger: logger,
 	})
 	grafanaService.Start()
 	defer grafanaService.Wait()
@@ -680,10 +685,10 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopApprovals()
 
 	webhooksService := webhooks.NewService(webhooks.Deps{
-		DB: database, Activity: activityStore, Principals: authService, Domains: outbound, Sender: egressClient, Key: sealed.Key(cfg.SecretKey.Reveal()), Logger: logger,
+		DB: database, Activity: activityStore, Principals: authService, Domains: outbound, Sender: egressClient, Key: keyring, Logger: logger,
 	})
 	stopWebhooks := startBackground(ctx, "webhook worker", webhooks.NewWorker(webhooks.WorkerDeps{
-		DB: database, Activity: activityStore, Principals: authService, Sender: egressClient, Key: sealed.Key(cfg.SecretKey.Reveal()),
+		DB: database, Activity: activityStore, Principals: authService, Sender: egressClient, Key: keyring,
 		Followers: broker, Served: served, InstanceID: serverID, Logger: logger,
 	}).Run, logger)
 	defer stopWebhooks()
@@ -706,6 +711,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			imports.NewHandler(importsService, folderAccess),
 			grafanaconn.NewHandler(grafanaService),
 			webhooks.NewHandler(webhooksService, logger),
+			secretkeys.NewHandler(keyring, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, PublicURL: cfg.PublicURL, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
 			activity.NewHandler(activityStore, logger),
@@ -1161,6 +1167,20 @@ func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacese
 	}
 	phases.Enter(server.PhaseProvisioning)
 	return applied, ws, nil
+}
+
+func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, logger *slog.Logger) error {
+	done, err := keyring.Reseal(ctx)
+	switch {
+	case errors.Is(err, sealed.ErrUnreadable):
+		logger.WarnContext(ctx, "the workspace secret key cannot be opened with SLASHOBSERVE_SECRET_KEY; stored secrets stay unreadable", logattrs.Failure("secret_key_unreadable", err)...)
+		return nil
+	case err != nil:
+		return withheld("secret_keys_failed", err)
+	case done.Unreadable > 0:
+		logger.WarnContext(ctx, "stored secrets cannot be read with SLASHOBSERVE_SECRET_KEY and were left as they are", slog.Int("count", done.Unreadable))
+	}
+	return nil
 }
 
 func recordAppliedBeforeExit(ctx context.Context, logger *slog.Logger, recorder *audit.Recorder, applied []db.AppliedMigration, exit error) error {

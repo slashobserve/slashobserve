@@ -299,10 +299,10 @@ func TestAnAdminSetsUpAWebhookWhoseSecretIsShownOnlyOnce(t *testing.T) {
 	if bytes.Contains(stored, []byte(secret)) || bytes.Contains(stored, []byte(secret[len(secretPrefix):])) {
 		t.Error("the secret is stored in the clear")
 	}
-	if opened, err := openSecret(testKey, uuidOf(t, id), stored); err != nil || opened != secret {
+	if opened, err := openSecret(t.Context(), testKey, uuidOf(t, id), stored); err != nil || opened != secret {
 		t.Errorf("the stored secret opens to %q, %v", opened, err)
 	}
-	if _, err := openSecret(otherKey, uuidOf(t, id), stored); !errors.Is(err, ErrSecretUnreadable) {
+	if _, err := openSecret(t.Context(), otherKey, uuidOf(t, id), stored); !errors.Is(err, ErrSecretUnreadable) {
 		t.Errorf("another key = %v", err)
 	}
 

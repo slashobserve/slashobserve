@@ -267,7 +267,7 @@ func (s *Service) dispatch(ctx context.Context, access datasource.Access, attemp
 		return tools.ContextResult{}, &tools.ContextFailure{Code: tools.ContextCodeSourceBusy, Message: fmt.Sprintf("the MCP source %s already has %d calls in flight from this server; wait for them or go on without it", row.Uid, s.limits.InFlight)}
 	}
 	defer release()
-	secret, failure := s.open(row)
+	secret, failure := s.open(ctx, row)
 	if failure != "" {
 		return tools.ContextResult{}, down(row.Uid, failure, s.limits.Timeout)
 	}

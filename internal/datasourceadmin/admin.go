@@ -192,8 +192,8 @@ func (s *Service) Get(ctx context.Context, uid string) (Record, error) {
 	return recordOf(row)
 }
 
-func (s *Service) currentSecrets(row dbsqlc.Datasource) (Secrets, error) {
-	secrets, err := s.secretsOf(row)
+func (s *Service) currentSecrets(ctx context.Context, row dbsqlc.Datasource) (Secrets, error) {
+	secrets, err := s.secretsOf(ctx, row)
 	switch {
 	case err == nil:
 		return secrets, nil
@@ -347,14 +347,14 @@ func newID() pgtype.UUID {
 	return id
 }
 
-func (s *Service) seal(id pgtype.UUID, secrets Secrets) ([]byte, []string, error) {
+func (s *Service) seal(ctx context.Context, id pgtype.UUID, secrets Secrets) ([]byte, []string, error) {
 	if secrets.Empty() {
 		return nil, []string{}, nil
 	}
 	if !s.key.Set() {
 		return nil, nil, ErrNoSecretKey
 	}
-	ciphertext, err := sealSecrets(s.key, id, secrets)
+	ciphertext, err := sealSecrets(ctx, s.key, id, secrets)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -370,7 +370,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, def Definition,
 		return Record{}, ErrUIDTaken
 	}
 	id := newID()
-	ciphertext, names, err := s.seal(id, secrets)
+	ciphertext, names, err := s.seal(ctx, id, secrets)
 	if err != nil {
 		return Record{}, err
 	}
@@ -411,11 +411,11 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, def Definition,
 	return recordOf(row)
 }
 
-func (s *Service) sealChanged(row dbsqlc.Datasource, secrets Secrets, change SecretsChange) ([]byte, []string, error) {
+func (s *Service) sealChanged(ctx context.Context, row dbsqlc.Datasource, secrets Secrets, change SecretsChange) ([]byte, []string, error) {
 	if change.empty() {
 		return row.Secrets, row.SecretNames, nil
 	}
-	return s.seal(row.ID, secrets)
+	return s.seal(ctx, row.ID, secrets)
 }
 
 func refuseWhenFull(ctx context.Context, q *dbsqlc.Queries) error {
@@ -455,11 +455,11 @@ func (s *Service) applyRow(ctx context.Context, row dbsqlc.Datasource) {
 	s.applyLocked(ctx, row, allowed)
 }
 
-func (s *Service) compose(row dbsqlc.Datasource, def Definition, change SecretsChange) (Secrets, error) {
+func (s *Service) compose(ctx context.Context, row dbsqlc.Datasource, def Definition, change SecretsChange) (Secrets, error) {
 	if def.UID != row.Uid || def.Type != row.Type {
 		return Secrets{}, ErrIdentityChanged
 	}
-	current, err := s.currentSecrets(row)
+	current, err := s.currentSecrets(ctx, row)
 	if err != nil {
 		return Secrets{}, err
 	}
@@ -500,7 +500,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, uid string, def
 	if err != nil {
 		return Record{}, err
 	}
-	secrets, err := s.compose(row, def, change)
+	secrets, err := s.compose(ctx, row, def, change)
 	if err != nil {
 		return Record{}, err
 	}
@@ -513,7 +513,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, uid string, def
 		return Record{}, err
 	}
 	params := dbsqlc.UpdateDatasourceParams{Uid: uid, Name: cand.def.Name, Audience: string(cand.def.Audience), Secrets: row.Secrets, SecretNames: row.SecretNames}
-	if params.Secrets, params.SecretNames, err = s.sealChanged(row, secrets, change); err != nil {
+	if params.Secrets, params.SecretNames, err = s.sealChanged(ctx, row, secrets, change); err != nil {
 		return Record{}, err
 	}
 	if params.Config, err = json.Marshal(cand.def); err != nil {
@@ -643,7 +643,7 @@ func (s *Service) Test(ctx context.Context, baseUID string, def Definition, chan
 	} else {
 		var row dbsqlc.Datasource
 		if row, err = s.row(ctx, baseUID); err == nil {
-			secrets, err = s.compose(row, def, change)
+			secrets, err = s.compose(ctx, row, def, change)
 		}
 	}
 	if err != nil {
