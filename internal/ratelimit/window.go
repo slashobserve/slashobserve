@@ -76,6 +76,16 @@ func (w *Window) Allow(ctx context.Context, key string) bool {
 	return true
 }
 
+func (w *Window) Spent(ctx context.Context, key string) bool {
+	b := w.bucketOf(ctx)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.start.IsZero() || w.now().Sub(b.start) >= w.window {
+		return false
+	}
+	return b.counts[key] >= w.share(w.limit)
+}
+
 func (w *Window) RetryAfterSeconds(ctx context.Context) int {
 	b := w.bucketOf(ctx)
 	b.mu.Lock()

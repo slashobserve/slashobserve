@@ -713,6 +713,9 @@ components:
           type: string
         role:
           $ref: "#/components/schemas/Role"
+        install_admin:
+          type: boolean
+          description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
     Instance:
       type: object
       additionalProperties: false
@@ -725,6 +728,7 @@ components:
         - any_email_domain
         - session_ttl_seconds
         - version
+        - workspace_mode
       properties:
         public_url:
           type: string
@@ -751,6 +755,10 @@ components:
         version:
           type: string
           description: The server's release version, `dev` for a local build.
+        workspace_mode:
+          type: string
+          enum: [single, multi]
+          description: "`multi` when SLASHOBSERVE_WORKSPACES lets the install serve several workspaces, `single` otherwise."
     SessionState:
       type: object
       additionalProperties: false

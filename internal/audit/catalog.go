@@ -74,6 +74,7 @@ var (
 	domainKeys        = []string{"domain"}
 	settingsKeys      = []string{"changed", "reset", "limits_changed"}
 	renameKeys        = []string{"name"}
+	lifecycleKeys     = []string{"slug", "name", "rows"}
 	modelProviderKeys = []string{"uid", "kind", "label", "host", "models", "changes", "key_changed"}
 	grafanaKeys       = []string{"name", "host", "changes", "token_changed"}
 	sourceKeys        = []string{"uid", "type", "name", "host", "changes", "address_changed", "settings_changed", "credentials_changed"}
@@ -84,7 +85,7 @@ var (
 	callKeys          = []string{"host", "private", "tool", "arguments", "truncated"}
 	sharingKeys       = []string{"admins_only", "admins_only_before"}
 	gapKeys           = []string{"lost"}
-	pruneKeys         = []string{"partitions", "before"}
+	pruneKeys         = []string{"partitions", "before", "install_events"}
 	readKeys          = []string{"form", "since", "until", "query", "row_count"}
 	searchKeys        = []string{"view", "field"}
 	exportKeys        = []string{"format", "truncated"}
@@ -265,6 +266,11 @@ var catalog = map[Action]Spec{
 	"model_provider.delete":              change(CategoryAdmin, modelProviderKeys),
 	"workspace.settings_update":          change(CategoryAdmin, settingsKeys),
 	"workspace.rename":                   change(CategoryAdmin, renameKeys),
+	"workspace.create":                   change(CategoryAdmin, lifecycleKeys),
+	"workspace.suspend":                  change(CategoryAdmin, lifecycleKeys),
+	"workspace.resume":                   change(CategoryAdmin, lifecycleKeys),
+	"workspace.delete":                   change(CategoryAdmin, lifecycleKeys),
+	"workspace.purge":                    change(CategoryAdmin, lifecycleKeys),
 	"webhook.test":                       change(CategoryAdmin),
 	"mcp_client.connect":                 change(CategoryAdmin, grantKeys),
 	"mcp_client.disconnect":              change(CategoryAdmin, grantKeys),
@@ -313,6 +319,15 @@ var catalog = map[Action]Spec{
 }
 
 var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected"}
+
+var installActions = []Action{
+	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected",
+	"workspace.create", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
+}
+
+func InstallLevel(a Action) bool {
+	return slices.Contains(installActions, a)
+}
 
 func Lookup(a Action) (Spec, bool) {
 	s, ok := catalog[a]

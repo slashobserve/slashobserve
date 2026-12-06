@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type LogFormat string
@@ -36,6 +37,13 @@ const (
 const (
 	LogFormatJSON LogFormat = "json"
 	LogFormatText LogFormat = "text"
+)
+
+type WorkspacesMode string
+
+const (
+	WorkspacesSingle WorkspacesMode = "single"
+	WorkspacesMulti  WorkspacesMode = "multi"
 )
 
 const ipv4InIPv6Bits = 96
@@ -184,6 +192,8 @@ const (
 	envAgentRunMaxModelCalls   = "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS"
 	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
+	envWorkspaces = "SLASHOBSERVE_WORKSPACES"
+
 	envProvisionDir = "SLASHOBSERVE_PROVISION_DIR"
 	envMetrics      = "SLASHOBSERVE_METRICS"
 	envSecretKey    = "SLASHOBSERVE_SECRET_KEY"
@@ -197,12 +207,13 @@ var serverEnvNames = []string{
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
-	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile,
+	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile, envWorkspaces,
 }
 
 type GroupRoleSetting struct {
-	Group string
-	Role  string
+	Group     string
+	Role      string
+	Workspace string
 }
 
 type LLM struct {
@@ -282,10 +293,23 @@ type Config struct {
 	ProvisionDir string
 	Metrics      bool
 	SecretKey    datasource.Secret
+
+	Workspaces WorkspacesMode
+}
+
+func loadWorkspacesMode(lookup func(string) (string, bool), cfg *Config) []error {
+	switch mode := WorkspacesMode(get(lookup, envWorkspaces)); mode {
+	case "":
+	case WorkspacesSingle, WorkspacesMulti:
+		cfg.Workspaces = mode
+	default:
+		return []error{fmt.Errorf("%s: must be %s or %s, got %q", envWorkspaces, WorkspacesSingle, WorkspacesMulti, mode)}
+	}
+	return nil
 }
 
 func Load(lookup func(string) (string, bool)) (Config, error) {
-	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, AuditRetention: defaultAuditRetention, Workspace: DefaultWorkspaceSettings()}
+	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, AuditRetention: defaultAuditRetention, Workspace: DefaultWorkspaceSettings(), Workspaces: WorkspacesSingle}
 	var errs []error
 
 	httpAddr, err := HTTPAddr(lookup)
@@ -315,6 +339,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		}
 	}
 
+	errs = append(errs, loadWorkspacesMode(lookup, &cfg)...)
 	errs = append(errs, loadURLs(lookup, &cfg)...)
 	errs = append(errs, loadOIDC(lookup, &cfg)...)
 	errs = append(errs, loadSessionTTL(lookup, &cfg)...)
@@ -639,15 +664,24 @@ func loadGroupRoles(lookup func(string) (string, bool), cfg *Config) []error {
 			continue
 		}
 		group, role := strings.TrimSpace(item[:cut]), strings.ToLower(strings.TrimSpace(item[cut+1:]))
+
 		if len(group) < 1 || len(group) > maxGroupNameBytes || strings.ContainsFunc(group, unicode.IsControl) {
 			errs = append(errs, fmt.Errorf("%s: entry %d needs a group name of 1 to %d bytes without control characters", envOIDCGroupRoles, i+1, maxGroupNameBytes))
+			continue
+		}
+		slug, role, scoped := strings.Cut(role, ":")
+		if !scoped {
+			slug, role = "", slug
+		}
+		if scoped && !workspace.ValidSlug(slug) {
+			errs = append(errs, fmt.Errorf("%s: entry %d names workspace %q, want lowercase letters, digits and single hyphens", envOIDCGroupRoles, i+1, slug))
 			continue
 		}
 		if !slices.Contains(instanceRoles, role) {
 			errs = append(errs, fmt.Errorf("%s: entry %d has role %q, want one of %s", envOIDCGroupRoles, i+1, role, strings.Join(instanceRoles, ", ")))
 			continue
 		}
-		cfg.OIDCGroupRoles = append(cfg.OIDCGroupRoles, GroupRoleSetting{Group: group, Role: role})
+		cfg.OIDCGroupRoles = append(cfg.OIDCGroupRoles, GroupRoleSetting{Group: group, Role: role, Workspace: slug})
 	}
 	if entries > maxGroupRoles {
 		errs = append(errs, fmt.Errorf("%s: at most %d entries, got %d", envOIDCGroupRoles, maxGroupRoles, entries))

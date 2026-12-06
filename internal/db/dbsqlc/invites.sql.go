@@ -49,12 +49,14 @@ func (q *Queries) DeleteInvite(ctx context.Context, id pgtype.UUID) (string, err
 	return email, err
 }
 
-const emailHasSignedIn = `-- name: EmailHasSignedIn :one
-SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1::text))
+const emailIsMember = `-- name: EmailIsMember :one
+SELECT EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id
+  AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+  WHERE lower(u.email) = lower($1::text))
 `
 
-func (q *Queries) EmailHasSignedIn(ctx context.Context, email string) (bool, error) {
-	row := q.db.QueryRow(ctx, emailHasSignedIn, email)
+func (q *Queries) EmailIsMember(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, emailIsMember, email)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -62,7 +64,7 @@ func (q *Queries) EmailHasSignedIn(ctx context.Context, email string) (bool, err
 
 const listInvites = `-- name: ListInvites :many
 SELECT i.id, i.email, i.role, i.created_by_name, i.created_at, i.updated_at,
-  EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(i.email))::boolean AS member
+  EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = i.workspace_id WHERE lower(u.email) = lower(i.email))::boolean AS member
 FROM user_invites i
 WHERE $1::timestamptz IS NULL
   OR (i.created_at, i.id) < ($1::timestamptz, $2::uuid)

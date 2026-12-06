@@ -27,6 +27,15 @@ func (q *Queries) DeactivateUser(ctx context.Context, arg DeactivateUserParams) 
 	return err
 }
 
+const deleteMembership = `-- name: DeleteMembership :exec
+DELETE FROM workspace_members WHERE user_id = $1 AND workspace_id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+func (q *Queries) DeleteMembership(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMembership, userID)
+	return err
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :execrows
 DELETE FROM sessions WHERE user_id = $1
 `
@@ -39,15 +48,28 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (i
 	return result.RowsAffected(), nil
 }
 
-const ensureMembership = `-- name: EnsureMembership :exec
-INSERT INTO workspace_members (user_id, role)
-VALUES ($1, 'editor')
-ON CONFLICT (workspace_id, user_id) DO NOTHING
+const getMemberForDeactivation = `-- name: GetMemberForDeactivation :one
+SELECT u.id, u.name, u.deactivated_at FROM users u
+WHERE u.id = $1 AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = $2::uuid)
+FOR UPDATE
 `
 
-func (q *Queries) EnsureMembership(ctx context.Context, userID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, ensureMembership, userID)
-	return err
+type GetMemberForDeactivationParams struct {
+	ID          pgtype.UUID
+	WorkspaceID pgtype.UUID
+}
+
+type GetMemberForDeactivationRow struct {
+	ID            pgtype.UUID
+	Name          string
+	DeactivatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetMemberForDeactivation(ctx context.Context, arg GetMemberForDeactivationParams) (GetMemberForDeactivationRow, error) {
+	row := q.db.QueryRow(ctx, getMemberForDeactivation, arg.ID, arg.WorkspaceID)
+	var i GetMemberForDeactivationRow
+	err := row.Scan(&i.ID, &i.Name, &i.DeactivatedAt)
+	return i, err
 }
 
 const getPerson = `-- name: GetPerson :one
@@ -129,6 +151,23 @@ func (q *Queries) GetPerson(ctx context.Context, arg GetPersonParams) (GetPerson
 	return i, err
 }
 
+const getUserForDeactivation = `-- name: GetUserForDeactivation :one
+SELECT id, name, deactivated_at FROM users WHERE id = $1 FOR UPDATE
+`
+
+type GetUserForDeactivationRow struct {
+	ID            pgtype.UUID
+	Name          string
+	DeactivatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserForDeactivation(ctx context.Context, id pgtype.UUID) (GetUserForDeactivationRow, error) {
+	row := q.db.QueryRow(ctx, getUserForDeactivation, id)
+	var i GetUserForDeactivationRow
+	err := row.Scan(&i.ID, &i.Name, &i.DeactivatedAt)
+	return i, err
+}
+
 const getUserForRole = `-- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
@@ -162,18 +201,48 @@ func (q *Queries) GetUserForRole(ctx context.Context, id pgtype.UUID) (GetUserFo
 	return i, err
 }
 
+const getUserForSettle = `-- name: GetUserForSettle :one
+SELECT u.id, u.email, u.name, coalesce(m.role, '')::text AS role, m.manual_role
+FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = $1
+FOR UPDATE OF u
+`
+
+type GetUserForSettleRow struct {
+	ID         pgtype.UUID
+	Email      string
+	Name       string
+	Role       string
+	ManualRole pgtype.Text
+}
+
+func (q *Queries) GetUserForSettle(ctx context.Context, id pgtype.UUID) (GetUserForSettleRow, error) {
+	row := q.db.QueryRow(ctx, getUserForSettle, id)
+	var i GetUserForSettleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.ManualRole,
+	)
+	return i, err
+}
+
 const getUserPrincipal = `-- name: GetUserPrincipal :one
-SELECT u.id, u.email, u.name, m.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+SELECT u.id, u.email, u.name, m.role, u.install_admin_source, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = $1 AND u.deactivated_at IS NULL
 `
 
 type GetUserPrincipalRow struct {
-	ID     pgtype.UUID
-	Email  string
-	Name   string
-	Role   string
-	Groups []string
+	ID                 pgtype.UUID
+	Email              string
+	Name               string
+	Role               string
+	InstallAdminSource pgtype.Text
+	Groups             []string
 }
 
 func (q *Queries) GetUserPrincipal(ctx context.Context, id pgtype.UUID) (GetUserPrincipalRow, error) {
@@ -184,8 +253,25 @@ func (q *Queries) GetUserPrincipal(ctx context.Context, id pgtype.UUID) (GetUser
 		&i.Email,
 		&i.Name,
 		&i.Role,
+		&i.InstallAdminSource,
 		&i.Groups,
 	)
+	return i, err
+}
+
+const getUserStanding = `-- name: GetUserStanding :one
+SELECT name, deactivated_at FROM users WHERE id = $1
+`
+
+type GetUserStandingRow struct {
+	Name          string
+	DeactivatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetUserStanding(ctx context.Context, id pgtype.UUID) (GetUserStandingRow, error) {
+	row := q.db.QueryRow(ctx, getUserStanding, id)
+	var i GetUserStandingRow
+	err := row.Scan(&i.Name, &i.DeactivatedAt)
 	return i, err
 }
 
@@ -302,10 +388,46 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
+const listUsersForInstallAdmins = `-- name: ListUsersForInstallAdmins :many
+SELECT id, email, first_user, install_admin_source FROM users ORDER BY created_at, id
+`
+
+type ListUsersForInstallAdminsRow struct {
+	ID                 pgtype.UUID
+	Email              string
+	FirstUser          bool
+	InstallAdminSource pgtype.Text
+}
+
+func (q *Queries) ListUsersForInstallAdmins(ctx context.Context) ([]ListUsersForInstallAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listUsersForInstallAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsersForInstallAdminsRow
+	for rows.Next() {
+		var i ListUsersForInstallAdminsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.FirstUser,
+			&i.InstallAdminSource,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersForRoles = `-- name: ListUsersForRoles :many
-SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
-FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, m.role, m.role_source, m.role_group, u.first_user
+FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 ORDER BY u.created_at, u.id
 `
 
@@ -377,6 +499,64 @@ func (q *Queries) LockAdmins(ctx context.Context) ([]pgtype.UUID, error) {
 	return items, nil
 }
 
+const lockAdminsBeside = `-- name: LockAdminsBeside :many
+SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.role = 'admin' AND u.deactivated_at IS NULL
+  AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id
+    WHERE t.user_id = $1 AND t.role = 'admin' AND w.state <> 'deleting')
+ORDER BY m.workspace_id, m.user_id
+FOR UPDATE OF m
+`
+
+type LockAdminsBesideRow struct {
+	WorkspaceID pgtype.UUID
+	UserID      pgtype.UUID
+}
+
+func (q *Queries) LockAdminsBeside(ctx context.Context, userID pgtype.UUID) ([]LockAdminsBesideRow, error) {
+	rows, err := q.db.Query(ctx, lockAdminsBeside, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockAdminsBesideRow
+	for rows.Next() {
+		var i LockAdminsBesideRow
+		if err := rows.Scan(&i.WorkspaceID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockInstallAdmins = `-- name: LockInstallAdmins :many
+SELECT id FROM users WHERE install_admin_source IS NOT NULL AND deactivated_at IS NULL ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockInstallAdmins(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockInstallAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mirrorFirstWorkspaceMembership = `-- name: MirrorFirstWorkspaceMembership :exec
 UPDATE users u SET role = m.role, role_source = m.role_source, role_group = m.role_group,
   manual_role = m.manual_role, manual_role_by_id = m.manual_role_by_id, manual_role_by_name = m.manual_role_by_name
@@ -409,6 +589,20 @@ func (q *Queries) RemoveDeactivatedUser(ctx context.Context, id pgtype.UUID) (st
 	var name string
 	err := row.Scan(&name)
 	return name, err
+}
+
+const setInstallAdminSource = `-- name: SetInstallAdminSource :exec
+UPDATE users SET install_admin_source = $1 WHERE id = $2
+`
+
+type SetInstallAdminSourceParams struct {
+	Source pgtype.Text
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SetInstallAdminSource(ctx context.Context, arg SetInstallAdminSourceParams) error {
+	_, err := q.db.Exec(ctx, setInstallAdminSource, arg.Source, arg.ID)
+	return err
 }
 
 const setManualRole = `-- name: SetManualRole :exec

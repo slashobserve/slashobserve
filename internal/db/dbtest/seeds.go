@@ -1,5 +1,11 @@
 package dbtest
 
+import (
+	"testing"
+
+	"github.com/google/uuid"
+)
+
 type Seed struct {
 	Table string
 	SQL   string
@@ -135,4 +141,11 @@ var coreSeeds = []Seed{
 	{"workspace_members", `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (` + ws + `, ` + person + `, 'editor')`},
 	{"user_invites", `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
 		VALUES (` + ws + `, ` + wsText + ` || '@invite.test', 'viewer', 'user', ` + person + `, 'Seed')`},
+}
+
+func SeedEveryTable(t testing.TB, d *Database, w uuid.UUID) {
+	t.Helper()
+	for _, seed := range coreSeeds {
+		d.Exec(t, seed.SQL, w)
+	}
 }

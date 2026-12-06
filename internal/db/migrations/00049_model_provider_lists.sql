@@ -21,7 +21,7 @@ ALTER TABLE model_providers DROP CONSTRAINT model_providers_models_check;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM model_providers WHERE cardinality(models) = 0) THEN
-        RAISE EXCEPTION 'cannot roll back 00048: a model provider has no typed models; give each one at least one model first';
+        RAISE EXCEPTION 'cannot roll back 00049: a model provider has no typed models; give each one at least one model first';
     END IF;
 END
 $$;

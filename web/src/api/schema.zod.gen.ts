@@ -15,8 +15,8 @@ const schemaTeamList = z.strictObject({ teams: z.array(schemaTeam) })
 const schemaCreateTeamRequest = z.strictObject({ name: z.string() })
 const schemaCreateInviteRequest = z.strictObject({ email: z.string(), role: schemaRole })
 const schemaRoleSource = z.enum(["admin_emails","first_user","group","manual","default"])
-const schemaPrincipal = z.strictObject({ kind: z.enum(["user","service_account"]), id: z.string(), name: z.string(), email: z.exactOptional(z.string()), role: schemaRole })
-const schemaInstance = z.strictObject({ public_url: z.string(), mcp_url: z.string(), oidc_issuer_url: z.string(), oidc_provider_name: z.string(), allowed_email_domains: z.array(z.string()), any_email_domain: z.boolean(), session_ttl_seconds: z.number(), version: z.string() })
+const schemaPrincipal = z.strictObject({ kind: z.enum(["user","service_account"]), id: z.string(), name: z.string(), email: z.exactOptional(z.string()), role: schemaRole, install_admin: z.exactOptional(z.boolean()) })
+const schemaInstance = z.strictObject({ public_url: z.string(), mcp_url: z.string(), oidc_issuer_url: z.string(), oidc_provider_name: z.string(), allowed_email_domains: z.array(z.string()), any_email_domain: z.boolean(), session_ttl_seconds: z.number(), version: z.string(), workspace_mode: z.enum(["single","multi"]) })
 const schemaSessionState = z.strictObject({ authenticated: z.boolean(), principal: z.exactOptional(schemaPrincipal) })
 const schemaServiceAccount = z.strictObject({ id: z.string(), name: z.string(), description: z.string(), created_by: z.nullable(z.string()), created_at: z.string(), role: schemaRole, provisioned: z.boolean(), takes_runs: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()) })
 const schemaServiceAccountList = z.strictObject({ items: z.array(schemaServiceAccount) })
@@ -789,8 +789,8 @@ export const responseSchemas = {
   "/users": { get: { 200: z.strictObject({ users: z.array(schemaPerson), next_cursor: z.nullable(z.string()) }), 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/users/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError }, patch: { 200: schemaPerson, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError } },
   "/users/{id}/sessions": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
-  "/users/{id}/deactivate": { post: { 200: schemaPerson, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
-  "/users/{id}/reactivate": { post: { 200: schemaPerson, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/users/{id}/deactivate": { post: { 200: schemaPerson, 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
+  "/users/{id}/reactivate": { post: { 200: schemaPerson, 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/jobs": { get: { 200: schemaScheduledJobList, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/invites": { get: { 200: schemaInviteList, 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError }, post: { 200: schemaInvite, 201: schemaInvite, 400: schemaError, 401: schemaError, 403: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/invites/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

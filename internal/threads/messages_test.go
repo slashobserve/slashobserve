@@ -306,6 +306,8 @@ func TestMentionablePeopleAreThoseWhoCanSeeTheTarget(t *testing.T) {
 	w.user(t, "alice", auth.RoleEditor, "payments")
 	w.user(t, "albert", auth.RoleEditor)
 	w.user(t, "al_x", auth.RoleViewer, "payments")
+	gone := w.user(t, "alfred", auth.RoleAdmin, "payments")
+	w.exec(t, `DELETE FROM workspace_members WHERE user_id = $1`, gone.ID)
 	folder := w.restricted(t, "Payments", "payments")
 	board := w.dashboard(t, ad, folder, "Ledger")
 	open := w.dashboard(t, ad, w.general, "Open")

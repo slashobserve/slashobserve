@@ -72,6 +72,7 @@ The image sets `SLASHOBSERVE_HTTP_ADDR=:8080`.
 | `SLASHOBSERVE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to standard error. |
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
 | `SLASHOBSERVE_METRICS` | `true` | `true` serves `/metrics` without sign-in; `false` removes the route. |
+| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace. |
 
 `SLASHOBSERVE_LOG_LEVEL` and `SLASHOBSERVE_LOG_FORMAT` ignore case, but `SLASHOBSERVE_METRICS` and the other true-or-false settings accept only lowercase `true` or `false`.
 Requests to `/healthz`, `/readyz` and `/metrics` are logged at `debug` only.

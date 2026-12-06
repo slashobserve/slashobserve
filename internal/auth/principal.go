@@ -16,6 +16,8 @@ type Principal struct {
 	Name   string        `json:"name"`
 	Role   Role          `json:"role"`
 	Groups []string      `json:"-"`
+
+	InstallAdmin bool `json:"install_admin,omitempty"`
 }
 
 type principalKey struct{}

@@ -215,9 +215,12 @@ func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, err
 }
 
 func (s *Service) Start() {
-	for _, w := range s.served.All() {
-		s.wg.Go(func() { s.resumeLoop(workspace.With(s.life, w), w) })
-	}
+	s.wg.Go(func() {
+		s.served.Each(s.life, func(ctx context.Context) {
+			w, _ := workspace.From(ctx)
+			s.resumeLoop(ctx, w)
+		})
+	})
 }
 
 func (s *Service) resumeLoop(ctx context.Context, ws workspace.Workspace) {

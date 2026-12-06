@@ -260,7 +260,7 @@ func TestSignInsArePerAddressRateLimited(t *testing.T) {
 func TestAnInviteSetsTheRoleOfThePersonWhoSignsInWithItsEmail(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, func(c *Config, _ *fakeIssuer) {
-		c.RolePolicy = RolePolicy{AdminEmails: []string{"Boss@Example.com"}, GroupRoles: []GroupRole{{"ops", RoleCommenter}, {"leads", RoleAdmin}}}
+		c.RolePolicy = RolePolicy{AdminEmails: []string{"Boss@Example.com"}, GroupRoles: []GroupRole{{Group: "ops", Role: RoleCommenter}, {Group: "leads", Role: RoleAdmin}}}
 	})
 	e.signIn("boss@example.com")
 	e.d.Exec(t, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'Vera@example.com', 'viewer', 'user', gen_random_uuid(), 'Boss')`)

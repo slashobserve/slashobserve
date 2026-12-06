@@ -10,7 +10,7 @@ import (
 )
 
 // A slow workspace gets only its share of what is left of the lease deadline, so the ones after it still run, and the start rotates so no workspace is always last.
-func PerWorkspace(served *workspace.Served, fn func(context.Context) error) func(context.Context) error {
+func PerWorkspace(served workspace.Set, fn func(context.Context) error) func(context.Context) error {
 	var mu sync.Mutex
 	var next int
 	return func(ctx context.Context) error {

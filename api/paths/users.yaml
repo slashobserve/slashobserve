@@ -160,6 +160,8 @@ users-id-deactivate:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Person"
+      "204":
+        description: The person is deactivated; in multi-workspace mode they belong to no workspace the request is in, so there is no person to show.
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
@@ -195,6 +197,8 @@ users-id-reactivate:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Person"
+      "204":
+        description: The person is active; in multi-workspace mode they belong to no workspace the request is in, so there is no person to show.
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
