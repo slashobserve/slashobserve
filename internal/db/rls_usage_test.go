@@ -163,11 +163,14 @@ func TestTakingTheUsageMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testin
 		if err := q.RecordDashboardViewer(ctx, dbsqlc.RecordDashboardViewerParams{DashboardID: in.board, UserID: w.user}); err != nil {
 			t.Fatal(err)
 		}
+		if err := q.UpsertDashboardHealth(ctx, dbsqlc.UpsertDashboardHealthParams{DashboardID: in.board, Version: 1, CheckedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}, Issues: []byte(`[]`)}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 31); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	for _, table := range []string{"dashboard_health", "dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table); n != 1 {
 			t.Errorf("%d rows in %s after the way back, want only the default workspace's 1", n, table)
 		}
