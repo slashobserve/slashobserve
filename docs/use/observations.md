@@ -10,6 +10,16 @@ You can then publish it as a root cause analysis (RCA) that never changes, and s
 The page has a title, a time range, a folder and an ordered list of blocks.
 Every change is a recorded [activity](activity.md) event, so the log shows who wrote what.
 
+This page helps a team work one question together on a page, and helps an Editor resolve it, publish it as an RCA and share it.
+
+## Before you start
+
+- You need to be able to view the observation's folder to read it, Comment to add requested blocks and join the discussion, and Edit to add blocks, resolve and publish; [Who can do what](#who-can-do-what) has the rules.
+- To create one, pick a folder you can edit; an observation in My Dashboards is private to its owner and cannot be published.
+- To ask the agent from the discussion or have it start the investigation, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+- To share a revision with a public link, you need Manage on the folder.
+- To work from a terminal, install the [CLI](cli.md) and sign in.
+
 ## Work a question on a page
 
 1. Choose **Observations** in the sidebar, then **New observation**.
@@ -765,3 +775,11 @@ An editor keeps a requested block or discards it, and the one who asked for it m
 An observation in My Dashboards is private to its owner.
 Over the API and MCP, an observation and each of its blocks carry `allowed_actions`, the actions the caller may take now; [States](../reference/states.md#observation) lists them.
 A block someone requested also shows in the inbox of the person who created the observation, as a "Suggested block" that waits to be kept or discarded; see [Inbox](inbox.md).
+
+## See also
+
+- [Investigate](investigate.md) asks the agent a question and files the finding here.
+- [Public links](public-links.md) shares a dashboard the way an RCA is shared.
+- [Inbox](inbox.md) lists the blocks waiting for you to keep or discard.
+- [Ask and comment on a dashboard](ask-and-comment.md) has the same modes as the blocks.
+- [CLI](cli.md#observations) and [MCP](mcp.md) list the observation commands and tools.
