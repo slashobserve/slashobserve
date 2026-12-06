@@ -27,14 +27,17 @@ Servers that share one database must share the same values for these variables, 
 
 These are the workspace settings:
 
-| Variable | Kind | Read per |
-| --- | --- | --- |
-| `SLASHOBSERVE_ACTIVITY_RETENTION` | Workspace | The hourly activity prune, once for each workspace. |
-| `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | Workspace | Each run offered to an agent, and each of its reports. |
-| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. |
-| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. |
-| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. |
-| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The first workspace's allowed domains, locked. Each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). |
+| Variable | Kind | Read per | On the Workspace page |
+| --- | --- | --- | --- |
+| `SLASHOBSERVE_ACTIVITY_RETENTION` | Workspace | The hourly activity prune, once for each workspace. | Retention |
+| `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | Workspace | Each run offered to an agent, and each of its reports. | Run time limit |
+| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. | Spend a run |
+| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. | Spend a day |
+| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. | Model calls |
+| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The first workspace's allowed domains, locked. Each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). | Outbound access |
+
+A setting you give in the environment shows on the page as read-only with `Set by the server's environment`, and the API refuses to change it.
+An Admin changes the others on the [Workspace settings](../operate/workspace-settings.md) page, and the workspace's name, which has no variable, is changed there as well.
 
 The audit settings (`SLASHOBSERVE_AUDIT_*`) are process settings, because the audit log is one log for the install.
 `SLASHOBSERVE_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.

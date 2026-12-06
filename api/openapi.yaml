@@ -410,6 +410,10 @@ paths:
     $ref: "./paths/webhooks.yaml#/webhooks-id-skip"
   /webhooks/{id}/deliveries:
     $ref: "./paths/webhooks.yaml#/webhooks-id-deliveries"
+  /workspace:
+    $ref: "./paths/workspace-settings.yaml#/workspace"
+  /workspace/settings:
+    $ref: "./paths/workspace-settings.yaml#/workspace-settings"
   /workspace/secret-key/rotate:
     $ref: "./paths/workspace-secret-key.yaml#/workspace-secret-key-rotate"
   /repairs:
@@ -9542,6 +9546,82 @@ components:
         secret:
           type: string
           description: The signing secret, `whsec_` and 43 characters. It is shown only in this response.
+    WorkspaceSettings:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, settings, limits, can_change_limits]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        settings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, value, default, source, environment]
+            properties:
+              key:
+                type: string
+                enum: [activity_retention, agent_run_timeout, agent_run_max_cost_usd, agent_daily_max_cost_usd, agent_run_max_model_calls]
+              value:
+                type: string
+                description: The effective value, written as the environment writes it.
+              default:
+                type: string
+              source:
+                type: string
+                enum: [environment, workspace, default]
+              environment:
+                type: string
+                nullable: true
+                description: The environment variable that gives the value, when `source` is `environment`.
+        limits:
+          type: object
+          additionalProperties: false
+          required: [datasources, agent_runs_per_day, daily_spend_usd]
+          properties:
+            datasources:
+              type: integer
+              minimum: 0
+            agent_runs_per_day:
+              type: integer
+              minimum: 0
+            daily_spend_usd:
+              type: number
+              minimum: 0
+        can_change_limits:
+          type: boolean
+    UpdateWorkspaceSettingsRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        settings:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+        limits:
+          type: object
+          additionalProperties: false
+          properties:
+            datasources:
+              type: integer
+              nullable: true
+              minimum: 0
+            agent_runs_per_day:
+              type: integer
+              nullable: true
+              minimum: 0
+            daily_spend_usd:
+              type: number
+              nullable: true
+              minimum: 0
     SecretKeyRotation:
       type: object
       additionalProperties: false

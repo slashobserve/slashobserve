@@ -713,6 +713,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			grafanaconn.NewHandler(grafanaService),
 			webhooks.NewHandler(webhooksService, logger),
 			secretkeys.NewHandler(keyring, logger),
+			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, PublicURL: cfg.PublicURL, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
 			activity.NewHandler(activityStore, logger),

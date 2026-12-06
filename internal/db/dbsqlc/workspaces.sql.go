@@ -21,3 +21,42 @@ func (q *Queries) GetActiveWorkspace(ctx context.Context, id pgtype.UUID) (pgtyp
 	err := row.Scan(&id_2)
 	return id_2, err
 }
+
+const getOwnWorkspace = `-- name: GetOwnWorkspace :one
+SELECT slug, name FROM workspaces WHERE id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+type GetOwnWorkspaceRow struct {
+	Slug string
+	Name string
+}
+
+func (q *Queries) GetOwnWorkspace(ctx context.Context) (GetOwnWorkspaceRow, error) {
+	row := q.db.QueryRow(ctx, getOwnWorkspace)
+	var i GetOwnWorkspaceRow
+	err := row.Scan(&i.Slug, &i.Name)
+	return i, err
+}
+
+const getWorkspaceSlug = `-- name: GetWorkspaceSlug :one
+SELECT slug FROM workspaces WHERE id = $1 AND state = 'active'
+`
+
+func (q *Queries) GetWorkspaceSlug(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceSlug, id)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
+const renameOwnWorkspace = `-- name: RenameOwnWorkspace :execrows
+UPDATE workspaces SET name = $1, updated_at = now() WHERE id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+func (q *Queries) RenameOwnWorkspace(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, renameOwnWorkspace, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

@@ -1,0 +1,278 @@
+package workspacesettings_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
+)
+
+type httpEnv struct {
+	t      *testing.T
+	d      *dbtest.Database
+	rec    *audit.Recorder
+	router *gin.Engine
+	caller auth.Principal
+	scope  context.Context
+}
+
+func newHTTPEnv(t *testing.T, vars map[string]string) *httpEnv {
+	t.Helper()
+	d := dbtest.New(t)
+	cfg := loadEnv(t, vars)
+	store, _ := storeFor(t, d, cfg)
+	if err := store.SeedFromEnvironment(defaultCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	e := &httpEnv{t: t, d: d, scope: defaultCtx(t)}
+	e.rec = audit.New(audit.Config{DB: d.DB})
+	audit.Install(e.rec)
+	t.Cleanup(func() { audit.Install(nil) })
+	mw, err := e.rec.Middleware()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.caller = e.user("Root", auth.RoleAdmin)
+	e.router = gin.New()
+	e.router.Use(func(c *gin.Context) {
+		ctx := workspace.With(c.Request.Context(), workspace.Default())
+		if w, ok := workspace.From(e.scope); ok {
+			ctx = workspace.With(ctx, w)
+		}
+		c.Request = c.Request.WithContext(auth.WithPrincipal(ctx, e.caller))
+	}, mw)
+	logger, _ := logtest.New()
+	workspacesettings.NewHandler(store, logger).Register(auth.NewRoutes(e.router.Group("/api/v1")))
+	return e
+}
+
+func (e *httpEnv) user(name string, role auth.Role) auth.Principal {
+	e.t.Helper()
+	var id string
+	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, md5($1) || '@example.com', $1, $2) RETURNING id`, name, string(role)).Scan(&id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
+}
+
+func (e *httpEnv) call(method, path, body string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	req := httptest.NewRequestWithContext(e.t.Context(), method, "/api/v1"+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	e.router.ServeHTTP(w, req)
+	return w
+}
+
+type view struct {
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Settings []struct {
+		Key         string  `json:"key"`
+		Value       string  `json:"value"`
+		Source      string  `json:"source"`
+		Environment *string `json:"environment"`
+	} `json:"settings"`
+	Limits struct {
+		Datasources     int     `json:"datasources"`
+		AgentRunsPerDay int     `json:"agent_runs_per_day"`
+		DailySpendUSD   float64 `json:"daily_spend_usd"`
+	} `json:"limits"`
+	CanChangeLimits bool `json:"can_change_limits"`
+}
+
+func (e *httpEnv) read() view {
+	e.t.Helper()
+	w := e.call(http.MethodGet, "/workspace/settings", "")
+	if w.Code != http.StatusOK {
+		e.t.Fatalf("GET = %d %s", w.Code, w.Body)
+	}
+	var v view
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+		e.t.Fatal(err)
+	}
+	return v
+}
+
+func (v view) setting(key string) (value, source string) {
+	for _, s := range v.Settings {
+		if s.Key == key {
+			return s.Value, s.Source
+		}
+	}
+	return "", ""
+}
+
+func (e *httpEnv) auditRows() string {
+	e.t.Helper()
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	e.rec.Run(stopped)
+	var out string
+	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `SELECT coalesce(string_agg(action || ' ' || outcome || ' ' || coalesce(data::text, ''), E'\n' ORDER BY id), '') FROM audit_events WHERE action LIKE 'workspace.%'`).Scan(&out)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}
+
+func TestOnlyAnAdminReadsOrChangesTheSettings(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	e.caller = e.user("Ed", auth.RoleEditor)
+	for _, c := range [][3]string{
+		{http.MethodGet, "/workspace/settings", ""},
+		{http.MethodPatch, "/workspace/settings", `{"settings":{"agent_run_max_model_calls":"40"}}`},
+		{http.MethodPatch, "/workspace", `{"name":"x"}`},
+	} {
+		if w := e.call(c[0], c[1], c[2]); w.Code != http.StatusForbidden {
+			t.Errorf("%s %s as an Editor = %d", c[0], c[1], w.Code)
+		}
+	}
+	e.caller = e.user("Root2", auth.RoleAdmin)
+	if got := e.read(); got.Slug != "default" || !got.CanChangeLimits {
+		t.Errorf("view = %+v", got)
+	}
+}
+
+func TestAnAdminChangesSettingsAndLimitsAndEachChangeIsAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"agent_run_max_model_calls":"40","activity_retention":"48h"},"limits":{"datasources":7,"daily_spend_usd":50}}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %s", w.Code, w.Body)
+	}
+	got := e.read()
+	if v, src := got.setting("agent_run_max_model_calls"); v != "40" || src != "workspace" {
+		t.Errorf("model calls = %q from %q", v, src)
+	}
+	if v, _ := got.setting("agent_daily_max_cost_usd"); v != "0" {
+		t.Errorf("the stored daily spend was changed by the limit: %q", v)
+	}
+	if got.Limits.Datasources != 7 || got.Limits.DailySpendUSD != 50 {
+		t.Errorf("limits = %+v", got.Limits)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"agent_run_max_model_calls":null}}`); w.Code != http.StatusOK {
+		t.Fatalf("reset = %d %s", w.Code, w.Body)
+	}
+	if v, src := e.read().setting("agent_run_max_model_calls"); src != "default" || v == "40" {
+		t.Errorf("after a reset: %q from %q", v, src)
+	}
+	rows := e.auditRows()
+	if strings.Count(rows, "workspace.settings_update success") != 2 || !strings.Contains(rows, "agent_run_max_model_calls") || !strings.Contains(rows, "limits_changed") {
+		t.Errorf("audit rows:\n%s", rows)
+	}
+	if strings.Contains(rows, "48h") || strings.Contains(rows, `"7"`) {
+		t.Errorf("an audit row holds a value:\n%s", rows)
+	}
+}
+
+func TestASettingFromTheEnvironmentShowsItsVariableAndRefusesAChange(t *testing.T) {
+	e := newHTTPEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_TIMEOUT": "20m"})
+	var env *string
+	for _, s := range e.read().Settings {
+		if s.Key == "agent_run_timeout" {
+			if s.Source != "environment" || s.Value != "20m" {
+				t.Fatalf("entry = %+v", s)
+			}
+			env = s.Environment
+		}
+	}
+	if env == nil || *env != "SLASHOBSERVE_AGENT_RUN_TIMEOUT" {
+		t.Fatalf("environment = %v", env)
+	}
+	w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"agent_run_timeout":"30m"}}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"set_by_environment"`) || !strings.Contains(w.Body.String(), "SLASHOBSERVE_AGENT_RUN_TIMEOUT") {
+		t.Errorf("PATCH = %d %s", w.Code, w.Body)
+	}
+	if v, _ := e.read().setting("agent_run_timeout"); v != "20m" {
+		t.Errorf("value = %q", v)
+	}
+	if rows := e.auditRows(); strings.Contains(rows, "workspace.settings_update success") {
+		t.Errorf("a refused change was audited as a success:\n%s", rows)
+	}
+}
+
+func TestARefusedRequestIsPlainAndChangesNothing(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	e.call(http.MethodPatch, "/workspace/settings", `{"limits":{"daily_spend_usd":10}}`)
+	for _, c := range []struct {
+		body string
+		code int
+		text string
+	}{
+		{`{"settings":{"agent_run_max_cost_usd":"lots"}}`, http.StatusUnprocessableEntity, `"invalid_setting"`},
+		{`{"settings":{"agent_daily_max_cost_usd":"11"}}`, http.StatusUnprocessableEntity, `"over_limit"`},
+		{`{"settings":{"nope":"1"}}`, http.StatusBadRequest, `"invalid_request"`},
+		{`{"limits":{"nope":1}}`, http.StatusBadRequest, `"invalid_request"`},
+		{`{}`, http.StatusBadRequest, `"invalid_request"`},
+		{`{"settings":{}, "extra":1}`, http.StatusBadRequest, ``},
+	} {
+		w := e.call(http.MethodPatch, "/workspace/settings", c.body)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.text) {
+			t.Errorf("%s = %d %s", c.body, w.Code, w.Body)
+		}
+	}
+	if v, src := e.read().setting("agent_daily_max_cost_usd"); v != "0" || src != "default" {
+		t.Errorf("daily spend = %q from %q", v, src)
+	}
+}
+
+func TestTwoWorkspacesAreChangedThroughTheSameRoutesApart(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	other, otherID := otherWorkspace(t, e.d)
+	w, _ := workspace.From(other)
+	if w.ID != otherID {
+		t.Fatal("setup")
+	}
+	e.scope = other
+	if r := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"agent_run_max_model_calls":"41"},"limits":{"datasources":3}}`); r.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %s", r.Code, r.Body)
+	}
+	if r := e.call(http.MethodPatch, "/workspace", `{"name":"Second"}`); r.Code != http.StatusOK {
+		t.Fatalf("rename = %d %s", r.Code, r.Body)
+	}
+	second := e.read()
+	e.scope = defaultCtx(t)
+	first := e.read()
+	if v, _ := second.setting("agent_run_max_model_calls"); v != "41" || second.Limits.Datasources != 3 || second.Name != "Second" {
+		t.Errorf("second = %+v", second)
+	}
+	if v, src := first.setting("agent_run_max_model_calls"); src != "default" || v == "41" || first.Limits.Datasources != 0 || first.Name == "Second" {
+		t.Errorf("first = %+v", first)
+	}
+}
+
+func TestARenameIsValidatedAndAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	if w := e.call(http.MethodPatch, "/workspace", `{"name":"Platform team"}`); w.Code != http.StatusOK {
+		t.Fatalf("rename = %d %s", w.Code, w.Body)
+	}
+	if got := e.read(); got.Name != "Platform team" || got.Slug != "default" {
+		t.Errorf("view = %+v", got)
+	}
+	if w := e.call(http.MethodPatch, "/workspace", `{"name":"  "}`); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `"invalid_name"`) {
+		t.Errorf("blank = %d %s", w.Code, w.Body)
+	}
+	if rows := e.auditRows(); !strings.Contains(rows, "workspace.rename success") || !strings.Contains(rows, "Platform team") {
+		t.Errorf("audit rows:\n%s", rows)
+	}
+}
+
+func TestOnlyAnAdminMayChangeLimitsForNow(t *testing.T) {
+	for role, want := range map[auth.Role]bool{auth.RoleAdmin: true, auth.RoleEditor: false, auth.RoleViewer: false} {
+		if got := workspacesettings.MayChangeLimits(auth.Principal{Role: role}); got != want {
+			t.Errorf("%s = %v", role, got)
+		}
+	}
+}

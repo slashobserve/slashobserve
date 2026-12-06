@@ -4517,6 +4517,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename the workspace.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. A name is 1 to 80 characters on one line. The slug, which names the workspace's provisioning folder, does not change.
+         */
+        patch: operations["renameWorkspace"];
+        trace?: never;
+    };
+    "/workspace/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the workspace's name, settings and limits.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. Each entry in `settings` carries its effective `value`, the `default` it has when nothing sets it, and where the value comes from in `source`: `environment` for a setting given in the server's environment, `workspace` when an Admin changed it, `default` otherwise. A setting whose `source` is `environment` also names the variable in `environment` and cannot be changed here. `limits` are the bounds an Admin of this install sets for the workspace; `0` means no limit. `can_change_limits` says whether the caller may change them.
+         */
+        get: operations["getWorkspaceSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the workspace's settings or limits.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `settings` maps a setting key to its new value, written as the environment writes it (`72h`, `2.5`), or to `null` to return it to its default. Every change in one request is applied together or not at all. A key whose value is given in the server's environment is refused with `409` and the code `set_by_environment`. A daily spend above the workspace's daily spend limit is refused with `422` and the code `over_limit`. `limits` maps `datasources`, `agent_runs_per_day` or `daily_spend_usd` to a number, or to `null` to remove the limit. Every change is recorded in the audit log with the keys it changed and never the values.
+         */
+        patch: operations["updateWorkspaceSettings"];
+        trace?: never;
+    };
     "/workspace/secret-key/rotate": {
         parameters: {
             query?: never;
@@ -9924,6 +9968,39 @@ export interface components {
             webhook: components["schemas"]["Webhook"];
             /** @description The signing secret, `whsec_` and 43 characters. It is shown only in this response. */
             secret: string;
+        };
+        WorkspaceSettings: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            settings: {
+                /** @enum {string} */
+                key: "activity_retention" | "agent_run_timeout" | "agent_run_max_cost_usd" | "agent_daily_max_cost_usd" | "agent_run_max_model_calls";
+                /** @description The effective value, written as the environment writes it. */
+                value: string;
+                default: string;
+                /** @enum {string} */
+                source: "environment" | "workspace" | "default";
+                /** @description The environment variable that gives the value, when `source` is `environment`. */
+                environment: string | null;
+            }[];
+            limits: {
+                datasources: number;
+                agent_runs_per_day: number;
+                daily_spend_usd: number;
+            };
+            can_change_limits: boolean;
+        };
+        UpdateWorkspaceSettingsRequest: {
+            settings?: {
+                [key: string]: string | null;
+            };
+            limits?: {
+                datasources?: number | null;
+                agent_runs_per_day?: number | null;
+                daily_spend_usd?: number | null;
+            };
         };
         SecretKeyRotation: {
             /** @description The version of the data key that is active now. Versions count up for each workspace from 1. */
@@ -22661,6 +22738,114 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    renameWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The workspace as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The name is empty, too long or has a line break (`invalid_name`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The setting is given in the server's environment (`set_by_environment`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value is not valid for its setting (`invalid_setting`), or a daily spend is above the workspace's limit (`over_limit`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

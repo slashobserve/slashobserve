@@ -72,6 +72,8 @@ var (
 	webhookKeys  = []string{"name", "host", "event_types", "changes", "url_changed"}
 	grantKeys    = []string{"client", "person_id", "person_name", "mode", "reason"}
 	domainKeys   = []string{"domain"}
+	settingsKeys = []string{"changed", "reset", "limits_changed"}
+	renameKeys   = []string{"name"}
 	grafanaKeys  = []string{"name", "host", "changes", "token_changed"}
 	sourceKeys   = []string{"uid", "type", "name", "host", "changes", "address_changed", "settings_changed", "credentials_changed"}
 	audienceKeys = []string{"uid", "type", "name", "host", "from", "to"}
@@ -257,6 +259,8 @@ var catalog = map[Action]Spec{
 	"webhook.delete":                     change(CategoryAdmin, webhookKeys),
 	"webhook.skip":                       change(CategoryAdmin),
 	"workspace.secret_key_rotate":        change(CategoryAdmin),
+	"workspace.settings_update":          change(CategoryAdmin, settingsKeys),
+	"workspace.rename":                   change(CategoryAdmin, renameKeys),
 	"webhook.test":                       change(CategoryAdmin),
 	"mcp_client.connect":                 change(CategoryAdmin, grantKeys),
 	"mcp_client.disconnect":              change(CategoryAdmin, grantKeys),
