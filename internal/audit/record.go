@@ -254,11 +254,12 @@ func (r *Recorder) row(ctx context.Context, e Event) (dbsqlc.InsertAuditEventPar
 }
 
 func (r *Recorder) workspaceOf(ctx context.Context, a Action) pgtype.UUID {
-	if r.multi && InstallLevel(a) {
+	w, ok := workspace.From(ctx)
+	nowhere := ok && w == workspace.Nowhere()
+	if r.multi && (InstallLevel(a) || nowhere) {
 		return pgtype.UUID{}
 	}
-	w, ok := workspace.From(ctx)
-	if !ok {
+	if !ok || nowhere {
 		w = workspace.Default()
 	}
 	return pgtype.UUID{Bytes: w.ID, Valid: true}

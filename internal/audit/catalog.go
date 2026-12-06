@@ -131,6 +131,7 @@ var catalog = map[Action]Spec{
 	"auth.login_failed":        access(CategoryAuth, countKeys, overflowKeys, providerKeys),
 	"auth.credential_rejected": access(CategoryAuth, countKeys, overflowKeys),
 	"auth.csrf_rejected":       access(CategoryAuth, countKeys, overflowKeys),
+	"auth.workspace_refused":   access(CategoryAuth, countKeys, overflowKeys),
 	"request.refuse":           access(CategoryAccess),
 
 	"dashboard.view":   access(CategoryAccess, []string{"version"}),
@@ -318,10 +319,10 @@ var catalog = map[Action]Spec{
 	ActionGap:         change(CategorySystem, gapKeys),
 }
 
-var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected"}
+var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.workspace_refused"}
 
 var installActions = []Action{
-	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected",
+	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.workspace_refused",
 	"workspace.create", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
 }
 

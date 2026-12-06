@@ -157,7 +157,7 @@ Health checks and the static web files do not.
 | Unconfirmed changes | When the recorder cannot confirm whether the event committed, it writes an `unknown` event with the reason `commit_check_failed`. |
 | Redirects | A redirect status (301, 302, 303, 307 or 308) on an audited route is recorded with the outcome `unknown`. |
 | Denied requests | A request answered with 401, 403 or 429, or with 404 on a route that names its target, is recorded as `denied`. A refused request on a route with no audit action is recorded as `request.refuse`. |
-| Repeated refusals | Repeated `auth.login_failed`, `auth.credential_rejected` and `auth.csrf_rejected` events are folded into one event a minute, with the count in `data.count`; see [Audit queries](../reference/audit-queries.md#fields). |
+| Repeated refusals | Repeated `auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected` and `auth.workspace_refused` events are folded into one event a minute, with the count in `data.count`; see [Audit queries](../reference/audit-queries.md#fields). |
 | Tool calls | One `agent.tool_call` event for each MCP tool call, with the tool name, the outcome, the reason and the duration. The arguments and the result are not recorded. |
 | Datasource queries | One `query.run` event for each query, with the datasource uid and the time range it read. The query text is not recorded. |
 | Reads | Views of a dashboard, an observation, a public link, a chat and a run, and lists of chats and runs. |
