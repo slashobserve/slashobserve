@@ -10,7 +10,12 @@ import (
 
 func RequireRole(floor Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if p, ok := FromContext(c.Request.Context()); !ok || !reaches(p, floor) {
+		p, ok := FromContext(c.Request.Context())
+		if ok && p.CLISession != "" && !personTokenReaches(floor) {
+			refuseOutsideScope(c)
+			return
+		}
+		if !ok || !reaches(p, floor) {
 			c.AbortWithStatusJSON(http.StatusForbidden, forbidden.NeedsRole(string(neededRole(floor))))
 			return
 		}

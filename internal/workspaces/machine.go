@@ -17,6 +17,7 @@ type Action string
 
 const (
 	ActionCreate  Action = "create"
+	ActionRename  Action = "rename"
 	ActionSuspend Action = "suspend"
 	ActionResume  Action = "resume"
 	ActionDelete  Action = "delete"
@@ -25,6 +26,7 @@ const (
 
 const (
 	eventCreated   = "workspace.create"
+	eventUpdated   = "workspace.update"
 	eventSuspended = "workspace.suspend"
 	eventResumed   = "workspace.resume"
 	eventDeleted   = "workspace.delete"
@@ -49,6 +51,7 @@ var Machine = lifecycle.Machine[State, Action]{
 	},
 	Moves: []lifecycle.Move[State, Action]{
 		{Action: ActionCreate, To: []State{StateActive}, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
+		{Action: ActionRename, From: []State{StateActive, StateSuspended}, Event: eventUpdated, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
 		{Action: ActionSuspend, From: []State{StateActive}, To: []State{StateSuspended}, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
 		{Action: ActionResume, From: []State{StateSuspended}, To: []State{StateActive}, Event: eventResumed, Who: []lifecycle.Who{lifecycle.InstallAdmin}},
 		{Action: ActionDelete, From: []State{StateActive, StateSuspended}, To: []State{StateDeleting}, Who: []lifecycle.Who{lifecycle.InstallAdmin}},

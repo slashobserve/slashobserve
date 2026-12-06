@@ -238,6 +238,13 @@ func registerPurge(jobs *scheduler.Scheduler, mode config.WorkspacesMode, servic
 	}
 }
 
+func installAdminAPI(mode config.WorkspacesMode, handler *workspaces.Handler) []server.Registrar {
+	if mode != config.WorkspacesMulti {
+		return nil
+	}
+	return []server.Registrar{handler}
+}
+
 func watchWorkspaces(ctx context.Context, mode config.WorkspacesMode, watcher *workspaces.Watcher, logger *slog.Logger) func() {
 	if mode != config.WorkspacesMulti {
 		return func() {}
@@ -391,6 +398,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		ClientID:            cfg.OIDCClientID,
 		ClientSecret:        cfg.OIDCClientSecret.Reveal(),
 		SessionTTL:          cfg.SessionTTL,
+		CLISessionTTL:       cfg.CLISessionTTL,
 		AllowedEmailDomains: cfg.AllowedEmailDomains,
 		AllowAnyEmailDomain: cfg.AllowAnyEmailDomain,
 		ProviderName:        cfg.AuthProviderName,
@@ -698,7 +706,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))
-	registerPurge(jobs, cfg.Workspaces, workspaces.New(database, keyring, logger))
+	workspacesService := workspaces.New(database, keyring, logger)
+	registerPurge(jobs, cfg.Workspaces, workspacesService)
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -782,7 +791,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Auth:            authService,
 		Datasources:     registry,
 		DatasourceUsage: dashboardsService,
-		API: []server.Registrar{
+		API: slices.Concat([]server.Registrar{
 			dashboardsService,
 			folders.NewHandler(database, folderAccess, logger).SettleSharingWith(accessRequests.SettleFolder).GuardOpeningWith(dashboardsService.Placement().OpeningGuard()),
 			accessrequests.NewHandler(accessRequests, logger),
@@ -836,7 +845,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			signals.NewHandler(signalsService, logger),
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
-		},
+		}, installAdminAPI(cfg.Workspaces, workspaces.NewHandler(workspacesService, authService, database, logger))),
 		Public:          []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
 		PublicWorkspace: publicLinksHandler.InLinkWorkspace,
 		Mounts: slices.Concat([]server.Mount{{

@@ -95,6 +95,37 @@ func (q *Queries) GetOwnWorkspace(ctx context.Context) (GetOwnWorkspaceRow, erro
 	return i, err
 }
 
+const getWorkspaceForAdmin = `-- name: GetWorkspaceForAdmin :one
+SELECT w.id, w.slug, w.name, w.state, w.created_at, w.state_changed_at,
+  (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = w.id)::integer AS member_count
+FROM workspaces w WHERE w.id = $1
+`
+
+type GetWorkspaceForAdminRow struct {
+	ID             pgtype.UUID
+	Slug           string
+	Name           string
+	State          string
+	CreatedAt      pgtype.Timestamptz
+	StateChangedAt pgtype.Timestamptz
+	MemberCount    int32
+}
+
+func (q *Queries) GetWorkspaceForAdmin(ctx context.Context, id pgtype.UUID) (GetWorkspaceForAdminRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceForAdmin, id)
+	var i GetWorkspaceForAdminRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.State,
+		&i.CreatedAt,
+		&i.StateChangedAt,
+		&i.MemberCount,
+	)
+	return i, err
+}
+
 const getWorkspaceSlug = `-- name: GetWorkspaceSlug :one
 SELECT slug FROM workspaces WHERE id = $1 AND state = 'active'
 `
@@ -166,6 +197,50 @@ func (q *Queries) ListWorkspaces(ctx context.Context) ([]ListWorkspacesRow, erro
 	return items, nil
 }
 
+const listWorkspacesForAdmin = `-- name: ListWorkspacesForAdmin :many
+SELECT w.id, w.slug, w.name, w.state, w.created_at, w.state_changed_at,
+  (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = w.id)::integer AS member_count
+FROM workspaces w ORDER BY w.created_at, w.id
+`
+
+type ListWorkspacesForAdminRow struct {
+	ID             pgtype.UUID
+	Slug           string
+	Name           string
+	State          string
+	CreatedAt      pgtype.Timestamptz
+	StateChangedAt pgtype.Timestamptz
+	MemberCount    int32
+}
+
+func (q *Queries) ListWorkspacesForAdmin(ctx context.Context) ([]ListWorkspacesForAdminRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspacesForAdmin)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspacesForAdminRow
+	for rows.Next() {
+		var i ListWorkspacesForAdminRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.State,
+			&i.CreatedAt,
+			&i.StateChangedAt,
+			&i.MemberCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspacesToPurge = `-- name: ListWorkspacesToPurge :many
 SELECT id, slug FROM workspaces WHERE state = 'deleting' AND state_changed_at < now() - $1::interval ORDER BY state_changed_at, id
 `
@@ -193,6 +268,17 @@ func (q *Queries) ListWorkspacesToPurge(ctx context.Context, settle pgtype.Inter
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOwnWorkspaceState = `-- name: LockOwnWorkspaceState :one
+SELECT state FROM workspaces WHERE id = current_setting('slashobserve.workspace_id')::uuid FOR SHARE
+`
+
+func (q *Queries) LockOwnWorkspaceState(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, lockOwnWorkspaceState)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const lockWorkspace = `-- name: LockWorkspace :one
@@ -228,6 +314,20 @@ func (q *Queries) RenameOwnWorkspace(ctx context.Context, name string) (int64, e
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const renameWorkspace = `-- name: RenameWorkspace :exec
+UPDATE workspaces SET name = $1, updated_at = now() WHERE id = $2
+`
+
+type RenameWorkspaceParams struct {
+	Name string
+	ID   pgtype.UUID
+}
+
+func (q *Queries) RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) error {
+	_, err := q.db.Exec(ctx, renameWorkspace, arg.Name, arg.ID)
+	return err
 }
 
 const setWorkspaceState = `-- name: SetWorkspaceState :exec

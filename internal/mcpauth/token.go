@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/pkce"
 )
 
 const (
@@ -176,7 +177,7 @@ func (s *Server) exchangeCodeIn(ctx context.Context, f tokenForm, hash []byte) (
 		switch {
 		case code.ClientID != f.clientID,
 			code.RedirectUri != f.redirectURI,
-			!pkceMatches(f.verifier, code.CodeChallenge):
+			!pkce.Matches(f.verifier, code.CodeChallenge):
 			return errInvalidGrant
 		case !code.ExpiresAt.Time.After(code.DbNow.Time):
 			return errCodeExpired

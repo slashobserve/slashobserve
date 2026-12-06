@@ -16,17 +16,6 @@ type memberWorkspaces struct {
 	Workspaces []memberWorkspace `json:"workspaces"`
 }
 
-func (a *app) workspacesCommand() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "workspaces",
-		Short: "List the workspaces on the server",
-		Args:  groupArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
-	}
-	cmd.AddCommand(a.workspacesMineCommand())
-	return cmd
-}
-
 func (a *app) workspacesMineCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mine",

@@ -103,6 +103,7 @@ var (
 	renamedKeys    = []string{"from_title", "title"}
 	permissionKeys = []string{"added", "removed", "changed", "count_before", "count_after", "truncated"}
 	memberKeys     = []string{"user_id", "user_name"}
+	membershipKeys = []string{"role", "from_role", "teams", "grants", "folder_grants"}
 )
 
 func MessageData(body, anchorKind string) map[string]any {
@@ -132,6 +133,11 @@ var catalog = map[Action]Spec{
 	"auth.credential_rejected": access(CategoryAuth, countKeys, overflowKeys),
 	"auth.csrf_rejected":       access(CategoryAuth, countKeys, overflowKeys),
 	"auth.workspace_refused":   access(CategoryAuth, countKeys, overflowKeys),
+	"auth.scope_rejected":      access(CategoryAuth, countKeys, overflowKeys),
+	"auth.cli_authorize":       change(CategoryAuth),
+	"auth.cli_approve":         change(CategoryAuth),
+	"auth.cli_login":           change(CategoryAuth),
+	"auth.cli_logout":          change(CategoryAuth),
 	"request.refuse":           access(CategoryAccess),
 
 	"dashboard.view":   access(CategoryAccess, []string{"version"}),
@@ -272,6 +278,12 @@ var catalog = map[Action]Spec{
 	"workspace.resume":                   change(CategoryAdmin, lifecycleKeys),
 	"workspace.delete":                   change(CategoryAdmin, lifecycleKeys),
 	"workspace.purge":                    change(CategoryAdmin, lifecycleKeys),
+	"workspace.update":                   change(CategoryAdmin, lifecycleKeys),
+	"member.add":                         change(CategoryAdmin, memberKeys, membershipKeys),
+	"member.set_role":                    change(CategoryAdmin, memberKeys, membershipKeys),
+	"member.remove":                      change(CategoryAdmin, memberKeys, membershipKeys),
+	"install_admin.grant":                change(CategoryAdmin, memberKeys),
+	"install_admin.revoke":               change(CategoryAdmin, memberKeys),
 	"webhook.test":                       change(CategoryAdmin),
 	"mcp_client.connect":                 change(CategoryAdmin, grantKeys),
 	"mcp_client.disconnect":              change(CategoryAdmin, grantKeys),
@@ -319,11 +331,13 @@ var catalog = map[Action]Spec{
 	ActionGap:         change(CategorySystem, gapKeys),
 }
 
-var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.workspace_refused"}
+var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.scope_rejected", "auth.workspace_refused"}
 
 var installActions = []Action{
-	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.workspace_refused",
-	"workspace.create", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
+	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.scope_rejected", "auth.workspace_refused",
+	"auth.cli_authorize", "auth.cli_approve", "auth.cli_login", "auth.cli_logout",
+	"workspace.create", "workspace.update", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
+	"member.add", "member.set_role", "member.remove", "install_admin.grant", "install_admin.revoke",
 }
 
 func InstallLevel(a Action) bool {

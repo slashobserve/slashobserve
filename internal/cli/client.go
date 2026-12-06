@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -24,15 +26,23 @@ const (
 
 var (
 	errUnauthorized = errors.New(msgSignIn)
+	errPersonSignIn = personSignInError{}
 	idPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
+type personSignInError struct{}
+
+func (personSignInError) Error() string { return msgPersonSignIn }
+
+func (personSignInError) Is(target error) bool { return target == errUnauthorized }
+
 type client struct {
-	root      *url.URL
-	base      *url.URL
-	token     string
-	userAgent string
-	http      *http.Client
+	root         *url.URL
+	base         *url.URL
+	token        string
+	userAgent    string
+	http         *http.Client
+	unauthorized error
 }
 
 const (
@@ -41,9 +51,10 @@ const (
 )
 
 const (
-	forbiddenRoleHint   = "This key's service account role does not allow it; an admin can change the role on the API keys page."
-	forbiddenManageHint = "It needs Manage on the folder, which a key has only as an Admin service account or on a folder its service account created."
-	forbiddenAccessHint = "This key cannot see that dashboard or its folder. A folder Admin or an instance Admin decides who sees a folder, but access lists name people and groups, which a key never matches, so use a key of an Admin service account or of the service account that created the folder."
+	forbiddenRoleHint    = "This key's service account role does not allow it; an admin can change the role on the API keys page."
+	forbiddenManageHint  = "It needs Manage on the folder, which a key has only as an Admin service account or on a folder its service account created."
+	personTokenScopeHint = "A person token from observe login --browser reaches only the workspaces, members and install-admins commands; use a service-account key for this one."
+	forbiddenAccessHint  = "This key cannot see that dashboard or its folder. A folder Admin or an instance Admin decides who sees a folder, but access lists name people and groups, which a key never matches, so use a key of an Admin service account or of the service account that created the folder."
 )
 
 type apiError struct {
@@ -101,6 +112,8 @@ func (e *apiError) hint() string {
 		return forbiddenAccessHint
 	case e.code == "outbound_domain_not_allowed":
 		return outboundDomainHint
+	case e.code == "person_token_scope":
+		return personTokenScopeHint
 	case e.code == "observation_thread_exists":
 		return e.threadExistsHint()
 	case e.code == "restricted_content":
@@ -144,6 +157,37 @@ func (a *app) newClient() (*client, error) {
 	return a.clientFor(addr, resolved.token)
 }
 
+func (a *app) newPersonClient() (*client, error) {
+	if a.token != "" || os.Getenv(envToken) != "" {
+		c, err := a.newClient()
+		if err != nil {
+			return nil, err
+		}
+		return c.install(), nil
+	}
+	path, err := configPath()
+	if err != nil {
+		return nil, err
+	}
+	saved, err := loadFileConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	root, err := normalizeServer(cmp.Or(a.server, os.Getenv(envServer), saved.Server))
+	if err != nil {
+		return nil, err
+	}
+	if !saved.Person.savedFor(root) {
+		return nil, errPersonSignIn
+	}
+	c, err := a.clientFor(address{root: root}, saved.Person.Token)
+	if err != nil {
+		return nil, err
+	}
+	c.unauthorized = errPersonSignIn
+	return c, nil
+}
+
 func (a *app) clientFor(addr address, token string) (*client, error) {
 	if !validToken(token) {
 		return nil, errors.New("the key contains characters a key never has; check it, or run observe login")
@@ -155,9 +199,10 @@ func (a *app) clientFor(addr address, token string) (*client, error) {
 
 func (a *app) keylessClient(addr address) *client {
 	return &client{
-		root:      addr.root,
-		base:      addr.base(),
-		userAgent: "observe/" + a.version,
+		root:         addr.root,
+		base:         addr.base(),
+		userAgent:    "observe/" + a.version,
+		unauthorized: errUnauthorized,
 		http: &http.Client{
 			Timeout:       requestTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -240,7 +285,9 @@ func (c *client) newRequest(ctx context.Context, method, path string, query url.
 	if err != nil {
 		return nil, fmt.Errorf("build the request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", c.userAgent)
 	if payload != nil {
@@ -249,9 +296,9 @@ func (c *client) newRequest(ctx context.Context, method, path string, query url.
 	return req, nil
 }
 
-func statusError(resp *http.Response, data []byte) error {
+func (c *client) statusError(resp *http.Response, data []byte) error {
 	if resp.StatusCode == http.StatusUnauthorized {
-		return errUnauthorized
+		return c.unauthorized
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode <= 399 {
 		return redirectError(resp)
@@ -279,7 +326,7 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	if len(data) > maxBodyBytes {
 		return nil, errors.New("the server's response is too large")
 	}
-	if err := statusError(resp, data); err != nil {
+	if err := c.statusError(resp, data); err != nil {
 		return nil, err
 	}
 	return data, nil
@@ -322,7 +369,7 @@ func (c *client) open(ctx context.Context, req *http.Request) (*http.Response, e
 	if err != nil {
 		return nil, open.transportError(ctx, err)
 	}
-	return nil, statusError(resp, data)
+	return nil, open.statusError(resp, data)
 }
 
 func redirectError(resp *http.Response) error {

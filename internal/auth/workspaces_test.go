@@ -206,6 +206,9 @@ func TestAnUnnamedMultiRequestRunsInItsKeysWorkspaceOrNowhere(t *testing.T) {
 	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
 	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
 	unknown, _, _ := opaquetoken.New("sok_")
+	w.signIn("pat@example.com")
+	person, personHash, _ := opaquetoken.New(cliTokenPrefix)
+	w.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM users WHERE email = 'pat@example.com'`, personHash)
 	pick := func(header string) workspace.Workspace {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
@@ -223,6 +226,7 @@ func TestAnUnnamedMultiRequestRunsInItsKeysWorkspaceOrNowhere(t *testing.T) {
 		{"no credentials", "", nowhere},
 		{"a payments key", "Bearer " + token, w.payments},
 		{"an unknown key", "Bearer " + unknown, nowhere},
+		{"a person token", "Bearer " + person, nowhere},
 	} {
 		if got := pick(c.header); got != c.want {
 			t.Errorf("%s: picked %v, want %v", c.name, got.ID, c.want.ID)
@@ -372,5 +376,33 @@ func TestMyWorkspacesListsAPersonsMembershipsAndAKeysOneWorkspace(t *testing.T) 
 	got = w.do(req{path: "/api/v1/me/workspaces", header: map[string]string{"Authorization": "Bearer " + token}})
 	if want := `{"workspaces":[{"slug":"default","name":"Default","role":"editor","state":"active","url":"http://so.test/w/default"}]}`; got.Body.String() != want {
 		t.Errorf("a key's workspaces = %d %s, want %s", got.Code, got.Body, want)
+	}
+}
+
+func TestAPersonTokenUnderAWorkspaceReachesOnlyItsMembershipsAndItsScope(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	w.signIn("root@example.com")
+	w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	person, hash, _ := opaquetoken.New(cliTokenPrefix)
+	w.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM users WHERE email = 'pat@example.com'`, hash)
+	under := func(name workspace.Name, path string) *httptest.ResponseRecorder {
+		ctx := workspace.With(workspace.WithNamed(t.Context(), name), name.Workspace)
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+		r.Header.Set("Authorization", "Bearer "+person)
+		rec := httptest.NewRecorder()
+		w.router.ServeHTTP(rec, r)
+		return rec
+	}
+	first := workspace.Name{Slug: "default", Workspace: workspace.Default()}
+	payments := workspace.Name{Slug: "payments", Workspace: w.payments}
+	if got := under(first, "/api/v1/me"); got.Code != http.StatusNotFound || decode(t, got)["code"] != "not_found" {
+		t.Errorf("a person token under a workspace its person is not in = %d %s, want 404", got.Code, got.Body)
+	}
+	if got := under(payments, "/api/v1/me"); got.Code != http.StatusOK || decode(t, got)["role"] != string(RoleViewer) {
+		t.Errorf("a person token under its person's workspace reads /me as %d %s", got.Code, got.Body)
+	}
+	if got := under(payments, "/api/v1/probe"); got.Code != http.StatusForbidden || decode(t, got)["code"] != CodePersonTokenScope {
+		t.Errorf("a person token under its person's workspace reaches a Viewer route: %d %s", got.Code, got.Body)
 	}
 }

@@ -40,7 +40,7 @@ A setting you give in the environment shows on the page as read-only with `Set b
 An Admin changes the others on the [Workspace settings](../operate/workspace-settings.md) page, and the workspace's name, which has no variable, is changed there as well.
 
 The audit settings (`SLASHOBSERVE_AUDIT_*`) are process settings, because the audit log is one log for the install.
-`SLASHOBSERVE_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.
+`SLASHOBSERVE_SESSION_TTL`, `SLASHOBSERVE_CLI_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.
 `SLASHOBSERVE_AGENT_WORKERS` and `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` are process settings, because they size the process.
 The investigation call limits, the hypothesis ledger, the brief, grounding and Code Mode are process settings for now.
 
@@ -72,7 +72,7 @@ The image sets `SLASHOBSERVE_HTTP_ADDR=:8080`.
 | `SLASHOBSERVE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to standard error. |
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
 | `SLASHOBSERVE_METRICS` | `true` | `true` serves `/metrics` without sign-in; `false` removes the route. |
-| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace, each under its own base `/w/<slug>`; see [API behavior](api-behavior.md#workspace-addresses). |
+| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace, each under its own base `/w/<slug>`, and mounts the install Admin routes; see [Run several workspaces](../operate/workspaces.md) and [API behavior](api-behavior.md#workspace-addresses). |
 
 `SLASHOBSERVE_LOG_LEVEL` and `SLASHOBSERVE_LOG_FORMAT` ignore case, but `SLASHOBSERVE_METRICS` and the other true-or-false settings accept only lowercase `true` or `false`.
 Requests to `/healthz`, `/readyz` and `/metrics` are logged at `debug` only.
@@ -127,6 +127,7 @@ The rate limits per client address on browser sign-in and on the OAuth endpoints
 | `SLASHOBSERVE_ADMIN_EMAILS` | unset | Comma-separated Admin email addresses, at most 100. |
 | `SLASHOBSERVE_OIDC_GROUP_ROLES` | unset | Comma-separated `group=role` entries, at most 100. |
 | `SLASHOBSERVE_SESSION_TTL` | `168h` | A session lasts this long from sign-in, a Go duration from `5m` to `720h`. |
+| `SLASHOBSERVE_CLI_SESSION_TTL` | `12h` | A person token from `observe login --browser` lasts this long, from `5m` up to `SLASHOBSERVE_SESSION_TTL`; the default is the shorter of `12h` and the session length. |
 
 Browser sign-in is all or nothing.
 Set the issuer URL, client ID and client secret together, or set none of them.
@@ -172,6 +173,8 @@ See [Roles](../teams/roles.md).
 Each entry maps an identity-provider group to a role, as `group=role`.
 The role is `admin`, `editor`, `commenter` or `viewer`.
 The group name is 1 to 256 bytes without control characters, and the server splits the entry at its last `=`.
+With `SLASHOBSERVE_WORKSPACES=multi`, `group=slug:role` gives the group's members that role in the workspace with that slug, and `group=role` applies to the first workspace only.
+A slug no workspace has maps nobody; see [Run several workspaces](../operate/workspaces.md#give-people-a-membership).
 See [Roles](../teams/roles.md).
 
 ## Datasources
