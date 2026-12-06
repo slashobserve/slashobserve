@@ -36,6 +36,28 @@ afterEach(() => {
 })
 
 describe("a workspace the person cannot open", () => {
+  it("says so at the root when the person's only workspace is suspended", async () => {
+    const app = await import("@/test/web-app")
+    app.renderApp("/", {
+      routes: {
+        "GET /auth/session": {
+          authenticated: true,
+          principal: { ...app.ada, role: "" },
+        },
+        "GET /me/workspaces": {
+          workspaces: [workspace("support", "Support", "suspended")],
+          ask: [{ name: "Grace", email: "grace@example.com" }],
+        },
+      },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Support is suspended" })
+    ).toBeVisible()
+    expect(
+      screen.getByRole("list", { name: "Install Admins who can resume it" })
+    ).toHaveTextContent("Grace grace@example.com")
+  })
+
   it("says a suspended workspace is suspended and offers the others", async () => {
     await openSupport({
       "GET /me/workspaces": {

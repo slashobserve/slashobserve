@@ -6,6 +6,7 @@ import { fixture } from "@/test/api-fixtures"
 import { ada, asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
 const now = new Date().toISOString()
+const admin = { ...ada, install_admin: true }
 
 const me = fixture(componentSchemas.Person, {
   id: ada.id,
@@ -55,6 +56,7 @@ const team = fixture(componentSchemas.Team, {
 
 function people(routes: Routes = {}) {
   return renderApp("/people", {
+    principal: admin,
     routes: {
       "GET /users": { users: [me, grace, linus], next_cursor: null },
       "GET /invites": { invites: [invite], next_cursor: null },
@@ -278,7 +280,7 @@ describe("People page", () => {
     const { user, router } = people({
       "GET /auth/session": () =>
         signedIn
-          ? { authenticated: true, principal: ada }
+          ? { authenticated: true, principal: admin }
           : { authenticated: false },
       [`DELETE /users/${ada.id}/sessions`]: () => {
         signedIn = false
@@ -383,6 +385,21 @@ async function menuFor(
   return screen.findByRole("menu")
 }
 
+describe("People in a single-workspace server", () => {
+  it("keeps the install actions when the instance cannot be read", async () => {
+    const { user } = people({ "GET /instance": problem(500, "internal") })
+    await user.click(
+      await screen.findByRole("button", { name: "More for Grace Hopper" })
+    )
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+    ).toEqual(["Deactivate"])
+    expect(
+      screen.getByRole("button", { name: "Sign out Grace Hopper everywhere" })
+    ).toBeInTheDocument()
+  })
+})
+
 describe("People in a multi-workspace server", () => {
   afterEach(() => {
     history.replaceState(null, "", "/")
@@ -462,6 +479,21 @@ describe("People in a multi-workspace server", () => {
       await within(dialog).findByText(
         "At least one active Admin must remain in this workspace."
       )
+    ).toBeInTheDocument()
+  })
+
+  it("still offers Remove from workspace when the workspace list fails", async () => {
+    const { user } = await peopleInPayments(false, {
+      "GET /me/workspaces": problem(500, "internal"),
+    })
+    const menu = await menuFor(user, "Grace Hopper")
+    await user.click(
+      within(menu).getByRole("menuitem", { name: "Remove from workspace" })
+    )
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "Remove Grace Hopper from this workspace?",
+      })
     ).toBeInTheDocument()
   })
 

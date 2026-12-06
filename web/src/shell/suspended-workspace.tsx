@@ -4,7 +4,7 @@ import type { components } from "@/api/schema.gen"
 import { Button } from "@/components/ui/button"
 import { useDocumentTitle } from "@/lib/document-title"
 import { roleLabels } from "@/lib/roles"
-import { base } from "@/lib/workspace-base"
+import { base, slugOf } from "@/lib/workspace-base"
 import {
   myWorkspacesQuery,
   workspaceHome,
@@ -95,11 +95,15 @@ export function WorkspaceUnavailablePage({
 }: {
   workspaceBase?: string
 }) {
-  const slug = workspaceBase === "" ? null : workspaceBase.slice("/w/".length)
-  const mine = useQuery({ ...myWorkspacesQuery(), enabled: slug !== null })
-  if (slug !== null && mine.isPending) return null
-  const suspended = mine.data?.workspaces.find(
-    (workspace) => workspace.slug === slug && workspace.state === "suspended"
+  const slug = slugOf(workspaceBase)
+  const mine = useQuery(myWorkspacesQuery())
+  if (mine.isPending) return null
+  const workspaces = mine.data?.workspaces ?? []
+  const active = workspaces.filter((workspace) => workspace.state === "active")
+  const suspended = workspaces.find(
+    (workspace) =>
+      workspace.state === "suspended" &&
+      (slug === null ? active.length === 0 : workspace.slug === slug)
   )
   if (mine.data === undefined || suspended === undefined) {
     return <OutsideWorkspacePage workspaceBase={workspaceBase} />
@@ -107,9 +111,7 @@ export function WorkspaceUnavailablePage({
   return (
     <SuspendedWorkspacePage
       workspace={suspended}
-      others={mine.data.workspaces.filter(
-        (workspace) => workspace.state === "active"
-      )}
+      others={active}
       ask={mine.data.ask}
     />
   )
