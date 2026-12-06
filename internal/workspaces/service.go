@@ -37,6 +37,7 @@ var (
 	ErrSlugTaken      = errors.New("another workspace has this slug")
 	ErrNotFound       = errors.New("workspace not found")
 	ErrFirstWorkspace = errors.New("the first workspace cannot be suspended or deleted")
+	ErrInvalidState   = errors.New("a workspace's state can be set to active or suspended")
 )
 
 type Keys interface {
@@ -54,15 +55,15 @@ func New(database *db.DB, keys Keys, logger *slog.Logger) *Service {
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name string) (workspace.Workspace, error) {
-	name = strings.TrimSpace(name)
 	if !workspace.ValidSlug(slug) {
 		return workspace.Workspace{}, ErrInvalidSlug
 	}
-	if name == "" || utf8.RuneCountInString(name) > workspacesettings.MaxNameRunes || strings.ContainsAny(name, "\r\n\x00") {
-		return workspace.Workspace{}, ErrInvalidName
+	name, err := validName(name)
+	if err != nil {
+		return workspace.Workspace{}, err
 	}
 	var id pgtype.UUID
-	err := s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+	err = s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
 		if id, err = q.CreateWorkspace(ctx, dbsqlc.CreateWorkspaceParams{Slug: slug, Name: name}); err != nil {
 			return err
 		}
@@ -87,24 +88,45 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name stri
 }
 
 func (s *Service) Suspend(ctx context.Context, by auth.Principal, id uuid.UUID) error {
-	return s.move(ctx, by, id, ActionSuspend)
+	return s.update(ctx, by, id, Change{State: ptr(StateSuspended)}, true)
 }
 
 func (s *Service) Resume(ctx context.Context, by auth.Principal, id uuid.UUID) error {
-	return s.move(ctx, by, id, ActionResume)
+	return s.update(ctx, by, id, Change{State: ptr(StateActive)}, true)
 }
 
 func (s *Service) Delete(ctx context.Context, by auth.Principal, id uuid.UUID) error {
-	return s.move(ctx, by, id, ActionDelete)
+	return s.update(ctx, by, id, Change{State: ptr(StateDeleting)}, true)
 }
 
-func (s *Service) move(ctx context.Context, by auth.Principal, id uuid.UUID, a Action) error {
+type Change struct {
+	Name  *string
+	State *State
+}
+
+type recorded struct {
+	action string
+	data   map[string]any
+}
+
+func (s *Service) Update(ctx context.Context, by auth.Principal, id uuid.UUID, ch Change) error {
+	return s.update(ctx, by, id, ch, false)
+}
+
+func (s *Service) update(ctx context.Context, by auth.Principal, id uuid.UUID, ch Change, moveOrRefuse bool) error {
+	if ch.Name != nil {
+		name, err := validName(*ch.Name)
+		if err != nil {
+			return err
+		}
+		ch.Name = &name
+	}
 	w := workspace.Workspace{ID: id}
-	if w == workspace.Default() && a != ActionResume {
+	if w == workspace.Default() && ch.State != nil && *ch.State != StateActive {
 		return ErrFirstWorkspace
 	}
 	var slug string
-	var to State
+	var events []recorded
 	err := s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		row, err := q.LockWorkspace(ctx, pgtype.UUID{Bytes: id, Valid: true})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -113,22 +135,84 @@ func (s *Service) move(ctx context.Context, by auth.Principal, id uuid.UUID, a A
 		if err != nil {
 			return err
 		}
+		slug = row.Slug
 		from := State(row.State)
-		mv, ok := Machine.Find(from, a)
-		if !ok {
-			return Machine.Refuse(from, a, func(who lifecycle.Who) bool { return who == lifecycle.InstallAdmin })
+		if ch.Name != nil && *ch.Name != row.Name {
+			if err := allowed(from, ActionRename); err != nil {
+				return err
+			}
+			if err := q.RenameWorkspace(ctx, dbsqlc.RenameWorkspaceParams{Name: *ch.Name, ID: row.ID}); err != nil {
+				return err
+			}
+			events = append(events, recorded{eventUpdated, map[string]any{"slug": slug, "name": *ch.Name}})
 		}
-		slug, to = row.Slug, mv.To[0]
-		if err := q.SetWorkspaceState(ctx, dbsqlc.SetWorkspaceStateParams{State: string(to), ID: row.ID}); err != nil {
-			return err
+		if ch.State != nil && (*ch.State != from || moveOrRefuse) {
+			a, ok := stateActions[*ch.State]
+			if !ok {
+				return ErrInvalidState
+			}
+			if err := allowed(from, a); err != nil {
+				return err
+			}
+			if err := q.SetWorkspaceState(ctx, dbsqlc.SetWorkspaceStateParams{State: string(*ch.State), ID: row.ID}); err != nil {
+				return err
+			}
+			events = append(events, recorded{Machine.EventFor(a, *ch.State), map[string]any{"slug": slug}})
+		}
+		if len(events) == 0 {
+			return nil
 		}
 		return q.AnnounceWorkspaces(ctx)
 	})
 	if err != nil {
 		return err
 	}
-	s.record(ctx, by, Machine.EventFor(a, to), w, slug, map[string]any{"slug": slug})
+	for _, e := range events {
+		s.record(ctx, by, e.action, w, slug, e.data)
+	}
 	return nil
+}
+
+var stateActions = map[State]Action{StateActive: ActionResume, StateSuspended: ActionSuspend, StateDeleting: ActionDelete}
+
+func allowed(from State, a Action) error {
+	if _, ok := Machine.Find(from, a); ok {
+		return nil
+	}
+	return Machine.Refuse(from, a, func(who lifecycle.Who) bool { return who == lifecycle.InstallAdmin })
+}
+
+func validName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > workspacesettings.MaxNameRunes || strings.ContainsAny(name, "\r\n\x00") {
+		return "", ErrInvalidName
+	}
+	return name, nil
+}
+
+func ptr[T any](v T) *T {
+	return &v
+}
+
+func (s *Service) List(ctx context.Context) ([]dbsqlc.ListWorkspacesForAdminRow, error) {
+	var rows []dbsqlc.ListWorkspacesForAdminRow
+	err := s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		rows, err = q.ListWorkspacesForAdmin(ctx)
+		return err
+	})
+	return rows, err
+}
+
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (dbsqlc.ListWorkspacesForAdminRow, error) {
+	var row dbsqlc.GetWorkspaceForAdminRow
+	err := s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		row, err = q.GetWorkspaceForAdmin(ctx, pgtype.UUID{Bytes: id, Valid: true})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbsqlc.ListWorkspacesForAdminRow{}, ErrNotFound
+	}
+	return dbsqlc.ListWorkspacesForAdminRow(row), err
 }
 
 func (s *Service) record(ctx context.Context, by auth.Principal, action string, w workspace.Workspace, slug string, data map[string]any) {
