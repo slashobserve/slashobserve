@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -44,18 +45,9 @@ func (s *Service) Provision(ctx context.Context, entries []config.ModelProvider)
 		for _, e := range entries {
 			wanted[ProvisionedUID(e.UID)] = true
 		}
-		kept := make([]dbsqlc.ModelProvider, 0, len(rows))
-		for _, row := range rows {
-			if !row.Provisioned || wanted[row.Uid] {
-				kept = append(kept, row)
-				continue
-			}
-			if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
-				return err
-			}
-			if err := audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: createdData(row)}); err != nil {
-				return err
-			}
+		kept, err := removeUnlisted(ctx, q, rows, wanted)
+		if err != nil {
+			return err
 		}
 		cleans := make([]checked, len(entries))
 		for i, e := range entries {
@@ -78,6 +70,23 @@ func (s *Service) Provision(ctx context.Context, entries []config.ModelProvider)
 		}
 		return nil
 	})
+}
+
+func removeUnlisted(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ModelProvider, wanted map[string]bool) ([]dbsqlc.ModelProvider, error) {
+	kept := make([]dbsqlc.ModelProvider, 0, len(rows))
+	for _, row := range rows {
+		if !row.Provisioned || wanted[row.Uid] {
+			kept = append(kept, row)
+			continue
+		}
+		if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
+			return nil, err
+		}
+		if err := audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: createdData(row)}); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
 }
 
 func checkLabels(entries []config.ModelProvider, cleans []checked, rows []dbsqlc.ModelProvider) error {
@@ -206,6 +215,9 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, key 
 	if keySame && sameFields(row, clean) {
 		return row, nil
 	}
+	if err := s.warnOfDroppedModels(ctx, q, row, clean.models); err != nil {
+		return dbsqlc.ModelProvider{}, err
+	}
 	sealedKey := row.KeyCiphertext
 	if !keySame {
 		if sealedKey, err = s.sealOptional(ctx, row.ID, key); err != nil {
@@ -220,6 +232,23 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, key 
 		return dbsqlc.ModelProvider{}, err
 	}
 	return updated, audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(updated), Data: updatedData(row, updated, !keySame)})
+}
+
+func (s *Service) warnOfDroppedModels(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ModelProvider, kept []string) error {
+	for _, gone := range row.Models {
+		if slices.Contains(kept, gone) {
+			continue
+		}
+		named, err := q.CountStoredModelNames(ctx, StoredModel(row.Uid, gone))
+		if err != nil {
+			return err
+		}
+		if named.Agents > 0 {
+			s.logger.WarnContext(ctx, "provisioned model dropped while saved agents name it",
+				slog.String("uid", row.Uid), slog.String("model", gone), slog.Int64("agents", named.Agents), slog.Int64("triggers", named.Triggers))
+		}
+	}
+	return nil
 }
 
 func sameFields(row dbsqlc.ModelProvider, clean checked) bool {

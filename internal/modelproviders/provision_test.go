@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -437,4 +438,31 @@ func TestTwoEntriesCannotShareALabelAndAnAppProviderKeepsItsOwn(t *testing.T) {
 	if got[ProvisionedUID("a")] != "One" || got[ProvisionedUID("b")] != "Two" || len(got) != 3 {
 		t.Errorf("a refused file changed %v", got)
 	}
+}
+
+func TestAModelDroppedFromTheFileIsRemovedAndWarnedOfWhileAgentsNameIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	entry := fileEntry("main", "From file", leakyKey)
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); err != nil {
+		t.Fatal(err)
+	}
+	uid := ProvisionedUID("main")
+	agent := e.oneID(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, model) VALUES ($1, 'Watcher', 'user', $2, 'watch', 5, $3) RETURNING id`, serverWS.ID, e.admin.ID, StoredModel(uid, "qwen"))
+	e.d.Exec(t, `INSERT INTO agent_triggers (workspace_id, agent_id, kind, filter) VALUES ($1, $2, 'event', '{}')`, serverWS.ID, agent)
+	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model) VALUES ($1, $2, 'why', 'ask', 'Ada', $3)`, serverWS.ID, chat, StoredModel(uid, "qwen"))
+
+	entry.Models = []string{"llama"}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); err != nil {
+		t.Fatalf("dropping a model that something names = %v", err)
+	}
+	if p := e.onlyProvider(); !slices.Equal(p.Models, []string{"llama"}) {
+		t.Errorf("models = %v", p.Models)
+	}
+	record := e.logs.Find(t, "provisioned model dropped while saved agents name it")
+	if record["level"] != "WARN" || record["uid"] != uid || record["model"] != "qwen" || record["agents"] != float64(1) || record["triggers"] != float64(1) {
+		t.Errorf("warning = %v", record)
+	}
+	e.logs.AssertAbsent(t, leakyKey)
 }

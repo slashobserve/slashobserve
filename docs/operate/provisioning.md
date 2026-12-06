@@ -92,6 +92,8 @@ modelProviders:
   Edit the file instead.
 - Removing an entry deletes its provider and key at the next start, even while a saved agent names it.
   A run or agent that names a removed provider fails with the plain reason of any removed provider.
+- Dropping a model from an entry's `models` is applied the same way, even while a saved agent, a queued run or a queued chat turn names it.
+  The server logs one warning at start for each dropped model that saved agents still name, with the provider uid, the model and how many agents and triggers name it.
 - A key changes in the file's environment variable or key file, and the server seals the new value at the next start.
   Nothing reloads a running server.
 - A bad entry stops the server at start, with a message that names the file and the entry.
