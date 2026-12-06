@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
 
 import { loadProblemText, problemText } from "@/api/errors"
+import { savedAgentKeys } from "@/api/keys"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
@@ -14,7 +15,6 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
 import { DescribePanel } from "./describe-panel"
-import { useDraftHandoff } from "./draft-handoff"
 import {
   savedAgentProblems,
   savedAgentsQuery,
@@ -163,6 +163,7 @@ export function NewAgentLink() {
 function FirstAgent() {
   const session = useDescribe()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   return (
     <div className="flex flex-col gap-4 rounded-card border p-6">
       <div className="flex flex-col gap-1">
@@ -175,7 +176,7 @@ function FirstAgent() {
         session={session}
         examples
         onEdit={(draft) => {
-          useDraftHandoff.getState().offer(draft)
+          queryClient.setQueryData(savedAgentKeys.draftHandoff, draft)
           void navigate({ to: "/agents/new" })
         }}
       />

@@ -69,6 +69,30 @@ export function formOfDraft(draft: SavedAgentDraft): FormState {
   }
 }
 
+export type DraftExtras = {
+  triggers: readonly CreateTrigger[]
+  buildNew: boolean
+}
+
+export const noExtras: DraftExtras = { triggers: [], buildNew: false }
+
+export function extrasOfDraft(draft: SavedAgentDraft): DraftExtras {
+  return { triggers: draft.triggers, buildNew: draft.build_new }
+}
+
+export function triggerProblems(
+  triggers: readonly CreateTrigger[],
+  datasources: readonly string[]
+): (string | null)[] {
+  return triggers.map((trigger) => {
+    const uid = trigger.rule?.datasource_uid
+    if (uid === undefined || datasources.length === 0) return null
+    return datasources.includes(uid)
+      ? null
+      : `It reads ${uid}, which this agent does not read. Remove it or add that datasource.`
+  })
+}
+
 function amountOf(text: string, most: number): number | null {
   const value = Number(text)
   const valid =
@@ -109,7 +133,7 @@ export function formProblem(form: FormState): string | null {
 
 export function createBody(
   form: FormState,
-  triggers: readonly CreateTrigger[] = []
+  { triggers, buildNew }: DraftExtras = noExtras
 ): CreateSavedAgent {
   return {
     name: form.name.trim(),
@@ -124,6 +148,7 @@ export function createBody(
     ...(form.model === "" ? {} : { model: form.model }),
     ...(form.effort === "" ? {} : { effort: form.effort }),
     ...(triggers.length === 0 ? {} : { triggers: [...triggers] }),
+    ...(buildNew ? { build_new: true } : {}),
   }
 }
 

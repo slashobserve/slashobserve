@@ -293,6 +293,57 @@ describe("Describe on the new agent page", () => {
     })
   })
 
+  it("lets Manual remove a carried trigger and refuses one whose datasource was dropped", async () => {
+    const { user, calls } = app("/agents/new", {
+      "GET /datasources": {
+        datasources: ["prom", "loki"].map((uid) =>
+          fixture(componentSchemas.DatasourceStatus, {
+            uid,
+            name: uid === "prom" ? "Prometheus prod" : "Loki prod",
+            type: uid === "prom" ? "prometheus" : "loki",
+          })
+        ),
+      },
+      "POST /saved-agents/draft": answer(draft()),
+      "POST /saved-agents": savedAgent,
+      [`GET /saved-agents/${agentId}`]: savedAgent,
+    })
+    await describeIt(user, "Watch checkout")
+    await user.click(
+      await screen.findByRole("button", { name: "Edit in Manual" })
+    )
+    const datasources = await screen.findByRole("list", { name: "Datasources" })
+    const prometheus = await within(datasources).findByRole("checkbox", {
+      name: /Prometheus prod/,
+    })
+    await user.click(prometheus)
+    await user.click(
+      within(datasources).getByRole("checkbox", { name: /Loki prod/ })
+    )
+    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    expect(
+      await screen.findByText(
+        "A trigger from your draft reads a datasource this agent does not read. Remove it or add the datasource."
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "It reads prom, which this agent does not read. Remove it or add that datasource."
+      )
+    ).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents")).toHaveLength(0)
+
+    await user.click(screen.getByRole("button", { name: "Remove trigger 1" }))
+    expect(screen.queryByText(/It reads prom/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents")).toHaveLength(1)
+    })
+    expect(must(calls("POST", "/saved-agents")[0]).body).not.toHaveProperty(
+      "triggers"
+    )
+  })
+
   it("keeps the draft when the person looks at Manual and comes back", async () => {
     const { user } = app("/agents/new", {
       "POST /saved-agents/draft": answer(draft()),
@@ -369,6 +420,55 @@ describe("Describe on the new agent page", () => {
       { request: "Watch checkout" },
       { request: "Watch checkout", build_new: true },
     ])
+  })
+
+  it("keeps the build-new choice with the draft, so a change is not checked again, and sends it with the create", async () => {
+    const existingResult = Response.json(
+      fixture(componentSchemas.SavedAgentDraftResult, {
+        draft: null,
+        existing: [
+          {
+            id: otherId,
+            name: "Checkout health",
+            state: "active",
+            trigger_kind: "rule",
+          },
+        ],
+      })
+    )
+    const replies = [
+      existingResult,
+      answer(draft({ build_new: true })),
+      answer(draft({ number: 2, build_new: true, changed: ["budget"] })),
+    ]
+    const { user, calls } = app("/agents/new", {
+      "POST /saved-agents/draft": () => replies.shift(),
+      "POST /saved-agents": savedAgent,
+      [`GET /saved-agents/${agentId}`]: savedAgent,
+    })
+    await describeIt(user, "Watch checkout")
+    await user.click(
+      await screen.findByRole("button", { name: "Build a new one anyway" })
+    )
+    await screen.findByRole("region", { name: "Agent draft 1" })
+    await user.type(screen.getByLabelText("Ask for a change"), "Spend less")
+    await user.click(screen.getByRole("button", { name: "Ask for the change" }))
+    await screen.findByRole("region", { name: "Agent draft 2" })
+
+    const sent = calls("POST", "/saved-agents/draft").map((c) => c.body)
+    expect(sent[2]).toMatchObject({
+      request: "Spend less",
+      previous: { build_new: true },
+    })
+    expect(sent[2]).not.toHaveProperty("build_new")
+
+    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents")).toHaveLength(1)
+    })
+    expect(must(calls("POST", "/saved-agents")[0]).body).toMatchObject({
+      build_new: true,
+    })
   })
 
   it("shows the reason when the request cannot become an agent", async () => {

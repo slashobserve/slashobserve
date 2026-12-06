@@ -1,14 +1,22 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+
+import { savedAgentKeys } from "@/api/keys"
 
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 
 import { DescribePanel } from "./describe-panel"
-import { useDraftHandoff } from "./draft-handoff"
-import { emptyForm, formOfDraft, type FormState } from "./form-state"
+import {
+  emptyForm,
+  extrasOfDraft,
+  formOfDraft,
+  noExtras,
+  type DraftExtras,
+  type FormState,
+} from "./form-state"
 import type { SavedAgentDraft } from "./queries"
 import { SavedAgentForm } from "./saved-agent-form"
-import type { CreateTrigger } from "./triggers"
 import { useDescribe } from "./use-describe"
 
 type Mode = "describe" | "manual"
@@ -45,27 +53,30 @@ function ModeToggle({
 
 type Carried = {
   form: FormState
-  triggers: readonly CreateTrigger[]
+  extras: DraftExtras
   count: number
 }
 
 function carriedOf(draft: SavedAgentDraft | null, count: number): Carried {
   return draft === null
-    ? { form: emptyForm, triggers: [], count }
-    : { form: formOfDraft(draft), triggers: draft.triggers, count }
+    ? { form: emptyForm, extras: noExtras, count }
+    : { form: formOfDraft(draft), extras: extrasOfDraft(draft), count }
 }
 
 export function NewSavedAgentPage() {
   const session = useDescribe()
-  const [offered] = useState(() => useDraftHandoff.getState().draft)
+  const queryClient = useQueryClient()
+  const [offered] = useState(() => {
+    const draft = queryClient.getQueryData<SavedAgentDraft>(
+      savedAgentKeys.draftHandoff
+    )
+    queryClient.removeQueries({ queryKey: savedAgentKeys.draftHandoff })
+    return draft ?? null
+  })
   const [mode, setMode] = useState<Mode>(
     offered === null ? "describe" : "manual"
   )
   const [carried, setCarried] = useState<Carried>(() => carriedOf(offered, 0))
-
-  useEffect(() => {
-    useDraftHandoff.getState().clear()
-  }, [])
 
   function editInManual(draft: SavedAgentDraft) {
     setCarried((current) => carriedOf(draft, current.count + 1))
@@ -87,7 +98,7 @@ export function NewSavedAgentPage() {
         <SavedAgentForm
           key={carried.count}
           initial={carried.form}
-          triggers={carried.triggers}
+          extras={carried.extras}
           toggle={<div className="mb-4">{toggle}</div>}
         />
       </div>

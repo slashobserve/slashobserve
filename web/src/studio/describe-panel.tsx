@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 
 import { DescribeComposer } from "./describe-composer"
 import { DraftCard } from "./draft-card"
-import { createBody, formOfDraft } from "./form-state"
+import { createBody, extrasOfDraft, formOfDraft } from "./form-state"
 import {
   savedAgentProblems,
   useCreateSavedAgent,
@@ -88,7 +88,7 @@ export function DescribePanel({
 
   function save(draft: SavedAgentDraft) {
     setSaveProblem(null)
-    create.mutate(createBody(formOfDraft(draft), draft.triggers), {
+    create.mutate(createBody(formOfDraft(draft), extrasOfDraft(draft)), {
       onSuccess: (saved) =>
         void navigate({
           to: "/agents/saved/$savedAgentId",

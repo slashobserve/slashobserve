@@ -8,7 +8,13 @@ import {
   maxDescribeLength,
   requestProblem,
 } from "./describe-state"
-import { createBody, formOfDraft, updateBody } from "./form-state"
+import {
+  createBody,
+  extrasOfDraft,
+  formOfDraft,
+  triggerProblems,
+  updateBody,
+} from "./form-state"
 import { triggerSentence } from "./trigger-text"
 
 const every = {
@@ -52,14 +58,45 @@ describe("a draft as a form", () => {
 
   it("saves through the same body as the form, with the draft's triggers", () => {
     const made = draft()
-    expect(createBody(formOfDraft(made), made.triggers)).toMatchObject({
+    expect(createBody(formOfDraft(made), extrasOfDraft(made))).toMatchObject({
       name: "Hourly",
       cost_cap_usd: 0.5,
       monthly_cap_usd: 20,
       triggers: [every],
     })
+    expect(
+      createBody(formOfDraft(made), extrasOfDraft(made))
+    ).not.toHaveProperty("build_new")
     expect(createBody(formOfDraft(made))).not.toHaveProperty("triggers")
     expect(updateBody(formOfDraft(made))).not.toHaveProperty("triggers")
+  })
+
+  it("sends the build-new choice of a draft with the create, and never with an update", () => {
+    const made = draft({ build_new: true })
+    expect(createBody(formOfDraft(made), extrasOfDraft(made))).toMatchObject({
+      build_new: true,
+    })
+    expect(updateBody(formOfDraft(made))).not.toHaveProperty("build_new")
+  })
+
+  it("names a rule whose datasource the agent no longer reads", () => {
+    const watching = {
+      kind: "rule",
+      rule: {
+        datasource_uid: "prom",
+        signal: "error_rate",
+        service: "checkout",
+        comparison: "above",
+        threshold: 2,
+        hold_seconds: 300,
+      },
+    } as const
+    expect(triggerProblems([watching, every], ["prom"])).toEqual([null, null])
+    expect(triggerProblems([watching], [])).toEqual([null])
+    expect(triggerProblems([watching, every], ["loki"])).toEqual([
+      "It reads prom, which this agent does not read. Remove it or add that datasource.",
+      null,
+    ])
   })
 })
 
