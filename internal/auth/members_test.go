@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -136,6 +137,59 @@ func TestRemoveMemberTakesOnlyWhatThePersonHadInThatWorkspace(t *testing.T) {
 	var locked *RoleLockedError
 	if _, err := remove("grp@example.com"); !errors.As(err, &locked) || locked.Source != SourceGroup {
 		t.Errorf("removing a group membership = %v", err)
+	}
+}
+
+func TestMemberChangesKeepAWorkspaceAdminAndAreRecordedInIt(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{})
+	w.signIn("root@example.com")
+	w.signIn("pat@example.com")
+	w.signIn("sam@example.com")
+	root := Principal{Kind: KindUser, ID: w.one(`SELECT id::text FROM users WHERE email = 'root@example.com'`), Name: "root", InstallAdmin: true}
+	pat, sam := w.id("pat@example.com"), w.id("sam@example.com")
+	set := func(id pgtype.UUID, role Role) error {
+		return w.in(w.payments, func(ctx context.Context, q *dbsqlc.Queries) error {
+			_, err := w.svc.SetMember(ctx, q, root, "payments", id, role)
+			return err
+		})
+	}
+	remove := func(id pgtype.UUID) error {
+		return w.in(w.payments, func(ctx context.Context, q *dbsqlc.Queries) error {
+			_, err := w.svc.RemoveMember(ctx, q, root, id)
+			return err
+		})
+	}
+	before := len(w.log.roles)
+	for i, step := range []struct {
+		do   func() error
+		want error
+	}{
+		{func() error { return set(pat, RoleAdmin) }, nil},
+		{func() error { return set(pat, RoleEditor) }, ErrLastAdmin},
+		{func() error { return remove(pat) }, ErrLastAdmin},
+		{func() error { return set(sam, RoleAdmin) }, nil},
+		{func() error { return set(pat, RoleEditor) }, nil},
+		{func() error { return remove(sam) }, ErrLastAdmin},
+		{func() error { return remove(pat) }, nil},
+		{func() error { return set(sam, RoleAdmin) }, nil},
+	} {
+		if err := step.do(); !errors.Is(err, step.want) {
+			t.Fatalf("step %d = %v, want %v", i, err, step.want)
+		}
+	}
+	if got := w.memberships(); got != "root@example.com@default:admin:first_user sam@example.com@payments:admin:manual" {
+		t.Errorf("memberships = %s", got)
+	}
+	patName, samName := w.one(`SELECT name FROM users WHERE id = $1`, pat), w.one(`SELECT name FROM users WHERE id = $1`, sam)
+	want := []RoleChange{
+		{UserID: pat, Name: patName, To: RoleAdmin, Manual: true},
+		{UserID: sam, Name: samName, To: RoleAdmin, Manual: true},
+		{UserID: pat, Name: patName, From: RoleAdmin, To: RoleEditor, Manual: true},
+		{UserID: pat, Name: patName, From: RoleEditor, Manual: true},
+	}
+	if got := w.log.roles[before:]; !slices.Equal(got, want) {
+		t.Errorf("recorded role changes = %+v, want %+v", got, want)
 	}
 }
 

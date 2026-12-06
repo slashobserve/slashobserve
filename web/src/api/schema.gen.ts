@@ -23611,7 +23611,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The role is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`). */
+            /** @description The role is locked (`role_locked`), the change would leave the workspace with no active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23647,7 +23647,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The membership is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`). */
+            /** @description The membership is locked (`role_locked`), the person is the workspace's last active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -234,7 +234,7 @@ workspaces-id-members-userid:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
-        description: The role is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`).
+        description: The role is locked (`role_locked`), the change would leave the workspace with no active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`).
         content:
           application/json:
             schema:
@@ -265,7 +265,7 @@ workspaces-id-members-userid:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
-        description: The membership is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`).
+        description: The membership is locked (`role_locked`), the person is the workspace's last active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`).
         content:
           application/json:
             schema:

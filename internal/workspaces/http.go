@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
@@ -28,7 +29,10 @@ const (
 	maxListLimit     = 500
 )
 
-var errDeleting = errors.New("the workspace is being deleted")
+var (
+	errDeleting           = errors.New("the workspace is being deleted")
+	errLastWorkspaceAdmin = errors.New("this is the workspace's last active Admin; make someone else an Admin first")
+)
 
 type Handler struct {
 	service *Service
@@ -188,6 +192,8 @@ func (h *Handler) answered(c *gin.Context, err error, action string) bool {
 		httpapi.AbortError(c, http.StatusConflict, "first_workspace", err.Error())
 	case errors.Is(err, errDeleting):
 		httpapi.AbortError(c, http.StatusConflict, "workspace_deleting", err.Error())
+	case errors.Is(err, errLastWorkspaceAdmin):
+		httpapi.AbortError(c, http.StatusConflict, "last_admin", err.Error())
 	case errors.As(err, &locked):
 		httpapi.AbortError(c, http.StatusConflict, "role_locked", lockedMessage(locked.Source))
 	case errors.Is(err, auth.ErrLastAdmin):
@@ -271,19 +277,36 @@ type target struct {
 	slug string
 }
 
-func (h *Handler) inWorkspace(c *gin.Context, writing bool) (target, bool) {
+func (h *Handler) inWorkspace(c *gin.Context) (target, bool) {
 	id, ok := workspaceParam(c)
 	if !ok {
 		return target{}, false
 	}
 	row, err := h.service.Get(c.Request.Context(), id)
-	if err == nil && writing && State(row.State) == StateDeleting {
-		err = errDeleting
-	}
 	if h.answered(c, err, "read a workspace") {
 		return target{}, false
 	}
 	return target{ctx: workspace.With(c.Request.Context(), workspace.Workspace{ID: id}), slug: row.Slug}, true
+}
+
+func (h *Handler) changeMembers(in target, fn func(*dbsqlc.Queries) error) error {
+	err := h.db.InTx(in.ctx, func(q *dbsqlc.Queries) error {
+		state, err := q.LockOwnWorkspaceState(in.ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if State(state) == StateDeleting {
+			return errDeleting
+		}
+		return fn(q)
+	})
+	if errors.Is(err, auth.ErrLastAdmin) {
+		return errLastWorkspaceAdmin
+	}
+	return err
 }
 
 func (h *Handler) listMembers(c *gin.Context) {
@@ -296,7 +319,7 @@ func (h *Handler) listMembers(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "invalid cursor")
 		return
 	}
-	in, ok := h.inWorkspace(c, false)
+	in, ok := h.inWorkspace(c)
 	if !ok {
 		return
 	}
@@ -346,13 +369,13 @@ func (h *Handler) setMember(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "role must be admin, editor, commenter or viewer")
 		return
 	}
-	in, ok := h.inWorkspace(c, true)
+	in, ok := h.inWorkspace(c)
 	if !ok {
 		return
 	}
 	ctx, caller := in.ctx, httpapi.Caller(c)
 	var member dbsqlc.GetWorkspaceMemberRow
-	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := h.changeMembers(in, func(q *dbsqlc.Queries) error {
 		change, err := h.auth.SetMember(ctx, q, caller, in.slug, userID, role)
 		if err != nil {
 			return err
@@ -377,12 +400,12 @@ func (h *Handler) removeMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in, ok := h.inWorkspace(c, true)
+	in, ok := h.inWorkspace(c)
 	if !ok {
 		return
 	}
 	ctx, caller := in.ctx, httpapi.Caller(c)
-	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := h.changeMembers(in, func(q *dbsqlc.Queries) error {
 		removed, err := h.auth.RemoveMember(ctx, q, caller, userID)
 		if err != nil {
 			return err

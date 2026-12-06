@@ -30,6 +30,9 @@ WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid;
 -- name: LockWorkspace :one
 SELECT id, slug, name, state FROM workspaces WHERE id = @id FOR UPDATE;
 
+-- name: LockOwnWorkspaceState :one
+SELECT state FROM workspaces WHERE id = current_setting('slashobserve.workspace_id')::uuid FOR SHARE;
+
 -- name: SetWorkspaceState :exec
 UPDATE workspaces SET state = @state, state_changed_at = now(), updated_at = now() WHERE id = @id;
 

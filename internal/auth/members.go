@@ -26,7 +26,7 @@ type MemberRemoval struct {
 }
 
 func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal, slug string, userID pgtype.UUID, role Role) (MemberChange, error) {
-	user, err := lockForMembership(ctx, q, userID)
+	admins, user, err := lockForMembership(ctx, q, userID)
 	if err != nil {
 		return MemberChange{}, err
 	}
@@ -36,6 +36,9 @@ func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal
 	place := s.placeOf(ctx, true)
 	place.Slug = slug
 	decision := ResolveRole(RoleInputs{Email: user.Email, Groups: user.Groups, FirstUser: user.FirstUser, Manual: &role, Place: place}, s.cfg.RolePolicy)
+	if leavesNoAdmin(admins, userID, decision.Role) {
+		return MemberChange{}, ErrLastAdmin
+	}
 	if err := s.writeRole(ctx, q, userID, decision); err != nil {
 		return MemberChange{}, err
 	}
@@ -45,11 +48,15 @@ func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal
 	if err := q.MirrorFirstWorkspaceMembership(ctx, userID); err != nil {
 		return MemberChange{}, err
 	}
-	return MemberChange{Name: user.Name, Added: user.Role == "", From: Role(user.Role), To: decision.Role}, nil
+	change := MemberChange{Name: user.Name, Added: user.Role == "", From: Role(user.Role), To: decision.Role}
+	if change.From == change.To {
+		return change, nil
+	}
+	return change, s.changes.RoleChanged(ctx, q, by, RoleChange{UserID: userID, Name: user.Name, From: change.From, To: change.To, Manual: true})
 }
 
 func (s *Service) RemoveMember(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgtype.UUID) (MemberRemoval, error) {
-	user, err := lockForMembership(ctx, q, userID)
+	admins, user, err := lockForMembership(ctx, q, userID)
 	if err != nil {
 		return MemberRemoval{}, err
 	}
@@ -58,6 +65,9 @@ func (s *Service) RemoveMember(ctx context.Context, q *dbsqlc.Queries, by Princi
 	}
 	if source := RoleSource(user.RoleSource); source.Locked() {
 		return MemberRemoval{}, &RoleLockedError{Source: source}
+	}
+	if leavesNoAdmin(admins, userID, "") {
+		return MemberRemoval{}, ErrLastAdmin
 	}
 	removed := MemberRemoval{Name: user.Name, Role: Role(user.Role)}
 	if err := q.DeleteMembership(ctx, userID); err != nil {
@@ -77,15 +87,19 @@ func (s *Service) RemoveMember(ctx context.Context, q *dbsqlc.Queries, by Princi
 	if removed.Grants, err = q.RevokeUserOAuthGrants(ctx, dbsqlc.RevokeUserOAuthGrantsParams{By: byID, UserID: userID}); err != nil {
 		return MemberRemoval{}, err
 	}
-	return removed, nil
+	return removed, s.changes.RoleChanged(ctx, q, by, RoleChange{UserID: userID, Name: user.Name, From: removed.Role, Manual: true})
 }
 
-func lockForMembership(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.GetUserForMembershipRow, error) {
+func lockForMembership(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) ([]pgtype.UUID, dbsqlc.GetUserForMembershipRow, error) {
+	admins, err := q.LockAdmins(ctx)
+	if err != nil {
+		return nil, dbsqlc.GetUserForMembershipRow{}, err
+	}
 	user, err := q.GetUserForMembership(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return user, ErrNoUser
+		return nil, user, ErrNoUser
 	}
-	return user, err
+	return admins, user, err
 }
 
 func (s *Service) GrantInstallAdmin(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (name string, changed bool, err error) {

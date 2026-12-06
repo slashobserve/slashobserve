@@ -206,6 +206,7 @@ The code gives no figure for its size.
 With `SLASHOBSERVE_WORKSPACES=multi`, events that belong to the install rather than one workspace go to a second table, `install_audit_events`, with the same columns but no workspace.
 These are sign-ins (`auth.login`), refused sign-ins, credentials and cross-origin requests (`auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`), the workspace lifecycle (`workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge`), memberships (`member.add`, `member.set_role`, `member.remove`) and install Admin grants (`install_admin.grant`, `install_admin.revoke`).
 [Run several workspaces](workspaces.md#audit-events) describes them.
+A membership change also writes `user.role_change` to the workspace's own trail, so its Admins see it.
 With `single` they go to `audit_events` as before.
 
 The `audit_partitions` job deletes install events older than `SLASHOBSERVE_AUDIT_RETENTION`.

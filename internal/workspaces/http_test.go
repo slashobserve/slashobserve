@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
@@ -50,6 +51,7 @@ func newAPI(t *testing.T) api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	authService.RecordChanges(e.d.DB, activity.AuthChanges{})
 	a := api{env: e}
 	a.root = a.person("root")
 	e.d.Exec(t, `UPDATE users SET install_admin_source = 'manual' WHERE id = $1`, a.root)
@@ -215,6 +217,46 @@ func TestRemovingAMemberTakesTheirTeamsFolderGrantsAndConnectionsInThatWorkspace
 	a.expect(http.MethodDelete, "/workspaces/"+pay, "", http.StatusOK, "")
 	a.expect(http.MethodPut, members+pat, `{"role":"editor"}`, http.StatusConflict, "workspace_deleting")
 	a.expect(http.MethodGet, "/workspaces/"+uuid.NewString()+"/members", "", http.StatusNotFound, "not_found")
+}
+
+func TestMemberChangesKeepAWorkspaceAdminAndShowInThatWorkspace(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w, err := a.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay := w.ID.String()
+	pat, sam := a.person("pat"), a.person("sam")
+	members := "/workspaces/" + pay + "/members/"
+
+	a.expect(http.MethodPut, members+pat, `{"role":"admin"}`, http.StatusOK, "")
+	a.expect(http.MethodPut, members+pat, `{"role":"viewer"}`, http.StatusConflict, "last_admin")
+	a.expect(http.MethodDelete, members+pat, "", http.StatusConflict, "last_admin")
+	a.expect(http.MethodPut, members+sam, `{"role":"admin"}`, http.StatusOK, "")
+	a.expect(http.MethodPut, members+pat, `{"role":"viewer"}`, http.StatusOK, "")
+	a.expect(http.MethodDelete, members+sam, "", http.StatusConflict, "last_admin")
+	a.expect(http.MethodDelete, members+pat, "", http.StatusNoContent, "")
+
+	inside := func(sql string) string {
+		return a.one(`SELECT coalesce(string_agg(x, ' ' ORDER BY seq), '') FROM (`+sql+`) r`, pay)
+	}
+	if got := inside(`SELECT seq, data->>'from_role' || '>' || data->>'to_role' AS x FROM activity WHERE workspace_id = $1 AND type = 'user.role_changed'`); got != ">admin >admin admin>viewer viewer>" {
+		t.Errorf("activity in the workspace = %q", got)
+	}
+	if got := inside(`SELECT seq, data->>'from_role' || '>' || data->>'to_role' AS x FROM audit_events WHERE workspace_id = $1 AND action = 'user.role_change'`); got != ">admin >admin admin>viewer viewer>" {
+		t.Errorf("audit in the workspace = %q", got)
+	}
+	if got := len(a.d.AuditEvents(t, "member.add")) + len(a.d.AuditEvents(t, "member.set_role")) + len(a.d.AuditEvents(t, "member.remove")); got != 4 {
+		t.Errorf("member events = %d, want 4", got)
+	}
+
+	a.expect(http.MethodDelete, "/workspaces/"+pay, "", http.StatusOK, "")
+	a.expect(http.MethodPut, members+pat, `{"role":"viewer"}`, http.StatusConflict, "workspace_deleting")
+	a.expect(http.MethodDelete, members+sam, "", http.StatusConflict, "workspace_deleting")
+	if got := a.one(`SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, pay, sam); got != "admin" {
+		t.Errorf("sam's role in the deleting workspace = %s", got)
+	}
 }
 
 func TestInstallAdminGrantsAreManualAndTheLastInstallAdminStays(t *testing.T) {
