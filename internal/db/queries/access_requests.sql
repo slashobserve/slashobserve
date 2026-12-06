@@ -17,7 +17,7 @@ ORDER BY r.created_at DESC
 LIMIT 1;
 
 -- name: AccessGranterCandidates :many
-SELECT u.id, u.role, f.admins_only,
+SELECT u.id, m.role, f.admins_only,
   EXISTS (SELECT 1 FROM folder_permissions p WHERE p.folder_id = f.id)::boolean AS listed,
   ARRAY(
     SELECT p.level FROM folder_permissions p
@@ -32,11 +32,13 @@ JOIN users u ON u.deactivated_at IS NULL AND (
     WHERE p.folder_id = f.id AND p.level = 'admin' AND (p.user_id = u.id OR p.group_name = ANY(u.groups))
   )
 )
+JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE f.id = @folder_id AND NOT f.personal
 ORDER BY u.id;
 
 -- name: ActiveAdminIDs :many
-SELECT u.id FROM users u WHERE u.role = 'admin' AND u.deactivated_at IS NULL ORDER BY u.id;
+SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL ORDER BY m.user_id;
 
 -- name: InsertAccessRequest :one
 INSERT INTO access_requests (id, dashboard_id, observation_id, requester_kind, requester_id, requester_name, note, granters, activity_seq)
@@ -57,7 +59,7 @@ LIMIT @row_limit;
 -- name: AccessRequestsToSettle :many
 SELECT r.id, r.dashboard_id, r.observation_id, coalesce(d.title, o.title)::text AS title,
   r.requester_kind, r.requester_id, r.requester_name,
-  coalesce(u.role, sa.role, '')::text AS role,
+  coalesce(um.role, sa.role, '')::text AS role,
   f.personal, f.admins_only,
   coalesce(f.owner_id = u.id, false)::boolean AS owner,
   EXISTS (SELECT 1 FROM folder_permissions p WHERE p.folder_id = f.id)::boolean AS listed,
@@ -71,6 +73,7 @@ LEFT JOIN dashboards d ON d.id = r.dashboard_id
 LEFT JOIN observations o ON o.id = r.observation_id
 JOIN folders f ON f.id = coalesce(d.folder_id, o.folder_id)
 LEFT JOIN users u ON r.requester_kind = 'user' AND u.id = r.requester_id AND u.deactivated_at IS NULL
+LEFT JOIN workspace_members um ON um.user_id = u.id AND um.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 LEFT JOIN service_accounts sa ON r.requester_kind = 'service_account' AND sa.id = r.requester_id
 WHERE access_request_open(r)
   AND (sqlc.narg('folder_id')::uuid IS NULL OR f.id = sqlc.narg('folder_id')::uuid)

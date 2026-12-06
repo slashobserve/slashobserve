@@ -250,7 +250,7 @@ func (w *world) user(name string, role auth.Role) auth.Principal {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.d.Exec(w.t, `UPDATE users SET role = $2 WHERE id = $1`, row.ID, string(role))
+	w.d.Exec(w.t, `INSERT INTO workspace_members (workspace_id, user_id, role) SELECT id, $1, $2 FROM workspaces ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`, row.ID, string(role))
 	return auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Name: name, Email: row.Email, Role: role}
 }
 

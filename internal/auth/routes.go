@@ -10,7 +10,7 @@ import (
 
 func RequireRole(floor Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if p, ok := FromContext(c.Request.Context()); !ok || !p.Role.AtLeast(floor) {
+		if p, ok := FromContext(c.Request.Context()); !ok || (floor != RoleSignedIn && !p.Role.AtLeast(floor)) {
 			c.AbortWithStatusJSON(http.StatusForbidden, forbidden.NeedsRole(string(floor)))
 			return
 		}

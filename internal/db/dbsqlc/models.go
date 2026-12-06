@@ -1190,6 +1190,7 @@ type UserInvite struct {
 	CreatedByName string
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type Webhook struct {
@@ -1236,6 +1237,18 @@ type Workspace struct {
 	State     string
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type WorkspaceMember struct {
+	WorkspaceID      pgtype.UUID
+	UserID           pgtype.UUID
+	Role             string
+	RoleSource       string
+	RoleGroup        pgtype.Text
+	ManualRole       pgtype.Text
+	ManualRoleByID   pgtype.UUID
+	ManualRoleByName pgtype.Text
+	CreatedAt        pgtype.Timestamptz
 }
 
 type WorkspaceSecretKey struct {

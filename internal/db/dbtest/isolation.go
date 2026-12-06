@@ -23,7 +23,6 @@ var coreUnconverted = Unconverted{
 		"oidc_login_states",
 		"server_instances",
 		"sessions",
-		"user_invites",
 		"users",
 	},
 }

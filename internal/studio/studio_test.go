@@ -59,6 +59,7 @@ type env struct {
 	runs     *fakeRuns
 	known    fakePrincipals
 	lookup   error
+	members  Principals
 	unpriced bool
 }
 
@@ -95,6 +96,9 @@ func newEnv(t *testing.T) *env {
 			if e.lookup != nil {
 				return auth.Principal{}, e.lookup
 			}
+			if e.members != nil {
+				return e.members.Principal(ctx, kind, id)
+			}
 			return principals.Principal(ctx, kind, id)
 		}),
 		Runs: e.runs,
@@ -109,7 +113,7 @@ func newEnv(t *testing.T) *env {
 		name string
 		role auth.Role
 	}{{"Ada", auth.RoleAdmin}, {"Ed", auth.RoleEditor}, {"Eve", auth.RoleEditor}, {"Vic", auth.RoleViewer}} {
-		id := e.scalar(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, $1 || '@example.com', $1, $2) RETURNING id::text`, p.name, string(p.role))
+		id := e.scalar(`WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, $1 || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`, p.name, string(p.role))
 		who := auth.Principal{Kind: auth.KindUser, ID: id, Name: p.name, Role: p.role}
 		e.people[p.name] = who
 		principals[id] = who

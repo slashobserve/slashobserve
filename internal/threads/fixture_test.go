@@ -222,7 +222,7 @@ func (w *world) user(t *testing.T, name string, role auth.Role, groups ...string
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.exec(t, `UPDATE users SET role = $1 WHERE id = $2`, string(role), row.ID)
+	w.exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`, row.ID, string(role))
 	p := auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Email: row.Email, Name: name, Role: role, Groups: groups}
 	w.api.as(name, p)
 	return p

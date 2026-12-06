@@ -62,7 +62,9 @@
 ## Folders in SQL
 
 - `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the statement's workspace's General (the first workspace's on the owner path), so a workspace needs its General folder made with it.
-- The `users_personal_folder` trigger makes the person's personal folder in the workspace of the statement (the first workspace on the owner path), so a person joining another workspace needs theirs made then.
+- The `workspace_members_personal_folder` trigger makes the person's personal folder in the workspace of the membership row, so a person joining a workspace gets theirs then.
+  `workspace_members` holds each person's role, role source, role group and manual role per workspace, and `user_invites` belong to a workspace; a person with no membership has no role there, and `GetUserPrincipal` joins the membership so such a person has no principal.
+  `users.role*` stay for one release only as a copy of the first workspace's membership, written by `auth.Service.writeRole` through `MirrorFirstWorkspaceMembership`, and the next release drops them.
   `users_personal_folder_contents` with `ON DELETE CASCADE` removes the contents of the person's personal folders, and a trigger on the pooled path sees only one workspace, so removing a person runs on the owner path (`InOwnerTx`).
 - `dashboards.folder_id` is a composite foreign key `(workspace_id, folder_id)` to `folders (workspace_id, id)`, and a dashboard's versions, annotations, imports, stars, file records, health checks, views and viewers reference `dashboards (workspace_id, id)` the same way.
   `dashboard_versions (dashboard_id, version)` and the foreign keys that name it stay plain, since the dashboard id already fixes the workspace.

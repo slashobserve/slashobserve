@@ -85,7 +85,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	d := dbtest.New(t)
 	for _, p := range []auth.Principal{admin, editor, viewer} {
-		d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ($1::uuid, 'iss', $1::text, $2, $3, $4)`, p.ID, p.Email, p.Name, string(p.Role))
+		d.Exec(t, `WITH u AS (INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ($1::uuid, 'iss', $1::text, $2, $3, $4) RETURNING id, role) INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u`, p.ID, p.Email, p.Name, string(p.Role))
 	}
 	reg, err := datasource.NewRegistry(nil, datasource.Instance{UID: "prom", Datasource: fakeProm{}})
 	if err != nil {

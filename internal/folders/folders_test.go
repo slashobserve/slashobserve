@@ -60,7 +60,7 @@ func (e *env) person(name string, role auth.Role, groups ...string) auth.Princip
 	if groups == nil {
 		groups = []string{}
 	}
-	id := scalar[string](e.t, e.d, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', $1, $2, $1, $3, $4) RETURNING id::text`,
+	id := scalar[string](e.t, e.d, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', $1, $2, $1, $3, $4) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id::text FROM u`,
 		name, strings.ToLower(name)+"@example.com", string(role), groups)
 	p := auth.Principal{Kind: auth.KindUser, ID: id, Email: strings.ToLower(name) + "@example.com", Name: name, Role: role, Groups: groups}
 	e.people[name] = p
@@ -738,7 +738,7 @@ func TestSettingPermissionsRefusesABadList(t *testing.T) {
 	e.person("Ada", auth.RoleAdmin)
 	ed := e.person("Ed", auth.RoleEditor)
 	e.person("Twin", auth.RoleViewer)
-	e.d.Exec(t, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('other', 'twin', 'twin@example.com', 'Twin Two')`)
+	e.d.Exec(t, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('other', 'twin', 'twin@example.com', 'Twin Two') RETURNING id, role) INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u`)
 	ops := foldertest.Open(t, e.d, "Ops")
 	path := "/api/v1/folders/" + ops.String() + "/permissions"
 	entries := func(list ...map[string]any) map[string]any { return map[string]any{"entries": list} }
