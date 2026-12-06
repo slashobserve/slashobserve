@@ -39,8 +39,23 @@ type Query struct {
 	Clause map[string]any
 	Aggs   []Agg
 	Size   *int
+	Trail  Trail
 
 	Warnings []string
+}
+
+type Trail int
+
+const (
+	WorkspaceTrail Trail = iota
+	InstallTrail
+)
+
+func (t Trail) table() string {
+	if t == InstallTrail {
+		return "install_audit_events"
+	}
+	return "audit_events"
 }
 
 func Parse(text string) (Query, error) {

@@ -160,3 +160,21 @@ func TestHistogramBucketsMatchesByStep(t *testing.T) {
 		t.Errorf("an empty window = %v", err)
 	}
 }
+
+func TestTheInstallTrailReadsTheInstallTable(t *testing.T) {
+	t.Parallel()
+	q := mustParse(t, `outcome:denied`)
+	q.Trail = InstallTrail
+	rows, rowsErr := q.Rows(window, Page{})
+	count, countErr := q.Count(window, 0)
+	facets, facetsErr := q.Facets(window, "action", 0)
+	hist, histErr := q.Histogram(window, time.Hour)
+	for name, c := range map[string]struct {
+		sql string
+		err error
+	}{"Rows": {rows.SQL, rowsErr}, "Count": {count.SQL, countErr}, "Facets": {facets.SQL, facetsErr}, "Histogram": {hist.SQL, histErr}} {
+		if c.err != nil || !strings.Contains(c.sql, " FROM install_audit_events WHERE ") || strings.Contains(c.sql, " audit_events ") {
+			t.Errorf("%s = %q, %v; want a read of install_audit_events only", name, c.sql, c.err)
+		}
+	}
+}
