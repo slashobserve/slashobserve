@@ -67,6 +67,10 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A workspace is created, suspended, resumed or deleted, and a deleted workspace's rows are purged once no server serves it; its audit events stay until audit retention removes them.
   In multi mode, sign-ins and workspace changes go to an install-level audit, which audit retention also prunes.
   Single mode is unchanged.
+- With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
+- Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
+- Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.
+- Workspace, membership and install Admin changes are recorded in the install audit table, `install_audit_events`.
 - Saved agents in the new Agent Studio, the Agents page renamed.
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
@@ -228,6 +232,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Fixed
 
+- An install-level audit event written with its change no longer gets a second, failed event in multi-workspace mode.
 - The Grafana import report's filter tabs use the app's tabs instead of curved underlines, list All first, show each count as a badge and mute empty groups; the report opens on Needs a look when it has panels, else All.
 - Two overlapping `update_panels` calls no longer lose a panel, and a save that answered success is always in the saved version (#458).
   A write that loses answers `build_changed` after three reads, a rebase no longer runs queries while the run session's row is locked, and a run whose build keeps changing restarts from the latest version.

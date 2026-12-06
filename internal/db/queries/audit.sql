@@ -40,8 +40,8 @@ FROM u WHERE u.workspace_id IS NOT NULL;
 DELETE FROM install_audit_events WHERE occurred_at < @cutoff;
 
 -- name: CountCommittedAuditEvents :one
-SELECT count(*) FROM audit_events
-WHERE occurred_at = ANY(@occurred_at::timestamptz[]) AND id = ANY(@ids::uuid[]);
+SELECT ((SELECT count(*) FROM audit_events a WHERE a.occurred_at = ANY(@occurred_at::timestamptz[]) AND a.id = ANY(@ids::uuid[]))
+  + (SELECT count(*) FROM install_audit_events i WHERE i.occurred_at = ANY(@occurred_at::timestamptz[]) AND i.id = ANY(@ids::uuid[])))::bigint AS committed;
 
 -- name: SetAuditLockTimeout :exec
 SELECT set_config('lock_timeout', @timeout::text, true);

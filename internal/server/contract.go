@@ -180,7 +180,12 @@ func (ct *contract) violation(c *gin.Context, route *routers.Route, reason strin
 	c.Abort()
 }
 
-func (ct *contract) checkRoutes(engine *gin.Engine) error {
+const (
+	workspacesExtension = "x-workspaces"
+	multiOnly           = "multi"
+)
+
+func (ct *contract) checkRoutes(engine *gin.Engine, multi bool) error {
 	registered := map[string]bool{}
 	for _, r := range engine.Routes() {
 		if strings.HasPrefix(r.Path, apiPrefix+"/") {
@@ -189,8 +194,10 @@ func (ct *contract) checkRoutes(engine *gin.Engine) error {
 	}
 	documented := map[string]bool{}
 	for path, item := range ct.doc.Paths.Map() {
-		for method := range item.Operations() {
-			documented[method+" "+apiPrefix+path] = true
+		for method, op := range item.Operations() {
+			if multi || op.Extensions[workspacesExtension] != multiOnly {
+				documented[method+" "+apiPrefix+path] = true
+			}
 		}
 	}
 	var undocumented, unimplemented []string

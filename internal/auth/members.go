@@ -1,0 +1,125 @@
+package auth
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+)
+
+type MemberChange struct {
+	Name  string
+	Added bool
+	From  Role
+	To    Role
+}
+
+type MemberRemoval struct {
+	Name    string
+	Role    Role
+	Teams   int64
+	Grants  int64
+	Folders int64
+}
+
+func (s *Service) SetMember(ctx context.Context, q *dbsqlc.Queries, by Principal, slug string, userID pgtype.UUID, role Role) (MemberChange, error) {
+	user, err := lockForMembership(ctx, q, userID)
+	if err != nil {
+		return MemberChange{}, err
+	}
+	if source := RoleSource(user.RoleSource); source.Locked() {
+		return MemberChange{}, &RoleLockedError{Source: source}
+	}
+	place := s.placeOf(ctx, true)
+	place.Slug = slug
+	decision := ResolveRole(RoleInputs{Email: user.Email, Groups: user.Groups, FirstUser: user.FirstUser, Manual: &role, Place: place}, s.cfg.RolePolicy)
+	if err := s.writeRole(ctx, q, userID, decision); err != nil {
+		return MemberChange{}, err
+	}
+	if err := q.SetManualRole(ctx, manualRoleParams(userID, by, &role)); err != nil {
+		return MemberChange{}, err
+	}
+	if err := q.MirrorFirstWorkspaceMembership(ctx, userID); err != nil {
+		return MemberChange{}, err
+	}
+	return MemberChange{Name: user.Name, Added: user.Role == "", From: Role(user.Role), To: decision.Role}, nil
+}
+
+func (s *Service) RemoveMember(ctx context.Context, q *dbsqlc.Queries, by Principal, userID pgtype.UUID) (MemberRemoval, error) {
+	user, err := lockForMembership(ctx, q, userID)
+	if err != nil {
+		return MemberRemoval{}, err
+	}
+	if user.Role == "" {
+		return MemberRemoval{}, ErrNoUser
+	}
+	if source := RoleSource(user.RoleSource); source.Locked() {
+		return MemberRemoval{}, &RoleLockedError{Source: source}
+	}
+	removed := MemberRemoval{Name: user.Name, Role: Role(user.Role)}
+	if err := q.DeleteMembership(ctx, userID); err != nil {
+		return MemberRemoval{}, err
+	}
+	if removed.Teams, err = q.DeleteMemberTeamMemberships(ctx, userID); err != nil {
+		return MemberRemoval{}, err
+	}
+	if removed.Folders, err = q.DeleteMemberFolderPermissions(ctx, userID); err != nil {
+		return MemberRemoval{}, err
+	}
+	if _, err := q.DeleteUnusedUserOAuthCodes(ctx, userID); err != nil {
+		return MemberRemoval{}, err
+	}
+	var byID pgtype.UUID
+	_ = byID.Scan(by.ID)
+	if removed.Grants, err = q.RevokeUserOAuthGrants(ctx, dbsqlc.RevokeUserOAuthGrantsParams{By: byID, UserID: userID}); err != nil {
+		return MemberRemoval{}, err
+	}
+	return removed, nil
+}
+
+func lockForMembership(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.GetUserForMembershipRow, error) {
+	user, err := q.GetUserForMembership(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user, ErrNoUser
+	}
+	return user, err
+}
+
+func (s *Service) GrantInstallAdmin(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (name string, changed bool, err error) {
+	user, err := lockInstallAdmin(ctx, q, userID)
+	if err != nil || user.InstallAdminSource.Valid {
+		return user.Name, false, err
+	}
+	err = q.SetInstallAdminSource(ctx, dbsqlc.SetInstallAdminSourceParams{ID: userID, Source: pgtype.Text{String: string(SourceManual), Valid: true}})
+	return user.Name, err == nil, err
+}
+
+func (s *Service) RevokeInstallAdmin(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (name string, changed bool, err error) {
+	admins, err := q.LockInstallAdmins(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	user, err := lockInstallAdmin(ctx, q, userID)
+	if err != nil || !user.InstallAdminSource.Valid {
+		return user.Name, false, err
+	}
+	if source := RoleSource(user.InstallAdminSource.String); source != SourceManual {
+		return user.Name, false, &RoleLockedError{Source: source}
+	}
+	if leavesNoAdmin(admins, userID, "") {
+		return user.Name, false, ErrLastAdmin
+	}
+	err = q.SetInstallAdminSource(ctx, dbsqlc.SetInstallAdminSourceParams{ID: userID})
+	return user.Name, err == nil, err
+}
+
+func lockInstallAdmin(ctx context.Context, q *dbsqlc.Queries, userID pgtype.UUID) (dbsqlc.LockUserInstallAdminRow, error) {
+	user, err := q.LockUserInstallAdmin(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user, ErrNoUser
+	}
+	return user, err
+}

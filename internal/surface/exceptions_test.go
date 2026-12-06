@@ -19,6 +19,7 @@ const (
 	starsKeys            = "`stars`: starred dashboards; keys get 403 `user_session_required`."
 	pinsKeys             = "`List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`)."
 	viewsPeopleOnly      = "`dashboard_views` is written by `POST /dashboards/{id}/views` for people only."
+	installAdminsOnly    = "Only an install Admin, signed in, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, or grants install Admin; no agent, MCP tool or key does."
 )
 
 type missing struct{ mcp, cli string }
@@ -36,6 +37,7 @@ var exceptions = map[string]missing{
 	"DELETE /folders/{id}":                                            {mcp: noDelete},
 	"DELETE /grafana/{id}":                                            {mcp: peoplesDecisions, cli: peoplesDecisions},
 	"DELETE /grants/{id}":                                             {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"DELETE /install-admins/{user_id}":                                {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"DELETE /invites/{id}":                                            {mcp: noDelete},
 	"DELETE /mcp-sources/{uid}":                                       {mcp: mcpSources},
 	"DELETE /model-providers/{id}":                                    {mcp: providersAdminOnly},
@@ -58,6 +60,8 @@ var exceptions = map[string]missing{
 	"DELETE /users/{id}":                                              {mcp: noDelete, cli: notBuilt},
 	"DELETE /users/{id}/sessions":                                     {mcp: noDelete, cli: notBuilt},
 	"DELETE /webhooks/{id}":                                           {mcp: webhooksAdminOnly},
+	"DELETE /workspaces/{id}":                                         {mcp: installAdminsOnly, cli: installAdminsOnly},
+	"DELETE /workspaces/{id}/members/{user_id}":                       {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"GET /agent":                                                      {mcp: notBuilt},
 	"GET /agents":                                                     {mcp: notBuilt, cli: notBuilt},
 	"GET /agents/runs":                                                {mcp: notBuilt, cli: notBuilt},
@@ -95,6 +99,7 @@ var exceptions = map[string]missing{
 	"GET /grants":                                                     {mcp: notBuilt, cli: notBuilt},
 	"GET /imports":                                                    {mcp: notBuilt, cli: notBuilt},
 	"GET /inbox":                                                      {cli: notBuilt},
+	"GET /install/users":                                              {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"GET /instance":                                                   {mcp: notBuilt},
 	"GET /invites":                                                    {mcp: notBuilt},
 	"GET /jobs":                                                       {mcp: notBuilt, cli: notBuilt},
@@ -197,13 +202,19 @@ var exceptions = map[string]missing{
 	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},
 	"POST /webhooks/{id}/test":                                        {mcp: webhooksAdminOnly},
 	"POST /workspace/secret-key/rotate":                               {mcp: rotationAdminOnly},
+	"POST /workspaces":                                                {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"GET /workspace/settings":                                         {mcp: settingsAdminOnly},
+	"GET /workspaces":                                                 {mcp: installAdminsOnly, cli: installAdminsOnly},
+	"GET /workspaces/{id}/members":                                    {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"PATCH /workspace/settings":                                       {mcp: settingsAdminOnly},
 	"PATCH /workspace":                                                {mcp: settingsAdminOnly},
+	"PATCH /workspaces/{id}":                                          {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"PUT /chats/{id}/queued-turn":                                     {mcp: notBuilt, cli: notBuilt},
 	"PUT /dashboards/{id}/star":                                       {cli: starsKeys},
 	"PUT /folders/{id}/permissions":                                   {mcp: notBuilt},
 	"PUT /inbox/items/{seq}":                                          {cli: notBuilt},
+	"PUT /install-admins/{user_id}":                                   {mcp: installAdminsOnly, cli: installAdminsOnly},
 	"PUT /me/home-dashboard":                                          {cli: notBuilt},
 	"PUT /teams/{id}/members/{user_id}":                               {mcp: notBuilt},
+	"PUT /workspaces/{id}/members/{user_id}":                          {mcp: installAdminsOnly, cli: installAdminsOnly},
 }

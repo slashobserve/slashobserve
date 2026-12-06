@@ -420,6 +420,18 @@ paths:
     $ref: "./paths/workspace-settings.yaml#/workspace-settings"
   /workspace/secret-key/rotate:
     $ref: "./paths/workspace-secret-key.yaml#/workspace-secret-key-rotate"
+  /workspaces:
+    $ref: "./paths/workspaces.yaml#/workspaces"
+  /workspaces/{id}:
+    $ref: "./paths/workspaces.yaml#/workspaces-id"
+  /workspaces/{id}/members:
+    $ref: "./paths/workspaces.yaml#/workspaces-id-members"
+  /workspaces/{id}/members/{user_id}:
+    $ref: "./paths/workspaces.yaml#/workspaces-id-members-userid"
+  /install-admins/{user_id}:
+    $ref: "./paths/workspaces.yaml#/install-admins-userid"
+  /install/users:
+    $ref: "./paths/workspaces.yaml#/install-users"
   /repairs:
     $ref: "./paths/repairs.yaml#/repairs"
   /dashboards/{id}/star:
@@ -9719,6 +9731,166 @@ components:
         secret:
           type: string
           description: The signing secret, `whsec_` and 43 characters. It is shown only in this response.
+    Workspace:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, state, first, member_count, created_at, state_changed_at, allowed_actions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 63
+          description: Names the workspace in URLs and `group=slug:role` mappings; it never changes.
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, suspended, deleting]
+          description: Where the workspace is in the workspace lifecycle of `docs/reference/states.md`.
+        first:
+          type: boolean
+          description: True for the workspace the install started with, which is never suspended or deleted.
+        member_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        state_changed_at:
+          type: string
+          format: date-time
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum: [rename, suspend, resume, delete]
+          description: What an install Admin can do to the workspace in its state.
+    WorkspaceList:
+      type: object
+      additionalProperties: false
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/Workspace"
+    CreateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 63
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+    UpdateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        state:
+          type: string
+          enum: [active, suspended]
+    WorkspaceMember:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, role_source, role_group, role_locked, state, install_admin, joined_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        role_source:
+          $ref: "#/components/schemas/RoleSource"
+        role_group:
+          type: string
+          nullable: true
+          description: The identity-provider group that decided the role when role_source is group.
+        role_locked:
+          type: boolean
+          description: True when the membership cannot be changed or removed through the API.
+        state:
+          type: string
+          enum: [active, deactivated]
+        install_admin:
+          type: boolean
+        joined_at:
+          type: string
+          format: date-time
+    WorkspaceMemberList:
+      type: object
+      additionalProperties: false
+      required: [members, next_cursor]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceMember"
+        next_cursor:
+          type: string
+          nullable: true
+    SetWorkspaceMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+    InstallUser:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, state, install_admin, install_admin_source, workspace_count, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        state:
+          type: string
+          enum: [active, deactivated]
+        install_admin:
+          type: boolean
+        install_admin_source:
+          type: string
+          nullable: true
+          enum: [admin_emails, first_user, manual, null]
+          description: Where the install Admin grant comes from; only a `manual` one can be revoked through the API.
+        workspace_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+    InstallUserList:
+      type: object
+      additionalProperties: false
+      required: [users, next_cursor]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/InstallUser"
+        next_cursor:
+          type: string
+          nullable: true
     WorkspaceSettings:
       type: object
       additionalProperties: false

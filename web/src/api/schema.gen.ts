@@ -4631,6 +4631,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the install's workspaces.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Workspaces are sorted by when they were created, the first workspace first, and include suspended and deleting ones.
+         */
+        get: operations["listWorkspaces"];
+        put?: never;
+        /**
+         * Create a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The slug names the workspace in URLs and in `group=slug:role` mappings and never changes. The workspace starts active with no members; every server serves it within seconds.
+         */
+        post: operations["createWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a workspace and, once no server serves it, its data.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The workspace moves to `deleting` and stops being served at once; the `workspace_purge` job then deletes its data and secret keys in batches and marks it `purged`. Its audit events stay until audit retention removes them. Deleting cannot be undone, and the first workspace is never deleted (`first_workspace`).
+         */
+        delete: operations["deleteWorkspace"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename, suspend or resume a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. `name` renames the workspace and `state` suspends (`suspended`) or resumes (`active`) it; a field left out is unchanged, and a state the workspace is already in changes nothing. A suspended workspace is not served: its members cannot sign in to it, and its jobs, triggers and webhooks stop until it is resumed. The first workspace can be renamed but never suspended (`first_workspace`), and a deleting workspace changes no more (`invalid_transition`).
+         */
+        patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/workspaces/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List a workspace's members, earliest first.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Members are ordered by when they joined the workspace, so paging stays stable while people join.
+         */
+        get: operations["listWorkspaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a person to a workspace or change their role in it.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The person must have signed in once. The role is recorded as chosen by an install Admin (`manual`). A role that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping decides is locked and answers 409 with code `role_locked`, since the next sign-in would set it again. A deleting workspace takes no new members (`workspace_deleting`).
+         */
+        put: operations["setWorkspaceMember"];
+        post?: never;
+        /**
+         * Remove a person from a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. In one transaction the membership, the person's team memberships and folder grants in the workspace go, and the agents they connected to it are disconnected. Their dashboards, observations and other saved work stay in the workspace. A membership that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping gives is locked (`role_locked`), since the next sign-in would add it again.
+         */
+        delete: operations["removeWorkspaceMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install-admins/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make a person an install Admin.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. An install Admin manages every workspace, its members and the install's people; it gives no role inside a workspace. Granting someone who is already an install Admin changes nothing.
+         */
+        put: operations["grantInstallAdmin"];
+        post?: never;
+        /**
+         * Stop a person being an install Admin.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Only a grant made through this API can be revoked; one from SLASHOBSERVE_ADMIN_EMAILS or being the first person is locked (`role_locked`). The last install Admin cannot be revoked (`last_admin`). Revoking someone who is not an install Admin changes nothing.
+         */
+        delete: operations["revokeInstallAdmin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List everyone who has signed in to the install, earliest first.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. People are ordered by when they first signed in, so paging stays stable while people sign in. Use it to find someone's id before adding them to a workspace.
+         */
+        get: operations["listInstallUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repairs": {
         parameters: {
             query?: never;
@@ -10093,6 +10238,84 @@ export interface components {
             webhook: components["schemas"]["Webhook"];
             /** @description The signing secret, `whsec_` and 43 characters. It is shown only in this response. */
             secret: string;
+        };
+        Workspace: {
+            /** Format: uuid */
+            id: string;
+            /** @description Names the workspace in URLs and `group=slug:role` mappings; it never changes. */
+            slug: string;
+            name: string;
+            /**
+             * @description Where the workspace is in the workspace lifecycle of `docs/reference/states.md`.
+             * @enum {string}
+             */
+            state: "active" | "suspended" | "deleting";
+            /** @description True for the workspace the install started with, which is never suspended or deleted. */
+            first: boolean;
+            member_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            state_changed_at: string;
+            /** @description What an install Admin can do to the workspace in its state. */
+            allowed_actions: ("rename" | "suspend" | "resume" | "delete")[];
+        };
+        WorkspaceList: {
+            workspaces: components["schemas"]["Workspace"][];
+        };
+        CreateWorkspaceRequest: {
+            slug: string;
+            name: string;
+        };
+        UpdateWorkspaceRequest: {
+            name?: string;
+            /** @enum {string} */
+            state?: "active" | "suspended";
+        };
+        WorkspaceMember: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            role: components["schemas"]["Role"];
+            role_source: components["schemas"]["RoleSource"];
+            /** @description The identity-provider group that decided the role when role_source is group. */
+            role_group: string | null;
+            /** @description True when the membership cannot be changed or removed through the API. */
+            role_locked: boolean;
+            /** @enum {string} */
+            state: "active" | "deactivated";
+            install_admin: boolean;
+            /** Format: date-time */
+            joined_at: string;
+        };
+        WorkspaceMemberList: {
+            members: components["schemas"]["WorkspaceMember"][];
+            next_cursor: string | null;
+        };
+        SetWorkspaceMemberRequest: {
+            role: components["schemas"]["Role"];
+        };
+        InstallUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            state: "active" | "deactivated";
+            install_admin: boolean;
+            /**
+             * @description Where the install Admin grant comes from; only a `manual` one can be revoked through the API.
+             * @enum {string|null}
+             */
+            install_admin_source: "admin_emails" | "first_user" | "manual" | null;
+            workspace_count: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        InstallUserList: {
+            users: components["schemas"]["InstallUser"][];
+            next_cursor: string | null;
         };
         WorkspaceSettings: {
             /** Format: uuid */
@@ -23188,6 +23411,337 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every workspace that is not purged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    createWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace is created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Another workspace, a deleting one included, has this slug (`slug_taken`); a purged workspace frees its slug. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    deleteWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace, now deleting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The first workspace cannot be deleted (`first_workspace`), or the workspace is already deleting (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The first workspace cannot be suspended (`first_workspace`), or the workspace's state does not allow the change (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listWorkspaceMembers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkspaceMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The member with their role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The role is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    removeWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is no longer a member. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The membership is locked (`role_locked`) or the workspace is being deleted (`workspace_deleting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    grantInstallAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is an install Admin. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    revokeInstallAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is not an install Admin. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The grant is locked (`role_locked`) or the person is the last install Admin (`last_admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listInstallUsers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallUserList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Internal"];
         };
     };
