@@ -77,8 +77,8 @@ func TestShareTargetsAreRefusedForAnswersThatCannotBeShared(t *testing.T) {
 	w.exec(t, `UPDATE agent_requests SET dashboard_id = $1, kind = 'investigate' WHERE id = $2`, board, onDashboard)
 	shared := w.chatRun(t, vi)
 	obs := w.observation(t, ed, w.general, "Thread home")
-	thread := w.uuid(t, `INSERT INTO threads (observation_id) VALUES ($1) RETURNING id`, obs)
-	message := w.uuid(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, 'see', 'user', $2, 'vi') RETURNING id`, thread, vi.ID)
+	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, obs)
+	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'vi') RETURNING id`, thread, vi.ID)
 	w.exec(t, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, message, shared)
 
 	for _, tc := range []struct {

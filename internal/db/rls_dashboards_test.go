@@ -289,7 +289,7 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 			t.Errorf("%s after the way back is %s, want %s", index, got, want)
 		}
 	}
-	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"agent_request_builds", "agent_requests", "annotations", "applied_dashboards", "chat_queued_turns", "chats", "dashboard_health", "dashboard_versions", "dashboard_view_days", "dashboard_viewers", "dashboard_views", "dashboards", "evidence_pins", "findings", "imports", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "provision_errors", "provisioned_dashboards", "public_links", "run_sessions", "run_tokens", "snapshots", "starter_content"}}
+	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"agent_request_builds", "agent_requests", "annotations", "applied_dashboards", "chat_queued_turns", "chats", "dashboard_health", "dashboard_versions", "dashboard_view_days", "dashboard_viewers", "dashboard_views", "dashboards", "evidence_pins", "findings", "imports", "observation_blocks", "observation_dashboards", "observation_pins", "observation_rcas", "observations", "proposal_revisions", "proposals", "provision_errors", "provisioned_dashboards", "public_links", "run_sessions", "run_tokens", "snapshots", "starter_content", "thread_mentions", "thread_messages", "thread_reads", "threads"}}
 	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
 		t.Errorf("after the way back: %s", problem)
 	}
