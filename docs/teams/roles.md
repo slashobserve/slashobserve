@@ -6,6 +6,15 @@ description: The four instance roles and how a person's role is decided.
 Every person and every service account has one of four instance roles, from the most to the least permitted: Admin, Editor, Commenter and Viewer.
 The role says what someone may do across the whole server.
 A folder can give a person more on that folder; see [Folders and access](folders.md).
+This page helps you find out what a role may do, and helps an Admin decide, map and change roles.
+
+## Before you start
+
+Before you decide or change roles, make sure you have:
+
+- The Admin role, to change someone's role on the People page.
+- Sign-in through an identity provider, and for a group mapping an identity provider that reports groups; see [Sign-in with OIDC](../connect/oidc.md).
+- Access to the server's environment and the right to restart the server, to set `SLASHOBSERVE_ADMIN_EMAILS` or `SLASHOBSERVE_OIDC_GROUP_ROLES`.
 
 ## Find out what a role may do
 
@@ -186,3 +195,10 @@ A refusal anywhere else carries only the code and the message.
 
 The roles rank Viewer, Commenter, Editor, Admin, from lowest to highest.
 A route that needs a role accepts that role and every higher one.
+
+## See also
+
+- [People](people.md) to change a person's role and invite people.
+- [Folders and access](folders.md) for what a folder can give beyond a role.
+- [Sign-in with OIDC](../connect/oidc.md) for the settings that decide who may sign in.
+- [Configuration](../reference/configuration.md#details-of-slashobserve_oidc_group_roles) for the group mapping rules.

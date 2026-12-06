@@ -4,6 +4,7 @@ description: How folders hold dashboards, observations and saved searches, and w
 ---
 
 A folder groups dashboards and decides who can see or change them.
+This page helps Editors and Admins create folders, restrict a folder to some people, move work between folders and handle requests for comment access.
 Use folders to keep a team's work together, and restrict a folder when only some people should open it.
 
 Every dashboard lives in one folder.
@@ -13,6 +14,15 @@ A finding is an answer written into an observation, so it follows the folder its
 
 A new install has one folder, General, and every dashboard that existed before folders is in it.
 General is open to everyone by role, and it cannot be renamed, deleted or restricted.
+
+## Before you start
+
+Before you change who can see a folder, make sure you have:
+
+- The Admin level on the folder, to restrict it; see [Levels](#levels).
+- The Editor or Admin role, to create a folder.
+- The Admin role, to make a folder Admins only.
+- The email addresses of the people, or the names of the identity provider groups or [teams](people.md#teams), you want to list.
 
 ## Restrict a folder to some people
 
@@ -350,3 +360,10 @@ Errors:
   The web app says how long ago it was made, and the CLI and MCP print the time.
 - `409 already_can_comment` means you can already comment.
 - `404 not_found` means the dashboard or observation is not visible to you, the same answer as an id that does not exist.
+
+## See also
+
+- [Roles](roles.md) for what each instance role may do.
+- [People](people.md) for the teams a folder entry can name.
+- [Observations](../use/observations.md) for the observations a folder holds.
+- [Add datasources in the app](../connect/datasources-in-the-app.md#who-can-query-it) for Admins only datasources and where their content must live.

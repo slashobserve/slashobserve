@@ -5,10 +5,18 @@ description: How people join, how an Admin invites, deactivates, reactivates and
 
 The People page lists everyone who has signed in, and the people invited who have not signed in yet.
 Only Admins see it.
-Use it to invite people with a role, to stop someone from signing in, and to group people into teams that share folders.
+This page helps an Admin invite people with a role, stop someone from signing in, remove people and group them into teams that share folders.
 
 A person appears the first time they sign in through the identity provider, when the sign-in rules allow their email (`SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS`, see [OIDC](../connect/oidc.md)).
 Their role follows [Roles](roles.md).
+
+## Before you start
+
+Before you manage people, make sure you have:
+
+- The Admin role.
+- Sign-in through an identity provider; see [OIDC](../connect/oidc.md).
+- `SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS` listing the email domains of the people you invite, because an invite lets no one in that the sign-in rules refuse.
 
 ## Invite people
 
@@ -184,3 +192,10 @@ The 409 answers `role_locked`, `last_admin`, `cannot_deactivate_self` and `not_d
 | 409 `already_member` | Inviting an email that has signed in. |
 | 422 `email_domain_not_allowed` | Inviting an email the sign-in rules refuse. |
 | 404 `not_found` | An unknown person or invite. |
+
+## See also
+
+- [Roles](roles.md) for how a person's role is decided.
+- [Folders and access](folders.md) for the folder entries a team can fill.
+- [Sign-in with OIDC](../connect/oidc.md) for the sign-in rules an invite follows.
+- [Run several workspaces](../operate/workspaces.md) for memberships across workspaces.

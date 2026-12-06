@@ -6,13 +6,19 @@ description: Save a prompt once, keep it private or share it, and run it again f
 A saved prompt is a name and the text of a request to the agent.
 Save the prompts you send often, such as "build a latency dashboard for checkout", and run them again with one click.
 Each prompt belongs to the person who saved it and is either private or shared with everyone on the server.
+This page helps Editors and Admins save, share and run prompts, and helps everyone else run the shared ones.
 
 Running a prompt sends its text to the agent as a new request, exactly as if you had typed it.
-The agent must be on; see [LLM providers](../connect/llm-providers.md).
+
+## Before you start
+
+Before you save or run a prompt, make sure you have:
+
+- The Editor or Admin role, to save a prompt.
+  Any role can run a shared prompt.
+- The built-in agent turned on; see [LLM providers](../connect/llm-providers.md).
 
 ## Save and run a prompt
-
-You need the Editor or Admin role to save a prompt.
 
 1. Open the chat home or any conversation and choose **History**.
 2. Point at one of your chats and choose the bookmark button (**Save prompt**).
@@ -119,3 +125,10 @@ It shows the first 50.
 | `DELETE /api/v1/prompts/{id}` | Editor, signed in as a person | Delete one. |
 
 A service-account key cannot create, change or delete a prompt.
+
+## See also
+
+- [Roles](roles.md) for what each role may do.
+- [CLI](../use/cli.md) for `observe run`.
+- [LLM providers](../connect/llm-providers.md) to turn the agent on.
+- [Audit queries](../reference/audit-queries.md#event-data) for the events a shared prompt records.
