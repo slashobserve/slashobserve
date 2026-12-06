@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -29,6 +30,10 @@ type personServer struct {
 	stray     int
 	ended     []string
 	endStatus int
+
+	tokenStatus int
+	tokenReply  string
+	meStatus    int
 }
 
 func newPersonServer(t *testing.T) *personServer {
@@ -39,6 +44,10 @@ func newPersonServer(t *testing.T) *personServer {
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+personTestToken {
 			t.Errorf("me Authorization %q", r.Header.Get("Authorization"))
+		}
+		if p.meStatus != 0 {
+			w.WriteHeader(p.meStatus)
+			return
 		}
 		_, _ = w.Write([]byte(`{"kind":"user","id":"` + id2 + `","name":"Ada"}`))
 	})
@@ -75,7 +84,10 @@ func (p *personServer) token(w http.ResponseWriter, r *http.Request) {
 	if in.Code != "sol_code" || base64.RawURLEncoding.EncodeToString(sum[:]) != p.challenge || in.RedirectURI != p.redirect {
 		p.t.Errorf("exchange %+v for challenge %s and redirect %s", in, p.challenge, p.redirect)
 	}
-	_, _ = w.Write([]byte(`{"token":"` + personTestToken + `","id":"` + id1 + `","name":"Ada","expires_at":"` + at1 + `"}`))
+	if p.tokenStatus != 0 {
+		w.WriteHeader(p.tokenStatus)
+	}
+	_, _ = w.Write([]byte(cmp.Or(p.tokenReply, `{"token":"`+personTestToken+`","id":"`+id1+`","name":"Ada","expires_at":"`+at1+`"}`)))
 }
 
 func (p *personServer) browser(answer url.Values) func(string) error {
@@ -211,6 +223,53 @@ func TestBrowserLoginReportsARefusedSignInAndSavesNothing(t *testing.T) {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%v saved a config: %v", c.answer, err)
 		}
+	}
+}
+
+func TestBrowserLoginSavesNothingWhenTheTokenIsNotUsable(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		setUp func(*personServer)
+		want  string
+	}{
+		{"a refused code", func(p *personServer) {
+			p.tokenStatus, p.tokenReply = http.StatusBadRequest, `{"error":"the sign-in code is not valid","code":"invalid_grant"}`
+		}, "the sign-in code is not valid (invalid_grant)"},
+		{"a token the CLI cannot send", func(p *personServer) {
+			p.tokenReply = `{"token":"sop_ bad","id":"` + id1 + `","name":"Ada","expires_at":"` + at1 + `"}`
+		}, "the server sent a person token the CLI cannot use"},
+		{"an answer that is not JSON", func(p *personServer) { p.tokenReply = `[]` }, ""},
+		{"a token the server then refuses", func(p *personServer) { p.meStatus = http.StatusUnauthorized }, msgSignIn},
+	} {
+		p := newPersonServer(t)
+		c.setUp(p)
+		path := configIn(t, "")
+		got := runApp(t, &app{openBrowser: p.browser(url.Values{"code": {"sol_code"}})}, "login", "--browser", "--server", p.srv.URL)
+		if got.failed == nil || c.want != "" && got.failed.Error() != c.want {
+			t.Errorf("%s = %v", c.name, got.failed)
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s saved a config: %v", c.name, err)
+		}
+	}
+}
+
+func TestLogoutWarnsWhenTheServerCannotEndThePersonSignIn(t *testing.T) {
+	p := newPersonServer(t)
+	p.endStatus = http.StatusInternalServerError
+	for _, tc := range []struct{ name, server, id, token string }{
+		{"the server fails", p.srv.URL, id1, personTestToken},
+		{"the saved server is not an address", "ftp://a.example", id1, personTestToken},
+		{"the saved id is not an id", p.srv.URL, "x", personTestToken},
+		{"the saved token is not a token", p.srv.URL, id1, "sop_ bad"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configIn(t, `{"person":{"server":"`+tc.server+`","token":"`+tc.token+`","id":"`+tc.id+`","expires_at":"`+at1+`"}}`)
+			got := runApp(t, &app{}, "logout")
+			if got.failed != nil || got.out != "Signed out\n" || !strings.HasPrefix(got.err, "Could not end the browser sign-in on the server: ") || !strings.HasSuffix(got.err, "it ends by itself at "+at1+"\n") {
+				t.Errorf("logout = %v %q %q", got.failed, got.out, got.err)
+			}
+		})
 	}
 }
 
