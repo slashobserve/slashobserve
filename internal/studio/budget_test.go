@@ -50,8 +50,8 @@ func TestEachStateOffersTheActionsItsMachineAllows(t *testing.T) {
 		{StateActive, owner, []Action{ActionUpdate, ActionPause, ActionRun, ActionDelete}},
 		{StatePaused, owner, []Action{ActionUpdate, ActionResume, ActionDelete}},
 		{StatePausedBudget, owner, []Action{ActionUpdate, ActionDelete}},
-		{StatePausedAdmin, owner, []Action{ActionUpdate, ActionDelete}},
-		{StatePausedAdmin, admin, []Action{ActionUpdate, ActionDelete, ActionResumeAll}},
+		{StatePausedAdmin, owner, []Action{ActionUpdate, ActionRun, ActionDelete}},
+		{StatePausedAdmin, admin, []Action{ActionUpdate, ActionRun, ActionDelete, ActionResumeAll}},
 		{StateActive, admin, []Action{ActionUpdate, ActionPause, ActionRun, ActionPauseAll, ActionDelete}},
 		{StateStoppedLostAccess, owner, []Action{ActionUpdate, ActionResume, ActionDelete}},
 	} {
@@ -242,7 +242,7 @@ func TestARunIsCappedAtWhatIsLeftOfTheMonth(t *testing.T) {
 }
 
 func TestARunOnAPausedAgentStartsNothingAndSaysWhy(t *testing.T) {
-	for _, state := range []State{StatePaused, StatePausedBudget, StatePausedAdmin, StateStoppedLostAccess} {
+	for _, state := range []State{StatePaused, StatePausedBudget, StateStoppedLostAccess} {
 		t.Run(string(state), func(t *testing.T) {
 			e := newEnv(t)
 			agent := e.create("Ed", basic("Checkout"))
@@ -322,7 +322,7 @@ func TestPauseAllAndResumeAllAreForAdminsAndAudited(t *testing.T) {
 		}
 	}
 	got, _ := e.service.Get(t.Context(), e.people["Ed"], e.id(active))
-	if contains(got.AllowedActions, ActionPauseAll) || contains(got.AllowedActions, ActionResumeAll) || contains(got.AllowedActions, ActionRun) {
+	if contains(got.AllowedActions, ActionPauseAll) || contains(got.AllowedActions, ActionResumeAll) || !contains(got.AllowedActions, ActionRun) {
 		t.Errorf("a paused_admin agent offers %v", got.AllowedActions)
 	}
 	if _, err := e.service.Resume(t.Context(), e.people["Ed"], e.id(active)); err == nil {

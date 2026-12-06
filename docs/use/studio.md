@@ -45,7 +45,7 @@ Its findings land there, and it follows the rules of every [observation](observa
 | `active` | Ready: Run now starts a run. |
 | `paused` | Switched off by the owner or an Admin. Run now is refused until it is resumed. |
 | `paused_budget` | The agent used its monthly budget. It runs again when the month turns or its budget is raised. |
-| `paused_admin` | An Admin paused every saved agent. Nothing runs it until an Admin resumes them all. |
+| `paused_admin` | An Admin paused every saved agent. Only a person's Run now starts it until an Admin resumes them all. |
 | `stopped_lost_access` | Stopped because the owner can no longer read a datasource or folder in the scope. |
 
 The server checks the scope when a run is queued and again when a worker claims it.
@@ -70,6 +70,7 @@ The workspace's own daily and per-run limits still apply on top of every agent's
 
 An Admin can pause every saved agent in the workspace at once, for example when spend is running away.
 **Pause all** in Agent Studio, `POST /api/v1/saved-agents/pause-all` and `observe agents pause-all` move every `active` and `paused_budget` agent to `paused_admin`; agents their owners paused and agents stopped for lost access stay as they are.
+A person can still press Run now on a `paused_admin` agent; its budgets still apply.
 **Resume all**, `POST /api/v1/saved-agents/resume-all` and `observe agents resume-all` return every `paused_admin` agent to `active`, and the budget check then pauses again any that has used its month.
 Only an Admin, signed in or with an Admin service-account key, can do this.
 There is no MCP tool for it, and no agent or trigger can call it.

@@ -115,8 +115,8 @@ function AdminPause({ agents }: { agents: SavedAgent[] }) {
               {held.length === 1
                 ? "1 saved agent is paused by an Admin"
                 : `${held.length} saved agents are paused by an Admin`}{" "}
-              since <RelativeTime iso={since} />. Nothing runs them until an
-              Admin resumes them all.
+              since <RelativeTime iso={since} />. No trigger wakes them until an
+              Admin resumes them all; people can still run one by hand.
             </span>
             {isAdmin ? (
               <Button

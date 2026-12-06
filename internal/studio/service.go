@@ -130,7 +130,6 @@ func permit(by auth.Principal, row dbsqlc.Agent, a Action) error {
 var noRunReasons = map[State]string{
 	StatePaused:            "is paused, so this run did not start",
 	StatePausedBudget:      "has used its monthly budget, so this run did not start; it runs again when the month turns (UTC) or its budget is raised",
-	StatePausedAdmin:       "was paused by an Admin together with every saved agent, so this run did not start",
 	StateStoppedLostAccess: "is stopped because its owner lost access to part of its scope, so this run did not start",
 }
 

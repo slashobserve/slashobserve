@@ -65,7 +65,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The month is the calendar month in UTC and its spend is the sum of the agent's runs' `cost_usd`; a run whose model had no price counts as its per-run cap, never as zero, and a run is capped at what is left of the month.
   At the cap the agent moves to `paused_budget`, within a minute through a leader-only job or at once when someone runs it, and runs again when the month turns or its cap is raised; `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` still applies on top.
   `GET /api/v1/saved-agents` and the agent itself now return `monthly_cap_usd`, `spent_this_month_usd` and `state_changed_at`, `POST` and `PATCH` take `monthly_cap_usd`, `observe agents create` and `update` take `--monthly-budget`, and the MCP tools take `monthly_cap_usd`.
-  The new states are `paused_budget` and `paused_admin`, and a run on a paused agent starts nothing and answers 409 with the reason.
+  The new states are `paused_budget` and `paused_admin`; Run now on a `paused`, `paused_budget` or stopped agent starts nothing and answers 409 with the reason, and on a `paused_admin` agent a person can still run it by hand.
   `POST /api/v1/saved-agents/pause-all` and `/resume-all` (`observe agents pause-all` and `resume-all`, and **Pause all** and **Resume all** in Agent Studio) are for an Admin only: no MCP tool, agent or trigger can call them.
   Every budget pause and resume and every Pause all and Resume all is in the audit trail as `saved_agent.pause_budget`, `saved_agent.resume_budget`, `saved_agent.pause_all` and `saved_agent.resume_all`.
 - Agents check what already exists before they build.
