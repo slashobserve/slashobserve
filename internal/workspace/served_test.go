@@ -80,6 +80,7 @@ func TestAServedSetGrowsAndShrinksWhileTheServerRuns(t *testing.T) {
 		t.Fatalf("after Serve: %v, slug %q", served.All(), served.Slug(other))
 	}
 	served.Retire(other)
+	served.Retire(other)
 	if served.Serves(other) || served.Slug(other) != "" || len(served.All()) != 1 {
 		t.Errorf("after Retire: %v", served.All())
 	}
