@@ -90,7 +90,7 @@ There are three kinds.
 
 - **Event**: an event of the kinds you choose in the [activity](activity.md) log, optionally on one dashboard, folder or observation.
   It reads the log as the agent's owner, so it sees only what the owner can see, and it starts from the moment you add it.
-  Administrative event types cannot be chosen.
+  Administrative event types and the wake records of saved agents (`saved_agent.woke`, `saved_agent.wake_refused`) cannot be chosen.
 - **Rule**: one signal of one service on a Prometheus datasource that holds span metrics: `error_rate`, `p95_latency_ms` or `request_rate`, compared `above` or `below` a threshold, optionally for a hold time, checked every minute or at the interval you set.
   The server builds every read itself, as the owner, over a short window, and rules on the same datasource and signal share one read.
   A rule is `ok`, `pending` (past the threshold, waiting out its hold), `firing`, `no_data` or `error`.
@@ -106,6 +106,7 @@ A wake starts an ordinary run as the owner, the same as **Run now**, with the tr
 It checks, in order:
 
 1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
+   An event written by another agent's run, or the section a rule wake added to its observation, carries that wake's depth.
 2. The agent is `active`; a paused, budget-paused, Admin-paused or stopped agent is refused with its state.
 3. The trigger's cooldown has passed (`cooldown`).
 4. The same cause has not already woken the agent in the last 10 minutes (`duplicate`).
@@ -113,8 +114,10 @@ It checks, in order:
 
 An agent never wakes itself: events on the agent or on its own observation, and events written by one of its own runs, are not delivered to its triggers.
 
-Every wake and every refused wake is recorded on the trigger's history and in the activity log, and each person on the Tell list gets an Inbox item, with the reason when it was refused.
+Every wake and every refused wake is recorded on the trigger's history and in the activity log, and each person on the Tell list who can view the agent's observation folder gets an Inbox item, with the reason when it was refused.
 A refusal is recorded once for each trigger every 10 minutes or its cooldown, whichever is longer, so a stuck trigger does not fill the log.
+A rule wake that is refused leaves the rule `pending` with the same start, so the next check wakes the agent once it can run, if the rule is still past its threshold.
+Editing a rule or resuming a paused one ends its open episode, so a breach that carries on wakes the agent again.
 A rule wake also adds one section to the agent's observation, headed with the agent and what fired, and closes it with when the rule came back to `ok`.
 The agent's finding follows in the same observation.
 An agent whose owner has lost access starts nothing: the wake is refused and the agent moves to `stopped_lost_access`.
@@ -130,6 +133,7 @@ It reads the same server-built series as a live rule and counts at most 1000 eve
 
 On a server whose model provider is not `replay`, a new trigger starts `paused`, so nothing calls a model until a person sets it `active`.
 On a `replay` server it starts `active`.
+Creating a trigger as `active` on a server with a real provider is refused with a 422; create it paused, then a person turns it on with an update.
 Every wake costs what a run costs, so look at the backtest's spend before you turn one on.
 
 ## Who may do what

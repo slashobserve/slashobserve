@@ -11,6 +11,47 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceAgentTriggerCursor = `-- name: AdvanceAgentTriggerCursor :execrows
+UPDATE agent_triggers SET cursor_xid = $1::xid8, cursor_seq = $2::bigint
+WHERE id = $3 AND state = 'active' AND updated_at = $4::timestamptz
+`
+
+type AdvanceAgentTriggerCursorParams struct {
+	CursorXid pgtype.Uint64
+	CursorSeq int64
+	ID        pgtype.UUID
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) AdvanceAgentTriggerCursor(ctx context.Context, arg AdvanceAgentTriggerCursorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceAgentTriggerCursor,
+		arg.CursorXid,
+		arg.CursorSeq,
+		arg.ID,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const agentOfEpisodeBlock = `-- name: AgentOfEpisodeBlock :one
+SELECT agent_id::text AS agent_id, hop::int AS hop FROM agent_trigger_firings WHERE block_id = $1::uuid LIMIT 1
+`
+
+type AgentOfEpisodeBlockRow struct {
+	AgentID string
+	Hop     int32
+}
+
+func (q *Queries) AgentOfEpisodeBlock(ctx context.Context, blockID pgtype.UUID) (AgentOfEpisodeBlockRow, error) {
+	row := q.db.QueryRow(ctx, agentOfEpisodeBlock, blockID)
+	var i AgentOfEpisodeBlockRow
+	err := row.Scan(&i.AgentID, &i.Hop)
+	return i, err
+}
+
 const agentOfRun = `-- name: AgentOfRun :one
 SELECT coalesce(scope #>> '{agent,id}', '')::text AS agent_id, coalesce((scope #>> '{agent,hop}')::int, 0)::int AS hop
 FROM agent_requests WHERE id = $1
@@ -480,7 +521,7 @@ const listDueAgentTriggers = `-- name: ListDueAgentTriggers :many
 SELECT t.id, t.workspace_id, t.agent_id, t.kind, t.filter, t.cooldown_seconds, t.state, t.cursor_xid, t.cursor_seq, t.next_due_at, t.rule_state, t.rule_since, t.rule_value, t.rule_checked_at, t.rule_firing_id, t.last_woke_at, t.created_at, t.updated_at FROM agent_triggers t
 WHERE t.state = 'active' AND t.kind = ANY($1::text[])
   AND (t.kind = 'event' OR t.next_due_at IS NULL OR t.next_due_at <= $2::timestamptz)
-ORDER BY t.id
+ORDER BY coalesce(t.rule_checked_at, t.next_due_at) NULLS FIRST, t.id
 `
 
 type ListDueAgentTriggersParams struct {
@@ -598,7 +639,7 @@ func (q *Queries) SetAgentTriggerCursor(ctx context.Context, arg SetAgentTrigger
 }
 
 const setAgentTriggerDue = `-- name: SetAgentTriggerDue :exec
-UPDATE agent_triggers SET next_due_at = $1::timestamptz WHERE id = $2
+UPDATE agent_triggers SET next_due_at = $1::timestamptz WHERE id = $2 AND state = 'active'
 `
 
 type SetAgentTriggerDueParams struct {
@@ -616,7 +657,7 @@ UPDATE agent_triggers
 SET rule_state = $1::text, rule_since = $2::timestamptz, rule_value = $3::float8,
     rule_checked_at = $4::timestamptz, rule_firing_id = $5::uuid,
     next_due_at = $6::timestamptz
-WHERE id = $7
+WHERE id = $7 AND state = 'active' AND updated_at = $8::timestamptz
 `
 
 type SetAgentTriggerRuleParams struct {
@@ -627,6 +668,7 @@ type SetAgentTriggerRuleParams struct {
 	RuleFiringID pgtype.UUID
 	NextDueAt    pgtype.Timestamptz
 	ID           pgtype.UUID
+	UpdatedAt    pgtype.Timestamptz
 }
 
 func (q *Queries) SetAgentTriggerRule(ctx context.Context, arg SetAgentTriggerRuleParams) error {
@@ -638,6 +680,7 @@ func (q *Queries) SetAgentTriggerRule(ctx context.Context, arg SetAgentTriggerRu
 		arg.RuleFiringID,
 		arg.NextDueAt,
 		arg.ID,
+		arg.UpdatedAt,
 	)
 	return err
 }

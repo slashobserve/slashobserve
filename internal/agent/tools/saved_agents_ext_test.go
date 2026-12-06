@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -148,4 +149,18 @@ func TestTriggersOfASavedAgentAreManagedFromMCP(t *testing.T) {
 	wantCode(t, w.call(w.editor, "list_agent_wakes", map[string]any{"id": id, "trigger_id": "nope"}), "invalid_request")
 	wantCode(t, w.call(w.editor, "list_agent_wakes", map[string]any{"id": id, "limit": 500}), "invalid_request")
 	wantCode(t, w.call(w.editor, "list_agent_wakes", map[string]any{"id": "nope"}), "invalid_request")
+}
+
+func TestARealProviderRefusesATriggerCreatedActiveFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil, func(d *tools.Deps, _ *datasource.Registry) { d.SavedAgents.TriggersStartPaused = true })
+	id := w.savedAgent(map[string]any{"name": "Real"}).str("id")
+
+	got := w.call(w.editor, "create_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 60}, "state": "active"})
+	wantCode(t, got, "invalid_trigger")
+	wantIn(t, got, "update")
+	created := w.ok(w.editor, "create_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 60}})
+	if created.str("state") != "paused" {
+		t.Errorf("create_agent_trigger = %s, want it paused", created.raw)
+	}
 }

@@ -206,7 +206,7 @@ func cleanEvent(in EventFilter) (EventFilter, error) {
 	types := make([]string, 0, len(in.Types))
 	for _, t := range in.Types {
 		switch {
-		case !activity.Known(t) || activity.IsAdminType(t):
+		case !activity.Known(t) || activity.IsAdminType(t) || strings.HasPrefix(t, "saved_agent."):
 			return in, invalidTrigger("%q is not an event type a trigger can read", t)
 		case seen[t]:
 			continue
@@ -427,6 +427,9 @@ func (s *Service) CreateTrigger(ctx context.Context, by auth.Principal, agentID 
 	if err := permit(by, row, ActionUpdate); err != nil {
 		return Trigger{}, err
 	}
+	if s.TriggersStartPaused && in.State != nil && *in.State == TriggerActive {
+		return Trigger{}, invalidTrigger("a new trigger starts paused on a server with a real model provider; create it paused, then a person turns it on with an update (state active)")
+	}
 	owner, err := s.ownerOf(ctx, by, row)
 	if err != nil {
 		return Trigger{}, err
@@ -542,6 +545,9 @@ func (s *Service) UpdateTrigger(ctx context.Context, by auth.Principal, agentID,
 	if err != nil {
 		return Trigger{}, err
 	}
+	if current.RuleFiringID.Valid && !updated.RuleFiringID.Valid {
+		s.Resolve(ctx, row, current.RuleFiringID)
+	}
 	return triggerOf(updated), nil
 }
 
@@ -594,7 +600,7 @@ func (s *Service) rearm(p *dbsqlc.UpdateAgentTriggerParams, clean cleanTrigger) 
 		interval := time.Duration(clean.rule.IntervalSeconds) * time.Second
 		p.NextDueAt = staggered(now, interval)
 		p.RuleState = pgtype.Text{String: RuleOK, Valid: true}
-		p.RuleSince, p.RuleValue = pgtype.Timestamptz{}, pgtype.Float8{}
+		p.RuleSince, p.RuleValue, p.RuleFiringID = pgtype.Timestamptz{}, pgtype.Float8{}, pgtype.UUID{}
 	case KindSchedule:
 		p.NextDueAt = pgtype.Timestamptz{Time: now.Add(time.Duration(clean.schedule.IntervalSeconds) * time.Second), Valid: true}
 	}

@@ -51,6 +51,12 @@ func TestSavedAgentTriggers(t *testing.T) {
 		},
 		{name: "create needs a kind", args: []string{"agents", "triggers", "create", id1, "--interval", "60"}, code: 2, err: "--kind event, rule or schedule is required\n"},
 		{
+			name:  "create reports an active trigger a real provider refuses",
+			args:  []string{"agents", "triggers", "create", id1, "--kind", "schedule", "--interval", "60", "--state", "active"},
+			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers", body: `{"kind":"schedule","schedule":{"interval_seconds":60},"state":"active"}`, status: 422, reply: `{"error":"a new trigger starts paused on a server with a real model provider; create it paused, then a person turns it on with an update (state active)","code":"invalid_trigger"}`}},
+			code:  1, err: "a new trigger starts paused on a server with a real model provider; create it paused, then a person turns it on with an update (state active) (invalid_trigger)\n",
+		},
+		{
 			name:  "create reports a refused trigger",
 			args:  []string{"agents", "triggers", "create", id1, "--kind", "schedule", "--interval", "60"},
 			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers", body: `{"kind":"schedule","schedule":{"interval_seconds":60}}`, status: 422, reply: `{"error":"an agent has at most 20 triggers","code":"trigger_limit"}`}},

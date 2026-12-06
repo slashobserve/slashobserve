@@ -17,7 +17,7 @@ SELECT * FROM agent_triggers WHERE agent_id = @agent_id ORDER BY created_at, id;
 SELECT t.* FROM agent_triggers t
 WHERE t.state = 'active' AND t.kind = ANY(@kinds::text[])
   AND (t.kind = 'event' OR t.next_due_at IS NULL OR t.next_due_at <= @now::timestamptz)
-ORDER BY t.id;
+ORDER BY coalesce(t.rule_checked_at, t.next_due_at) NULLS FIRST, t.id;
 
 -- name: CountRuleTriggers :one
 SELECT count(*)::int FROM agent_triggers WHERE kind = 'rule';
@@ -38,15 +38,19 @@ DELETE FROM agent_triggers WHERE id = @id AND agent_id = @agent_id;
 -- name: SetAgentTriggerCursor :exec
 UPDATE agent_triggers SET cursor_xid = @cursor_xid::xid8, cursor_seq = @cursor_seq::bigint WHERE id = @id;
 
+-- name: AdvanceAgentTriggerCursor :execrows
+UPDATE agent_triggers SET cursor_xid = @cursor_xid::xid8, cursor_seq = @cursor_seq::bigint
+WHERE id = @id AND state = 'active' AND updated_at = @updated_at::timestamptz;
+
 -- name: SetAgentTriggerDue :exec
-UPDATE agent_triggers SET next_due_at = @next_due_at::timestamptz WHERE id = @id;
+UPDATE agent_triggers SET next_due_at = @next_due_at::timestamptz WHERE id = @id AND state = 'active';
 
 -- name: SetAgentTriggerRule :exec
 UPDATE agent_triggers
 SET rule_state = @rule_state::text, rule_since = sqlc.narg('rule_since')::timestamptz, rule_value = sqlc.narg('rule_value')::float8,
     rule_checked_at = @checked_at::timestamptz, rule_firing_id = sqlc.narg('rule_firing_id')::uuid,
     next_due_at = @next_due_at::timestamptz
-WHERE id = @id;
+WHERE id = @id AND state = 'active' AND updated_at = @updated_at::timestamptz;
 
 -- name: SetAgentTriggerWoke :exec
 UPDATE agent_triggers SET last_woke_at = @woke_at::timestamptz WHERE id = @id;
@@ -87,6 +91,9 @@ SELECT EXISTS (
 -- name: AgentOfRun :one
 SELECT coalesce(scope #>> '{agent,id}', '')::text AS agent_id, coalesce((scope #>> '{agent,hop}')::int, 0)::int AS hop
 FROM agent_requests WHERE id = @id;
+
+-- name: AgentOfEpisodeBlock :one
+SELECT agent_id::text AS agent_id, hop::int AS hop FROM agent_trigger_firings WHERE block_id = @block_id::uuid LIMIT 1;
 
 -- name: AgentTriggerRecipients :many
 SELECT id FROM (

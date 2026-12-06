@@ -118,7 +118,7 @@ Items are from the last 30 days, in folders you can see, and never your own acti
 | `repaired` | A health repair you started that saved a version; a repair now ends in a proposal, which is a `proposal` item until you merge it. |
 | `proposal_closed` | A proposal you opened that someone else merged or discarded. |
 | `access_request` | An open request for [comment access](../teams/folders.md#ask-for-comment-access). |
-| `saved_agent_wake` | A wake of a saved agent whose Tell list you are on, or a wake that was refused with the reason. |
+| `saved_agent_wake` | A wake of a saved agent whose Tell list you are on and whose observation's folder you can view, or a wake that was refused with the reason. |
 | `datasource_access` | An open request for [read access to a datasource](../teams/roles.md#ask-for-read-access-to-a-datasource) only Admins can read, with **Grant** and **Decline**. |
 
 Details of the rules:

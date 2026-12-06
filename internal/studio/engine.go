@@ -2,6 +2,7 @@ package studio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,12 +21,13 @@ import (
 )
 
 const (
-	eventPage      = 50
-	ruleLookback   = 10 * time.Minute
-	ruleStep1      = time.Minute
-	failRuleReads  = "trigger_rule_read_failed"
-	failEventsRead = "trigger_events_read_failed"
-	failTrigger    = "trigger_evaluation_failed"
+	eventPage       = 50
+	ruleLookback    = 10 * time.Minute
+	ruleStep1       = time.Minute
+	ruleReadTimeout = 10 * time.Second
+	failRuleReads   = "trigger_rule_read_failed"
+	failEventsRead  = "trigger_events_read_failed"
+	failTrigger     = "trigger_evaluation_failed"
 )
 
 type tick struct {
@@ -47,6 +49,10 @@ type seriesResult struct {
 	err    error
 }
 
+func newTick(now time.Time) *tick {
+	return &tick{now: now, agents: map[pgtype.UUID]*dbsqlc.Agent{}, owners: map[pgtype.UUID]*auth.Principal{}, reads: map[ruleRead]*seriesResult{}}
+}
+
 func (s *Service) EvaluateTriggers(ctx context.Context) error {
 	now := s.now()
 	due, err := s.store.db.Queries().ListDueAgentTriggers(ctx, dbsqlc.ListDueAgentTriggersParams{
@@ -55,7 +61,7 @@ func (s *Service) EvaluateTriggers(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list due triggers: %w", err)
 	}
-	t := &tick{now: now, agents: map[pgtype.UUID]*dbsqlc.Agent{}, owners: map[pgtype.UUID]*auth.Principal{}, reads: map[ruleRead]*seriesResult{}}
+	t := newTick(now)
 	var errs []error
 	for _, trigger := range due {
 		if err := s.evaluate(ctx, t, trigger); err != nil {
@@ -66,7 +72,16 @@ func (s *Service) EvaluateTriggers(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (s *Service) evaluate(ctx context.Context, t *tick, trigger dbsqlc.AgentTrigger) error {
+func (s *Service) evaluate(ctx context.Context, t *tick, listed dbsqlc.AgentTrigger) error {
+	trigger, err := s.store.db.Queries().GetAgentTrigger(ctx, dbsqlc.GetAgentTriggerParams{ID: listed.ID, AgentID: listed.AgentID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("read a due trigger again: %w", err)
+	case trigger.State != TriggerActive:
+		return nil
+	}
 	row, owner, err := s.agentAndOwner(ctx, t, trigger.AgentID)
 	if err != nil || owner == nil {
 		return err
@@ -132,7 +147,11 @@ func (s *Service) pollEvents(ctx context.Context, t *tick, trigger dbsqlc.AgentT
 		return nil
 	}
 	if !trigger.CursorXid.Valid || !trigger.CursorSeq.Valid {
-		return s.parkCursor(ctx, trigger.ID)
+		head, _, err := s.Activity.Start(ctx, "")
+		if err != nil {
+			return err
+		}
+		return s.advanceCursor(ctx, trigger, head)
 	}
 	audience, err := s.Activity.Audience(ctx, owner)
 	if err != nil {
@@ -153,8 +172,12 @@ func (s *Service) pollEvents(ctx context.Context, t *tick, trigger dbsqlc.AgentT
 	for _, e := range page {
 		cause, ok := s.eventCause(ctx, trigger, row, e)
 		if ok {
-			if _, wakeErr = s.Wake(ctx, cause); wakeErr != nil {
+			var firing dbsqlc.AgentTriggerFiring
+			if firing, wakeErr = s.Wake(ctx, cause); wakeErr != nil {
 				break
+			}
+			if firing.Outcome == OutcomeWoke {
+				trigger.LastWokeAt = pgtype.Timestamptz{Time: s.now(), Valid: true}
 			}
 		}
 		reached = e.Position
@@ -163,43 +186,27 @@ func (s *Service) pollEvents(ctx context.Context, t *tick, trigger dbsqlc.AgentT
 		reached = to
 	}
 	if reached != from {
-		if err := s.store.db.Queries().SetAgentTriggerCursor(ctx, dbsqlc.SetAgentTriggerCursorParams{
-			ID: trigger.ID, CursorXid: pgtype.Uint64{Uint64: reached.Xid(), Valid: true}, CursorSeq: reached.Seq(),
-		}); err != nil {
+		if err := s.advanceCursor(ctx, trigger, reached); err != nil {
 			return errors.Join(wakeErr, err)
 		}
 	}
 	return wakeErr
 }
 
-func (s *Service) parkCursor(ctx context.Context, id pgtype.UUID) error {
-	head, _, err := s.Activity.Start(ctx, "")
-	if err != nil {
-		return err
-	}
-	return s.store.db.Queries().SetAgentTriggerCursor(ctx, dbsqlc.SetAgentTriggerCursorParams{
-		ID: id, CursorXid: pgtype.Uint64{Uint64: head.Xid(), Valid: true}, CursorSeq: head.Seq(),
+func (s *Service) advanceCursor(ctx context.Context, trigger dbsqlc.AgentTrigger, to activity.Position) error {
+	_, err := s.store.db.Queries().AdvanceAgentTriggerCursor(ctx, dbsqlc.AdvanceAgentTriggerCursorParams{
+		ID: trigger.ID, CursorXid: pgtype.Uint64{Uint64: to.Xid(), Valid: true}, CursorSeq: to.Seq(), UpdatedAt: trigger.UpdatedAt,
 	})
+	return err
 }
 
 func (s *Service) eventCause(ctx context.Context, trigger dbsqlc.AgentTrigger, row dbsqlc.Agent, e activity.Event) (Cause, bool) {
 	if e.TargetID == row.ID.String() || (row.ObservationID.Valid && e.TargetID == row.ObservationID.String()) {
 		return Cause{}, false
 	}
-	hop := 0
-	if e.Actor.RunID != "" {
-		run, err := db.ParseUUID(e.Actor.RunID)
-		if err == nil {
-			of, err := s.store.db.Queries().AgentOfRun(ctx, run)
-			switch {
-			case err == nil && of.AgentID == row.ID.String():
-				return Cause{}, false
-			case err == nil:
-				hop = int(of.Hop)
-			case !errors.Is(err, pgx.ErrNoRows):
-				s.Logger.WarnContext(ctx, "run behind an event was not read", logattrs.Failure("trigger_run_read_failed", err)...)
-			}
-		}
+	by, hop := s.agentBehind(ctx, e)
+	if by == row.ID.String() {
+		return Cause{}, false
 	}
 	return Cause{
 		Trigger: trigger,
@@ -207,6 +214,37 @@ func (s *Service) eventCause(ctx context.Context, trigger dbsqlc.AgentTrigger, r
 		Key:     e.Type + ":" + e.TargetID,
 		Hop:     hop,
 	}, true
+}
+
+func (s *Service) agentBehind(ctx context.Context, e activity.Event) (string, int) {
+	q := s.store.db.Queries()
+	if run, err := db.ParseUUID(e.Actor.RunID); err == nil {
+		of, err := q.AgentOfRun(ctx, run)
+		switch {
+		case err == nil:
+			return of.AgentID, int(of.Hop)
+		case !errors.Is(err, pgx.ErrNoRows):
+			s.Logger.WarnContext(ctx, "run behind an event was not read", logattrs.Failure("trigger_run_read_failed", err)...)
+		}
+	}
+	var data struct {
+		BlockID string `json:"block_id"`
+	}
+	if json.Unmarshal(e.Data, &data) != nil {
+		return "", 0
+	}
+	block, err := db.ParseUUID(data.BlockID)
+	if err != nil {
+		return "", 0
+	}
+	of, err := q.AgentOfEpisodeBlock(ctx, block)
+	switch {
+	case err == nil:
+		return of.AgentID, int(of.Hop)
+	case !errors.Is(err, pgx.ErrNoRows):
+		s.Logger.WarnContext(ctx, "episode behind an event was not read", logattrs.Failure("trigger_episode_read_failed", err)...)
+	}
+	return "", 0
 }
 
 func (s *Service) checkRule(ctx context.Context, t *tick, trigger dbsqlc.AgentTrigger, row dbsqlc.Agent, owner auth.Principal) error {
@@ -231,7 +269,11 @@ func (s *Service) checkRule(ctx context.Context, t *tick, trigger dbsqlc.AgentTr
 		if err != nil {
 			return err
 		}
-		firingID = firing.ID
+		if firing.Outcome == OutcomeWoke {
+			firingID = firing.ID
+		} else {
+			step.state = RulePend
+		}
 	}
 	if step.resolve && firingID.Valid {
 		s.Resolve(ctx, row, firingID)
@@ -242,6 +284,7 @@ func (s *Service) checkRule(ctx context.Context, t *tick, trigger dbsqlc.AgentTr
 	params := dbsqlc.SetAgentTriggerRuleParams{
 		ID: trigger.ID, RuleState: step.state, CheckedAt: pgtype.Timestamptz{Time: t.now, Valid: true}, RuleFiringID: firingID,
 		NextDueAt: pgtype.Timestamptz{Time: t.now.Add(time.Duration(rule.IntervalSeconds) * time.Second), Valid: true},
+		UpdatedAt: trigger.UpdatedAt,
 	}
 	if step.since != nil {
 		params.RuleSince = pgtype.Timestamptz{Time: *step.since, Valid: true}
@@ -275,7 +318,9 @@ func (s *Service) seriesOf(ctx context.Context, t *tick, key ruleRead, owner aut
 	if done, ok := t.reads[key]; ok {
 		return done
 	}
-	answer, err := s.Rules.Series(s.ruleContext(ctx, owner), signals.SeriesRequest{
+	readCtx, cancel := context.WithTimeout(s.ruleContext(ctx, owner), ruleReadTimeout)
+	defer cancel()
+	answer, err := s.Rules.Series(readCtx, signals.SeriesRequest{
 		DatasourceUID: key.source, Signal: key.signal, Service: key.service,
 		From: t.now.Add(-ruleLookback), To: t.now, Step: ruleStep1,
 	})
