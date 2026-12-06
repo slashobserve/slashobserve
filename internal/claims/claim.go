@@ -70,7 +70,7 @@ func (s *Service) Claim(ctx context.Context, c Claimer, wait time.Duration) (Off
 	}
 	wait = clampWait(wait)
 	touchedAt := s.touch(ctx, c)
-	hub := s.hubs.For(ctx)
+	hub := s.hubFor(ctx, c)
 	woken := hub.wait()
 	offer, found, err := s.tryClaim(ctx, c)
 	if err != nil || found {
@@ -112,11 +112,16 @@ func clampWait(wait time.Duration) time.Duration {
 }
 
 func (s *Service) tryClaim(ctx context.Context, c Claimer) (Offer, bool, error) {
-	claimed, found, err := s.runs.Claim(ctx, c.claimant())
-	if err != nil || !found {
-		return Offer{}, false, err
+	for _, in := range s.claimsIn(ctx, c) {
+		claimed, found, err := s.runs.Claim(in, c.claimant())
+		if err != nil {
+			return Offer{}, false, err
+		}
+		if found {
+			return s.offer(in, c, claimed)
+		}
 	}
-	return s.offer(ctx, c, claimed)
+	return Offer{}, false, nil
 }
 
 func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claimed) (Offer, bool, error) {

@@ -3,6 +3,7 @@
 The claim, report and offer side of agent runs.
 
 - `BuiltIn()` is the server's own sidecar; `eligible` accepts it only with this server's instance id.
+  Its token reaches only bare `/mcp`, which names no workspace, so it claims across every served workspace (`claimsIn`, starting one further each call so no workspace starves), and `claimedRun` finds a held run's workspace, so a report, release or run tool acts in the run's own workspace.
 - Only an offer to the built-in claimer carries `model` (provider key included) and `agent` (`agentSettingsOf` in `internal/app/agentruntime.go`); no log line, error or other offer may carry a `ModelSettings`.
   Its `model.model` and `model.effort` are the run's own (`revisions.Request.Model` and `Effort`, resolved at admit from the catalogue), and every other setting stays the server's.
   A run that names `<provider uid>/<model>` gets that provider's kind, base URL and key from `Config.Providers` (`internal/modelproviders`) at claim time, so the key is read for that one offer only; a `*UnavailableError` (provider removed, key unreadable, address no longer allowed) ends the run as `provider_error` with its plain reason, and any other lookup error releases the run.
@@ -12,5 +13,5 @@ The claim, report and offer side of agent runs.
   It deletes the run's tokens before the release, because the delete is by run and would take the next holder's token afterwards.
 - `claims.CleanText` is the one cleaner of agent-supplied text.
 - `claim_run` long polls skip the global MCP slot because `claims` caps them.
-  A wake reaches only the polls of its workspace (one hub each), but `maxWaiters` counts every workspace's waiting polls together, because it bounds this process's goroutines; `maxWaitersPerClaimer` is per hub.
+  A wake reaches only the polls of its workspace (one hub each), and the built-in claimer's polls, which wait on one hub every wake reaches; but `maxWaiters` counts every workspace's waiting polls together, because it bounds this process's goroutines; `maxWaitersPerClaimer` is per hub.
 - The run time limit is config's decision; `claims` has no default of its own.

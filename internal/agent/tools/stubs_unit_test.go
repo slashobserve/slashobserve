@@ -75,8 +75,8 @@ func (f failingClaims) Claim(context.Context, claims.Claimer, time.Duration) (cl
 	return claims.Offer{}, f.err
 }
 
-func (f failingClaims) ClaimedRun(context.Context, claims.Claimer, string, int, int) (revisions.Request, error) {
-	return revisions.Request{}, f.err
+func (f failingClaims) ClaimedRun(ctx context.Context, _ claims.Claimer, _ string, _, _ int) (context.Context, revisions.Request, error) {
+	return ctx, revisions.Request{}, f.err
 }
 
 func (f failingClaims) Report(context.Context, claims.Claimer, claims.ReportInput) (claims.ReportAnswer, error) {

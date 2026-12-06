@@ -219,7 +219,7 @@ func TestOnlyTheBuiltInOfferCarriesTheModelAndAgentSettings(t *testing.T) {
 	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); found || err != nil {
 		t.Errorf("a gone requester's token = %v, %v", found, err)
 	}
-	if _, err := w.svc.ClaimedRun(t.Context(), w.svc.BuiltIn(), row.ID.String(), 1, 1); !errors.Is(err, ErrNotYourRun) {
+	if _, _, err := w.svc.ClaimedRun(t.Context(), w.svc.BuiltIn(), row.ID.String(), 1, 1); !errors.Is(err, ErrNotYourRun) {
 		t.Errorf("a gone requester's run = %v", err)
 	}
 }
@@ -276,7 +276,7 @@ func TestAReportRenewsTheLeaseUntilTheRunIsCanceledOrEnded(t *testing.T) {
 		t.Errorf("steps = %s", steps)
 	}
 	in.Note = ""
-	if req, err := w.svc.ClaimedRun(t.Context(), me, in.RunID, 1, 0); err != nil || req.RequestedBy.Name != "Ada" {
+	if _, req, err := w.svc.ClaimedRun(t.Context(), me, in.RunID, 1, 0); err != nil || req.RequestedBy.Name != "Ada" {
 		t.Errorf("claimed run = %+v, %v", req, err)
 	}
 
