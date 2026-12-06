@@ -115,7 +115,8 @@ Only packages whose purpose the name does not make obvious.
 - `SLASHOBSERVE_SERVICE_ACCOUNTS_FILE` is the only credential made with no person in the loop: keys come from `keyFile`, never inline, and are stored only as SHA-256.
   `auth.EnsureProvisioned` (decision in `planProvision`) never adopts an account it did not create, and the API answers 409 `provisioned` to role changes and revocation on those accounts.
 - Use `SLASHOBSERVE_OIDC_ISSUER_URL` exactly as given (issuer comparison is exact); `SLASHOBSERVE_OIDC_INTERNAL_URL` only rewrites the back-channel host.
-- The CLI sends its saved key and its person token only to the server each was saved for, and `observe login` saving another server drops the other one.
+- The CLI sends its saved key only to the server and workspace it was saved for, and its person token only to the server it was saved for; `observe login` saving another server drops the other one.
+- The CLI calls a workspace's operations under its base (`client.base`) and the `x-scope: install` ones at the root (`client.install()`), and a person token only ever at the root.
 - `observe skill install` writes only the skill embedded in the CLI, never one fetched from a server.
 
 ## HTTP, MCP and auth
