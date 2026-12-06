@@ -172,6 +172,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- A run kind the composer cannot offer, such as Revise outside a chat about a dashboard, explains why in a tooltip instead of inline text in the menu, and stays reachable with the keyboard.
 - The model menu chooses the effort on a stepped slider, with one stop per level, a note for each level and a **Use default** reset, and a Claude model with no label shows by family and version, such as Haiku 5.5, instead of its id.
 - A run or draft whose model provider refuses the API key (a 401 or 403, or an authentication or permission error) now fails with the new code `provider_auth` instead of `provider_error`.
   It is not retried and offers no Resume, and the run card says the key was refused and where an Admin replaces it: Settings > Models for a provider added there, the server's `SLASHOBSERVE_LLM_*` environment otherwise.

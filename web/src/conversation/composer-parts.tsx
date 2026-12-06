@@ -1,3 +1,4 @@
+import { useId } from "react"
 import {
   ArrowUpIcon,
   ChevronDownIcon,
@@ -25,6 +26,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { effortName } from "@/settings/format"
 
@@ -76,6 +82,43 @@ export function ComposerSendButton({
   )
 }
 
+function RunKindItem({
+  value,
+  label,
+  unavailable,
+}: {
+  value: RunKind
+  label: string
+  unavailable: string | undefined
+}) {
+  const reasonId = useId()
+  if (unavailable === undefined) {
+    return <SelectItem value={value}>{label}</SelectItem>
+  }
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <SelectItem
+              value={value}
+              disabled
+              aria-describedby={reasonId}
+              className="data-disabled:pointer-events-auto"
+            />
+          }
+        >
+          {label}
+        </TooltipTrigger>
+        <TooltipContent side="right">{unavailable}</TooltipContent>
+      </Tooltip>
+      <span id={reasonId} hidden>
+        {unavailable}
+      </span>
+    </>
+  )
+}
+
 export function RunKindChip({
   value,
   allowed,
@@ -114,22 +157,7 @@ export function RunKindChip({
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start" side="top">
         {items.map((item) => (
-          <SelectItem
-            key={item.value}
-            value={item.value}
-            disabled={item.unavailable !== undefined}
-          >
-            {item.unavailable === undefined ? (
-              item.label
-            ) : (
-              <span className="flex max-w-64 flex-col">
-                <span>{item.label}</span>
-                <span className="text-xs whitespace-normal text-muted-foreground">
-                  {item.unavailable}
-                </span>
-              </span>
-            )}
-          </SelectItem>
+          <RunKindItem key={item.value} {...item} />
         ))}
       </SelectContent>
     </Select>

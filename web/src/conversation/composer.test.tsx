@@ -85,6 +85,16 @@ const catalogue = fixture(componentSchemas.ModelCatalogue, {
   ],
 })
 
+const tooltipSelector = "[data-slot=tooltip-content]"
+
+function tooltip(text: string) {
+  return screen.queryByText(text, { selector: tooltipSelector })
+}
+
+function findTooltip(text: string) {
+  return screen.findByText(text, { selector: tooltipSelector })
+}
+
 function observed(id = "r9") {
   return {
     request: fixture(componentSchemas.AgentRequest, { id, status: "queued" }),
@@ -444,9 +454,49 @@ describe("the full composer", () => {
       name: /Investigate/,
     })
     expect(investigate).toHaveAttribute("aria-disabled", "true")
-    expect(investigate).toHaveTextContent(
+    expect(investigate).toHaveAccessibleDescription(
       "Starting an investigation here needs the Editor role."
     )
+    expect(investigate).not.toHaveTextContent("Editor role")
+  })
+
+  it("explains in a tooltip why Revise needs a chat about a dashboard", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.click(screen.getByRole("combobox", { name: "Run kind" }))
+    const revise = await screen.findByRole("option", { name: "Revise" })
+    const reason = "Revise changes a dashboard, so it needs a chat about one."
+    expect(revise).toHaveAttribute("aria-disabled", "true")
+    expect(revise).toHaveAccessibleDescription(reason)
+    expect(revise).not.toHaveTextContent("needs a chat")
+    expect(tooltip(reason)).toBeNull()
+    await user.hover(revise)
+    expect(await findTooltip(reason)).toBeVisible()
+    await user.unhover(revise)
+    await waitFor(() => expect(tooltip(reason)).toBeNull())
+    await user.click(revise)
+    expect(screen.getByRole("option", { name: "Revise" })).toBeVisible()
+    expect(
+      screen.getByRole("combobox", { name: "Run kind" })
+    ).not.toHaveTextContent("Revise")
+  })
+
+  it("reaches the disabled Revise item and its reason from the keyboard", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.click(screen.getByRole("combobox", { name: "Run kind" }))
+    const revise = await screen.findByRole("option", { name: "Revise" })
+    await user.keyboard("{ArrowDown}{ArrowDown}")
+    await waitFor(() => expect(revise).toHaveFocus())
+    expect(
+      await findTooltip(
+        "Revise changes a dashboard, so it needs a chat about one."
+      )
+    ).toBeVisible()
   })
 
   it("offers no investigate kind to a viewer in an existing chat", async () => {
