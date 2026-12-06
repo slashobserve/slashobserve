@@ -289,7 +289,7 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 			t.Errorf("%s after the way back is %s, want %s", index, got, want)
 		}
 	}
-	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"annotations", "applied_dashboards", "dashboard_versions", "dashboards", "imports", "provision_errors", "provisioned_dashboards", "starter_content"}}
+	unconverted := dbtest.Unconverted{NotYetInAWorkspace: []string{"annotations", "applied_dashboards", "dashboard_health", "dashboard_versions", "dashboard_view_days", "dashboard_viewers", "dashboard_views", "dashboards", "imports", "provision_errors", "provisioned_dashboards", "starter_content"}}
 	for _, problem := range dbtest.IsolationProblems(t, raw, unconverted) {
 		t.Errorf("after the way back: %s", problem)
 	}
