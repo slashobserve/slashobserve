@@ -2,12 +2,14 @@ package audit
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -118,6 +120,24 @@ func TestAnEventWithoutAWorkspaceIsRecordedInTheDefaultOne(t *testing.T) {
 	e := newEnv(t, writerLimits{every: time.Hour})
 	if err := e.rec.RecordNow(context.Background(), Event{Action: "server.start"}); err != nil {
 		t.Fatal(err)
+	}
+	if got := e.one(`action = 'server.start'`); got["workspace_id"] != workspace.DefaultID {
+		t.Errorf("workspace_id = %v, want the default workspace", got["workspace_id"])
+	}
+}
+
+func TestAnImmediateEventOfAContextWithoutAWorkspaceIsRecordedInTheDefaultOne(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, writerLimits{every: time.Hour})
+	production, err := db.Open(t.Context(), db.Config{URL: e.d.URL()}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(production.Close)
+	rec := New(Config{DB: production, Server: "s1", Version: "v1", Metrics: nopMetrics{}, Retention: 7 * 24 * time.Hour})
+	rec.writer = newWriter(rec, writerLimits{every: time.Hour})
+	if err := rec.RecordNow(context.Background(), Event{Action: "server.start"}); err != nil {
+		t.Fatalf("RecordNow without a workspace = %v", err)
 	}
 	if got := e.one(`action = 'server.start'`); got["workspace_id"] != workspace.DefaultID {
 		t.Errorf("workspace_id = %v, want the default workspace", got["workspace_id"])

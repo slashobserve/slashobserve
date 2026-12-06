@@ -156,7 +156,7 @@ func (r *Recorder) insertNow(ctx context.Context, row dbsqlc.InsertAuditEventPar
 	}
 	ictx, cancel := context.WithTimeout(ctx, r.writer.limits.timeout)
 	defer cancel()
-	err := r.db.Queries().InsertAuditEvent(ictx, row)
+	err := r.db.InOwnerTx(ictx, func(q *dbsqlc.Queries) error { return q.InsertAuditEvent(ictx, row) })
 	if err == nil {
 		return nil
 	}
