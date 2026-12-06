@@ -84,7 +84,7 @@ Set `SLASHOBSERVE_OIDC_ISSUER_URL` to the issuer exactly as the provider reports
 | `SLASHOBSERVE_AUTH_PROVIDER_NAME` | none | Up to 64 characters. |
 | `SLASHOBSERVE_SESSION_TTL` | `168h` | From 5 minutes to 720 hours. |
 | `SLASHOBSERVE_CLI_SESSION_TTL` | `12h` | From 5 minutes to `SLASHOBSERVE_SESSION_TTL`. |
-| `SLASHOBSERVE_OIDC_GROUP_ROLES` | none | Maps groups to roles; see [Roles](../teams/roles.md). |
+| `SLASHOBSERVE_OIDC_GROUP_ROLES` | none | Maps groups to roles, and with several workspaces to a role in one workspace; see [Roles](../teams/roles.md#map-oidc-groups-to-roles). |
 
 With none of the issuer, client ID and client secret set, the server refuses to start if `SLASHOBSERVE_OIDC_INTERNAL_URL`, `SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS`, `SLASHOBSERVE_ADMIN_EMAILS`, `SLASHOBSERVE_OIDC_GROUP_ROLES` or `SLASHOBSERVE_AUTH_PROVIDER_NAME` is set, because only browser sign-in reads them.
 Setting only some of the three is also refused.
@@ -94,6 +94,7 @@ Setting only some of the three is also refused.
 The server uses the authorization code flow with PKCE (S256) and a nonce.
 It asks for the `openid`, `email` and `profile` scopes.
 It also asks for `groups` when the provider lists it in `scopes_supported`, so that `SLASHOBSERVE_OIDC_GROUP_ROLES` can map groups to roles.
+With `SLASHOBSERVE_WORKSPACES=multi`, one sign-in serves every workspace the person belongs to, and the groups it reports decide their role in each workspace a mapping names.
 
 ### Details of the email rules
 

@@ -210,7 +210,9 @@ A membership change also writes `user.role_change` to the workspace's own trail,
 With `single` they go to `audit_events` as before.
 
 The `audit_partitions` job deletes install events older than `SLASHOBSERVE_AUDIT_RETENTION`.
-No route, tool or command reads the table yet; query it in Postgres.
+An install Admin reads it with `GET /api/v1/install/audit/events` and `GET /api/v1/install/audit/events/{id}`, or with `observe audit search --install` and `observe audit show --install`; these take the same queries as a workspace's trail.
+Each read is recorded there as `audit.install_search`, once per caller and query text in 10 minutes, as `audit.search` is in a workspace.
+No MCP tool reads it, there are no facets, histograms, aggregations, export or follow over it, and a workspace's Admin who is not an install Admin gets 403.
 Purging a workspace does not touch it, so the record of a deleted workspace outlives the workspace.
 
 ### Settings

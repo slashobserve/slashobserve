@@ -106,7 +106,7 @@ func (q Query) Rows(w Window, p Page) (Compiled, error) {
 		}
 		where += " AND (occurred_at, id) " + past + " (" + b.add(p.After.OccurredAt.UTC()) + ", " + b.add(id.String()) + "::uuid)"
 	}
-	sql := "SELECT " + strings.Join(eventColumns, ", ") + " FROM " + tableName + " WHERE " + where +
+	sql := "SELECT " + strings.Join(eventColumns, ", ") + " FROM " + q.Trail.table() + " WHERE " + where +
 		" ORDER BY occurred_at " + direction + ", id " + direction + " LIMIT " + b.add(fetch)
 	if p.Offset > 0 {
 		sql += " OFFSET " + b.add(p.Offset)
@@ -123,7 +123,7 @@ func (q Query) Count(w Window, upTo int) (Compiled, error) {
 	if err != nil {
 		return Compiled{}, err
 	}
-	matched := "SELECT 1 FROM " + tableName + " WHERE " + where
+	matched := "SELECT 1 FROM " + q.Trail.table() + " WHERE " + where
 	if upTo > 0 {
 		matched += " LIMIT " + b.add(upTo)
 	}
@@ -145,10 +145,10 @@ func (q Query) Follow(w Window, after Position, limit int) (Compiled, error) {
 		return Compiled{}, err
 	}
 	columns := append(slices.Clone(eventColumns), "xid::text", "workspace_id::text")
-	sql := "SELECT " + strings.Join(columns, ", ") + " FROM " + tableName + " WHERE " + where +
+	sql := "SELECT " + strings.Join(columns, ", ") + " FROM " + q.Trail.table() + " WHERE " + where +
 		" AND xid < pg_snapshot_xmin(pg_current_snapshot())" +
 		" AND (xid, seq) > (" + b.add(strconv.FormatUint(after.Xid, 10)) + "::text::xid8, " + b.add(after.Seq) + "::bigint)" +
-		" ORDER BY " + tableName + ".xid, " + tableName + ".seq LIMIT " + b.add(limit)
+		" ORDER BY " + q.Trail.table() + ".xid, " + q.Trail.table() + ".seq LIMIT " + b.add(limit)
 	return Compiled{SQL: sql, Args: b.args, Columns: columns, Limit: limit}, nil
 }
 
@@ -169,7 +169,7 @@ func (q Query) Facets(w Window, field string, limit int) (Compiled, error) {
 	if err != nil {
 		return Compiled{}, err
 	}
-	sql := "SELECT " + f.textExpr() + " AS value, count(*) AS n FROM " + tableName + " WHERE " + where +
+	sql := "SELECT " + f.textExpr() + " AS value, count(*) AS n FROM " + q.Trail.table() + " WHERE " + where +
 		" AND " + f.column + " IS NOT NULL GROUP BY 1 ORDER BY n DESC, value ASC LIMIT " + b.add(limit)
 	return Compiled{SQL: sql, Args: b.args, Columns: []string{"value", "n"}, Limit: limit}, nil
 }
