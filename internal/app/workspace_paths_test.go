@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/api"
@@ -95,7 +98,7 @@ func (p pathServer) key(in workspace.Workspace) string {
 		p.t.Fatal(err)
 	}
 	var account string
-	if err := p.d.SQLDB(p.t).QueryRowContext(p.t.Context(), `INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci-'||$1::text, 'editor', $1) RETURNING id::text`, in.ID).Scan(&account); err != nil {
+	if err := p.d.SQLDB(p.t).QueryRowContext(p.t.Context(), `INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci-'||$1::text, 'editor', $1::uuid) RETURNING id::text`, in.ID).Scan(&account); err != nil {
 		p.t.Fatal(err)
 	}
 	p.d.Exec(p.t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, in.ID)
@@ -121,6 +124,7 @@ func runPathServer(t *testing.T, mode string, prepare func(*dbtest.Database)) pa
 	t.Setenv("SLASHOBSERVE_OIDC_ISSUER_URL", "http://127.0.0.1:1")
 	t.Setenv("SLASHOBSERVE_OIDC_CLIENT_ID", "slashobserve")
 	t.Setenv("SLASHOBSERVE_OIDC_CLIENT_SECRET", "client-secret-value")
+	t.Setenv("SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS", "*")
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, extension.Set{}) }()
@@ -146,6 +150,7 @@ func runPathServer(t *testing.T, mode string, prepare func(*dbtest.Database)) pa
 
 type documentedOperation struct {
 	method, path string
+	template     string
 	install      bool
 	anonymous    bool
 }
@@ -167,7 +172,8 @@ func documentedOperations(t *testing.T) []documentedOperation {
 		for method, op := range item.Operations() {
 			ops = append(ops, documentedOperation{
 				method:    method,
-				path:      filled,
+				path:      filled + requiredQuery(slices.Concat(item.Parameters, op.Parameters)),
+				template:  path,
 				install:   op.Extensions["x-scope"] == "install",
 				anonymous: op.Security != nil && len(*op.Security) == 0,
 			})
@@ -175,6 +181,53 @@ func documentedOperations(t *testing.T) []documentedOperation {
 	}
 	slices.SortFunc(ops, func(a, b documentedOperation) int { return strings.Compare(a.method+a.path, b.method+b.path) })
 	return ops
+}
+
+const fixedQueryUUID = "0190a0a0-0000-7000-8000-000000000001"
+
+func requiredQuery(params openapi3.Parameters) string {
+	query := url.Values{}
+	for _, ref := range params {
+		p := ref.Value
+		if p.In != openapi3.ParameterInQuery || !p.Required {
+			continue
+		}
+		query.Set(p.Name, validQueryValue(p.Schema.Value))
+	}
+	if len(query) == 0 {
+		return ""
+	}
+	return "?" + query.Encode()
+}
+
+func validQueryValue(s *openapi3.Schema) string {
+	switch {
+	case len(s.Enum) > 0:
+		return fmt.Sprint(s.Enum[0])
+	case s.Format == "uuid":
+		return fixedQueryUUID
+	case s.Example != nil:
+		return fmt.Sprint(s.Example)
+	case s.Type.Is(openapi3.TypeInteger), s.Type.Is(openapi3.TypeNumber):
+		return "1"
+	}
+	return "x"
+}
+
+func TestInstallWideOperationsAnswerOnlyAtTheRoot(t *testing.T) {
+	t.Parallel()
+	install := map[string]bool{}
+	for _, op := range documentedOperations(t) {
+		install[op.method+" "+op.template] = op.install
+	}
+	for _, op := range []string{
+		"DELETE /users/{id}/sessions", "POST /users/{id}/deactivate", "POST /users/{id}/reactivate", "DELETE /users/{id}",
+		"GET /install/audit/events", "GET /install/audit/events/{id}",
+	} {
+		if marked, found := install[op]; !found || !marked {
+			t.Errorf("%s is documented %v with x-scope install %v, want an install operation", op, found, marked)
+		}
+	}
 }
 
 func TestAWorkspaceTheCallerIsNotAMemberOfIsNotFoundOnEveryRoute(t *testing.T) {
@@ -210,6 +263,12 @@ func TestAWorkspaceTheCallerIsNotAMemberOfIsNotFoundOnEveryRoute(t *testing.T) {
 				t.Errorf("%s %s with no credential = %d %s", op.method, path, status, got)
 			}
 		}
+	}
+
+	realStatus, realBody, realHeader := p.send(sent{path: "/w/payments/api/v1/agents/runs", cookie: outsider})
+	unknownStatus, unknownBody, unknownHeader := p.send(sent{path: "/w/no-such/api/v1/agents/runs", cookie: outsider})
+	if realStatus != http.StatusBadRequest || unknownStatus != realStatus || unknownBody != realBody || unknownHeader.Get("Content-Type") != realHeader.Get("Content-Type") {
+		t.Errorf("a missing required parameter under a real and an unknown workspace = %d %s and %d %s, want the same 400", realStatus, realBody, unknownStatus, unknownBody)
 	}
 
 	if status, got, _ := p.send(sent{path: "/w/default/api/v1/dashboards", bearer: firstKey}); status != http.StatusOK {

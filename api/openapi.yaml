@@ -461,6 +461,10 @@ paths:
     $ref: "./paths/workspaces.yaml#/install-admins-userid"
   /install/users:
     $ref: "./paths/workspaces.yaml#/install-users"
+  /install/audit/events:
+    $ref: "./paths/install-audit.yaml#/install-audit-events"
+  /install/audit/events/{id}:
+    $ref: "./paths/install-audit.yaml#/install-audit-events-id"
   /repairs:
     $ref: "./paths/repairs.yaml#/repairs"
   /dashboards/{id}/star:

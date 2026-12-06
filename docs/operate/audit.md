@@ -204,13 +204,15 @@ The code gives no figure for its size.
 ### Install events
 
 With `SLASHOBSERVE_WORKSPACES=multi`, events that belong to the install rather than one workspace go to a second table, `install_audit_events`, with the same columns but no workspace.
-These are sign-ins (`auth.login`), refused sign-ins, credentials and cross-origin requests (`auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`), CLI sign-ins (`auth.cli_authorize`, `auth.cli_approve`, `auth.cli_login`, `auth.cli_logout`) and person tokens used outside their scope (`auth.scope_rejected`), the workspace lifecycle (`workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge`), memberships (`member.add`, `member.set_role`, `member.remove`) and install Admin grants (`install_admin.grant`, `install_admin.revoke`).
+These are sign-ins (`auth.login`), refused sign-ins, credentials and cross-origin requests (`auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`), CLI sign-ins (`auth.cli_authorize`, `auth.cli_approve`, `auth.cli_login`, `auth.cli_logout`) and person tokens used outside their scope (`auth.scope_rejected`), the workspace lifecycle (`workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge`), memberships (`member.add`, `member.set_role`, `member.remove`), install Admin grants (`install_admin.grant`, `install_admin.revoke`) and changes to a person across every workspace (`user.sign_out_everywhere`, `user.deactivate`, `user.reactivate`, `user.remove`).
 [Run several workspaces](workspaces.md#audit-events) describes them.
 A membership change also writes `user.role_change` to the workspace's own trail, so its Admins see it.
 With `single` they go to `audit_events` as before.
 
 The `audit_partitions` job deletes install events older than `SLASHOBSERVE_AUDIT_RETENTION`.
-No route, tool or command reads the table yet; query it in Postgres.
+An install Admin reads it with `GET /api/v1/install/audit/events` and `GET /api/v1/install/audit/events/{id}`, or with `observe audit search --install` and `observe audit show --install`; these take the same queries as a workspace's trail.
+Each read is recorded there as `audit.install_search`, once per caller and query text in 10 minutes, as `audit.search` is in a workspace.
+No MCP tool reads it, there are no facets, histograms, aggregations, export or follow over it, and a workspace's Admin who is not an install Admin gets 403.
 Purging a workspace does not touch it, so the record of a deleted workspace outlives the workspace.
 
 ### Settings

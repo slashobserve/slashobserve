@@ -577,7 +577,7 @@ func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 	}
 
 	for range maxWaitersPerClaimer {
-		if !w.svc.hubs.For(inDefault).acquire(me.claimant().Key()) {
+		if !w.svc.hubFor(inDefault, me).acquire(me.claimant().Key()) {
 			t.Fatal("no waiter slot")
 		}
 	}
@@ -585,7 +585,7 @@ func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 		t.Errorf("a claimer over its waiters = %+v, %v", offer, err)
 	}
 	for range maxWaitersPerClaimer + 1 {
-		w.svc.hubs.For(inDefault).release(me.claimant().Key())
+		w.svc.hubFor(inDefault, me).release(me.claimant().Key())
 	}
 
 	listening := make(chan struct{})

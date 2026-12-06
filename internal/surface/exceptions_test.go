@@ -20,7 +20,7 @@ const (
 	pinsKeys             = "`List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`)."
 	viewsPeopleOnly      = "`dashboard_views` is written by `POST /dashboards/{id}/views` for people only."
 	cliSignInPeople      = "Only a person signs the observe CLI in, in their own signed-in browser; no agent, MCP tool or key starts, allows or cancels a CLI sign-in or lists a person's CLI sessions."
-	installAdminsOnly    = "Only an install Admin, signed in in the browser or with `observe login --browser`, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, or grants install Admin; no agent, MCP tool or key does."
+	installAdminsOnly    = "Only an install Admin, signed in in the browser or with `observe login --browser`, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, grants install Admin, or reads the install's own audit trail; no agent, MCP tool or key does."
 )
 
 type missing struct{ mcp, cli string }
@@ -104,6 +104,8 @@ var exceptions = map[string]missing{
 	"GET /imports":                                                    {mcp: notBuilt, cli: notBuilt},
 	"GET /inbox":                                                      {cli: notBuilt},
 	"GET /install/users":                                              {mcp: installAdminsOnly},
+	"GET /install/audit/events":                                       {mcp: installAdminsOnly},
+	"GET /install/audit/events/{id}":                                  {mcp: installAdminsOnly},
 	"GET /instance":                                                   {mcp: notBuilt},
 	"GET /invites":                                                    {mcp: notBuilt},
 	"GET /jobs":                                                       {mcp: notBuilt, cli: notBuilt},

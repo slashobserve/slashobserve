@@ -45,6 +45,20 @@ func (h *Handler) Register(api auth.Routes) {
 	g.GET("/export", auth.RoleAdmin, h.export)
 }
 
+type InstallHandler struct {
+	Handler
+}
+
+func NewInstallHandler(reader *Reader, logger *slog.Logger) *InstallHandler {
+	return &InstallHandler{Handler{reader: reader, logger: logger}}
+}
+
+func (h *InstallHandler) Register(api auth.Routes) {
+	g := api.Group("/install/audit")
+	g.GET("/events", auth.RoleInstallAdmin, h.search)
+	g.GET("/events/:id", auth.RoleInstallAdmin, h.event)
+}
+
 type windowJSON struct {
 	Form     string   `json:"form"`
 	Since    string   `json:"since"`
@@ -190,7 +204,7 @@ func (h *Handler) search(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, ok := h.prepare(c, ActionSearch, true)
+	p, ok := h.prepare(c, h.reader.search, true)
 	if !ok {
 		return
 	}
@@ -221,7 +235,7 @@ func (h *Handler) facets(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, ok := h.prepare(c, ActionSearch, false)
+	p, ok := h.prepare(c, h.reader.search, false)
 	if !ok {
 		return
 	}
@@ -238,7 +252,7 @@ func (h *Handler) histogram(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, ok := h.prepare(c, ActionSearch, false)
+	p, ok := h.prepare(c, h.reader.search, false)
 	if !ok {
 		return
 	}
@@ -264,7 +278,7 @@ func bucketsParam(c *gin.Context) (int, bool) {
 }
 
 func (h *Handler) aggregate(c *gin.Context) {
-	p, ok := h.prepare(c, ActionSearch, false)
+	p, ok := h.prepare(c, h.reader.search, false)
 	if !ok {
 		return
 	}
