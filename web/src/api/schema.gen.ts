@@ -23462,7 +23462,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Another workspace, purged ones included, has this slug (`slug_taken`). */
+            /** @description Another workspace, a deleting one included, has this slug (`slug_taken`); a purged workspace frees its slug. */
             409: {
                 headers: {
                     [name: string]: unknown;
