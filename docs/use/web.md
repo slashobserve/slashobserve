@@ -1,6 +1,6 @@
 ---
 title: Addresses and viewing tools in the web app
-description: The short addresses of Home, the inbox, dashboards, folders, chats, builds, observations, proposals, agents, logs and traces, their title slugs and old forms, selecting a panel to act on it and arranging panels, the tools for viewing a dashboard at full size, in Inspect and on a phone, with the dashboards list and a dashboard's More menu, a pointer to TV mode, the sidebar, and the light and dark theme.
+description: The short addresses of Home, the inbox, dashboards, folders, chats, builds, observations, proposals, agents, logs and traces, their title slugs and old forms, the base a workspace adds to them, selecting a panel to act on it and arranging panels, the tools for viewing a dashboard at full size, in Inspect and on a phone, with the dashboards list and a dashboard's More menu, a pointer to TV mode, the sidebar, and the light and dark theme.
 ---
 
 This page covers how to find your way around the web app and how to view a dashboard.
@@ -57,6 +57,23 @@ A uid nobody imported, or whose dashboard is in a folder you cannot see, opens t
 When an Admin uses Sign out everywhere, or the server drops your session, the next page or save sends you to the sign-in page, which says "Your session was ended, so you were signed out."
 After you sign in you return to the page you were on.
 Signing out yourself shows no such note.
+
+### Addresses in a workspace
+
+A server that serves several workspaces puts each workspace's pages under its own base, `/w/<slug>`.
+Every address on this page then starts with that base: a dashboard is `/w/<slug>/d/<dashboard id>/<slug>` and Home is `/w/<slug>/`.
+Links the app copies for you, such as a dashboard's share link, an observation's link or a trace link, carry the base, so whoever opens them lands in the same workspace.
+A link that starts with `/` in a text panel, a comment, a finding or an annotation, and a dashboard or data link in a dashboard, opens in the workspace you are in, unless it already starts with `/w/`.
+
+Opening the server's root address takes you to your first workspace.
+Signing in from a page in a workspace brings you back to that page.
+Recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into are kept per workspace on this browser.
+
+A workspace that does not exist, or that you are not a member of, shows **Workspace not found**, with a link to your own workspace.
+If you belong to no workspace at all, the root address says "You are not a member of any workspace" and offers **Sign out**.
+[Call a workspace's API](../reference/api-behavior.md#call-a-workspaces-api) describes the same base for the API and MCP.
+
+A server with one workspace keeps every address at the root, as listed here.
 
 ### Public links
 

@@ -31,6 +31,7 @@ import { tracesLink, traceUrl } from "@/lib/links"
 import { lowerFirst } from "@/lib/text"
 import { describeRange, zonedDateTimeMs } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import { appPath, appUrl } from "@/lib/workspace-base"
 import {
   eligibleDatasources,
   ExploreDatasourcePicker,
@@ -148,10 +149,7 @@ function TraceForId({ id }: { id: string }) {
       <CopyButton
         variant="ghost"
         size="icon"
-        text={
-          window.location.origin +
-          traceUrl(id, datasource.uid, range, search.span)
-        }
+        text={appUrl(traceUrl(id, datasource.uid, range, search.span))}
         label="Copy link"
       />
     ) : (
@@ -289,11 +287,11 @@ function BackToOrigin() {
   if (origin === null) return null
   return (
     <a
-      href={origin.href}
+      href={appPath(origin.href)}
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey) return
         event.preventDefault()
-        router.history.push(origin.href)
+        void router.navigate({ href: origin.href })
       }}
       className={cn(
         buttonVariants({ variant: "ghost", size: "sm" }),

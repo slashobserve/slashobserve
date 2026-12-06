@@ -4,6 +4,7 @@ import { withApiSchemas } from "@/api/schemas"
 import { afterClosed, backoffDelay } from "@/dashboards/live/reconnect"
 import { closeWhileCached } from "@/lib/page-cache"
 import { parsePayload } from "@/lib/parse"
+import { apiBase } from "@/lib/workspace-base"
 
 import type { ActivityEvent } from "./activity-match"
 
@@ -19,7 +20,7 @@ type ActivityStreamInput = {
   onGap: () => void
 }
 
-const streamPath = "/api/v1/activity/stream"
+const streamPath = `${apiBase}/activity/stream`
 
 function subscribeToVisibility(notify: () => void) {
   document.addEventListener("visibilitychange", notify)

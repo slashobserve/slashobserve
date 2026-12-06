@@ -1,3 +1,5 @@
+import { base, inWorkspace } from "@/lib/workspace-base"
+
 import type { Annotation } from "./queries"
 
 export function annotationsFor(
@@ -82,12 +84,18 @@ export type TextPart = { text: string; href?: string }
 
 const trailingPunctuation = /[.,;:!?)]+$/
 
-function linkTarget(token: string, origin: string): string | undefined {
+function linkTarget(
+  token: string,
+  origin: string,
+  workspaceBase: string
+): string | undefined {
   if (token.startsWith("/")) {
     if (token.startsWith("//")) return undefined
     try {
       const url = new URL(token, origin)
-      return url.origin === new URL(origin).origin ? token : undefined
+      return url.origin === new URL(origin).origin
+        ? inWorkspace(token, workspaceBase)
+        : undefined
     } catch {
       return undefined
     }
@@ -102,7 +110,11 @@ function linkTarget(token: string, origin: string): string | undefined {
   }
 }
 
-export function linkParts(text: string, origin: string): TextPart[] {
+export function linkParts(
+  text: string,
+  origin: string,
+  workspaceBase = base
+): TextPart[] {
   const parts: TextPart[] = []
   const push = (part: TextPart) => {
     const last = parts.at(-1)
@@ -116,7 +128,8 @@ export function linkParts(text: string, origin: string): TextPart[] {
     if (token === "") continue
     const trail = trailingPunctuation.exec(token)?.[0] ?? ""
     const core = token.slice(0, token.length - trail.length)
-    const href = core === "" ? undefined : linkTarget(core, origin)
+    const href =
+      core === "" ? undefined : linkTarget(core, origin, workspaceBase)
     if (href === undefined) {
       push({ text: token })
       continue

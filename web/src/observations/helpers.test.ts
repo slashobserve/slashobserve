@@ -865,6 +865,21 @@ describe("note links", () => {
     })
   })
 
+  it("reads only this workspace's links under its base", () => {
+    const root = `${origin}/w/payments`
+    const text = [
+      `${root}/d/d1?panel=p1`,
+      `${origin}/w/other/d/d2?panel=p1`,
+      `${origin}/d/d3?panel=p1`,
+      `${origin}/w/paymentsx/d/d4?panel=p1`,
+    ].join(" ")
+    expect(
+      noteLinks(text, root).map((link) =>
+        link.kind === "panel" ? link.dashboardId : link.kind
+      )
+    ).toEqual(["d1"])
+  })
+
   it("stops at the most links a note may hold", () => {
     const text = Array.from(
       { length: 12 },

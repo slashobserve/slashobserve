@@ -15,6 +15,7 @@ import rehypeSanitize, { defaultSchema, type Options } from "rehype-sanitize"
 import { unified, type Plugin, type PluggableList } from "unified"
 
 import { cn } from "@/lib/utils"
+import { inWorkspace } from "@/lib/workspace-base"
 
 import { RemoteImage } from "../remote-image"
 import { isExternal } from "./safe-url"
@@ -272,7 +273,7 @@ export function MarkdownLink({
   const external = isExternal(href)
   return (
     <a
-      href={href}
+      href={inWorkspace(href)}
       title={title}
       style={style}
       rel="noopener noreferrer"

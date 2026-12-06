@@ -4,6 +4,7 @@ export type SessionState =
   | { status: "unknown" }
   | { status: "checking" }
   | { status: "signed_in"; principal: Principal }
+  | { status: "outside" }
   | { status: "signed_out" }
   | { status: "ended" }
 
@@ -26,9 +27,14 @@ export function reduceSession(
       return state.status === "checking" ? unknownSession : state
     case "answered":
       if (event.session.authenticated) {
-        return { status: "signed_in", principal: event.session.principal }
+        const { principal } = event.session
+        return principal === null
+          ? { status: "outside" }
+          : { status: "signed_in", principal }
       }
-      return state.status === "signed_in" || state.status === "ended"
+      return state.status === "signed_in" ||
+        state.status === "outside" ||
+        state.status === "ended"
         ? { status: "ended" }
         : { status: "signed_out" }
     case "left":
@@ -40,9 +46,11 @@ export function agreesWith(state: SessionState, session: Session): boolean {
   if (!session.authenticated) {
     return state.status === "signed_out" || state.status === "ended"
   }
+  const { principal } = session
+  if (principal === null) return state.status === "outside"
   return (
     state.status === "signed_in" &&
-    state.principal.id === session.principal.id &&
-    state.principal.role === session.principal.role
+    state.principal.id === principal.id &&
+    state.principal.role === principal.role
   )
 }

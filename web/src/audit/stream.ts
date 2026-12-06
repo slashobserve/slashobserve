@@ -2,10 +2,11 @@ import * as z from "zod/mini"
 
 import type { components } from "@/api/schema.gen"
 import { parsePayload } from "@/lib/parse"
+import { apiBase } from "@/lib/workspace-base"
 
 export type AuditEvent = components["schemas"]["AuditEvent"]
 
-const streamPath = "/api/v1/audit/stream"
+const streamPath = `${apiBase}/audit/stream`
 const streamsPerCaller = 5
 export const liveRowLimit = 500
 

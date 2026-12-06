@@ -17,6 +17,7 @@ import { useCloseControls } from "@/dashboards/controls-sheet"
 import { shareButtonId } from "@/dashboards/pane-openers"
 import { searchFromState, type DashboardSearch } from "@/dashboards/search"
 import { describeRange } from "@/lib/time"
+import { appUrl } from "@/lib/workspace-base"
 import { PublicLinksSection } from "@/public/public-links-section"
 import type { Dashboard } from "@/spec"
 
@@ -69,7 +70,7 @@ export function SharePane({
   const from = search.from ?? spec.time.from
   const to = search.to ?? spec.time.to
   const current = { ...searchFromState(search), from, to }
-  const origin = window.location.origin
+  const root = appUrl("")
   const dashboard = { id: dashboardId, title: spec.title }
   const variableNames = Object.keys(search.vars)
 
@@ -102,7 +103,7 @@ export function SharePane({
             }
           />
         ) : null}
-        <LinkRow url={dashboardShareUrl(origin, dashboard, current, options)} />
+        <LinkRow url={dashboardShareUrl(root, dashboard, current, options)} />
         <p className="text-xs text-muted-foreground">
           {linkHint(folder.personal)}
         </p>
@@ -132,13 +133,7 @@ export function SharePane({
               </SelectContent>
             </Select>
             <CopyButton
-              text={panelShareUrl(
-                origin,
-                dashboard,
-                selected,
-                current,
-                options
-              )}
+              text={panelShareUrl(root, dashboard, selected, current, options)}
               label="Copy link to the chosen panel"
               icon={false}
               variant="outline"

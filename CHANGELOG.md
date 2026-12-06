@@ -75,6 +75,13 @@ The Breaking changes below affect how revisions and investigations end, panel se
   An invite's sign-in link returns the invited person to the workspace that invited them, and under a workspace's base a public link or run token is served only when it belongs to that workspace.
 - The `observe` CLI works in one workspace of a multi-workspace server: `observe login` saves the key's workspace next to the server and the key, `--workspace`, `OBSERVE_WORKSPACE` or a server address ending in `/w/<slug>` names one, and printed links and `observe open` point into it.
   `observe workspaces mine` lists the workspaces you belong to, and `observe login --browser`, `workspaces`, `members`, `install-admins` and `audit --install` always go to the server's own address; a `cli.json` saved with a workspace address keeps its key in that workspace.
+- In a multi-workspace server, the web app runs under `/w/<slug>/`: every page, API call, live stream, copied link and share link carries the workspace's address, and a root-relative link in a text panel, comment, finding, annotation or dashboard link opens in the current workspace.
+- Opening a workspace that does not exist, or that you are not a member of, shows "Workspace not found" with a link to your own workspace; with no workspace at all the app says so and offers Sign out.
+- Signing in from a page in a workspace brings you back to that page.
+- Recent dashboards, recent observations, prompt history, the data sources last used in Explore and for trace logs, the last import folder and the home dashboard check are kept per workspace in the browser.
+- The API keys page's CLI and MCP snippets use the workspace's address.
+- The People page's deactivate, reactivate, remove and sign out everywhere, and the CLI sign-in page, call the install's root API.
+- The CLI sign-in and MCP connect pages open for a signed-in person at the server's own address in multi-workspace mode.
 - With `SLASHOBSERVE_WORKSPACES=multi`, install Admins create, rename, suspend, resume and delete workspaces through `/api/v1/workspaces`, and choose each workspace's members and roles.
 - Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
 - Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.

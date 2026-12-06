@@ -2,10 +2,11 @@ import * as z from "zod/mini"
 import { create } from "zustand"
 
 import { parseJson, validItems } from "@/lib/parse"
+import { workspaceKey } from "@/lib/workspace-base"
 
 import type { ExploreKind } from "./sources"
 
-const storageKey = "slashobserve-explore-datasource"
+const storageKey = workspaceKey("slashobserve-explore-datasource")
 const rememberedCap = 20
 
 type Memory = Record<ExploreKind, string[]>

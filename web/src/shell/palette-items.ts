@@ -12,6 +12,7 @@ import {
   tracesPath,
 } from "@/lib/links"
 import type { Role } from "@/lib/roles"
+import { routerPath } from "@/lib/workspace-base"
 
 import { plainSegments } from "@/search/plain-text"
 
@@ -139,11 +140,6 @@ const serverGroups = [
   { value: "Saved searches", kind: "saved_search" },
 ] as const
 
-function pathOf(address: string): string {
-  const url = new URL(address, "http://localhost")
-  return url.pathname + url.search
-}
-
 function folderText(result: SearchResult): MatchSegment[] {
   return result.folder === null
     ? []
@@ -154,7 +150,7 @@ export function serverEntry(
   result: SearchResult,
   address: string
 ): ResultEntry {
-  const path = pathOf(address)
+  const path = routerPath(address)
   switch (result.kind) {
     case "dashboard":
       return {

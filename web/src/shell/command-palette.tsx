@@ -49,6 +49,7 @@ import { isModChord } from "@/lib/shortcuts"
 import { ShortcutsHost } from "@/shortcuts/shortcuts-dialog"
 import { useShortcutsStore } from "@/shortcuts/shortcuts-store"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
+import { appPath } from "@/lib/workspace-base"
 
 import {
   minSearchLength,
@@ -209,7 +210,7 @@ function PaletteBody({ close }: { close: () => void }) {
 
   function openInNewTab(entry: ResultEntry | SourceEntry) {
     close()
-    window.open(entry.path, "_blank", "noopener")
+    window.open(appPath(entry.path), "_blank", "noopener")
   }
 
   function select(entry: PaletteEntry, event: ReactMouseEvent) {
@@ -221,7 +222,7 @@ function PaletteBody({ close }: { close: () => void }) {
     if (entry.kind === "page") {
       void navigate({ to: entry.to })
     } else if (hasPath(entry)) {
-      router.history.push(entry.path)
+      void router.navigate({ href: entry.path })
     } else if (entry.id === "action:inbox") {
       useInboxPanelStore.getState().show()
     } else if (entry.id === "action:new-observation") {

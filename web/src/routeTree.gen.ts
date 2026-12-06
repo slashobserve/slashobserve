@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthedRouteImport } from './routes/_authed'
+import { Route as SignedInRouteImport } from './routes/_signedIn'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedShellRouteImport } from './routes/_authed/_shell'
 import { Route as PTokenRouteImport } from './routes/p/$token'
@@ -24,11 +25,11 @@ import { Route as AuthedShellPeopleRouteImport } from './routes/_authed/_shell/p
 import { Route as AuthedShellSearchRouteImport } from './routes/_authed/_shell/search'
 import { Route as AuthedBRequestIdRouteImport } from './routes/_authed/b/$requestId'
 import { Route as AuthedBuildsRequestIdRouteImport } from './routes/_authed/builds/$requestId'
-import { Route as AuthedCliLoginRequestIdRouteImport } from './routes/_authed/cli-login/$requestId'
-import { Route as AuthedConnectRequestIdRouteImport } from './routes/_authed/connect/$requestId'
 import { Route as AuthedDashboardsByTitleRouteImport } from './routes/_authed/dashboards/by-title'
 import { Route as AuthedFoldersFolderIdRouteImport } from './routes/_authed/folders/$folderId'
 import { Route as AuthedObserveRequestIdRouteImport } from './routes/_authed/observe/$requestId'
+import { Route as SignedInCliLoginRequestIdRouteImport } from './routes/_signedIn/cli-login/$requestId'
+import { Route as SignedInConnectRequestIdRouteImport } from './routes/_signedIn/connect/$requestId'
 import { Route as AuthedShellChatIndexRouteImport } from './routes/_authed/_shell/_chat/index'
 import { Route as AuthedShellChatAskRouteImport } from './routes/_authed/_shell/_chat/ask'
 import { Route as AuthedShellAgentsIndexRouteImport } from './routes/_authed/_shell/agents/index'
@@ -74,6 +75,10 @@ import { Route as AuthedShellOObservationIdRcaRevisionRouteImport } from './rout
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignedInRoute = SignedInRouteImport.update({
+  id: '/_signedIn',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -144,16 +149,6 @@ const AuthedBuildsRequestIdRoute = AuthedBuildsRequestIdRouteImport.update({
   path: '/builds/$requestId',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedCliLoginRequestIdRoute = AuthedCliLoginRequestIdRouteImport.update({
-  id: '/cli-login/$requestId',
-  path: '/cli-login/$requestId',
-  getParentRoute: () => AuthedRoute,
-} as any)
-const AuthedConnectRequestIdRoute = AuthedConnectRequestIdRouteImport.update({
-  id: '/connect/$requestId',
-  path: '/connect/$requestId',
-  getParentRoute: () => AuthedRoute,
-} as any)
 const AuthedDashboardsByTitleRoute = AuthedDashboardsByTitleRouteImport.update({
   id: '/dashboards/by-title',
   path: '/dashboards/by-title',
@@ -169,6 +164,18 @@ const AuthedObserveRequestIdRoute = AuthedObserveRequestIdRouteImport.update({
   path: '/observe/$requestId',
   getParentRoute: () => AuthedRoute,
 } as any)
+const SignedInCliLoginRequestIdRoute =
+  SignedInCliLoginRequestIdRouteImport.update({
+    id: '/cli-login/$requestId',
+    path: '/cli-login/$requestId',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInConnectRequestIdRoute =
+  SignedInConnectRequestIdRouteImport.update({
+    id: '/connect/$requestId',
+    path: '/connect/$requestId',
+    getParentRoute: () => SignedInRoute,
+  } as any)
 const AuthedShellChatIndexRoute = AuthedShellChatIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -424,11 +431,11 @@ export interface FileRoutesByFullPath {
   '/search': typeof AuthedShellSearchRoute
   '/b/$requestId': typeof AuthedBRequestIdRoute
   '/builds/$requestId': typeof AuthedBuildsRequestIdRoute
-  '/cli-login/$requestId': typeof AuthedCliLoginRequestIdRoute
-  '/connect/$requestId': typeof AuthedConnectRequestIdRoute
   '/dashboards/by-title': typeof AuthedDashboardsByTitleRoute
   '/folders/$folderId': typeof AuthedFoldersFolderIdRoute
   '/observe/$requestId': typeof AuthedObserveRequestIdRoute
+  '/cli-login/$requestId': typeof SignedInCliLoginRequestIdRoute
+  '/connect/$requestId': typeof SignedInConnectRequestIdRoute
   '/ask': typeof AuthedShellChatAskRoute
   '/agents/$agentRef': typeof AuthedShellAgentsAgentRefRoute
   '/agents/new': typeof AuthedShellAgentsNewRoute
@@ -485,11 +492,11 @@ export interface FileRoutesByTo {
   '/search': typeof AuthedShellSearchRoute
   '/b/$requestId': typeof AuthedBRequestIdRoute
   '/builds/$requestId': typeof AuthedBuildsRequestIdRoute
-  '/cli-login/$requestId': typeof AuthedCliLoginRequestIdRoute
-  '/connect/$requestId': typeof AuthedConnectRequestIdRoute
   '/dashboards/by-title': typeof AuthedDashboardsByTitleRoute
   '/folders/$folderId': typeof AuthedFoldersFolderIdRoute
   '/observe/$requestId': typeof AuthedObserveRequestIdRoute
+  '/cli-login/$requestId': typeof SignedInCliLoginRequestIdRoute
+  '/connect/$requestId': typeof SignedInConnectRequestIdRoute
   '/ask': typeof AuthedShellChatAskRoute
   '/agents/$agentRef': typeof AuthedShellAgentsAgentRefRoute
   '/agents/new': typeof AuthedShellAgentsNewRoute
@@ -535,6 +542,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authed': typeof AuthedRouteWithChildren
+  '/_signedIn': typeof SignedInRouteWithChildren
   '/login': typeof LoginRoute
   '/_authed/_shell': typeof AuthedShellRouteWithChildren
   '/p/$token': typeof PTokenRoute
@@ -549,11 +557,11 @@ export interface FileRoutesById {
   '/_authed/_shell/search': typeof AuthedShellSearchRoute
   '/_authed/b/$requestId': typeof AuthedBRequestIdRoute
   '/_authed/builds/$requestId': typeof AuthedBuildsRequestIdRoute
-  '/_authed/cli-login/$requestId': typeof AuthedCliLoginRequestIdRoute
-  '/_authed/connect/$requestId': typeof AuthedConnectRequestIdRoute
   '/_authed/dashboards/by-title': typeof AuthedDashboardsByTitleRoute
   '/_authed/folders/$folderId': typeof AuthedFoldersFolderIdRoute
   '/_authed/observe/$requestId': typeof AuthedObserveRequestIdRoute
+  '/_signedIn/cli-login/$requestId': typeof SignedInCliLoginRequestIdRoute
+  '/_signedIn/connect/$requestId': typeof SignedInConnectRequestIdRoute
   '/_authed/_shell/_chat/ask': typeof AuthedShellChatAskRoute
   '/_authed/_shell/agents/$agentRef': typeof AuthedShellAgentsAgentRefRoute
   '/_authed/_shell/agents/new': typeof AuthedShellAgentsNewRoute
@@ -613,11 +621,11 @@ export interface FileRouteTypes {
     | '/search'
     | '/b/$requestId'
     | '/builds/$requestId'
-    | '/cli-login/$requestId'
-    | '/connect/$requestId'
     | '/dashboards/by-title'
     | '/folders/$folderId'
     | '/observe/$requestId'
+    | '/cli-login/$requestId'
+    | '/connect/$requestId'
     | '/ask'
     | '/agents/$agentRef'
     | '/agents/new'
@@ -674,11 +682,11 @@ export interface FileRouteTypes {
     | '/search'
     | '/b/$requestId'
     | '/builds/$requestId'
-    | '/cli-login/$requestId'
-    | '/connect/$requestId'
     | '/dashboards/by-title'
     | '/folders/$folderId'
     | '/observe/$requestId'
+    | '/cli-login/$requestId'
+    | '/connect/$requestId'
     | '/ask'
     | '/agents/$agentRef'
     | '/agents/new'
@@ -723,6 +731,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_authed'
+    | '/_signedIn'
     | '/login'
     | '/_authed/_shell'
     | '/p/$token'
@@ -737,11 +746,11 @@ export interface FileRouteTypes {
     | '/_authed/_shell/search'
     | '/_authed/b/$requestId'
     | '/_authed/builds/$requestId'
-    | '/_authed/cli-login/$requestId'
-    | '/_authed/connect/$requestId'
     | '/_authed/dashboards/by-title'
     | '/_authed/folders/$folderId'
     | '/_authed/observe/$requestId'
+    | '/_signedIn/cli-login/$requestId'
+    | '/_signedIn/connect/$requestId'
     | '/_authed/_shell/_chat/ask'
     | '/_authed/_shell/agents/$agentRef'
     | '/_authed/_shell/agents/new'
@@ -788,6 +797,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
+  SignedInRoute: typeof SignedInRouteWithChildren
   LoginRoute: typeof LoginRoute
   PTokenRoute: typeof PTokenRoute
   RcaTokenRoute: typeof RcaTokenRoute
@@ -800,6 +810,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_signedIn': {
+      id: '/_signedIn'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof SignedInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -900,20 +917,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedBuildsRequestIdRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/cli-login/$requestId': {
-      id: '/_authed/cli-login/$requestId'
-      path: '/cli-login/$requestId'
-      fullPath: '/cli-login/$requestId'
-      preLoaderRoute: typeof AuthedCliLoginRequestIdRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/connect/$requestId': {
-      id: '/_authed/connect/$requestId'
-      path: '/connect/$requestId'
-      fullPath: '/connect/$requestId'
-      preLoaderRoute: typeof AuthedConnectRequestIdRouteImport
-      parentRoute: typeof AuthedRoute
-    }
     '/_authed/dashboards/by-title': {
       id: '/_authed/dashboards/by-title'
       path: '/dashboards/by-title'
@@ -934,6 +937,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/observe/$requestId'
       preLoaderRoute: typeof AuthedObserveRequestIdRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/_signedIn/cli-login/$requestId': {
+      id: '/_signedIn/cli-login/$requestId'
+      path: '/cli-login/$requestId'
+      fullPath: '/cli-login/$requestId'
+      preLoaderRoute: typeof SignedInCliLoginRequestIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signedIn/connect/$requestId': {
+      id: '/_signedIn/connect/$requestId'
+      path: '/connect/$requestId'
+      fullPath: '/connect/$requestId'
+      preLoaderRoute: typeof SignedInConnectRequestIdRouteImport
+      parentRoute: typeof SignedInRoute
     }
     '/_authed/_shell/_chat/': {
       id: '/_authed/_shell/_chat/'
@@ -1355,8 +1372,6 @@ interface AuthedRouteChildren {
   AuthedShellRoute: typeof AuthedShellRouteWithChildren
   AuthedBRequestIdRoute: typeof AuthedBRequestIdRoute
   AuthedBuildsRequestIdRoute: typeof AuthedBuildsRequestIdRoute
-  AuthedCliLoginRequestIdRoute: typeof AuthedCliLoginRequestIdRoute
-  AuthedConnectRequestIdRoute: typeof AuthedConnectRequestIdRoute
   AuthedDashboardsByTitleRoute: typeof AuthedDashboardsByTitleRoute
   AuthedFoldersFolderIdRoute: typeof AuthedFoldersFolderIdRoute
   AuthedObserveRequestIdRoute: typeof AuthedObserveRequestIdRoute
@@ -1370,8 +1385,6 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedShellRoute: AuthedShellRouteWithChildren,
   AuthedBRequestIdRoute: AuthedBRequestIdRoute,
   AuthedBuildsRequestIdRoute: AuthedBuildsRequestIdRoute,
-  AuthedCliLoginRequestIdRoute: AuthedCliLoginRequestIdRoute,
-  AuthedConnectRequestIdRoute: AuthedConnectRequestIdRoute,
   AuthedDashboardsByTitleRoute: AuthedDashboardsByTitleRoute,
   AuthedFoldersFolderIdRoute: AuthedFoldersFolderIdRoute,
   AuthedObserveRequestIdRoute: AuthedObserveRequestIdRoute,
@@ -1386,8 +1399,23 @@ const AuthedRouteChildren: AuthedRouteChildren = {
 const AuthedRouteWithChildren =
   AuthedRoute._addFileChildren(AuthedRouteChildren)
 
+interface SignedInRouteChildren {
+  SignedInCliLoginRequestIdRoute: typeof SignedInCliLoginRequestIdRoute
+  SignedInConnectRequestIdRoute: typeof SignedInConnectRequestIdRoute
+}
+
+const SignedInRouteChildren: SignedInRouteChildren = {
+  SignedInCliLoginRequestIdRoute: SignedInCliLoginRequestIdRoute,
+  SignedInConnectRequestIdRoute: SignedInConnectRequestIdRoute,
+}
+
+const SignedInRouteWithChildren = SignedInRoute._addFileChildren(
+  SignedInRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
+  SignedInRoute: SignedInRouteWithChildren,
   LoginRoute: LoginRoute,
   PTokenRoute: PTokenRoute,
   RcaTokenRoute: RcaTokenRoute,
