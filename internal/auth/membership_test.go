@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,7 +58,7 @@ func TestAPersonWithoutAMembershipHasNoPrincipal(t *testing.T) {
 		t.Fatalf("a member has no principal: %v", err)
 	}
 	e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = $1`, id)
-	if _, err := e.svc.Principal(t.Context(), KindUser, id); err != ErrPrincipalGone {
+	if _, err := e.svc.Principal(t.Context(), KindUser, id); !errors.Is(err, ErrPrincipalGone) {
 		t.Errorf("a removed member's principal = %v, want ErrPrincipalGone", err)
 	}
 }

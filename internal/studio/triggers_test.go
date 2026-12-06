@@ -587,11 +587,11 @@ func TestATriggerOnAnAgentWhoseOwnerIsGoneStartsNothing(t *testing.T) {
 
 func TestATriggerOnAnAgentWhoseOwnerWasRemovedFromTheWorkspaceStartsNothing(t *testing.T) {
 	e := newTriggerEnv(t)
-	real, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}}, e.d.Queries(), slog.Default())
+	principals, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}}, e.d.Queries(), slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.members = real
+	e.members = principals
 	agent := e.create("Ed", basic("Checkout watcher"))
 	e.trigger("Ed", agent, schedule(60))
 	e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = $1`, e.people["Ed"].ID)

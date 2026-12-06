@@ -1049,11 +1049,11 @@ func (f *recordingFollowers) Follow(ctx context.Context) (*events.Follower, erro
 
 func TestTheWorkerStopsWhenTheOwnerIsRemovedFromTheWorkspace(t *testing.T) {
 	e := newEnv(t)
-	real, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}}, e.d.Queries(), e.logger)
+	principals, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}}, e.d.Queries(), e.logger)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.worker = NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: real, Sender: e.recv, Key: testKey, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default())})
+	e.worker = NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: principals, Sender: e.recv, Key: testKey, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default())})
 	hook, _ := e.create("hook", "", activity.TypeWebhookUpdated)
 	src, _ := e.create("source", "", activity.TypeWebhookDeleted)
 	e.rename(src, "one")
