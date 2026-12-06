@@ -95,7 +95,7 @@ func TestAServedSetListsInTheOrderItWasGivenThenTheRestByID(t *testing.T) {
 	if got := served.All(); !slices.Equal(got, []workspace.Workspace{a, b, c, d}) {
 		t.Errorf("unordered = %v, want by id", got)
 	}
-	served.Order([]workspace.Workspace{c, workspace.Workspace{ID: uuid.New()}, a})
+	served.Order([]workspace.Workspace{c, {ID: uuid.New()}, a})
 	if got := served.All(); !slices.Equal(got, []workspace.Workspace{c, a, b, d}) {
 		t.Errorf("ordered = %v, want c and a in the given order, then b and d by id", got)
 	}
