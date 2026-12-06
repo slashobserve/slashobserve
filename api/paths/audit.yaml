@@ -68,6 +68,8 @@ audit-events:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "422":
@@ -197,6 +199,8 @@ audit-facets:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "422":
@@ -271,6 +275,8 @@ audit-histogram:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "422":
@@ -339,6 +345,8 @@ audit-aggregate:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "422":
@@ -375,6 +383,8 @@ audit-fields:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 audit-export:
@@ -450,6 +460,8 @@ audit-export:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
       "422":
@@ -516,6 +528,8 @@ audit-stream:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "422":
         description: The filter cannot be read (`query_invalid`), with the parser's message and the byte offsets `start` and `end` in `q`.
         content:

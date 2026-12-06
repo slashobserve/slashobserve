@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -224,13 +223,6 @@ func refuseOtherWorkspaces(ctx context.Context, q *dbsqlc.Queries, mode config.W
 		return described("workspaces_refused", fmt.Errorf("SLASHOBSERVE_WORKSPACES is single, but %d workspaces exist; set it to multi to serve them", len(live)))
 	}
 	return nil
-}
-
-func pickIn(mode config.WorkspacesMode, authService *auth.Service) func(*gin.Context) workspace.Workspace {
-	if mode != config.WorkspacesMulti {
-		return nil
-	}
-	return authService.Pick
 }
 
 func otherFolders(mode config.WorkspacesMode, sets workspaces.Sets) func() []string {
@@ -789,7 +781,10 @@ func Run(ctx context.Context, set extension.Set) error {
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		Workspace:       ws,
-		Pick:            pickIn(cfg.Workspaces, authService),
+		Served:          served,
+		Multi:           cfg.Workspaces == config.WorkspacesMulti,
+		KeyWorkspace:    authService.KeyWorkspace,
+		Home:            authService.Home,
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
 		PublicURL:       cfg.PublicURL,
@@ -856,7 +851,8 @@ func Run(ctx context.Context, set extension.Set) error {
 		Public:          []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
 		PublicWorkspace: publicLinksHandler.InLinkWorkspace,
 		Mounts: slices.Concat([]server.Mount{{
-			Path: "/mcp",
+			Path:        "/mcp",
+			InWorkspace: true,
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL(), Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
@@ -865,7 +861,6 @@ func Run(ctx context.Context, set extension.Set) error {
 		Metrics:       serverMetrics.HTTP(),
 		Audit:         recorder,
 		ContractCheck: cfg.APIContractCheck,
-		Multi:         cfg.Workspaces == config.WorkspacesMulti,
 		Readiness: []server.Check{
 			{Name: "database", Run: database.Ping},
 			{Name: "migrations", Run: database.CheckMigrations},
@@ -1142,7 +1137,7 @@ func revisionsBuildError(err error) error {
 }
 
 func (m mcpCredentials) Authenticate(ctx context.Context, header string) (mcp.Credential, bool, error) {
-	if cred, ok, claimed := m.observeAgent(header); claimed {
+	if cred, ok, claimed := m.observeAgent(ctx, header); claimed {
 		return cred, ok, nil
 	}
 	if p, ok, err := m.keys.BearerPrincipal(ctx, header); err != nil || ok {

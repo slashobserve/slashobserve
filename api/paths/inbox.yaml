@@ -74,6 +74,8 @@ inbox:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 inbox-read:
@@ -112,6 +114,8 @@ inbox-read:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "422":
         description: No activity has that `seq` (`unknown_seq`).
         content:
@@ -168,6 +172,8 @@ inbox-item:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "422":
         description: No activity has that `seq` (`unknown_seq`).
         content:

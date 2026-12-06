@@ -297,6 +297,8 @@ saved-agents-backtest:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "422":
         description: The draft breaks a rule or the caller cannot read what it names, with the codes of a new trigger.
         content:

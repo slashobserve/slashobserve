@@ -199,55 +199,220 @@ func TestInMultiModeTheLastActiveInstallAdminIsNotDeactivated(t *testing.T) {
 	}
 }
 
-func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
+func TestAnUnnamedMultiRequestRunsInItsKeysWorkspaceOrNowhere(t *testing.T) {
 	t.Parallel()
-	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
-	root := w.signIn("root@example.com")
-	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	w := newTwoWorkspaces(t, RolePolicy{})
 	token, hash, _ := opaquetoken.New("sok_")
 	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
 	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
 	unknown, _, _ := opaquetoken.New("sok_")
+	w.signIn("pat@example.com")
 	person, personHash, _ := opaquetoken.New(cliTokenPrefix)
 	w.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM users WHERE email = 'pat@example.com'`, personHash)
-	pick := func(cookie *http.Cookie, header string) workspace.Workspace {
+	pick := func(header string) workspace.Workspace {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
-		if cookie != nil {
-			c.Request.AddCookie(cookie)
-		}
 		if header != "" {
 			c.Request.Header.Set("Authorization", header)
 		}
-		return w.svc.Pick(c)
+		return w.svc.KeyWorkspace(c)
 	}
-	first := workspace.Default()
+	nowhere := workspace.Nowhere()
 	for _, c := range []struct {
 		name   string
-		cookie *http.Cookie
 		header string
 		want   workspace.Workspace
 	}{
-		{"no credentials", nil, "", first},
-		{"a member of the first workspace", root, "", first},
-		{"a member of payments only", pat, "", w.payments},
-		{"a payments key", nil, "Bearer " + token, w.payments},
-		{"an unknown key", nil, "Bearer " + unknown, first},
-		{"a person token of a payments member", nil, "Bearer " + person, first},
-		{"a person token as a cookie", BrowserCookie(pat.Name, person, 60, true), "", first},
-		{"a browser session as a Bearer", nil, "Bearer " + pat.Value, first},
+		{"no credentials", "", nowhere},
+		{"a payments key", "Bearer " + token, w.payments},
+		{"an unknown key", "Bearer " + unknown, nowhere},
+		{"a person token", "Bearer " + person, nowhere},
 	} {
-		if got := pick(c.cookie, c.header); got != c.want {
+		if got := pick(c.header); got != c.want {
 			t.Errorf("%s: picked %v, want %v", c.name, got.ID, c.want.ID)
 		}
 	}
 	for range keyMissesPerAddressPerMinute {
-		pick(nil, "Bearer "+unknown)
+		pick("Bearer " + unknown)
 	}
-	if got := pick(nil, "Bearer "+token); got != first {
+	if got := pick("Bearer " + token); got != nowhere {
 		t.Errorf("an address that spent its key misses on unknown keys still walks to %v", got.ID)
 	}
 	if signIn := w.do(req{path: "/api/v1/auth/login"}); signIn.Header().Get("Location") == "/login?error=too_many_sign_ins" {
 		t.Error("key misses spent the address's sign-in limit")
+	}
+}
+
+func TestAPersonsHomeSkipsASuspendedMembership(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	root := w.signIn("root@example.com")
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	home := func(cookie *http.Cookie) string {
+		r := httptest.NewRequestWithContext(workspace.With(t.Context(), workspace.Nowhere()), http.MethodGet, "/d/x", nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		slug, found := w.svc.Home(r)
+		if found == (slug == "") {
+			t.Errorf("Home = %q %v", slug, found)
+		}
+		return slug
+	}
+	if got := home(nil); got != "" {
+		t.Errorf("no session has home %q", got)
+	}
+	if got := home(root); got != "default" {
+		t.Errorf("a member of the first workspace has home %q", got)
+	}
+	if got := home(pat); got != "payments" {
+		t.Errorf("a member of payments only has home %q", got)
+	}
+	w.d.Exec(t, `UPDATE workspaces SET state = 'suspended' WHERE id = $1`, w.payments.ID)
+	if got := home(pat); got != "" {
+		t.Errorf("a member of a suspended workspace only has home %q", got)
+	}
+}
+
+func TestANamedWorkspaceIsNotFoundForAPersonWhoIsNotAMember(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	root := w.signIn("root@example.com")
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	payments := &workspace.Name{Slug: "payments", Workspace: w.payments}
+	unknown := &workspace.Name{Slug: "no-such", Workspace: workspace.Nowhere()}
+	var bodies []string
+	for _, named := range []*workspace.Name{payments, unknown} {
+		for _, r := range []req{{path: "/api/v1/me"}, {path: "/api/v1/instance"}, {path: "/api/v1/probe"}, {method: http.MethodPost, path: "/api/v1/probe"}} {
+			r.named, r.cookies = named, []*http.Cookie{root}
+			got := w.do(r)
+			if got.Code != http.StatusNotFound {
+				t.Errorf("%s %s in %s = %d %s, want 404", r.method, r.path, named.Slug, got.Code, got.Body)
+			}
+			bodies = append(bodies, got.Body.String())
+			r.cookies = nil
+			if got := w.do(r); got.Code != http.StatusUnauthorized {
+				t.Errorf("anonymous %s %s in %s = %d, want 401", r.method, r.path, named.Slug, got.Code)
+			}
+		}
+	}
+	for _, body := range bodies[1:] {
+		if body != bodies[0] {
+			t.Errorf("a refusal body differs: %q and %q", body, bodies[0])
+		}
+	}
+	if got := w.do(req{path: "/api/v1/probe", named: payments, cookies: []*http.Cookie{pat}}); got.Code != http.StatusOK {
+		t.Errorf("a member of payments = %d %s", got.Code, got.Body)
+	}
+	crossSite := w.do(req{method: http.MethodPost, path: "/api/v1/probe", named: unknown, cookies: []*http.Cookie{root}, header: map[string]string{"Sec-Fetch-Site": "cross-site"}})
+	if crossSite.Code != http.StatusForbidden || decode(t, crossSite)["code"] != "csrf_rejected" {
+		t.Errorf("a cross-site write to an unknown workspace = %d %s, want the CSRF refusal first", crossSite.Code, crossSite.Body)
+	}
+	w.flush()
+	if got := w.one(`SELECT count(*)::text FROM audit_events WHERE action = 'auth.workspace_refused' AND outcome = 'denied' AND reason = 'not_a_member'`); got == "0" {
+		t.Error("no refusal was recorded")
+	}
+}
+
+func TestAKeyUnderAWorkspaceThisServerStoppedServingIsNotFound(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{})
+	token, hash, _ := opaquetoken.New("sok_")
+	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
+	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
+	probe := req{path: "/api/v1/probe", named: &workspace.Name{Slug: "payments", Workspace: w.payments}, header: map[string]string{"Authorization": "Bearer " + token}}
+	if got := w.do(probe); got.Code != http.StatusOK {
+		t.Fatalf("a payments key under payments = %d %s", got.Code, got.Body)
+	}
+	w.svc.cfg.Served.Retire(w.payments)
+	if got := w.do(probe); got.Code != http.StatusNotFound || decode(t, got)["code"] != "not_found" {
+		t.Errorf("a key under a workspace no longer served = %d %s, want 404", got.Code, got.Body)
+	}
+}
+
+func TestAStreamEndsWhenItsPersonLeavesOrItsWorkspaceIsSuspended(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	payments := workspace.Name{Slug: "payments", Workspace: w.payments}
+	still := func() bool {
+		r := httptest.NewRequestWithContext(workspace.WithNamed(t.Context(), payments), http.MethodGet, "/api/v1/activity", nil)
+		r.AddCookie(pat)
+		_, ok, err := w.svc.RequestPrincipal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !still() {
+		t.Fatal("a member's stream was refused")
+	}
+	w.svc.cfg.Served.Retire(w.payments)
+	if still() {
+		t.Error("a stream in a workspace no longer served goes on")
+	}
+	w.svc.cfg.Served.Serve(w.payments, "payments")
+	w.d.Exec(t, `DELETE FROM workspace_members WHERE workspace_id = $1`, w.payments.ID)
+	if still() {
+		t.Error("a stream goes on after its person left the workspace")
+	}
+}
+
+func TestMyWorkspacesListsAPersonsMembershipsAndAKeysOneWorkspace(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	w.signIn("root@example.com")
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	got := w.do(req{path: "/api/v1/me/workspaces", cookies: []*http.Cookie{pat}})
+	if got.Code != http.StatusOK {
+		t.Fatalf("my workspaces = %d %s", got.Code, got.Body)
+	}
+	if want := `{"workspaces":[{"slug":"payments","name":"Payments","role":"viewer","state":"active","url":"http://so.test/w/payments"}]}`; got.Body.String() != want {
+		t.Errorf("my workspaces = %s, want %s", got.Body, want)
+	}
+	token, hash, _ := opaquetoken.New("sok_")
+	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'editor', $1) RETURNING id`, workspace.DefaultID)
+	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, workspace.DefaultID)
+	got = w.do(req{path: "/api/v1/me/workspaces", header: map[string]string{"Authorization": "Bearer " + token}})
+	if want := `{"workspaces":[{"slug":"default","name":"Default","role":"editor","state":"active","url":"http://so.test/w/default"}]}`; got.Body.String() != want {
+		t.Errorf("a key's workspaces = %d %s, want %s", got.Code, got.Body, want)
+	}
+}
+
+func TestAPersonTokenUnderAWorkspaceReachesOnlyItsMembershipsAndItsScope(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	w.signIn("root@example.com")
+	w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	person, hash, _ := opaquetoken.New(cliTokenPrefix)
+	w.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM users WHERE email = 'pat@example.com'`, hash)
+	under := func(name workspace.Name, path string) *httptest.ResponseRecorder {
+		ctx := workspace.With(workspace.WithNamed(t.Context(), name), name.Workspace)
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+		r.Header.Set("Authorization", "Bearer "+person)
+		rec := httptest.NewRecorder()
+		w.router.ServeHTTP(rec, r)
+		return rec
+	}
+	first := workspace.Name{Slug: "default", Workspace: workspace.Default()}
+	payments := workspace.Name{Slug: "payments", Workspace: w.payments}
+	seen := func() string {
+		return w.one(`SELECT (last_seen_at > now() - interval '1 hour')::text FROM users WHERE email = 'pat@example.com'`)
+	}
+	w.d.Exec(t, `UPDATE users SET last_seen_at = now() - interval '1 day' WHERE email = 'pat@example.com'`)
+	if got := under(first, "/api/v1/me"); got.Code != http.StatusNotFound || decode(t, got)["code"] != "not_found" {
+		t.Errorf("a person token under a workspace its person is not in = %d %s, want 404", got.Code, got.Body)
+	}
+	if got := seen(); got != "false" {
+		t.Errorf("a refused person token marked its person seen: %s", got)
+	}
+	if got := under(payments, "/api/v1/me"); got.Code != http.StatusOK || decode(t, got)["role"] != string(RoleViewer) {
+		t.Errorf("a person token under its person's workspace reads /me as %d %s", got.Code, got.Body)
+	}
+	if got := seen(); got != "true" {
+		t.Errorf("an admitted person token left its person unseen: %s", got)
+	}
+	if got := under(payments, "/api/v1/probe"); got.Code != http.StatusForbidden || decode(t, got)["code"] != CodePersonTokenScope {
+		t.Errorf("a person token under its person's workspace reaches a Viewer route: %d %s", got.Code, got.Body)
 	}
 }

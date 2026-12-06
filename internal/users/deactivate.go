@@ -38,7 +38,7 @@ func (h *Handler) deactivate(c *gin.Context) {
 			return err
 		}
 		done.Grants = grants
-		return recordDeactivated(ctx, q, caller, id, done)
+		return h.recordDeactivated(ctx, q, caller, id, done)
 	})
 	switch {
 	case errors.Is(err, auth.ErrNoUser):
@@ -78,7 +78,7 @@ func (h *Handler) reactivate(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		return recordReactivated(ctx, q, caller, id, done)
+		return h.recordReactivated(ctx, q, caller, id, done)
 	})
 	switch {
 	case errors.Is(err, auth.ErrNoUser):
@@ -107,7 +107,7 @@ func (h *Handler) remove(c *gin.Context) {
 	err := h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		name, err := q.RemoveDeactivatedUser(ctx, id)
 		if err == nil {
-			return recordRemoved(ctx, q, caller, id, name)
+			return h.recordRemoved(ctx, q, caller, id, name)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err

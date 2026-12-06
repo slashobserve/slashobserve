@@ -114,6 +114,7 @@ func (s *Service) Mount(api *gin.RouterGroup) Routes {
 	authenticated := NewRoutes(api.Group("", s.require))
 	authenticated.GET("/me", RoleSignedIn, s.me)
 	authenticated.GET("/instance", RoleSignedIn, s.instance)
+	authenticated.GET("/me/workspaces", RoleSignedIn, s.myWorkspaces)
 	authenticated.GET("/me/cli-sessions", RoleSignedIn, RequireUser, s.listCLISessions)
 	authenticated.DELETE("/me/cli-sessions/:id", RoleSignedIn, RequireUser, s.endCLISession)
 	s.mountServiceAccounts(authenticated)

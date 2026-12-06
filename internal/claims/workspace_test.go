@@ -2,6 +2,8 @@ package claims
 
 import (
 	"context"
+	"log/slog"
+	"net/url"
 	"testing"
 
 	"github.com/google/uuid"
@@ -45,7 +47,7 @@ func (w twoWorkspaces) workspaceOf(run string) string {
 	return got
 }
 
-func TestARunQueuedInAnotherWorkspaceIsClaimedAndRunInThatWorkspace(t *testing.T) {
+func TestTheBuiltInAgentClaimsARunOfEveryServedWorkspaceAndActsInItsWorkspace(t *testing.T) {
 	t.Parallel()
 	w := newTwoWorkspaces(t)
 	ada := w.user("Ada")
@@ -55,17 +57,36 @@ func TestARunQueuedInAnotherWorkspaceIsClaimedAndRunInThatWorkspace(t *testing.T
 		t.Fatalf("a run started in workspace B landed in %s", got)
 	}
 	me := w.svc.BuiltIn()
+	onBareMCP := workspace.With(t.Context(), workspace.Nowhere())
 
-	offerB, err := w.svc.Claim(inB, me, 0)
-	if err != nil || offerB.Run == nil || offerB.Run.ID != runB {
-		t.Fatalf("a claim in workspace B offers %+v, %v, want its run %s", offerB.Run, err, runB)
+	offers := map[string]Offer{}
+	for range 2 {
+		offer, err := w.svc.Claim(onBareMCP, me, 0)
+		if err != nil || offer.Run == nil {
+			t.Fatalf("a claim from no workspace offers %+v, %v, want a queued run", offer.Run, err)
+		}
+		offers[offer.Run.ID] = offer
 	}
-	offerA, err := w.svc.Claim(t.Context(), me, 0)
-	if err != nil || offerA.Run == nil || offerA.Run.ID != runA {
-		t.Fatalf("a claim in the default workspace offers %+v, %v, want its run %s", offerA.Run, err, runA)
+	if _, ok := offers[runA]; !ok {
+		t.Errorf("the default workspace's run was not claimed: %v", offers)
 	}
-	if again, err := w.svc.Claim(inB, me, 0); err != nil || again.Run != nil {
-		t.Errorf("a second claim in workspace B offers %+v, %v, want none", again.Run, err)
+	offerB, ok := offers[runB]
+	if !ok {
+		t.Fatalf("workspace B's run was not claimed: %v", offers)
+	}
+	if again, err := w.svc.Claim(onBareMCP, me, 0); err != nil || again.Run != nil {
+		t.Errorf("a third claim offers %+v, %v, want none", again.Run, err)
+	}
+
+	inRun, req, err := w.svc.ClaimedRun(onBareMCP, me, runB, offerB.Run.Attempt, offerB.Run.ClaimEpoch)
+	if got, _ := workspace.From(inRun); err != nil || req.ID != runB || got != w.b {
+		t.Errorf("B's claimed run reads as %s in %v, %v", req.ID, got.ID, err)
+	}
+	if answer, err := w.svc.Report(onBareMCP, me, ReportInput{RunID: runB, Attempt: offerB.Run.Attempt, ClaimEpoch: offerB.Run.ClaimEpoch}); err != nil || answer.Stop || answer.LeaseUntil == nil {
+		t.Errorf("a report on B's run from no workspace = %+v, %v", answer, err)
+	}
+	if answer, err := w.svc.Release(onBareMCP, me, runB, offerB.Run.Attempt, offerB.Run.ClaimEpoch); err != nil || answer.State != "queued" {
+		t.Errorf("a release of B's run from no workspace = %+v, %v", answer, err)
 	}
 
 	for _, c := range []struct {
@@ -73,8 +94,14 @@ func TestARunQueuedInAnotherWorkspaceIsClaimedAndRunInThatWorkspace(t *testing.T
 		token string
 		run   string
 		in    workspace.Workspace
-	}{{"workspace B's run token", offerB.Session.Token, runB, w.b}, {"the default workspace's run token", offerA.Session.Token, runA, workspace.Default()}} {
+	}{{"workspace B's run token", offerB.Session.Token, runB, w.b}, {"the default workspace's run token", offers[runA].Session.Token, runA, workspace.Default()}} {
 		access, found, err := w.svc.Authenticate(t.Context(), "Bearer "+c.token)
+		if c.run == runB {
+			if found || err != nil {
+				t.Errorf("%s authenticates after its run was released: %v, %v", c.name, found, err)
+			}
+			continue
+		}
 		if err != nil || !found || access.Request.ID != c.run || access.Workspace != c.in {
 			t.Errorf("%s authenticates as run %s in %v, %v, %v, want run %s in %v", c.name, access.Request.ID, access.Workspace, found, err, c.run, c.in)
 		}
@@ -87,9 +114,13 @@ func TestARunTokenOfAWorkspaceThisServerDoesNotServeIsRefusedLikeAnUnknownOne(t 
 	ada := w.user("Ada")
 	inUnserved := workspace.With(t.Context(), w.unserved)
 	w.askIn(inUnserved, ada, "In a workspace nobody serves here")
-	offer, err := w.svc.Claim(inUnserved, w.svc.BuiltIn(), 0)
+	if offer, err := w.svc.Claim(inUnserved, w.svc.BuiltIn(), 0); err != nil || offer.Run != nil {
+		t.Errorf("the built-in agent claimed a run of a workspace this server does not serve: %+v, %v", offer.Run, err)
+	}
+	serving := New(Config{DB: w.d.DB, Runs: w.runs, Listen: w.d.Listen, Served: workspace.NewServed(w.unserved), PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: slog.New(slog.DiscardHandler)})
+	offer, err := serving.Claim(t.Context(), serving.BuiltIn(), 0)
 	if err != nil || offer.Run == nil {
-		t.Fatalf("claim = %+v, %v", offer.Run, err)
+		t.Fatalf("claim on the server that serves it = %+v, %v", offer.Run, err)
 	}
 	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); found || err != nil {
 		t.Errorf("a token of an unserved workspace authenticates: %v, %v", found, err)
@@ -106,11 +137,10 @@ func TestReleasingTheRunsAClaimerHoldsReachesEveryServedWorkspace(t *testing.T) 
 	inB := workspace.With(t.Context(), w.b)
 	runA, runB := w.askIn(t.Context(), ada, "In the default workspace"), w.askIn(inB, ada, "In workspace B")
 	me := w.svc.BuiltIn()
-	if _, err := w.svc.Claim(inB, me, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.svc.Claim(t.Context(), me, 0); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if offer, err := w.svc.Claim(t.Context(), me, 0); err != nil || offer.Run == nil {
+			t.Fatalf("claim = %+v, %v", offer.Run, err)
+		}
 	}
 	if err := w.svc.ReleaseHeld(t.Context(), me); err != nil {
 		t.Fatal(err)

@@ -55,9 +55,10 @@ func TestARunTokenOfAnotherWorkspaceServesItsToolsInThatWorkspace(t *testing.T) 
 func TestARunTokenOfAWorkspaceThisServerDoesNotServeIsRefusedLikeAnUnknownOne(t *testing.T) {
 	t.Parallel()
 	unserved := workspace.Workspace{ID: uuid.New()}
-	w := newWorld(t, options{})
+	w := newWorld(t, options{served: []workspace.Workspace{unserved}})
 	w.addWorkspace(unserved, "Elsewhere")
 	token := w.runTokenIn(unserved, w.user("ed", auth.RoleEditor))
+	w.served.Retire(unserved)
 	for name, bearer := range map[string]string{"a token of an unserved workspace": token, "an unknown token": "sot_" + strings.Repeat("a", 43)} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, w.srv.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 		if err != nil {

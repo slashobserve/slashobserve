@@ -7,6 +7,8 @@ import (
 	"maps"
 	"net/url"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -95,6 +97,44 @@ func (s *Service) sessionBase(c Claimer) *url.URL {
 		return s.internalURL
 	}
 	return s.publicURL
+}
+
+func (s *Service) claimsIn(ctx context.Context, c Claimer) []context.Context {
+	if c.Kind != revisions.AssignBuiltin {
+		return []context.Context{ctx}
+	}
+	served := s.served.All()
+	start := int(s.nextWorkspace.Add(1))
+	out := make([]context.Context, len(served))
+	for i := range served {
+		out[i] = workspace.With(ctx, served[(start+i)%len(served)])
+	}
+	return out
+}
+
+func (s *Service) placesOf(ctx context.Context, c Claimer, run pgtype.UUID) []context.Context {
+	if c.Kind != revisions.AssignBuiltin {
+		return []context.Context{ctx}
+	}
+	served := s.served.All()
+	out := make([]context.Context, 0, len(served))
+	held, known := s.runPlaces.of(run)
+	if known && s.served.Serves(held) {
+		out = append(out, workspace.With(ctx, held))
+	}
+	for _, w := range served {
+		if !known || w != held {
+			out = append(out, workspace.With(ctx, w))
+		}
+	}
+	return out
+}
+
+func (s *Service) hubFor(ctx context.Context, c Claimer) *hub {
+	if c.Kind == revisions.AssignBuiltin {
+		return s.anyWorkspace
+	}
+	return s.hubs.For(ctx)
 }
 
 func (s *Service) ReleaseHeld(ctx context.Context, c Claimer) error {

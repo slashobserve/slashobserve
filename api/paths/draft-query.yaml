@@ -128,6 +128,8 @@ saved-agents-draft:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":

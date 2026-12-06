@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -31,7 +32,7 @@ const (
 func (s *Service) require(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	if h := c.GetHeader("Authorization"); h != "" {
-		p, ok, err := s.bearerOrCLIPrincipal(c.Request.Context(), h)
+		p, seen, ok, err := s.bearerOrCLIPrincipal(c.Request.Context(), h)
 		if err != nil {
 			if clientgone.Handle(c, s.logger, "resolve bearer key", err) {
 				return
@@ -45,18 +46,21 @@ func (s *Service) require(c *gin.Context) {
 			abortError(c, http.StatusUnauthorized, "unauthenticated", "invalid credentials")
 			return
 		}
-		c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
-		c.Next()
+		if s.admit(c, p) {
+			seen()
+			c.Next()
+		}
 		return
 	}
 	s.requireSession(c)
 }
 
-func (s *Service) bearerOrCLIPrincipal(ctx context.Context, header string) (Principal, bool, error) {
+func (s *Service) bearerOrCLIPrincipal(ctx context.Context, header string) (Principal, func(), bool, error) {
 	if token, ok := cliToken(header); ok {
 		return s.cliPrincipal(ctx, token)
 	}
-	return s.bearerPrincipal(ctx, header)
+	p, ok, err := s.bearerPrincipal(ctx, header)
+	return p, func() {}, ok, err
 }
 
 func (s *Service) requireSession(c *gin.Context) {
@@ -80,9 +84,20 @@ func (s *Service) requireSession(c *gin.Context) {
 			return
 		}
 	}
+	if !s.admit(c, p) {
+		return
+	}
 	s.touchSeen(c.Request.Context(), row)
-	c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
 	c.Next()
+}
+
+func (s *Service) admit(c *gin.Context, p Principal) bool {
+	if s.outsideNamedWorkspace(c.Request.Context(), p) {
+		refuseOutsider(c)
+		return false
+	}
+	c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
+	return true
 }
 
 func (s *Service) Valid(r *http.Request) (bool, error) {
@@ -95,6 +110,14 @@ func (s *Service) Valid(r *http.Request) (bool, error) {
 }
 
 func (s *Service) RequestPrincipal(r *http.Request) (Principal, bool, error) {
+	p, ok, err := s.requestPrincipal(r)
+	if err != nil || !ok || s.outsideNamedWorkspace(r.Context(), p) {
+		return Principal{}, false, err
+	}
+	return p, true, nil
+}
+
+func (s *Service) requestPrincipal(r *http.Request) (Principal, bool, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
 		return s.bearerPrincipal(r.Context(), h)
 	}
@@ -103,6 +126,22 @@ func (s *Service) RequestPrincipal(r *http.Request) (Principal, bool, error) {
 		return Principal{}, false, err
 	}
 	return s.sessionPrincipalOf(r.Context(), row, audit.AuthSession), true, nil
+}
+
+func (s *Service) outsideNamedWorkspace(ctx context.Context, p Principal) bool {
+	named, ok := workspace.Named(ctx)
+	if !ok {
+		return false
+	}
+	if s.cfg.Served != nil && !s.cfg.Served.Serves(named.Workspace) {
+		return true
+	}
+	return p.Kind == KindUser && p.Role == ""
+}
+
+func refuseOutsider(c *gin.Context) {
+	audit.Conclude(c.Request.Context(), audit.Result{Action: "auth.workspace_refused", Outcome: audit.OutcomeDenied, Reason: "not_a_member"})
+	abortError(c, http.StatusNotFound, "not_found", "not found")
 }
 
 func (s *Service) sessionPrincipal(c *gin.Context) (Principal, bool, error) {

@@ -5,6 +5,9 @@
 - The strict CSP (`contentSecurityPolicy`, `server.go`) allows images only from self, `data:` and `blob:`; remote images, tiles and GeoJSON load through `/api/v1/assets/image` and `/api/v1/assets/geojson`.
 - `compressReads` (`compress.go`) gzips only GET and HEAD responses of 1024 bytes or more and never `text/event-stream`, because another method's response can echo a new secret next to user text (BREACH).
 - A precompressed `.br` twin under `assets/` is served only for its original name.
+- `workspacePaths` (`workspacepath.go`) serves a workspace's base `/w/<slug>`: it reads the slug from the escaped path, answers 404 to an unclean path, and passes only `/api/v1` (not `/api/v1/auth`), mounts with `InWorkspace` and web pages; everything else under a base, built from `Options.Mounts`, the health routes, the server prefixes and the web files, answers 404.
+  It adds the base to a root-relative `Location`, so every redirect under a base stays in the workspace.
+  In single mode a web page under the first workspace's base answers 302 to the root path; in multi mode a web page at the root with a session answers 302 to the person's home (`auth.Home`).
 - `server.Phases` moves only through `server.PhaseMachine`; a new boot or shutdown step that needs its own word is a phase in the machine, never free log text.
 
 ## `/mcp`
@@ -12,9 +15,10 @@
 - `/mcp` accepts `Authorization: Bearer` keys and OAuth access tokens and ignores session cookies; for OAuth the registered client name is the origin client and `clientInfo` is ignored.
 - It refuses an `Origin` other than `SLASHOBSERVE_PUBLIC_URL`.
 - It tries the harness's `sob_` token first, then keys, run tokens and OAuth.
-- A `sob_` token is accepted only from a loopback peer and serves only the claim and draft tools through `Registry.CallClaim`, which skips the role check only for tools marked `Claim`.
+- A `sob_` token is accepted only on bare `/mcp` (`observeAgent` in `internal/app/agentruntime.go`) and only from a loopback peer and serves only the claim and draft tools through `Registry.CallClaim`, which skips the role check only for tools marked `Claim`.
 - A run token is valid only while its claim (attempt and epoch) holds the lease, the run is `running` and its grant, if any, is live.
   `claims.Authenticate` looks the token's hash up in each workspace the server serves and takes the first hit, and `/mcp` then serves the request in that run's workspace; a token of a workspace the server does not serve is refused like an unknown one.
+- On `/w/<slug>/mcp`, a run or OAuth token whose workspace is not the named one is refused with 401 (`ofNamedWorkspace`), and a key is looked up only in the named workspace.
 
 ## `show_panel`
 

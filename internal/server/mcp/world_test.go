@@ -147,6 +147,7 @@ type world struct {
 	sessions *sessions
 	registry *tools.Registry
 	creds    credentials
+	served   *workspace.Served
 	general  pgtype.UUID
 }
 
@@ -216,7 +217,8 @@ func newWorld(t *testing.T, o options) *world {
 	dash.SetProposer(props.Propose)
 	props.LoadPrincipalsWith(people.Principal)
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(people), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dash))
-	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(append([]workspace.Workspace{workspace.Default()}, o.served...)...), PublicURL: publicURL, InstanceID: instanceID, Logger: logger})
+	served := workspace.NewServed(append([]workspace.Workspace{workspace.Default()}, o.served...)...)
+	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: served, PublicURL: publicURL, InstanceID: instanceID, Logger: logger})
 	sess := &sessions{Service: runsession.New(runsession.Config{DB: d.DB, Runs: runs, Claims: cl, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: cl, Logger: logger})}
 	deps := tools.Deps{Datasources: registry, Runner: runner, Dashboards: dash, Proposals: props, Folders: access, Activity: activity.NewStore(d.DB, access), Claims: cl, RunSessions: sess.Service, PublicLinks: public.New(d.DB, access, dash, registry, publicURL, logger), PublicURL: publicURL, Logger: logger}
 	if o.noRunner {
@@ -237,7 +239,7 @@ func newWorld(t *testing.T, o options) *world {
 	engine.Any("/mcp", recordRequests, gin.WrapH(NewHandler(reg, creds, opts)))
 	srv := httptest.NewServer(engine)
 	t.Cleanup(srv.Close)
-	w := &world{t: t, d: d, engine: engine, srv: srv, logs: logs, flush: flush, people: people, runs: runs, claims: cl, sessions: sess, registry: reg, creds: creds}
+	w := &world{t: t, d: d, engine: engine, srv: srv, logs: logs, flush: flush, people: people, runs: runs, claims: cl, sessions: sess, registry: reg, creds: creds, served: served}
 	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT general_folder_id()`).Scan(&w.general); err != nil {
 		t.Fatal(err)
 	}

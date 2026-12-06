@@ -2,6 +2,7 @@ workspaces:
   get:
     operationId: listWorkspaces
     x-workspaces: multi
+    x-scope: install
     x-audit: { none: "list read; lists are not recorded" }
     x-surfaces:
       cli: [observe workspaces list]
@@ -25,6 +26,7 @@ workspaces:
   post:
     operationId: createWorkspace
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: workspace.create, target: { kind: workspace } }
     x-surfaces:
       cli: [observe workspaces create]
@@ -73,6 +75,7 @@ workspaces-id:
   patch:
     operationId: updateWorkspace
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: workspace.update, target: { kind: workspace, id: path.id } }
     x-surfaces:
       cli: [observe workspaces rename, observe workspaces suspend, observe workspaces resume]
@@ -118,6 +121,7 @@ workspaces-id:
   delete:
     operationId: deleteWorkspace
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: workspace.delete, target: { kind: workspace, id: path.id } }
     x-surfaces:
       cli: [observe workspaces delete]
@@ -162,6 +166,7 @@ workspaces-id-members:
   get:
     operationId: listWorkspaceMembers
     x-workspaces: multi
+    x-scope: install
     x-audit: { none: "list read; lists are not recorded" }
     x-surfaces:
       cli: [observe members list]
@@ -215,6 +220,7 @@ workspaces-id-members-userid:
   put:
     operationId: setWorkspaceMember
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: member.set_role, target: { kind: workspace, id: path.id } }
     x-surfaces:
       cli: [observe members set]
@@ -258,6 +264,7 @@ workspaces-id-members-userid:
   delete:
     operationId: removeWorkspaceMember
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: member.remove, target: { kind: workspace, id: path.id } }
     x-surfaces:
       cli: [observe members remove]
@@ -297,6 +304,7 @@ install-admins-userid:
   put:
     operationId: grantInstallAdmin
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: install_admin.grant, target: { kind: user, id: path.user_id } }
     x-surfaces:
       cli: [observe install-admins grant]
@@ -321,6 +329,7 @@ install-admins-userid:
   delete:
     operationId: revokeInstallAdmin
     x-workspaces: multi
+    x-scope: install
     x-audit: { action: install_admin.revoke, target: { kind: user, id: path.user_id } }
     x-surfaces:
       cli: [observe install-admins revoke]
@@ -352,6 +361,7 @@ install-users:
   get:
     operationId: listInstallUsers
     x-workspaces: multi
+    x-scope: install
     x-audit: { none: "list read; lists are not recorded" }
     x-surfaces:
       cli: [observe install-admins list]

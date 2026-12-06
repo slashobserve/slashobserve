@@ -4,6 +4,15 @@ info:
   version: "0"
 servers:
   - url: /api/v1
+    description: The root. In multi mode it answers only install operations, a key's own workspace and the old public links.
+  - url: /w/{workspace}/api/v1
+    description: >-
+      A workspace's base. Every operation not marked `x-scope: install` answers here in that workspace;
+      a workspace the caller is not a member of answers 404 exactly like one that does not exist.
+    variables:
+      workspace:
+        default: default
+        description: The workspace's slug.
 security:
   - sessionCookie: []
   - bearerKey: []
@@ -34,6 +43,8 @@ paths:
     $ref: "./paths/cli-auth.yaml#/me-cli-sessions-id"
   /instance:
     $ref: "./paths/auth.yaml#/instance"
+  /me/workspaces:
+    $ref: "./paths/auth.yaml#/me-workspaces"
   /service-accounts:
     $ref: "./paths/service-accounts.yaml#/service-accounts"
   /service-accounts/{id}:
@@ -746,6 +757,35 @@ components:
         install_admin:
           type: boolean
           description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
+    MemberWorkspaces:
+      type: object
+      additionalProperties: false
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberWorkspace"
+    MemberWorkspace:
+      type: object
+      additionalProperties: false
+      required: [slug, name, role, state, url]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [admin, editor, commenter, viewer]
+        state:
+          type: string
+          enum: [active, suspended]
+          description: A suspended workspace answers 404 at its base until it is resumed.
+        url:
+          type: string
+          format: uri
+          description: The workspace's base, under which its pages, API and MCP server answer.
     Instance:
       type: object
       additionalProperties: false
@@ -12269,6 +12309,12 @@ components:
             $ref: "#/components/schemas/Error"
     Forbidden:
       description: The caller is not allowed to perform the request; a role that is too low is code `forbidden_role`, and a person token from `observe login --browser` outside install Admin routes is `person_token_scope`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    WorkspaceNotFound:
+      description: The workspace the path names does not exist, is not served, or the caller is not a member of it; the three are never told apart.
       content:
         application/json:
           schema:

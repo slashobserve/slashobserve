@@ -423,7 +423,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", internalErrorMsg)
 		return
 	}
-	if !ok || (cred.Loopback && !isLoopbackPeer(r)) {
+	if !ok || (cred.Loopback && !isLoopbackPeer(r)) || !ofNamedWorkspace(r.Context(), cred) {
 		auth.RejectCredential(r.Context(), header)
 		h.unauthenticated(w, "invalid credentials", true)
 		return
@@ -441,6 +441,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.servePrincipal(w, r, cred)
+}
+
+func ofNamedWorkspace(ctx context.Context, cred Credential) bool {
+	named, ok := workspace.Named(ctx)
+	return !ok || cred.Workspace == nil || *cred.Workspace == named.Workspace
 }
 
 func (h *handler) servePrincipal(w http.ResponseWriter, r *http.Request, cred Credential) {

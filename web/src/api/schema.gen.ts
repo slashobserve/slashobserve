@@ -250,6 +250,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the workspaces the caller belongs to, with each one's base.
+         * @description A person gets every active and suspended workspace they are a member of; a service-account key gets its one workspace. This is an install operation: it answers only at the root, never under a workspace's base.
+         */
+        get: operations["listMyWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/service-accounts": {
         parameters: {
             query?: never;
@@ -5744,6 +5764,25 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
             install_admin?: boolean;
+        };
+        MemberWorkspaces: {
+            workspaces: components["schemas"]["MemberWorkspace"][];
+        };
+        MemberWorkspace: {
+            slug: string;
+            name: string;
+            /** @enum {string} */
+            role: "admin" | "editor" | "commenter" | "viewer";
+            /**
+             * @description A suspended workspace answers 404 at its base until it is resumed.
+             * @enum {string}
+             */
+            state: "active" | "suspended";
+            /**
+             * Format: uri
+             * @description The workspace's base, under which its pages, API and MCP server answer.
+             */
+            url: string;
         };
         Instance: {
             /** Format: uri */
@@ -11842,6 +11881,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The workspace the path names does not exist, is not served, or the caller is not a member of it; the three are never told apart. */
+        WorkspaceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description The resource does not exist, or the caller cannot see it; the two are never told apart. */
         NotFound: {
             headers: {
@@ -12086,6 +12134,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12338,6 +12387,29 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listMyWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's workspaces. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberWorkspaces"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12362,6 +12434,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12390,6 +12463,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["Internal"];
         };
@@ -12597,6 +12671,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12773,6 +12848,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12800,6 +12876,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12837,6 +12914,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description Someone with this email has already signed in (`already_member`); change their role instead. */
             409: {
                 headers: {
@@ -12904,6 +12982,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -12932,6 +13011,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description A team with this name exists (`team_exists`). */
             409: {
                 headers: {
@@ -13056,6 +13136,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -13095,6 +13176,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The list is set by `SLASHOBSERVE_OUTBOUND_DOMAINS` (`managed_by_config`), or the domain was already allowed by hand (`domain_exists`). */
             409: {
                 headers: {
@@ -13173,6 +13255,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -13208,6 +13291,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The caller already has a prompt with that name, or `shared` is true and another shared prompt has it (`name_taken`). */
             409: {
                 headers: {
@@ -13372,6 +13456,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -13405,6 +13490,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The caller already holds the maximum number of open streams (`too_many_streams` with `reason` `per_caller`). */
             429: {
                 headers: {
@@ -13474,6 +13560,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline; `query_timeout` when the read runs longer than 30 seconds. */
             422: {
                 headers: {
@@ -13585,6 +13672,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline, or an unknown or uncountable `field`; `query_timeout` when the read runs longer than 30 seconds. */
             422: {
                 headers: {
@@ -13643,6 +13731,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline; `query_timeout` when the read runs longer than 30 seconds. */
             422: {
                 headers: {
@@ -13699,6 +13788,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline, or the body has no `aggs` or asks for more rows than the limit, with the reason; `query_timeout` when the read runs longer than 30 seconds. */
             422: {
                 headers: {
@@ -13739,6 +13829,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -13785,6 +13876,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The filter cannot be read (`query_invalid`), with the parser's message and the byte offsets `start` and `end` in `q`. */
             422: {
                 headers: {
@@ -13863,6 +13955,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The filter cannot run: `query_invalid` with the parser's message and, for a parse error, `start` and `end`, the byte offsets in `q` to underline; `query_timeout` when the read runs longer than 30 seconds. */
             422: {
                 headers: {
@@ -13904,6 +13997,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -14121,6 +14215,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -14157,6 +14252,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The uid is taken (`uid_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set and the request carries credentials (`secret_key_missing`). Or the audience is `admins` while dashboards, proposals, observations or saved searches that read the datasource sit in folders other people can read (`restricted_content`): `items` lists up to 20 of them so an Admin can move them first, `unlisted` counts the rest, and `hidden` counts those in people's My Dashboards, which an Admin cannot open and only their owners can move or remove. */
             409: {
                 headers: {
@@ -14204,6 +14300,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -14236,6 +14333,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description A folder with that title already exists (`folder_exists`), ignoring case, or the title is `My Dashboards`, which every person's personal folder uses. */
             409: {
                 headers: {
@@ -14491,6 +14589,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -14576,6 +14675,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -16339,6 +16439,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -16376,6 +16477,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The uid is taken (`uid_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set and a secret was sent (`secret_key_missing`). */
             409: {
                 headers: {
@@ -18303,6 +18405,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             413: components["responses"]["TooLarge"];
             /** @description The request could not become an agent (`cannot_draft`, with `reason`), or the drafted agent still failed the create checks after one correction. */
             422: {
@@ -18631,6 +18734,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
@@ -18667,6 +18771,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
@@ -18705,6 +18810,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
@@ -18907,6 +19013,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -18929,6 +19036,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -18952,6 +19060,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -18988,6 +19097,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The server has no provider of its own (`no_environment_provider`), the label is taken (`label_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
@@ -19030,6 +19140,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
             /** @description The built-in agent is not running (`agent_unavailable`). */
             503: {
@@ -19226,6 +19337,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -19399,6 +19511,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -21895,6 +22008,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -21925,6 +22039,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             413: components["responses"]["TooLarge"];
             /** @description A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`), the model has no price (`model_unpriced`) or a trigger is refused (`invalid_trigger`, `trigger_limit`). */
             422: {
@@ -21990,6 +22105,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The draft breaks a rule or the caller cannot read what it names, with the codes of a new trigger. */
             422: {
                 headers: {
@@ -22022,6 +22138,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -22045,6 +22162,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -22684,6 +22802,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
             /** @description The feed could not be fetched (`feed_unavailable`) or was not a valid RSS or Atom feed (`feed_invalid`). */
             502: {
@@ -22743,6 +22862,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
             /** @description The image could not be fetched, points to a private address, is larger than 5 MiB, has an unsupported content type or does not match its declared type (`asset_unavailable`). */
             502: {
@@ -22797,6 +22917,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
             /** @description The file could not be fetched, points to a private address, is larger than 5 MiB, has an unsupported content type or is not a GeoJSON object (`asset_unavailable`). */
             502: {
@@ -22834,6 +22955,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             413: components["responses"]["TooLarge"];
             /** @description The JSON is not a Grafana dashboard the importer accepts (`invalid_json`, `not_a_dashboard`, `unsupported_format`, `too_many_panels`) or the mapping is wrong (`invalid_mapping`). */
             422: {
@@ -22883,6 +23005,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -22973,6 +23096,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -22996,6 +23120,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description Provisioning is off because `SLASHOBSERVE_PROVISION_DIR` is not set (`provisioning_off`). */
             409: {
                 headers: {
@@ -23102,6 +23227,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -23139,6 +23265,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
@@ -23640,6 +23767,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -23676,6 +23804,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
@@ -23929,6 +24058,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The name is empty, too long or has a line break (`invalid_name`). */
             422: {
                 headers: {
@@ -23961,6 +24091,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -23989,6 +24120,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description The setting is given in the server's environment (`set_by_environment`). */
             409: {
                 headers: {
@@ -24030,6 +24162,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
@@ -24643,6 +24776,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -24674,6 +24808,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -24743,6 +24878,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -25212,6 +25348,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             413: components["responses"]["TooLarge"];
             500: components["responses"]["Internal"];
             /** @description No LLM provider is configured (`agent_unavailable`). */
@@ -25243,6 +25380,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
         };
     };
     getConnectionRequest: {
@@ -25407,6 +25545,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -25492,6 +25631,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -25549,6 +25689,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -25647,6 +25788,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -25694,6 +25836,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -25734,6 +25877,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description No activity has that `seq` (`unknown_seq`). */
             422: {
                 headers: {
@@ -25782,6 +25926,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["WorkspaceNotFound"];
             /** @description No activity has that `seq` (`unknown_seq`). */
             422: {
                 headers: {
@@ -25820,6 +25965,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };

@@ -112,8 +112,15 @@ func TestASlugFindsOnlyAServedWorkspace(t *testing.T) {
 	if _, ok := served.BySlug(""); ok {
 		t.Error("an empty slug found a workspace without one")
 	}
-	served.Retire(other)
+	served.Serve(other, "billing")
 	if _, ok := served.BySlug("payments"); ok {
+		t.Error("a renamed workspace is still found by its old slug")
+	}
+	if got, ok := served.BySlug("billing"); !ok || got != other {
+		t.Errorf("BySlug(billing) = %v %v", got, ok)
+	}
+	served.Retire(other)
+	if _, ok := served.BySlug("billing"); ok {
 		t.Error("a retired workspace is still found by its slug")
 	}
 }

@@ -41,6 +41,8 @@ users:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 users-id:
@@ -85,6 +87,7 @@ users-id:
         $ref: "../openapi.yaml#/components/responses/Internal"
   delete:
     operationId: removePerson
+    x-scope: install
     x-audit: { action: user.remove, target: { kind: user, id: path.id } }
     summary: Remove a deactivated person and their My Dashboards.
     description: >-
@@ -118,6 +121,7 @@ users-id-sessions:
         format: uuid
   delete:
     operationId: signOutUserEverywhere
+    x-scope: install
     x-audit: { action: user.sign_out_everywhere, target: { kind: user, id: path.id } }
     summary: Delete every session of a person and disconnect their MCP clients.
     description: Admin only. Deletes every session of the person and disconnects every MCP client they connected; the person can sign in and connect again at once. Signing yourself out also expires your session cookie. Service accounts cannot.
@@ -144,6 +148,7 @@ users-id-deactivate:
         format: uuid
   post:
     operationId: deactivatePerson
+    x-scope: install
     x-audit: { action: user.deactivate, target: { kind: user, id: path.id } }
     summary: Stop a person from signing in or acting, and keep what they made.
     description: >-
@@ -184,6 +189,7 @@ users-id-reactivate:
         format: uuid
   post:
     operationId: reactivatePerson
+    x-scope: install
     x-audit: { action: user.reactivate, target: { kind: user, id: path.id } }
     summary: Let a deactivated person sign in again.
     description: >-
