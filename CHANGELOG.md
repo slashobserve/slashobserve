@@ -254,8 +254,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The datasource count limit and the outbound domain allowlist lock are per workspace.
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.
-
 - A pending MCP connection request now belongs to the install rather than a workspace (migration 00052), and the cap of 10000 pending requests counts across the install; a connection approved on `/mcp` before the server had several workspaces keeps working.
+
 ### Fixed
 
 - An install-level audit event written with its change no longer gets a second, failed event in multi-workspace mode.
