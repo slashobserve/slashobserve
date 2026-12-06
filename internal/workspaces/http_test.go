@@ -46,7 +46,7 @@ type api struct {
 func newAPI(t *testing.T) api {
 	t.Helper()
 	e := newEnv(t)
-	authService, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}, IssuerURL: "http://idp.test", Multi: true}, e.d.DB.Queries(), e.svc.logger)
+	authService, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}, IssuerURL: "http://idp.test", Multi: true}, e.d.Queries(), e.svc.logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,13 +255,5 @@ func TestInstallAdminGrantsAreManualAndTheLastInstallAdminStays(t *testing.T) {
 
 func equalJSON(got any, want []string) bool {
 	list, ok := got.([]any)
-	if !ok || len(list) != len(want) {
-		return false
-	}
-	for i, v := range list {
-		if v != want[i] {
-			return false
-		}
-	}
-	return true
+	return ok && slices.EqualFunc(list, want, func(v any, w string) bool { return v == w })
 }
