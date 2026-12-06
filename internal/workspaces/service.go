@@ -114,20 +114,14 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id uuid.UUID, c
 }
 
 func (s *Service) update(ctx context.Context, by auth.Principal, id uuid.UUID, ch Change, moveOrRefuse bool) error {
-	if ch.Name != nil {
-		name, err := validName(*ch.Name)
-		if err != nil {
-			return err
-		}
-		ch.Name = &name
-	}
 	w := workspace.Workspace{ID: id}
-	if w == workspace.Default() && ch.State != nil && *ch.State != StateActive {
-		return ErrFirstWorkspace
+	ch, err := ch.checked(w)
+	if err != nil {
+		return err
 	}
 	var slug string
 	var events []recorded
-	err := s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
+	err = s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		row, err := q.LockWorkspace(ctx, pgtype.UUID{Bytes: id, Valid: true})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -136,31 +130,8 @@ func (s *Service) update(ctx context.Context, by auth.Principal, id uuid.UUID, c
 			return err
 		}
 		slug = row.Slug
-		from := State(row.State)
-		if ch.Name != nil && *ch.Name != row.Name {
-			if err := allowed(from, ActionRename); err != nil {
-				return err
-			}
-			if err := q.RenameWorkspace(ctx, dbsqlc.RenameWorkspaceParams{Name: *ch.Name, ID: row.ID}); err != nil {
-				return err
-			}
-			events = append(events, recorded{eventUpdated, map[string]any{"slug": slug, "name": *ch.Name}})
-		}
-		if ch.State != nil && (*ch.State != from || moveOrRefuse) {
-			a, ok := stateActions[*ch.State]
-			if !ok {
-				return ErrInvalidState
-			}
-			if err := allowed(from, a); err != nil {
-				return err
-			}
-			if err := q.SetWorkspaceState(ctx, dbsqlc.SetWorkspaceStateParams{State: string(*ch.State), ID: row.ID}); err != nil {
-				return err
-			}
-			events = append(events, recorded{Machine.EventFor(a, *ch.State), map[string]any{"slug": slug}})
-		}
-		if len(events) == 0 {
-			return nil
+		if events, err = ch.apply(ctx, q, row, moveOrRefuse); err != nil || len(events) == 0 {
+			return err
 		}
 		return q.AnnounceWorkspaces(ctx)
 	})
@@ -171,6 +142,46 @@ func (s *Service) update(ctx context.Context, by auth.Principal, id uuid.UUID, c
 		s.record(ctx, by, e.action, w, slug, e.data)
 	}
 	return nil
+}
+
+func (ch Change) checked(w workspace.Workspace) (Change, error) {
+	if w == workspace.Default() && ch.State != nil && *ch.State != StateActive {
+		return ch, ErrFirstWorkspace
+	}
+	if ch.Name == nil {
+		return ch, nil
+	}
+	name, err := validName(*ch.Name)
+	ch.Name = &name
+	return ch, err
+}
+
+func (ch Change) apply(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.LockWorkspaceRow, moveOrRefuse bool) ([]recorded, error) {
+	var events []recorded
+	from := State(row.State)
+	if ch.Name != nil && *ch.Name != row.Name {
+		if err := allowed(from, ActionRename); err != nil {
+			return nil, err
+		}
+		if err := q.RenameWorkspace(ctx, dbsqlc.RenameWorkspaceParams{Name: *ch.Name, ID: row.ID}); err != nil {
+			return nil, err
+		}
+		events = append(events, recorded{eventUpdated, map[string]any{"slug": row.Slug, "name": *ch.Name}})
+	}
+	if ch.State == nil || *ch.State == from && !moveOrRefuse {
+		return events, nil
+	}
+	a, ok := stateActions[*ch.State]
+	if !ok {
+		return nil, ErrInvalidState
+	}
+	if err := allowed(from, a); err != nil {
+		return nil, err
+	}
+	if err := q.SetWorkspaceState(ctx, dbsqlc.SetWorkspaceStateParams{State: string(*ch.State), ID: row.ID}); err != nil {
+		return nil, err
+	}
+	return append(events, recorded{Machine.EventFor(a, *ch.State), map[string]any{"slug": row.Slug}}), nil
 }
 
 var stateActions = map[State]Action{StateActive: ActionResume, StateSuspended: ActionSuspend, StateDeleting: ActionDelete}
