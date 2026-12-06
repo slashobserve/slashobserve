@@ -26,6 +26,7 @@ const request = {
     email: "ada@example.com",
     role: "editor" as const,
   },
+  workspace: null,
   replaces_grant: false,
   expires_at: "2026-12-04T01:00:00Z",
 }
@@ -120,6 +121,21 @@ describe("Consent page", () => {
     )
     expect(calls("POST", "/oauth/requests/r1/approve")).toHaveLength(1)
     expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled()
+  })
+
+  it("leaves the role out for a person without one in the request's workspace", async () => {
+    consent({
+      "GET /oauth/requests/r1": {
+        ...request,
+        person: { ...request.person, role: null },
+      },
+    })
+    expect(
+      await screen.findByText(
+        /will act as you, Ada Lovelace \(ada@example\.com\), with your folder access\./
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/with your role/)).not.toBeInTheDocument()
   })
 
   it("warns about an unverified remote client and denies it", async () => {

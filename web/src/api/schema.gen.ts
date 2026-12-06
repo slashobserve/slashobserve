@@ -5365,7 +5365,7 @@ export interface paths {
         };
         /**
          * Read a pending request from an MCP client to act as the signed-in person.
-         * @description The consent page reads this to show what the person approves. A request lives 10 minutes and is answered once. `client.name` is the name the client registered under and is not verified; `redirect_host` is where the browser returns after the answer, and `local` is true when that is this computer. `replaces_grant` is true when the person already connected this client. Only the browser that opened `/oauth/authorize` may read the request: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
+         * @description The consent page reads this to show what the person approves. A request lives 10 minutes and is answered once. `client.name` is the name the client registered under and is not verified; `redirect_host` is where the browser returns after the answer, and `local` is true when that is this computer. `workspace` is the slug of the workspace the client asked for (its `resource` was `/w/<slug>/mcp`), or null when it asked for the bare `/mcp`; the person then picks the workspace on a server with several. `replaces_grant` is true when the person already connected this client in the workspace of the request's path. `person.role` is the person's role in that workspace, or null when they have none there. A request belongs to the install, so this answers at the root and under any workspace's base the person is a member of. Only the browser that opened `/oauth/authorize` may read the request: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
          */
         get: operations["getConnectionRequest"];
         put?: never;
@@ -5389,7 +5389,7 @@ export interface paths {
         put?: never;
         /**
          * Approve an MCP client so it acts as the signed-in person.
-         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with a one-time `code` (valid 60 seconds), the client's `state` and the issuer; the browser follows it. A person has at most 20 connected agents: approving a 21st client answers 409 `too_many_grants` and keeps the request, while approving a client the person already connected replaces that connection. Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it, and a cookie session passes the cross-origin check: a service-account key gets 403 `forbidden`.
+         * @description Answers once and consumes the request. The connection is made in the workspace of the path: approve under `/w/<slug>/api/v1` to connect that workspace, or at the root on a server with one workspace. A request whose `workspace` names another workspace answers 409 `wrong_workspace` and stays pending. `redirect_to` is the client's redirect URI with a one-time `code` (valid 60 seconds), the client's `state` and the issuer; the browser follows it. A person has at most 20 connected agents: approving a 21st client answers 409 `too_many_grants` and keeps the request, while approving a client the person already connected replaces that connection. Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it, and a cookie session passes the cross-origin check: a service-account key gets 403 `forbidden`.
          */
         post: operations["approveConnectionRequest"];
         delete?: never;
@@ -5411,7 +5411,7 @@ export interface paths {
         put?: never;
         /**
          * Deny an MCP client's request to act as the signed-in person.
-         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with `error=access_denied`, the client's `state` and the issuer. Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
+         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with `error=access_denied`, the client's `state` and the issuer. A request belongs to the install, so this answers at the root and under any workspace's base the person is a member of. Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
          */
         post: operations["denyConnectionRequest"];
         delete?: never;
@@ -25416,8 +25416,9 @@ export interface operations {
                             id: string;
                             name: string;
                             email: string;
-                            role: components["schemas"]["Role"];
+                            role: components["schemas"]["Role"] | null;
                         };
+                        workspace: string | null;
                         replaces_grant: boolean;
                         /** Format: date-time */
                         expires_at: string;
@@ -25471,7 +25472,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description The person already has 20 connected agents (`too_many_grants`). The request stays pending. */
+            /** @description The person already has 20 connected agents (`too_many_grants`), or the request names another workspace than the path's (`wrong_workspace`). The request stays pending. */
             409: {
                 headers: {
                     [name: string]: unknown;
