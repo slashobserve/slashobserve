@@ -3,20 +3,67 @@ title: Run your own deployment
 description: Pull the image and run SlashObserve against your own Postgres, identity provider and datasources.
 ---
 
-This page shows how to run SlashObserve from its container image, against a Postgres database you own and an identity provider your team signs in with.
+This installation guide shows how to run SlashObserve from its container image, against a Postgres database you own and an identity provider your team signs in with.
 To try it on your own machine first, use the [quick start](quick-start.md) instead.
 
 SlashObserve is under active development, and releases before 1.0 can include breaking changes.
 A release that has any lists them under "Breaking changes" in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md).
 Read that part before you move to a newer version.
 
+## Installation types
+
+| Type | Description | More information |
+| --- | --- | --- |
+| Container | The published image on Docker, against your own Postgres. | [Deploy with Docker](#deploy-with-docker) |
+| Kubernetes | The Helm chart, with one Deployment, a Service and your own Secrets. | [Run on Kubernetes](../operate/kubernetes.md) |
+| Your own build | An image built from the repository's `Dockerfile`. | [Run your own build](#run-your-own-build) |
+| Demo | The demo stack on your own machine, for trying SlashObserve. | [Quick start](quick-start.md) |
+| `observe` CLI | The command line client, installed apart from the server. | [Install the CLI](#install-the-cli) |
+
+## System requirements
+
+### Server
+
+- Docker, or a Kubernetes cluster with Helm 3 or later and `kubectl`.
+  The chart is an `apiVersion: v2` chart, and its checks run on Helm 4.
+- A `linux/amd64` or `linux/arm64` host, because the image is published for those two platforms.
+- On Kubernetes, the chart's default resources request 250m of CPU and 256Mi of memory, with a memory limit of 1Gi.
+
+### Postgres
+
+- A Postgres database and a user that owns it.
+  The project tests against Postgres 18.6, and other versions are unverified.
+- A `max_connections` that allows the pool each server process keeps; see [Database connections](#database-connections).
+
+### Identity provider
+
+- An OIDC client for browser sign-in: the issuer URL, the client ID, the client secret and an allowed email domain list.
+- None for a server that only scripts and benchmark harnesses use; see [Run with no browser sign-in](#run-with-no-browser-sign-in).
+
+### Datasources and model
+
+- Prometheus, ClickHouse, Loki, Tempo, Jaeger, Elasticsearch or OpenSearch servers to read.
+  Elasticsearch needs 8.x or 9.x, OpenSearch 2.x or 3.x, and Jaeger 2.21 or later.
+- A model provider, such as an Anthropic key or an OpenAI-compatible server, for the built-in agent.
+  Without one the server runs with the agent off; see [Run without the built-in agent](#run-without-the-built-in-agent).
+
+### CLI
+
+The `observe` releases are built for macOS, Linux and Windows on `amd64` and `arm64`.
+
+## Before you begin
+
+Before you deploy with Docker, have:
+
+- Docker.
+- A Postgres database and its connection string.
+- An OIDC client from your identity provider (its issuer URL, client ID and client secret).
+  Register `<public url>/api/v1/auth/callback` as the client's redirect URI; [Sign-in with OIDC](../connect/oidc.md) has the rest of the setup.
+- A public address for the server, served by a reverse proxy that terminates TLS; see [Put TLS in front](../operate/production.md#put-tls-in-front).
+
 ## Deploy with Docker
 
-You need Docker, a Postgres database and an OIDC client from your identity provider (its issuer URL, client ID and client secret).
-Register `<public url>/api/v1/auth/callback` as the client's redirect URI; [Sign-in with OIDC](../connect/oidc.md) has the rest of the setup.
-
 1. Create a Postgres database and a user that owns it.
-   The project tests against Postgres 18.6, and other versions are unverified.
    Check that `max_connections` allows the pool described under [Database connections](#database-connections).
 2. Pull the image:
 
@@ -56,14 +103,16 @@ Register `<public url>/api/v1/auth/callback` as the client's redirect URI; [Sign
      ghcr.io/slashobserve/slashobserve:0.1.6
    ```
 
-5. Check that the server is ready:
+## Verify installation
+
+1. Check that the server is ready:
 
    ```sh
    curl -fsS http://localhost:8080/readyz
    ```
 
    A ready server answers `{"status":"ok","checks":{"database":"ok","migrations":"ok"}}`.
-6. Open the public URL in a browser and sign in.
+2. Open the public URL in a browser and sign in.
    With `SLASHOBSERVE_ADMIN_EMAILS` unset, the first person to sign in is the Admin.
    The example publishes the port on 127.0.0.1 only, and the server speaks plain HTTP.
    Serve the public URL from a reverse proxy that terminates TLS; see [Put TLS in front](../operate/production.md#put-tls-in-front).
@@ -124,6 +173,20 @@ To turn the agent on, see [LLM providers](../connect/llm-providers.md).
 
 The `observe` command line client installs separately, with one line on macOS and Linux.
 See [CLI](../use/cli.md#install).
+
+## Post installation
+
+- Configuration: [Configuration](../reference/configuration.md) lists every setting, and [Run in production](../operate/production.md) covers TLS, the health endpoints and the database role.
+- Upgrades: see [Upgrade](../operate/upgrades-and-backups.md#upgrade) and [Back up Postgres](../operate/upgrades-and-backups.md#back-up-postgres) before you move to a newer version.
+- Downgrades: the server runs migrations forward only, so [Go back to an older version](../operate/upgrades-and-backups.md#go-back-to-an-older-version) restores a backup.
+- More than one server: [Run more than one server](../operate/scaling.md) covers it.
+
+## Next steps
+
+- [Connect your datasources](../connect/datasources-in-the-app.md) in the app, or in the [datasources file](../reference/datasources-file.md).
+- [Turn on the agent](../connect/llm-providers.md#turn-the-agent-on) with a model provider.
+- [Add people and roles](../teams/people.md) once the first Admin has signed in.
+- [Troubleshooting](../operate/troubleshooting.md) lists the common failures with their fixes.
 
 ## Reference
 

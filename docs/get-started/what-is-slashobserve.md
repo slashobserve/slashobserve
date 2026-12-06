@@ -7,7 +7,10 @@ SlashObserve is an open-source workspace for dashboards and investigations.
 You ask a question in plain language, and a built-in agent builds a dashboard that has been checked against your data.
 It reads the monitoring and logging systems you already run: Prometheus, ClickHouse, Loki, Tempo, Jaeger, Elasticsearch and OpenSearch.
 
-## Who it is for
+This page explains what the product is made of and what you run to host it.
+To see it work first, follow the [quick start](quick-start.md).
+
+## Use cases
 
 SlashObserve is for a team that runs one or more of those systems and wants to:
 
@@ -19,7 +22,7 @@ SlashObserve is for a team that runs one or more of those systems and wants to:
 
 It does not send alerts, and it reads only the seven datasource types above; [Known limitations](known-limitations.md) lists what to check before you adopt it.
 
-## See it work
+## How you work with it
 
 On Home, type `checkout health by pod, last 6h` in the chat composer, and the agent builds a dashboard.
 You refine it in plain language.
@@ -29,7 +32,7 @@ To try it on your own machine with sample data, follow the [quick start](quick-s
 It needs Docker and git, plus a model API key if you want the agent to answer prompts.
 To import dashboards you already have, see [Switch from Grafana](../use/switch-from-grafana.md).
 
-## Ask the agent where you are working
+### Ask the agent where you are working
 
 The agent answers a question without changing the dashboard until you choose **Revise the dashboard**.
 You can ask in three places:
@@ -62,3 +65,20 @@ You also need:
   Without one the server runs, but the built-in agent is off; see [LLM providers](../connect/llm-providers.md).
 
 The image is published as `ghcr.io/slashobserve/slashobserve`; see [Run your own deployment](install.md).
+
+## Related resources
+
+To start using it:
+
+- [Quick start](quick-start.md) runs the demo on your machine.
+- [Your first dashboard](first-dashboard.md) walks through asking the agent for a dashboard.
+- [Investigate a fault in the demo](tutorial-investigate-a-fault.md) walks through an incident with the agent.
+- [Run your own deployment](install.md) installs the server against your own Postgres and identity provider.
+
+To read further:
+
+- [Known limitations](known-limitations.md) lists what SlashObserve does not do yet.
+- [Glossary](../reference/glossary.md) defines the terms the docs use.
+- [How the agent builds a dashboard](../concepts/agent.md) explains the tool loop and its limits.
+- [Investigate](../concepts/investigate.md) explains questions, findings and observations.
+- [Switch from Grafana](../use/switch-from-grafana.md) moves a team over in order.

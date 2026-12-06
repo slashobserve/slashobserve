@@ -3,22 +3,34 @@ title: Quick start
 description: Run the demo stack with Docker Compose, sign in, open the provisioned dashboard and send your first prompt to the agent.
 ---
 
-This page starts the SlashObserve demo on your own machine: the OpenTelemetry Astronomy Shop with its telemetry stores and a SlashObserve server that reads them.
+This quickstart starts the SlashObserve demo on your own machine: the OpenTelemetry Astronomy Shop with its telemetry stores and a SlashObserve server that reads them.
 You sign in, see a dashboard that already holds live data, and ask the agent for a new one.
 The demo is for trying SlashObserve, not for production; for a real deployment, see [Run your own deployment](install.md).
 
-## What you need
+## Overview
+
+This quickstart guides you through:
+
+- [Part 1: Start the demo](#part-1-start-the-demo)
+- [Part 2: Sign in and open the dashboard](#part-2-sign-in-and-open-the-dashboard)
+- [Part 3: Send a prompt](#part-3-send-a-prompt)
+
+It is intended for someone who wants to see SlashObserve work before installing it.
+It assumes you can run commands in a terminal and know what Docker Compose is.
+[What is SlashObserve](what-is-slashobserve.md) explains what the product does.
+
+## Before you start
 
 - Docker with Compose v2.24.4 or newer.
 - `git`, `curl`, `jq` and `openssl`.
 - About 4 GiB of free memory and 12 GB of disk for the images.
 - An Anthropic API key, so the agent can answer prompts.
-  Without one the demo still starts, and you can look around.
+  Without one the demo still starts, and you can look around; see [Run without a model](#run-without-a-model).
 
 You do not need Go or Bun, because the stack pulls the published SlashObserve image instead of building it.
 The demo runs about thirty containers; [The demo](../operate/demo.md) has the measurements.
 
-## Start the demo
+## Part 1: Start the demo
 
 1. Get the repository, which holds the Compose files and the configs they mount:
 
@@ -53,27 +65,23 @@ The demo runs about thirty containers; [The demo](../operate/demo.md) has the me
 
    The command exits with an error when the stack is not healthy after 15 minutes.
 
-## Sign in
+## Part 2: Sign in and open the dashboard
 
 1. Open http://localhost:8080.
 2. Sign in as `admin@example.com` with the password `password`.
+3. Wait a few minutes after the start, then open **Astronomy Shop overview** in the folder Demo.
+   The shop's load generator sends traffic from the first minute, and the dashboard shows traffic, errors and latency by service, orders and payments, the shop's database, its logs and traces.
+
+Until the dashboard appears, the stores are still filling; [The demo](../operate/demo.md#the-dashboard) says why.
+The stores start empty, so history builds up while the demo runs.
+A prompt that compares today with yesterday needs a day of running.
 
 The demo's Dex has three more people, `editor@example.com`, `commenter@example.com` and `viewer@example.com`, with the same password.
 They all start as Editors, and an Admin sets their roles on the People page.
 A person appears on that page only after their first sign-in, so sign in once as each of them, then sign back in as the Admin to change their roles.
 To give a role before the first sign-in, [invite](../teams/people.md#invite-people) the email with that role.
 
-## Open the dashboard
-
-The shop's load generator sends traffic from the first minute.
-A few minutes after the start, the folder Demo holds **Astronomy Shop overview**.
-It shows traffic, errors and latency by service, orders and payments, the shop's database, its logs and traces.
-
-Until it appears, the stores are still filling; [The demo](../operate/demo.md#the-dashboard) says why.
-The stores start empty, so history builds up while the demo runs.
-A prompt that compares today with yesterday needs a day of running.
-
-## Send a prompt
+## Part 3: Send a prompt
 
 1. Sign-in opens [Home](../use/home.md).
 2. Type a prompt such as `checkout health by service, last hour` into the box at the bottom of the page.
@@ -117,6 +125,7 @@ make demo-fault-reset
 
 `make demo-fault` with no flag lists every flag and its variants.
 [The demo](../operate/demo.md#faults) explains what each flag does to the shop.
+[Investigate a fault in the demo](tutorial-investigate-a-fault.md) shows how to find the cause with the agent.
 
 ## Use the demo from the CLI or the API
 
@@ -157,10 +166,16 @@ make demo-reset
 `make demo-down` stops the stack and keeps its data.
 `make demo-reset` also drops the volumes and the flag state, so the next start begins empty.
 
-## Fix ClickHouse staying unhealthy after an upgrade
+## Next steps
 
-If ClickHouse stays unhealthy after an upgrade, an old demo volume predates the `slashobserve_ro` user or holds another password for it.
-Run `make demo-reset` to recreate the volumes.
+Now that you have the demo running, try these to learn more:
+
+- [Your first dashboard](first-dashboard.md) walks through the agent's build, a change and the time range.
+- [Investigate a fault in the demo](tutorial-investigate-a-fault.md) switches on a fault and finds its cause.
+- [The demo](../operate/demo.md) lists the shop's addresses, its faults and what the stack runs.
+- [Troubleshooting](../operate/troubleshooting.md#clickhouse-stays-unhealthy-after-an-upgrade) explains ClickHouse staying unhealthy after an upgrade.
+- [Known limitations](known-limitations.md) lists what to check before you adopt SlashObserve.
+- [Run your own deployment](install.md) installs it against your own Postgres and identity provider.
 
 ## Reference
 

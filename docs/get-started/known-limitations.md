@@ -3,18 +3,18 @@ title: Known limitations
 description: What SlashObserve does not do yet, so you can check it against your needs before you adopt it.
 ---
 
-SlashObserve is pre-1.0.
-This page lists the gaps that most often decide whether it fits, so you can check them before you adopt it.
+This reference lists what SlashObserve does not do yet, so you can check it against your needs before you adopt it.
+SlashObserve is pre-1.0, and the gaps below are the ones that most often decide whether it fits.
 
-## Check these before you adopt it
+## Limitations at a glance
 
-1. Your data sits in one of seven datasource types: Prometheus, ClickHouse, Loki, Tempo, Jaeger, Elasticsearch or OpenSearch.
-2. You do not need SlashObserve to send alerts.
-3. Everyone who signs in may query every datasource that is open to everyone, and you accept that.
-4. You can sign people in through OpenID Connect (OIDC), or use only service-account keys.
-5. You can back up Postgres before each upgrade, because the dashboard format can change before 1.0.
-
-The sections below give the detail.
+| Check | Why it matters | Detail |
+| --- | --- | --- |
+| Your data sits in one of seven datasource types: Prometheus, ClickHouse, Loki, Tempo, Jaeger, Elasticsearch or OpenSearch. | No other type can be added. | [Datasources](#datasources) |
+| You do not need SlashObserve to send alerts. | There is no alerting. | [No alerting](#no-alerting) |
+| Everyone who signs in may query every datasource that is open to everyone, and you accept that. | There is no per-team or per-folder datasource permission. | [Who can query which datasource](#who-can-query-which-datasource) |
+| You can sign people in through OpenID Connect (OIDC), or use only service-account keys. | There are no local passwords. | [Sign-in needs an OIDC provider or keys](#sign-in-needs-an-oidc-provider-or-keys) |
+| You can back up Postgres before each upgrade, because the dashboard format can change before 1.0. | A release can change the format. | [The ObserveSpec format may change](#the-observespec-format-may-change) |
 
 ## Datasources
 
@@ -122,3 +122,9 @@ The dashboard format is ObserveSpec version `0`.
 Before 1.0 it can change between releases.
 Back up Postgres before you upgrade.
 See [Upgrades and backups](../operate/upgrades-and-backups.md).
+
+## See also
+
+- [Glossary](../reference/glossary.md) defines the terms on this page.
+- [Troubleshooting](../operate/troubleshooting.md) lists fixes for problems you can solve.
+- [Get help](get-help.md) says where to ask and how to report a bug or request a feature.

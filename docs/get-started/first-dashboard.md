@@ -3,8 +3,28 @@ title: Your first dashboard
 description: Ask the agent for a dashboard on the demo stack, watch it work, open the result, ask for a change and set the time range.
 ---
 
-This walkthrough has you ask the built-in agent for a dashboard, watch it build one from your datasources, and then change the result.
-It starts where the [quick start](quick-start.md) stops: the demo runs at http://localhost:8080 and you are signed in as `admin@example.com`.
+## Overview
+
+In this tutorial, you ask the built-in agent for a dashboard, watch it build one from your datasources, and then change the result.
+It is intended for someone who has the demo running and wants to see the agent work.
+It assumes you know what a dashboard and a datasource are.
+
+By the end of this tutorial, you can:
+
+- ask the agent for a dashboard and read its progress;
+- open the saved dashboard and find its first version;
+- ask for a change and apply it as a second version;
+- ask about one spot of a panel, and set the time range.
+
+## Background
+
+The agent builds a dashboard by calling tools against your datasources, and it saves a panel only after its query returns data.
+[How the agent builds a dashboard](../concepts/agent.md) explains the loop and its limits.
+A change to an existing dashboard waits until you choose **Revise the dashboard**, so asking a question never edits anything.
+
+## Before you start
+
+You need the demo running at http://localhost:8080 and a sign-in as `admin@example.com`; the [quick start](quick-start.md) gets you there.
 
 The agent needs a model.
 You set `SLASHOBSERVE_LLM_PROVIDER` and `SLASHOBSERVE_LLM_API_KEY` before `make demo`.
@@ -34,19 +54,14 @@ Under the box, **Example prompts** are buttons that send a ready-made prompt at 
 There are at most four, and they follow your datasources and your role.
 An Editor or Admin sees prompts that build a dashboard, such as "Service health by pod, last 6h" or a request to add a row to a dashboard you can edit, and everyone sees up to two questions, such as "Which routes are slowest right now?".
 
+The page switches to a conversation that shows your prompt.
+
 ## Watch the agent work
 
-The page switches to a conversation that shows your prompt.
-Below it, "Building the dashboard" and a progress list appear.
+Below your prompt, "Building the dashboard" and a progress list appear.
 A request that only asks a question shows "Working on your request" instead, and a revision shows "Revising" and the dashboard's title.
 
-Each line of the list is one phase of the work, built from the steps the server recorded:
-
-1. Discovering: the agent lists datasources, metrics, labels, tables and schemas, and samples rows.
-2. Checking queries and Running queries: it lints a draft query and runs it to see that it returns data.
-3. Saving: it saves the draft, which runs every panel query again.
-4. Repairing: it fixes a draft that the save rejected.
-
+Each line of the list is one phase of the work, built from the steps the server recorded; [Phases of a build](#phases-of-a-build) lists them.
 A line names the tools its phase used, with a count when a tool ran more than once, such as "list_metrics 3".
 A phase with more than one step has a **Show N steps** button that lists each step's message, such as "Listed 12 metrics on prom".
 A phase that needed a fix gets a warning icon.
@@ -119,43 +134,20 @@ On a time series panel you can also drag across the chart to zoom to that range.
 The range, the refresh interval and the variable selections live in the page address, as `from`, `to`, `refresh` and `var-<name>`.
 You can share a link that carries them, and nothing is saved to the dashboard.
 To change the saved default range for everyone, choose **Save as default** in the same box if you can edit the dashboard, or ask the agent in a follow-up, such as "make the default range the last 24 hours".
+[Time range, zone and refresh](#time-range-zone-and-refresh) lists what the boxes accept.
 
-### What From and To accept
+## Summary
 
-**From** and **To** accept `now-6h`, `now/d`, `2026-10-17 09:00` and an epoch.
+In this tutorial, you learned how to:
 
-- A typed date and time is read in the dashboard's time zone (UTC or the zone it names).
-  When the dashboard follows the browser, it is read in the browser's zone.
-  The box shows times in that same zone.
-- A number typed into the boxes is an epoch: 10 digits are read as seconds and 11 to 15 digits as milliseconds.
-  A time before the year 2000 is refused with a message.
-- A `from` or `to` written in an address or a Spec is always milliseconds when it is all digits.
-
-### Time zone and refresh
-
-The time zone box next to the range draws the dashboard's times in a zone you choose, such as UTC or `Asia/Tokyo`.
-It applies to you and to anyone who opens your link, because the address carries it as `tz`.
-A panel that sets its own zone keeps it, and choosing the dashboard's own zone restores it.
-
-The **Auto-refresh** menu next to **Refresh now** reloads the panels on an interval.
-A dashboard can set its own refresh choices and quick ranges, start on a refresh interval, or hide the time picker.
-Hiding the time picker also hides the time zone box, but not **Refresh now**.
-
-### Variables
-
-If the dashboard has variables, a bar of selectors appears under the top row.
-A query or custom variable is a menu, with an All choice when the dashboard allows it, and a textbox variable is a text box.
-The agent adds variables only when the prompt asks for a breakdown people will filter, so a dashboard from the prompt above may have none.
-
-### Chart hover
-
-**Chart hover** in the **More** menu chooses how hovering one time chart shows on the others.
-Cmd/Ctrl+O cycles through "This chart only", "Shared crosshair" and "Shared tooltip".
-The choice is not saved to the dashboard.
-A choice that differs from the dashboard's saved `cursorSync` goes into the address as `cursor`.
+- send a prompt from Home and read the agent's progress list;
+- open the saved dashboard, which starts at version 1;
+- ask for a change and choose **Revise the dashboard** to save version 2;
+- ask about a spot on a panel, and set the time range of a dashboard.
 
 ## Next steps
 
+- [Investigate a fault in the demo](tutorial-investigate-a-fault.md) asks the agent a question instead of for a dashboard.
 - [Chat and follow-ups](../use/chat.md) explains what the agent does at each step and what it cannot do.
 - [Ask and comment on a dashboard](../use/ask-and-comment.md) covers asking about a spot, in a thread or in a private chat.
 - [Comments, agent requests and versions](../use/review.md) covers review, comparing versions and restoring.
@@ -183,3 +175,35 @@ A choice that differs from the dashboard's saved `cursorSync` goes into the addr
 | Enter | Sends the prompt. |
 | Shift+Enter | Starts a new line. |
 | Up arrow | Recalls an earlier prompt when the box is empty. |
+
+### Time range, zone and refresh
+
+**From** and **To** accept `now-6h`, `now/d`, `2026-10-17 09:00` and an epoch.
+
+- A typed date and time is read in the dashboard's time zone (UTC or the zone it names).
+  When the dashboard follows the browser, it is read in the browser's zone.
+  The box shows times in that same zone.
+- A number typed into the boxes is an epoch: 10 digits are read as seconds and 11 to 15 digits as milliseconds.
+  A time before the year 2000 is refused with a message.
+- A `from` or `to` written in an address or a Spec is always milliseconds when it is all digits.
+
+The time zone box next to the range draws the dashboard's times in a zone you choose, such as UTC or `Asia/Tokyo`.
+It applies to you and to anyone who opens your link, because the address carries it as `tz`.
+A panel that sets its own zone keeps it, and choosing the dashboard's own zone restores it.
+
+The **Auto-refresh** menu next to **Refresh now** reloads the panels on an interval.
+A dashboard can set its own refresh choices and quick ranges, start on a refresh interval, or hide the time picker.
+Hiding the time picker also hides the time zone box, but not **Refresh now**.
+
+### Variables
+
+If the dashboard has variables, a bar of selectors appears under the top row.
+A query or custom variable is a menu, with an All choice when the dashboard allows it, and a textbox variable is a text box.
+The agent adds variables only when the prompt asks for a breakdown people will filter, so a dashboard from the prompt above may have none.
+
+### Chart hover
+
+**Chart hover** in the **More** menu chooses how hovering one time chart shows on the others.
+Cmd/Ctrl+O cycles through "This chart only", "Shared crosshair" and "Shared tooltip".
+The choice is not saved to the dashboard.
+A choice that differs from the dashboard's saved `cursorSync` goes into the address as `cursor`.
