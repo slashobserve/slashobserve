@@ -4,8 +4,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('workspace_secret_keys:' || curren
 -- name: CurrentSecretKeyWorkspace :one
 SELECT current_setting('slashobserve.workspace_id')::uuid;
 
--- name: GetActiveWorkspaceSecretKey :one
-SELECT workspace_id, version, sealed_key FROM workspace_secret_keys WHERE state = 'active';
+-- name: ListWorkspaceSecretKeys :many
+SELECT workspace_id, version, sealed_key, state FROM workspace_secret_keys ORDER BY version;
 
 -- name: GetWorkspaceSecretKey :one
 SELECT workspace_id, version, sealed_key FROM workspace_secret_keys WHERE version = @version;

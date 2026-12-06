@@ -288,18 +288,20 @@ func (s *Service) seal(ctx context.Context, id pgtype.UUID, secret string) ([]by
 	return s.key.Seal(ctx, sealed.PurposeMCPSourceSecret, id, []byte(secret))
 }
 
-func (s *Service) open(ctx context.Context, row dbsqlc.McpSource) (datasource.Secret, string) {
+func (s *Service) open(ctx context.Context, row dbsqlc.McpSource) (datasource.Secret, string, error) {
 	if len(row.Secret) == 0 {
-		return datasource.Secret{}, ""
+		return datasource.Secret{}, "", nil
 	}
 	plain, err := s.key.Open(ctx, sealed.PurposeMCPSourceSecret, row.ID, row.Secret)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
-		return datasource.Secret{}, FailureNoSecretKey
+		return datasource.Secret{}, FailureNoSecretKey, nil
+	case errors.Is(err, sealed.ErrKeyLookup):
+		return datasource.Secret{}, "", err
 	case err != nil:
-		return datasource.Secret{}, FailureUnreadable
+		return datasource.Secret{}, FailureUnreadable, nil
 	}
-	return datasource.NewSecret(string(plain)), ""
+	return datasource.NewSecret(string(plain)), "", nil
 }
 
 func (s *Service) saveOnAllowedHost(ctx context.Context, by auth.Principal, host string, save func(*dbsqlc.Queries) error) error {

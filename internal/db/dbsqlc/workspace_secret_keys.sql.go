@@ -31,23 +31,6 @@ func (q *Queries) DeleteWorkspaceSecretKeys(ctx context.Context) error {
 	return err
 }
 
-const getActiveWorkspaceSecretKey = `-- name: GetActiveWorkspaceSecretKey :one
-SELECT workspace_id, version, sealed_key FROM workspace_secret_keys WHERE state = 'active'
-`
-
-type GetActiveWorkspaceSecretKeyRow struct {
-	WorkspaceID pgtype.UUID
-	Version     int32
-	SealedKey   []byte
-}
-
-func (q *Queries) GetActiveWorkspaceSecretKey(ctx context.Context) (GetActiveWorkspaceSecretKeyRow, error) {
-	row := q.db.QueryRow(ctx, getActiveWorkspaceSecretKey)
-	var i GetActiveWorkspaceSecretKeyRow
-	err := row.Scan(&i.WorkspaceID, &i.Version, &i.SealedKey)
-	return i, err
-}
-
 const getWorkspaceSecretKey = `-- name: GetWorkspaceSecretKey :one
 SELECT workspace_id, version, sealed_key FROM workspace_secret_keys WHERE version = $1
 `
@@ -186,6 +169,42 @@ func (q *Queries) ListSealedWebhookSecrets(ctx context.Context) ([]ListSealedWeb
 	for rows.Next() {
 		var i ListSealedWebhookSecretsRow
 		if err := rows.Scan(&i.ID, &i.SecretCiphertext); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkspaceSecretKeys = `-- name: ListWorkspaceSecretKeys :many
+SELECT workspace_id, version, sealed_key, state FROM workspace_secret_keys ORDER BY version
+`
+
+type ListWorkspaceSecretKeysRow struct {
+	WorkspaceID pgtype.UUID
+	Version     int32
+	SealedKey   []byte
+	State       string
+}
+
+func (q *Queries) ListWorkspaceSecretKeys(ctx context.Context) ([]ListWorkspaceSecretKeysRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceSecretKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspaceSecretKeysRow
+	for rows.Next() {
+		var i ListWorkspaceSecretKeysRow
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.Version,
+			&i.SealedKey,
+			&i.State,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

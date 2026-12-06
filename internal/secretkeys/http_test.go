@@ -31,7 +31,7 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 	t.Helper()
 	d := dbtest.New(t)
 	logger, logs := logtest.New()
-	e := &httpEnv{t: t, d: d, ring: New(d.DB, installKey), logs: logs}
+	e := &httpEnv{t: t, d: d, ring: newRing(d.DB, installKey), logs: logs}
 	e.rec = audit.New(audit.Config{DB: d.DB})
 	audit.Install(e.rec)
 	t.Cleanup(func() { audit.Install(nil) })
@@ -92,7 +92,7 @@ func TestOnlyAnAdminRotatesAndANoKeyServerRefuses(t *testing.T) {
 		t.Errorf("a refused call made a key")
 	}
 	e.caller = e.user("Root2", auth.RoleAdmin)
-	e.ring = New(e.d.DB, nil)
+	e.ring = newRing(e.d.DB, nil)
 	logger, _ := logtest.New()
 	router := gin.New()
 	router.Use(func(c *gin.Context) {

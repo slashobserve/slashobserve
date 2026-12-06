@@ -221,8 +221,14 @@ func (w *Worker) send(ctx context.Context, c *claim, e activity.Event) bool {
 		return false
 	}
 	secret, err := openSecret(ctx, w.Key, c.row.ID, current.SecretCiphertext)
-	if err != nil {
+	if errors.Is(err, ErrSecretUnreadable) || errors.Is(err, ErrNoSecretKey) {
 		w.disable(ctx, c.row, ReasonSecretUnreadable)
+		return false
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			w.logFailure(ctx, "open webhook secret", "webhook_secret_lookup_failed", err, c.row)
+		}
 		return false
 	}
 	body, deliveryID, err := eventPayload(c.row.ID.String(), current.Format, e)

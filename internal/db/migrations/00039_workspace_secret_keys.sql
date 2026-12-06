@@ -1,6 +1,6 @@
 -- +goose Up
 CREATE TABLE workspace_secret_keys (
-    workspace_id uuid NOT NULL REFERENCES workspaces(id) DEFAULT current_setting('slashobserve.workspace_id')::uuid,
+    workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE DEFAULT current_setting('slashobserve.workspace_id')::uuid,
     version integer NOT NULL,
     sealed_key bytea NOT NULL,
     state text DEFAULT 'active'::text NOT NULL,

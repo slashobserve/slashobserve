@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -132,8 +134,9 @@ func keyRows(t *testing.T, d *dbtest.Database, workspaceID uuid.UUID) (active, r
 
 func TestASecretSealedInOneWorkspaceCannotBeOpenedInAnother(t *testing.T) {
 	d := dbtest.New(t)
-	k := New(d.DB, installKey)
+	k := newRing(d.DB, installKey)
 	other, otherID := otherCtx(t, d)
+	ensured(t, k, defaultCtx(t), other)
 	id := uuidOf(uuid.New())
 	sealedInDefault, err := k.Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("whsec_a"))
 	if err != nil {
@@ -148,7 +151,7 @@ func TestASecretSealedInOneWorkspaceCannotBeOpenedInAnother(t *testing.T) {
 	if _, err := k.Open(other, sealed.PurposeWebhookSecret, id, sealedInDefault); !errors.Is(err, sealed.ErrUnreadable) {
 		t.Errorf("Open in another workspace: err = %v, want ErrUnreadable", err)
 	}
-	fresh := New(d.DB, installKey)
+	fresh := newRing(d.DB, installKey)
 	if _, err := fresh.Open(other, sealed.PurposeWebhookSecret, id, sealedInDefault); !errors.Is(err, sealed.ErrUnreadable) {
 		t.Errorf("Open in another workspace on a server with a cold cache: err = %v, want ErrUnreadable", err)
 	}
@@ -161,7 +164,7 @@ func TestASecretSealedInOneWorkspaceCannotBeOpenedInAnother(t *testing.T) {
 
 func TestASecretSealedForOneRowDoesNotOpenForAnother(t *testing.T) {
 	d := dbtest.New(t)
-	k := New(d.DB, installKey)
+	k := ensured(t, newRing(d.DB, installKey), defaultCtx(t))
 	one, two := uuidOf(uuid.New()), uuidOf(uuid.New())
 	sealedValue, err := k.Seal(defaultCtx(t), sealed.PurposeDatasourceSecrets, one, []byte("x"))
 	if err != nil {
@@ -183,7 +186,7 @@ func TestUpgradingSealsEveryStoredSecretAgainAndEachStillOpens(t *testing.T) {
 			t.Fatalf("%s starts with version %d", all[i].table, v)
 		}
 	}
-	k := New(d.DB, installKey)
+	k := newRing(d.DB, installKey)
 	assertOpens(defaultCtx(t), t, k, d, all)
 
 	done, err := k.Reseal(defaultCtx(t))
@@ -198,7 +201,7 @@ func TestUpgradingSealsEveryStoredSecretAgainAndEachStillOpens(t *testing.T) {
 			t.Errorf("%s has version %d after the upgrade", all[i].table, v)
 		}
 	}
-	assertOpens(defaultCtx(t), t, New(d.DB, installKey), d, all)
+	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
 	if again, err := k.Reseal(defaultCtx(t)); err != nil || again != (Resealed{}) {
 		t.Errorf("a second pass = %+v, %v", again, err)
 	}
@@ -207,12 +210,12 @@ func TestUpgradingSealsEveryStoredSecretAgainAndEachStillOpens(t *testing.T) {
 	}
 }
 
-func TestUpgradingLeavesAnotherWorkspaceAlone(t *testing.T) {
+func TestResealingOneWorkspaceLeavesAnotherWorkspaceAlone(t *testing.T) {
 	d := dbtest.New(t)
 	_, otherID := otherCtx(t, d)
 	theirs := insertSecrets(t, d, otherID, "theirs", legacySeal(t))
 	before := readStored(t, d, theirs[0])
-	if _, err := New(d.DB, installKey).Reseal(defaultCtx(t)); err != nil {
+	if _, err := newRing(d.DB, installKey).Reseal(defaultCtx(t)); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(readStored(t, d, theirs[0]), before) {
@@ -228,7 +231,7 @@ func TestUpgradingWithAnUnreadableValueLeavesItAndSealsTheRest(t *testing.T) {
 	wsID := uuid.MustParse(workspace.DefaultID)
 	all := insertSecrets(t, d, wsID, "mixed", legacySeal(t))
 	d.Exec(t, `UPDATE webhooks SET secret_ciphertext = '\x0102030405060708090a0b0c0d0e0f1011121314'::bytea WHERE id = $1`, all[3].id)
-	done, err := New(d.DB, installKey).Reseal(defaultCtx(t))
+	done, err := newRing(d.DB, installKey).Reseal(defaultCtx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +250,7 @@ func TestTwoServersStartingTogetherSealEverythingOnceWithOneKey(t *testing.T) {
 	for i := range 5 {
 		all = append(all, insertSecrets(t, d, wsID, fmt.Sprintf("t%d", i), legacySeal(t))...)
 	}
-	rings := []*Keyring{New(d.DB, installKey), New(d.DB, installKey), New(d.DB, installKey)}
+	rings := []*Keyring{newRing(d.DB, installKey), newRing(d.DB, installKey), newRing(d.DB, installKey)}
 	var wg sync.WaitGroup
 	errs := make([]error, len(rings))
 	for i, ring := range rings {
@@ -267,14 +270,64 @@ func TestTwoServersStartingTogetherSealEverythingOnceWithOneKey(t *testing.T) {
 			t.Errorf("%s has version %d", all[i].table, v)
 		}
 	}
-	assertOpens(defaultCtx(t), t, New(d.DB, installKey), d, all)
+	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
+}
+
+func TestAServerThatStillHoldsTheRetiredKeyNeverSealsValuesBackUnderIt(t *testing.T) {
+	d := dbtest.New(t)
+	wsID := uuid.MustParse(workspace.DefaultID)
+	all := insertSecrets(t, d, wsID, "stale", legacySeal(t))
+	starting := ensured(t, newRing(d.DB, installKey), defaultCtx(t))
+	if _, err := newRing(d.DB, installKey).Rotate(defaultCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRing(d.DB, installKey).Rotate(defaultCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	done, err := starting.Reseal(defaultCtx(t))
+	if err != nil || done != (Resealed{}) {
+		t.Errorf("a start after two rotations resealed %+v, %v", done, err)
+	}
+	for i, v := range versionsOf(t, d, all) {
+		if v != 3 {
+			t.Errorf("%s was left at version %d, not the active 3", all[i].table, v)
+		}
+	}
+	assertOpens(defaultCtx(t), t, starting, d, all)
+}
+
+func TestKeysMadeByServersStartingTogetherAreOne(t *testing.T) {
+	d := dbtest.New(t)
+	rings := []*Keyring{newRing(d.DB, installKey), newRing(d.DB, installKey), newRing(d.DB, installKey)}
+	var wg sync.WaitGroup
+	errs := make([]error, len(rings))
+	for i, ring := range rings {
+		wg.Go(func() { errs[i] = ring.Ensure(defaultCtx(t)) })
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if active, retired := keyRows(t, d, uuid.MustParse(workspace.DefaultID)); active != 1 || retired != 0 {
+		t.Errorf("keys = %d active, %d retired", active, retired)
+	}
+	id := uuidOf(uuid.New())
+	sealedValue, err := rings[0].Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := rings[2].Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, sealedValue); err != nil || string(plain) != "x" {
+		t.Errorf("another server opened it as %q, %v", plain, err)
+	}
 }
 
 func TestARotationSealsEverythingWithTheNewKeyAndKeepsTheOldOnesOpenable(t *testing.T) {
 	d := dbtest.New(t)
 	wsID := uuid.MustParse(workspace.DefaultID)
 	all := insertSecrets(t, d, wsID, "rot", legacySeal(t))
-	k := New(d.DB, installKey)
+	k := newRing(d.DB, installKey)
 	if _, err := k.Reseal(defaultCtx(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -298,9 +351,9 @@ func TestARotationSealsEverythingWithTheNewKeyAndKeepsTheOldOnesOpenable(t *test
 	if active, retired := keyRows(t, d, wsID); active != 1 || retired != 1 {
 		t.Errorf("keys = %d active, %d retired", active, retired)
 	}
-	assertOpens(defaultCtx(t), t, New(d.DB, installKey), d, all)
+	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
 	for i, s := range all {
-		if plain, err := New(d.DB, installKey).Open(defaultCtx(t), s.purpose, uuidOf(s.id), beforeRotation[i]); err != nil || string(plain) != s.plain {
+		if plain, err := newRing(d.DB, installKey).Open(defaultCtx(t), s.purpose, uuidOf(s.id), beforeRotation[i]); err != nil || string(plain) != s.plain {
 			t.Errorf("%s sealed before the rotation: Open = %q, %v", s.table, plain, err)
 		}
 	}
@@ -310,7 +363,7 @@ func TestInTheMiddleOfARotationOldAndNewValuesBothOpen(t *testing.T) {
 	d := dbtest.New(t)
 	wsID := uuid.MustParse(workspace.DefaultID)
 	all := insertSecrets(t, d, wsID, "mid", legacySeal(t))
-	k := New(d.DB, installKey)
+	k := newRing(d.DB, installKey)
 	if _, err := k.Reseal(defaultCtx(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +382,7 @@ func TestInTheMiddleOfARotationOldAndNewValuesBothOpen(t *testing.T) {
 	if v, _ := sealed.VersionOf(fresh); v != 2 {
 		t.Errorf("a value sealed mid-rotation has version %d", v)
 	}
-	for _, ring := range []*Keyring{k, New(d.DB, installKey)} {
+	for _, ring := range []*Keyring{k, newRing(d.DB, installKey)} {
 		assertOpens(defaultCtx(t), t, ring, d, all)
 		if plain, err := ring.Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, fresh); err != nil || string(plain) != "whsec_new" {
 			t.Errorf("new value: Open = %q, %v", plain, err)
@@ -339,12 +392,12 @@ func TestInTheMiddleOfARotationOldAndNewValuesBothOpen(t *testing.T) {
 	if err != nil || done.Datasources+done.MCPSources+done.GrafanaConnections+done.Webhooks != 4 {
 		t.Fatalf("finishing the rotation = %+v, %v", done, err)
 	}
-	assertOpens(defaultCtx(t), t, New(d.DB, installKey), d, all)
+	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
 }
 
 func TestARotationNeedsAKeyAndTouchesNothingWithoutOne(t *testing.T) {
 	d := dbtest.New(t)
-	k := New(d.DB, sealed.Key(nil))
+	k := newRing(d.DB, sealed.Key(nil))
 	all := insertSecrets(t, d, uuid.MustParse(workspace.DefaultID), "none", legacySeal(t))
 	before := readStored(t, d, all[0])
 	if k.Set() {
@@ -370,26 +423,46 @@ func TestARotationNeedsAKeyAndTouchesNothingWithoutOne(t *testing.T) {
 	}
 }
 
-func TestAnotherSecretKeyCannotOpenTheWorkspaceKey(t *testing.T) {
+func TestAChangedInstallKeyLeavesTheOldValuesUnreadableAndNewOnesSealable(t *testing.T) {
 	d := dbtest.New(t)
 	id := uuidOf(uuid.New())
-	sealedValue, err := New(d.DB, installKey).Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("x"))
+	original := ensured(t, newRing(d.DB, installKey), defaultCtx(t))
+	oldValue, err := original.Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("x"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wrong := New(d.DB, sealed.Key("another key entirely, long enough"))
-	if _, err := wrong.Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, sealedValue); !errors.Is(err, sealed.ErrUnreadable) {
+	wrong := newRing(d.DB, sealed.Key("another key entirely, long enough"))
+	if _, err := wrong.Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, oldValue); !errors.Is(err, sealed.ErrUnreadable) {
 		t.Errorf("Open err = %v", err)
 	}
-	if _, err := wrong.Reseal(defaultCtx(t)); !errors.Is(err, sealed.ErrUnreadable) {
-		t.Errorf("Reseal err = %v", err)
+	ensured(t, wrong, defaultCtx(t))
+	if active, retired := keyRows(t, d, uuid.MustParse(workspace.DefaultID)); active != 1 || retired != 1 {
+		t.Errorf("keys = %d active, %d retired; want 1 and 1", active, retired)
+	}
+	fresh, err := wrong.Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("y"))
+	if err != nil {
+		t.Fatalf("a new value cannot be sealed after the install key changed: %v", err)
+	}
+	if plain, err := wrong.Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, fresh); err != nil || string(plain) != "y" {
+		t.Errorf("Open of a new value = %q, %v", plain, err)
+	}
+	if _, err := wrong.Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, oldValue); !errors.Is(err, sealed.ErrUnreadable) {
+		t.Errorf("an old value opened with the wrong key: %v", err)
+	}
+	done, err := wrong.Reseal(defaultCtx(t))
+	if err != nil || done.Unreadable != 0 {
+		t.Errorf("Reseal = %+v, %v", done, err)
+	}
+	if plain, err := newRing(d.DB, installKey).Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, oldValue); err != nil || string(plain) != "x" {
+		t.Errorf("setting the install key back did not open the old value: %q, %v", plain, err)
 	}
 }
 
 func TestDestroyingTheKeysMakesTheWorkspaceSecretsUnreadable(t *testing.T) {
 	d := dbtest.New(t)
-	k := New(d.DB, installKey)
+	k := newRing(d.DB, installKey)
 	other, otherID := otherCtx(t, d)
+	ensured(t, k, defaultCtx(t), other)
 	id := uuidOf(uuid.New())
 	inDefault, err := k.Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("a"))
 	if err != nil {
@@ -408,7 +481,7 @@ func TestDestroyingTheKeysMakesTheWorkspaceSecretsUnreadable(t *testing.T) {
 	if active, retired := keyRows(t, d, uuid.MustParse(workspace.DefaultID)); active+retired != 0 {
 		t.Errorf("keys left = %d", active+retired)
 	}
-	for _, ring := range []*Keyring{k, New(d.DB, installKey)} {
+	for _, ring := range []*Keyring{k, newRing(d.DB, installKey)} {
 		if _, err := ring.Open(defaultCtx(t), sealed.PurposeWebhookSecret, id, inDefault); !errors.Is(err, sealed.ErrUnreadable) {
 			t.Errorf("Open after destroy: err = %v", err)
 		}
@@ -419,6 +492,10 @@ func TestDestroyingTheKeysMakesTheWorkspaceSecretsUnreadable(t *testing.T) {
 	if active, _ := keyRows(t, d, otherID); active != 1 {
 		t.Errorf("destroying one workspace removed another's key")
 	}
+	if _, err := k.Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("c")); !errors.Is(err, sealed.ErrKeyLookup) {
+		t.Errorf("Seal after destroy made a key by itself: %v", err)
+	}
+	ensured(t, k, defaultCtx(t))
 	again, err := k.Seal(defaultCtx(t), sealed.PurposeWebhookSecret, id, []byte("c"))
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +510,7 @@ func TestDestroyingTheKeysMakesTheWorkspaceSecretsUnreadable(t *testing.T) {
 
 func TestAnOldSealWhoseNonceLooksLikeAHeaderStillOpens(t *testing.T) {
 	d := dbtest.New(t)
-	k := New(d.DB, installKey)
+	k := ensured(t, newRing(d.DB, installKey), defaultCtx(t))
 	id := uuidOf(uuid.New())
 	derived, err := hkdf.Key(sha256.New, installKey, nil, sealed.PurposeWebhookSecret, 32)
 	if err != nil {
@@ -540,9 +617,23 @@ func TestKeyMaterialNeverReachesAResponseALogOrTheAuditTrail(t *testing.T) {
 
 func sealedKeyOf(t *testing.T, k *Keyring) sealed.DataKey {
 	t.Helper()
-	key, err := k.active(defaultCtx(t))
-	if err != nil {
-		t.Fatal(err)
+	ctx := defaultCtx(t)
+	ensured(t, k, ctx)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.active[workspaceOf(ctx)]
+}
+
+func newRing(database *db.DB, key sealed.Key) *Keyring {
+	return New(database, key, slog.New(slog.DiscardHandler))
+}
+
+func ensured(t *testing.T, k *Keyring, ctxs ...context.Context) *Keyring {
+	t.Helper()
+	for _, ctx := range ctxs {
+		if err := k.Ensure(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return key
+	return k
 }

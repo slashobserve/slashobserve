@@ -103,23 +103,23 @@ func (k *Keyring) Reseal(ctx context.Context) (Resealed, error) {
 	if !k.Set() {
 		return done, nil
 	}
-	active, err := k.active(ctx)
-	if err != nil {
-		return done, err
-	}
 	for _, col := range columns {
-		if err := k.resealColumn(ctx, col, active, &done); err != nil {
+		if err := k.resealColumn(ctx, col, &done); err != nil {
 			return done, err
 		}
 	}
 	return done, nil
 }
 
-func (k *Keyring) resealColumn(ctx context.Context, col column, active sealed.DataKey, done *Resealed) error {
+func (k *Keyring) resealColumn(ctx context.Context, col column, done *Resealed) error {
 	var moved, unreadable int
 	err := k.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		moved, unreadable = 0, 0
 		if err := q.LockWorkspaceSecretKeys(ctx); err != nil {
+			return err
+		}
+		active, err := k.ensureActive(ctx, q)
+		if err != nil {
 			return err
 		}
 		rows, err := col.list(ctx, q)
@@ -127,7 +127,7 @@ func (k *Keyring) resealColumn(ctx context.Context, col column, active sealed.Da
 			return err
 		}
 		for _, row := range rows {
-			if version, headed := sealed.VersionOf(row.value); headed && version == active.Version() {
+			if version, headed := sealed.VersionOf(row.value); headed && version >= active.Version() {
 				continue
 			}
 			plain, err := k.Open(ctx, col.purpose, row.id, row.value)
@@ -162,7 +162,7 @@ func (k *Keyring) Rotate(ctx context.Context) (Rotation, error) {
 	if err != nil {
 		return Rotation{}, err
 	}
-	done, err := k.Reseal(ctx)
+	done, err := k.Reseal(context.WithoutCancel(ctx))
 	return Rotation{Version: key.Version(), Resealed: done}, err
 }
 

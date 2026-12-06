@@ -186,12 +186,15 @@ func (s *Service) applyLocked(ctx context.Context, row dbsqlc.Datasource, allowe
 	if known, ok := applied[row.Uid]; ok && known.sameRow(v) {
 		return
 	}
-	instance, total := s.instanceOf(ctx, row, v.blocked)
+	instance, total, retry := s.instanceOf(ctx, row, v.blocked)
 	if err := s.registry.Put(ctx, instance); err != nil {
 		_ = instance.Datasource.Close()
 		v.failed = true
 		applied[row.Uid] = v
 		s.logger.Warn("stored datasource not loaded", logattrs.Failure(failureCode(err), err, slog.String("uid", row.Uid), slog.String("type", row.Type))...)
+		return
+	}
+	if retry {
 		return
 	}
 	applied[row.Uid] = v
@@ -215,22 +218,27 @@ func (s *Service) blocked(row dbsqlc.Datasource, allowed domains.List) bool {
 	return problem == nil && s.refusal(allowed, host, false) != nil
 }
 
-func (s *Service) instanceOf(ctx context.Context, row dbsqlc.Datasource, blocked bool) (datasource.Instance, int) {
+func (s *Service) instanceOf(ctx context.Context, row dbsqlc.Datasource, blocked bool) (datasource.Instance, int, bool) {
 	instance := datasource.Instance{UID: row.Uid, Name: row.Name, Audience: datasource.Audience(row.Audience), Source: datasource.SourceApp}
 	if blocked {
 		instance.Datasource = datasource.NewUnavailable(row.Type, datasource.Errorf(datasource.ErrOutboundBlocked, "the address is not on the outbound allowlist"))
-		return instance, 0
+		return instance, 0, false
 	}
 	var def Definition
 	ds, total, err := s.open(ctx, row, &def)
+	if errors.Is(err, sealed.ErrKeyLookup) {
+		s.logger.Warn("stored datasource credentials cannot be looked up; trying again at the next sync", logattrs.Failure("datasource_key_lookup_failed", err, slog.String("uid", row.Uid), slog.String("type", row.Type))...)
+		instance.Datasource = datasource.NewUnavailable(row.Type, datasource.Errorf(datasource.ErrUnavailable, "the saved credentials could not be looked up; try again shortly"))
+		return instance, 0, true
+	}
 	if err != nil {
 		s.logger.Warn("stored datasource cannot be used", logattrs.Failure(failureCode(err), err, slog.String("uid", row.Uid), slog.String("type", row.Type))...)
 		instance.Datasource = datasource.NewUnavailable(row.Type, err)
-		return instance, 0
+		return instance, 0, false
 	}
 	instance.GrafanaUIDs = def.GrafanaUIDs
 	instance.Datasource = ds
-	return instance, total
+	return instance, total, false
 }
 
 func (s *Service) open(ctx context.Context, row dbsqlc.Datasource, def *Definition) (datasource.Datasource, int, error) {
@@ -261,6 +269,8 @@ func (s *Service) secretsOf(ctx context.Context, row dbsqlc.Datasource) (Secrets
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return secrets, datasource.Errorf(datasource.ErrNoSecretKey, "no secret key is set")
+	case errors.Is(err, sealed.ErrKeyLookup):
+		return secrets, err
 	case err != nil:
 		return secrets, datasource.Errorf(datasource.ErrUnreadable, "the sealed credentials cannot be read")
 	}

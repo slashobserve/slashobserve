@@ -289,8 +289,8 @@ func rolePolicyOf(cfg config.Config) (auth.RolePolicy, error) {
 	return policy, nil
 }
 
-func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Service, keyring *secretkeys.Keyring, cfg config.Config, logger *slog.Logger) error {
-	if err := resealStoredSecrets(ctx, keyring, logger); err != nil {
+func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Service, keyring *secretkeys.Keyring, served *workspace.Served, cfg config.Config, logger *slog.Logger) error {
+	if err := resealStoredSecrets(ctx, keyring, served, logger); err != nil {
 		return err
 	}
 	if err := authService.ReconcileRoles(ctx); err != nil {
@@ -408,7 +408,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	ctx = workspace.With(ctx, workspace.Default())
 	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
-	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()))
+	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()), logger)
 	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
@@ -440,7 +440,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	folderAccess := folders.NewAccess(database)
 	accessRequests := accessrequests.New(database, folderAccess)
 	authService.RecordChanges(database, accessrequests.ChangeLog{ChangeLog: activity.AuthChanges{}, Requests: accessRequests})
-	if err := reconcileStartup(ctx, database, authService, keyring, cfg, logger); err != nil {
+	if err := reconcileStartup(ctx, database, authService, keyring, served, cfg, logger); err != nil {
 		return err
 	}
 
@@ -1169,16 +1169,19 @@ func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacese
 	return applied, ws, nil
 }
 
-func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, logger *slog.Logger) error {
-	done, err := keyring.Reseal(ctx)
-	switch {
-	case errors.Is(err, sealed.ErrUnreadable):
-		logger.WarnContext(ctx, "the workspace secret key cannot be opened with SLASHOBSERVE_SECRET_KEY; stored secrets stay unreadable", logattrs.Failure("secret_key_unreadable", err)...)
-		return nil
-	case err != nil:
-		return withheld("secret_keys_failed", err)
-	case done.Unreadable > 0:
-		logger.WarnContext(ctx, "stored secrets cannot be read with SLASHOBSERVE_SECRET_KEY and were left as they are", slog.Int("count", done.Unreadable))
+func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, served *workspace.Served, logger *slog.Logger) error {
+	for _, w := range served.All() {
+		wctx := workspace.With(ctx, w)
+		if err := keyring.Ensure(wctx); err != nil {
+			return withheld("secret_keys_failed", err)
+		}
+		done, err := keyring.Reseal(wctx)
+		if err != nil {
+			return withheld("secret_keys_failed", err)
+		}
+		if done.Unreadable > 0 {
+			logger.WarnContext(wctx, "stored secrets cannot be read with SLASHOBSERVE_SECRET_KEY and were left as they are", slog.Int("count", done.Unreadable))
+		}
 	}
 	return nil
 }

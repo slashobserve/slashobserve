@@ -34,6 +34,7 @@ var headerMagic = [versionAt]byte{0xF0, 's', 'k'}
 var (
 	ErrNoKey      = errors.New("no secret key is set")
 	ErrUnreadable = errors.New("the sealed value cannot be read with the current secret key")
+	ErrKeyLookup  = errors.New("the workspace's secret key could not be looked up")
 )
 
 type Sealer interface {
