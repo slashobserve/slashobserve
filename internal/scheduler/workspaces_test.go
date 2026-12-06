@@ -120,3 +120,14 @@ func TestOneWorkspaceKeepsTheWholeContext(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAJobWithNoServedWorkspaceDoesNothing(t *testing.T) {
+	t.Parallel()
+	job := PerWorkspace(workspace.NewServed(), func(context.Context) error {
+		t.Error("the job ran without a workspace")
+		return nil
+	})
+	if err := job(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
