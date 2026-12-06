@@ -114,8 +114,36 @@ Any other `http` address is refused with `refusing plain http to <host>: use htt
 An address with credentials, a query or a fragment in it is refused too.
 The CLI drops the default ports `:443` and `:80` and a trailing `/`, and it keeps a path prefix.
 
-`observe logout` removes the saved key and keeps the saved server.
+`observe logout` removes the saved key and the person sign-in below, and keeps the saved server.
 The key stays valid on the server until someone revokes it.
+
+### Sign in as a person
+
+A service-account key never manages workspaces or install Admins.
+To run `observe workspaces`, `observe members` and `observe install-admins`, an install Admin signs the CLI in as themselves:
+
+```sh
+observe login --browser
+```
+
+The CLI opens the server in your browser and prints the address too, for a machine where no browser opens.
+Sign in there if you are not already, check that the page names your computer, and choose **Allow**.
+You see `Signed in to <server> as <name> until <time>`.
+
+The CLI waits on `127.0.0.1` for the browser to come back, for up to 10 minutes, and uses PKCE, so only this CLI can use the answer.
+Allow only a sign-in you just started yourself: any program on your computer can start one under any name.
+**Cancel** ends it, and the CLI says `the sign-in was cancelled in the browser`.
+
+The result is a person token, saved in `cli.json` under `person` with the server it belongs to.
+It works only for the workspaces, members and install-admins commands; every other command keeps using your key, and a request outside that scope answers `person_token_scope`.
+It lasts 12 hours by default, as the server's `SLASHOBSERVE_CLI_SESSION_TTL` sets, and is not renewed: run `observe login --browser` again when it expires.
+
+- `observe login --browser` keeps a saved key for the same server, and drops it when it signs in to another server.
+- `observe login` with a key keeps the person sign-in for the same server, and drops it for another server.
+- The CLI sends the person token only to the server it was saved for.
+- `observe logout` ends the person sign-in on the server too.
+  When the server cannot be reached, the CLI forgets the token anyway and says when it ends by itself.
+- Deactivation and **Sign out everywhere** end it as well.
 
 ## Send a prompt
 

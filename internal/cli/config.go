@@ -26,8 +26,26 @@ const (
 type fileConfig struct {
 	Server string
 	Token  string
+	Person *personToken
 
 	extra map[string]json.RawMessage
+}
+
+type personToken struct {
+	Server    string `json:"server"`
+	Token     string `json:"token"`
+	ID        string `json:"id"`
+	ExpiresAt string `json:"expires_at"`
+	Name      string `json:"name"`
+}
+
+func (p *personToken) savedFor(server *url.URL) bool {
+	return p != nil && savedServerIs(p.Server, server)
+}
+
+func savedServerIs(saved string, server *url.URL) bool {
+	parsed, err := normalizeServer(saved)
+	return err == nil && sameServer(parsed, server)
 }
 
 type settings struct {
@@ -67,6 +85,12 @@ func loadFileConfig(path string) (fileConfig, error) {
 			target = &cfg.Server
 		case strings.EqualFold(field.name, "token"):
 			target = &cfg.Token
+		case strings.EqualFold(field.name, "person"):
+			cfg.Person = nil
+			if err := json.Unmarshal(field.value, &cfg.Person); err != nil {
+				return fileConfig{}, fmt.Errorf("%s is not a valid CLI config (fix or delete it): field %q: %w", path, field.name, err)
+			}
+			continue
 		default:
 			if cfg.extra == nil {
 				cfg.extra = make(map[string]json.RawMessage)
@@ -135,21 +159,7 @@ func saveFileConfig(path string, cfg fileConfig) error {
 			return fmt.Errorf("restrict %s: %w", dir, err)
 		}
 	}
-	fields := make(map[string]json.RawMessage, len(cfg.extra)+2)
-	for name, raw := range cfg.extra {
-		fields[name] = raw
-	}
-	for name, value := range map[string]string{"server": cfg.Server, "token": cfg.Token} {
-		if value == "" {
-			continue
-		}
-		raw, err := json.Marshal(value)
-		if err != nil {
-			return fmt.Errorf("encode the config: %w", err)
-		}
-		fields[name] = raw
-	}
-	data, err := json.MarshalIndent(fields, "", "  ")
+	data, err := encodeConfig(cfg)
 	if err != nil {
 		return fmt.Errorf("encode the config: %w", err)
 	}
@@ -178,6 +188,31 @@ func saveFileConfig(path string, cfg fileConfig) error {
 	}
 	syncDir(dir)
 	return nil
+}
+
+func encodeConfig(cfg fileConfig) ([]byte, error) {
+	fields := make(map[string]json.RawMessage, len(cfg.extra)+3)
+	for name, raw := range cfg.extra {
+		fields[name] = raw
+	}
+	values := map[string]any{}
+	if cfg.Server != "" {
+		values["server"] = cfg.Server
+	}
+	if cfg.Token != "" {
+		values["token"] = cfg.Token
+	}
+	if cfg.Person != nil {
+		values["person"] = cfg.Person
+	}
+	for name, value := range values {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		fields[name] = raw
+	}
+	return json.MarshalIndent(fields, "", "  ")
 }
 
 func syncDir(dir string) {

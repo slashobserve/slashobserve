@@ -40,9 +40,10 @@ const (
 )
 
 const (
-	forbiddenRoleHint   = "This key's service account role does not allow it; an admin can change the role on the API keys page."
-	forbiddenManageHint = "It needs Manage on the folder, which a key has only as an Admin service account or on a folder its service account created."
-	forbiddenAccessHint = "This key cannot see that dashboard or its folder. A folder Admin or an instance Admin decides who sees a folder, but access lists name people and groups, which a key never matches, so use a key of an Admin service account or of the service account that created the folder."
+	forbiddenRoleHint    = "This key's service account role does not allow it; an admin can change the role on the API keys page."
+	forbiddenManageHint  = "It needs Manage on the folder, which a key has only as an Admin service account or on a folder its service account created."
+	personTokenScopeHint = "A person token from observe login --browser reaches only the workspaces, members and install-admins commands; use a service-account key for this one."
+	forbiddenAccessHint  = "This key cannot see that dashboard or its folder. A folder Admin or an instance Admin decides who sees a folder, but access lists name people and groups, which a key never matches, so use a key of an Admin service account or of the service account that created the folder."
 )
 
 type apiError struct {
@@ -100,6 +101,8 @@ func (e *apiError) hint() string {
 		return forbiddenAccessHint
 	case e.code == "outbound_domain_not_allowed":
 		return outboundDomainHint
+	case e.code == "person_token_scope":
+		return personTokenScopeHint
 	case e.code == "observation_thread_exists":
 		return e.threadExistsHint()
 	case e.code == "restricted_content":
@@ -232,7 +235,9 @@ func (c *client) newRequest(ctx context.Context, method, path string, query url.
 	if err != nil {
 		return nil, fmt.Errorf("build the request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", c.userAgent)
 	if payload != nil {

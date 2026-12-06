@@ -48,6 +48,8 @@ type app struct {
 	importing         importOptions
 	run               runOptions
 	withToken         bool
+	browserLogin      bool
+	openBrowser       func(string) error
 	annotating        annotateOptions
 	logs              logsOptions
 	metricsQuery      metricsQueryOptions
