@@ -246,7 +246,7 @@ func cleanRule(in RuleFilter) (RuleFilter, error) {
 	return in, err
 }
 
-func (s *Service) cleanTriggerOf(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, kind string, event *EventFilter, rule *RuleFilter, schedule *ScheduleFilter, cooldown *int, state *string, current *dbsqlc.AgentTrigger) (cleanTrigger, error) {
+func (s *Service) triggerBase(kind string, cooldown *int, state *string, current *dbsqlc.AgentTrigger) (cleanTrigger, error) {
 	out := cleanTrigger{kind: kind, state: TriggerActive}
 	if s.TriggersStartPaused && current == nil {
 		out.state = TriggerPaused
@@ -265,54 +265,75 @@ func (s *Service) cleanTriggerOf(ctx context.Context, owner auth.Principal, row 
 		out.state = *state
 	}
 	var err error
-	if out.cooldown, err = cleanCooldown(cooldown, fallback); err != nil {
+	out.cooldown, err = cleanCooldown(cooldown, fallback)
+	return out, err
+}
+
+func (s *Service) cleanTriggerOf(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, kind string, event *EventFilter, rule *RuleFilter, schedule *ScheduleFilter, cooldown *int, state *string, current *dbsqlc.AgentTrigger) (cleanTrigger, error) {
+	out, err := s.triggerBase(kind, cooldown, state, current)
+	if err != nil {
 		return out, err
 	}
+	var kindErr error
 	switch kind {
 	case KindEvent:
-		if event == nil {
-			return out, invalidTrigger("an event trigger needs an event filter")
-		}
-		clean, err := cleanEvent(*event)
-		if err != nil {
-			return out, err
-		}
-		if err := s.checkEventScope(ctx, owner, clean); err != nil {
-			return out, err
-		}
-		out.event = &clean
-		out.filter, err = json.Marshal(clean)
-		return out, err
+		kindErr = s.cleanEventTrigger(ctx, owner, event, &out)
 	case KindRule:
-		if rule == nil {
-			return out, invalidTrigger("a rule trigger needs a rule")
-		}
-		clean, err := cleanRule(*rule)
-		if err != nil {
-			return out, err
-		}
-		if len(row.DatasourceUids) > 0 && !slices.Contains(row.DatasourceUids, clean.DatasourceUID) {
-			return out, invalidTrigger("datasource %s is not one of this agent's datasources", clean.DatasourceUID)
-		}
-		if err := s.checkRuleRead(ctx, owner, clean); err != nil {
-			return out, err
-		}
-		out.rule = &clean
-		out.filter, err = json.Marshal(clean)
-		return out, err
+		kindErr = s.cleanRuleTrigger(ctx, owner, row, rule, &out)
 	case KindSchedule:
-		if schedule == nil {
-			return out, invalidTrigger("a schedule trigger needs an interval")
-		}
-		interval, err := cleanInterval(schedule.IntervalSeconds, "interval_seconds")
-		if err != nil {
-			return out, err
-		}
-		out.schedule = &ScheduleFilter{IntervalSeconds: interval}
-		out.filter, err = json.Marshal(out.schedule)
-		return out, err
+		kindErr = cleanScheduleTrigger(schedule, &out)
+	default:
+		kindErr = invalidTrigger("kind must be one of %s", strings.Join(kinds, ", "))
 	}
-	return out, invalidTrigger("kind must be one of %s", strings.Join(kinds, ", "))
+	return out, kindErr
+}
+
+func (s *Service) cleanEventTrigger(ctx context.Context, owner auth.Principal, event *EventFilter, out *cleanTrigger) error {
+	if event == nil {
+		return invalidTrigger("an event trigger needs an event filter")
+	}
+	clean, err := cleanEvent(*event)
+	if err != nil {
+		return err
+	}
+	if err := s.checkEventScope(ctx, owner, clean); err != nil {
+		return err
+	}
+	out.event = &clean
+	out.filter, err = json.Marshal(clean)
+	return err
+}
+
+func (s *Service) cleanRuleTrigger(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, rule *RuleFilter, out *cleanTrigger) error {
+	if rule == nil {
+		return invalidTrigger("a rule trigger needs a rule")
+	}
+	clean, err := cleanRule(*rule)
+	if err != nil {
+		return err
+	}
+	if len(row.DatasourceUids) > 0 && !slices.Contains(row.DatasourceUids, clean.DatasourceUID) {
+		return invalidTrigger("datasource %s is not one of this agent's datasources", clean.DatasourceUID)
+	}
+	if err := s.checkRuleRead(ctx, owner, clean); err != nil {
+		return err
+	}
+	out.rule = &clean
+	out.filter, err = json.Marshal(clean)
+	return err
+}
+
+func cleanScheduleTrigger(schedule *ScheduleFilter, out *cleanTrigger) error {
+	if schedule == nil {
+		return invalidTrigger("a schedule trigger needs an interval")
+	}
+	interval, err := cleanInterval(schedule.IntervalSeconds, "interval_seconds")
+	if err != nil {
+		return err
+	}
+	out.schedule = &ScheduleFilter{IntervalSeconds: interval}
+	out.filter, err = json.Marshal(out.schedule)
+	return err
 }
 
 func (s *Service) checkEventScope(ctx context.Context, owner auth.Principal, f EventFilter) error {
@@ -414,7 +435,7 @@ func (s *Service) CreateTrigger(ctx context.Context, by auth.Principal, agentID 
 	if err != nil {
 		return Trigger{}, err
 	}
-	params := dbsqlc.InsertAgentTriggerParams{AgentID: agentID, Kind: clean.kind, Filter: clean.filter, CooldownSeconds: int32(clean.cooldown), State: clean.state}
+	params := dbsqlc.InsertAgentTriggerParams{AgentID: agentID, Kind: clean.kind, Filter: clean.filter, CooldownSeconds: httpapi.Int32(clean.cooldown), State: clean.state}
 	if err := s.arm(ctx, &params, clean); err != nil {
 		return Trigger{}, err
 	}
@@ -470,13 +491,19 @@ func (s *Service) arm(ctx context.Context, params *dbsqlc.InsertAgentTriggerPara
 		params.CursorSeq = pgtype.Int8{Int64: head.Seq(), Valid: true}
 	case KindRule:
 		interval := time.Duration(clean.rule.IntervalSeconds) * time.Second
-		params.NextDueAt = pgtype.Timestamptz{Time: now.Add(rand.N(interval)), Valid: true}
+		params.NextDueAt = staggered(now, interval)
 		params.RuleState = pgtype.Text{String: RuleOK, Valid: true}
 	case KindSchedule:
 		params.NextDueAt = pgtype.Timestamptz{Time: now.Add(time.Duration(clean.schedule.IntervalSeconds) * time.Second), Valid: true}
 	}
 	return nil
 }
+
+func (p TriggerPatch) fitsKind(kind string) bool {
+	return (p.Event == nil || kind == KindEvent) && (p.Rule == nil || kind == KindRule) && (p.Schedule == nil || kind == KindSchedule)
+}
+
+func (p TriggerPatch) refilters() bool { return p.Event != nil || p.Rule != nil || p.Schedule != nil }
 
 func (s *Service) UpdateTrigger(ctx context.Context, by auth.Principal, agentID, id pgtype.UUID, in TriggerPatch) (Trigger, error) {
 	if in.empty() {
@@ -489,7 +516,7 @@ func (s *Service) UpdateTrigger(ctx context.Context, by auth.Principal, agentID,
 	if err := permit(by, row, ActionUpdate); err != nil {
 		return Trigger{}, err
 	}
-	if in.Event != nil && current.Kind != KindEvent || in.Rule != nil && current.Kind != KindRule || in.Schedule != nil && current.Kind != KindSchedule {
+	if !in.fitsKind(current.Kind) {
 		return Trigger{}, invalidTrigger("a %s trigger cannot take a filter of another kind", current.Kind)
 	}
 	owner, err := s.ownerOf(ctx, by, row)
@@ -501,39 +528,14 @@ func (s *Service) UpdateTrigger(ctx context.Context, by auth.Principal, agentID,
 		return Trigger{}, err
 	}
 	params := dbsqlc.UpdateAgentTriggerParams{
-		ID: id, AgentID: agentID, Filter: clean.filter, CooldownSeconds: int32(clean.cooldown), State: clean.state,
+		ID: id, AgentID: agentID, Filter: clean.filter, CooldownSeconds: httpapi.Int32(clean.cooldown), State: clean.state,
 		NextDueAt: current.NextDueAt, RuleState: current.RuleState, RuleSince: current.RuleSince, RuleFiringID: current.RuleFiringID, RuleValue: current.RuleValue,
 	}
-	refilter := in.Event != nil || in.Rule != nil || in.Schedule != nil
 	resumed := current.State == TriggerPaused && clean.state == TriggerActive
-	if refilter || resumed {
+	if in.refilters() || resumed {
 		s.rearm(&params, clean)
 	}
-	var updated dbsqlc.AgentTrigger
-	err = s.store.locked(ctx, agentID, func(dbsqlc.Agent) error { return nil }, func(q *dbsqlc.Queries, parent dbsqlc.Agent) error {
-		if updated, err = q.UpdateAgentTrigger(ctx, params); err != nil {
-			return err
-		}
-		if resumed && clean.kind == KindEvent {
-			head, _, err := s.Activity.Start(ctx, "")
-			if err != nil {
-				return err
-			}
-			if err := q.SetAgentTriggerCursor(ctx, dbsqlc.SetAgentTriggerCursorParams{
-				ID: id, CursorXid: pgtype.Uint64{Uint64: head.Xid(), Valid: true}, CursorSeq: head.Seq(),
-			}); err != nil {
-				return err
-			}
-		}
-		action := auditTriggerUpdate
-		switch {
-		case !refilter && in.CooldownSeconds == nil && resumed:
-			action = auditTriggerResume
-		case !refilter && in.CooldownSeconds == nil && current.State == TriggerActive && clean.state == TriggerPaused:
-			action = auditTriggerPause
-		}
-		return record(ctx, q, action, parent, map[string]any{"trigger_id": id.String(), "trigger_kind": current.Kind})
-	})
+	updated, err := s.saveTriggerUpdate(ctx, params, updateAction(in, current, clean, resumed), resumed && clean.kind == KindEvent, current.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Trigger{}, ErrTriggerNotFound
 	}
@@ -543,12 +545,54 @@ func (s *Service) UpdateTrigger(ctx context.Context, by auth.Principal, agentID,
 	return triggerOf(updated), nil
 }
 
+func (s *Service) saveTriggerUpdate(ctx context.Context, params dbsqlc.UpdateAgentTriggerParams, action audit.Action, parkCursor bool, kind string) (dbsqlc.AgentTrigger, error) {
+	var updated dbsqlc.AgentTrigger
+	err := s.store.locked(ctx, params.AgentID, func(dbsqlc.Agent) error { return nil }, func(q *dbsqlc.Queries, parent dbsqlc.Agent) error {
+		var err error
+		if updated, err = q.UpdateAgentTrigger(ctx, params); err != nil {
+			return err
+		}
+		if parkCursor {
+			if err := s.parkTriggerCursor(ctx, q, params.ID); err != nil {
+				return err
+			}
+		}
+		return record(ctx, q, action, parent, map[string]any{"trigger_id": params.ID.String(), "trigger_kind": kind})
+	})
+	return updated, err
+}
+
+func (s *Service) parkTriggerCursor(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) error {
+	head, _, err := s.Activity.Start(ctx, "")
+	if err != nil {
+		return err
+	}
+	return q.SetAgentTriggerCursor(ctx, dbsqlc.SetAgentTriggerCursorParams{
+		ID: id, CursorXid: pgtype.Uint64{Uint64: head.Xid(), Valid: true}, CursorSeq: head.Seq(),
+	})
+}
+
+func updateAction(in TriggerPatch, current dbsqlc.AgentTrigger, clean cleanTrigger, resumed bool) audit.Action {
+	onlyState := !in.refilters() && in.CooldownSeconds == nil
+	switch {
+	case onlyState && resumed:
+		return auditTriggerResume
+	case onlyState && current.State == TriggerActive && clean.state == TriggerPaused:
+		return auditTriggerPause
+	}
+	return auditTriggerUpdate
+}
+
+func staggered(now time.Time, interval time.Duration) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: now.Add(rand.N(interval)), Valid: true} //nolint:gosec // staggering when triggers are due needs no secure randomness
+}
+
 func (s *Service) rearm(p *dbsqlc.UpdateAgentTriggerParams, clean cleanTrigger) {
 	now := s.now()
 	switch clean.kind {
 	case KindRule:
 		interval := time.Duration(clean.rule.IntervalSeconds) * time.Second
-		p.NextDueAt = pgtype.Timestamptz{Time: now.Add(rand.N(interval)), Valid: true}
+		p.NextDueAt = staggered(now, interval)
 		p.RuleState = pgtype.Text{String: RuleOK, Valid: true}
 		p.RuleSince, p.RuleValue = pgtype.Timestamptz{}, pgtype.Float8{}
 	case KindSchedule:

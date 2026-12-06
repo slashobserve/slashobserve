@@ -5,8 +5,8 @@ import (
 	"errors"
 	"regexp"
 	"slices"
-	"strings"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -83,14 +83,8 @@ func NotReadable(err error) bool { return errors.Is(err, errNotReadable) }
 func UnavailableMessage(err error) string { return unavailableOf("", "", err).Message }
 
 func (s *Service) Series(ctx context.Context, req SeriesRequest) (SeriesAnswer, error) {
-	if !slices.Contains(Signals, req.Signal) {
-		return SeriesAnswer{}, invalidf("signal must be one of " + strings.Join(Signals, ", "))
-	}
-	if req.Service != "" && !ValidService(req.Service) {
-		return SeriesAnswer{}, invalidf("service is not a valid service name")
-	}
-	if req.Step < time.Minute || !req.To.After(req.From) || int(req.To.Sub(req.From)/req.Step) > MaxSeriesPoints {
-		return SeriesAnswer{}, invalidf("the series needs a step of at least a minute and at most " + strconv.Itoa(MaxSeriesPoints) + " points")
+	if err := req.check(); err != nil {
+		return SeriesAnswer{}, err
 	}
 	in, err := s.seriesSource(ctx, req.DatasourceUID)
 	if err != nil {
@@ -118,6 +112,23 @@ func (s *Service) Series(ctx context.Context, req SeriesRequest) (SeriesAnswer, 
 	if err != nil {
 		return SeriesAnswer{}, err
 	}
+	return answerOf(frames), nil
+}
+
+func (req SeriesRequest) check() error {
+	if !slices.Contains(Signals, req.Signal) {
+		return invalidf("signal must be one of " + strings.Join(Signals, ", "))
+	}
+	if req.Service != "" && !ValidService(req.Service) {
+		return invalidf("service is not a valid service name")
+	}
+	if req.Step < time.Minute || !req.To.After(req.From) || int(req.To.Sub(req.From)/req.Step) > MaxSeriesPoints {
+		return invalidf("the series needs a step of at least a minute and at most " + strconv.Itoa(MaxSeriesPoints) + " points")
+	}
+	return nil
+}
+
+func answerOf(frames []datasource.Frame) SeriesAnswer {
 	out := SeriesAnswer{ByService: map[string][]Point{}}
 	for _, f := range frames {
 		name := f.Labels[serviceLabel]
@@ -136,7 +147,7 @@ func (s *Service) Series(ctx context.Context, req SeriesRequest) (SeriesAnswer, 
 		}
 	}
 	out.Truncated = out.Truncated || len(out.ByService) >= MaxReadServices
-	return out, nil
+	return out
 }
 
 func seriesQuery(m spanMetrics, signal, service string) (string, error) {

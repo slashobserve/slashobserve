@@ -405,12 +405,11 @@ func TestAnEventCauseDropsSelfTriggersAndCarriesTheHop(t *testing.T) {
 
 func TestAWakeFollowsTheBrakesInOrder(t *testing.T) {
 	type step struct {
-		cooldown int
-		hop      int
-		key      string
-		before   func(e *triggerEnv, agent Agent)
-		advance  time.Duration
-		reason   string
+		hop     int
+		key     string
+		before  func(e *triggerEnv, agent Agent)
+		advance time.Duration
+		reason  string
 	}
 	steady := func(*triggerEnv, Agent) {}
 	for name, c := range map[string]struct {

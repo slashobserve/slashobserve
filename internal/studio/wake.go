@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -89,7 +90,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 	}
 	params := dbsqlc.InsertAgentTriggerFiringParams{
 		AgentID: row.ID, TriggerID: c.Trigger.ID, TriggerKind: c.Trigger.Kind, Outcome: OutcomeWoke, Reason: reason,
-		Summary: shorten(c.Summary, maxSummaryRunes), DedupeKey: c.Key, Hop: int32(hop),
+		Summary: shorten(c.Summary, maxSummaryRunes), DedupeKey: c.Key, Hop: httpapi.Int32(hop),
 	}
 	if reason != "" {
 		params.Outcome = OutcomeRefused
@@ -124,18 +125,30 @@ func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int)
 		}
 	}
 	owner, remaining, err := s.prepareRun(ctx, auth.Principal{}, row)
-	var refused *InvalidInputError
-	switch {
-	case errors.As(err, &refused) && refused.Code == CodeStopped:
-		return string(StateStoppedLostAccess), auth.Principal{}, 0, nil
-	case errors.As(err, &refused) && refused.Code == CodeBudgetSpent:
-		return ReasonBudgetSpent, auth.Principal{}, 0, nil
-	case errors.As(err, &refused) && refused.Code == CodeModelUnpriced:
-		return ReasonModelUnpriced, auth.Principal{}, 0, nil
-	case err != nil:
-		return "", auth.Principal{}, 0, err
+	if err != nil {
+		reason, known := preparationRefusal(err)
+		if !known {
+			return "", auth.Principal{}, 0, err
+		}
+		return reason, auth.Principal{}, 0, nil
 	}
 	return "", owner, remaining, nil
+}
+
+func preparationRefusal(err error) (string, bool) {
+	var refused *InvalidInputError
+	if !errors.As(err, &refused) {
+		return "", false
+	}
+	switch refused.Code {
+	case CodeStopped:
+		return string(StateStoppedLostAccess), true
+	case CodeBudgetSpent:
+		return ReasonBudgetSpent, true
+	case CodeModelUnpriced:
+		return ReasonModelUnpriced, true
+	}
+	return "", false
 }
 
 func (s *Service) recentlyRefused(ctx context.Context, t dbsqlc.AgentTrigger, now time.Time) bool {
@@ -165,7 +178,7 @@ func (s *Service) addEpisode(ctx context.Context, owner auth.Principal, row dbsq
 		return
 	}
 	params.BlockID = id
-	params.BlockVersion = pgtype.Int4{Int32: int32(block.Version), Valid: true}
+	params.BlockVersion = pgtype.Int4{Int32: httpapi.Int32(block.Version), Valid: true}
 }
 
 func episodeText(agent, summary string, firedAt time.Time, resolvedAt *time.Time) string {
@@ -303,5 +316,5 @@ func (s *Service) closeEpisode(ctx context.Context, row dbsqlc.Agent, firing dbs
 			slog.String("saved_agent_id", row.ID.String()), slog.Any("cause", err))
 		return firing.BlockVersion
 	}
-	return pgtype.Int4{Int32: int32(block.Version), Valid: true}
+	return pgtype.Int4{Int32: httpapi.Int32(block.Version), Valid: true}
 }

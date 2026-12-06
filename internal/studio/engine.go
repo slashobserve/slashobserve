@@ -29,11 +29,10 @@ const (
 )
 
 type tick struct {
-	now     time.Time
-	agents  map[pgtype.UUID]*dbsqlc.Agent
-	owners  map[pgtype.UUID]*auth.Principal
-	reads   map[ruleRead]*seriesResult
-	pending []dbsqlc.AgentTrigger
+	now    time.Time
+	agents map[pgtype.UUID]*dbsqlc.Agent
+	owners map[pgtype.UUID]*auth.Principal
+	reads  map[ruleRead]*seriesResult
 }
 
 type ruleRead struct {

@@ -72,8 +72,8 @@ func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtyp
 	return s.priced(ctx, row.CostCapUsd, agentID, out)
 }
 
-func (s *Service) priced(ctx context.Context, cap float64, agentID pgtype.UUID, out Backtest) (Backtest, error) {
-	out.UpperBoundUSD = cap * float64(out.WouldWake)
+func (s *Service) priced(ctx context.Context, perRun float64, agentID pgtype.UUID, out Backtest) (Backtest, error) {
+	out.UpperBoundUSD = perRun * float64(out.WouldWake)
 	costs, err := s.store.db.Queries().AgentRunCosts(ctx, agentID.String())
 	if err != nil {
 		return out, fmt.Errorf("read what past runs of the agent cost: %w", err)
