@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -449,12 +450,38 @@ func TestWatchProvisionsTheDirectoryAtOnce(t *testing.T) {
 		}
 		runtimeYield()
 	}
+	if err := e.prov.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	cancel()
 	<-done
 	e.logs.Find(t, "dashboard provisioning configured")
-	if got := e.applyAudits(t); len(got) != 1 {
-		t.Errorf("a watch run is not audited as unchanged: %q", got)
+	if got, want := e.applyAudits(t), []string{"success//system", "success/unchanged/system"}; !slices.Equal(got, want) {
+		t.Errorf("audits = %q, want the watch's save and then only the requested run as unchanged: %q", got, want)
 	}
+}
+
+func TestWatchLogsARunThatFailsAndKeepsWatching(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.write(t, "home.json", board("Home", "up"))
+	e.db.Exec(t, `DROP TABLE provision_errors CASCADE`)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.prov.Watch(ctx)
+	}()
+	deadline := time.Now().Add(20 * time.Second)
+	for !strings.Contains(e.logs.String(), "provisioning run failed") {
+		if time.Now().After(deadline) {
+			t.Fatal("watch never logged the failed run")
+		}
+		runtimeYield()
+	}
+	cancel()
+	<-done
+	e.logs.AssertSafeFailure(t, e.logs.Find(t, "provisioning run failed"), "provision_failed")
 }
 
 func runtimeYield() { <-time.After(10 * time.Millisecond) }
