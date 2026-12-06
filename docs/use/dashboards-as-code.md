@@ -6,6 +6,14 @@ description: Export a folder's dashboards to ObserveSpec files, keep them in Git
 A dashboard is an [ObserveSpec](../concepts/observespec.md) JSON document, so a folder of dashboards fits in a Git repository as a folder of files.
 `observe dashboards export` writes a folder's dashboards to files, and `observe dashboards apply` saves the files back as dashboards.
 Both run with the [CLI](cli.md) and act with the folder access of the person or key running them.
+This page helps an engineer keep a team's dashboards in Git and apply them from a laptop or a CI job.
+
+## Before you start
+
+- Install the [CLI](cli.md) and sign in, as [CLI](cli.md#sign-in) shows.
+- To export, you need the Viewer role or higher.
+- To apply, you need the Editor role and edit access to the folder.
+- For a CI job, create a service-account key with the Editor role; [Apply from GitHub Actions](#apply-from-github-actions) shows how.
 
 ## Export a folder to files
 
@@ -214,3 +222,10 @@ A refused file answers with an error code:
 
 `GET /api/v1/provision/applied?folder_id=<folder id>` lists the paths applied to the dashboards now in a folder.
 Export uses it to keep their file names, and it needs the Viewer role.
+
+## See also
+
+- [ObserveSpec](../concepts/observespec.md) describes the document each file holds.
+- [Import Grafana dashboards](import-grafana.md) brings a Grafana dashboard in as a Spec.
+- [CLI](cli.md#keep-dashboards-as-files) lists the dashboard commands.
+- [Provisioning](../operate/provisioning.md) loads dashboards when the server starts.

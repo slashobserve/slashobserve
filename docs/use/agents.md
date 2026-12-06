@@ -10,7 +10,13 @@ Three kinds of agent can do work in a workspace.
 - A service account that takes runs is a bot with its own key.
 
 The **Agents** page puts the three in one place.
-Use it to see who is working, what it cost and what failed, to connect a new agent, and to choose how a connected agent saves.
+This page helps anyone in a workspace see who is working, what it cost and what failed, connect a new agent, and choose how a connected agent saves.
+
+## Before you start
+
+- You need the Viewer role or higher and a signed-in person; a service-account key gets 403 `user_session_required`.
+- For the Observe Agent to show On, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+- To connect an agent, have an MCP client such as Claude Code installed.
 
 ## See your agents
 
@@ -31,8 +37,7 @@ With no connection, the page says "No connected agents yet."
 **Service accounts that take runs** lists each account with its status.
 An Admin also sees its runs and failures for the last 7 days, and an **API keys** link that opens the page that creates keys (`/keys`).
 
-The page and `GET /api/v1/agents` need the Viewer role or higher and a signed-in person.
-A service-account key gets 403 `user_session_required`.
+The page and `GET /api/v1/agents` need a signed-in person.
 
 ## Connect an agent
 
@@ -199,3 +204,10 @@ It also lists the runs any agent is doing on dashboards and observations you cre
 - Unless you are an Admin, someone else's run is left out when it is `restricted` or its answer is kept with Admins for what it is about; see [Chat](chat.md).
 - An Admin gets no wider list here, because the Agent Studio already shows the whole workspace.
 - It needs a signed-in person, and a service-account key gets 403 `user_session_required`.
+
+## See also
+
+- [MCP](mcp.md) connects clients and lists the tools an agent can call.
+- [Agent Studio](studio.md) saves agents that watch part of your data.
+- [Chat and follow-ups](chat.md) asks the Observe Agent for a dashboard or an answer.
+- [Service-account keys](../operate/service-account-keys.md) creates the keys a bot uses.

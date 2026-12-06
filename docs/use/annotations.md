@@ -9,10 +9,16 @@ Charts draw it as a marker, so you can see a deploy beside the spike it caused.
 Annotations are stored on the server beside your dashboards and never inside a dashboard's [ObserveSpec](../concepts/observespec.md).
 Adding one saves no version.
 You add, edit and delete them from the dashboard, the CLI and the HTTP API, and an MCP client can add, list and edit them.
+This page helps an Editor or an Admin mark events on charts, and helps anyone who can see a dashboard read and filter its markers.
+
+## Before you start
+
+- To add an annotation on a dashboard, you need Edit on the dashboard's folder; see [Folders](../teams/folders.md).
+- To add one on every dashboard, you need the Editor role or higher; see [Roles](../teams/roles.md).
+- To add one from a terminal or a pipeline, install the [CLI](cli.md) and set a [service-account key](../operate/service-account-keys.md) in `OBSERVE_TOKEN`.
+- To add one from an MCP client, connect it as [MCP](mcp.md) shows.
 
 ## Add an annotation on a dashboard
-
-You need Edit on the dashboard's folder; see [Folders](../teams/folders.md).
 
 1. Open the dashboard and choose **Add annotation** in the top row.
    A form opens with the fields **What happened**, **From**, **To (optional)** and **Tags**.
@@ -286,3 +292,10 @@ A moment counts as a range of one instant.
 | 422 `invalid_panel_id` | `panel_id` is not 1 to 64 characters without NUL, or has no `dashboard_id`. |
 | 422 `unknown_panel` | `panel_id` is not a panel of the dashboard's latest version. |
 | 422 `invalid_request` | An update gives neither `text` nor `tags`. |
+
+## See also
+
+- [Comments, agent requests and versions](review.md#annotations) shows annotations in the dashboard's Activity tab.
+- [Activity](activity.md) records each annotation event.
+- [CLI](cli.md#annotations) lists the annotation commands.
+- [MCP](mcp.md) lists the annotation tools.

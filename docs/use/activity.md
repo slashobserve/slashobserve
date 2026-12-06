@@ -4,10 +4,16 @@ description: Read and follow what changed in your workspace, from dashboard save
 ---
 
 The activity log lists everything that changed in your workspace, in the order it happened: dashboard saves, comments, agent runs and, for Admins, changes to people and access.
-Use it to see who changed what and when, to watch an agent run fail, or to send those events to another system.
+This page helps anyone in a workspace see who changed what and when, watch an agent run fail, or send those events to another system, and it helps an Admin read the audit trail.
 
 A change and its event are written in the same transaction, so the log never shows something that did not happen and never misses something that did.
 You see only the events of folders you can view; [Who sees an event](#who-sees-an-event) has the rules.
+
+## Before you start
+
+- You need the Viewer role or higher to read the log.
+- To read the log from a terminal, install the CLI and sign in once with a service-account key, as [CLI](cli.md#sign-in) shows.
+- To read the audit trail, the audit folder or the admin changes, you need the Admin role.
 
 ## See what changed
 
@@ -540,3 +546,10 @@ A stream that resumes with the `Last-Event-ID` of a deleted event gets `reset`.
 Suggestions and the progress of an agent's build are not events.
 The dashboard stream behind the web app is a separate stream.
 It still carries comment and revision updates for the dashboard you have open.
+
+## See also
+
+- [Inbox](inbox.md) shows what asks something of you, read over this log.
+- [Webhooks](webhooks.md) sends these events to another system.
+- [Comments, agent requests and versions](review.md) describes the Activity tab of a dashboard.
+- [CLI](cli.md#activity) lists the `observe activity` and audit commands.
