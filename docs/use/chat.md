@@ -11,6 +11,16 @@ For a first run, follow [Your first dashboard](../get-started/first-dashboard.md
 
 The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) and over HTTP (`POST /api/v1/observe`); [Use the chat from the CLI, MCP or HTTP](#use-the-chat-from-the-cli-mcp-or-http) shows each.
 
+This page helps anyone who wants a dashboard or an answer from the agent ask for it, follow the build, share the answer and manage their chats.
+
+## Before you start
+
+- The server needs a model; see [LLM providers](../connect/llm-providers.md).
+- Connect at least one datasource you can read; the agent does not answer from memory, and the box is disabled without one.
+  See [Datasources in the app](../connect/datasources-in-the-app.md).
+- Any signed-in role, Viewers included, can ask from Home or the Ask page; a chat about a dashboard needs Comment on its folder, and a change from an answer needs the access [Change a dashboard from an answer](#change-a-dashboard-from-an-answer) names.
+- To use the chat from a terminal, install the [CLI](cli.md) and sign in.
+
 ## Set the scope
 
 A bar above the box holds the chat's scope as three pills: the window, the datasources with their health, and the services, such as "Last 1h 20:19 to 21:19 IST", "Datasources 5 of 5" and "Services checkout +2".
@@ -1385,3 +1395,11 @@ Pins are made in the web app only; over HTTP, `GET /api/v1/chats/{id}/pins` list
 **Ask about this chart** in a panel's **Evidence actions** opens a side panel where you write a question about that panel.
 **Ask** sends it as your next turn in this chat, starting with the panel's label, title, window and first query, so the agent knows which evidence you mean, such as `About evidence E1 "Checkout 5xx per minute" of your answer above`.
 It is offered in your own chat while no turn is running, and the answer arrives in the chat like any follow-up.
+
+## See also
+
+- [Home](home.md) and [Ask and comment on a dashboard](ask-and-comment.md) start a chat from the app.
+- [Investigate](investigate.md) asks a question and keeps the finding.
+- [Comments, agent requests and versions](review.md) shows what the agent did to a dashboard.
+- [Observations](observations.md) holds a saved answer.
+- [Your first dashboard](../get-started/first-dashboard.md) walks a first run.
