@@ -23,6 +23,7 @@ import {
   useSaveInvite,
   type Invite,
 } from "./invites"
+import { usePeopleScope } from "./person-lifecycle"
 import { RoleSelect } from "./role-select"
 
 const defaultRole: Role = "viewer"
@@ -63,6 +64,7 @@ export function InviteButton() {
   const [role, setRole] = useState<Role>(defaultRole)
   const [problem, setProblem] = useState<string | null>(null)
   const [saved, setSaved] = useState<Invite | null>(null)
+  const { workspace } = usePeopleScope()
 
   function close() {
     setOpen(false)
@@ -105,7 +107,11 @@ export function InviteButton() {
           {saved === null ? (
             <form noValidate onSubmit={submit} className="grid gap-4">
               <DialogHeader>
-                <DialogTitle>Invite people</DialogTitle>
+                <DialogTitle>
+                  {workspace === null
+                    ? "Invite people"
+                    : `Invite to ${workspace}`}
+                </DialogTitle>
                 <DialogDescription>
                   No email is sent. Share the sign-in link; the role applies
                   when they first sign in with this email, verified by your

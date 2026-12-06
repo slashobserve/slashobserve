@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { base } from "@/lib/workspace-base"
+import { base, slugOf } from "@/lib/workspace-base"
 import { myWorkspacesQuery, type MemberWorkspace } from "@/workspaces/queries"
 import { WorkspaceList } from "@/workspaces/workspace-list"
 import { WorkspaceMark } from "@/workspaces/workspace-mark"
@@ -25,10 +25,6 @@ type Switch =
       workspaces: readonly MemberWorkspace[]
       manage: boolean
     }
-
-function slugOf(workspaceBase: string): string | null {
-  return workspaceBase === "" ? null : workspaceBase.slice("/w/".length)
-}
 
 function useWorkspaceSwitch(workspaceBase: string): Switch {
   const { principal } = useRouteContext({ from: "/_authed" })
