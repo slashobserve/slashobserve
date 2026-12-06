@@ -322,6 +322,11 @@ const schemaAppliedList = z.strictObject({ applied: z.array(z.strictObject({ pat
 const schemaDraftQueryRequest = z.strictObject({ question: z.string(), from: z.exactOptional(z.string()), to: z.exactOptional(z.string()), signal: z.exactOptional(z.enum(["logs","traces","metrics"])) })
 const schemaTraceFilters = z.strictObject({ service: z.exactOptional(z.string()), span: z.exactOptional(z.string()), min: z.exactOptional(z.string()), max: z.exactOptional(z.string()), errors: z.exactOptional(z.boolean()) })
 const schemaDraftQuery = z.strictObject({ query: z.string(), language: z.enum(["logql","clickhouse_sql","traceql","promql","kql","filters"]), trace_filters: z.nullable(schemaTraceFilters), explanation: z.string(), warnings: z.array(z.string()) })
+const schemaSavedAgentDraft = z.strictObject({ number: z.number(), name: z.string(), instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), triggers: z.array(schemaCreateSavedAgentTriggerRequest), cost_cap_usd: z.number(), monthly_cap_usd: z.number(), acts_as: z.strictObject({ kind: z.string(), id: z.string(), name: z.string() }), writes_to: z.strictObject({ observation_title: z.string() }), changed: z.array(z.enum(["name","instructions","datasources","folders","tools","triggers","budget"])), left_out: z.array(z.string()) })
+const schemaDraftSavedAgentRequest = z.strictObject({ request: z.string(), previous: z.exactOptional(schemaSavedAgentDraft), build_new: z.exactOptional(z.boolean()) })
+const schemaExistingSavedAgent = z.strictObject({ id: z.string(), name: z.string(), state: z.enum(["active","paused","paused_budget","paused_admin","stopped_lost_access"]), trigger_kind: z.enum(["event","rule"]) })
+const schemaSavedAgentDraftResult = z.strictObject({ draft: z.nullable(schemaSavedAgentDraft), existing: z.array(schemaExistingSavedAgent) })
+const schemaCannotDraft = z.strictObject({ error: z.string(), code: z.literal("cannot_draft"), reason: z.string() })
 const schemaCannotTranslate = z.strictObject({ error: z.string(), code: z.literal("cannot_translate"), reason: z.string() })
 const schemaObservationAction = z.enum(["update","move","resolve","reopen","publish","delete"])
 const schemaObservationBlockKind = z.enum(["text","panel","snapshot","run"])
@@ -688,6 +693,11 @@ export const componentSchemas = {
   DraftQueryRequest: schemaDraftQueryRequest,
   TraceFilters: schemaTraceFilters,
   DraftQuery: schemaDraftQuery,
+  SavedAgentDraft: schemaSavedAgentDraft,
+  DraftSavedAgentRequest: schemaDraftSavedAgentRequest,
+  ExistingSavedAgent: schemaExistingSavedAgent,
+  SavedAgentDraftResult: schemaSavedAgentDraftResult,
+  CannotDraft: schemaCannotDraft,
   CannotTranslate: schemaCannotTranslate,
   ObservationAction: schemaObservationAction,
   ObservationBlockKind: schemaObservationBlockKind,
@@ -836,6 +846,7 @@ export const responseSchemas = {
   "/datasources/{uid}/log-patterns": { post: { 200: schemaLogPatterns, 400: schemaPanelDataError, 401: schemaError, 404: schemaPanelDataError, 413: schemaError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/datasources/{uid}/tail": { get: { 200: null, 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 503: schemaError, 504: schemaError } },
   "/datasources/{uid}/draft-query": { post: { 200: schemaDraftQuery, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaCannotTranslate, 429: schemaError, 500: schemaError, 502: schemaError, 503: schemaError, 504: schemaError } },
+  "/saved-agents/draft": { post: { 200: schemaSavedAgentDraftResult, 400: schemaError, 401: schemaError, 403: schemaError, 413: schemaError, 422: schemaCannotDraft, 429: schemaError, 500: schemaError, 502: schemaError, 503: schemaError, 504: schemaError } },
   "/datasources/{uid}/metrics": { get: { 200: z.strictObject({ datasource: z.string(), metrics: z.array(schemaMetricName), truncated: z.boolean() }), 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
   "/datasources/{uid}/schema": { get: { 200: z.union([schemaDatasourceTables, schemaDatasourceColumns, schemaDatasourceSpanSchema]), 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
   "/datasources/{uid}/sample": { get: { 200: schemaDatasourceSample, 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },

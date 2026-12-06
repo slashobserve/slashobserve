@@ -2231,6 +2231,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft a saved agent from a plain request, saving nothing.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check and is recorded as `saved_agent.draft_build_new`. The check runs after the model has drafted, so it costs that call. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`.
+         */
+        post: operations["draftSavedAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/datasources/{uid}/metrics": {
         parameters: {
             query?: never;
@@ -10272,6 +10292,57 @@ export interface components {
             max?: string;
             errors?: boolean;
         };
+        DraftSavedAgentRequest: {
+            /** @description What to watch and what is worth reporting, or with `previous` the change to make. */
+            request: string;
+            previous?: components["schemas"]["SavedAgentDraft"];
+            /** @description Draft a new agent even when a saved agent already has the same rule on the same datasources; recorded in the audit trail. */
+            build_new?: boolean;
+        };
+        SavedAgentDraft: {
+            number: number;
+            name: string;
+            instructions: string;
+            datasource_uids: string[];
+            folder_ids: string[];
+            tools: string[];
+            triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
+            cost_cap_usd: number;
+            monthly_cap_usd: number;
+            acts_as: {
+                kind: string;
+                id: string;
+                name: string;
+            };
+            writes_to: {
+                /** @description The agent's own observation, made when the draft is saved and named after the agent. */
+                observation_title: string;
+            };
+            /** @description What this draft changed from `previous`; empty for the first draft. */
+            changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "triggers" | "budget")[];
+            /** @description Picks the caller cannot use, which were dropped, such as `datasource loki`. */
+            left_out: string[];
+        };
+        ExistingSavedAgent: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            /** @enum {string} */
+            trigger_kind: "event" | "rule";
+        };
+        SavedAgentDraftResult: {
+            /** @description Null when `existing` is not empty. */
+            draft: components["schemas"]["SavedAgentDraft"] | null;
+            existing: components["schemas"]["ExistingSavedAgent"][];
+        };
+        CannotDraft: {
+            error: string;
+            /** @enum {string} */
+            code: "cannot_draft";
+            reason: string;
+        };
         CannotTranslate: {
             error: string;
             /** @enum {string} */
@@ -17112,6 +17183,88 @@ export interface operations {
             };
             500: components["responses"]["Internal"];
             /** @description The model provider failed (`provider_error`), or every read of the datasource failed, with the datasource's own code such as `datasource_unavailable`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No model is configured on this server (`agent_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The draft did not finish within its 60 second deadline (`draft_timeout`). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    draftSavedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSavedAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft, or the saved agents that already cover it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentDraftResult"];
+                };
+            };
+            /** @description The body is malformed or fails validation (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["TooLarge"];
+            /** @description The request could not become an agent (`cannot_draft`, with `reason`), or the drafted agent still failed the create checks after one correction. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CannotDraft"];
+                };
+            };
+            /** @description The caller has 3 drafts in flight or has used the 60 drafts of this clock hour (`too_many_requests`), or the server process has 10 in flight (`agent_busy`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description The model provider failed (`provider_error`). */
             502: {
                 headers: {
                     [name: string]: unknown;

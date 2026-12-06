@@ -22,8 +22,20 @@ func TestSavedAgents(t *testing.T) {
 	if err := os.WriteFile(triggersFile, []byte(`[{"kind":"schedule","schedule":{"interval_seconds":300}}]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	bareFile := filepath.Join(t.TempDir(), "bare.json")
+	if err := os.WriteFile(bareFile, []byte(`{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notJSON := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(notJSON, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	badTriggersFile := filepath.Join(t.TempDir(), "bad.json")
 	if err := os.WriteFile(badTriggersFile, []byte(`{"kind":"schedule"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	previousFile := filepath.Join(t.TempDir(), "previous.json")
+	if err := os.WriteFile(previousFile, []byte(`{"draft":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[]},"existing":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runCases(t, []cliCase{
@@ -69,6 +81,32 @@ func TestSavedAgents(t *testing.T) {
 		},
 		{name: "create refuses a missing triggers file", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--triggers-file", triggersFile + ".none"}, code: 2, err: "cannot read " + triggersFile + ".none: open " + triggersFile + ".none: no such file or directory\n"},
 		{name: "create refuses a triggers file that is not a list", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--triggers-file", badTriggersFile}, code: 2, err: "--triggers-file must hold a JSON list of trigger bodies: json: cannot unmarshal object into Go value of type []map[string]interface {}\n"},
+		{
+			name:  "draft prints the draft and saves nothing",
+			args:  []string{"agents", "draft", "tell me when checkout errors pass 2%"},
+			calls: []call{{req: "POST saved-agents/draft", body: `{"request":"tell me when checkout errors pass 2%"}`, reply: `{"draft":{"number":1,"name":"Checkout errors","instructions":"Watch checkout.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[{"kind":"rule","rule":{"datasource_uid":"prom","signal":"error_rate","service":"checkout","comparison":"above","threshold":0.02,"hold_seconds":300,"interval_seconds":60}}],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"` + id2 + `","name":"Ed"},"writes_to":{"observation_title":"Checkout errors"},"changed":[],"left_out":["datasource loki"]},"existing":[]}`}},
+			out:   "Draft 1: Checkout errors\nreads: prom\nwakes on: checkout error_rate above 0.02\nbudget: $1.00 a run, $50.00 a month\nleft out: datasource loki\n",
+		},
+		{
+			name:  "draft lists the agents that already watch the same rule",
+			args:  []string{"agents", "draft", "checkout errors", "--build-new"},
+			calls: []call{{req: "POST saved-agents/draft", body: `{"build_new":true,"request":"checkout errors"}`, reply: `{"draft":null,"existing":[{"id":"` + id1 + `","name":"Checkout","state":"active","trigger_kind":"rule"}]}`}},
+			out:   "Saved agents that already watch this (use --build-new to draft another):\n" + id1 + "  Checkout  active\n",
+		},
+		{
+			name:  "draft sends the previous draft from the whole answer in a file",
+			args:  []string{"agents", "draft", "raise it", "--previous-file", previousFile},
+			calls: []call{{req: "POST saved-agents/draft", body: `{"previous":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[]},"request":"raise it"}`, reply: `{"draft":null,"existing":[]}`}},
+			out:   "Saved agents that already watch this (use --build-new to draft another):\n",
+		},
+		{
+			name:  "draft sends the previous draft from a file holding only the draft",
+			args:  []string{"agents", "draft", "raise it", "--previous-file", bareFile},
+			calls: []call{{req: "POST saved-agents/draft", body: `{"previous":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[]},"request":"raise it"}`, reply: `{"draft":null,"existing":[]}`}},
+			out:   "Saved agents that already watch this (use --build-new to draft another):\n",
+		},
+		{name: "draft needs a request", args: []string{"agents", "draft", " "}, code: 2, err: "the request must not be empty\n"},
+		{name: "draft refuses a previous file that is not JSON", args: []string{"agents", "draft", "x", "--previous-file", notJSON}, code: 2, err: "--previous-file must hold a draft as JSON: invalid character 'o' in literal null (expecting 'u')\n"},
 		{name: "create needs a name", args: []string{"agents", "create", "--instructions", "x"}, code: 2, err: "--name <name> is required\n"},
 		{name: "create needs instructions", args: []string{"agents", "create", "--name", "n"}, code: 2, err: "--instructions <text> or --instructions-file <path> is required\n"},
 		{name: "create refuses both instruction sources", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--instructions-file", file}, code: 2, err: "--instructions and --instructions-file exclude each other\n"},

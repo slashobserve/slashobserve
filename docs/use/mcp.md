@@ -336,6 +336,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
+- Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
 - Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
   A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
@@ -610,6 +611,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `diff_dashboard_versions` | Viewer |
 | `discard_block` | Viewer |
 | `discard_proposal` | Viewer |
+| `draft_agent` | Viewer |
 | `draft_query` | Viewer |
 | `duplicate_dashboard` | Viewer |
 | `edit_comment` | Viewer |
@@ -1433,6 +1435,25 @@ Saves a logs, trace or metrics search with a title, so people can open it from t
   They refuse a lint error with 422 `query_invalid` and answer a repeat with 200 and `replayed` true.
   A person's browser session saves as before.
 - No MCP tool renames or deletes a saved search, so people do that in the web app or with the CLI.
+
+#### `draft_agent`
+
+Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **Describe** in the [Agent Studio](studio.md#describe) does, and saves nothing.
+It needs an Editor, and a run cannot call it, because a run's cost is counted once for the run and `draft_agent` makes model calls outside it.
+
+- The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
+  Its fields are those of `create_saved_agent`, so save it by passing them as they are.
+- It picks only datasources, folders and tools the caller can use.
+  A pick the caller cannot use is dropped and named in `left_out`, and the server checks the rest the way `create_saved_agent` will.
+  Every draft has both budgets.
+- Send `previous`, the draft returned before, with the request as a change: the next draft has the next number and `changed` names what moved.
+- When a saved agent the caller can view already has the same rule on the same datasources, the answer holds `existing` and `draft` is null.
+  Send `build_new` true to draft a new one anyway, which is recorded in the audit trail as `saved_agent.draft_build_new`.
+  The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call.
+- It spends at most two of this server's model calls, counts with `draft_query` toward the hourly limit, and stops after 60 seconds.
+- A request it cannot turn into an agent returns the tool error `cannot_draft` with the reason.
+  A server with no model returns `agent_unavailable`.
+- Check a draft's rules with `backtest_agent_trigger` before saving; it takes the draft's datasources and budget in place of an agent id.
 
 #### `list_saved_searches`
 

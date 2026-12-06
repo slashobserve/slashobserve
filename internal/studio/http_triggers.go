@@ -101,11 +101,11 @@ type BacktestJSON struct {
 
 type TriggerRequest struct {
 	Kind            string           `json:"kind"`
-	Event           *eventFilterJSON `json:"event"`
-	Rule            *ruleJSON        `json:"rule"`
-	Schedule        *scheduleJSON    `json:"schedule"`
-	CooldownSeconds *int             `json:"cooldown_seconds"`
-	State           *string          `json:"state"`
+	Event           *eventFilterJSON `json:"event,omitempty"`
+	Rule            *ruleJSON        `json:"rule,omitempty"`
+	Schedule        *scheduleJSON    `json:"schedule,omitempty"`
+	CooldownSeconds *int             `json:"cooldown_seconds,omitempty"`
+	State           *string          `json:"state,omitempty"`
 }
 
 type TriggerPatchRequest struct {

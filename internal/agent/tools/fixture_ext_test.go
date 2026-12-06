@@ -254,8 +254,9 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 			_, err := runs.WithRequestedChoice(ctx, model, effort)
 			return err
 		},
-		Priced: func(*string) bool { return true },
-		Logger: logger,
+		Priced:   func(*string) bool { return true },
+		Activity: activity.NewStore(d.DB, access),
+		Logger:   logger,
 	})
 	runs.SavedAgentsWith(savedAgents)
 	deps := tools.Deps{

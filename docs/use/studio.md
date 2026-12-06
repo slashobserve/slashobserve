@@ -145,6 +145,34 @@ On a `replay` server it starts `active`.
 Creating a trigger as `active` on a server with a real provider is refused with a 422; create it paused, then a person turns it on with an update.
 Every wake costs what a run costs, so look at the backtest's spend before you turn one on.
 
+## Describe
+
+**New agent** has two modes behind a toggle, **Describe** and **Manual**.
+**Manual** is the form.
+In **Describe** you write what to watch in the one composer, such as "tell me when checkout errors pass 2%", and the Observe Agent returns a draft.
+The draft is a card with the agent's name, instructions, who it acts as, the datasources and tools it reads, its triggers as real rules, what it writes to, and its budget per run and per month.
+Its **Backtest** replays each rule over the last 7 days, as [Backtest](#backtest) does, and shows how often the agent would have woken and what that would cost.
+Nothing is saved and nothing runs until you press **Save agent**.
+
+- **Save agent** saves the agent and its triggers in one step through the same create as the form, which checks everything again.
+- **Edit in Manual** opens the form filled with the draft.
+- **Discard** drops the draft.
+- Ask for a change in the composer, such as "check every 5 minutes" or "spend less".
+  The next draft has the next number, and a chip names what moved.
+
+The draft picks only datasources, folders and tools you can use, and always has a budget.
+A pick you cannot use is dropped and listed on the card.
+When an agent you can view already watches the same rule on the same datasources, the card shows that agent instead of a new draft.
+**Build a new one anyway** drafts a new agent regardless, and the choice is written to the [audit trail](../reference/audit-queries.md) as `saved_agent.draft_build_new`.
+The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call; the call counts toward the hourly limit it shares with query drafts.
+
+The Describe composer is also the empty state of the Studio home, shown only while there are no saved agents.
+With saved agents, the home lists them and has no composer.
+
+Over the API it is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
+A server with no model answers `agent_unavailable`.
+A request that cannot become an agent answers `cannot_draft` with the reason.
+
 ## Who may do what
 
 Anyone with the Editor role can save an agent.
@@ -163,10 +191,10 @@ Deleting an agent keeps its observation and findings.
 ## Use it from the API, MCP and the CLI
 
 The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run and delete, with `GET /api/v1/saved-agent-tools` listing the tools an owner may allow, and `?agent_id=` giving the list of that agent's owner when an Admin edits someone else's agent.
-The MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and for triggers `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes`.
+The MCP tools are `list_saved_agents`, `get_saved_agent`, `draft_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and for triggers `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes`.
 No MCP tool deletes, and an agent inside a run cannot call any of them.
 The trigger routes are `GET` and `POST /api/v1/saved-agents/{id}/triggers`, `POST .../triggers/backtest`, `POST /api/v1/saved-agents/backtest` for an agent that is not saved yet, `PATCH` and `DELETE .../triggers/{trigger_id}` and `GET .../wakes`.
-The CLI has `observe agents list`, `get`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all` and `resume-all`; `create` and `update` take `--budget` and `--monthly-budget`.
+The CLI has `observe agents list`, `get`, `draft`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all` and `resume-all`; `create` and `update` take `--budget` and `--monthly-budget`.
 `observe agents triggers` has `list`, `create`, `update`, `backtest` (without an id and with `--agent-datasource` and `--budget` for an agent that is not saved yet) and `delete`, and `observe agents wakes` lists when triggers woke the agent and why a wake was refused; `triggers create --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5 --hold 300` adds a rule.
 Every create, change, pause, resume, stop, run, delete, budget pause, Pause all or Resume all, trigger change and wake is written to the [audit trail](../reference/audit-queries.md).
 

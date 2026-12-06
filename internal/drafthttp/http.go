@@ -13,12 +13,17 @@ import (
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/studio"
 )
 
-const maxBodyBytes = 16 << 10
+const (
+	maxBodyBytes      = 16 << 10
+	maxAgentBodyBytes = 64 << 10
+)
 
 type Drafter interface {
 	DraftQuery(ctx context.Context, in tools.DraftInput) (tools.Draft, error)
+	DraftAgent(ctx context.Context, in tools.AgentDraftInput) (tools.AgentDraftResult, error)
 }
 
 type Handler struct {
@@ -32,6 +37,7 @@ func NewHandler(d Drafter, logger *slog.Logger) *Handler {
 
 func (h *Handler) Register(api auth.Routes) {
 	api.POST("/datasources/:uid/draft-query", auth.RoleViewer, h.draft)
+	api.POST("/saved-agents/draft", auth.RoleEditor, h.draftAgent)
 }
 
 type draftRequest struct {
@@ -69,6 +75,42 @@ func (h *Handler) draft(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, draft)
+}
+
+type draftAgentRequest struct {
+	Request  string            `json:"request"`
+	Previous *tools.AgentDraft `json:"previous"`
+	BuildNew bool              `json:"build_new"`
+}
+
+func (h *Handler) draftAgent(c *gin.Context) {
+	var body draftAgentRequest
+	if !httpapi.DecodeBody(c, &body, maxAgentBodyBytes) {
+		return
+	}
+	result, err := h.drafter.DraftAgent(c.Request.Context(), tools.AgentDraftInput{Request: body.Request, Previous: body.Previous, BuildNew: body.BuildNew})
+	if err != nil {
+		h.failAgent(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) failAgent(c *gin.Context, err error) {
+	if clientgone.Handle(c, h.logger, "draft agent", err) {
+		return
+	}
+	var cannot *tools.CannotDraft
+	var invalid *studio.InvalidInputError
+	switch {
+	case errors.As(err, &cannot):
+		c.AbortWithStatusJSON(http.StatusUnprocessableEntity, cannotTranslateJSON{Error: cannot.Reason, Code: tools.CodeCannotDraft, Reason: cannot.Reason})
+		return
+	case errors.As(err, &invalid):
+		httpapi.AbortError(c, http.StatusUnprocessableEntity, invalid.Code, invalid.Message)
+		return
+	}
+	h.fail(c, "saved-agents", err)
 }
 
 func (h *Handler) fail(c *gin.Context, uid string, err error) {

@@ -1,0 +1,105 @@
+package studio
+
+import (
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+)
+
+func withTriggers(in Input, triggers ...TriggerInput) Input {
+	in.Triggers = triggers
+	return in
+}
+
+func TestCheckRunsEveryCheckCreateRunsAndSavesNothing(t *testing.T) {
+	e := newTriggerEnv(t)
+	e.create("Ed", basic("Checkout watcher"))
+	before := e.scalar(`SELECT count(*)::text FROM agents`)
+
+	good := withTriggers(Input{Name: "Cart watcher", Instructions: "Watch the cart.", DatasourceUIDs: []string{"prom"}}, ruleInput("cart", 5), eventInput("observation.created"))
+	if err := e.service.Check(t.Context(), e.people["Ed"], good); err != nil {
+		t.Fatalf("check of a good draft: %v", err)
+	}
+
+	if err := e.service.Check(t.Context(), e.people["Vic"], good); err == nil {
+		t.Error("a viewer checked a draft")
+	}
+	wantInvalid(t, e.service.Check(t.Context(), e.people["Ed"], withTriggers(basic("checkout WATCHER"))), CodeNameTaken)
+	wantInvalid(t, e.service.Check(t.Context(), e.people["Ed"], Input{Name: " ", Instructions: "x"}), CodeInvalid)
+	wantInvalid(t, e.service.Check(t.Context(), e.people["Ed"], withTriggers(basic("Fast"), schedule(5))), CodeInvalidTrigger)
+	e.hidden["loki"] = true
+	wantInvalid(t, e.service.Check(t.Context(), e.people["Ed"], Input{Name: "Logs", Instructions: "x", DatasourceUIDs: []string{"loki"}}), CodeScopeNotRead)
+	e.tools.refuse["grafana_query"] = "grafana_query is not open to its owner"
+	wantInvalid(t, e.service.Check(t.Context(), e.people["Ed"], Input{Name: "Tool", Instructions: "x", Tools: []string{"grafana_query"}}), CodeToolNotAllow)
+
+	if after := e.scalar(`SELECT count(*)::text FROM agents`); after != before {
+		t.Errorf("check changed saved agents from %s to %s", before, after)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM agent_triggers`); n != "0" {
+		t.Errorf("check saved %s triggers", n)
+	}
+}
+
+func TestMatchingFindsASavedAgentWithTheSameRuleOrEventAndScope(t *testing.T) {
+	e := newTriggerEnv(t)
+	saved := e.create("Ed", withTriggers(
+		Input{Name: "Checkout watcher", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom", "loki"}},
+		ruleInput("checkout", 5), eventInput("run.failed", "dashboard.created"),
+	))
+	scheduleOnly := e.create("Ed", withTriggers(Input{Name: "Hourly", Instructions: "Check in.", DatasourceUIDs: []string{"prom"}}, schedule(3600)))
+
+	draft := func(datasources []string, triggers ...TriggerInput) Input {
+		return withTriggers(Input{Name: "Draft", Instructions: "x", DatasourceUIDs: datasources}, triggers...)
+	}
+	for _, tc := range []struct {
+		name  string
+		input Input
+		want  string
+		kind  string
+	}{
+		{"the same rule", draft([]string{"prom"}, ruleInput("checkout", 5)), saved.ID, KindRule},
+		{"the same events in another order", draft([]string{"prom"}, eventInput("dashboard.created", "run.failed")), saved.ID, KindEvent},
+		{"a rule among others", draft([]string{"prom"}, schedule(3600), ruleInput("checkout", 5)), saved.ID, KindRule},
+		{"another threshold", draft([]string{"prom"}, ruleInput("checkout", 6)), "", ""},
+		{"another service", draft([]string{"prom"}, ruleInput("cart", 5)), "", ""},
+		{"other events", draft([]string{"prom"}, eventInput("run.failed")), "", ""},
+		{"a datasource the saved agent lacks", draft([]string{"prom", "tempo"}, ruleInput("checkout", 5)), "", ""},
+		{"only a schedule", draft([]string{"prom"}, schedule(3600)), "", ""},
+		{"no triggers", draft([]string{"prom"}), "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := e.service.Matching(t.Context(), e.people["Ed"], tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Errorf("matched %+v, want nothing", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].AgentID != tc.want || got[0].TriggerKind != tc.kind || got[0].Name != "Checkout watcher" || got[0].State != saved.State {
+				t.Errorf("matched %+v, want %s by %s", got, tc.want, tc.kind)
+			}
+		})
+	}
+	if scheduleOnly.ID == "" {
+		t.Fatal("no agent")
+	}
+
+	if got, err := e.service.Matching(t.Context(), e.people["Vic"], draft([]string{"prom"}, ruleInput("checkout", 5))); err != nil || len(got) != 0 {
+		t.Errorf("a viewer who sees no agents matched %+v %v", got, err)
+	}
+	_, err := e.service.Matching(t.Context(), e.people["Ed"], draft([]string{"prom"}, schedule(5)))
+	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestRecordingABuildNewAnywayLeavesOneAuditRow(t *testing.T) {
+	e := newEnv(t)
+	if err := e.service.RecordDraftBuildNew(auth.WithPrincipal(t.Context(), e.people["Ed"]), "Checkout watcher"); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM audit_events WHERE action = 'saved_agent.draft_build_new'`); n != "1" {
+		t.Errorf("%s audit rows, want 1", n)
+	}
+}
