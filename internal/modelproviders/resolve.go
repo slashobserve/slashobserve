@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 )
 
@@ -40,6 +41,10 @@ func (s *Service) catalogueOf(row dbsqlc.ModelProvider) catalogue.Catalogue {
 		effort = cmp.Or(effort, defaultAnthropicEffort)
 		questionEffort = cmp.Or(row.DefaultEffort.String, config.DefaultQuestionEffort)
 	}
+	prices := s.prices
+	if row.Kind == KindOpenAICompatible {
+		prices = pricing.Table{}
+	}
 	return catalogue.New(catalogue.Input{
 		Provider:       row.Uid,
 		ProviderLabel:  row.Label,
@@ -48,7 +53,7 @@ func (s *Service) catalogueOf(row dbsqlc.ModelProvider) catalogue.Catalogue {
 		Efforts:        effortsOf(row.Kind),
 		Effort:         effort,
 		QuestionEffort: questionEffort,
-		Prices:         s.prices,
+		Prices:         prices,
 	})
 }
 

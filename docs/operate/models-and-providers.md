@@ -34,6 +34,7 @@ With `SLASHOBSERVE_LLM_PROVIDER` unset the agent is off, so adding a provider an
    - **Models**, the model names the provider serves, from 1 to 50.
    - **Default effort**, the effort a run uses when it names none.
      It is optional and must be one the kind takes: `low`, `medium`, `high`, `xhigh` or `max` for `anthropic`, and `none`, `minimal`, `low`, `medium`, `high` or `xhigh` for the OpenAI kinds.
+     Left empty, an `anthropic` provider runs at medium, and at high for an investigation or a question about a dashboard or an observation, and the other kinds send no effort.
 3. Choose **Add provider**.
 
 At most 20 providers fit in a workspace.
@@ -70,8 +71,9 @@ A run that names no effort on an added provider uses the provider's default effo
 
 ## Prices and cost limits
 
-A model's price comes from the server's [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table), whatever provider serves it.
-A model with no price stays usable by people.
+A model of an `anthropic` or `openai` provider is priced by its name from the server's [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table).
+A model of an `openai_compatible` provider is always unpriced, because the same name can mean a different model on every server, so the table is never consulted for it.
+A model with no price stays usable by people, and `observe models` shows it as not priced.
 A trigger and a saved-agent run that need a cost limit refuse it, as they refuse an unpriced model of the server's own provider.
 
 ## What protects the key and the address

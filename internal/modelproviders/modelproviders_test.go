@@ -676,15 +676,20 @@ func TestAModelWithNoPriceStaysListedAsUnpriced(t *testing.T) {
 	}
 	e := newEnv(t, func(o *options) { o.prices = prices })
 	e.add(`{"kind":"openai","label":"OpenAI","api_key":"k","models":["gpt-5","gpt-5-mini"]}`)
+	e.add(`{"kind":"openai_compatible","label":"Gateway","base_url":"http://gw.example.com/v1","models":["gpt-5"]}`)
 	cat, err := e.svc.For(e.ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
 	priced := map[string]bool{}
 	for _, m := range cat.View().Models {
-		priced[m.Model] = m.Priced
+		priced[m.ID] = m.Priced
 	}
-	if !priced["gpt-5"] || priced["gpt-5-mini"] {
+	uidOfLabel := func(label string) string {
+		return uidOf(e, e.oneID(`SELECT id FROM model_providers WHERE label = $1`, label))
+	}
+	openai, gateway := uidOfLabel("OpenAI"), uidOfLabel("Gateway")
+	if !priced[StoredModel(openai, "gpt-5")] || priced[StoredModel(openai, "gpt-5-mini")] || priced[StoredModel(gateway, "gpt-5")] {
 		t.Errorf("priced = %v", priced)
 	}
 }
