@@ -14,7 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const beforeActivityMigrations = 37
+const beforeActivityMigrations = 41
 
 func seedActivityBeforeWorkspaces(t *testing.T, raw *dbtest.Database) (user string) {
 	t.Helper()
