@@ -207,6 +207,7 @@ auth-cli-token:
 me-cli-sessions:
   get:
     operationId: listMyCLISessions
+    x-scope: install
     x-audit: { none: "reads the caller's own sessions" }
     summary: List the caller's live CLI sessions, newest first.
     description: Only signed-in people may call it; a service-account key gets 403 `forbidden`.
@@ -233,6 +234,7 @@ me-cli-sessions-id:
         format: uuid
   delete:
     operationId: endMyCLISession
+    x-scope: install
     x-audit: { action: auth.cli_logout, target: { kind: cli_session, id: path.id } }
     x-surfaces:
       cli: [observe logout]

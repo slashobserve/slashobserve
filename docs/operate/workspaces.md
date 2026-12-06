@@ -84,6 +84,7 @@ Each request runs in one workspace, picked before the route runs:
 - **A browser session** lands in the first workspace if the person is a member of it, otherwise in their oldest membership of a workspace the server serves.
 - **A service-account key** lands in the workspace that holds the key.
   The server looks for the key in the first workspace and then in the served workspaces, at most 64 in all.
+- **A person token** from `observe login --browser` lands in the first workspace; it reaches only routes that act on the whole install, so it needs no other.
 - **No membership** lands in the first workspace with no role, so every workspace route answers 403.
 
 Switching between workspaces in the app comes in a later release.

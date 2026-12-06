@@ -144,17 +144,12 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 const listSessionWorkspaces = `-- name: ListSessionWorkspaces :many
 SELECT m.workspace_id FROM sessions s JOIN users u ON u.id = s.user_id
 JOIN workspace_members m ON m.user_id = u.id
-WHERE s.token_hash = $1 AND s.kind = $2 AND s.expires_at > now() AND u.deactivated_at IS NULL
+WHERE s.token_hash = $1 AND s.kind = 'browser' AND s.expires_at > now() AND u.deactivated_at IS NULL
 ORDER BY m.created_at, m.workspace_id
 `
 
-type ListSessionWorkspacesParams struct {
-	TokenHash []byte
-	Kind      string
-}
-
-func (q *Queries) ListSessionWorkspaces(ctx context.Context, arg ListSessionWorkspacesParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listSessionWorkspaces, arg.TokenHash, arg.Kind)
+func (q *Queries) ListSessionWorkspaces(ctx context.Context, tokenHash []byte) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listSessionWorkspaces, tokenHash)
 	if err != nil {
 		return nil, err
 	}
