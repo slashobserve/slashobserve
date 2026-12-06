@@ -33,7 +33,8 @@
   Statements from `Queries()` are separate transactions, as on the bare pool; use `InTx` when several must agree.
 - A transaction sends the setting with its first statement, or before its first savepoint, because rolling a savepoint back would undo it.
 - Only `internal/db` opens or holds a connection (`TestOnlyTheDatabasePackageReachesAConnection`).
-  The direct connection is the owner path: it serves only the migrator, the app role step, `WithSessionLock`, `Listen`, `ExecOutsideTransaction` and `InOwnerTx`, and none of them sets a workspace or the role.
+  The direct connection is the owner path: it serves only the migrator, the app role step, `WithSessionLock`, `Listen`, `ExecOutsideTransaction`, `InOwnerTx` and `ReadAcrossWithin`, and none of them sets a workspace or the role.
+  `ReadAcrossWithin` is a read-only, time-bounded transaction over every workspace, which only the audit export's `Since` uses; the one `audit_export_cursor` row is shared and read and written through `InOwnerTx`.
   A statement that needs the owner's rights (DDL, `ATTACH PARTITION`, as `AddAuditPartition` does) goes through `InOwnerTx` or `ExecOutsideTransaction`, never the pooled path.
 - An advisory lock key never repeats across workspaces: `WithSessionLock` adds the context's workspace to its key and refuses a context without one, and a lock query over a name an Admin or a client chooses takes `workspace.LockKey(ctx, name)` as its argument.
   The default workspace keeps exactly the key servers before workspaces used (`workspace.Qualify`), so a rolling upgrade's old and new servers still exclude each other; only another workspace's key carries its id.
@@ -73,4 +74,8 @@
 - A run's client key is `(workspace_id, requested_by_kind, requested_by_id, client_id)`, so the same client id enqueues once in each workspace; the `ON CONFLICT` targets name it.
 - A migration that converts a big table builds every index it needs in a `-- +goose NO TRANSACTION` file first: `CREATE INDEX CONCURRENTLY` (each preceded by `DROP INDEX CONCURRENTLY IF EXISTS`, since an interrupted build leaves an invalid index) of the new `(workspace_id, ...)` listing indexes under a `_ws_idx` name and of the `(workspace_id, id)` unique indexes under their final constraint name.
   The transactional file only renames them over the old indexes, drops the old ones and attaches the keys with `ADD CONSTRAINT ... UNIQUE USING INDEX`, so nothing builds an index while it holds ACCESS EXCLUSIVE; its Down renames them back and recreates the old definitions.
+- `activity (workspace_id, seq)` is unique, and `access_requests.activity_seq` and `inbox_item_states.seq` reference it, with the other keys of those tables and `activity.folder_id`, as composite keys; `inbox_cursors` is keyed `(workspace_id, user_id)`, so a person has one cursor in each workspace.
+  Their keys to `users` stay plain, since `users` is shared.
+- `audit_events` has `workspace_id` on its parent table (a partition follows it) and a policy, but no foreign key to `workspaces`, and its indexes stay as they are, so a workspace's removal never scans the trail.
+  The audit writer queue mixes workspaces, so it writes on the owner path with the workspace on each row (`InsertAuditEvents`, one multi-row insert, because `COPY` is refused under row-level security), and an event whose context has no workspace goes to the default one.
 - Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together.

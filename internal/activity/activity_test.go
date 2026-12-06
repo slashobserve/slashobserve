@@ -951,7 +951,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, 'discarded', 'Faster p99', '
 	opened := insert(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Add an error panel', 'user', $2, 'Bob')`, w.dash, w.bob.ID)
 	e.add(t, Entry{Type: TypeProposalOpened, TargetID: uid(t, opened), Owner: OnDashboard(dash), Actor: by(w.bob)})
 
-	request := insert(`INSERT INTO access_requests (id, dashboard_id, requester_kind, requester_id, requester_name, note, granters) VALUES (gen_random_uuid(), $1, 'user', $2, 'Bob', 'need it for on-call', ARRAY[$3::uuid])`, w.dash, w.bob.ID, w.ann.ID)
+	request := insert(`INSERT INTO access_requests (workspace_id, id, dashboard_id, requester_kind, requester_id, requester_name, note, granters) VALUES ((SELECT workspace_id FROM dashboards WHERE id = $1), gen_random_uuid(), $1, 'user', $2, 'Bob', 'need it for on-call', ARRAY[$3::uuid])`, w.dash, w.bob.ID, w.ann.ID)
 	e.add(t, Entry{Type: TypeAccessRequestOpened, TargetID: uid(t, request), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"object": map[string]any{"kind": "dashboard", "id": w.dash}}})
 

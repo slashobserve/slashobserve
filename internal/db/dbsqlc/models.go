@@ -24,6 +24,7 @@ type AccessRequest struct {
 	GrantedAt     pgtype.Timestamptz
 	GrantedByKind pgtype.Text
 	GrantedByID   pgtype.UUID
+	WorkspaceID   pgtype.UUID
 }
 
 type Activity struct {
@@ -621,18 +622,20 @@ type Import struct {
 }
 
 type InboxCursor struct {
-	UserID    pgtype.UUID
-	ReadXid   pgtype.Uint64
-	ReadSeq   int64
-	UpdatedAt pgtype.Timestamptz
+	UserID      pgtype.UUID
+	ReadXid     pgtype.Uint64
+	ReadSeq     int64
+	UpdatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type InboxItemState struct {
-	UserID    pgtype.UUID
-	Seq       int64
-	Unread    bool
-	UpdatedAt pgtype.Timestamptz
-	Done      bool
+	UserID      pgtype.UUID
+	Seq         int64
+	Unread      bool
+	UpdatedAt   pgtype.Timestamptz
+	Done        bool
+	WorkspaceID pgtype.UUID
 }
 
 type Instance struct {

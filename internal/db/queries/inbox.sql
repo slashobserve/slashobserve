@@ -53,7 +53,7 @@ FROM (
 WITH moved AS (
   INSERT INTO inbox_cursors (user_id, read_xid, read_seq)
   VALUES (@user_id::uuid, @read_xid::xid8, @read_seq::bigint)
-  ON CONFLICT (user_id) DO UPDATE
+  ON CONFLICT (workspace_id, user_id) DO UPDATE
   SET read_xid = EXCLUDED.read_xid, read_seq = EXCLUDED.read_seq, updated_at = now()
   WHERE (inbox_cursors.read_xid, inbox_cursors.read_seq) < (EXCLUDED.read_xid, EXCLUDED.read_seq)
   RETURNING read_xid, read_seq

@@ -12,16 +12,11 @@ type Unconverted struct {
 
 var coreUnconverted = Unconverted{
 	Shared: []string{
+		"audit_export_cursor",
 		"workspaces",
 	},
 	NotYetInAWorkspace: []string{
-		"access_requests",
-		"activity",
 		"agent_workers",
-		"audit_events",
-		"audit_export_cursor",
-		"inbox_cursors",
-		"inbox_item_states",
 		"instance",
 		"jobs",
 		"oauth_clients",
