@@ -538,3 +538,25 @@ func TestARevokeThatFailsIsReportedAndLeavesTheGrantsToBeRevokedAgain(t *testing
 		t.Errorf("%s live grants left after the retry", got)
 	}
 }
+
+func TestOnlyAMemberOfTheWorkspaceIsRefusedAnInviteOrShownAsJoined(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	away := e.person("away", auth.RoleEditor)
+	e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = $1`, away.ID)
+	if code, body := e.do(root, http.MethodPost, "/api/v1/invites", `{"email":"away@example.com","role":"viewer"}`); code != http.StatusCreated || body["member"] != false {
+		t.Fatalf("inviting someone who signed in but is not a member = %d %v", code, body)
+	}
+	listed := func() any {
+		_, page := e.do(root, http.MethodGet, "/api/v1/invites", "")
+		return page["invites"].([]any)[0].(map[string]any)["member"]
+	}
+	if got := listed(); got != false {
+		t.Errorf("an invite of a non-member is listed with member %v", got)
+	}
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'viewer')`, away.ID)
+	if got := listed(); got != true {
+		t.Errorf("an invite of someone who joined is listed with member %v", got)
+	}
+}
