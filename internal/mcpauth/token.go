@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 )
@@ -266,6 +267,11 @@ func (s *Server) refreshIn(ctx context.Context, f tokenForm, hash []byte) (token
 		}
 		if ended := endedRefresh(row); ended != nil {
 			return ended
+		}
+		if _, err := s.people.Principal(ctx, auth.KindUser, row.UserID.String()); errors.Is(err, auth.ErrPrincipalGone) {
+			return errInvalidGrant
+		} else if err != nil {
+			return err
 		}
 		if row.RotatedAt.Valid {
 			if row.DbNow.Time.Sub(row.RotatedAt.Time) <= refreshReuseLeeway {

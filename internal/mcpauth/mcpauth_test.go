@@ -549,7 +549,7 @@ func TestAnEndedGrantAuthenticatesNothingAndRefreshSaysWhy(t *testing.T) {
 		}, `{"error":"invalid_grant","error_description":"the connection reached its 90 day limit; connect again","grant_state":"aged_out"}`},
 		{"its person was deactivated", func(e *env, c connection) {
 			e.d.Exec(e.t, `UPDATE users SET deactivated_at = now() WHERE name = 'Ana'`)
-		}, ""},
+		}, `{"error":"invalid_grant","error_description":"the grant is invalid, expired or already used"}`},
 		{"its person was removed", func(e *env, c connection) {
 			e.d.Exec(e.t, `DELETE FROM users WHERE name = 'Ana'`)
 		}, `{"error":"invalid_grant","error_description":"the grant is invalid, expired or already used"}`},
