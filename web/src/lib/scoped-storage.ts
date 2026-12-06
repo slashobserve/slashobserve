@@ -1,5 +1,5 @@
 import { signedInPrincipalId } from "@/lib/auth"
-import { slug } from "@/lib/workspace-base"
+import { workspaceKey } from "@/lib/workspace-base"
 
 const unscopedKeys = [
   "slashobserve-recent-dashboards",
@@ -27,5 +27,5 @@ export function scopedKey(name: string): string | null {
     cleared = true
     clearUnscopedHistory()
   }
-  return slug === "" ? `${name}:${id}` : `${name}:${slug}:${id}`
+  return `${workspaceKey(name)}:${id}`
 }

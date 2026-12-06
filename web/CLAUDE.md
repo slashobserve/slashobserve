@@ -34,7 +34,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - The browser never calls a datasource: query lint comes only from `POST /api/v1/datasources/{uid}/lint`, and codemirror-promql never gets a `remote`.
 - The browser never computes version diffs; it groups the server's `Diff` with `groupChanges`.
 - A new API key or public link address lives only in its create form's state (mutation `gcTime: 0`), never in the query cache or storage; key snippets reference `OBSERVE_TOKEN`.
-- Every `localStorage` key comes from `scopedKey` (`src/lib/scoped-storage.ts`), which adds the workspace slug under a base; recents and prompt history never reach the server.
+- A remembered value that belongs to a workspace takes its `localStorage` key from `workspaceKey` (`src/lib/workspace-base.ts`), which adds the slug under a base, or from `scopedKey` (`src/lib/scoped-storage.ts`) when it also belongs to one person; only layout and theme preferences stay shared; recents and prompt history never reach the server.
 - Import JSON never enters a query key, the address, history state or storage; it lives only in the import page's state.
 - HTML reaches the page only through the one sanitizing schema in `src/panels/text/html.tsx`; no LLM-written HTML or JS is ever rendered.
 - A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); an agent's comment text renders backtick code spans as code and everything else literally, so links, images and headings never render.

@@ -8,6 +8,7 @@ import {
   inWorkspace,
   leavesBase,
   routerPath,
+  workspaceKey,
 } from "./workspace-base"
 
 describe("baseOf", () => {
@@ -62,6 +63,20 @@ describe("appPath", () => {
 
   it("changes nothing without a base", () => {
     expect(appPath("/d/1", "")).toBe("/d/1")
+  })
+})
+
+describe("workspaceKey", () => {
+  it("adds the slug only inside a workspace", () => {
+    expect(workspaceKey("slashobserve-import-folder", "payments")).toBe(
+      "slashobserve-import-folder:payments"
+    )
+    expect(workspaceKey("slashobserve-import-folder", "")).toBe(
+      "slashobserve-import-folder"
+    )
+    expect(workspaceKey("slashobserve-import-folder")).toBe(
+      "slashobserve-import-folder"
+    )
   })
 })
 
@@ -150,5 +165,11 @@ describe("in a workspace", () => {
       expect(workspace.inWorkspace(path)).toBe("/w/payments/d/2")
       expect(workspace.routerPath(path)).toBe("/d/2")
     }
+  })
+
+  it("keys remembered values by the page's slug", () => {
+    expect(workspace.workspaceKey("slashobserve-trace-logs-datasource")).toBe(
+      "slashobserve-trace-logs-datasource:payments"
+    )
   })
 })

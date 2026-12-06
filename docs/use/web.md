@@ -67,7 +67,7 @@ A link that starts with `/` in a text panel, a comment, a finding or an annotati
 
 Opening the server's root address takes you to your first workspace.
 Signing in from a page in a workspace brings you back to that page.
-Recent dashboards, recent observations and prompt history are kept per workspace on this browser.
+Recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into are kept per workspace on this browser.
 
 A workspace that does not exist, or that you are not a member of, shows **Workspace not found**, with a link to your own workspace.
 If you belong to no workspace at all, the root address says "You are not a member of any workspace" and offers **Sign out**.
