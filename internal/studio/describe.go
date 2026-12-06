@@ -108,6 +108,9 @@ func (s *Service) matchOf(ctx context.Context, agent Agent, datasources []string
 }
 
 func covers(have, wanted []string) bool {
+	if len(have) == 0 {
+		return true
+	}
 	for _, uid := range wanted {
 		if !slices.Contains(have, uid) {
 			return false

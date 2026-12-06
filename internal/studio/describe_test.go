@@ -46,6 +46,7 @@ func TestMatchingFindsASavedAgentWithTheSameRuleOrEventAndScope(t *testing.T) {
 		Input{Name: "Checkout watcher", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom", "loki"}},
 		ruleInput("checkout", 5), eventInput("run.failed", "dashboard.created"),
 	))
+	openAgent := e.create("Ed", withTriggers(Input{Name: "Open reader", Instructions: "Watch it all."}, eventInput("thread.opened")))
 	scheduleOnly := e.create("Ed", withTriggers(Input{Name: "Hourly", Instructions: "Check in.", DatasourceUIDs: []string{"prom"}}, schedule(3600)))
 
 	draft := func(datasources []string, triggers ...TriggerInput) Input {
@@ -82,6 +83,9 @@ func TestMatchingFindsASavedAgentWithTheSameRuleOrEventAndScope(t *testing.T) {
 				t.Errorf("matched %+v, want %s by %s", got, tc.want, tc.kind)
 			}
 		})
+	}
+	if got, err := e.service.Matching(t.Context(), e.people["Ed"], draft([]string{"loki", "tempo"}, eventInput("thread.opened"))); err != nil || len(got) != 1 || got[0].AgentID != openAgent.ID {
+		t.Errorf("a saved agent that reads everything matched %+v %v, want %s", got, err, openAgent.ID)
 	}
 	if scheduleOnly.ID == "" {
 		t.Fatal("no agent")
