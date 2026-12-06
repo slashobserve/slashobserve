@@ -759,6 +759,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
         tokens: tokenState.tokens,
         subject,
         window,
+        mentions: delivery.to === "agent" ? turn.body : "",
       }),
       toChosen: chosen.to !== undefined,
     })

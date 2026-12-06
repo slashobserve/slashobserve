@@ -723,6 +723,23 @@ describe("the one-line composer", () => {
     ).toBeInTheDocument()
   })
 
+  it("sends an @observe mention to the agent as a reference, and sends none to everyone", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": threadSent({ to: "agent", run: true }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={thread} subject={dashboard} size="line" />
+    )
+    await user.type(field(), "@observe why is it slow ")
+    await user.click(screen.getByRole("button", { name: /^Send/ }))
+    await waitFor(() => expect(api.sent("POST", "/threads")).toHaveLength(1))
+    expect(api.sent("POST", "/threads")[0]?.body).toMatchObject({
+      context: [{ kind: "agent", id: "observe" }],
+    })
+  })
+
   it("shows the agent's run once a reply asks it", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,

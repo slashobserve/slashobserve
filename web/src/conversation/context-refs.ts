@@ -1,5 +1,6 @@
 import type { components } from "@/api/schema.gen"
 import type { ContextChip } from "@/chat/context-chips"
+import { mentionSegments } from "@/comments/mentions"
 
 import type { Subject } from "./send-plan"
 import type { Thing, ThingToken } from "./tokens"
@@ -32,11 +33,20 @@ function keyOf(ref: ContextRef): string {
   return [ref.kind, ref.id ?? "", ref.parent_id ?? ""].join("\u0000")
 }
 
+function mentionRefs(body: string): ContextRef[] {
+  return mentionSegments(body).flatMap((segment): ContextRef[] => {
+    if (segment.kind !== "mention") return []
+    const { kind, id } = segment.ref
+    return [{ kind: kind === "user" ? "person" : "agent", id }]
+  })
+}
+
 export function contextRefs(input: {
   chips: readonly ContextChip[]
   tokens: readonly ThingToken[]
   subject: Subject | null
   window: { from: string; to: string } | null
+  mentions?: string
 }): ContextRef[] {
   const covered: Covered[] = input.chips.flatMap((chip) =>
     chip.covers === undefined ? [] : [chip.covers]
@@ -49,6 +59,12 @@ export function contextRefs(input: {
     if (ref === null || seen.has(keyOf(ref))) continue
     seen.add(keyOf(ref))
     refs.push(ref)
+  }
+  for (const ref of mentionRefs(input.mentions ?? "")) {
+    if (!seen.has(keyOf(ref))) {
+      seen.add(keyOf(ref))
+      refs.push(ref)
+    }
   }
   if (input.window !== null) {
     refs.push({ kind: "time_range", ...input.window })
@@ -82,6 +98,8 @@ const kindWords: Record<ContextRef["kind"], string> = {
   datasource: "Datasource",
   service: "Service",
   time_range: "Time range",
+  person: "Person",
+  agent: "Agent",
 }
 
 export function contextLabel(ref: components["schemas"]["ContextRef"]): {

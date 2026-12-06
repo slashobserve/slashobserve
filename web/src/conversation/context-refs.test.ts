@@ -115,6 +115,28 @@ describe("the references a message carries", () => {
     ).toEqual([{ kind: "service", id: "cart" }])
   })
 
+  it("sends an @ mention of a person or an agent as a reference, once", () => {
+    const ann = "0b9d6a54-3c1f-4e0e-8c53-5a3f1c2d7e11"
+    const grant = "7a1c5e22-0f3d-4b7e-9a4e-6c1d2b3a4f55"
+    const body = `@[Ann](user:${ann}) and @observe and @[Claude](grant:${grant}) and @[Ann](user:${ann}) again`
+    expect(
+      contextRefs({
+        chips: [],
+        tokens: [],
+        subject: dashboard,
+        window: null,
+        mentions: body,
+      })
+    ).toEqual([
+      { kind: "person", id: ann },
+      { kind: "agent", id: "observe" },
+      { kind: "agent", id: grant },
+    ])
+    expect(
+      contextRefs({ chips: [], tokens: [], subject: dashboard, window: null })
+    ).toEqual([])
+  })
+
   it("adds the field only when there is something to send", () => {
     expect(withContext(undefined)).toEqual({})
     expect(withContext([])).toEqual({})
@@ -177,5 +199,15 @@ describe("the references a message carries", () => {
         to: "now",
       })
     ).toEqual({ label: "now-6h to now", title: "Time range: now-6h to now" })
+    expect(
+      contextLabel({
+        kind: "person",
+        id: "u1",
+        parent_id: null,
+        name: "Ann",
+        from: null,
+        to: null,
+      })
+    ).toEqual({ label: "Ann", title: "Person: Ann" })
   })
 })
