@@ -253,3 +253,10 @@ func TestReasonsParseAndAResumeContinuesOnlyOnItsFirstAttempt(t *testing.T) {
 		t.Errorf("a task without as_of has no clock")
 	}
 }
+
+func TestStructuredRequestAlwaysListsItsContext(t *testing.T) {
+	t.Parallel()
+	if got := structuredRequest(Task{}).Context; got == nil || len(got) != 0 {
+		t.Errorf("a task with no references lists %#v, want an empty list", got)
+	}
+}
