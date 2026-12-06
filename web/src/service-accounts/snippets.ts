@@ -1,3 +1,5 @@
+import { base } from "@/lib/workspace-base"
+
 const claudeNoteMarker = "For SlashObserve dashboards"
 
 const claudeNote = `${claudeNoteMarker}: first read open comments with the slashobserve list_comments tool, fix them with update_dashboard, then reply to each comment with reply_to_comment and resolve it with resolve_comment, passing the version that fixed it.`
@@ -23,6 +25,6 @@ export function openCodeSnippet(mcpUrl: string): string {
   ].join("\n")
 }
 
-export function cliSnippet(publicUrl: string): string {
-  return `export OBSERVE_SERVER=${publicUrl}\nobserve "checkout health by pod, last 6h"`
+export function cliSnippet(publicUrl: string, workspaceBase = base): string {
+  return `export OBSERVE_SERVER=${publicUrl}${workspaceBase}\nobserve "checkout health by pod, last 6h"`
 }

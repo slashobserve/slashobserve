@@ -27,6 +27,7 @@ The server stores only a hash of the key, so a lost key cannot be recovered.
 Create a new one and revoke the old one.
 Keys start with `sok_`.
 The page also shows ready-made client setup snippets for your server's address; they refer to `OBSERVE_TOKEN` and never contain the key.
+On a server with several workspaces the snippets use the workspace's address, `/w/<slug>`, so the CLI and MCP clients act in the workspace you opened the page in.
 
 To use the key, see [CLI](../use/cli.md) and [MCP](../use/mcp.md).
 
