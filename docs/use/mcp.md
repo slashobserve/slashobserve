@@ -11,6 +11,16 @@ The server exposes its tools over Streamable HTTP at `<public url>/mcp`.
 Every request carries `Authorization: Bearer <token>`.
 The token is either a person's OAuth access token, which [Connect your own agent](#connect-your-own-agent) sets up, or a [service-account key](../operate/service-account-keys.md) for a headless bot, which [Connect a bot with a service-account key](#connect-a-bot-with-a-service-account-key) sets up.
 
+This page helps a person connect an MCP client, or a team set up a headless bot, and then use the tools for dashboards, comments, observations and runs.
+The Reference at the end looks up every tool, argument and error.
+
+## Before you start
+
+- You need an MCP client, such as Claude Code, Claude Desktop, Cursor, VS Code or OpenCode, and the server's address.
+- To connect as yourself, sign in to the server through your identity provider; the client then acts with your role and folder access.
+- To connect a bot, an Admin creates a [service-account key](../operate/service-account-keys.md) with the role the bot needs.
+- The built-in agent tools need a model on the server; an outside agent uses its own model.
+
 ## Connect your own agent
 
 Add `<public url>/mcp` to an MCP client, approve it once in your browser, and the client acts as you.
@@ -2230,3 +2240,11 @@ Calls one approved tool of an MCP source and returns its text.
 | `finish_run` | Ends the run with `outcome` `succeeded` or `failed`. |
 | `release_run` | Puts a run you cannot work back in the queue, not failed. |
 | `get_run_brief` | Returns the run's request, dashboard version, build, datasources and authoring guide as fields, which a model session starts from. |
+
+## See also
+
+- [CLI](cli.md) does the same work from a terminal.
+- [Agents](agents.md) shows connected agents and chooses whether each saves or proposes.
+- [Service-account keys](../operate/service-account-keys.md) creates the key a bot uses.
+- [Observations](observations.md) and [Comments, agent requests and versions](review.md) describe what the tools write.
+- [Security model](../operate/security-model.md) explains what an approved connection can reach.
