@@ -18,7 +18,7 @@ SELECT
   @author_name::text, sqlc.narg('author_email')::text, sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, clock.at, clock.at,
   sqlc.narg('reply_to_id')::uuid, sqlc.narg('observation_block_id')::uuid, sqlc.narg('client_id')::uuid
 FROM clock
-ON CONFLICT (author_kind, author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+ON CONFLICT (workspace_id, author_kind, author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: SetMessageRunRefusal :exec

@@ -155,6 +155,8 @@ type sentEnvelopeJSON struct {
 	Message  messageJSON `json:"message"`
 	To       string      `json:"to"`
 	Replayed bool        `json:"replayed"`
+
+	ContextDropped int `json:"context_dropped,omitempty"`
 }
 
 type openThreadRequest struct {
@@ -169,6 +171,8 @@ type openThreadRequest struct {
 	TimeZone *string        `json:"time_zone"`
 	Model    *string        `json:"model"`
 	Effort   *string        `json:"effort"`
+
+	Context []revisions.ContextRef `json:"context"`
 }
 
 type messageBodyRequest struct {
@@ -184,6 +188,8 @@ type replyRequest struct {
 	TimeZone  *string `json:"time_zone"`
 	Model     *string `json:"model"`
 	Effort    *string `json:"effort"`
+
+	Context []revisions.ContextRef `json:"context"`
 }
 
 func ParseClientID(raw *string) (pgtype.UUID, error) {
@@ -314,7 +320,7 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort)
+	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context, func() (string, pgtype.UUID, error) { return string(target.Kind), target.ID, nil })
 	if !ok {
 		return
 	}
@@ -325,7 +331,7 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	th.respondSent(c, sent)
+	th.respondSent(c, sent, revisions.ContextDroppedOf(ctx))
 }
 
 func (th *Threads) reply(c *gin.Context) {
@@ -347,7 +353,9 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort)
+	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context, func() (string, pgtype.UUID, error) {
+		return th.service.TargetOf(c.Request.Context(), httpapi.Caller(c), id)
+	})
 	if !ok {
 		return
 	}
@@ -356,14 +364,22 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	th.respondSent(c, sent)
+	th.respondSent(c, sent, revisions.ContextDroppedOf(ctx))
 }
 
-func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string) (context.Context, bool) {
-	if model == nil && effort == nil {
+func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string, refs []revisions.ContextRef, subject func() (string, pgtype.UUID, error)) (context.Context, bool) {
+	if model == nil && effort == nil && len(refs) == 0 {
 		return ctx, true
 	}
 	ctx, err := th.asks.queue.WithRequestedChoice(ctx, model, effort)
+	if err == nil && len(refs) > 0 {
+		kind, id, subjectErr := subject()
+		if subjectErr != nil {
+			th.fail(c, "read the target of a thread", subjectErr)
+			return ctx, false
+		}
+		ctx, err = th.asks.queue.WithRequestedContext(revisions.WithContextSubject(ctx, kind, id), httpapi.Caller(c), refs)
+	}
 	if err != nil {
 		reply := revisions.StartReplyFor(err)
 		httpapi.AbortError(c, reply.Status, reply.Code, reply.Message)
@@ -383,7 +399,7 @@ func withRequestZone(ctx context.Context, zone *string) context.Context {
 	return revisions.WithTimeZone(ctx, checked)
 }
 
-func (th *Threads) respondSent(c *gin.Context, sent Sent) {
+func (th *Threads) respondSent(c *gin.Context, sent Sent, contextDropped int) {
 	threads, err := th.threadsJSON(c, []Thread{sent.Thread})
 	if err != nil {
 		th.fail(c, "read thread", err)
@@ -393,7 +409,7 @@ func (th *Threads) respondSent(c *gin.Context, sent Sent) {
 	if sent.Replayed {
 		status = http.StatusOK
 	}
-	c.JSON(status, sentEnvelopeJSON{Thread: threads[0], Message: withRun(newMessageJSON(sent.Message), sent.Run, sent.Refusal), To: string(sent.To), Replayed: sent.Replayed})
+	c.JSON(status, sentEnvelopeJSON{Thread: threads[0], Message: withRun(newMessageJSON(sent.Message), sent.Run, sent.Refusal), To: string(sent.To), Replayed: sent.Replayed, ContextDropped: contextDropped})
 }
 
 func (th *Threads) edit(c *gin.Context) {
@@ -456,7 +472,7 @@ func (th *Threads) apply(c *gin.Context) {
 		th.failApply(c, err)
 		return
 	}
-	th.respondSent(c, sent)
+	th.respondSent(c, sent, 0)
 }
 
 func (th *Threads) failApply(c *gin.Context, err error) {

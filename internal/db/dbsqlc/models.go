@@ -146,6 +146,7 @@ type AgentRequest struct {
 	Effort                 pgtype.Text
 	BuildNew               bool
 	WorkspaceID            pgtype.UUID
+	Context                []byte
 }
 
 type AgentRequestBuild struct {
@@ -321,6 +322,7 @@ type ChatQueuedTurn struct {
 	Model           pgtype.Text
 	Effort          pgtype.Text
 	WorkspaceID     pgtype.UUID
+	Context         []byte
 }
 
 type Dashboard struct {
@@ -1089,6 +1091,7 @@ type Thread struct {
 	AgentOff             bool
 	Anchor               []byte
 	BlockID              pgtype.UUID
+	WorkspaceID          pgtype.UUID
 }
 
 type ThreadMention struct {
@@ -1098,6 +1101,7 @@ type ThreadMention struct {
 	Name                  string
 	AgentGrantID          pgtype.UUID
 	AgentServiceAccountID pgtype.UUID
+	WorkspaceID           pgtype.UUID
 }
 
 type ThreadMessage struct {
@@ -1121,12 +1125,14 @@ type ThreadMessage struct {
 	RunFailed          bool
 	RunRefusalCode     pgtype.Text
 	RunRefusalMessage  pgtype.Text
+	WorkspaceID        pgtype.UUID
 }
 
 type ThreadRead struct {
-	UserID   pgtype.UUID
-	ThreadID pgtype.UUID
-	ReadAt   pgtype.Timestamptz
+	UserID      pgtype.UUID
+	ThreadID    pgtype.UUID
+	ReadAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type User struct {

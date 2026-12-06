@@ -4425,6 +4425,10 @@ components:
         replayed:
           type: boolean
           description: True when `client_id` named a message already posted, which is returned as it was and starts nothing.
+        context_dropped:
+          type: integer
+          minimum: 1
+          description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
     Field:
       type: object
       additionalProperties: false
@@ -5939,6 +5943,7 @@ components:
         - to
         - as_of
         - scope
+        - context
         - rerun_of
         - observation_id
         - subject_observation_id
@@ -6234,6 +6239,11 @@ components:
           allOf:
             - $ref: "#/components/schemas/Scope"
           description: The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`.
+        context:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextRef"
+          description: The references the message carried, as the server resolved them, with each one's current name; empty when none and when `redacted`.
         rerun_of:
           type: string
           format: uuid
@@ -6287,6 +6297,10 @@ components:
         replayed:
           type: boolean
           description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent, or whose `applies_finding_id` a request of yours already applies; the request is the one started first and nothing new was queued.
+        context_dropped:
+          type: integer
+          minimum: 1
+          description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
     RunVersion:
       type: object
       additionalProperties: false
@@ -6316,6 +6330,53 @@ components:
         created_at:
           type: string
           format: date-time
+    ContextRefInput:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range, person, agent]
+        id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The dashboard, observation or saved search id, the panel id, the datasource uid, the service name, the person's user id, or the agent's handle (`observe`) or connection or service account id; not used by `time_range`.
+        parent_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The dashboard of a `panel`, or the datasource uid of a `service`.
+        from:
+          type: string
+          description: The start of a `time_range`, a relative time like `now-1h` or epoch milliseconds.
+        to:
+          type: string
+          description: The end of a `time_range`, a relative time like `now` or epoch milliseconds.
+    ContextRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id, parent_id, name, from, to]
+      properties:
+        kind:
+          type: string
+          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range, person, agent]
+        id:
+          type: string
+          nullable: true
+        parent_id:
+          type: string
+          nullable: true
+        name:
+          type: string
+          description: The title of the dashboard, panel, observation or saved search, the datasource uid, the service name, or the name of the person or agent, as the server read it when the message was sent; empty for a `time_range`.
+        from:
+          type: string
+          nullable: true
+        to:
+          type: string
+          nullable: true
     Scope:
       type: object
       additionalProperties: false
@@ -6498,10 +6559,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/QueuedTurn"
           description: The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none.
+        context_dropped:
+          type: integer
+          minimum: 1
+          description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
     QueuedTurn:
       type: object
       additionalProperties: false
-      required: [prompt, kind, state, created_at, updated_at]
+      required: [prompt, kind, state, context, created_at, updated_at]
       description: >-
         A question held on the server for a chat with a queued or running turn, at most one per chat.
         When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead.
@@ -6519,6 +6584,11 @@ components:
           description: >-
             `waiting` while a turn of the chat is queued or running, when the owner can still replace or remove it;
             `starting` once every turn ended and the server is starting it, when it can no longer change.
+        context:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextRef"
+          description: The references the question carries, as the run it starts will record them; send them again in `PUT /chats/{id}/queued-turn` to keep them when you change the text.
         created_at:
           type: string
           format: date-time
@@ -6545,6 +6615,12 @@ components:
         effort:
           type: string
           description: The effort the turn runs with, as `effort` on `POST /observe`; without it the default when it starts, and an effort the model no longer takes runs on the default.
+        context:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ContextRefInput"
+          description: The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn.
     ChatList:
       type: object
       additionalProperties: false

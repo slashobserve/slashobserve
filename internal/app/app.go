@@ -503,6 +503,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		revisions.WithSpecs(dashboardsService),
 		revisions.WithBuilds(buildStore{dashboardsService}),
 		revisions.WithObservations(runObservations{observationsService}),
+		revisions.WithMentionables(contextMentionables{threadsService}),
 		revisions.WithPrincipals(authService),
 		revisions.WithAccess(folderAccess),
 		revisions.WithThreads(threads.NewRuns()),
@@ -994,6 +995,18 @@ func (t *savedAgentTools) Allowable(ctx context.Context, owner auth.Principal) [
 		out[i] = studio.ToolInfo{Name: f.Name, Description: f.Description}
 	}
 	return out
+}
+
+type contextMentionables struct {
+	service *threads.Service
+}
+
+func (m contextMentionables) Person(ctx context.Context, by auth.Principal, user pgtype.UUID, on revisions.ContextSubject) (string, bool, error) {
+	return m.service.ReadablePerson(ctx, by, user, on)
+}
+
+func (m contextMentionables) Agent(ctx context.Context, by auth.Principal, id string) (string, bool, error) {
+	return m.service.ReadableAgent(ctx, by, id)
 }
 
 type runObservations struct {

@@ -313,6 +313,11 @@ function Feedback({
           {model.failure.text}
         </p>
       ) : null}
+      {model.leftOut === null ? null : (
+        <p role="status" className="text-xs text-muted-foreground">
+          {model.leftOut}
+        </p>
+      )}
       {model.started === null || startedShown ? null : (
         <RunStarted
           run={model.started.sent.run}

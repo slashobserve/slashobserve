@@ -394,4 +394,18 @@ describe("a build brief", () => {
       "Focus: the person asked about the services cart;"
     )
   })
+
+  test("names the references the person attached by kind, name and id, and nothing without them", () => {
+    const withRefs = structuredClone(golden.brief) as {
+      request: Record<string, unknown>
+    }
+    withRefs.request["context"] = [
+      { kind: "dashboard", id: "d1", name: "Checkout" },
+      { kind: "service", id: "cart", name: "cart", parent_id: "prom" },
+    ]
+    const { context } = rendered({ ...golden, brief: withRefs })
+    expect(context).toContain('- dashboard "Checkout" (id d1)')
+    expect(context).toContain("- service (id cart of prom)")
+    expect(rendered(golden).context).not.toContain("Context:")
+  })
 })

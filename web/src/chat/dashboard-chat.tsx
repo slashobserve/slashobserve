@@ -205,10 +205,19 @@ function NewChat({
   panel: ChatPanel | null
   onSent: (request: ObserveRequest) => void
 }) {
+  const contextChips = [
+    {
+      id: "dashboard",
+      label: dashboardTitle,
+      covers: { kind: "dashboard" as const, id: dashboardId },
+    },
+    ...panelChips(panel),
+  ]
   const model = useComposer({
     subject: { kind: "dashboard", id: dashboardId },
     place: { kind: "chat", chatId: null },
     target: panelTarget(panel),
+    contextChips,
     gate: ungated,
     onSent: (sent) => (sent.via === "chat" ? onSent(sent.request) : undefined),
   })
@@ -226,14 +235,7 @@ function NewChat({
           size="full"
           rows={2}
           autoFocus
-          contextChips={[
-            {
-              id: "dashboard",
-              label: dashboardTitle,
-              covers: { kind: "dashboard", id: dashboardId },
-            },
-            ...panelChips(panel),
-          ]}
+          contextChips={contextChips}
           things={things}
           placeholder={`Ask about ${dashboardTitle}`}
         />
