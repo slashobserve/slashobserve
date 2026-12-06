@@ -52,6 +52,7 @@ import {
   filterCounts,
   filterLines,
   initialFilter,
+  reportFilters,
   reportHint,
   statusLabel,
   visibleDatasources,
@@ -264,6 +265,12 @@ describe("import report", () => {
       placeholder: 1,
       all: 5,
     })
+    expect(reportFilters.map((item) => item.label)).toEqual([
+      "All",
+      "Needs a look",
+      "Partial",
+      "Placeholders",
+    ])
     expect(initialFilter(report)).toBe("attention")
     expect(
       initialFilter({ ...report, counts: { ...counts, imported: 5 } })

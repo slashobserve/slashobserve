@@ -24,7 +24,8 @@ A service-account key needs a folder grant that lets it create.
    SlashObserve matches the ones it can; [Match datasources](#match-datasources) says how.
    A row that is not matched has a **Choose a datasource** menu, and the import stays off until you pick one.
 3. Read the panel list.
-   The filters **Needs a look**, **Partial**, **Placeholders** and **All panels** show which panels did not convert whole.
+   The tabs **All**, **Needs a look**, **Partial** and **Placeholders** show which panels did not convert whole, each with a count.
+   The report opens on **Needs a look** when it has panels, else on **All**.
    Nothing runs against your datasources yet, so these counts cover only what the importer already knows.
 4. Under **Folder**, check where the dashboard goes.
    The card starts on the shared folder you imported into last, else **Automatic**.
