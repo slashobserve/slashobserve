@@ -32,7 +32,7 @@ const (
 func (s *Service) require(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	if h := c.GetHeader("Authorization"); h != "" {
-		p, ok, err := s.bearerPrincipal(c.Request.Context(), h)
+		p, ok, err := s.bearerOrCLIPrincipal(c.Request.Context(), h)
 		if err != nil {
 			if clientgone.Handle(c, s.logger, "resolve bearer key", err) {
 				return
@@ -51,6 +51,17 @@ func (s *Service) require(c *gin.Context) {
 		}
 		return
 	}
+	s.requireSession(c)
+}
+
+func (s *Service) bearerOrCLIPrincipal(ctx context.Context, header string) (Principal, bool, error) {
+	if token, ok := cliToken(header); ok {
+		return s.cliPrincipal(ctx, token)
+	}
+	return s.bearerPrincipal(ctx, header)
+}
+
+func (s *Service) requireSession(c *gin.Context) {
 	row, ok, err := s.sessionRow(c.Request)
 	if err != nil {
 		if clientgone.Handle(c, s.logger, "resolve session", err) {
@@ -64,7 +75,7 @@ func (s *Service) require(c *gin.Context) {
 		abortError(c, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
-	p := s.sessionPrincipalOf(c.Request.Context(), row)
+	p := s.sessionPrincipalOf(c.Request.Context(), row, audit.AuthSession)
 	if !isSafeMethod(c.Request.Method) {
 		if err := s.csrf.Check(c.Request); err != nil {
 			rejectCrossOrigin(c)
@@ -112,7 +123,7 @@ func (s *Service) requestPrincipal(r *http.Request) (Principal, bool, error) {
 	if err != nil || !ok {
 		return Principal{}, false, err
 	}
-	return s.sessionPrincipalOf(r.Context(), row), true, nil
+	return s.sessionPrincipalOf(r.Context(), row, audit.AuthSession), true, nil
 }
 
 func (s *Service) outsideNamedWorkspace(ctx context.Context, p Principal) bool {
@@ -137,7 +148,7 @@ func (s *Service) sessionPrincipal(c *gin.Context) (Principal, bool, error) {
 		return Principal{}, false, err
 	}
 	s.touchSeen(c.Request.Context(), row)
-	return s.sessionPrincipalOf(c.Request.Context(), row), true, nil
+	return s.sessionPrincipalOf(c.Request.Context(), row, audit.AuthSession), true, nil
 }
 
 func (s *Service) sessionRow(r *http.Request) (dbsqlc.GetSessionUserRow, bool, error) {
@@ -145,7 +156,7 @@ func (s *Service) sessionRow(r *http.Request) (dbsqlc.GetSessionUserRow, bool, e
 	if err != nil || cookie.Value == "" || !s.signInOn() {
 		return dbsqlc.GetSessionUserRow{}, false, nil
 	}
-	row, err := s.queries.GetSessionUser(r.Context(), opaquetoken.Hash(cookie.Value))
+	row, err := s.queries.GetSessionUser(r.Context(), dbsqlc.GetSessionUserParams{TokenHash: opaquetoken.Hash(cookie.Value), Kind: sessionBrowser})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return dbsqlc.GetSessionUserRow{}, false, nil
 	}
@@ -167,10 +178,10 @@ func (s *Service) touchSeen(ctx context.Context, row dbsqlc.GetSessionUserRow) {
 	}
 }
 
-func (s *Service) sessionPrincipalOf(ctx context.Context, row dbsqlc.GetSessionUserRow) Principal {
+func (s *Service) sessionPrincipalOf(ctx context.Context, row dbsqlc.GetSessionUserRow, method audit.AuthMethod) Principal {
 	role := s.storedRole(ctx, "user_id", row.ID.String(), row.Role)
 	p := Principal{Kind: KindUser, ID: row.ID.String(), Email: row.Email, Name: row.Name, Role: role, Groups: row.Groups, InstallAdmin: s.installAdmin(KindUser, role, row.InstallAdminSource)}
-	authenticated(ctx, p, audit.AuthSession, row.SessionID)
+	authenticated(ctx, p, method, row.SessionID)
 	return p
 }
 
@@ -191,11 +202,12 @@ func rejectCrossOrigin(c *gin.Context) {
 }
 
 var credentialKinds = map[string]audit.AuthMethod{
-	keyPrefix: audit.AuthAPIKey,
-	"sot_":    audit.AuthAPIKey,
-	"sob_":    audit.AuthAPIKey,
-	"soa_":    audit.AuthOAuth,
-	"sor_":    audit.AuthOAuth,
+	keyPrefix:      audit.AuthAPIKey,
+	"sot_":         audit.AuthAPIKey,
+	"sob_":         audit.AuthAPIKey,
+	"soa_":         audit.AuthOAuth,
+	"sor_":         audit.AuthOAuth,
+	cliTokenPrefix: audit.AuthCLISession,
 }
 
 func bearerToken(header string) (string, bool) {
