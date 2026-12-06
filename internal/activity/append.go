@@ -12,6 +12,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/events"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type Entry struct {
@@ -42,7 +43,12 @@ func Append(ctx context.Context, q *dbsqlc.Queries, e Entry, live *events.Event)
 			return 0, fmt.Errorf("lock activity owner: %w", err)
 		}
 	}
+	var home pgtype.UUID
+	if w, ok := workspace.From(ctx); ok {
+		home = pgtype.UUID{Bytes: w.ID, Valid: true}
+	}
 	seq, err := q.InsertActivity(ctx, dbsqlc.InsertActivityParams{
+		WorkspaceID:  home,
 		Type:         e.Type,
 		TargetKind:   targetKind(e.Type),
 		TargetID:     e.TargetID,

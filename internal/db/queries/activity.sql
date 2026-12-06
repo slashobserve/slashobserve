@@ -1,7 +1,8 @@
 -- No row lock on the owner: a delete holds that row and then cascades into child rows an appender may already hold.
 -- name: InsertActivity :one
-INSERT INTO activity (type, target_kind, target_id, dashboard_id, finding_id, saved_search_id, observation_id, folder_id, actor_kind, actor_id, actor_name, origin, origin_client, run_id, data)
+INSERT INTO activity (workspace_id, type, target_kind, target_id, dashboard_id, finding_id, saved_search_id, observation_id, folder_id, actor_kind, actor_id, actor_name, origin, origin_client, run_id, data)
 VALUES (
+  coalesce(sqlc.narg('workspace_id')::uuid, current_setting('slashobserve.workspace_id')::uuid),
   @type::text,
   @target_kind::text,
   @target_id::uuid,
