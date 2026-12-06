@@ -40,7 +40,7 @@ const navItems: readonly NavItem[] = [
     group: "main",
     minRole: "viewer",
   },
-  { to: "/agents", label: "Agents", group: "main", minRole: "viewer" },
+  { to: "/agents", label: "Agent Studio", group: "main", minRole: "viewer" },
   {
     to: "/datasources",
     label: "Datasources",

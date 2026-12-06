@@ -154,7 +154,7 @@ func TestSourceLimitsAndConfigurationAnswerTheirOwnCodes(t *testing.T) {
 	t.Run("the 51st source", func(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
-		e.d.Exec(t, `INSERT INTO mcp_sources (uid, name, url) SELECT 's' || i, 's' || i, 'https://tools.example/' || i FROM generate_series(1, 50) i`)
+		e.d.Exec(t, `INSERT INTO mcp_sources (uid, name, url, workspace_id) SELECT 's' || i, 's' || i, 'https://tools.example/' || i, '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 50) i`)
 		wantBody(t, e.api("Root", http.MethodPost, "", `{"uid":"one","url":"`+toolsURL+`"}`), http.StatusUnprocessableEntity, `{"error":"at most 50 MCP sources can be added","code":"too_many_mcp_sources"}`)
 	})
 	t.Run("a secret without a server key", func(t *testing.T) {

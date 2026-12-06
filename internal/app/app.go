@@ -85,6 +85,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
 	"github.com/slashobserve/slashobserve/internal/signals"
 	"github.com/slashobserve/slashobserve/internal/stars"
+	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/users"
@@ -510,6 +511,21 @@ func Run(ctx context.Context, set extension.Set) error {
 	models := catalogueOf(cfg.LLM)
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, models, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
+	savedAgentTools := &savedAgentTools{}
+	savedAgentsService := studio.New(studio.Config{
+		DB: database, Access: folderAccess, Observations: observationsService, Tools: savedAgentTools, Principals: authService, Runs: revisionsService,
+		DatasourceReadable: func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		},
+		Choice: func(ctx context.Context, model, effort *string) error {
+			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
+			return err
+		},
+		Priced: models.Priced,
+		Logger: logger,
+	})
+	revisionsService.SavedAgentsWith(savedAgentsService)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
@@ -547,6 +563,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Findings:       findingsService,
 		Observations:   observationsService,
 		SavedSearches:  savedSearchesService,
+		SavedAgents:    savedAgentsService,
 		Health:         healthService,
 		Annotations:    annotationsService,
 		Activity:       activityStore,
@@ -572,6 +589,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Logger:         logger,
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 	})
+	savedAgentTools.registry = toolRegistry
 
 	broker := events.NewBroker(database.Listen, logger, served)
 	go broker.Run(ctx)
@@ -645,7 +663,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	grafanaCtx, stopGrafana := context.WithCancel(ctx)
 	grafanaService := grafanaconn.New(grafanaCtx, grafanaconn.Deps{
 		DB: database, Egress: egressClient, Domains: outbound, Imports: importsService, Access: folderAccess,
-		Principals: authService, InstanceID: serverID, SecretKey: []byte(cfg.SecretKey.Reveal()), Logger: logger,
+		Principals: authService, Served: served, InstanceID: serverID, SecretKey: []byte(cfg.SecretKey.Reveal()), Logger: logger,
 	})
 	grafanaService.Start()
 	defer grafanaService.Wait()
@@ -699,6 +717,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			observations.NewHandler(observationsService, logger, observations.WithPanelChecker(toolRegistry)),
 			observations.NewRCAHandler(observationsService, logger),
 			savedsearches.NewHandler(savedSearchesService, logger, savedsearches.WithSaveGuard(toolRegistry)),
+			studio.NewHandler(savedAgentsService, logger),
 			proxyhttp.NewFindingData(proxyHandler, findingsService),
 			proxyhttp.NewObservationData(proxyHandler, observationsService),
 			proxyhttp.NewProposalData(proxyHandler, proposalsService),
@@ -948,6 +967,21 @@ func (b buildStore) SaveStoppedBuild(ctx context.Context, by auth.Principal, req
 		return revisions.SavedBuild{}, revisionsBuildError(err)
 	}
 	return revisions.SavedBuild{DashboardID: dash.ID, Version: ver.Number, Replayed: replayed}, nil
+}
+
+type savedAgentTools struct{ registry *tools.Registry }
+
+func (t *savedAgentTools) Check(ctx context.Context, owner auth.Principal, names []string) error {
+	return t.registry.CheckAllowlist(ctx, owner, names)
+}
+
+func (t *savedAgentTools) Allowable(ctx context.Context, owner auth.Principal) []studio.ToolInfo {
+	found := t.registry.AllowableTools(ctx, owner)
+	out := make([]studio.ToolInfo, len(found))
+	for i, f := range found {
+		out[i] = studio.ToolInfo{Name: f.Name, Description: f.Description}
+	}
+	return out
 }
 
 type runObservations struct {

@@ -30,16 +30,25 @@ const (
 )
 
 type Scope struct {
-	From           string     `json:"from,omitempty"`
-	To             string     `json:"to,omitempty"`
-	TimeZone       string     `json:"time_zone,omitempty"`
-	AsOf           *time.Time `json:"as_of,omitempty"`
-	DatasourceUIDs []string   `json:"datasource_uids,omitempty"`
-	Services       []string   `json:"services,omitempty"`
+	From           string      `json:"from,omitempty"`
+	To             string      `json:"to,omitempty"`
+	TimeZone       string      `json:"time_zone,omitempty"`
+	AsOf           *time.Time  `json:"as_of,omitempty"`
+	DatasourceUIDs []string    `json:"datasource_uids,omitempty"`
+	Services       []string    `json:"services,omitempty"`
+	Agent          *AgentScope `json:"agent,omitempty"`
+}
+
+type AgentScope struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Tools      []string `json:"tools"`
+	FolderIDs  []string `json:"folder_ids,omitempty"`
+	CostCapUSD float64  `json:"cost_cap_usd"`
 }
 
 func (s Scope) empty() bool {
-	return s.From == "" && s.To == "" && s.TimeZone == "" && s.AsOf == nil && len(s.DatasourceUIDs) == 0 && len(s.Services) == 0
+	return s.From == "" && s.To == "" && s.TimeZone == "" && s.AsOf == nil && len(s.DatasourceUIDs) == 0 && len(s.Services) == 0 && s.Agent == nil
 }
 
 type ScopeInput struct {
@@ -61,6 +70,17 @@ type scopeKey struct{}
 
 func WithScope(ctx context.Context, scope Scope) context.Context {
 	return context.WithValue(ctx, scopeKey{}, scope)
+}
+
+type agentKey struct{}
+
+func AgentScopeOf(ctx context.Context) (AgentScope, bool) {
+	agent, ok := ctx.Value(agentKey{}).(AgentScope)
+	return agent, ok
+}
+
+func WithAgent(ctx context.Context, agent AgentScope) context.Context {
+	return context.WithValue(ctx, agentKey{}, agent)
 }
 
 func scopeFrom(ctx context.Context) Scope {
@@ -277,16 +297,25 @@ func (s *Service) startScope(ctx context.Context, by auth.Principal, req StartRe
 		}
 		scope.Services = services
 	}
+	if agent, ok := AgentScopeOf(ctx); ok {
+		scope.Agent = &agent
+	}
 	return WithScope(ctx, scope), nil
 }
 
 type scopeJSON struct {
-	From           *string  `json:"from"`
-	To             *string  `json:"to"`
-	TimeZone       *string  `json:"time_zone"`
-	AsOf           *string  `json:"as_of"`
-	DatasourceUIDs []string `json:"datasource_uids"`
-	Services       []string `json:"services"`
+	From           *string         `json:"from"`
+	To             *string         `json:"to"`
+	TimeZone       *string         `json:"time_zone"`
+	AsOf           *string         `json:"as_of"`
+	DatasourceUIDs []string        `json:"datasource_uids"`
+	Services       []string        `json:"services"`
+	SavedAgent     *savedAgentJSON `json:"saved_agent,omitempty"`
+}
+
+type savedAgentJSON struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func newScopeJSON(scope Scope) *scopeJSON {
@@ -297,6 +326,9 @@ func newScopeJSON(scope Scope) *scopeJSON {
 		AsOf:           httpapi.FormatOptionalTime(scope.AsOf),
 		DatasourceUIDs: slices.Clone(scope.DatasourceUIDs),
 		Services:       slices.Clone(scope.Services),
+	}
+	if scope.Agent != nil {
+		out.SavedAgent = &savedAgentJSON{ID: scope.Agent.ID, Name: scope.Agent.Name}
 	}
 	if out.DatasourceUIDs == nil {
 		out.DatasourceUIDs = []string{}

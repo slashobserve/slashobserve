@@ -54,6 +54,7 @@ type Service struct {
 	sweepEvery   time.Duration
 
 	datasourceReadable DatasourceReadable
+	savedAgents        SavedAgents
 	settings           Settings
 	catalogue          catalogue.Catalogue
 	queuedKick         chan pgtype.UUID

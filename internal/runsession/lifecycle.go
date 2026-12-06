@@ -468,7 +468,7 @@ func (s *Service) NoteUsage(ctx context.Context, req revisions.Request, u revisi
 	err = s.with(ctx, req, func(ctx context.Context, sess *session) error {
 		sess.state.noteModel(u)
 		limit, err := s.runCostLimit(ctx, &sess.state)
-		if err != nil || !s.overCostLimit(limit, sess.state.usage()) {
+		if err != nil || !s.overCostLimit(agentCapped(limit, req), sess.state.usage()) {
 			return err
 		}
 		stop = true

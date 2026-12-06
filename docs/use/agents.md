@@ -197,5 +197,5 @@ It also lists the runs any agent is doing on dashboards and observations you cre
 - A run someone else started names the agent and the dashboard or observation, never the request: its `title` is null and `mine` is false.
 - A dashboard or observation in a folder you cannot see does not bring someone else's run into your list, and it comes back as null on a run you started.
 - Unless you are an Admin, someone else's run is left out when it is `restricted` or its answer is kept with Admins for what it is about; see [Chat](chat.md).
-- An Admin gets no wider list here, because the Agents page already shows the whole workspace.
+- An Admin gets no wider list here, because the Agent Studio already shows the whole workspace.
 - It needs a signed-in person, and a service-account key gets 403 `user_session_required`.

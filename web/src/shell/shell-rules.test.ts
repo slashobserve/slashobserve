@@ -60,7 +60,7 @@ describe("visibleNavItems", () => {
       "Logs",
       "Traces",
       "Metrics",
-      "Agents",
+      "Agent Studio",
       "Settings",
     ])
   })

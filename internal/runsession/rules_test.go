@@ -133,19 +133,27 @@ func TestTheCostLimitPricesTheModelOrFallsBackToTheReportedCost(t *testing.T) {
 		t.Fatal(err)
 	}
 	cost := func(v float64) *float64 { return &v }
+	agent := func(capUSD float64) revisions.Request {
+		return revisions.Request{SavedAgent: &revisions.AgentScope{CostCapUSD: capUSD}}
+	}
 	for _, c := range []struct {
 		name  string
 		limit float64
+		req   revisions.Request
 		u     revisions.Usage
 		want  bool
 	}{
-		{"no limit", 0, revisions.Usage{Model: "m1", InputTokens: 99}, false},
-		{"priced under", 5, revisions.Usage{Model: "m1", InputTokens: 4, CostUSD: cost(50)}, false},
-		{"priced at", 5, revisions.Usage{Model: "m1", InputTokens: 5}, true},
-		{"unpriced reported over", 5, revisions.Usage{Model: "other", CostUSD: cost(6)}, true},
-		{"unpriced and unreported", 5, revisions.Usage{Model: "other", InputTokens: 1 << 30}, false},
+		{"no limit", 0, revisions.Request{}, revisions.Usage{Model: "m1", InputTokens: 99}, false},
+		{"priced under", 5, revisions.Request{}, revisions.Usage{Model: "m1", InputTokens: 4, CostUSD: cost(50)}, false},
+		{"priced at", 5, revisions.Request{}, revisions.Usage{Model: "m1", InputTokens: 5}, true},
+		{"unpriced reported over", 5, revisions.Request{}, revisions.Usage{Model: "other", CostUSD: cost(6)}, true},
+		{"unpriced and unreported", 5, revisions.Request{}, revisions.Usage{Model: "other", InputTokens: 1 << 30}, false},
+		{"an agent cap under the server limit", 5, agent(2), revisions.Usage{Model: "m1", InputTokens: 2}, true},
+		{"an agent cap over the server limit", 5, agent(50), revisions.Usage{Model: "m1", InputTokens: 6}, true},
+		{"an agent cap with no server limit", 0, agent(2), revisions.Usage{Model: "m1", InputTokens: 2}, true},
+		{"under an agent cap", 0, agent(2), revisions.Usage{Model: "m1", InputTokens: 1}, false},
 	} {
-		if got := (&Service{prices: prices}).overCostLimit(c.limit, c.u); got != c.want {
+		if got := (&Service{prices: prices}).overCostLimit(agentCapped(c.limit, c.req), c.u); got != c.want {
 			t.Errorf("%s = %v", c.name, got)
 		}
 	}

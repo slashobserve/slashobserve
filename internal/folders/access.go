@@ -158,7 +158,7 @@ func (a *Access) Levels(ctx context.Context, p auth.Principal) (Levels, error) {
 			}
 		}
 		level := LevelFor(p.Role, facts)
-		if level < LevelView || withheld && r.AdminsOnly {
+		if level < LevelView || withheld && r.AdminsOnly || !inScope(ctx, r.ID) {
 			continue
 		}
 		if r.Owner {

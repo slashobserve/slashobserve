@@ -18,6 +18,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/ttlcache"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -173,13 +174,11 @@ func (c *Client) Fetch(ctx context.Context, req Request) (Response, error) {
 		return Response{}, &HostError{Host: host, Err: ErrNotAllowed}
 	}
 	j := job{url: u, host: host, accept: req.Accept, maxBytes: clampBytes(req.MaxBytes), list: list}
-	j.key = u.String() + "\x00" + strings.Join(req.Accept, ",") + "\x00" + strconv.FormatInt(j.maxBytes, 10)
+	j.key = workspaceOf(ctx) + "\x00" + u.String() + "\x00" + strings.Join(req.Accept, ",") + "\x00" + strconv.FormatInt(j.maxBytes, 10)
 
 	if hit, at, ok := c.hits.Get(j.key); ok {
-		for _, h := range hit.hosts {
-			if !list.Allows(h) {
-				return Response{}, &HostError{Host: h, Err: ErrNotAllowed}
-			}
+		if err := allowsAll(list, hit.hosts); err != nil {
+			return Response{}, err
 		}
 		hit.resp.FetchedAt = at
 		hit.resp.Body = bytes.Clone(hit.resp.Body)
@@ -192,8 +191,27 @@ func (c *Client) Fetch(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
+	if err := allowsAll(list, got.hosts); err != nil {
+		return Response{}, err
+	}
 	got.resp.Body = bytes.Clone(got.resp.Body)
 	return got.resp, nil
+}
+
+func workspaceOf(ctx context.Context) string {
+	if w, ok := workspace.From(ctx); ok {
+		return w.ID.String()
+	}
+	return ""
+}
+
+func allowsAll(list domains.List, hosts []string) error {
+	for _, h := range hosts {
+		if !list.Allows(h) {
+			return &HostError{Host: h, Err: ErrNotAllowed}
+		}
+	}
+	return nil
 }
 
 func clampBytes(n int64) int64 {

@@ -670,3 +670,9 @@ SELECT (
     JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts
     WHERE r.status = 'running' AND r.assigned_kind = 'builtin' AND r.run_usage IS NULL), 0)
 )::float8 AS cost_usd;
+
+-- name: ListSavedAgentRuns :many
+SELECT id, state, created_at, finished_at, failure_code FROM agent_requests
+WHERE scope #>> '{agent,id}' = @agent_id::text
+ORDER BY created_at DESC, id DESC
+LIMIT @row_limit;

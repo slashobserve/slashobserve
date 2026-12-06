@@ -1,0 +1,96 @@
+import { lineRule, textError } from "@/lib/user-text"
+
+import type { CreateSavedAgent, SavedAgent, UpdateSavedAgent } from "./queries"
+
+const maxNameLength = 120
+const maxCostCapUsd = 10000
+
+export type FormState = {
+  name: string
+  instructions: string
+  datasources: string[]
+  folders: string[]
+  tools: string[]
+  tellUsers: string[]
+  tellTeams: string[]
+  model: string
+  effort: string
+  budget: string
+}
+
+export const emptyForm: FormState = {
+  name: "",
+  instructions: "",
+  datasources: [],
+  folders: [],
+  tools: [],
+  tellUsers: [],
+  tellTeams: [],
+  model: "",
+  effort: "",
+  budget: "1",
+}
+
+export function formOf(agent: SavedAgent): FormState {
+  return {
+    name: agent.name,
+    instructions: agent.instructions,
+    datasources: agent.datasource_uids,
+    folders: agent.folder_ids,
+    tools: agent.tools,
+    tellUsers: agent.tell.users.map((p) => p.id),
+    tellTeams: agent.tell.teams.map((p) => p.id),
+    model: agent.model ?? "",
+    effort: agent.effort ?? "",
+    budget: String(agent.cost_cap_usd),
+  }
+}
+
+function budgetOf(text: string): number | null {
+  const value = Number(text)
+  const valid =
+    text.trim() !== "" &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= maxCostCapUsd
+  return valid ? value : null
+}
+
+export function formProblem(form: FormState): string | null {
+  if (form.name.trim() === "") return "Give the agent a name."
+  const nameProblem = textError("name", form.name, lineRule(maxNameLength))
+  if (nameProblem !== null) return nameProblem
+  if (form.instructions.trim() === "") {
+    return "Say what the agent should watch and when to report."
+  }
+  if (budgetOf(form.budget) === null) {
+    return `The budget per run is more than $0 and at most $${maxCostCapUsd}.`
+  }
+  if (form.effort !== "" && form.model === "") {
+    return "Pick a model to set an effort."
+  }
+  return null
+}
+
+export function createBody(form: FormState): CreateSavedAgent {
+  return {
+    name: form.name.trim(),
+    instructions: form.instructions.trim(),
+    datasource_uids: form.datasources,
+    folder_ids: form.folders,
+    tools: form.tools,
+    tell_user_ids: form.tellUsers,
+    tell_team_ids: form.tellTeams,
+    cost_cap_usd: budgetOf(form.budget) ?? 1,
+    ...(form.model === "" ? {} : { model: form.model }),
+    ...(form.effort === "" ? {} : { effort: form.effort }),
+  }
+}
+
+export function updateBody(form: FormState): UpdateSavedAgent {
+  return { ...createBody(form), model: form.model, effort: form.effort }
+}
+
+export function toggled(list: readonly string[], item: string): string[] {
+  return list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
+}

@@ -2830,6 +2830,52 @@ func (q *Queries) ListRunsAwaitingReply(ctx context.Context, arg ListRunsAwaitin
 	return items, nil
 }
 
+const listSavedAgentRuns = `-- name: ListSavedAgentRuns :many
+SELECT id, state, created_at, finished_at, failure_code FROM agent_requests
+WHERE scope #>> '{agent,id}' = $1::text
+ORDER BY created_at DESC, id DESC
+LIMIT $2
+`
+
+type ListSavedAgentRunsParams struct {
+	AgentID  string
+	RowLimit int32
+}
+
+type ListSavedAgentRunsRow struct {
+	ID          pgtype.UUID
+	State       string
+	CreatedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+	FailureCode pgtype.Text
+}
+
+func (q *Queries) ListSavedAgentRuns(ctx context.Context, arg ListSavedAgentRunsParams) ([]ListSavedAgentRunsRow, error) {
+	rows, err := q.db.Query(ctx, listSavedAgentRuns, arg.AgentID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSavedAgentRunsRow
+	for rows.Next() {
+		var i ListSavedAgentRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.FailureCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAgentRequestClaims = `-- name: LockAgentRequestClaims :exec
 SELECT pg_advisory_xact_lock(hashtextextended('agent_requests:claim', 0))
 `

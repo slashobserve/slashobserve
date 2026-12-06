@@ -123,6 +123,21 @@ func (c Catalogue) entry(requested string) (Entry, bool) {
 	return c.entries[i], true
 }
 
+func (c Catalogue) Priced(model *string) bool {
+	if c.Empty() {
+		return true
+	}
+	chosen := c.entries[0]
+	if model != nil {
+		found, ok := c.entry(*model)
+		if !ok {
+			return false
+		}
+		chosen = found
+	}
+	return chosen.Priced
+}
+
 func (c Catalogue) Resolve(model, effort *string) (Choice, error) {
 	if c.Empty() {
 		return Choice{}, fmt.Errorf("%w; no model is configured", ErrModelNotAllowed)
