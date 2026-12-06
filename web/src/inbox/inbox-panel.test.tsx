@@ -388,6 +388,50 @@ describe("InboxPanel", () => {
     )
   })
 
+  it("reads a saved agent's wakes and links to the agent", async () => {
+    serveInbox([
+      inboxItem({
+        seq: 7,
+        type: "saved_agent.woke",
+        reason: "saved_agent_wake",
+        target: { kind: "saved_agent", id: "a1" },
+        data: {
+          name: "Checkout watcher",
+          text: "Woke Checkout watcher: error_rate of checkout was 6.1, above 5",
+        },
+        excerpt: "Woke Checkout watcher: error_rate of checkout was 6.1, abo",
+      }),
+      inboxItem({
+        seq: 6,
+        type: "saved_agent.wake_refused",
+        reason: "saved_agent_wake",
+        target: { kind: "saved_agent", id: "a1" },
+        data: {
+          name: "Checkout watcher",
+          text: "Did not wake Checkout watcher (the agent has used its monthly budget): schedule every 10m0s",
+        },
+      }),
+    ])
+    act(() => useInboxPanelStore.getState().show())
+    renderAuthed(<InboxPanel />)
+    expect(await screen.findByText("Checkout watcher")).toBeInTheDocument()
+    expect(
+      screen.getByText("error_rate of checkout was 6.1, above 5")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Checkout watcher (the agent has used its monthly budget)"
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText("schedule every 10m0s")).toBeInTheDocument()
+    expect(screen.getAllByText("Agent wake")).toHaveLength(2)
+    expect(
+      screen
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("href") === "/agents/saved/a1")
+    ).toHaveLength(2)
+  })
+
   it.each([
     [
       problem(403, "user_session_required"),

@@ -5,7 +5,7 @@ description: Save an agent that watches part of your data, give it instructions,
 
 A saved agent is a standing set of instructions for the Observe Agent.
 You write what to watch and what is worth reporting, choose what it may read and which tools it may call, and run it when you want.
-Nothing wakes it by itself yet: every run starts when someone presses **Run now**.
+A run starts when someone presses **Run now**, or when one of its [triggers](#triggers) wakes it.
 
 Each saved agent has one observation, made when you save it and named after the agent.
 Its findings land there, and it follows the rules of every [observation](observations.md).
@@ -25,7 +25,7 @@ Its findings land there, and it follows the rules of every [observation](observa
   Only investigation tools the owner may call can be listed, and the MCP source tools need a source open to the owner.
   A run that calls a tool outside the list is refused with a plain reason and carries on.
 - **Tell**: the people and teams the findings are for.
-  They are stored and shown; nothing is sent to them yet.
+  A wake of the agent, and a wake that was refused, puts an Inbox item on each of them.
   Each must exist when you add it.
   Someone who is deactivated later stays on the list as unavailable until you take them off.
 - **Model and effort**: checked against the models the server allows, like the model of any run.
@@ -37,7 +37,8 @@ Its findings land there, and it follows the rules of every [observation](observa
   The budget per run may not be above it.
   Agents saved before monthly budgets existed start at 50 US dollars, or at their budget per run when that is higher.
   See [Budgets](#budgets).
-- **Activation**: `manual`, the only kind for now.
+- **Activation**: `manual`.
+  What wakes the agent by itself is its [triggers](#triggers), which you add on its page.
 
 ## States
 
@@ -81,10 +82,64 @@ Both are written to the audit trail as `saved_agent.pause_all` and `saved_agent.
 
 A run on a paused agent starts nothing and says why: the 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin or stopped.
 
+## Triggers
+
+A trigger wakes the agent without anyone pressing **Run now**.
+An agent has at most 20 triggers, and a workspace at most 200 rule triggers.
+There are three kinds.
+
+- **Event**: an event of the kinds you choose in the [activity](activity.md) log, optionally on one dashboard, folder or observation.
+  It reads the log as the agent's owner, so it sees only what the owner can see, and it starts from the moment you add it.
+  Administrative event types and the wake records of saved agents (`saved_agent.woke`, `saved_agent.wake_refused`) cannot be chosen.
+- **Rule**: one signal of one service on a Prometheus datasource that holds span metrics: `error_rate`, `p95_latency_ms` or `request_rate`, compared `above` or `below` a threshold, optionally for a hold time, checked every minute or at the interval you set.
+  The server builds every read itself, as the owner, over a short window, and rules on the same datasource and signal share one read.
+  A rule is `ok`, `pending` (past the threshold, waiting out its hold), `firing`, `no_data` or `error`.
+  `no_data` and `error` never wake the agent.
+  A rule wakes the agent once when it starts firing and not again until it has gone back to `ok`.
+- **Schedule**: every so many seconds, at least 60.
+
+Every trigger has a **cooldown**, the quiet time after a wake: 30 minutes by default, none for a schedule.
+
+### What a wake does
+
+A wake starts an ordinary run as the owner, the same as **Run now**, with the trigger named on the run.
+It checks, in order:
+
+1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
+   An event written by another agent's run, or the section a rule wake added to its observation, carries that wake's depth.
+2. The agent is `active`; a paused, budget-paused, Admin-paused or stopped agent is refused with its state.
+3. The trigger's cooldown has passed (`cooldown`).
+4. The same cause has not already woken the agent in the last 10 minutes (`duplicate`).
+5. The owner can still read the whole scope, the model has a price and the month's budget has room, as for Run now (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
+
+An agent never wakes itself: events on the agent or on its own observation, and events written by one of its own runs, are not delivered to its triggers.
+
+Every wake and every refused wake is recorded on the trigger's history and in the activity log, and each person on the Tell list who can view the agent's observation folder gets an Inbox item, with the reason when it was refused.
+A refusal is recorded once for each trigger every 10 minutes or its cooldown, whichever is longer, so a stuck trigger does not fill the log.
+A rule wake that is refused leaves the rule `pending` with the same start, so the next check wakes the agent once it can run, if the rule is still past its threshold.
+Editing a rule or resuming a paused one ends its open episode, so a breach that carries on wakes the agent again.
+A rule wake also adds one section to the agent's observation, headed with the agent and what fired, and closes it with when the rule came back to `ok`.
+The agent's finding follows in the same observation.
+An agent whose owner has lost access starts nothing: the wake is refused and the agent moves to `stopped_lost_access`.
+
+### Backtest
+
+Before you save a trigger, **Backtest** replays it over the last 7 days and saves nothing.
+It reports how often the trigger would have woken the agent, honoring the cooldown, and the model spend that would have cost: an estimate from the average of the agent's last 10 priced runs, and an upper bound from its budget per run.
+A rule backtest also shows the series against the threshold.
+It reads the same server-built series as a live rule and counts at most 1000 events.
+
+### Triggers and a real model provider
+
+On a server whose model provider is not `replay`, a new trigger starts `paused`, so nothing calls a model until a person sets it `active`.
+On a `replay` server it starts `active`.
+Creating a trigger as `active` on a server with a real provider is refused with a 422; create it paused, then a person turns it on with an update.
+Every wake costs what a run costs, so look at the backtest's spend before you turn one on.
+
 ## Who may do what
 
 Anyone with the Editor role can save an agent.
-The owner and Admins can change, pause, resume, run and delete it.
+The owner and Admins can change, pause, resume, run and delete it, and add, change and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
 Anyone who can view the agent's observation can read the agent; only the owner and Admins see its last runs.
 
@@ -99,10 +154,12 @@ Deleting an agent keeps its observation and findings.
 ## Use it from the API, MCP and the CLI
 
 The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run and delete, with `GET /api/v1/saved-agent-tools` listing the tools an owner may allow, and `?agent_id=` giving the list of that agent's owner when an Admin edits someone else's agent.
-The MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`.
+The MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and for triggers `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes`.
 No MCP tool deletes, and an agent inside a run cannot call any of them.
+The trigger routes are `GET` and `POST /api/v1/saved-agents/{id}/triggers`, `POST .../triggers/backtest`, `PATCH` and `DELETE .../triggers/{trigger_id}` and `GET .../wakes`.
 The CLI has `observe agents list`, `get`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all` and `resume-all`; `create` and `update` take `--budget` and `--monthly-budget`.
-Every create, change, pause, resume, stop, run, delete, budget pause and Pause all or Resume all is written to the [audit trail](../reference/audit-queries.md).
+`observe agents triggers` has `list`, `create`, `update`, `backtest` and `delete`, and `observe agents wakes` lists when triggers woke the agent and why a wake was refused; `triggers create --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5 --hold 300` adds a rule.
+Every create, change, pause, resume, stop, run, delete, budget pause, Pause all or Resume all, trigger change and wake is written to the [audit trail](../reference/audit-queries.md).
 
 ## In the web app
 
@@ -110,5 +167,6 @@ Every create, change, pause, resume, stop, run, delete, budget pause and Pause a
 **Saved agents** lists every agent you can see with its owner, state, budget per run, spend this month against its monthly budget, and a **Run now** button where you may run it.
 An Admin also sees **Pause all**, and **Resume all** in a note that says when agents are paused by an Admin; everyone sees the note.
 An Editor or an Admin sees **New agent**, which opens the form to name the agent, write its instructions, pick datasources, folders and tools, choose who to tell, set a model, an effort and a budget per run and per month, and save it.
-An agent's page shows the same fields, its last runs, and a link to the observation its findings land in.
+An agent's page shows the same fields, its last runs, its triggers with each one's last firing and why a wake was refused, and a link to the observation its findings land in.
+The triggers section adds, edits, pauses, resumes and deletes triggers and runs a backtest before you save one.
 **Edit**, **Pause**, **Resume**, **Run now** and **Delete** appear only where the server allows them for you.

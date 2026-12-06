@@ -162,6 +162,45 @@ type AgentRequestBuild struct {
 	FolderID       pgtype.UUID
 }
 
+type AgentTrigger struct {
+	ID              pgtype.UUID
+	WorkspaceID     pgtype.UUID
+	AgentID         pgtype.UUID
+	Kind            string
+	Filter          []byte
+	CooldownSeconds int32
+	State           string
+	CursorXid       pgtype.Uint64
+	CursorSeq       pgtype.Int8
+	NextDueAt       pgtype.Timestamptz
+	RuleState       pgtype.Text
+	RuleSince       pgtype.Timestamptz
+	RuleValue       pgtype.Float8
+	RuleCheckedAt   pgtype.Timestamptz
+	RuleFiringID    pgtype.UUID
+	LastWokeAt      pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type AgentTriggerFiring struct {
+	ID           pgtype.UUID
+	WorkspaceID  pgtype.UUID
+	AgentID      pgtype.UUID
+	TriggerID    pgtype.UUID
+	TriggerKind  string
+	FiredAt      pgtype.Timestamptz
+	ResolvedAt   pgtype.Timestamptz
+	Outcome      string
+	Reason       string
+	Summary      string
+	DedupeKey    string
+	Hop          int32
+	RunID        pgtype.UUID
+	BlockID      pgtype.UUID
+	BlockVersion pgtype.Int4
+}
+
 type AgentWorker struct {
 	ID            string
 	PrincipalKind string

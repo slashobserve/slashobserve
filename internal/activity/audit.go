@@ -87,6 +87,9 @@ var auditActions = map[string]auditMapping{
 	TypeDatasourceAccessGranted:   {action: "datasource_access.grant"},
 	TypeDatasourceAccessDeclined:  {action: "datasource_access.decline"},
 
+	TypeSavedAgentWoke:        {action: "saved_agent.wake"},
+	TypeSavedAgentWakeRefused: {action: "saved_agent.wake_refuse"},
+
 	TypeUserRoleChanged:           {action: "user.role_change"},
 	TypeUserSignedOutEverywhere:   {action: "user.sign_out_everywhere"},
 	TypeUserInvited:               {action: "user.invite"},

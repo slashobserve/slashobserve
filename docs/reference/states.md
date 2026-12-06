@@ -133,7 +133,7 @@ An RCA revision is one published copy of an observation, returned by `GET /obser
 
 ## Saved agent
 
-A saved agent is a named set of instructions, scope, tools, model and budget that its owner runs by hand, returned by `GET /api/v1/saved-agents/{id}` as `state`.
+A saved agent is a named set of instructions, scope, tools, model and budget that its owner runs by hand or that its triggers wake, returned by `GET /api/v1/saved-agents/{id}` as `state`.
 
 | State | Meaning | Actions |
 | --- | --- | --- |

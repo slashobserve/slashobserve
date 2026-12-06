@@ -3778,6 +3778,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/{id}/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the triggers of a saved agent.
+         * @description Open to anyone who can see the agent. Each trigger carries its last firing, and a rule trigger its `rule_status`: `ok`, `pending`, `firing`, `no_data` or `error`. `no_data` and `error` never wake the agent; they show here and nowhere else.
+         */
+        get: operations["listSavedAgentTriggers"];
+        put?: never;
+        /**
+         * Add a trigger that wakes a saved agent.
+         * @description Open to the owner and Admins. A trigger is an `event` (activity of the kinds in `event.types`, on one dashboard, folder or observation if given, among what the owner can see), a `rule` (a signal of one service on a Prometheus datasource, read every `interval_seconds` and held for `hold_seconds` before it fires) or a `schedule` (every `interval_seconds`). Intervals are at least 60 seconds. An agent has at most 20 triggers and a workspace at most 200 rules (422 `trigger_limit`). A rule reads span metrics only and every read is built by the server; the datasource must be one of the agent's and readable by the owner (422 `scope_not_readable`). A trigger wakes the agent as its owner through the same run as Run now, so the agent's state, budget and scope apply, and its own writes never wake it. `cooldown_seconds` is the quiet time after a wake, default 1800 (a schedule has none unless given). A trigger starts `active`, except on a server whose model provider is a real one, where it starts `paused` until a person resumes it. An event trigger starts reading at the moment it is created or resumed.
+         */
+        post: operations["createSavedAgentTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/triggers/backtest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a draft trigger over the last 7 days.
+         * @description Takes the body of a new trigger and saves nothing. A rule reads one bounded series of the last 7 days as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
+         */
+        post: operations["backtestSavedAgentTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/triggers/{trigger_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a trigger.
+         * @description Open to the owner and Admins. Its wake history goes with it.
+         */
+        delete: operations["deleteSavedAgentTrigger"];
+        options?: never;
+        head?: never;
+        /**
+         * Change, pause or resume a trigger.
+         * @description Open to the owner and Admins. Send `event`, `rule` or `schedule` to replace the filter of that kind, `cooldown_seconds`, or `state` (`active` or `paused`). Changing a filter or resuming restarts the trigger: an event trigger reads from now on and a rule goes back to `ok`. The audit action is `saved_agent.trigger_pause` or `saved_agent.trigger_resume` when only the state changed.
+         */
+        patch: operations["updateSavedAgentTrigger"];
+        trace?: never;
+    };
+    "/saved-agents/{id}/wakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List when triggers woke a saved agent, and when they were refused.
+         * @description Newest first. A `woke` entry names the run; a `refused` entry carries the `reason` code and its `reason_text`, such as the agent being paused, over budget or stopped, a cooldown, a duplicate, or the hop limit of 3. A refusal is recorded at most once for a trigger in its cooldown (at least ten minutes), so a flood of events leaves one entry. A rule's entry gets `resolved_at` when the rule is back to `ok`. Every entry is also in the activity log as `saved_agent.woke` or `saved_agent.wake_refused`.
+         */
+        get: operations["listSavedAgentWakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-searches": {
         parameters: {
             query?: never;
@@ -6245,7 +6342,7 @@ export interface components {
             label: string;
         };
         /** @enum {string} */
-        ActivityType: "dashboard.created" | "dashboard.version_created" | "dashboard.restored" | "dashboard.moved" | "dashboard.deleted" | "annotation.created" | "annotation.updated" | "annotation.deleted" | "finding.created" | "finding.pinned" | "finding.moved" | "saved_search.created" | "saved_search.updated" | "saved_search.moved" | "saved_search.deleted" | "observation.created" | "observation.updated" | "observation.moved" | "observation.deleted" | "observation.resolved" | "observation.reopened" | "observation.published" | "observation.rca_withdrawn" | "observation.block_added" | "observation.block_updated" | "observation.block_kept" | "observation.block_discarded" | "observation.block_removed" | "proposal.opened" | "proposal.updated" | "proposal.merged" | "proposal.discarded" | "thread.opened" | "thread.replied" | "thread.edited" | "thread.deleted" | "thread.resolved" | "thread.reopened" | "thread.mentioned" | "run.queued" | "run.started" | "run.succeeded" | "run.failed" | "run.canceled" | "run.canceling" | "run.released" | "run.kept" | "public_link.created" | "public_link.revoked" | "access_request.opened" | "access_request.granted" | "datasource_access.requested" | "datasource_access.granted" | "datasource_access.declined" | "user.role_changed" | "user.signed_out_everywhere" | "user.invited" | "user.invite_updated" | "user.invite_withdrawn" | "user.deactivated" | "user.reactivated" | "user.removed" | "service_account.created" | "service_account.updated" | "service_account.deleted" | "service_account.key_created" | "service_account.key_revoked" | "webhook.created" | "webhook.updated" | "webhook.secret_rotated" | "webhook.deleted" | "mcp_client.connected" | "mcp_client.disconnected" | "outbound_domain.added" | "outbound_domain.removed" | "grafana_connection.created" | "grafana_connection.updated" | "grafana_connection.deleted" | "datasource.created" | "datasource.updated" | "datasource.audience_changed" | "datasource.deleted";
+        ActivityType: "dashboard.created" | "dashboard.version_created" | "dashboard.restored" | "dashboard.moved" | "dashboard.deleted" | "annotation.created" | "annotation.updated" | "annotation.deleted" | "finding.created" | "finding.pinned" | "finding.moved" | "saved_search.created" | "saved_search.updated" | "saved_search.moved" | "saved_search.deleted" | "observation.created" | "observation.updated" | "observation.moved" | "observation.deleted" | "observation.resolved" | "observation.reopened" | "observation.published" | "observation.rca_withdrawn" | "observation.block_added" | "observation.block_updated" | "observation.block_kept" | "observation.block_discarded" | "observation.block_removed" | "proposal.opened" | "proposal.updated" | "proposal.merged" | "proposal.discarded" | "thread.opened" | "thread.replied" | "thread.edited" | "thread.deleted" | "thread.resolved" | "thread.reopened" | "thread.mentioned" | "run.queued" | "run.started" | "run.succeeded" | "run.failed" | "run.canceled" | "run.canceling" | "run.released" | "run.kept" | "public_link.created" | "public_link.revoked" | "access_request.opened" | "access_request.granted" | "datasource_access.requested" | "datasource_access.granted" | "datasource_access.declined" | "saved_agent.woke" | "saved_agent.wake_refused" | "user.role_changed" | "user.signed_out_everywhere" | "user.invited" | "user.invite_updated" | "user.invite_withdrawn" | "user.deactivated" | "user.reactivated" | "user.removed" | "service_account.created" | "service_account.updated" | "service_account.deleted" | "service_account.key_created" | "service_account.key_revoked" | "webhook.created" | "webhook.updated" | "webhook.secret_rotated" | "webhook.deleted" | "mcp_client.connected" | "mcp_client.disconnected" | "outbound_domain.added" | "outbound_domain.removed" | "grafana_connection.created" | "grafana_connection.updated" | "grafana_connection.deleted" | "datasource.created" | "datasource.updated" | "datasource.audience_changed" | "datasource.deleted";
         /** @description One entry of the activity log. */
         ActivityEvent: {
             /**
@@ -6256,7 +6353,7 @@ export interface components {
             type: components["schemas"]["ActivityType"];
             target: {
                 /** @enum {string} */
-                kind: "dashboard" | "annotation" | "finding" | "saved_search" | "observation" | "proposal" | "thread" | "run" | "user" | "service_account" | "webhook" | "mcp_client" | "outbound_domain" | "grafana_connection" | "datasource" | "public_link" | "access_request" | "datasource_access";
+                kind: "dashboard" | "annotation" | "finding" | "saved_search" | "observation" | "proposal" | "thread" | "run" | "user" | "service_account" | "webhook" | "mcp_client" | "outbound_domain" | "grafana_connection" | "datasource" | "public_link" | "access_request" | "datasource_access" | "saved_agent";
                 /**
                  * Format: uuid
                  * @description The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about.
@@ -6346,7 +6443,7 @@ export interface components {
             type: components["schemas"]["ActivityType"];
             target: {
                 /** @enum {string} */
-                kind: "dashboard" | "annotation" | "finding" | "saved_search" | "observation" | "proposal" | "thread" | "run" | "user" | "service_account" | "webhook" | "mcp_client" | "outbound_domain" | "grafana_connection" | "datasource" | "public_link" | "access_request" | "datasource_access";
+                kind: "dashboard" | "annotation" | "finding" | "saved_search" | "observation" | "proposal" | "thread" | "run" | "user" | "service_account" | "webhook" | "mcp_client" | "outbound_domain" | "grafana_connection" | "datasource" | "public_link" | "access_request" | "datasource_access" | "saved_agent";
                 /** Format: uuid */
                 id: string;
             };
@@ -6362,7 +6459,7 @@ export interface components {
              * @description The first rule the event matches, or null in the `everything` view when it matches none.
              * @enum {string|null}
              */
-            reason: "proposal" | "requested_block" | "mention" | "reply" | "run_failed" | "repaired" | "proposal_closed" | "access_request" | "datasource_access" | null;
+            reason: "proposal" | "requested_block" | "mention" | "reply" | "run_failed" | "repaired" | "proposal_closed" | "access_request" | "datasource_access" | "saved_agent_wake" | null;
             unread: boolean;
             /**
              * @description Where the item stands for the caller: `done` once they marked it done, else `unread` while `unread` is true, else `read`. The `open` filter lists `unread` and `read` items, the `unread` filter `unread` ones and the `done` filter `done` ones. See docs/reference/states.md.
@@ -9104,6 +9201,136 @@ export interface components {
         };
         SavedAgentTools: {
             tools: components["schemas"]["SavedAgentTool"][];
+        };
+        SavedAgentEventFilter: {
+            types: components["schemas"]["ActivityType"][];
+            /** Format: uuid */
+            dashboard_id?: string | null;
+            /** Format: uuid */
+            folder_id?: string | null;
+            /** Format: uuid */
+            observation_id?: string | null;
+        };
+        SavedAgentRuleFilter: {
+            datasource_uid: string;
+            /** @enum {string} */
+            signal: "error_rate" | "p95_latency_ms" | "request_rate";
+            /** @description One service name of at most 200 letters, digits, spaces and `_ . : / -`. */
+            service: string;
+            /** @enum {string} */
+            comparison: "above" | "below";
+            threshold: number;
+            /** @description How long the signal must stay past the threshold before the rule fires; 0 when omitted. */
+            hold_seconds?: number;
+            /** @description How often the rule is read; 60 when omitted. */
+            interval_seconds?: number;
+        };
+        SavedAgentScheduleFilter: {
+            interval_seconds: number;
+        };
+        SavedAgentRuleStatus: {
+            /** @enum {string} */
+            state: "ok" | "pending" | "firing" | "no_data" | "error";
+            /** Format: date-time */
+            since: string | null;
+            value: number | null;
+            /** Format: date-time */
+            checked_at: string | null;
+        };
+        SavedAgentWake: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            trigger_id: string;
+            /** @enum {string} */
+            trigger_kind: "event" | "rule" | "schedule";
+            /** Format: date-time */
+            fired_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+            /** @enum {string} */
+            outcome: "woke" | "refused";
+            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit` or `start_failed`; null when it woke. */
+            reason: string | null;
+            reason_text: string | null;
+            /** @description What caused it, from names and ids only. */
+            summary: string;
+            /** Format: uuid */
+            run_id: string | null;
+            /** @description How many agents woke agents on the way here; the limit is 3. */
+            hop: number;
+        };
+        SavedAgentWakes: {
+            wakes: components["schemas"]["SavedAgentWake"][];
+            next_cursor: string | null;
+        };
+        SavedAgentTrigger: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** @enum {string} */
+            kind: "event" | "rule" | "schedule";
+            /** @enum {string} */
+            state: "active" | "paused";
+            cooldown_seconds: number;
+            event: components["schemas"]["SavedAgentEventFilter"] | null;
+            rule: components["schemas"]["SavedAgentRuleFilter"] | null;
+            schedule: components["schemas"]["SavedAgentScheduleFilter"] | null;
+            rule_status: components["schemas"]["SavedAgentRuleStatus"] | null;
+            /** Format: date-time */
+            next_due_at: string | null;
+            /** Format: date-time */
+            last_woke_at: string | null;
+            last_firing: components["schemas"]["SavedAgentWake"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SavedAgentTriggers: {
+            triggers: components["schemas"]["SavedAgentTrigger"][];
+        };
+        CreateSavedAgentTriggerRequest: {
+            /** @enum {string} */
+            kind: "event" | "rule" | "schedule";
+            event?: components["schemas"]["SavedAgentEventFilter"];
+            rule?: components["schemas"]["SavedAgentRuleFilter"];
+            schedule?: components["schemas"]["SavedAgentScheduleFilter"];
+            cooldown_seconds?: number;
+            /** @enum {string} */
+            state?: "active" | "paused";
+        };
+        UpdateSavedAgentTriggerRequest: {
+            event?: components["schemas"]["SavedAgentEventFilter"];
+            rule?: components["schemas"]["SavedAgentRuleFilter"];
+            schedule?: components["schemas"]["SavedAgentScheduleFilter"];
+            cooldown_seconds?: number;
+            /** @enum {string} */
+            state?: "active" | "paused";
+        };
+        SavedAgentTriggerBacktest: {
+            /** @enum {string} */
+            kind: "event" | "rule" | "schedule";
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @description Events that matched, times the rule fired, or scheduled runs, before the cooldown. */
+            matching: number;
+            would_wake: number;
+            truncated: boolean;
+            /** @description True when the datasource held no span metrics for a rule. */
+            no_data: boolean;
+            /** @description The rule's series at 5 minute steps; empty for other kinds. */
+            series: {
+                /** Format: date-time */
+                at: string;
+                value: number;
+            }[];
+            threshold: number | null;
+            estimated_spend_usd: number | null;
+            upper_bound_spend_usd: number;
         };
         SavedSearch: {
             /** Format: uuid */
@@ -20517,6 +20744,212 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listSavedAgentTriggers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The triggers, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentTriggers"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    createSavedAgentTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSavedAgentTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description The trigger. */
+            201: {
+                headers: {
+                    /** @description The path of the agent's triggers. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentTrigger"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A field breaks a rule (`invalid_trigger`), the scope is not readable by the owner (`scope_not_readable`) or a limit is reached (`trigger_limit`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    backtestSavedAgentTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSavedAgentTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description The replay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentTriggerBacktest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The draft breaks a rule or the owner cannot read what it names, with the codes of a new trigger. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    deleteSavedAgentTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trigger is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateSavedAgentTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSavedAgentTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description The trigger. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentTrigger"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A field breaks a rule or the owner cannot read what it names, with the codes of a new trigger. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listSavedAgentWakes: {
+        parameters: {
+            query?: {
+                trigger_id?: string;
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of wakes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentWakes"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
         };
     };
     listSavedSearches: {

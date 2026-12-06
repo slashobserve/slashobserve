@@ -193,6 +193,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.POST("/saved-agents/:id/pause", auth.RoleViewer, h.pause)
 	api.POST("/saved-agents/:id/resume", auth.RoleViewer, h.resume)
 	api.POST("/saved-agents/:id/run", auth.RoleViewer, h.run)
+	h.registerTriggers(api)
 }
 
 func uuids(c *gin.Context, field string, raw []string) ([]pgtype.UUID, bool) {
@@ -406,6 +407,8 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", ErrNotFound.Error())
+	case errors.Is(err, ErrTriggerNotFound):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", ErrTriggerNotFound.Error())
 	case errors.Is(err, ErrInvalidCursor):
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "cursor or state is not valid")
 	case errors.Is(err, ErrNothingChanged):
