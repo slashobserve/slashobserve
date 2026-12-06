@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
@@ -17,6 +18,7 @@ type Set interface {
 type Served struct {
 	mu      sync.RWMutex
 	slugs   map[uuid.UUID]string
+	rank    map[uuid.UUID]int
 	changed chan struct{}
 }
 
@@ -83,15 +85,43 @@ func (s *Served) BySlug(slug string) (Workspace, bool) {
 	return Workspace{}, false
 }
 
+func (s *Served) Order(ws []Workspace) {
+	rank := make(map[uuid.UUID]int, len(ws))
+	for i, w := range ws {
+		rank[w.ID] = i
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rank = rank
+}
+
 func (s *Served) All() []Workspace {
 	s.mu.RLock()
 	out := make([]Workspace, 0, len(s.slugs))
 	for id := range s.slugs {
 		out = append(out, Workspace{ID: id})
 	}
+	rank := s.rank
 	s.mu.RUnlock()
-	slices.SortFunc(out, func(a, b Workspace) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+	slices.SortFunc(out, func(a, b Workspace) int {
+		ra, aRanked := rank[a.ID]
+		rb, bRanked := rank[b.ID]
+		switch {
+		case aRanked && bRanked:
+			return cmp.Compare(ra, rb)
+		case aRanked != bRanked:
+			return cmp.Compare(rankLast(aRanked), rankLast(bRanked))
+		}
+		return bytes.Compare(a.ID[:], b.ID[:])
+	})
 	return out
+}
+
+func rankLast(ranked bool) int {
+	if ranked {
+		return 0
+	}
+	return 1
 }
 
 func (s *Served) Each(ctx context.Context, fn func(context.Context)) {

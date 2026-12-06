@@ -2,6 +2,7 @@ package workspace_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -83,6 +84,20 @@ func TestAServedSetGrowsAndShrinksWhileTheServerRuns(t *testing.T) {
 	served.Retire(other)
 	if served.Serves(other) || served.Slug(other) != "" || len(served.All()) != 1 {
 		t.Errorf("after Retire: %v", served.All())
+	}
+}
+
+func TestAServedSetListsInTheOrderItWasGivenThenTheRestByID(t *testing.T) {
+	t.Parallel()
+	ids := []uuid.UUID{uuid.MustParse("00000000-0000-0000-0000-00000000000a"), uuid.MustParse("00000000-0000-0000-0000-00000000000b"), uuid.MustParse("00000000-0000-0000-0000-00000000000c"), uuid.MustParse("00000000-0000-0000-0000-00000000000d")}
+	a, b, c, d := workspace.Workspace{ID: ids[0]}, workspace.Workspace{ID: ids[1]}, workspace.Workspace{ID: ids[2]}, workspace.Workspace{ID: ids[3]}
+	served := workspace.NewServed(a, b, c, d)
+	if got := served.All(); !slices.Equal(got, []workspace.Workspace{a, b, c, d}) {
+		t.Errorf("unordered = %v, want by id", got)
+	}
+	served.Order([]workspace.Workspace{c, workspace.Workspace{ID: uuid.New()}, a})
+	if got := served.All(); !slices.Equal(got, []workspace.Workspace{c, a, b, d}) {
+		t.Errorf("ordered = %v, want c and a in the given order, then b and d by id", got)
 	}
 }
 
