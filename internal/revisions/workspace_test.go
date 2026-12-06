@@ -1,0 +1,85 @@
+package revisions
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func (w *world) otherWorkspace() workspace.Workspace {
+	w.t.Helper()
+	other := workspace.Workspace{ID: uuid.New()}
+	w.d.Exec(w.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'Other')`, other.ID, "w-"+other.ID.String()[:8])
+	w.d.Exec(w.t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, other.ID)
+	return other
+}
+
+func (w *world) queuedBehindARun(ctx context.Context, by auth.Principal) string {
+	w.t.Helper()
+	prompt := "Why is checkout slow?"
+	started, err := w.svc.Start(ctx, by, StartRequest{Prompt: &prompt})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	chat := started.ChatID
+	next := "Then compare to last week"
+	if err := w.svc.QueueTurn(ctx, by, chat, QueueTurnInput{Prompt: &next}); err != nil {
+		w.t.Fatal(err)
+	}
+	claimed, found, err := w.svc.Claim(ctx, builtin)
+	if err != nil || !found {
+		w.t.Fatalf("claim in the workspace of the chat = %v, %v", found, err)
+	}
+	if _, err := w.svc.End(ctx, claimed.Row, Ending{Failure: FailureProviderError}); err != nil {
+		w.t.Fatal(err)
+	}
+	return chat.String()
+}
+
+func (w *world) startedTurns(chat string) (n int, workspaceID string) {
+	w.t.Helper()
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT count(*), coalesce(min(workspace_id::text), '') FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare to last week'`, chat).Scan(&n, &workspaceID); err != nil {
+		w.t.Fatal(err)
+	}
+	return n, workspaceID
+}
+
+func TestAQueuedTurnOfAnotherWorkspaceStartsInThatWorkspaceWhenItsPreviousRunEnds(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	other := w.otherWorkspace()
+	ada := w.user("Ada", auth.RoleEditor)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); w.svc.RunQueuedTurns(ctx, workspace.NewServed(workspace.Default(), other)) }()
+	defer func() { cancel(); <-done }()
+
+	chat := w.queuedBehindARun(workspace.With(t.Context(), other), ada)
+	eventually(t, "the queued turn to start", func() bool {
+		n, _ := w.startedTurns(chat)
+		return n == 1
+	})
+	if _, got := w.startedTurns(chat); got != other.ID.String() {
+		t.Errorf("the queued turn started in workspace %s, want its chat's workspace %s", got, other.ID)
+	}
+}
+
+func TestDueQueuedTurnsOfEveryServedWorkspaceStartOnTheTick(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	other := w.otherWorkspace()
+	ada := w.user("Ada", auth.RoleEditor)
+	chat := w.queuedBehindARun(workspace.With(t.Context(), other), ada)
+	<-w.svc.queuedKick
+
+	if err := w.svc.startDueIn(workspace.NewServed(workspace.Default(), other))(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n, got := w.startedTurns(chat); n != 1 || got != other.ID.String() {
+		t.Errorf("the tick started %d turns in workspace %s, want one in %s", n, got, other.ID)
+	}
+}

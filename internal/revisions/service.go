@@ -57,11 +57,11 @@ type Service struct {
 	savedAgents        SavedAgents
 	settings           Settings
 	catalogue          catalogue.Catalogue
-	queuedKick         chan pgtype.UUID
+	queuedKick         chan queuedStart
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), sweepEvery: ClaimSweepEvery, queuedKick: make(chan pgtype.UUID, queuedTurnKickBuffer)}
+	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), sweepEvery: ClaimSweepEvery, queuedKick: make(chan queuedStart, queuedTurnKickBuffer)}
 	s.claimSweep = workspace.NewKeyed(func() *sweepGate { return &sweepGate{every: s.sweepEvery} })
 	for _, opt := range opts {
 		opt(s)
@@ -288,7 +288,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.LockObserveRequests(ctx); err != nil {
+	if err := q.LockObserveRequests(ctx, workspace.LockKey(ctx, "agent_requests:observe")); err != nil {
 		return dbsqlc.AgentRequest{}, fmt.Errorf("lock observe requests: %w", err)
 	}
 	mine, err := q.CountActiveObserveRequestsBy(ctx, requesterID)
@@ -482,7 +482,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 }
 
 func checkInvestigateCaps(ctx context.Context, q *dbsqlc.Queries, requesterID pgtype.UUID) error {
-	if err := q.LockObserveRequests(ctx); err != nil {
+	if err := q.LockObserveRequests(ctx, workspace.LockKey(ctx, "agent_requests:observe")); err != nil {
 		return fmt.Errorf("lock observe requests: %w", err)
 	}
 	mine, err := q.CountActiveInvestigateRequestsBy(ctx, requesterID)
@@ -994,7 +994,7 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 	found := false
 	undoSweep, sweep := s.claimSweep.For(ctx).take(time.Now())
 	err = s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
-		if err := q.LockAgentRequestClaims(ctx); err != nil {
+		if err := q.LockAgentRequestClaims(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
 			return fmt.Errorf("lock agent request claims: %w", err)
 		}
 		if sweep {

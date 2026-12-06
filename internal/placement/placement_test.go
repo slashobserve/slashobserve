@@ -118,8 +118,8 @@ func (w *world) run(field string, subject pgtype.UUID, state string, restricted 
 	if field == "dashboard_id" {
 		intent = "apply"
 	}
-	return w.uuid(`INSERT INTO agent_requests (prompt, intent, kind, requested_by_kind, requested_by_id, requested_by_name, state, status, read_restricted, `+field+`)
-VALUES ('what happened in the audit log', $1, 'build', 'user', $2, 'Owen', $3::text, $3::text, $4, $5) RETURNING id`, intent, w.owner, state, restricted, subject)
+	return w.uuid(`INSERT INTO agent_requests (workspace_id, prompt, intent, kind, requested_by_kind, requested_by_id, requested_by_name, state, status, read_restricted, `+field+`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'what happened in the audit log', $1, 'build', 'user', $2, 'Owen', $3::text, $3::text, $4, $5) RETURNING id`, intent, w.owner, state, restricted, subject)
 }
 
 func TestRestrictedReadsTheStoredAudienceBeforeTheFile(t *testing.T) {
@@ -396,8 +396,8 @@ func TestACensusFindsEveryHolderOfAnAdminsOnlyDatasource(t *testing.T) {
 	w.dashboard("Mine", personal, reads("audit"))
 	w.dashboard("Clean", shared, reads("open"))
 	w.dashboard("Vaulted", w.vault, reads("audit"))
-	proposal := w.uuid(`INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name) VALUES ($1, 'Prop', 'user', gen_random_uuid(), 'x') RETURNING id`, w.dashboard("Base", shared, reads("open")))
-	w.d.Exec(t, `INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary) VALUES ($1, 1, 1, $2, 's'), ($1, 2, 1, $2, 's')`, proposal, reads("audit"))
+	proposal := w.uuid(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Prop', 'user', gen_random_uuid(), 'x') RETURNING id`, w.dashboard("Base", shared, reads("open")))
+	w.d.Exec(t, `INSERT INTO proposal_revisions (workspace_id, proposal_id, revision, base_version, spec, summary) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 1, $2, 's'), ('00000000-0000-0000-0000-000000000001', $1, 2, 1, $2, 's')`, proposal, reads("audit"))
 	w.observation("Obs", shared, `{"panel":{"datasource":"audit"}}`)
 	saved := w.uuid(`INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
 VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Search', 'audit', 'q', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'x') RETURNING id`, shared)

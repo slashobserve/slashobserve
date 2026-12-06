@@ -77,7 +77,7 @@ func (c credentials) Authenticate(ctx context.Context, header string) (Credentia
 		return cred, ok, err
 	}
 	if run, ok, err := c.runs.Authenticate(ctx, header); err != nil || ok {
-		return Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode}, ok, err
+		return Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode, Workspace: &run.Workspace}, ok, err
 	}
 	access, ok, err := c.oauth.Authenticate(ctx, header)
 	if err != nil || !ok {
@@ -156,6 +156,7 @@ type options struct {
 	noRunner  bool
 	noMetaURL bool
 	audit     bool
+	served    []workspace.Workspace
 }
 
 // The recorder is process wide, so only a test that does not run in parallel installs it.
@@ -215,7 +216,7 @@ func newWorld(t *testing.T, o options) *world {
 	dash.SetProposer(props.Propose)
 	props.LoadPrincipalsWith(people.Principal)
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(people), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dash))
-	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), PublicURL: publicURL, InstanceID: instanceID, Logger: logger})
+	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(append([]workspace.Workspace{workspace.Default()}, o.served...)...), PublicURL: publicURL, InstanceID: instanceID, Logger: logger})
 	sess := &sessions{Service: runsession.New(runsession.Config{DB: d.DB, Runs: runs, Claims: cl, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: cl, Logger: logger})}
 	deps := tools.Deps{Datasources: registry, Runner: runner, Dashboards: dash, Proposals: props, Folders: access, Activity: activity.NewStore(d.DB, access), Claims: cl, RunSessions: sess.Service, PublicLinks: public.New(d.DB, access, dash, registry, publicURL, logger), PublicURL: publicURL, Logger: logger}
 	if o.noRunner {
