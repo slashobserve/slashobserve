@@ -87,8 +87,14 @@ export function DraftCard({
     folders?.find((f) => f.id === id)?.title ?? id
   const changed = changedLine(draft)
   const reads = [
-    ...draft.datasource_uids.map(datasourceName),
-    ...draft.folder_ids.map(folderTitle),
+    ...draft.datasource_uids.map((uid) => ({
+      key: `datasource:${uid}`,
+      name: datasourceName(uid),
+    })),
+    ...draft.folder_ids.map((id) => ({
+      key: `folder:${id}`,
+      name: folderTitle(id),
+    })),
   ]
   return (
     <section
@@ -115,7 +121,7 @@ export function DraftCard({
           {reads.length === 0 ? (
             <span>Everything you can read</span>
           ) : (
-            reads.map((name) => <span key={name}>{name}</span>)
+            reads.map((read) => <span key={read.key}>{read.name}</span>)
           )}
         </Row>
         <Row label="Tools">
