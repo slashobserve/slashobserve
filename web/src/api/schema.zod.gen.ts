@@ -303,6 +303,12 @@ const schemaWorkspaceMember = z.strictObject({ id: z.string(), name: z.string(),
 const schemaWorkspaceMemberList = z.strictObject({ members: z.array(schemaWorkspaceMember), next_cursor: z.nullable(z.string()) })
 const schemaSetWorkspaceMemberRequest = z.strictObject({ role: schemaRole })
 const schemaInstallUser = z.strictObject({ id: z.string(), name: z.string(), email: z.string(), state: z.enum(["active","deactivated"]), install_admin: z.boolean(), install_admin_source: z.union([z.literal("admin_emails"), z.literal("first_user"), z.literal("manual"), z.null()]), workspace_count: z.number(), created_at: z.string() })
+const schemaCLISignInRequest = z.strictObject({ id: z.string(), label: z.nullable(z.string()), redirect_host: z.string(), person: z.strictObject({ name: z.string(), email: z.string() }), expires_at: z.string() })
+const schemaCLISignInAnswer = z.strictObject({ redirect_to: z.string() })
+const schemaCLISignInCode = z.strictObject({ code: z.string(), code_verifier: z.string(), redirect_uri: z.string() })
+const schemaCLISignInToken = z.strictObject({ token: z.string(), id: z.string(), name: z.string(), expires_at: z.string() })
+const schemaCLISession = z.strictObject({ id: z.string(), label: z.nullable(z.string()), created_at: z.string(), expires_at: z.string(), current: z.boolean() })
+const schemaCLISessionList = z.strictObject({ sessions: z.array(schemaCLISession) })
 const schemaInstallUserList = z.strictObject({ users: z.array(schemaInstallUser), next_cursor: z.nullable(z.string()) })
 const schemaWorkspaceSettings = z.strictObject({ id: z.string(), slug: z.string(), name: z.string(), settings: z.array(z.strictObject({ key: z.enum(["activity_retention","agent_run_timeout","agent_run_max_cost_usd","agent_daily_max_cost_usd","agent_run_max_model_calls"]), value: z.string(), default: z.string(), source: z.enum(["environment","workspace","default"]), environment: z.nullable(z.string()) })), limits: z.strictObject({ datasources: z.number(), agent_runs_per_day: z.number(), daily_spend_usd: z.number() }), can_change_limits: z.boolean() })
 const schemaUpdateWorkspaceSettingsRequest = z.strictObject({ settings: z.exactOptional(z.record(z.string(), z.nullable(z.string()))), limits: z.exactOptional(z.strictObject({ datasources: z.exactOptional(z.nullable(z.number())), agent_runs_per_day: z.exactOptional(z.nullable(z.number())), daily_spend_usd: z.exactOptional(z.nullable(z.number())) })) })
@@ -698,6 +704,12 @@ export const componentSchemas = {
   WorkspaceMemberList: schemaWorkspaceMemberList,
   SetWorkspaceMemberRequest: schemaSetWorkspaceMemberRequest,
   InstallUser: schemaInstallUser,
+  CLISignInRequest: schemaCLISignInRequest,
+  CLISignInAnswer: schemaCLISignInAnswer,
+  CLISignInCode: schemaCLISignInCode,
+  CLISignInToken: schemaCLISignInToken,
+  CLISession: schemaCLISession,
+  CLISessionList: schemaCLISessionList,
   InstallUserList: schemaInstallUserList,
   WorkspaceSettings: schemaWorkspaceSettings,
   UpdateWorkspaceSettingsRequest: schemaUpdateWorkspaceSettingsRequest,
@@ -799,6 +811,13 @@ export const responseSchemas = {
   "/auth/logout": { post: { 204: null, 403: schemaError, 500: schemaError } },
   "/auth/session": { get: { 200: schemaSessionState, 500: schemaError } },
   "/me": { get: { 200: schemaPrincipal, 401: schemaError, 500: schemaError } },
+  "/auth/cli/authorize": { get: { 302: null, 400: null, 401: schemaError } },
+  "/auth/cli/requests/{id}": { get: { 200: schemaCLISignInRequest, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/requests/{id}/approve": { post: { 200: schemaCLISignInAnswer, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/requests/{id}/deny": { post: { 200: schemaCLISignInAnswer, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/auth/cli/token": { post: { 200: schemaCLISignInToken, 400: schemaError, 429: schemaError, 500: schemaError } },
+  "/me/cli-sessions": { get: { 200: schemaCLISessionList, 401: schemaError, 403: schemaError, 500: schemaError } },
+  "/me/cli-sessions/{id}": { delete: { 204: null, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/instance": { get: { 200: schemaInstance, 401: schemaError, 500: schemaError } },
   "/service-accounts": { get: { 200: schemaServiceAccountList, 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError }, post: { 201: schemaServiceAccount, 400: schemaError, 401: schemaError, 403: schemaError, 409: schemaError, 500: schemaError } },
   "/service-accounts/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError }, patch: { 200: schemaServiceAccount, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },

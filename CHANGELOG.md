@@ -71,6 +71,11 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Install Admins grant and revoke install Admin with `PUT` and `DELETE /api/v1/install-admins/{user_id}`, and list everyone who has signed in with `GET /api/v1/install/users`.
 - Removing someone from a workspace also takes their team memberships, folder grants and connected agents in that workspace, and keeps what they made.
 - Workspace, membership and install Admin changes are recorded in the install audit table, `install_audit_events`.
+- `observe login --browser` signs the CLI in as a person through their browser, with PKCE and a consent page at `/cli-login/{id}`.
+  The person token works only for install Admin work and `/me`, lasts `SLASHOBSERVE_CLI_SESSION_TTL` (12h by default, never longer than `SLASHOBSERVE_SESSION_TTL`), is never accepted on `/mcp` or as a cookie, and ends at logout, sign-out everywhere or deactivation (migration 00050).
+  A person lists and ends their CLI sessions with `GET` and `DELETE /api/v1/me/cli-sessions`.
+- `observe workspaces`, `observe members` and `observe install-admins` let an install Admin manage workspaces, memberships and install Admin grants from the CLI.
+- Audit actions `auth.cli_authorize`, `auth.cli_approve`, `auth.cli_login`, `auth.cli_logout` and `auth.scope_rejected`, and the auth method `cli_session`.
 - Saved agents in the new Agent Studio, the Agents page renamed.
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.

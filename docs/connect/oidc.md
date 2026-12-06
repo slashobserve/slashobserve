@@ -83,6 +83,7 @@ Set `SLASHOBSERVE_OIDC_ISSUER_URL` to the issuer exactly as the provider reports
 | `SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS` | none | Required with sign-in. Domains or `*`. |
 | `SLASHOBSERVE_AUTH_PROVIDER_NAME` | none | Up to 64 characters. |
 | `SLASHOBSERVE_SESSION_TTL` | `168h` | From 5 minutes to 720 hours. |
+| `SLASHOBSERVE_CLI_SESSION_TTL` | `12h` | From 5 minutes to `SLASHOBSERVE_SESSION_TTL`. |
 | `SLASHOBSERVE_OIDC_GROUP_ROLES` | none | Maps groups to roles; see [Roles](../teams/roles.md). |
 
 With none of the issuer, client ID and client secret set, the server refuses to start if `SLASHOBSERVE_OIDC_INTERNAL_URL`, `SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS`, `SLASHOBSERVE_ADMIN_EMAILS`, `SLASHOBSERVE_OIDC_GROUP_ROLES` or `SLASHOBSERVE_AUTH_PROVIDER_NAME` is set, because only browser sign-in reads them.
@@ -105,6 +106,7 @@ With a provider that does not send `email_verified`, give Admin through a group 
 
 Users are identified by the provider's issuer and subject, and are created on first sign-in.
 A session lasts `SLASHOBSERVE_SESSION_TTL` from sign-in.
+A person token from `observe login --browser` lasts `SLASHOBSERVE_CLI_SESSION_TTL`, 12 hours by default and never longer than a session, and is not renewed; see [CLI](../use/cli.md).
 Set `SLASHOBSERVE_AUTH_PROVIDER_NAME` to the name people know the provider by.
 The web app shows it in the account menu, on the People page and in the access dialogs.
 **Settings** has a **Sign-in** card that shows the provider name, the identity provider, the allowed email domains and the session length, read-only.

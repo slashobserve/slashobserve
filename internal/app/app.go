@@ -406,6 +406,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		ClientID:            cfg.OIDCClientID,
 		ClientSecret:        cfg.OIDCClientSecret.Reveal(),
 		SessionTTL:          cfg.SessionTTL,
+		CLISessionTTL:       cfg.CLISessionTTL,
 		AllowedEmailDomains: cfg.AllowedEmailDomains,
 		AllowAnyEmailDomain: cfg.AllowAnyEmailDomain,
 		ProviderName:        cfg.AuthProviderName,

@@ -208,6 +208,8 @@ func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
 	account := w.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', $1) RETURNING id`, w.payments.ID)
 	w.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, w.payments.ID)
 	unknown, _, _ := opaquetoken.New("sok_")
+	person, personHash, _ := opaquetoken.New(cliTokenPrefix)
+	w.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM users WHERE email = 'pat@example.com'`, personHash)
 	pick := func(cookie *http.Cookie, header string) workspace.Workspace {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
@@ -231,6 +233,9 @@ func TestAMultiRequestServesTheWorkspaceItsKeyOrSessionBelongsTo(t *testing.T) {
 		{"a member of payments only", pat, "", w.payments},
 		{"a payments key", nil, "Bearer " + token, w.payments},
 		{"an unknown key", nil, "Bearer " + unknown, first},
+		{"a person token of a payments member", nil, "Bearer " + person, first},
+		{"a person token as a cookie", BrowserCookie(pat.Name, person, 60, true), "", first},
+		{"a browser session as a Bearer", nil, "Bearer " + pat.Value, first},
 	} {
 		if got := pick(c.cookie, c.header); got != c.want {
 			t.Errorf("%s: picked %v, want %v", c.name, got.ID, c.want.ID)

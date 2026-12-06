@@ -109,7 +109,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Only an Admin rotates a workspace's secret key, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one.
 - Only an Admin adds, changes or removes a workspace's model providers, signed in or with an Admin service-account key; no agent or MCP tool reads or changes a provider's address or key.
 - Workspace settings and limits are an Admin's decision, signed in or with an Admin service-account key; no agent or MCP tool reads or changes them.
-- Only an install Admin, signed in, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, or grants install Admin; no agent, MCP tool or key does.
+- Only an install Admin, signed in in the browser or with `observe login --browser`, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, or grants install Admin; no agent, MCP tool or key does.
 - Only five routes register on `/api/v1/public` (dashboard view, panel data, variable values, RCA view, RCA frames); an RCA link serves one stored revision and runs no query.
 - Single writers: `internal/observations` (observations, blocks, snapshots, RCAs), `internal/proposals` (proposals and revisions), `internal/public` (public links).
 - A saved finding takes its text, evidence, placement and access from its observation (`/o/<id>`), so it has no folder.

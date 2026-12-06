@@ -52,7 +52,7 @@ var (
 	outcomeValues    = []string{"success", "denied", "failed", "unknown"}
 	actorKindValues  = []string{"user", "service_account", "anonymous", "system"}
 	initiatorValues  = []string{"person", "agent", "system"}
-	authMethodValues = []string{"session", "api_key", "oauth", "public_link", "none"}
+	authMethodValues = []string{"session", "cli_session", "api_key", "oauth", "public_link", "none"}
 	originValues     = []string{"web", "cli", "mcp", "api", "agent", "job", "provision", "unknown"}
 )
 
@@ -74,7 +74,7 @@ var fieldList = []Field{
 	{Name: "agent_id", Type: TypeUUID, column: "agent_id", Description: "Id of the agent that acted"},
 	{Name: "agent_name", Type: TypeText, column: "agent_name", Description: "Name of the agent that acted"},
 	{Name: "run_id", Aliases: []string{"run"}, Type: TypeUUID, column: "run_id", Description: "Agent run that made the event"},
-	{Name: "auth_method", Type: TypeEnum, column: "auth_method", Values: authMethodValues, Description: "How the caller proved who they are: session, api_key, oauth, public_link or none"},
+	{Name: "auth_method", Type: TypeEnum, column: "auth_method", Values: authMethodValues, Description: "How the caller proved who they are: session, cli_session, api_key, oauth, public_link or none"},
 	{Name: "credential_id", Type: TypeText, column: "credential_id", Description: "Id of the session, key, grant or public link used, never the secret"},
 	{Name: "origin", Type: TypeEnum, column: "origin", Values: originValues, Description: "Where it came from: web, cli, mcp, api, agent (a run's own tool calls), job, provision or unknown (an event whose origin was never recorded)"},
 	{Name: "origin_client", Type: TypeText, column: "origin_client", Description: "Name of the connected client"},

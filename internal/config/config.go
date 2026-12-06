@@ -61,6 +61,7 @@ const (
 const (
 	defaultHTTPAddr   = ":8080"
 	defaultSessionTTL = 168 * time.Hour
+	defaultCLITTL     = 12 * time.Hour
 	minSessionTTL     = 5 * time.Minute
 	maxSessionTTL     = 720 * time.Hour
 	maxProviderName   = 64
@@ -141,6 +142,7 @@ const (
 	envOIDCClientID       = "SLASHOBSERVE_OIDC_CLIENT_ID"
 	envOIDCClientSecret   = "SLASHOBSERVE_OIDC_CLIENT_SECRET"
 	envSessionTTL         = "SLASHOBSERVE_SESSION_TTL"
+	envCLISessionTTL      = "SLASHOBSERVE_CLI_SESSION_TTL"
 	envActivityRetention  = "SLASHOBSERVE_ACTIVITY_RETENTION"
 	envAuditRetention     = "SLASHOBSERVE_AUDIT_RETENTION"
 	envAuditOTLPEndpoint  = "SLASHOBSERVE_AUDIT_OTLP_ENDPOINT"
@@ -202,7 +204,7 @@ const (
 var serverEnvNames = []string{
 	envHTTPAddr, envDatabaseURL, envDatabaseDirectURL, envLogLevel, envLogFormat,
 	envPublicURL, envOIDCIssuerURL, envOIDCInternalURL, envOIDCClientID, envOIDCClientSecret,
-	envSessionTTL, envActivityRetention, envAuditRetention, envAuditOTLPEndpoint, envAuditOTLPHeaders, envAllowedEmailDomain, envAuthProviderName, envDatasourcesFile, envAPIContractCheck, envOutboundDomains, envTrustedProxies,
+	envSessionTTL, envCLISessionTTL, envActivityRetention, envAuditRetention, envAuditOTLPEndpoint, envAuditOTLPHeaders, envAllowedEmailDomain, envAuthProviderName, envDatasourcesFile, envAPIContractCheck, envOutboundDomains, envTrustedProxies,
 	envAdminEmails, envOIDCGroupRoles,
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
@@ -259,6 +261,7 @@ type Config struct {
 	OIDCClientID        string
 	OIDCClientSecret    datasource.Secret
 	SessionTTL          time.Duration
+	CLISessionTTL       time.Duration
 	AuditRetention      time.Duration
 	AuditExport         AuditExport
 	AllowedEmailDomains []string
@@ -469,6 +472,19 @@ func loadSessionTTL(lookup func(string) (string, bool), cfg *Config) []error {
 			errs = append(errs, fmt.Errorf("%s: must be between %s and %s, got %q", envSessionTTL, minSessionTTL, maxSessionTTL, v))
 		default:
 			cfg.SessionTTL = ttl
+		}
+	}
+
+	cfg.CLISessionTTL = min(defaultCLITTL, cfg.SessionTTL)
+	if v := get(lookup, envCLISessionTTL); v != "" {
+		ttl, err := time.ParseDuration(v)
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("%s: %w", envCLISessionTTL, err))
+		case ttl < minSessionTTL || ttl > cfg.SessionTTL:
+			errs = append(errs, fmt.Errorf("%s: must be between %s and %s (%s), got %q", envCLISessionTTL, minSessionTTL, envSessionTTL, cfg.SessionTTL, v))
+		default:
+			cfg.CLISessionTTL = ttl
 		}
 	}
 

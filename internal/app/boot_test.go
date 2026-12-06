@@ -82,18 +82,22 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 	t.Setenv("PATH", fakeHarnessDir(t, tokenFile)+":"+os.Getenv("PATH"))
 	addr := freeAddr(t)
 	setSettings(t, map[string]string{
-		"SLASHOBSERVE_DATABASE_URL":           d.URL(),
-		"SLASHOBSERVE_PUBLIC_URL":             "http://" + addr,
-		"SLASHOBSERVE_HTTP_ADDR":              addr,
-		"SLASHOBSERVE_SECRET_KEY":             strings.Repeat("ab", 32),
-		"SLASHOBSERVE_LLM_PROVIDER":           "anthropic",
-		"SLASHOBSERVE_LLM_API_KEY":            "sk-test",
-		"SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "5",
-		"SLASHOBSERVE_AGENT_WORKERS":          "2",
-		"SLASHOBSERVE_SERVICE_ACCOUNTS_FILE":  accounts,
-		"SLASHOBSERVE_DATASOURCES_FILE":       sources,
-		"SLASHOBSERVE_METRICS":                "true",
-		"SLASHOBSERVE_API_CONTRACT_CHECK":     "true",
+		"SLASHOBSERVE_DATABASE_URL":               d.URL(),
+		"SLASHOBSERVE_PUBLIC_URL":                 "http://" + addr,
+		"SLASHOBSERVE_HTTP_ADDR":                  addr,
+		"SLASHOBSERVE_SECRET_KEY":                 strings.Repeat("ab", 32),
+		"SLASHOBSERVE_LLM_PROVIDER":               "anthropic",
+		"SLASHOBSERVE_LLM_API_KEY":                "sk-test",
+		"SLASHOBSERVE_AGENT_RUN_MAX_COST_USD":     "5",
+		"SLASHOBSERVE_AGENT_WORKERS":              "2",
+		"SLASHOBSERVE_SERVICE_ACCOUNTS_FILE":      accounts,
+		"SLASHOBSERVE_DATASOURCES_FILE":           sources,
+		"SLASHOBSERVE_METRICS":                    "true",
+		"SLASHOBSERVE_API_CONTRACT_CHECK":         "true",
+		"SLASHOBSERVE_OIDC_ISSUER_URL":            "http://127.0.0.1:1",
+		"SLASHOBSERVE_OIDC_CLIENT_ID":             "slashobserve",
+		"SLASHOBSERVE_OIDC_CLIENT_SECRET":         "client-secret-value",
+		"SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS": "example.com",
 	})
 
 	done := make(chan error, 1)
@@ -132,6 +136,19 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 		return err == nil && harnessToken != ""
 	})
 	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}`
+	person, personHash, err := opaquetoken.New("sop_")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Exec(t, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('http://127.0.0.1:1', 'ada', 'ada@example.com', 'ada', 'admin') RETURNING id, role),
+		m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u)
+		INSERT INTO sessions (token_hash, user_id, expires_at, kind) SELECT $1, id, now() + interval '1 hour', 'cli' FROM u`, personHash)
+	if status, me := b.do(http.MethodGet, "/api/v1/me", person, ""); status != http.StatusOK || me["name"] != "ada" {
+		t.Errorf("me with a person token = %d %v", status, me)
+	}
+	if status, body := b.do(http.MethodPost, "/api/v1/observe", person, `{"prompt":"why is checkout slow?","kind":"ask"}`); status != http.StatusForbidden || body["code"] != "person_token_scope" {
+		t.Errorf("observe with a person token = %d %v", status, body)
+	}
 	for _, tc := range []struct {
 		name, bearer string
 		status       int
@@ -141,6 +158,7 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 		{"a stale harness token", "sob_" + strings.Repeat("x", 43), http.StatusUnauthorized},
 		{"an unknown run token", "sot_" + strings.Repeat("x", 43), http.StatusUnauthorized},
 		{"an unknown OAuth token", "soa_unknown", http.StatusUnauthorized},
+		{"a live person token", person, http.StatusUnauthorized},
 	} {
 		if status, body := b.do(http.MethodPost, "/mcp", tc.bearer, initialize); status != tc.status {
 			t.Errorf("/mcp with %s = %d %v", tc.name, status, body)

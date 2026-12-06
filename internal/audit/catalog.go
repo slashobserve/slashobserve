@@ -132,6 +132,11 @@ var catalog = map[Action]Spec{
 	"auth.login_failed":        access(CategoryAuth, countKeys, overflowKeys, providerKeys),
 	"auth.credential_rejected": access(CategoryAuth, countKeys, overflowKeys),
 	"auth.csrf_rejected":       access(CategoryAuth, countKeys, overflowKeys),
+	"auth.scope_rejected":      access(CategoryAuth, countKeys, overflowKeys),
+	"auth.cli_authorize":       change(CategoryAuth),
+	"auth.cli_approve":         change(CategoryAuth),
+	"auth.cli_login":           change(CategoryAuth),
+	"auth.cli_logout":          change(CategoryAuth),
 	"request.refuse":           access(CategoryAccess),
 
 	"dashboard.view":   access(CategoryAccess, []string{"version"}),
@@ -325,10 +330,11 @@ var catalog = map[Action]Spec{
 	ActionGap:         change(CategorySystem, gapKeys),
 }
 
-var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected"}
+var foldedActions = []Action{"auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.scope_rejected"}
 
 var installActions = []Action{
-	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected",
+	"auth.login", "auth.login_failed", "auth.credential_rejected", "auth.csrf_rejected", "auth.scope_rejected",
+	"auth.cli_authorize", "auth.cli_approve", "auth.cli_login", "auth.cli_logout",
 	"workspace.create", "workspace.update", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
 	"member.add", "member.set_role", "member.remove", "install_admin.grant", "install_admin.revoke",
 }
