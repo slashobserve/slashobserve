@@ -13,11 +13,11 @@
     "build": "bun build --compile --minify src/main.ts --outfile ../bin/slashobserve-harness"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.105",
-    "@ai-sdk/openai-compatible": "3.0.92",
+    "@ai-sdk/anthropic": "4.0.107",
+    "@ai-sdk/openai-compatible": "3.0.94",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "ai": "7.0.173",
+    "ai": "7.0.179",
     "quickjs-emscripten-core": "0.32.0",
     "zod": "4.6.7"
   },
@@ -32,6 +32,6 @@
     "eslint": "10.15.0",
     "prettier": "3.10.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "8.72.2"
+    "typescript-eslint": "8.73.0"
   }
 }
