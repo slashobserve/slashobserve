@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00025 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00030 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -65,7 +65,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.
   When it lists a match the run ends with `save_finding` naming up to 5 of them in the new `existing` field, which `GET /api/v1/findings/{id}` and a run's finding return as each one is now, with its title, url, folder, owner and last change, and without any the reader cannot view.
   `POST /api/v1/observe` takes `build_new` on a request for a new dashboard to skip the check, which the chat's **Build a new one anyway** button sends; any other request with it answers 400 `invalid_request`, and `get_run_brief` returns it in `request`.
-  Migrations 00023 to 00026 add `query_terms`, the `any_words_query` function, `agent_requests.build_new` and `findings.existing`.
+  Migrations 00027 to 00030 add `query_terms`, the `any_words_query` function, `agent_requests.build_new` and `findings.existing`.
 - Settings, chart values and the models a run may use (#465, #469, #474, #476).
   `SLASHOBSERVE_LLM_MODELS` (Helm `llm.models`) lists other models of the same provider, at most 19 besides `SLASHOBSERVE_LLM_MODEL`, each at most 200 printable ASCII bytes without a space; it needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`.
   A run picks its model with `model` on `POST /api/v1/observe`, `POST /api/v1/threads`, `POST /api/v1/threads/{id}/messages` and `PUT /api/v1/chats/{id}/queued-turn`, with `model` on the MCP tool `start_run` and with `--model` on `observe` prompts and `observe investigate`; a model outside the list answers `400 model_not_allowed` and starts nothing.
