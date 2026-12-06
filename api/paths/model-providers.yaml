@@ -9,6 +9,7 @@ model-providers-list:
       Only Admins can call this endpoint, signed in or with an Admin service-account key.
       `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured.
       `providers` are the providers an Admin added to this workspace, oldest first.
+      Each provider and `environment` carry `model_list`: the models the built-in agent last listed from the provider, when, the models an Admin hid, and the error of the last failed fetch.
       A response never carries a provider's key; `key_set` says whether one is stored.
     responses:
       "200":
@@ -32,6 +33,8 @@ model-providers-list:
     description: >-
       Only Admins can call this endpoint.
       The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them.
+      `models` is optional: the models typed here are always offered, and the provider's own list, fetched by the built-in agent right after the save, adds the rest.
+      A fetch that fails does not fail the save; the error is in `model_list.error` of the answer.
       The key is stored encrypted with the workspace's data key, is never returned and never logged.
       A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it.
       The address is checked again each time a run starts on the provider.
@@ -96,6 +99,7 @@ model-providers-id:
       The kind never changes.
       Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows.
       Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`.
+      The provider's models are fetched again when the base URL or the key changes.
       The base URL is checked as when adding.
     requestBody:
       required: true
@@ -166,5 +170,95 @@ model-providers-id:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+model-providers-refresh:
+  post:
+    operationId: refreshModelLists
+    x-audit: { none: "a refresh only reads the providers' model lists; it changes no setting" }
+    x-surfaces:
+      cli: [observe models providers refresh]
+    summary: Fetch every provider's model list now.
+    description: >-
+      Only Admins can call this endpoint.
+      The built-in agent lists the models of the server's own provider and of every provider in the workspace with `GET /v1/models`, which is never a generation, and the server keeps each list with the time it was fetched.
+      The lists are also fetched after a provider is saved, once when the server starts with the agent up, and every 6 hours.
+      A provider whose fetch fails keeps its last list and shows the error in `model_list.error`; the call still answers 200.
+      The address checks of the provider apply to this call as they do to a run.
+      It answers 503 `agent_unavailable` while the built-in agent is not running.
+      The answer is the same as `GET /model-providers`.
+    responses:
+      "200":
+        description: The providers with their lists as fetched now.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ModelProviderList"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+      "503":
+        description: The built-in agent is not running (`agent_unavailable`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+model-providers-hidden-models:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: The provider's id, or `environment` for the server's own provider.
+      schema:
+        type: string
+  put:
+    operationId: setHiddenModels
+    x-audit: { action: model_provider.update, target: { kind: model_provider, id: path.id } }
+    summary: Choose which of a provider's fetched models the composer does not offer.
+    description: >-
+      Only Admins can call this endpoint.
+      The list replaces the provider's hidden models; send an empty list to show them all.
+      A hidden model stays hidden through later fetches, and it is not offered in `GET /models`.
+      Models typed for the provider are always offered, so hiding one of those changes nothing.
+      Hiding a model that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`.
+      The answer is the same as `GET /model-providers`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/SetHiddenModelsRequest"
+    responses:
+      "200":
+        description: The providers with the new hidden models.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ModelProviderList"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: A saved agent, a queued run or a queued chat turn names a model being hidden (`provider_in_use`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: A model id is not valid (`invalid_model_provider`, with the fields to fix).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/InvalidModelProviderError"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"

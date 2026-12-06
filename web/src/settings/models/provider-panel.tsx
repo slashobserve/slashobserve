@@ -66,7 +66,7 @@ export function ProviderPanel({ provider, onClose, trigger }: Props) {
       }
       description={
         provider === undefined
-          ? "Add models from another provider next to the server's own."
+          ? "Offer the models of another provider next to the server's own."
           : "Change what this workspace runs on this provider."
       }
       onClose={onClose}

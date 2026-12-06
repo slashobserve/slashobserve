@@ -77,7 +77,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Keep `ignore ./web` and `ignore ./harness` in `go.mod`, so `./...` skips Go files inside `node_modules`.
 - Dev tools run as `go tool -modfile=tools/<tool>/go.mod <tool>` and bump with `go get -modfile=... -tool <pkg>@<version>`; never `go mod tidy` a tool modfile.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp` and `tools/codeserver`, and a client only in `internal/inboundmcp` and tests.
-- Model clients (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai-compatible`) live only in the harness; the server makes no model call and keeps only `internal/llm/pricing`.
+- Model clients (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai-compatible`) live only in the harness, which may also list a provider's models over its local channel (`GET /v1/models`, never a generation); the server makes no model call and keeps only `internal/llm/pricing`.
   The harness retries only in `retry.ts` (SDK `maxRetries: 0`), keeps provider history append-only except `compact` (`Pruner` trims only what is sent), and returns reasoning parts as sent (`withoutReasoning` strips only older kept turns).
 - Pin GitHub Actions to a commit SHA with the version in a comment, and Docker images by tag and digest.
 - Bump together:

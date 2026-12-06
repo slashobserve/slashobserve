@@ -101,7 +101,7 @@ func provisioningEnv(t *testing.T) (*dbtest.Database, workspace.Workspace, *work
 
 func providersOf(d *dbtest.Database, ring *secretkeys.Keyring) *modelproviders.Service {
 	logger, _ := logtest.New()
-	env := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude-sonnet-5-5"}})
+	env := catalogue.Input{Provider: "anthropic", Models: []string{"claude-sonnet-5-5"}}
 	return modelproviders.New(modelproviders.Deps{DB: d.DB, Key: ring, Env: env, Logger: logger})
 }
 

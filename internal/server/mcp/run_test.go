@@ -70,7 +70,7 @@ func TestARunTokenServesItsRunsToolsAndHintsCountOnlyForTheBuiltInAgent(t *testi
 			}
 		}
 	})
-	if strings.Join(claimTools, ",") != "claim_draft,claim_run,finish_draft,finish_run,get_run_brief,release_run,report_run" {
+	if strings.Join(claimTools, ",") != "claim_draft,claim_model_list,claim_run,finish_draft,finish_model_list,finish_run,get_run_brief,release_run,report_run" {
 		t.Errorf("the harness lists %v", claimTools)
 	}
 	builtInToken := claimedSession(t, harness, builtIn)

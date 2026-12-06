@@ -79,7 +79,7 @@ modelProviders:
     secretEnv: SLASHOBSERVE_VLLM_KEY
 ```
 
-- `uid`, `kind`, `label` and `models` are required, and the other fields follow the rules of a provider added in the app, for the kind.
+- `uid`, `kind` and `label` are required, `models` is optional because the provider's own list is [fetched](models-and-providers.md#fetched-model-lists), and the other fields follow the rules of a provider added in the app, for the kind.
   `uid` is yours: it is 1 to 40 characters, starts with a letter or digit, and holds only letters, digits, dashes or underscores (`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`), and it is how the file tells an entry from the one before it.
   The server derives the stored provider UID, the `prov-` id that starts a model id, from it, so the same `uid` gives the same model ids on every restart and in every workspace.
 - A key is never written in the file.
@@ -92,6 +92,7 @@ modelProviders:
   Edit the file instead.
 - Removing an entry deletes its provider and key at the next start, even while a saved agent names it.
   A run or agent that names a removed provider fails with the plain reason of any removed provider.
+- A provider from the file has its list fetched like any other, and an Admin can hide its fetched models in **Settings**, **Models**; the file does not hold the hidden models.
 - Dropping a model from an entry's `models` is applied the same way, even while a saved agent, a queued run or a queued chat turn names it.
   The server logs one warning at start for each dropped model that saved agents still name, with the provider uid, the model and how many agents and triggers name it.
 - A key changes in the file's environment variable or key file, and the server seals the new value at the next start.

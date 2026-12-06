@@ -68,3 +68,36 @@ SELECT id, key_ciphertext FROM model_providers WHERE key_ciphertext IS NOT NULL 
 
 -- name: ResealModelProviderKey :exec
 UPDATE model_providers SET key_ciphertext = @key_ciphertext WHERE id = @id;
+
+-- name: ListModelProviderLists :many
+SELECT * FROM model_provider_lists;
+
+-- name: SaveFetchedModels :exec
+INSERT INTO model_provider_lists (provider, models, fetched_at, failure)
+VALUES (@provider, @models, @fetched_at, NULL)
+ON CONFLICT (workspace_id, provider) DO UPDATE
+SET models = EXCLUDED.models, fetched_at = EXCLUDED.fetched_at, failure = NULL, updated_at = now();
+
+-- name: SaveModelListFailure :exec
+INSERT INTO model_provider_lists (provider, failure)
+VALUES (@provider, @failure)
+ON CONFLICT (workspace_id, provider) DO UPDATE
+SET failure = EXCLUDED.failure, updated_at = now();
+
+-- name: SaveHiddenModels :exec
+INSERT INTO model_provider_lists (provider, hidden)
+VALUES (@provider, @hidden)
+ON CONFLICT (workspace_id, provider) DO UPDATE
+SET hidden = EXCLUDED.hidden, updated_at = now();
+
+-- name: DeleteModelProviderList :exec
+DELETE FROM model_provider_lists WHERE provider = @provider;
+
+-- name: LockModelProviderForList :one
+SELECT base_url, key_ciphertext FROM model_providers WHERE uid = @uid FOR SHARE;
+
+-- name: GetModelProviderListForUpdate :one
+SELECT * FROM model_provider_lists WHERE provider = @provider FOR UPDATE;
+
+-- name: ClearModelList :exec
+UPDATE model_provider_lists SET models = '[]'::jsonb, fetched_at = NULL, failure = NULL, updated_at = now() WHERE provider = @provider;

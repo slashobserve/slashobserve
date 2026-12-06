@@ -242,8 +242,12 @@ paths:
     $ref: "./paths/models.yaml#/models"
   /model-providers:
     $ref: "./paths/model-providers.yaml#/model-providers-list"
+  /model-providers/refresh:
+    $ref: "./paths/model-providers.yaml#/model-providers-refresh"
   /model-providers/{id}:
     $ref: "./paths/model-providers.yaml#/model-providers-id"
+  /model-providers/{id}/hidden-models:
+    $ref: "./paths/model-providers.yaml#/model-providers-hidden-models"
   /observe:
     $ref: "./paths/observe.yaml#/observe"
   /chats:
@@ -5385,7 +5389,7 @@ components:
     ModelProvider:
       type: object
       additionalProperties: false
-      required: [id, uid, kind, label, base_url, key_set, models, default_effort, provisioned, created_at, updated_at]
+      required: [id, uid, kind, label, base_url, key_set, models, default_effort, provisioned, model_list, created_at, updated_at]
       properties:
         id:
           type: string
@@ -5411,16 +5415,18 @@ components:
           description: Whether a key is stored. The key is never returned.
         models:
           type: array
-          minItems: 1
           maxItems: 50
           items:
             type: string
+          description: The models typed for this provider. They are always offered, ahead of the fetched ones, and may be empty when the provider's own list is used.
         default_effort:
           type: string
           nullable: true
         provisioned:
           type: boolean
           description: True for a provider the server keeps in step with its model providers file. Changing or removing it answers 409 `provisioned`.
+        model_list:
+          $ref: "#/components/schemas/FetchedModelList"
         created_at:
           type: string
           format: date-time
@@ -5430,8 +5436,8 @@ components:
     EnvironmentModelProvider:
       type: object
       additionalProperties: false
-      required: [provider, host, models]
-      description: The provider the server is configured with through `SLASHOBSERVE_LLM_*`. It is set by the server's environment, is not stored and cannot be changed here.
+      required: [provider, host, models, typed_models, model_list]
+      description: The provider the server is configured with through `SLASHOBSERVE_LLM_*`. It is set by the server's environment, is not stored and cannot be changed here, except that an Admin can hide its fetched models.
       properties:
         provider:
           type: string
@@ -5443,6 +5449,75 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ModelEntry"
+        typed_models:
+          type: array
+          items:
+            type: string
+          description: The models `SLASHOBSERVE_LLM_MODEL` and `SLASHOBSERVE_LLM_MODELS` name. They are always offered, so hiding one of them changes nothing.
+        model_list:
+          $ref: "#/components/schemas/FetchedModelList"
+    FetchedModel:
+      type: object
+      additionalProperties: false
+      required: [id, label, hidden]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+          description: The provider's display name for the model, or the id when it gives none.
+        hidden:
+          type: boolean
+          description: Whether an Admin hid the model, so the composer does not offer it.
+    FetchedModelListError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [unauthorized, forbidden, rate_limited, not_found, unreachable, timeout, bad_response, empty_list, error, address_refused, key_unreadable]
+        message:
+          type: string
+    FetchedModelList:
+      type: object
+      additionalProperties: false
+      required: [models, hidden, fetched_at, error]
+      description: The models the provider's key can use, as the built-in agent last listed them with `GET /v1/models`. A failed fetch, or a fetch that lists no models, keeps the last list and sets `error`.
+      properties:
+        models:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/FetchedModel"
+        hidden:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+          description: Every id an Admin hid, including ids the current list no longer has.
+        fetched_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the list was last fetched; null when it never was.
+        error:
+          allOf:
+            - $ref: "#/components/schemas/FetchedModelListError"
+          nullable: true
+    SetHiddenModelsRequest:
+      type: object
+      additionalProperties: false
+      required: [models]
+      properties:
+        models:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: The ids to hide; the list replaces the hidden models. Send an empty list to show every model.
     ModelProviderList:
       type: object
       additionalProperties: false
@@ -5460,7 +5535,7 @@ components:
     CreateModelProviderRequest:
       type: object
       additionalProperties: false
-      required: [kind, label, models]
+      required: [kind, label]
       properties:
         kind:
           type: string
@@ -5480,12 +5555,12 @@ components:
           description: Required for `anthropic` and `openai`; optional for `openai_compatible`.
         models:
           type: array
-          minItems: 1
           maxItems: 50
           items:
             type: string
             minLength: 1
             maxLength: 100
+          description: Models to offer whatever the provider lists. Optional, because the provider's own list is fetched after the save.
         default_effort:
           type: string
           description: One of the efforts the kind takes; empty or omitted lets the provider pick.
@@ -5508,12 +5583,12 @@ components:
           description: Replaces the stored key; an empty string clears it, which only `openai_compatible` allows.
         models:
           type: array
-          minItems: 1
           maxItems: 50
           items:
             type: string
             minLength: 1
             maxLength: 100
+          description: Models to offer whatever the provider lists. Optional, because the provider's own list is fetched after the save.
         default_effort:
           type: string
     InvalidModelProviderError:

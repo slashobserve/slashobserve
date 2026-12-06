@@ -34,6 +34,7 @@ const (
 	reasonHealth      = "it checks every dashboard of the workspace, far outside what one run is about"
 	reasonDraftAgent  = "a draft agent is a proposal for a person to save, and drafting makes model calls outside runsession, which would escape the cost and call limits of this run"
 	reasonDrafts      = "only the server's own agent takes query drafts, over its claim connection"
+	reasonModelLists  = "only the server's own agent lists a provider's models, over its claim connection"
 	reasonModels      = "a run's model and effort are its requester's choice, and nothing in a run can change them"
 	reasonSavedAgents = "saved agents are set up and run by people or by a client acting for them; an agent in a run never creates, changes or runs another agent, which would escape the limits of this run"
 	reasonPublic      = "a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does"
@@ -47,6 +48,8 @@ var leftOutOfRuns = map[string]string{
 	nameReleaseRun:              reasonClaims,
 	nameClaimDraft:              reasonDrafts,
 	nameFinishDraft:             reasonDrafts,
+	nameClaimModelList:          reasonModelLists,
+	nameFinishModelList:         reasonModelLists,
 	nameCreateComment:           reasonComments,
 	nameReplyToComment:          reasonComments,
 	nameEditComment:             reasonComments,

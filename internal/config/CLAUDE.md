@@ -18,7 +18,7 @@
 - `SLASHOBSERVE_AGENT_FINDING_GROUNDING` accepts `off` or `enforce`; `report` is refused at start-up.
 - `SLASHOBSERVE_AGENT_RUN_TIMEOUT` defaults to no limit and a set value is at least `1m`; a run has no model-call cap unless `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000) is set, and unset reaches the harness as `max_model_calls` 0.
 - `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` and `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` are spend limits; the server refuses to start with either limit and an unpriced model, the default or any in `SLASHOBSERVE_LLM_MODELS` (`requirePricedModel`).
-- `LLM.Models` is the list people may pick a run's model from, `SLASHOBSERVE_LLM_MODEL` first and always in it; empty only when no provider or no model is set.
+- `LLM.Models` is the typed list that is always offered, `SLASHOBSERVE_LLM_MODEL` first and always in it; the catalogue adds the models the harness fetched from the provider, minus the ones an Admin hid, and empty only when no provider or no model is set.
 - `config.LLMEfforts(provider)` is the one list of efforts a provider takes; `internal/app` builds the catalogue (`internal/llm/catalogue`) from `LLM` and it, so the settings stay the only source of what the environment's provider offers; an Admin's providers (`internal/modelproviders`) add to that list per workspace and never replace it.
 - `SLASHOBSERVE_AGENT_WORKERS` (default 8, 1 to 64) sets the pool floor (`TestPoolFloorGrowsWithTheWorkers`).
 - `SLASHOBSERVE_LLM_EFFORT` is validated per provider and reaches an OpenAI-compatible provider only when set.
