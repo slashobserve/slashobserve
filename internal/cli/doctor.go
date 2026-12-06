@@ -55,7 +55,8 @@ type keyOwner struct {
 }
 
 type instanceInfo struct {
-	Version string `json:"version"`
+	Version       string `json:"version"`
+	WorkspaceMode string `json:"workspace_mode"`
 }
 
 type agentInfo struct {
@@ -99,11 +100,11 @@ func (a *app) doctorCommand() *cobra.Command {
 }
 
 func (a *app) runDoctor(cmd *cobra.Command, _ []string) error {
-	base, err := a.serverAddress()
+	addr, err := a.serverAddress()
 	if err != nil {
 		return err
 	}
-	report := a.diagnose(cmd.Context(), base.String(), a.keylessClient(base))
+	report := a.diagnose(cmd.Context(), addr.base().String(), a.keylessClient(addr))
 	out := a.output()
 	if a.json {
 		data, err := json.Marshal(report)
@@ -159,7 +160,7 @@ func (a *app) diagnose(ctx context.Context, server string, keyless *client) doct
 	}
 	add("server", checkOK, server+" is ready")
 
-	c, me, detail := a.checkKey(ctx, keyless)
+	c, me, detail := a.checkKey(ctx)
 	if c == nil {
 		add("key", checkFail, detail)
 		skip(keyChecks...)
@@ -231,7 +232,7 @@ func serverReady(ctx context.Context, c *client, server string) (string, string)
 	return checkFail, fmt.Sprintf("%s answered HTTP %d on /readyz", server, status)
 }
 
-func (a *app) checkKey(ctx context.Context, keyless *client) (*client, keyOwner, string) {
+func (a *app) checkKey(ctx context.Context) (*client, keyOwner, string) {
 	resolved, err := a.resolve()
 	if err != nil {
 		return nil, keyOwner{}, err.Error()
@@ -239,7 +240,11 @@ func (a *app) checkKey(ctx context.Context, keyless *client) (*client, keyOwner,
 	if resolved.token == "" {
 		return nil, keyOwner{}, "no key; run observe login"
 	}
-	c, err := a.clientFor(keyless.base, resolved.token)
+	addr, err := resolved.address()
+	if err != nil {
+		return nil, keyOwner{}, err.Error()
+	}
+	c, err := a.clientFor(addr, resolved.token)
 	if err != nil {
 		return nil, keyOwner{}, err.Error()
 	}

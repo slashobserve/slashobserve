@@ -28,6 +28,7 @@ var (
 )
 
 type client struct {
+	root      *url.URL
 	base      *url.URL
 	token     string
 	userAgent string
@@ -133,34 +134,41 @@ func (a *app) newClient() (*client, error) {
 	if err != nil {
 		return nil, err
 	}
-	base, err := normalizeServer(resolved.server)
+	addr, err := resolved.address()
 	if err != nil {
 		return nil, err
 	}
 	if resolved.token == "" {
 		return nil, errUnauthorized
 	}
-	return a.clientFor(base, resolved.token)
+	return a.clientFor(addr, resolved.token)
 }
 
-func (a *app) clientFor(base *url.URL, token string) (*client, error) {
+func (a *app) clientFor(addr address, token string) (*client, error) {
 	if !validToken(token) {
 		return nil, errors.New("the key contains characters a key never has; check it, or run observe login")
 	}
-	c := a.keylessClient(base)
+	c := a.keylessClient(addr)
 	c.token = token
 	return c, nil
 }
 
-func (a *app) keylessClient(base *url.URL) *client {
+func (a *app) keylessClient(addr address) *client {
 	return &client{
-		base:      base,
+		root:      addr.root,
+		base:      addr.base(),
 		userAgent: "observe/" + a.version,
 		http: &http.Client{
 			Timeout:       requestTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
+}
+
+func (c *client) install() *client {
+	clone := *c
+	clone.base = c.root
+	return &clone
 }
 
 func (c *client) withTimeout(d time.Duration) *client {
@@ -195,7 +203,7 @@ func (c *client) delete(ctx context.Context, path string) ([]byte, error) {
 }
 
 func (c *client) probe(ctx context.Context, path string) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.JoinPath(path).String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.root.JoinPath(path).String(), nil)
 	if err != nil {
 		return 0, nil, fmt.Errorf("build the request: %w", err)
 	}

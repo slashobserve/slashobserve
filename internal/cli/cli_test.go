@@ -489,7 +489,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	for name, value := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": "", "OBSERVE_SERVER": "", "OBSERVE_TOKEN": "", "NO_COLOR": "1"} {
+	for name, value := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": "", "OBSERVE_SERVER": "", "OBSERVE_WORKSPACE": "", "OBSERVE_TOKEN": "", "NO_COLOR": "1"} {
 		_ = os.Setenv(name, value)
 	}
 	code := m.Run()

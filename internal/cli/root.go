@@ -23,13 +23,14 @@ type IO struct {
 }
 
 type app struct {
-	std     IO
-	version string
-	server  string
-	token   string
-	json    bool
-	quiet   bool
-	open    bool
+	std       IO
+	version   string
+	server    string
+	workspace string
+	token     string
+	json      bool
+	quiet     bool
+	open      bool
 
 	prompt            promptOptions
 	status            statusOptions
@@ -181,13 +182,14 @@ func (a *app) command() *cobra.Command {
 
 	flags := root.PersistentFlags()
 	flags.StringVar(&a.server, "server", "", "server address (env OBSERVE_SERVER)")
+	flags.StringVar(&a.workspace, "workspace", "", "workspace slug on a server that serves several (env OBSERVE_WORKSPACE); a server address ending in /w/<slug> names it too")
 	flags.StringVar(&a.token, "token", "", "service-account key; prefer env OBSERVE_TOKEN or observe login, since flags land in shell history and the process list")
 	flags.BoolVar(&a.json, "json", false, "print the API response body instead of text")
 	flags.BoolVarP(&a.quiet, "quiet", "q", false, "hide progress and confirmations; results and errors still print")
 	a.addPromptFlags(root)
 	a.addOpenFlag(root)
 
-	root.AddCommand(a.completionCommand(), a.statusCommand(), a.cancelCommand(), a.continueCommand(), a.retryCommand(), a.rerunCommand(), a.concludeCommand(), a.resumeCommand(), a.saveAnswerCommand(), a.shareAnswerCommand(), a.dashboardsCommand(), a.commentsCommand(), a.importCommand(), a.runCommand(), a.investigateCommand(), a.loginCommand(), a.logoutCommand(), a.versionCommand(), a.annotateCommand(), a.healthCommand(), a.openCommand(), a.doctorCommand(), a.modelsCommand(), a.logsCommand(), a.tracesCommand(), a.metricsGroupCommand(), a.grafanaCommand(), a.activityCommand(), a.auditCommand(), a.skillCommand(), a.webhooksCommand(), a.workspaceCommand(), a.peopleCommand(), a.teamsCommand(), a.savedSearchesCommand(), a.agentsCommand(), a.searchCommand(), a.observationsCommand(), a.proposalsCommand(), a.requestsCommand(), a.chatsCommand(), a.datasourcesCommand(), a.accessCommand(), a.mcpSourcesCommand())
+	root.AddCommand(a.completionCommand(), a.statusCommand(), a.cancelCommand(), a.continueCommand(), a.retryCommand(), a.rerunCommand(), a.concludeCommand(), a.resumeCommand(), a.saveAnswerCommand(), a.shareAnswerCommand(), a.dashboardsCommand(), a.commentsCommand(), a.importCommand(), a.runCommand(), a.investigateCommand(), a.loginCommand(), a.logoutCommand(), a.versionCommand(), a.annotateCommand(), a.healthCommand(), a.openCommand(), a.doctorCommand(), a.modelsCommand(), a.logsCommand(), a.tracesCommand(), a.metricsGroupCommand(), a.grafanaCommand(), a.activityCommand(), a.auditCommand(), a.skillCommand(), a.webhooksCommand(), a.workspaceCommand(), a.workspacesCommand(), a.peopleCommand(), a.teamsCommand(), a.savedSearchesCommand(), a.agentsCommand(), a.searchCommand(), a.observationsCommand(), a.proposalsCommand(), a.requestsCommand(), a.chatsCommand(), a.datasourcesCommand(), a.accessCommand(), a.mcpSourcesCommand())
 	root.Long += quotedCommandsNote(root)
 	return root
 }

@@ -114,8 +114,48 @@ Any other `http` address is refused with `refusing plain http to <host>: use htt
 An address with credentials, a query or a fragment in it is refused too.
 The CLI drops the default ports `:443` and `:80` and a trailing `/`, and it keeps a path prefix.
 
-`observe logout` removes the saved key and keeps the saved server.
+`observe logout` removes the saved key and its workspace, and keeps the saved server.
 The key stays valid on the server until someone revokes it.
+
+### A second workspace
+
+A server can serve several workspaces, each at its own address, `https://observe.example.com/w/<slug>`.
+A service-account key belongs to one workspace, and the CLI sends it to that workspace's address.
+
+On such a server, `login` asks the server which workspace the key belongs to and saves its slug in `cli.json` next to the server and the key.
+It then prints `Signed in to https://observe.example.com/w/<slug> as <key name>`.
+On a server of one workspace it saves no workspace, and every call goes to the server's own address as before.
+
+To name the workspace yourself, pass `--workspace <slug>`, set `OBSERVE_WORKSPACE`, or give the workspace's address as the server:
+
+```sh
+observe login --server https://observe.example.com --workspace payments
+observe login --server https://observe.example.com/w/payments
+```
+
+`login` then checks the key under that workspace.
+When the key is valid on the server but belongs to another workspace, it says `that key belongs to another workspace than <slug>`.
+When the key is not valid anywhere, it says `the server did not accept that key`, and for a slug the server does not serve, `the server serves no workspace <slug>; check the slug`.
+A server address and `--workspace` that name two different workspaces exit 2.
+
+The CLI keeps one saved server, workspace and key.
+To work in a second workspace from one shell, give that shell the second workspace's key and slug:
+
+```sh
+export OBSERVE_SERVER=https://observe.example.com
+export OBSERVE_WORKSPACE=payments
+export OBSERVE_TOKEN=<a key of the payments workspace>
+```
+
+The saved workspace goes only with the saved key.
+A key from `--token` or `OBSERVE_TOKEN` uses the workspace from `--workspace`, `OBSERVE_WORKSPACE` or the server address, or none.
+Naming another workspace than the saved key's fails with `the saved key belongs to workspace <slug>; pass --token, or run observe login --workspace <other>`.
+
+The links the CLI prints, and `observe open`, point into the workspace.
+
+`observe workspaces mine` lists the workspaces you belong to, with each one's role, state and address.
+With a key it lists the key's one workspace.
+The call is `GET /api/v1/me/workspaces`, which answers only at the server's own address, so the CLI sends it there whatever the workspace.
 
 ## Send a prompt
 
@@ -2169,6 +2209,7 @@ The CLI reads its settings in this order: flags, the environment, then the saved
 | Setting | Flag | Environment variable |
 | --- | --- | --- |
 | Server | `--server` | `OBSERVE_SERVER` |
+| Workspace | `--workspace` | `OBSERVE_WORKSPACE` |
 | Key | `--token` | `OBSERVE_TOKEN` |
 
 Prefer `OBSERVE_TOKEN` to `--token`, since flags end up in shell history and the process list.
@@ -2181,6 +2222,7 @@ Details of the saved file:
 - The file is `$XDG_CONFIG_HOME/slashobserve/cli.json` when that variable is an absolute path, else `~/.config/slashobserve/cli.json`.
 - The file has mode 0600 and its directory 0700.
 - Two server addresses match when their scheme, host and path match, with the default ports dropped.
+- A server address ending in `/w/<slug>` is saved as the server and the workspace apart, so `server` never holds a workspace path.
 
 `observe version`, or `--version`, prints the CLI's version, which is `dev` for a binary built without a version.
 `--json` has no effect on local commands: `skill install`, `completion` and `version`.
@@ -2192,6 +2234,7 @@ These flags work on every command.
 | Flag | Meaning |
 | --- | --- |
 | `--server` | The server address. |
+| `--workspace` | The workspace's slug, on a server that serves several. |
 | `--token` | The service-account key. |
 | `--json` | Print the API response body instead of text. |
 | `-q`, `--quiet` | Hide progress and confirmations. Results and errors still print. |
@@ -2378,6 +2421,7 @@ Every command also takes the global flags.
 | --- | --- |
 | `login` | `--with-token` |
 | `logout` | None. |
+| `workspaces mine` | None. |
 | `version` | None. |
 | `open [<id or address>]` | None. |
 | `doctor` | None. |

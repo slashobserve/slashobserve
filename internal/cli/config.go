@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,26 +14,44 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
-	envServer = "OBSERVE_SERVER"
-	envToken  = "OBSERVE_TOKEN"
+	envServer    = "OBSERVE_SERVER"
+	envToken     = "OBSERVE_TOKEN"
+	envWorkspace = "OBSERVE_WORKSPACE"
 
 	errNoServer = "no server configured: pass --server, set " + envServer + ", or run observe login --server URL"
 	msgSignIn   = "not signed in, or the key is invalid; run observe login"
 )
 
 type fileConfig struct {
-	Server string
-	Token  string
+	Server    string
+	Workspace string
+	Token     string
 
 	extra map[string]json.RawMessage
 }
 
 type settings struct {
-	server string
-	token  string
+	server       string
+	workspace    string
+	token        string
+	keyWorkspace string
+}
+
+type address struct {
+	root      *url.URL
+	workspace string
+}
+
+func (a address) base() *url.URL {
+	if a.workspace == "" {
+		return a.root
+	}
+	return a.root.JoinPath(workspace.Base(a.workspace))
 }
 
 func configPath() (string, error) {
@@ -67,6 +86,8 @@ func loadFileConfig(path string) (fileConfig, error) {
 			target = &cfg.Server
 		case strings.EqualFold(field.name, "token"):
 			target = &cfg.Token
+		case strings.EqualFold(field.name, "workspace"):
+			target = &cfg.Workspace
 		default:
 			if cfg.extra == nil {
 				cfg.extra = make(map[string]json.RawMessage)
@@ -135,11 +156,11 @@ func saveFileConfig(path string, cfg fileConfig) error {
 			return fmt.Errorf("restrict %s: %w", dir, err)
 		}
 	}
-	fields := make(map[string]json.RawMessage, len(cfg.extra)+2)
+	fields := make(map[string]json.RawMessage, len(cfg.extra)+3)
 	for name, raw := range cfg.extra {
 		fields[name] = raw
 	}
-	for name, value := range map[string]string{"server": cfg.Server, "token": cfg.Token} {
+	for name, value := range map[string]string{"server": cfg.Server, "workspace": cfg.Workspace, "token": cfg.Token} {
 		if value == "" {
 			continue
 		}
@@ -193,12 +214,10 @@ func syncDir(dir string) {
 }
 
 func (a *app) resolve() (settings, error) {
-	resolved := settings{server: a.server, token: a.token}
-	if resolved.server == "" {
-		resolved.server = os.Getenv(envServer)
-	}
-	if resolved.token == "" {
-		resolved.token = os.Getenv(envToken)
+	resolved := settings{
+		server:    cmp.Or(a.server, os.Getenv(envServer)),
+		workspace: cmp.Or(a.workspace, os.Getenv(envWorkspace)),
+		token:     cmp.Or(a.token, os.Getenv(envToken)),
 	}
 	if resolved.server == "" || resolved.token == "" {
 		path, err := configPath()
@@ -216,11 +235,40 @@ func (a *app) resolve() (settings, error) {
 			if err := savedKeyApplies(resolved.server, saved.Server); err != nil {
 				return settings{}, err
 			}
-			resolved.token = saved.Token
+			resolved.token, resolved.keyWorkspace = saved.Token, saved.Workspace
 		}
 	}
 	resolved.token = strings.TrimSpace(resolved.token)
 	return resolved, nil
+}
+
+func (s settings) address() (address, error) {
+	addr, err := parseServer(s.server)
+	if err != nil {
+		return address{}, err
+	}
+	chosen, err := chosenWorkspace(addr.workspace, strings.TrimSpace(s.workspace))
+	if err != nil {
+		return address{}, err
+	}
+	if s.keyWorkspace != "" && chosen != "" && chosen != s.keyWorkspace {
+		return address{}, fmt.Errorf("the saved key belongs to workspace %s; pass --token, or run observe login --workspace %s", s.keyWorkspace, chosen)
+	}
+	addr.workspace = cmp.Or(chosen, s.keyWorkspace)
+	return addr, nil
+}
+
+func chosenWorkspace(inServer, given string) (string, error) {
+	if given == "" {
+		return inServer, nil
+	}
+	if !workspace.ValidSlug(given) {
+		return "", usagef("%q is not a workspace slug: lowercase letters, digits and single hyphens", text(given))
+	}
+	if inServer != "" && inServer != given {
+		return "", usagef("the server address names workspace %s and --workspace or %s names %s; give one", inServer, envWorkspace, given)
+	}
+	return given, nil
 }
 
 func savedKeyApplies(server, savedServer string) error {
@@ -244,6 +292,27 @@ func sameServer(a, b *url.URL) bool {
 }
 
 func normalizeServer(raw string) (*url.URL, error) {
+	addr, err := parseServer(raw)
+	return addr.root, err
+}
+
+func parseServer(raw string) (address, error) {
+	u, err := cleanServer(raw)
+	if err != nil {
+		return address{}, err
+	}
+	prefix, slug, found := strings.Cut(u.Path, workspace.PathPrefix)
+	if !found || strings.Contains(slug, "/") {
+		return address{root: u}, nil
+	}
+	if !workspace.ValidSlug(slug) {
+		return address{}, fmt.Errorf("%q in the server address is not a workspace slug", text(slug))
+	}
+	u.Path = prefix
+	return address{root: u, workspace: slug}, nil
+}
+
+func cleanServer(raw string) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, errors.New(errNoServer)
