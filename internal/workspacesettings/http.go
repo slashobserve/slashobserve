@@ -33,7 +33,7 @@ var limitFields = map[string]string{
 }
 
 func MayChangeLimits(by auth.Principal) bool {
-	return by.Role == auth.RoleAdmin
+	return by.InstallAdmin
 }
 
 type Handler struct {

@@ -45,6 +45,25 @@ func ResolveRole(in RoleInputs, policy RolePolicy) RoleDecision {
 	return RoleDecision{Role: RoleEditor, Source: SourceDefault}
 }
 
+type InstallAdminInputs struct {
+	Email        string
+	EmailTrusted bool
+	FirstUser    bool
+	Current      RoleSource
+}
+
+func ResolveInstallAdmin(in InstallAdminInputs, policy RolePolicy) RoleSource {
+	switch {
+	case in.EmailTrusted && policy.listsAdmin(in.Email):
+		return SourceAdminEmails
+	case len(policy.AdminEmails) == 0 && in.FirstUser:
+		return SourceFirstUser
+	case in.Current == SourceManual:
+		return SourceManual
+	}
+	return ""
+}
+
 func (p RolePolicy) listsAdmin(email string) bool {
 	return slices.ContainsFunc(p.AdminEmails, func(e string) bool { return strings.EqualFold(e, email) })
 }

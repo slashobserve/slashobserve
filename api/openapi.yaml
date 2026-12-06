@@ -709,6 +709,9 @@ components:
           type: string
         role:
           $ref: "#/components/schemas/Role"
+        install_admin:
+          type: boolean
+          description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
     Instance:
       type: object
       additionalProperties: false

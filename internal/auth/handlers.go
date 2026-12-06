@@ -309,6 +309,10 @@ func (s *Service) registerUser(ctx context.Context, id identity) (dbsqlc.UpsertU
 			if err != nil || user.DeactivatedAt.Valid {
 				return err
 			}
+			current := RoleSource(user.InstallAdminSource.String)
+			if err := s.settleInstallAdmin(ctx, q, user.ID, InstallAdminInputs{Email: user.Email, EmailTrusted: id.EmailVerified, FirstUser: user.FirstUser, Current: current}); err != nil {
+				return err
+			}
 			if user.Inserted && id.EmailVerified {
 				manual, err := q.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
 				switch {

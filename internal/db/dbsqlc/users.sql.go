@@ -163,17 +163,18 @@ func (q *Queries) GetUserForRole(ctx context.Context, id pgtype.UUID) (GetUserFo
 }
 
 const getUserPrincipal = `-- name: GetUserPrincipal :one
-SELECT u.id, u.email, u.name, m.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+SELECT u.id, u.email, u.name, m.role, u.install_admin_source, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = $1 AND u.deactivated_at IS NULL
 `
 
 type GetUserPrincipalRow struct {
-	ID     pgtype.UUID
-	Email  string
-	Name   string
-	Role   string
-	Groups []string
+	ID                 pgtype.UUID
+	Email              string
+	Name               string
+	Role               string
+	InstallAdminSource pgtype.Text
+	Groups             []string
 }
 
 func (q *Queries) GetUserPrincipal(ctx context.Context, id pgtype.UUID) (GetUserPrincipalRow, error) {
@@ -184,6 +185,7 @@ func (q *Queries) GetUserPrincipal(ctx context.Context, id pgtype.UUID) (GetUser
 		&i.Email,
 		&i.Name,
 		&i.Role,
+		&i.InstallAdminSource,
 		&i.Groups,
 	)
 	return i, err
@@ -302,6 +304,42 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
+const listUsersForInstallAdmins = `-- name: ListUsersForInstallAdmins :many
+SELECT id, email, first_user, install_admin_source FROM users ORDER BY created_at, id
+`
+
+type ListUsersForInstallAdminsRow struct {
+	ID                 pgtype.UUID
+	Email              string
+	FirstUser          bool
+	InstallAdminSource pgtype.Text
+}
+
+func (q *Queries) ListUsersForInstallAdmins(ctx context.Context) ([]ListUsersForInstallAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listUsersForInstallAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsersForInstallAdminsRow
+	for rows.Next() {
+		var i ListUsersForInstallAdminsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.FirstUser,
+			&i.InstallAdminSource,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersForRoles = `-- name: ListUsersForRoles :many
 SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
 FROM users u
@@ -409,6 +447,20 @@ func (q *Queries) RemoveDeactivatedUser(ctx context.Context, id pgtype.UUID) (st
 	var name string
 	err := row.Scan(&name)
 	return name, err
+}
+
+const setInstallAdminSource = `-- name: SetInstallAdminSource :exec
+UPDATE users SET install_admin_source = $1 WHERE id = $2
+`
+
+type SetInstallAdminSourceParams struct {
+	Source pgtype.Text
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SetInstallAdminSource(ctx context.Context, arg SetInstallAdminSourceParams) error {
+	_, err := q.db.Exec(ctx, setInstallAdminSource, arg.Source, arg.ID)
+	return err
 }
 
 const setManualRole = `-- name: SetManualRole :exec

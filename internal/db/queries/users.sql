@@ -86,7 +86,7 @@ WHERE u.id = @id AND m.user_id = u.id AND m.workspace_id = '00000000-0000-0000-0
   AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: GetUserPrincipal :one
-SELECT u.id, u.email, u.name, m.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+SELECT u.id, u.email, u.name, m.role, u.install_admin_source, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = @id AND u.deactivated_at IS NULL;
 
@@ -114,3 +114,9 @@ WHERE id = @id;
 
 -- name: RemoveDeactivatedUser :one
 DELETE FROM users WHERE id = @id AND deactivated_at IS NOT NULL RETURNING name;
+
+-- name: SetInstallAdminSource :exec
+UPDATE users SET install_admin_source = sqlc.narg('source') WHERE id = @id;
+
+-- name: ListUsersForInstallAdmins :many
+SELECT id, email, first_user, install_admin_source FROM users ORDER BY created_at, id;

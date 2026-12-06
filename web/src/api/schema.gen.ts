@@ -5364,6 +5364,8 @@ export interface components {
             name: string;
             email?: string;
             role: components["schemas"]["Role"];
+            /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
+            install_admin?: boolean;
         };
         Instance: {
             /** Format: uri */

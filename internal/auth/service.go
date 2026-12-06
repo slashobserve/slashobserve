@@ -131,6 +131,36 @@ func (s *Service) assignRole(ctx context.Context, q *dbsqlc.Queries, user dbsqlc
 	return s.settleRole(ctx, q, user.ID, RoleInputs{Email: user.Email, EmailTrusted: emailVerified, Groups: groups, FirstUser: user.FirstUser}, !user.Inserted)
 }
 
+func (s *Service) installAdmin(kind PrincipalKind, role Role, source pgtype.Text) bool {
+	if !s.cfg.Multi {
+		return role == RoleAdmin
+	}
+	return kind == KindUser && source.Valid
+}
+
+func (s *Service) settleInstallAdmin(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, in InstallAdminInputs) error {
+	want := ResolveInstallAdmin(in, s.cfg.RolePolicy)
+	if want == in.Current {
+		return nil
+	}
+	return q.SetInstallAdminSource(ctx, dbsqlc.SetInstallAdminSourceParams{ID: id, Source: pgtype.Text{String: string(want), Valid: want != ""}})
+}
+
+func (s *Service) reconcileInstallAdmins(ctx context.Context) error {
+	users, err := s.queries.ListUsersForInstallAdmins(ctx)
+	if err != nil {
+		return fmt.Errorf("list users for install admins: %w", err)
+	}
+	for _, u := range users {
+		current := RoleSource(u.InstallAdminSource.String)
+		in := InstallAdminInputs{Email: u.Email, EmailTrusted: current == SourceAdminEmails, FirstUser: u.FirstUser, Current: current}
+		if err := s.settleInstallAdmin(ctx, s.queries, u.ID, in); err != nil {
+			return fmt.Errorf("set install admin: %w", err)
+		}
+	}
+	return nil
+}
+
 func (s *Service) writeRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, decision RoleDecision) error {
 	if err := q.SetMembershipRole(ctx, setMembershipRoleParams(id, decision)); err != nil {
 		return err
@@ -159,6 +189,9 @@ func (s *Service) settleRole(ctx context.Context, q *dbsqlc.Queries, id pgtype.U
 }
 
 func (s *Service) ReconcileRoles(ctx context.Context) error {
+	if err := s.reconcileInstallAdmins(ctx); err != nil {
+		return err
+	}
 	users, err := s.queries.ListUsersForRoles(ctx)
 	if err != nil {
 		return fmt.Errorf("list users for roles: %w", err)
@@ -194,7 +227,8 @@ func (s *Service) Principal(ctx context.Context, kind PrincipalKind, id string) 
 		if err != nil {
 			return Principal{}, err
 		}
-		return Principal{Kind: KindUser, ID: uid.String(), Email: row.Email, Name: row.Name, Role: s.storedRole(ctx, "user_id", id, row.Role), Groups: row.Groups}, nil
+		role := s.storedRole(ctx, "user_id", id, row.Role)
+		return Principal{Kind: KindUser, ID: uid.String(), Email: row.Email, Name: row.Name, Role: role, Groups: row.Groups, InstallAdmin: s.installAdmin(KindUser, role, row.InstallAdminSource)}, nil
 	case KindServiceAccount:
 		row, err := s.queries.GetServiceAccountPrincipal(ctx, uid)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -203,7 +237,8 @@ func (s *Service) Principal(ctx context.Context, kind PrincipalKind, id string) 
 		if err != nil {
 			return Principal{}, err
 		}
-		return Principal{Kind: KindServiceAccount, ID: uid.String(), Name: row.Name, Role: s.storedRole(ctx, "service_account_id", id, row.Role)}, nil
+		role := s.storedRole(ctx, "service_account_id", id, row.Role)
+		return Principal{Kind: KindServiceAccount, ID: uid.String(), Name: row.Name, Role: role, InstallAdmin: s.installAdmin(KindServiceAccount, role, pgtype.Text{})}, nil
 	}
 	return Principal{}, fmt.Errorf("unknown principal kind %q", kind)
 }

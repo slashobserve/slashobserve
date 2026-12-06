@@ -103,20 +103,21 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.email, u.name, u.last_seen_at, coalesce(m.role, '')::text AS role, s.id AS session_id, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+SELECT u.id, u.email, u.name, u.last_seen_at, coalesce(m.role, '')::text AS role, u.install_admin_source, s.id AS session_id, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM sessions s JOIN users u ON u.id = s.user_id
 LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deactivated_at IS NULL
 `
 
 type GetSessionUserRow struct {
-	ID         pgtype.UUID
-	Email      string
-	Name       string
-	LastSeenAt pgtype.Timestamptz
-	Role       string
-	SessionID  pgtype.UUID
-	Groups     []string
+	ID                 pgtype.UUID
+	Email              string
+	Name               string
+	LastSeenAt         pgtype.Timestamptz
+	Role               string
+	InstallAdminSource pgtype.Text
+	SessionID          pgtype.UUID
+	Groups             []string
 }
 
 func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSessionUserRow, error) {
@@ -128,6 +129,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSess
 		&i.Name,
 		&i.LastSeenAt,
 		&i.Role,
+		&i.InstallAdminSource,
 		&i.SessionID,
 		&i.Groups,
 	)
@@ -156,7 +158,7 @@ ON CONFLICT (oidc_issuer, oidc_subject)
 DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, groups = EXCLUDED.groups,
   last_login_at = CASE WHEN users.deactivated_at IS NULL THEN now() ELSE users.last_login_at END,
   last_seen_at = CASE WHEN users.deactivated_at IS NULL THEN now() ELSE users.last_seen_at END
-RETURNING id, email, name, created_at, deactivated_at, first_user, (xmax = 0)::boolean AS inserted
+RETURNING id, email, name, created_at, deactivated_at, first_user, install_admin_source, (xmax = 0)::boolean AS inserted
 `
 
 type UpsertUserParams struct {
@@ -168,13 +170,14 @@ type UpsertUserParams struct {
 }
 
 type UpsertUserRow struct {
-	ID            pgtype.UUID
-	Email         string
-	Name          string
-	CreatedAt     pgtype.Timestamptz
-	DeactivatedAt pgtype.Timestamptz
-	FirstUser     bool
-	Inserted      bool
+	ID                 pgtype.UUID
+	Email              string
+	Name               string
+	CreatedAt          pgtype.Timestamptz
+	DeactivatedAt      pgtype.Timestamptz
+	FirstUser          bool
+	InstallAdminSource pgtype.Text
+	Inserted           bool
 }
 
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (UpsertUserRow, error) {
@@ -193,6 +196,7 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (UpsertU
 		&i.CreatedAt,
 		&i.DeactivatedAt,
 		&i.FirstUser,
+		&i.InstallAdminSource,
 		&i.Inserted,
 	)
 	return i, err
