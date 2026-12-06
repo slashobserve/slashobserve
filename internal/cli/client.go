@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -24,14 +26,22 @@ const (
 
 var (
 	errUnauthorized = errors.New(msgSignIn)
+	errPersonSignIn = personSignInError{}
 	idPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
+type personSignInError struct{}
+
+func (personSignInError) Error() string { return msgPersonSignIn }
+
+func (personSignInError) Is(target error) bool { return target == errUnauthorized }
+
 type client struct {
-	base      *url.URL
-	token     string
-	userAgent string
-	http      *http.Client
+	base         *url.URL
+	token        string
+	userAgent    string
+	http         *http.Client
+	unauthorized error
 }
 
 const (
@@ -146,6 +156,33 @@ func (a *app) newClient() (*client, error) {
 	return a.clientFor(base, resolved.token)
 }
 
+func (a *app) newPersonClient() (*client, error) {
+	if a.token != "" || os.Getenv(envToken) != "" {
+		return a.newClient()
+	}
+	path, err := configPath()
+	if err != nil {
+		return nil, err
+	}
+	saved, err := loadFileConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	base, err := normalizeServer(cmp.Or(a.server, os.Getenv(envServer), saved.Server))
+	if err != nil {
+		return nil, err
+	}
+	if !saved.Person.savedFor(base) {
+		return nil, errPersonSignIn
+	}
+	c, err := a.clientFor(base, saved.Person.Token)
+	if err != nil {
+		return nil, err
+	}
+	c.unauthorized = errPersonSignIn
+	return c, nil
+}
+
 func (a *app) clientFor(base *url.URL, token string) (*client, error) {
 	if !validToken(token) {
 		return nil, errors.New("the key contains characters a key never has; check it, or run observe login")
@@ -157,8 +194,9 @@ func (a *app) clientFor(base *url.URL, token string) (*client, error) {
 
 func (a *app) keylessClient(base *url.URL) *client {
 	return &client{
-		base:      base,
-		userAgent: "observe/" + a.version,
+		base:         base,
+		userAgent:    "observe/" + a.version,
+		unauthorized: errUnauthorized,
 		http: &http.Client{
 			Timeout:       requestTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -246,9 +284,9 @@ func (c *client) newRequest(ctx context.Context, method, path string, query url.
 	return req, nil
 }
 
-func statusError(resp *http.Response, data []byte) error {
+func (c *client) statusError(resp *http.Response, data []byte) error {
 	if resp.StatusCode == http.StatusUnauthorized {
-		return errUnauthorized
+		return c.unauthorized
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode <= 399 {
 		return redirectError(resp)
@@ -276,7 +314,7 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	if len(data) > maxBodyBytes {
 		return nil, errors.New("the server's response is too large")
 	}
-	if err := statusError(resp, data); err != nil {
+	if err := c.statusError(resp, data); err != nil {
 		return nil, err
 	}
 	return data, nil
@@ -319,7 +357,7 @@ func (c *client) open(ctx context.Context, req *http.Request) (*http.Response, e
 	if err != nil {
 		return nil, open.transportError(ctx, err)
 	}
-	return nil, statusError(resp, data)
+	return nil, open.statusError(resp, data)
 }
 
 func redirectError(resp *http.Response) error {

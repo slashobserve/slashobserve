@@ -3,6 +3,8 @@ workspaces:
     operationId: listWorkspaces
     x-workspaces: multi
     x-audit: { none: "list read; lists are not recorded" }
+    x-surfaces:
+      cli: [observe workspaces list]
     summary: List the install's workspaces.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -24,6 +26,8 @@ workspaces:
     operationId: createWorkspace
     x-workspaces: multi
     x-audit: { action: workspace.create, target: { kind: workspace } }
+    x-surfaces:
+      cli: [observe workspaces create]
     summary: Create a workspace.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -70,6 +74,8 @@ workspaces-id:
     operationId: updateWorkspace
     x-workspaces: multi
     x-audit: { action: workspace.update, target: { kind: workspace, id: path.id } }
+    x-surfaces:
+      cli: [observe workspaces rename, observe workspaces suspend, observe workspaces resume]
     summary: Rename, suspend or resume a workspace.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -113,6 +119,8 @@ workspaces-id:
     operationId: deleteWorkspace
     x-workspaces: multi
     x-audit: { action: workspace.delete, target: { kind: workspace, id: path.id } }
+    x-surfaces:
+      cli: [observe workspaces delete]
     summary: Delete a workspace and, once no server serves it, its data.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -155,6 +163,8 @@ workspaces-id-members:
     operationId: listWorkspaceMembers
     x-workspaces: multi
     x-audit: { none: "list read; lists are not recorded" }
+    x-surfaces:
+      cli: [observe members list]
     summary: List a workspace's members, earliest first.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -206,6 +216,8 @@ workspaces-id-members-userid:
     operationId: setWorkspaceMember
     x-workspaces: multi
     x-audit: { action: member.set_role, target: { kind: workspace, id: path.id } }
+    x-surfaces:
+      cli: [observe members set]
     summary: Add a person to a workspace or change their role in it.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -247,6 +259,8 @@ workspaces-id-members-userid:
     operationId: removeWorkspaceMember
     x-workspaces: multi
     x-audit: { action: member.remove, target: { kind: workspace, id: path.id } }
+    x-surfaces:
+      cli: [observe members remove]
     summary: Remove a person from a workspace.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -284,6 +298,8 @@ install-admins-userid:
     operationId: grantInstallAdmin
     x-workspaces: multi
     x-audit: { action: install_admin.grant, target: { kind: user, id: path.user_id } }
+    x-surfaces:
+      cli: [observe install-admins grant]
     summary: Make a person an install Admin.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -306,6 +322,8 @@ install-admins-userid:
     operationId: revokeInstallAdmin
     x-workspaces: multi
     x-audit: { action: install_admin.revoke, target: { kind: user, id: path.user_id } }
+    x-surfaces:
+      cli: [observe install-admins revoke]
     summary: Stop a person being an install Admin.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
@@ -335,6 +353,8 @@ install-users:
     operationId: listInstallUsers
     x-workspaces: multi
     x-audit: { none: "list read; lists are not recorded" }
+    x-surfaces:
+      cli: [observe install-admins list]
     summary: List everyone who has signed in to the install, earliest first.
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.

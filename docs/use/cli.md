@@ -214,7 +214,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks` and `workspace`.
+The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -2154,6 +2154,31 @@ observe workspace rename "Platform"
 - The calls are `GET` and `PATCH /api/v1/workspace/settings` and `PATCH /api/v1/workspace`, audited as `workspace.settings_update` and `workspace.rename`.
   The [Workspace settings](../operate/workspace-settings.md) page describes what each setting does.
 
+### Workspaces, members and install Admins
+
+`observe workspaces`, `observe members` and `observe install-admins` manage an install with several workspaces, as [Workspaces](../operate/workspaces.md) describes.
+They need an install Admin signed in with `observe login --browser` (see [Sign in as a person](#sign-in-as-a-person)); a service-account key never reaches them.
+
+```sh
+observe workspaces list
+observe workspaces create payments --name Payments
+observe install-admins list
+observe members set <workspace id> <person id> --role admin
+```
+
+- `workspaces list` prints each workspace's id, slug, name, state, number of members and when it was created.
+- `workspaces create <slug> --name <name>` creates an empty workspace, and `workspaces rename <workspace id> <name>` changes its name.
+- `workspaces suspend <workspace id>` and `workspaces resume <workspace id>` stop and start serving it.
+- `workspaces delete <workspace id> --yes` deletes it with everything saved in it, and exits 2 without `--yes`.
+- `members list <workspace id>` prints the members, earliest first, with each role and where it comes from; a role marked `locked` cannot be changed here.
+- `members set <workspace id> <person id> --role <role>` adds a person who has signed in once, or changes their role, and `members remove <workspace id> <person id>` removes them.
+- `install-admins list` prints everyone who has signed in to the install, with their ids and where each install Admin grant comes from.
+- `install-admins grant <person id>` and `install-admins revoke <person id>` change the grant; only a `manual` one can be revoked.
+
+`members list` and `install-admins list` take `--limit` of 1 to 500, 50 by default, with `--cursor` and `--all`.
+On a server in `single` mode these commands say that the server serves one workspace.
+When the person sign-in has expired or ended they say `not signed in as a person, or that sign-in has ended; run observe login --browser`.
+
 ## Use the CLI from an agent
 
 ### Agent skill
@@ -2196,7 +2221,8 @@ The CLI reads its settings in this order: flags, the environment, then the saved
 | Key | `--token` | `OBSERVE_TOKEN` |
 
 Prefer `OBSERVE_TOKEN` to `--token`, since flags end up in shell history and the process list.
-A saved key is sent only to the server it was saved for.
+The workspaces, members and install-admins commands take `--token` or `OBSERVE_TOKEN` first too, then the saved person token, and never the saved key.
+A saved key and a saved person token are each sent only to the server they were saved for.
 To use another server, pass `--token` or set `OBSERVE_TOKEN`.
 Otherwise the command fails with `the saved key belongs to <server>; pass --token or run observe login --server <current>`.
 

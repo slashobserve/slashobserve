@@ -44,7 +44,7 @@ A person is an install Admin when one of these holds:
 - They were an Admin of the first workspace when the server was upgraded to a version with install Admins.
 
 Only a grant made through the API can be revoked through it, and at least one active install Admin must remain.
-Service-account keys are never install Admins in `multi` mode, so the install Admin routes need a signed-in person.
+Service-account keys are never install Admins in `multi` mode, so the install Admin routes need a person, signed in in the browser or with `observe login --browser`.
 In `single` mode every Admin of the first workspace counts as an install Admin, so nothing changes there.
 
 ## Give people a membership
@@ -111,6 +111,25 @@ The first workspace can be renamed but never suspended or deleted, because the s
 Deactivating, reactivating, removing and signing out a person act on every workspace, so in `multi` mode they need an install Admin.
 When the person is not a member of the workspace the request runs in, deactivate and reactivate answer 204 with no body instead of 200 with the person, since there is no person in that workspace to show.
 
+## Manage workspaces from the CLI
+
+An install Admin signs the `observe` CLI in as themselves with `observe login --browser`, then uses these commands; [Workspaces, members and install Admins](../use/cli.md#workspaces-members-and-install-admins) describes them.
+
+```sh
+observe workspaces list
+observe workspaces create payments --name Payments
+observe workspaces rename <workspace id> "Payments EU"
+observe workspaces suspend <workspace id>
+observe workspaces resume <workspace id>
+observe workspaces delete <workspace id> --yes
+observe members list <workspace id>
+observe members set <workspace id> <person id> --role editor
+observe members remove <workspace id> <person id>
+observe install-admins list
+observe install-admins grant <person id>
+observe install-admins revoke <person id>
+```
+
 ## Limits
 
 - A slug is 1 to 63 lowercase letters, digits and single hyphens, and never changes after create.
@@ -138,7 +157,8 @@ Every route needs a signed-in install Admin and exists only in `multi` mode; a `
 | `DELETE /api/v1/install-admins/{user_id}` | Revokes a grant made through the API. |
 | `GET /api/v1/install/users` | Lists everyone who has signed in, with `install_admin` and `workspace_count`. |
 
-No MCP tool or `observe` command reaches these routes: workspaces and memberships are a signed-in install Admin's decision.
+No MCP tool reaches these routes: workspaces and memberships are a signed-in install Admin's decision.
+The `observe` commands above reach them only with a person token from `observe login --browser`.
 
 ### Errors
 

@@ -21,6 +21,8 @@ const (
 
 	errNoServer = "no server configured: pass --server, set " + envServer + ", or run observe login --server URL"
 	msgSignIn   = "not signed in, or the key is invalid; run observe login"
+
+	msgPersonSignIn = "not signed in as a person, or that sign-in has ended; run observe login --browser"
 )
 
 type fileConfig struct {
