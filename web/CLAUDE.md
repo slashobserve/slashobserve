@@ -34,7 +34,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - The browser never calls a datasource: query lint comes only from `POST /api/v1/datasources/{uid}/lint`, and codemirror-promql never gets a `remote`.
 - The browser never computes version diffs; it groups the server's `Diff` with `groupChanges`.
 - A new API key or public link address lives only in its create form's state (mutation `gcTime: 0`), never in the query cache or storage; key snippets reference `OBSERVE_TOKEN`.
-- Every `localStorage` key comes from `scopedKey` (`src/lib/scoped-storage.ts`); recents and prompt history never reach the server.
+- Every `localStorage` key comes from `scopedKey` (`src/lib/scoped-storage.ts`), which adds the workspace slug under a base; recents and prompt history never reach the server.
 - Import JSON never enters a query key, the address, history state or storage; it lives only in the import page's state.
 - HTML reaches the page only through the one sanitizing schema in `src/panels/text/html.tsx`; no LLM-written HTML or JS is ever rendered.
 - A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); an agent's comment text renders backtick code spans as code and everything else literally, so links, images and headings never render.
@@ -56,7 +56,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 ## Routes and shell
 
 - `src/lib/workspace-base.ts` reads the workspace base (`/w/<slug>`, or empty at the root) once from the address, and is the one source of it: the router's `basepath`, `api` and every raw API path (`apiBase`; ESLint refuses an `/api/v1` string elsewhere, except the root `auth` calls in `lib/auth.ts`), and whether `/login`'s `return_to` leaves it (`leavesBase`).
-  At the root nothing changes, so single mode keeps today's paths.
+  At the root nothing changes, so single mode keeps today's paths and keys.
 - `_authed` only checks the session: at the root through `/api/v1/auth/session`, under a base through the workspace's `/me`; a 404 there, or no role at the root, throws `OutsideWorkspace`, which the root error component renders as "Workspace not found" or "You are not a member of any workspace".
   Its sign-in redirect keeps the base in `return_to`, and `/login` reloads the document only for a `return_to` under another base.
 - Every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`) and the consent page.

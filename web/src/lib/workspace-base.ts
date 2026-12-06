@@ -16,6 +16,8 @@ export function apiBaseOf(workspaceBase: string): string {
 
 export const base = baseOf(location.pathname)
 
+export const slug = base.slice(prefix.length)
+
 export const apiBase = apiBaseOf(base)
 
 export function leavesBase(path: string, workspaceBase = base): boolean {

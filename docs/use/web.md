@@ -65,6 +65,7 @@ Every address on this page then starts with that base: a dashboard is `/w/<slug>
 
 Opening the server's root address takes you to your first workspace.
 Signing in from a page in a workspace brings you back to that page.
+Recent dashboards, recent observations and prompt history are kept per workspace on this browser.
 
 A workspace that does not exist, or that you are not a member of, shows **Workspace not found**, with a link to your own workspace.
 If you belong to no workspace at all, the root address says "You are not a member of any workspace" and offers **Sign out**.

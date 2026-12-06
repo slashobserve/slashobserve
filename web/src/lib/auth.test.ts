@@ -307,4 +307,13 @@ describe("in a workspace", () => {
     answer(Response.json({ ...ada, role: "owner" }))
     await expect(auth.getSession()).rejects.toThrow("unexpected response")
   })
+
+  it("keeps recents and prompt history per workspace", async () => {
+    const storage = await import("./scoped-storage")
+    answer(Response.json(ada))
+    await auth.getSession()
+    expect(storage.scopedKey("slashobserve-recents")).toBe(
+      "slashobserve-recents:payments:u1"
+    )
+  })
 })
