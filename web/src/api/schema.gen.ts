@@ -7943,12 +7943,14 @@ export interface components {
         };
         FetchedModelListError: {
             /** @enum {string} */
-            code: "unauthorized" | "forbidden" | "rate_limited" | "not_found" | "unreachable" | "timeout" | "bad_response" | "error" | "address_refused" | "key_unreadable";
+            code: "unauthorized" | "forbidden" | "rate_limited" | "not_found" | "unreachable" | "timeout" | "bad_response" | "empty_list" | "error" | "address_refused" | "key_unreadable";
             message: string;
         };
-        /** @description The models the provider's key can use, as the built-in agent last listed them with `GET /v1/models`. A failed fetch keeps the last list and sets `error`. */
+        /** @description The models the provider's key can use, as the built-in agent last listed them with `GET /v1/models`. A failed fetch, or a fetch that lists no models, keeps the last list and sets `error`. */
         FetchedModelList: {
             models: components["schemas"]["FetchedModel"][];
+            /** @description Every id an Admin hid, including ids the current list no longer has. */
+            hidden: string[];
             /**
              * Format: date-time
              * @description When the list was last fetched; null when it never was.

@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react"
+import { toast } from "sonner"
 import { describe, expect, it } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
@@ -35,7 +36,7 @@ function provider(overrides: Partial<Provider> = {}) {
   })
 }
 
-const noList = { models: [], fetched_at: null, error: null }
+const noList = { models: [], hidden: [], fetched_at: null, error: null }
 
 const environment = {
   provider: "anthropic",
@@ -354,13 +355,16 @@ describe("Fetched model lists", () => {
       { id: "claude-opus-5-5", label: "Claude Opus 5.5", hidden: true },
       { id: "claude-new", label: "claude-new", hidden: false },
     ],
+    hidden: ["claude-opus-5-5"],
     fetched_at: fetchedAt,
     error: null,
   }
   const listed = {
     environment: { ...environment, model_list: fetched },
     providers: [
-      provider({ model_list: { ...fetched, models: [fetched.models[2]!] } }),
+      provider({
+        model_list: { ...fetched, models: [fetched.models[2]!], hidden: [] },
+      }),
     ],
   }
 
@@ -403,6 +407,41 @@ describe("Fetched model lists", () => {
       expect(
         calls("PUT", "/model-providers/environment/hidden-models")[1]?.body
       ).toEqual({ models: [] })
+    })
+  })
+
+  it("keeps the hidden ids the current list no longer has", async () => {
+    const stale = {
+      ...listed,
+      environment: {
+        ...environment,
+        model_list: {
+          ...fetched,
+          hidden: ["claude-opus-5-5", "retired-model"],
+        },
+      },
+    }
+    const { user, calls } = modelsPage({
+      "GET /model-providers": stale,
+      "PUT /model-providers/environment/hidden-models": stale,
+    })
+    const server = within(
+      await screen.findByRole("region", { name: "Server provider" })
+    )
+    expect(await server.findByText(/1 hidden/)).toBeInTheDocument()
+    await user.click(
+      await server.findByRole("checkbox", { name: /claude-new/ })
+    )
+    await waitFor(() => {
+      expect(
+        calls("PUT", "/model-providers/environment/hidden-models")[0]?.body
+      ).toEqual({ models: ["claude-opus-5-5", "retired-model", "claude-new"] })
+    })
+    await user.click(server.getByRole("checkbox", { name: /Claude Opus 5.5/ }))
+    await waitFor(() => {
+      expect(
+        calls("PUT", "/model-providers/environment/hidden-models")[1]?.body
+      ).toEqual({ models: ["retired-model"] })
     })
   })
 
@@ -461,6 +500,37 @@ describe("Fetched model lists", () => {
     )
     expect(await screen.findByText("Model lists refreshed")).toBeInTheDocument()
     expect(calls("POST", "/model-providers/refresh")).toHaveLength(1)
+  })
+
+  it("counts the lists that failed to refresh", async () => {
+    const failed = {
+      ...fetched,
+      error: {
+        code: "unreachable" as const,
+        message: "the provider did not answer",
+      },
+    }
+    toast.dismiss()
+    const { user } = modelsPage({
+      "GET /model-providers": listed,
+      "POST /model-providers/refresh": Response.json({
+        environment: { ...environment, model_list: failed },
+        providers: [
+          provider({ model_list: failed }),
+          provider({
+            id: "00000000-0000-4000-8000-0000000000a2",
+            uid: "prov-b2",
+          }),
+        ],
+      }),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Refresh models" })
+    )
+    expect(
+      await screen.findByText("2 of 3 model lists could not be refreshed")
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Model lists refreshed")).not.toBeInTheDocument()
   })
 
   it("shows the server's reason when a refresh is refused", async () => {

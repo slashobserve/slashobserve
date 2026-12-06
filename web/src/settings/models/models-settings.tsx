@@ -139,7 +139,22 @@ function RefreshButton({ disabled }: { disabled: boolean }) {
       aria-busy={refresh.isPending}
       onClick={() =>
         refresh.mutate(undefined, {
-          onSuccess: () => toast.success("Model lists refreshed"),
+          onSuccess: (lists) => {
+            const all = [
+              ...(lists.environment === null ? [] : [lists.environment]),
+              ...lists.providers,
+            ]
+            const failed = all.filter(
+              (provider) => provider.model_list.error !== null
+            ).length
+            if (failed === 0) {
+              toast.success("Model lists refreshed")
+            } else {
+              toast.error(
+                `${failed} of ${all.length} model ${all.length === 1 ? "list" : "lists"} could not be refreshed`
+              )
+            }
+          },
           onError: (error) => toast.error(providerProblemText(error)),
         })
       }

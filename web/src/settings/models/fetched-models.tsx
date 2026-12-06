@@ -17,12 +17,12 @@ type Props = {
 export function FetchedModels({ target, list, typed }: Props) {
   const headingId = useId()
   const setHidden = useSetHiddenModels()
-  const hidden = list.models.filter((model) => model.hidden)
+  const hiddenCount = list.models.filter((model) => model.hidden).length
 
   function toggle(id: string, shown: boolean) {
     const next = shown
-      ? hidden.filter((model) => model.id !== id).map((model) => model.id)
-      : [...hidden.map((model) => model.id), id]
+      ? list.hidden.filter((hiddenId) => hiddenId !== id)
+      : [...list.hidden, id]
     setHidden.mutate(
       { target, models: next },
       { onError: (error) => toast.error(providerProblemText(error)) }
@@ -38,7 +38,7 @@ export function FetchedModels({ target, list, typed }: Props) {
           <>
             {list.models.length} {list.models.length === 1 ? "model" : "models"}{" "}
             fetched <RelativeTime iso={list.fetched_at} />
-            {hidden.length === 0 ? "" : `, ${hidden.length} hidden`}.
+            {hiddenCount === 0 ? "" : `, ${hiddenCount} hidden`}.
           </>
         )}
       </p>
