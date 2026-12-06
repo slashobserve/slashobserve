@@ -820,7 +820,7 @@ func TestOnlyAnAdminMakesAFolderAdminsOnly(t *testing.T) {
 
 	shared := decode[folderJSON](t, e.do("Ada", http.MethodPost, "/api/v1/folders", titleBody{Title: "Shared"}))
 	dash := e.dashboard(uuidOf(t, shared.ID), "Linked")
-	e.d.Exec(t, `INSERT INTO public_links (dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id) VALUES ($1, sha256('x'), 'abc', 'frozen', 'user', gen_random_uuid())`, dash)
+	e.d.Exec(t, `INSERT INTO public_links (workspace_id, dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, sha256('x'), 'abc', 'frozen', 'user', gen_random_uuid())`, dash)
 	wantBody(t, e.do("Ada", http.MethodPut, "/api/v1/folders/"+shared.ID+"/permissions", map[string]any{"entries": []any{}, "admins_only": true}), 409,
 		`{"error":"`+ErrLinkedFolder.Error()+`","code":"admins_only_folder","allowed_actions":["create_in","move_into","rename","set_permissions","delete"]}`)
 }

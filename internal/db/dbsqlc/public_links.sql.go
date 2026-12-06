@@ -404,6 +404,17 @@ func (q *Queries) PublicLinkByTokenHash(ctx context.Context, tokenHash []byte) (
 	return i, err
 }
 
+const publicLinkWorkspace = `-- name: PublicLinkWorkspace :one
+SELECT workspace_id FROM public_links WHERE token_hash = $1
+`
+
+func (q *Queries) PublicLinkWorkspace(ctx context.Context, tokenHash []byte) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, publicLinkWorkspace, tokenHash)
+	var workspace_id pgtype.UUID
+	err := row.Scan(&workspace_id)
+	return workspace_id, err
+}
+
 const rCAPublicLinkByTokenHash = `-- name: RCAPublicLinkByTokenHash :one
 SELECT p.id AS link_id, p.expires_at, r.id AS rca_id, r.observation_id, r.revision, r.title, r.summary, r.observation_state,
   r.time_from, r.time_to, r.content, r.created_by_name, r.created_at, f.personal, f.admins_only

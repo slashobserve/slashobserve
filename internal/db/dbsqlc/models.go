@@ -428,6 +428,7 @@ type EvidencePin struct {
 	BlockID          pgtype.UUID
 	PinnedByID       pgtype.UUID
 	PinnedAt         pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type Finding struct {
@@ -469,6 +470,7 @@ type Finding struct {
 	Coverage           []byte
 	Hypotheses         []byte
 	Existing           []byte
+	WorkspaceID        pgtype.UUID
 }
 
 type Folder struct {
@@ -715,6 +717,7 @@ type Observation struct {
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type ObservationBlock struct {
@@ -737,6 +740,7 @@ type ObservationBlock struct {
 	UpdatedAt     pgtype.Timestamptz
 	Height        pgtype.Int4
 	AgentText     bool
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationDashboard struct {
@@ -746,6 +750,7 @@ type ObservationDashboard struct {
 	CreatedByKind string
 	CreatedByID   pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationPin struct {
@@ -753,6 +758,7 @@ type ObservationPin struct {
 	DashboardID   pgtype.UUID
 	AnnotationID  pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ObservationRca struct {
@@ -772,6 +778,7 @@ type ObservationRca struct {
 	OriginClient     pgtype.Text
 	RunID            pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type OidcLoginState struct {
@@ -856,6 +863,7 @@ type PublicLink struct {
 	LastViewedAt  pgtype.Timestamptz
 	RcaID         pgtype.UUID
 	Label         string
+	WorkspaceID   pgtype.UUID
 }
 
 type QueryTerm struct {
@@ -984,6 +992,7 @@ type Snapshot struct {
 	RunID          pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	DatasourceUids []string
+	WorkspaceID    pgtype.UUID
 }
 
 type StarterContent struct {
