@@ -63,6 +63,15 @@ describe("CLI sign-in page", () => {
     ).toBeNull()
   })
 
+  it("keeps the next visit to Home from opening the home dashboard", async () => {
+    sessionStorage.clear()
+    signIn()
+    expect(
+      await screen.findByRole("heading", { name: "Sign in the observe CLI" })
+    ).toBeInTheDocument()
+    expect(sessionStorage.getItem("observe.home-dashboard-checked")).toBe("1")
+  })
+
   it("sends a signed-out visitor to sign in and back", async () => {
     const { router } = renderApp("/cli-login/r1", { principal: null })
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"))

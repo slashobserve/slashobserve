@@ -101,6 +101,17 @@ describe("Consent page", () => {
     ).toBeNull()
   })
 
+  it("keeps the next visit to Home from opening the home dashboard", async () => {
+    sessionStorage.clear()
+    consent()
+    expect(
+      await screen.findByRole("heading", {
+        name: "Connect Claude Code to SlashObserve",
+      })
+    ).toBeInTheDocument()
+    expect(sessionStorage.getItem("observe.home-dashboard-checked")).toBe("1")
+  })
+
   it("sends a signed-out visitor to sign in and back", async () => {
     const { router } = renderApp("/connect/r1", { principal: null })
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"))
