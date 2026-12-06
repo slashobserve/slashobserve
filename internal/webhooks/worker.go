@@ -72,11 +72,7 @@ func NewWorker(d WorkerDeps) *Worker {
 }
 
 func (w *Worker) Run(ctx context.Context) {
-	var running sync.WaitGroup
-	for _, served := range w.Served.All() {
-		running.Go(func() { w.runIn(workspace.With(ctx, served)) })
-	}
-	running.Wait()
+	w.Served.Each(ctx, w.runIn)
 }
 
 func (w *Worker) runIn(ctx context.Context) {
