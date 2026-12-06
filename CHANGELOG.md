@@ -76,6 +76,9 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A person lists and ends their CLI sessions with `GET` and `DELETE /api/v1/me/cli-sessions`.
 - `observe workspaces`, `observe members` and `observe install-admins` let an install Admin manage workspaces, memberships and install Admin grants from the CLI.
 - Audit actions `auth.cli_authorize`, `auth.cli_approve`, `auth.cli_login`, `auth.cli_logout` and `auth.scope_rejected`, and the auth method `cli_session`.
+- In multi-workspace mode an install Admin reads the install's own audit trail (sign-ins, refused credentials, CLI sign-ins, workspace and member changes, install Admin grants) with `GET /api/v1/install/audit/events` and `/install/audit/events/{id}`, or `observe audit search --install` and `observe audit show --install`; each read is recorded there as `audit.install_search`, and no MCP tool reads it.
+  Migration 00051 adds a full-text `search` column and index to `install_audit_events`, which rewrites that table once.
+- The sign-in and roles pages describe `group=slug:role` mappings for several workspaces.
 - Saved agents in the new Agent Studio, the Agents page renamed.
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
