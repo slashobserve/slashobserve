@@ -7,7 +7,7 @@ DELETE FROM applied_dashboards WHERE dashboard_id = @dashboard_id AND path <> @p
 -- name: UpsertAppliedDashboard :exec
 INSERT INTO applied_dashboards (path, dashboard_id, content_sha256, applied_by_id)
 VALUES (@path, @dashboard_id, @content_sha256, @applied_by_id)
-ON CONFLICT (path) DO UPDATE SET
+ON CONFLICT (workspace_id, path) DO UPDATE SET
   dashboard_id = EXCLUDED.dashboard_id,
   content_sha256 = EXCLUDED.content_sha256,
   applied_by_id = EXCLUDED.applied_by_id,

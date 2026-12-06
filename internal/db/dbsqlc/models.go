@@ -184,6 +184,7 @@ type Annotation struct {
 	Origin                 pgtype.Text
 	OriginClient           pgtype.Text
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type AppliedDashboard struct {
@@ -192,6 +193,7 @@ type AppliedDashboard struct {
 	ContentSha256 string
 	AppliedByID   pgtype.UUID
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type AuditEvent struct {
@@ -295,6 +297,7 @@ type Dashboard struct {
 	FolderID               pgtype.UUID
 	CreatedRunID           pgtype.UUID
 	CopiedRestrictedAnswer bool
+	WorkspaceID            pgtype.UUID
 }
 
 type DashboardHealth struct {
@@ -351,6 +354,7 @@ type DashboardVersion struct {
 	DatasourceUids   []string
 	Unverified       []byte
 	MergedProposalID pgtype.UUID
+	WorkspaceID      pgtype.UUID
 }
 
 type DashboardView struct {
@@ -562,6 +566,7 @@ type Import struct {
 	CreatedByEmail  pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	GrafanaUid      string
+	WorkspaceID     pgtype.UUID
 }
 
 type InboxCursor struct {
@@ -816,9 +821,10 @@ type ProposalRevision struct {
 }
 
 type ProvisionError struct {
-	Path    string
-	Message string
-	SeenAt  pgtype.Timestamptz
+	Path        string
+	Message     string
+	SeenAt      pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type ProvisionedDashboard struct {
@@ -828,6 +834,7 @@ type ProvisionedDashboard struct {
 	FolderTitle   string
 	LastError     string
 	UpdatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type PublicLink struct {
@@ -976,9 +983,10 @@ type Snapshot struct {
 }
 
 type StarterContent struct {
-	Key      string
-	Ref      pgtype.UUID
-	SeededAt pgtype.Timestamptz
+	Key         string
+	Ref         pgtype.UUID
+	SeededAt    pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Team struct {

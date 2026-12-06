@@ -447,8 +447,8 @@ func TestAnImportIsTheOneTolerantFirstSaveAndItsOriginalIsNeverReturned(t *testi
 	if got := unverifiedOf(ver.Unverified); !reflect.DeepEqual(got, []string{"p2 imported"}) {
 		t.Errorf("import unverified = %v", got)
 	}
-	e.d.Exec(t, `INSERT INTO imports (dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report, title, created_by_kind, created_by_id, created_by_name)
-VALUES ($1, 1, 'grafana', 1, convert_to($2, 'UTF8'), '{}', '{}', '[]', '{}', 'Imported', 'user', $3, 'Ed')`, dash.ID, original, ed.ID)
+	e.d.Exec(t, `INSERT INTO imports (workspace_id, dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report, title, created_by_kind, created_by_id, created_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'grafana', 1, convert_to($2, 'UTF8'), '{}', '{}', '[]', '{}', 'Imported', 'user', $3, 'Ed')`, dash.ID, original, ed.ID)
 
 	path := "/" + dash.ID
 	kept := decode[versionSavedJSON](t, e.do("Ed", "POST", path+"/versions", saveBody(board("Imported, renamed", "up", "fail"), 1, "")), http.StatusCreated)

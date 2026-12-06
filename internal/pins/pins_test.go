@@ -78,9 +78,9 @@ func (e *env) world(t *testing.T) world {
 	w.run = scalar[string](t, e.d, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ('why', 'ask', 'user', $1, 'Pat', $2) RETURNING id::text`, w.pat.ID, w.chat)
 	e.d.Exec(t, `INSERT INTO findings (agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
 VALUES ($1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
-	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
-	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
-($1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ($1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
+	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('00000000-0000-0000-0000-000000000001', 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
+('00000000-0000-0000-0000-000000000001', $1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ('00000000-0000-0000-0000-000000000001', $1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
 	w.obs = scalar[string](t, e.d, `INSERT INTO observations (folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES (general_folder_id(), 'Outage', 'user', $1, 'Pat') RETURNING id::text`, w.pat.ID)
 	w.block = scalar[string](t, e.d, `INSERT INTO observation_blocks (observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'panel', 'requested', 0, '{}', 'user', $2, 'Pat') RETURNING id::text`, w.obs, w.pat.ID)
 	w.requested = scalar[string](t, e.d, `INSERT INTO observation_blocks (observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'panel', 'requested', 1, '{}', 'user', $2, 'Other') RETURNING id::text`, w.obs, other.ID)
@@ -227,7 +227,7 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 	}
 
 	e.d.Exec(t, `DELETE FROM dashboard_versions WHERE version = 2`)
-	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES ($1, 2, 1, '{}', 'again', 'user', $2, 'Pat')`, w.dash, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, 1, '{}', 'again', 'user', $2, 'Pat')`, w.dash, w.pat.ID)
 	e.d.Exec(t, `ALTER TABLE evidence_pins DROP CONSTRAINT evidence_pins_chat_id_fkey, ADD CONSTRAINT evidence_pins_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES dashboards(id)`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 404, `{"error":"no version or block you added there was found","code":"target_not_found"}`)
 	internal := `{"error":"internal error","code":"internal"}`
