@@ -153,7 +153,7 @@ LEFT JOIN oauth_grants g ON r.assigned_kind = 'grant' AND g.id = r.assigned_id
 LEFT JOIN oauth_clients c ON c.id = g.client_id
 LEFT JOIN service_accounts s ON r.assigned_kind = 'service_account' AND s.id = r.assigned_id
 WHERE t.token_hash = $1
-  AND (g.id IS NULL OR oauth_grant_live(g))
+  AND (r.assigned_kind <> 'grant' OR (g.id IS NOT NULL AND oauth_grant_live(g)))
   AND t.attempt = r.attempts
   AND t.claim_epoch = r.claim_epoch
   AND r.state = 'running'

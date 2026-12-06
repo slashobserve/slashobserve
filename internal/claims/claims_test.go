@@ -523,6 +523,31 @@ func TestPruneWorkersKeepsTheWorkersOfAnotherWorkspacesGrantsAndAccounts(t *test
 	}
 }
 
+func TestARunAssignedToAGrantItsWorkspaceCannotSeeIsRefused(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	b := uuid.New()
+	w.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, b, "b-"+b.String()[:8])
+	user := w.user("Ada")
+	row := w.ask(user, prompt("Why is checkout slow?"))
+	offer := w.offer(w.svc.BuiltIn())
+	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); err != nil || !found {
+		t.Fatalf("the run's own token = %v, %v", found, err)
+	}
+	var client, grant string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', ARRAY['https://a.example/cb']) RETURNING id::text`).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id::text`, b, client, user.ID).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	w.d.Exec(t, `UPDATE agent_requests SET assigned_kind = 'grant', assigned_id = $2::uuid WHERE id = $1`, row.ID, grant)
+
+	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); err != nil || found {
+		t.Errorf("a token of a run assigned to a grant that its workspace cannot see = %v, %v", found, err)
+	}
+}
+
 var inDefault = workspace.With(context.Background(), workspace.Default())
 
 func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
