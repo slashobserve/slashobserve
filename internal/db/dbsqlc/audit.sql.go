@@ -41,8 +41,8 @@ func (q *Queries) AdvanceAuditExportCursor(ctx context.Context, arg AdvanceAudit
 }
 
 const countCommittedAuditEvents = `-- name: CountCommittedAuditEvents :one
-SELECT count(*) FROM audit_events
-WHERE occurred_at = ANY($1::timestamptz[]) AND id = ANY($2::uuid[])
+SELECT ((SELECT count(*) FROM audit_events a WHERE a.occurred_at = ANY($1::timestamptz[]) AND a.id = ANY($2::uuid[]))
+  + (SELECT count(*) FROM install_audit_events i WHERE i.occurred_at = ANY($1::timestamptz[]) AND i.id = ANY($2::uuid[])))::bigint AS committed
 `
 
 type CountCommittedAuditEventsParams struct {
@@ -52,9 +52,9 @@ type CountCommittedAuditEventsParams struct {
 
 func (q *Queries) CountCommittedAuditEvents(ctx context.Context, arg CountCommittedAuditEventsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countCommittedAuditEvents, arg.OccurredAt, arg.Ids)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var committed int64
+	err := row.Scan(&committed)
+	return committed, err
 }
 
 const deleteInstallAuditEventsBefore = `-- name: DeleteInstallAuditEventsBefore :execrows

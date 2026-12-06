@@ -39,6 +39,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspaces"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
@@ -668,5 +669,16 @@ func TestABootSeedsTheEnvironmentsSettingsIntoEveryKeptWorkspace(t *testing.T) {
 	}
 	if got != "default:5:environment paused:5:environment" {
 		t.Errorf("seeded %s", got)
+	}
+}
+
+func TestOnlyAMultiWorkspaceServerMountsTheInstallAdminRoutes(t *testing.T) {
+	t.Parallel()
+	handler := workspaces.NewHandler(nil, nil, nil, slog.New(slog.DiscardHandler))
+	if got := installAdminAPI(config.WorkspacesSingle, handler); len(got) != 0 {
+		t.Errorf("single mode mounts %v", got)
+	}
+	if got := installAdminAPI(config.WorkspacesMulti, handler); len(got) != 1 || got[0] != handler {
+		t.Errorf("multi mode mounts %v", got)
 	}
 }

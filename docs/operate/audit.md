@@ -201,6 +201,18 @@ The table has indexes on action, actor, target, run and request, and a full-text
 It grows as events are recorded, and nothing but retention shrinks it.
 The code gives no figure for its size.
 
+### Install events
+
+With `SLASHOBSERVE_WORKSPACES=multi`, events that belong to the install rather than one workspace go to a second table, `install_audit_events`, with the same columns but no workspace.
+These are sign-ins (`auth.login`), refused sign-ins, credentials and cross-origin requests (`auth.login_failed`, `auth.credential_rejected`, `auth.csrf_rejected`), the workspace lifecycle (`workspace.create`, `workspace.update`, `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.purge`), memberships (`member.add`, `member.set_role`, `member.remove`) and install Admin grants (`install_admin.grant`, `install_admin.revoke`).
+[Run several workspaces](workspaces.md#audit-events) describes them.
+A membership change also writes `user.role_change` to the workspace's own trail, so its Admins see it.
+With `single` they go to `audit_events` as before.
+
+The `audit_partitions` job deletes install events older than `SLASHOBSERVE_AUDIT_RETENTION`.
+No route, tool or command reads the table yet; query it in Postgres.
+Purging a workspace does not touch it, so the record of a deleted workspace outlives the workspace.
+
 ### Settings
 
 The audit settings are environment variables only; there are no configuration file keys.
