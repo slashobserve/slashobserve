@@ -32,14 +32,14 @@ export function useSaveWorkspaceSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (change: SettingsChange) => {
-      if (change.name !== null) {
-        await api
-          .PATCH("/workspace", { body: { name: change.name } })
-          .then(unwrap)
-      }
       if (Object.keys(change.settings).length > 0) {
         await api
           .PATCH("/workspace/settings", { body: { settings: change.settings } })
+          .then(unwrap)
+      }
+      if (change.name !== null) {
+        await api
+          .PATCH("/workspace", { body: { name: change.name } })
           .then(unwrap)
       }
     },

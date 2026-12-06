@@ -184,6 +184,24 @@ describe("Workspace settings", () => {
     expect(spend).toHaveValue("3")
   })
 
+  it("renames only after the settings were saved", async () => {
+    const { user, calls } = open({
+      "PATCH /workspace": { ...acme, name: "Acme prod" },
+      "PATCH /workspace/settings": problem(422, "over_limit", "Above"),
+    })
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.type(name, "Acme prod")
+    const spend = screen.getByLabelText("Spend a run")
+    await user.clear(spend)
+    await user.type(spend, "3")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await screen.findByText(
+      "The daily spend is above the limit set for this workspace."
+    )
+    expect(calls("PATCH", "/workspace")).toHaveLength(0)
+  })
+
   it("says when the settings cannot be loaded", async () => {
     open({ "GET /workspace/settings": problem(500, "internal", "Down") })
     expect(
