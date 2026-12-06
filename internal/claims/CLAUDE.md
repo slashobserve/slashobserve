@@ -4,6 +4,8 @@ The claim, report and offer side of agent runs.
 
 - `BuiltIn()` is the server's own sidecar; `eligible` accepts it only with this server's instance id.
   Its token reaches only bare `/mcp`, which names no workspace, so it claims across every served workspace (`claimsIn`, starting one further each call so no workspace starves), and `claimedRun` finds a held run's workspace, so a report, release or run tool acts in the run's own workspace.
+  `claimedRun` looks first in the workspace the run was claimed in (`runPlaces`, kept in memory) and otherwise walks the served workspaces in their fixed order, so a heartbeat costs one lookup; it never moves the claim rotation.
+  A workspace whose claim or lookup fails is logged and skipped: a claim fails only when every workspace failed, and a lookup that found nothing returns the failure rather than `ErrNotYourRun`, since the run may be in the failing workspace.
 - Only an offer to the built-in claimer carries `model` (provider key included) and `agent` (`agentSettingsOf` in `internal/app/agentruntime.go`); no log line, error or other offer may carry a `ModelSettings`.
   Its `model.model` and `model.effort` are the run's own (`revisions.Request.Model` and `Effort`, resolved at admit from the catalogue), and every other setting stays the server's.
   A run that names `<provider uid>/<model>` gets that provider's kind, base URL and key from `Config.Providers` (`internal/modelproviders`) at claim time, so the key is read for that one offer only; a `*UnavailableError` (provider removed, key unreadable, address no longer allowed) ends the run as `provider_error` with its plain reason, and any other lookup error releases the run.
