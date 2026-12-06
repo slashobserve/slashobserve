@@ -72,7 +72,7 @@ The image sets `SLASHOBSERVE_HTTP_ADDR=:8080`.
 | `SLASHOBSERVE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to standard error. |
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
 | `SLASHOBSERVE_METRICS` | `true` | `true` serves `/metrics` without sign-in; `false` removes the route. |
-| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace, each under its own base `/w/<slug>`, and mounts the install Admin routes; see [Run several workspaces](../operate/workspaces.md) and [API behavior](api-behavior.md#workspace-addresses). |
+| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace, each under its own base `/w/<slug>`, and mounts the install Admin routes; see [Workspaces](../concepts/workspaces.md), [Run several workspaces](../operate/workspaces.md) and [API behavior](api-behavior.md#call-a-workspaces-api). |
 
 `SLASHOBSERVE_LOG_LEVEL` and `SLASHOBSERVE_LOG_FORMAT` ignore case, but `SLASHOBSERVE_METRICS` and the other true-or-false settings accept only lowercase `true` or `false`.
 Requests to `/healthz`, `/readyz` and `/metrics` are logged at `debug` only.
@@ -166,6 +166,7 @@ Signed-in clients show the name next to the sign-in rules.
 A person is an Admin when they sign in with a listed address that the provider reports as verified.
 The comparison ignores case, each entry must be an email address, and duplicates are ignored.
 Unset, the earliest person to sign in is the Admin.
+With `SLASHOBSERVE_WORKSPACES=multi`, either way makes them an Admin of the first workspace only, and an install Admin; see [Choose install Admins](../operate/workspaces.md#choose-install-admins).
 See [Roles](../teams/roles.md).
 
 ### Details of `SLASHOBSERVE_OIDC_GROUP_ROLES`
