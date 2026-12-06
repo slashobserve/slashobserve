@@ -95,7 +95,7 @@ func (p pathServer) key(in workspace.Workspace) string {
 		p.t.Fatal(err)
 	}
 	var account string
-	if err := p.d.SQLDB(p.t).QueryRowContext(p.t.Context(), `INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci-'||$1::text, 'editor', $1) RETURNING id::text`, in.ID).Scan(&account); err != nil {
+	if err := p.d.SQLDB(p.t).QueryRowContext(p.t.Context(), `INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci-'||$1::text, 'editor', $1::uuid) RETURNING id::text`, in.ID).Scan(&account); err != nil {
 		p.t.Fatal(err)
 	}
 	p.d.Exec(p.t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, $3)`, account, hash, in.ID)
