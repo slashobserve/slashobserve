@@ -409,7 +409,7 @@ func TestAServerServesTheActiveWorkspacesItsModeAllows(t *testing.T) {
 	d.Exec(t, `INSERT INTO workspaces (id, slug, name, state, created_at) VALUES
 		(gen_random_uuid(), 'zeta', 'Zeta', 'active', now() - interval '2 hours'),
 		(gen_random_uuid(), 'alpha', 'Alpha', 'active', now() - interval '1 hour'),
-		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now()),
+		(gen_random_uuid(), 'paused', 'Paused', 'suspended', now() - interval '30 minutes'),
 		(gen_random_uuid(), 'gone', 'Gone', 'deleting', now())`)
 	slugsOf := func(set *workspace.Served) []string {
 		var slugs []string
