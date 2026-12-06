@@ -522,8 +522,11 @@ func Run(ctx context.Context, set extension.Set) error {
 			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
 			return err
 		},
-		Priced: models.Priced,
-		Logger: logger,
+		Priced:              models.Priced,
+		Activity:            activityStore,
+		Rules:               signalsService,
+		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
+		Logger:              logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
@@ -618,6 +621,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
+	jobs.Register("saved_agent_triggers", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EvaluateTriggers))
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))

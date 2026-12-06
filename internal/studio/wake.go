@@ -1,0 +1,307 @@
+package studio
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+const (
+	OutcomeWoke    = "woke"
+	OutcomeRefused = "refused"
+
+	ReasonHopLimit      = "hop_limit"
+	ReasonCooldown      = "cooldown"
+	ReasonDuplicate     = "duplicate"
+	ReasonBudgetSpent   = "budget_spent"
+	ReasonModelUnpriced = "model_unpriced"
+	ReasonStartFailed   = "start_failed"
+
+	maxSummaryRunes   = 300
+	minRefusalSpacing = 10 * time.Minute
+)
+
+var refusalTexts = map[string]string{
+	string(StatePaused):            "the agent is paused",
+	string(StatePausedBudget):      "the agent has used its monthly budget",
+	string(StatePausedAdmin):       "an Admin paused every saved agent",
+	string(StateStoppedLostAccess): "the agent's owner lost access to part of its scope",
+	ReasonHopLimit:                 "the chain of agents waking agents reached its limit of 3",
+	ReasonCooldown:                 "the trigger woke the agent a moment ago and is cooling down",
+	ReasonDuplicate:                "the same cause already woke the agent a moment ago",
+	ReasonBudgetSpent:              "the agent has used its monthly budget",
+	ReasonModelUnpriced:            "the agent's model has no price, so its budget cannot be enforced",
+	ReasonStartFailed:              "the run could not be queued",
+}
+
+func ReasonText(code string) string { return refusalTexts[code] }
+
+type Cause struct {
+	Trigger dbsqlc.AgentTrigger
+	Summary string
+	Key     string
+	Hop     int
+	Episode bool
+}
+
+func shorten(text string, runes int) string {
+	if utf8.RuneCountInString(text) <= runes {
+		return text
+	}
+	return string([]rune(text)[:runes-1]) + "…"
+}
+
+func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring, error) {
+	row, err := s.store.get(ctx, c.Trigger.AgentID)
+	if err != nil {
+		return dbsqlc.AgentTriggerFiring{}, err
+	}
+	hop := c.Hop + 1
+	reason, owner, remaining, err := s.admit(ctx, row, c, hop)
+	if err != nil {
+		return dbsqlc.AgentTriggerFiring{}, err
+	}
+	now := s.now()
+	if reason != "" && s.recentlyRefused(ctx, c.Trigger, now) {
+		return dbsqlc.AgentTriggerFiring{}, nil
+	}
+	var run revisions.Started
+	if reason == "" {
+		run, err = s.queueRun(ctx, owner, row, remaining, runVia{triggerID: c.Trigger.ID.String(), hop: hop})
+		if err != nil {
+			s.Logger.WarnContext(ctx, "trigger could not queue its run",
+				slog.String("saved_agent_id", row.ID.String()), slog.String("trigger_id", c.Trigger.ID.String()), slog.Any("cause", err))
+			reason = ReasonStartFailed
+		}
+	}
+	params := dbsqlc.InsertAgentTriggerFiringParams{
+		AgentID: row.ID, TriggerID: c.Trigger.ID, TriggerKind: c.Trigger.Kind, Outcome: OutcomeWoke, Reason: reason,
+		Summary: shorten(c.Summary, maxSummaryRunes), DedupeKey: c.Key, Hop: int32(hop),
+	}
+	if reason != "" {
+		params.Outcome = OutcomeRefused
+	} else {
+		params.RunID = run.ID
+		s.addEpisode(ctx, owner, row, c, now, &params)
+	}
+	return s.recordFiring(ctx, owner, row, c, params, now)
+}
+
+func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, float64, error) {
+	switch {
+	case hop > MaxHops:
+		return ReasonHopLimit, auth.Principal{}, 0, nil
+	case noRunReasons[State(row.State)] != "":
+		return row.State, auth.Principal{}, 0, nil
+	}
+	now := s.now()
+	if c.Trigger.LastWokeAt.Valid && c.Trigger.CooldownSeconds > 0 &&
+		now.Before(c.Trigger.LastWokeAt.Time.Add(time.Duration(c.Trigger.CooldownSeconds)*time.Second)) {
+		return ReasonCooldown, auth.Principal{}, 0, nil
+	}
+	if c.Key != "" {
+		dup, err := s.store.db.Queries().AgentTriggerWokeSince(ctx, dbsqlc.AgentTriggerWokeSinceParams{
+			TriggerID: c.Trigger.ID, DedupeKey: c.Key, Since: pgtype.Timestamptz{Time: now.Add(-dedupeWindow), Valid: true},
+		})
+		switch {
+		case err != nil:
+			return "", auth.Principal{}, 0, fmt.Errorf("check for a duplicate wake: %w", err)
+		case dup:
+			return ReasonDuplicate, auth.Principal{}, 0, nil
+		}
+	}
+	owner, remaining, err := s.prepareRun(ctx, auth.Principal{}, row)
+	var refused *InvalidInputError
+	switch {
+	case errors.As(err, &refused) && refused.Code == CodeStopped:
+		return string(StateStoppedLostAccess), auth.Principal{}, 0, nil
+	case errors.As(err, &refused) && refused.Code == CodeBudgetSpent:
+		return ReasonBudgetSpent, auth.Principal{}, 0, nil
+	case errors.As(err, &refused) && refused.Code == CodeModelUnpriced:
+		return ReasonModelUnpriced, auth.Principal{}, 0, nil
+	case err != nil:
+		return "", auth.Principal{}, 0, err
+	}
+	return "", owner, remaining, nil
+}
+
+func (s *Service) recentlyRefused(ctx context.Context, t dbsqlc.AgentTrigger, now time.Time) bool {
+	spacing := max(time.Duration(t.CooldownSeconds)*time.Second, minRefusalSpacing)
+	recent, err := s.store.db.Queries().AgentTriggerRefusedSince(ctx, dbsqlc.AgentTriggerRefusedSinceParams{
+		TriggerID: t.ID, Since: pgtype.Timestamptz{Time: now.Add(-spacing), Valid: true},
+	})
+	return err == nil && recent
+}
+
+func (s *Service) addEpisode(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, now time.Time, params *dbsqlc.InsertAgentTriggerFiringParams) {
+	if !c.Episode || !row.ObservationID.Valid {
+		return
+	}
+	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, c.Summary, now, nil)})
+	if err != nil {
+		return
+	}
+	block, err := s.Observations.AddBlock(ctx, owner, row.ObservationID, observations.BlockInput{Kind: observations.KindText, Body: body, Width: observations.WidthFull})
+	if err != nil {
+		s.Logger.WarnContext(ctx, "episode section was not added to the observation",
+			slog.String("saved_agent_id", row.ID.String()), slog.Any("cause", err))
+		return
+	}
+	var id pgtype.UUID
+	if id.Scan(block.ID) != nil {
+		return
+	}
+	params.BlockID = id
+	params.BlockVersion = pgtype.Int4{Int32: int32(block.Version), Valid: true}
+}
+
+func episodeText(agent, summary string, firedAt time.Time, resolvedAt *time.Time) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## %s: %s\n\nFired at %s.", agent, summary, firedAt.UTC().Format("2006-01-02 15:04 UTC"))
+	if resolvedAt != nil {
+		fmt.Fprintf(&b, "\n\nBack to ok at %s, after %s.", resolvedAt.UTC().Format("2006-01-02 15:04 UTC"), resolvedAt.Sub(firedAt).Round(time.Minute))
+	}
+	return b.String()
+}
+
+func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, params dbsqlc.InsertAgentTriggerFiringParams, now time.Time) (dbsqlc.AgentTriggerFiring, error) {
+	recipients, err := s.store.db.Queries().AgentTriggerRecipients(ctx, dbsqlc.AgentTriggerRecipientsParams{UserIds: row.TellUserIds, TeamIds: row.TellTeamIds})
+	if err != nil {
+		return dbsqlc.AgentTriggerFiring{}, fmt.Errorf("find who to tell about a wake: %w", err)
+	}
+	notify := make([]string, len(recipients))
+	for i, r := range recipients {
+		notify[i] = r.String()
+	}
+	observation := s.observationForRecord(ctx, owner, row)
+	who := owner
+	if who.ID == "" {
+		who = auth.Principal{Kind: auth.PrincipalKind(row.OwnerKind), ID: row.OwnerID.String()}
+	}
+	var firing dbsqlc.AgentTriggerFiring
+	err = s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		var err error
+		if firing, err = q.InsertAgentTriggerFiring(ctx, params); err != nil {
+			return err
+		}
+		if params.Outcome == OutcomeWoke {
+			if err := q.SetAgentTriggerWoke(ctx, dbsqlc.SetAgentTriggerWokeParams{ID: c.Trigger.ID, WokeAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+				return err
+			}
+		}
+		_, err = activity.Append(ctx, q, activity.Entry{
+			Type:     activityTypeOf(params.Outcome),
+			TargetID: row.ID,
+			Owner:    activity.OnObservation(observation),
+			Actor:    activity.By(ctx, who),
+			Data:     wakeData(row, c, firing, params, notify, observation),
+		}, nil)
+		return err
+	})
+	if err != nil {
+		return dbsqlc.AgentTriggerFiring{}, fmt.Errorf("record a wake of a saved agent: %w", err)
+	}
+	return firing, nil
+}
+
+func (s *Service) observationForRecord(ctx context.Context, owner auth.Principal, row dbsqlc.Agent) pgtype.UUID {
+	if row.ObservationID.Valid {
+		return row.ObservationID
+	}
+	if owner.ID == "" {
+		return pgtype.UUID{}
+	}
+	id, err := s.observationOf(ctx, owner, row)
+	if err != nil {
+		return pgtype.UUID{}
+	}
+	return id
+}
+
+func activityTypeOf(outcome string) string {
+	if outcome == OutcomeWoke {
+		return activity.TypeSavedAgentWoke
+	}
+	return activity.TypeSavedAgentWakeRefused
+}
+
+type wakeRecord struct {
+	Name        string   `json:"name"`
+	TriggerID   string   `json:"trigger_id"`
+	TriggerKind string   `json:"trigger_kind"`
+	FiringID    string   `json:"firing_id"`
+	Reason      string   `json:"reason,omitempty"`
+	RunID       string   `json:"run_id,omitempty"`
+	Hop         int      `json:"hop"`
+	Observation string   `json:"observation_id,omitempty"`
+	Text        string   `json:"text"`
+	Notify      []string `json:"notify"`
+}
+
+func wakeData(row dbsqlc.Agent, c Cause, firing dbsqlc.AgentTriggerFiring, params dbsqlc.InsertAgentTriggerFiringParams, notify []string, observation pgtype.UUID) wakeRecord {
+	d := wakeRecord{
+		Name: row.Name, TriggerID: c.Trigger.ID.String(), TriggerKind: c.Trigger.Kind, FiringID: firing.ID.String(),
+		Reason: params.Reason, Hop: int(params.Hop), Notify: notify,
+	}
+	if observation.Valid {
+		d.Observation = observation.String()
+	}
+	if params.RunID.Valid {
+		d.RunID = params.RunID.String()
+	}
+	if params.Outcome == OutcomeWoke {
+		d.Text = "Woke " + row.Name + ": " + params.Summary
+	} else {
+		d.Text = "Did not wake " + row.Name + " (" + ReasonText(params.Reason) + "): " + params.Summary
+	}
+	return d
+}
+
+func (s *Service) Resolve(ctx context.Context, row dbsqlc.Agent, firingID pgtype.UUID) {
+	firing, err := s.store.db.Queries().GetAgentTriggerFiring(ctx, firingID)
+	if err != nil {
+		return
+	}
+	now := s.now()
+	version := firing.BlockVersion
+	if firing.BlockID.Valid && firing.BlockVersion.Valid {
+		version = s.closeEpisode(ctx, row, firing, now)
+	}
+	err = s.store.db.Queries().ResolveAgentTriggerFiring(ctx, dbsqlc.ResolveAgentTriggerFiringParams{
+		ID: firingID, ResolvedAt: pgtype.Timestamptz{Time: now, Valid: true}, BlockVersion: version,
+	})
+	if err != nil {
+		s.Logger.WarnContext(ctx, "firing was not marked resolved", slog.String("firing_id", firingID.String()), slog.Any("cause", err))
+	}
+}
+
+func (s *Service) closeEpisode(ctx context.Context, row dbsqlc.Agent, firing dbsqlc.AgentTriggerFiring, now time.Time) pgtype.Int4 {
+	owner, err := s.ownerOf(ctx, auth.Principal{}, row)
+	if err != nil {
+		return firing.BlockVersion
+	}
+	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, firing.Summary, firing.FiredAt.Time, &now)})
+	if err != nil {
+		return firing.BlockVersion
+	}
+	block, err := s.Observations.UpdateBlock(ctx, owner, firing.BlockID, observations.BlockChange{Version: int(firing.BlockVersion.Int32), Body: body})
+	if err != nil {
+		s.Logger.WarnContext(ctx, "episode section was not closed",
+			slog.String("saved_agent_id", row.ID.String()), slog.Any("cause", err))
+		return firing.BlockVersion
+	}
+	return pgtype.Int4{Int32: int32(block.Version), Valid: true}
+}

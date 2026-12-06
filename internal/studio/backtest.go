@@ -1,0 +1,171 @@
+package studio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/signals"
+)
+
+const (
+	BacktestWindow = 7 * 24 * time.Hour
+	backtestStep   = 5 * time.Minute
+	backtestEvents = 1000
+	backtestPage   = 200
+)
+
+type Backtest struct {
+	Kind          string
+	From, To      time.Time
+	Matching      int
+	WouldWake     int
+	Truncated     bool
+	Series        []signals.Point
+	Threshold     *float64
+	EstimatedUSD  *float64
+	UpperBoundUSD float64
+	NoData        bool
+}
+
+func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtype.UUID, in TriggerInput) (Backtest, error) {
+	row, err := s.open(ctx, by, agentID)
+	if err != nil {
+		return Backtest{}, err
+	}
+	if err := permit(by, row, ActionUpdate); err != nil {
+		return Backtest{}, err
+	}
+	owner, err := s.ownerOf(ctx, by, row)
+	if err != nil {
+		return Backtest{}, &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone", Cause: err}
+	}
+	clean, err := s.cleanTriggerOf(ctx, owner, row, in.Kind, in.Event, in.Rule, in.Schedule, in.CooldownSeconds, in.State, nil)
+	if err != nil {
+		return Backtest{}, err
+	}
+	now := s.now()
+	out := Backtest{Kind: clean.kind, From: now.Add(-BacktestWindow), To: now}
+	cooldown := time.Duration(clean.cooldown) * time.Second
+	switch clean.kind {
+	case KindSchedule:
+		out.Matching = int(BacktestWindow / (time.Duration(clean.schedule.IntervalSeconds) * time.Second))
+		out.WouldWake = out.Matching
+		if cooldown > 0 {
+			out.WouldWake = min(out.Matching, int(BacktestWindow/cooldown))
+		}
+	case KindEvent:
+		err = s.backtestEvents(ctx, owner, *clean.event, cooldown, &out)
+	case KindRule:
+		err = s.backtestRule(ctx, owner, *clean.rule, cooldown, &out)
+	}
+	if err != nil {
+		return Backtest{}, err
+	}
+	return s.priced(ctx, row.CostCapUsd, agentID, out)
+}
+
+func (s *Service) priced(ctx context.Context, cap float64, agentID pgtype.UUID, out Backtest) (Backtest, error) {
+	out.UpperBoundUSD = cap * float64(out.WouldWake)
+	costs, err := s.store.db.Queries().AgentRunCosts(ctx, agentID.String())
+	if err != nil {
+		return out, fmt.Errorf("read what past runs of the agent cost: %w", err)
+	}
+	if len(costs) == 0 {
+		return out, nil
+	}
+	var total float64
+	for _, c := range costs {
+		total += c
+	}
+	estimate := total / float64(len(costs)) * float64(out.WouldWake)
+	out.EstimatedUSD = &estimate
+	return out, nil
+}
+
+func (s *Service) backtestEvents(ctx context.Context, owner auth.Principal, f EventFilter, cooldown time.Duration, out *Backtest) error {
+	audience, err := s.Activity.Audience(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("read what the owner can see: %w", err)
+	}
+	filter := activity.Filter{Types: f.Types, Since: out.From, Until: out.To}
+	filter.DashboardID, _ = db.ParseUUID(f.DashboardID)
+	filter.FolderID, _ = db.ParseUUID(f.FolderID)
+	filter.ObservationID, _ = db.ParseUUID(f.ObservationID)
+	var times []time.Time
+	cursor := ""
+	for len(times) < backtestEvents {
+		page, next, err := s.Activity.List(ctx, audience, filter, cursor, backtestPage)
+		if err != nil {
+			return fmt.Errorf("read past activity: %w", err)
+		}
+		for _, e := range page {
+			times = append(times, e.CreatedAt)
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	out.Truncated = len(times) >= backtestEvents
+	slices.SortFunc(times, func(a, b time.Time) int { return a.Compare(b) })
+	out.Matching = len(times)
+	out.WouldWake = len(spaced(times, cooldown))
+	return nil
+}
+
+func (s *Service) backtestRule(ctx context.Context, owner auth.Principal, r RuleFilter, cooldown time.Duration, out *Backtest) error {
+	answer, err := s.Rules.Series(s.ruleContext(ctx, owner), signals.SeriesRequest{
+		DatasourceUID: r.DatasourceUID, Signal: r.Signal, Service: r.Service, From: out.From, To: out.To, Step: backtestStep,
+	})
+	switch {
+	case errors.Is(err, signals.ErrNoData):
+		out.NoData = true
+		return nil
+	case err != nil:
+		return &InvalidInputError{Code: CodeScopeNotRead, Message: "the rule could not be read: " + signals.UnavailableMessage(err), Cause: err}
+	}
+	out.Series = answer.ByService[r.Service]
+	out.Truncated = answer.Truncated
+	out.Threshold = &r.Threshold
+	fires := replayRule(out.Series, r)
+	out.Matching = len(fires)
+	out.WouldWake = len(spaced(fires, cooldown))
+	return nil
+}
+
+func replayRule(points []signals.Point, r RuleFilter) []time.Time {
+	interval := time.Duration(r.IntervalSeconds) * time.Second
+	var fires []time.Time
+	var last time.Time
+	was := ruleNow{state: RuleOK}
+	for _, p := range points {
+		if !last.IsZero() && p.At.Sub(last) < interval {
+			continue
+		}
+		last = p.At
+		step := stepRule(was, r, p.At, reading{kind: readingValue, value: p.Value})
+		if step.fire {
+			fires = append(fires, p.At)
+		}
+		was = ruleNow{state: step.state, since: step.since, episode: step.state == RuleFiring}
+	}
+	return fires
+}
+
+func spaced(times []time.Time, gap time.Duration) []time.Time {
+	var kept []time.Time
+	for _, t := range times {
+		if len(kept) == 0 || t.Sub(kept[len(kept)-1]) >= gap {
+			kept = append(kept, t)
+		}
+	}
+	return kept
+}

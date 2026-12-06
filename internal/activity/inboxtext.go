@@ -25,8 +25,10 @@ type objectRef struct {
 }
 
 type inboxData struct {
-	Object    *struct{ Kind, ID string } `json:"object"`
-	MessageID string                     `json:"message_id"`
+	Object      *struct{ Kind, ID string } `json:"object"`
+	MessageID   string                     `json:"message_id"`
+	Observation string                     `json:"observation_id"`
+	Text        string                     `json:"text"`
 }
 
 func dataOf(e Event) inboxData {
@@ -44,6 +46,8 @@ func subjectOf(e Event) objectRef {
 		}
 	case "dashboard", "observation", "proposal":
 		return objectRef{e.TargetKind, e.TargetID}
+	case "saved_agent":
+		return objectRef{"observation", d.Observation}
 	}
 	if e.DashboardID != "" {
 		return objectRef{"dashboard", e.DashboardID}
@@ -106,6 +110,8 @@ func (t inboxTexts) excerptOf(item InboxItem) string {
 		return Excerpt(t.closes[item.TargetID], inboxExcerptRunes)
 	case item.Reason == ReasonAccessRequest, item.Reason == ReasonDatasourceAccess:
 		return Excerpt(t.notes[item.TargetID], inboxExcerptRunes)
+	case item.Reason == ReasonSavedAgentWake:
+		return Excerpt(dataOf(item.Event).Text, inboxExcerptRunes)
 	}
 	return ""
 }

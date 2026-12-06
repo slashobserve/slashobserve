@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00031 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00032 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -68,6 +68,13 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The new states are `paused_budget` and `paused_admin`, and a run on a paused agent starts nothing and answers 409 with the reason.
   `POST /api/v1/saved-agents/pause-all` and `/resume-all` (`observe agents pause-all` and `resume-all`, and **Pause all** and **Resume all** in Agent Studio) are for an Admin only: no MCP tool, agent or trigger can call them.
   Every budget pause and resume and every Pause all and Resume all is in the audit trail as `saved_agent.pause_budget`, `saved_agent.resume_budget`, `saved_agent.pause_all` and `saved_agent.resume_all`.
+- Triggers for saved agents: an event in the activity log, a rule on one service's signal, or a schedule wakes the agent as its owner.
+  `GET` and `POST /api/v1/saved-agents/{id}/triggers`, `POST .../triggers/backtest`, `PATCH` and `DELETE .../triggers/{trigger_id}` and `GET .../wakes` are the API, `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` the MCP tools, and `observe agents triggers` (`list`, `create`, `update`, `backtest`, `delete`) and `observe agents wakes` the CLI.
+  A rule reads Prometheus span metrics through one server-built, time-bounded query that rules on the same series share, a workspace holds at most 200 rules and an agent 20 triggers, and `no_data` and `error` never wake an agent.
+  A wake checks the owner's access, the agent's state, its budget, the trigger's cooldown, duplicates in the last 10 minutes and a hop limit of 3, and it never wakes the agent that wrote the event.
+  Every wake and refused wake is in the activity log as `saved_agent.woke` and `saved_agent.wake_refused`, puts an Inbox item (reason `saved_agent_wake`) on the agent's Tell list with the reason, and a rule's episode is one section in the agent's observation.
+  A draft trigger can be backtested over 7 days, read only, with the number of wakes and the spend they would cost.
+  A new trigger starts `paused` on a server whose model provider is not `replay`; migration 00032 adds `agent_triggers` and `agent_trigger_firings`.
 - Agents check what already exists before they build.
   `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
   A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.

@@ -28,6 +28,8 @@ type Observations interface {
 	Update(ctx context.Context, by auth.Principal, id pgtype.UUID, in observations.UpdateInput) (observations.Observation, error)
 	Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error
 	Access(ctx context.Context, by auth.Principal, id pgtype.UUID) (observations.Placement, error)
+	AddBlock(ctx context.Context, by auth.Principal, observationID pgtype.UUID, in observations.BlockInput) (observations.Block, error)
+	UpdateBlock(ctx context.Context, by auth.Principal, blockID pgtype.UUID, in observations.BlockChange) (observations.Block, error)
 }
 
 type ToolInfo struct {
@@ -75,8 +77,12 @@ type Config struct {
 	DatasourceReadable revisions.DatasourceReadable
 	Choice             func(ctx context.Context, model, effort *string) error
 	Priced             func(model *string) bool
+	Activity           ActivitySource
+	Rules              RuleReader
 	Now                func() time.Time
 	Logger             *slog.Logger
+
+	TriggersStartPaused bool
 }
 
 type Service struct {

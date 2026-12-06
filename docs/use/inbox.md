@@ -118,6 +118,7 @@ Items are from the last 30 days, in folders you can see, and never your own acti
 | `repaired` | A health repair you started that saved a version; a repair now ends in a proposal, which is a `proposal` item until you merge it. |
 | `proposal_closed` | A proposal you opened that someone else merged or discarded. |
 | `access_request` | An open request for [comment access](../teams/folders.md#ask-for-comment-access). |
+| `saved_agent_wake` | A wake of a saved agent whose Tell list you are on, or a wake that was refused with the reason. |
 | `datasource_access` | An open request for [read access to a datasource](../teams/roles.md#ask-for-read-access-to-a-datasource) only Admins can read, with **Grant** and **Decline**. |
 
 Details of the rules:
@@ -128,6 +129,7 @@ Details of the rules:
 - A `repaired` item comes from a health repair you started from a dashboard or the dashboards list.
 - An `access_request` item is for a dashboard or observation in a folder you manage, or as an instance Admin when nobody manages it.
 - A `datasource_access` item is every Admin's, until an Admin grants or declines it or 30 days pass; **Grant** makes the datasource readable by everyone.
+- A `saved_agent_wake` item is for each person the agent tells, whether or not they can read the agent's observation: it holds only the agent's name, what woke it and, for a refusal, why.
 - An item leaves the inbox when its reason stops being true, for example when the proposal is merged or the failed run is continued.
 - A comment that mentions you and also replies in a thread you wrote in is one `mention` item, not two.
 

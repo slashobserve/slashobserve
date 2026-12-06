@@ -215,6 +215,7 @@ describe("itemLink", () => {
       { to: "/d/d1" },
     ],
     [{ target: { kind: "annotation", id: "a" } }, null],
+    [{ target: { kind: "saved_agent", id: "a1" } }, { to: "/agents/saved/a1" }],
     [{ target: { kind: "webhook", id: "w" } }, null],
     [
       {
@@ -326,6 +327,61 @@ describe("inbox item details", () => {
 
   it("labels reasons", () => {
     expect(reasonLabel("datasource_access")).toBe("Read access")
+    expect(reasonLabel("saved_agent_wake")).toBe("Agent wake")
+  })
+
+  describe("a saved agent's wake", () => {
+    const woke = {
+      type: "saved_agent.woke" as const,
+      reason: "saved_agent_wake" as const,
+      target: { kind: "saved_agent" as const, id: "a1" },
+      data: {
+        name: "Checkout watcher",
+        text: "Woke Checkout watcher: error_rate of checkout was 6.1, above 5",
+      },
+    }
+    const refused = {
+      ...woke,
+      type: "saved_agent.wake_refused" as const,
+      data: {
+        name: "Checkout watcher",
+        text: "Did not wake Checkout watcher (it woke 6 minutes ago and is quiet for 30 minutes): schedule every 10m0s",
+      },
+    }
+
+    it("reads Woke agent and the cause", () => {
+      expect(text(woke)).toBe("Woke Checkout watcher")
+      expect(itemExcerpt(inboxItem(woke))).toBe(
+        "error_rate of checkout was 6.1, above 5"
+      )
+    })
+
+    it("reads Did not wake agent with the reason, and the cause", () => {
+      expect(text(refused)).toBe(
+        "Did not wake Checkout watcher (it woke 6 minutes ago and is quiet for 30 minutes)"
+      )
+      expect(itemExcerpt(inboxItem(refused))).toBe("schedule every 10m0s")
+    })
+
+    it("falls back to the server's excerpt when the text does not parse", () => {
+      const odd = {
+        ...woke,
+        data: { name: "Checkout watcher", text: "Odd" },
+        excerpt: "Odd",
+      }
+      expect(text(odd)).toBe("Woke Checkout watcher")
+      expect(itemExcerpt(inboxItem(odd))).toBe("Odd")
+      expect(text({ ...refused, data: {} })).toBe("Did not wake a saved agent")
+      expect(
+        text({
+          ...refused,
+          data: { name: "A", text: "Did not wake A (no end" },
+        })
+      ).toBe("Did not wake A")
+      expect(
+        text({ ...woke, data: { name: "A", text: "Did not wake A (x): y" } })
+      ).toBe("Woke A")
+    })
   })
 
   it("puts what needs the reader before workspace activity", () => {

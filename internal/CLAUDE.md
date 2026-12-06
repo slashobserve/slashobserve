@@ -12,7 +12,7 @@ Package rules live next to the code and load when a file there is read.
 - `runsession/CLAUDE.md`: the run session, its locks, usage and cost.
 - `claims/CLAUDE.md`: claimers, offers and release.
 - `dashboards/CLAUDE.md`: versions, saves, builds, rebase and `unverified`.
-- `queryproxy/CLAUDE.md`: slots, caches and the eight routes that run queries outside a saved Spec.
+- `queryproxy/CLAUDE.md`: slots, caches and the nine routes that run queries outside a saved Spec.
 - `datasource/CLAUDE.md`: transports, health and datasource references.
 - `db/CLAUDE.md`: migrations, search functions and the direct connection.
 - `activity/CLAUDE.md`: the activity log, its owner locks and the inbox.
@@ -74,7 +74,12 @@ Only packages whose purpose the name does not make obvious.
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
 - `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server and workspace; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
+- `studio`: saved agents, moved only through `Machine`, and the trigger engine.
+  `Wake` is the one function that starts a run for a trigger; `EvaluateTriggers` is the per-minute leader job (`scheduler.PerWorkspace`) that polls event triggers through `activity.Store.Next` as the owner, checks at most 200 rule triggers a workspace and fires schedules.
+  A rule's state (`ok`, `pending`, `firing`, `no_data`, `error`) is kept on its trigger, and `no_data` and `error` never wake an agent.
+  `TriggersStartPaused` makes a new trigger start `paused` whenever the model provider is not `replay`, so a real provider never runs from a trigger until a person turns it on.
 - `signals`: the chat's scope and start page reads under `/signals`, deterministic and model-free; it reads only `Visible` datasources and answers a failing source in `unavailable` with a fixed message, never the error's text; `as_of` (Admins only) pins every read through `datasource.WithNow`, and rollouts feed only the suggestions.
+  `Series` and `CheckSeries` are the one read of a rule trigger (see `queryproxy/CLAUDE.md`).
   `Changed` runs only queries it builds itself (no caller text), under `readLimits` with one upstream slot per query, and keeps each datasource's reading 5 minutes per window; `Rank` and its floors are the one rule for what counts as a move.
   `Suggest` is the one builder of suggested questions, from template text with only names, times and titles filled in; a revise names only a dashboard the caller can comment on.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.

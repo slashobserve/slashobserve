@@ -44,6 +44,7 @@ var exceptions = map[string]missing{
 	"DELETE /outbound-domains/{domain}":                               {mcp: noDelete, cli: notBuilt},
 	"DELETE /prompts/{id}":                                            {mcp: noDelete, cli: notBuilt},
 	"DELETE /saved-agents/{id}":                                       {mcp: noDelete},
+	"DELETE /saved-agents/{id}/triggers/{trigger_id}":                 {mcp: noDelete},
 	"DELETE /saved-searches/{id}":                                     {mcp: noDelete},
 	"DELETE /service-accounts/{id}":                                   {mcp: noDelete, cli: keysCannotManageKeys},
 	"DELETE /service-accounts/{id}/keys/{keyId}":                      {mcp: noDelete, cli: keysCannotManageKeys},

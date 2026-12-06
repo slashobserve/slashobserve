@@ -336,6 +336,8 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md); deleting one is for the web app, the API and the CLI.
+- Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
+  A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
 - Activity: `list_activity` reads the [activity](activity.md) log.
 - Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
@@ -589,6 +591,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `apply_suggested_change` | Viewer |
 | `archive_run` | Viewer |
 | `arrange_blocks` | Viewer |
+| `backtest_agent_trigger` | Viewer |
 | `call_mcp_tool` | Viewer |
 | `cancel_run` | Viewer |
 | `claim_run` | Viewer |
@@ -596,6 +599,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `compare_traces` | Viewer |
 | `conclude_run` | Viewer |
 | `continue_run` | Viewer |
+| `create_agent_trigger` | Viewer |
 | `create_annotation` | Viewer |
 | `create_comment` | Viewer |
 | `create_dashboard` | Viewer |
@@ -633,6 +637,8 @@ The server uses the role of the key's service account, or of the person for an O
 | `lint_query` | Viewer |
 | `list_access_requests` | Viewer |
 | `list_activity` | Viewer |
+| `list_agent_triggers` | Viewer |
+| `list_agent_wakes` | Viewer |
 | `list_annotations` | Viewer |
 | `list_audit_facets` | Admin |
 | `list_audit_fields` | Admin |
@@ -711,6 +717,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `trace_stats` | Viewer |
 | `unpin_dashboard` | Viewer |
 | `unpin_run` | Viewer |
+| `update_agent_trigger` | Viewer |
 | `update_annotation` | Viewer |
 | `update_block` | Viewer |
 | `update_dashboard` | Viewer |
@@ -746,7 +753,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range` and `query_instant` also publish an `outputSchema`, so a client knows the fields of a result before it calls.

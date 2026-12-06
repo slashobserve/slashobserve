@@ -66,6 +66,7 @@ type app struct {
 	agentList         savedAgentListOptions
 	agentSave         savedAgentFlags
 	agentUpdate       savedAgentFlags
+	triggerFlags      triggerFlags
 	searching         searchOptions
 	mcpSourcesAdd     mcpSourcesWriteOptions
 	mcpSourcesEdit    mcpSourcesWriteOptions

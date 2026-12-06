@@ -45,6 +45,8 @@ type AgentScope struct {
 	Tools      []string `json:"tools"`
 	FolderIDs  []string `json:"folder_ids,omitempty"`
 	CostCapUSD float64  `json:"cost_cap_usd"`
+	TriggerID  string   `json:"trigger_id,omitempty"`
+	Hop        int      `json:"hop,omitempty"`
 }
 
 func (s Scope) empty() bool {

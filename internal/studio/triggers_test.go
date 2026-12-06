@@ -1,0 +1,1037 @@
+package studio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/signals"
+)
+
+type fakeRules struct {
+	mu       sync.Mutex
+	value    func(service string, at time.Time) float64
+	services []string
+	reads    []signals.SeriesRequest
+	checkErr error
+	readErr  error
+	capped   bool
+}
+
+func (f *fakeRules) CheckSeries(context.Context, string, string) error { return f.checkErr }
+
+func (f *fakeRules) Series(_ context.Context, req signals.SeriesRequest) (signals.SeriesAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads = append(f.reads, req)
+	if f.readErr != nil {
+		return signals.SeriesAnswer{}, f.readErr
+	}
+	answer := signals.SeriesAnswer{ByService: map[string][]signals.Point{}}
+	for _, name := range f.services {
+		if req.Service != "" && req.Service != name {
+			continue
+		}
+		for at := req.From; !at.After(req.To); at = at.Add(req.Step) {
+			answer.ByService[name] = append(answer.ByService[name], signals.Point{At: at, Value: f.value(name, at)})
+		}
+	}
+	if f.capped && req.Service == "" {
+		delete(answer.ByService, "checkout")
+		answer.Truncated = true
+	}
+	return answer, nil
+}
+
+func constant(v float64) func(string, time.Time) float64 {
+	return func(string, time.Time) float64 { return v }
+}
+
+type triggerEnv struct {
+	*env
+	rules *fakeRules
+	base  time.Time
+}
+
+func newTriggerEnv(t *testing.T) *triggerEnv {
+	e := newEnv(t)
+	e.service.Activity = activity.NewStore(e.d.DB, e.service.Access)
+	rules := &fakeRules{services: []string{"checkout", "cart"}, value: constant(1)}
+	e.service.Rules = rules
+	te := &triggerEnv{env: e, rules: rules, base: time.Now().UTC().Truncate(time.Second)}
+	te.at(te.base)
+	return te
+}
+
+func (e *triggerEnv) after(d time.Duration) { e.at(e.base.Add(d)) }
+
+func (e *triggerEnv) agentWithTell(as string, in Input, tell ...string) Agent {
+	e.t.Helper()
+	for _, name := range tell {
+		var id pgtype.UUID
+		if err := id.Scan(e.people[name].ID); err != nil {
+			e.t.Fatal(err)
+		}
+		in.TellUserIDs = append(in.TellUserIDs, id)
+	}
+	return e.create(as, in)
+}
+
+func (e *triggerEnv) trigger(as string, agent Agent, in TriggerInput) Trigger {
+	e.t.Helper()
+	got, err := e.service.CreateTrigger(e.t.Context(), e.people[as], e.id(agent), in)
+	if err != nil {
+		e.t.Fatalf("create trigger: %v", err)
+	}
+	return got
+}
+
+func (e *triggerEnv) row(t Trigger) dbsqlc.AgentTrigger {
+	e.t.Helper()
+	var id pgtype.UUID
+	if err := id.Scan(t.ID); err != nil {
+		e.t.Fatal(err)
+	}
+	var agent pgtype.UUID
+	if err := agent.Scan(t.AgentID); err != nil {
+		e.t.Fatal(err)
+	}
+	row, err := e.d.DB.Queries().GetAgentTrigger(e.t.Context(), dbsqlc.GetAgentTriggerParams{ID: id, AgentID: agent})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return row
+}
+
+func (e *triggerEnv) evaluate() {
+	e.t.Helper()
+	if err := e.service.EvaluateTriggers(e.t.Context()); err != nil {
+		e.t.Fatalf("evaluate triggers: %v", err)
+	}
+}
+
+func (e *triggerEnv) wakes(agent Agent) []Firing {
+	e.t.Helper()
+	got, _, err := e.service.Wakes(e.t.Context(), e.people["Ed"], e.id(agent), nil, "", 50)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got
+}
+
+func schedule(every int) TriggerInput {
+	zero := 0
+	return TriggerInput{Kind: KindSchedule, Schedule: &ScheduleFilter{IntervalSeconds: every}, CooldownSeconds: &zero}
+}
+
+func ruleInput(service string, threshold float64) TriggerInput {
+	zero := 0
+	return TriggerInput{Kind: KindRule, CooldownSeconds: &zero, Rule: &RuleFilter{
+		DatasourceUID: "prom", Signal: signals.SignalErrorRate, Service: service, Comparison: ComparisonAbove, Threshold: threshold, IntervalSeconds: 60,
+	}}
+}
+
+func eventInput(types ...string) TriggerInput {
+	zero := 0
+	return TriggerInput{Kind: KindEvent, Event: &EventFilter{Types: types}, CooldownSeconds: &zero}
+}
+
+func (e *triggerEnv) inbox(as string) []activity.InboxItem {
+	e.t.Helper()
+	page, err := e.service.Activity.(*activity.Store).Inbox(e.t.Context(), e.people[as], activity.ViewForYou, activity.TriageOpen, "", 50)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return page.Items
+}
+
+func TestAScheduleTriggerStartsAReplayRunAsTheOwnerAndTellsTheList(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	trigger := e.trigger("Ed", agent, schedule(60))
+	if trigger.State != TriggerActive || trigger.NextDueAt == nil {
+		t.Fatalf("trigger %+v, want active and armed", trigger)
+	}
+
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Fatal("a schedule woke the agent before its interval")
+	}
+	e.after(2 * time.Minute)
+	e.evaluate()
+
+	if len(e.runs.started) != 1 || e.runs.by[0].ID != e.people["Ed"].ID {
+		t.Fatalf("runs %d as %v, want one as the owner", len(e.runs.started), e.runs.by)
+	}
+	scope := e.runs.scopes[0]
+	if scope.TriggerID != trigger.ID || scope.Hop != 1 || scope.ID != agent.ID {
+		t.Errorf("run scope %+v, want the trigger and hop 1", scope)
+	}
+	got := e.wakes(agent)
+	if len(got) != 1 || got[0].Outcome != OutcomeWoke || got[0].RunID == "" || got[0].Hop != 1 {
+		t.Fatalf("wakes %+v, want one that woke with a run", got)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM activity WHERE type = 'saved_agent.woke'`); n != "1" {
+		t.Errorf("%s woke rows in the activity log, want 1", n)
+	}
+	items := e.inbox("Eve")
+	if len(items) != 1 || items[0].Reason != activity.ReasonSavedAgentWake {
+		t.Fatalf("Eve's inbox %+v, want one saved_agent_wake item", items)
+	}
+	if items := e.inbox("Vic"); len(items) != 0 {
+		t.Errorf("a person not on the Tell list got %d items", len(items))
+	}
+
+	e.evaluate()
+	if len(e.runs.started) != 1 {
+		t.Error("a schedule woke twice in one tick")
+	}
+	if due := e.row(trigger).NextDueAt.Time; !due.After(e.service.now()) {
+		t.Errorf("next due %v, want after now", due)
+	}
+}
+
+func TestARuleTriggerWakesOncePerEpisodeAndClosesItsSection(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	trigger := e.trigger("Ed", agent, ruleInput("checkout", 5))
+	e.rules.value = func(name string, _ time.Time) float64 {
+		if name == "checkout" {
+			return 9
+		}
+		return 0
+	}
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	e.after(3 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 1 {
+		t.Fatalf("%d runs for one episode, want 1", len(e.runs.started))
+	}
+	if state := e.row(trigger).RuleState.String; state != RuleFiring {
+		t.Errorf("rule state %q, want firing", state)
+	}
+	text := e.scalar(`SELECT body->>'markdown' FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID)
+	if !strings.Contains(text, "error_rate for checkout above 5 (now 9)") || strings.Contains(text, "Back to ok") {
+		t.Errorf("episode section %q, want the open episode", text)
+	}
+
+	e.rules.value = constant(1)
+	e.after(4 * time.Minute)
+	e.evaluate()
+	got := e.wakes(agent)
+	if len(got) != 1 || got[0].ResolvedAt == nil {
+		t.Fatalf("wakes %+v, want one resolved", got)
+	}
+	text = e.scalar(`SELECT body->>'markdown' FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID)
+	if !strings.Contains(text, "Back to ok") {
+		t.Errorf("episode section %q, want it closed", text)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID); n != "1" {
+		t.Errorf("%s sections, want the one episode in the same block", n)
+	}
+
+	e.rules.value = constant(9)
+	e.after(5 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 2 {
+		t.Errorf("%d runs after a second episode, want 2", len(e.runs.started))
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID); n != "2" {
+		t.Errorf("%s sections, want one for each episode", n)
+	}
+}
+
+func TestARuleHoldWaitsBeforeItWakes(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	in := ruleInput("checkout", 5)
+	in.Rule.HoldSeconds = 180
+	trigger := e.trigger("Ed", agent, in)
+	e.rules.value = constant(9)
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	if state := e.row(trigger).RuleState.String; state != RulePend || len(e.runs.started) != 0 {
+		t.Fatalf("state %q with %d runs, want pending and none", state, len(e.runs.started))
+	}
+	e.after(6 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 1 {
+		t.Errorf("%d runs after the hold, want 1", len(e.runs.started))
+	}
+}
+
+func TestARuleWithNoDataOrAFailingReadNeverWakes(t *testing.T) {
+	for name, c := range map[string]struct {
+		err   error
+		state string
+	}{
+		"no data":      {signals.ErrNoData, RuleNoData},
+		"a read error": {errors.New("upstream is down"), RuleError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTriggerEnv(t)
+			agent := e.create("Ed", basic("Checkout watcher"))
+			trigger := e.trigger("Ed", agent, ruleInput("checkout", 5))
+			e.rules.readErr = c.err
+
+			e.after(2 * time.Minute)
+			e.evaluate()
+			if got := e.row(trigger).RuleState.String; got != c.state || len(e.runs.started) != 0 || len(e.wakes(agent)) != 0 {
+				t.Errorf("state %q, %d runs, %d wakes, want %s and no wake", got, len(e.runs.started), len(e.wakes(agent)), c.state)
+			}
+		})
+	}
+}
+
+func TestRulesOnTheSameSeriesShareOneRead(t *testing.T) {
+	e := newTriggerEnv(t)
+	first := e.create("Ed", basic("Checkout watcher"))
+	second := e.create("Ed", basic("Cart watcher"))
+	other := e.create("Eve", basic("Eve's watcher"))
+	e.trigger("Ed", first, ruleInput("checkout", 5))
+	e.trigger("Ed", second, ruleInput("cart", 5))
+	e.trigger("Eve", other, ruleInput("cart", 5))
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	if len(e.rules.reads) != 2 {
+		t.Fatalf("%d series reads for three rules over one series by two owners, want 2", len(e.rules.reads))
+	}
+	for _, read := range e.rules.reads {
+		if read.To.Sub(read.From) > time.Hour || read.Step == 0 || read.Service != "" {
+			t.Errorf("read %+v, want a bounded one for every service", read)
+		}
+	}
+}
+
+func TestAnEventTriggerWakesOnlyOnEventsAfterItWasMade(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "Before"}); err != nil {
+		t.Fatal(err)
+	}
+	trigger := e.trigger("Ed", agent, eventInput(activity.TypeObservationCreated))
+
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Fatal("an event from before the trigger woke the agent")
+	}
+	made, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "After"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if len(e.runs.started) != 1 || e.runs.by[0].ID != e.people["Ed"].ID {
+		t.Fatalf("%d runs as %v, want one as the owner", len(e.runs.started), e.runs.by)
+	}
+	if scope := e.runs.scopes[0]; scope.TriggerID != trigger.ID || scope.Hop != 1 {
+		t.Errorf("scope %+v", scope)
+	}
+	if got := e.wakes(agent); len(got) != 1 || !strings.Contains(got[0].Summary, made.ID) {
+		t.Errorf("wakes %+v, want the new observation in the summary", got)
+	}
+	e.evaluate()
+	if len(e.runs.started) != 1 {
+		t.Error("the same event woke the agent twice")
+	}
+}
+
+func TestAnEventTriggerReadsOnlyWhatItsOwnerMaySee(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	e.trigger("Ed", agent, eventInput(activity.TypeObservationCreated))
+	if _, err := e.notes.Create(t.Context(), e.people["Eve"], observations.CreateInput{Title: "Eve's private notes"}); err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Error("an event in Eve's personal folder woke Ed's agent")
+	}
+}
+
+func (e *triggerEnv) rawRun(agentID string, hop int) string {
+	e.t.Helper()
+	return e.scalar(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope)
+		VALUES ('p', 'ask', 'user', $1, 'Ed', 'succeeded', 'succeeded', jsonb_build_object('agent', jsonb_build_object('id', $2::text, 'hop', $3::int)))
+		RETURNING id::text`, e.people["Ed"].ID, agentID, hop)
+}
+
+func TestAnEventCauseDropsSelfTriggersAndCarriesTheHop(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	other := e.create("Ed", basic("Other watcher"))
+	trigger := e.trigger("Ed", agent, eventInput(activity.TypeObservationBlockAdded))
+	row, err := e.service.store.get(t.Context(), e.id(agent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromRun := func(runID, target string) activity.Event {
+		return activity.Event{Type: activity.TypeObservationBlockAdded, TargetKind: "observation", TargetID: target, Actor: actor.Actor{RunID: runID}}
+	}
+
+	for name, c := range map[string]struct {
+		event   activity.Event
+		wantOK  bool
+		wantHop int
+	}{
+		"an event on the agent's own observation": {fromRun("", agent.ObservationID), false, 0},
+		"an event on the agent itself":            {fromRun("", agent.ID), false, 0},
+		"a run of the same agent":                 {fromRun(e.rawRun(agent.ID, 1), other.ObservationID), false, 0},
+		"a person's change":                       {fromRun("", other.ObservationID), true, 0},
+		"a run of another agent at hop 1":         {fromRun(e.rawRun(other.ID, 1), other.ObservationID), true, 1},
+		"a run of another agent at hop 2":         {fromRun(e.rawRun(other.ID, 2), other.ObservationID), true, 2},
+		"a run that is gone":                      {fromRun("0190a5c0-0000-7000-8000-0000000000aa", other.ObservationID), true, 0},
+	} {
+		cause, ok := e.service.eventCause(t.Context(), e.row(trigger), row, c.event)
+		if ok != c.wantOK || cause.Hop != c.wantHop {
+			t.Errorf("%s: ok %v hop %d, want %v and %d", name, ok, cause.Hop, c.wantOK, c.wantHop)
+		}
+	}
+}
+
+func TestAWakeFollowsTheBrakesInOrder(t *testing.T) {
+	type step struct {
+		cooldown int
+		hop      int
+		key      string
+		before   func(e *triggerEnv, agent Agent)
+		advance  time.Duration
+		reason   string
+	}
+	steady := func(*triggerEnv, Agent) {}
+	for name, c := range map[string]struct {
+		cooldown int
+		steps    []step
+	}{
+		"the first wake goes through":     {0, []step{{key: "a", before: steady}}},
+		"a second cause inside cooldown":  {3600, []step{{key: "a", before: steady}, {key: "b", before: steady, advance: time.Minute, reason: ReasonCooldown}}},
+		"a second cause after cooldown":   {600, []step{{key: "a", before: steady}, {key: "b", before: steady, advance: 11 * time.Minute}}},
+		"the same cause twice":            {0, []step{{key: "a", before: steady}, {key: "a", before: steady, reason: ReasonDuplicate}}},
+		"the same cause after the window": {0, []step{{key: "a", before: steady}, {key: "a", before: steady, advance: 11 * time.Minute}}},
+		"a chain that reaches hop 3":      {0, []step{{key: "a", hop: 2, before: steady}}},
+		"a chain past hop 3":              {0, []step{{key: "a", hop: 3, before: steady, reason: ReasonHopLimit}}},
+		"an agent its owner paused": {0, []step{{key: "a", reason: string(StatePaused), before: func(e *triggerEnv, a Agent) {
+			if _, err := e.service.Pause(e.t.Context(), e.people["Ed"], e.id(a)); err != nil {
+				e.t.Fatal(err)
+			}
+		}}}},
+		"an agent an Admin paused": {0, []step{{key: "a", reason: string(StatePausedAdmin), before: func(e *triggerEnv, _ Agent) {
+			if _, err := e.service.PauseAll(e.t.Context(), e.people["Ada"]); err != nil {
+				e.t.Fatal(err)
+			}
+		}}}},
+		"an agent that spent its budget": {0, []step{{key: "a", reason: string(StatePausedBudget), before: func(e *triggerEnv, a Agent) {
+			e.d.Exec(e.t, `UPDATE agents SET state = 'paused_budget' WHERE id = $1::uuid`, a.ID)
+		}}}},
+		"an agent over its monthly budget": {0, []step{{key: "a", reason: ReasonBudgetSpent, before: func(e *triggerEnv, a Agent) {
+			e.spend(a, "succeeded", `{"cost_usd":1000,"model_calls":3}`, "", e.base.Add(-time.Minute))
+		}}}},
+		"an agent whose model has no price": {0, []step{{key: "a", reason: ReasonModelUnpriced, before: func(e *triggerEnv, _ Agent) { e.unpriced = true }}}},
+		"an agent whose owner lost access":  {0, []step{{key: "a", reason: string(StateStoppedLostAccess), before: func(e *triggerEnv, _ Agent) { e.hidden["loki"] = true }}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTriggerEnv(t)
+			agent := e.create("Ed", Input{Name: "Checkout watcher", Instructions: "x", DatasourceUIDs: []string{"loki"}})
+			zero := c.cooldown
+			in := schedule(3600)
+			in.CooldownSeconds = &zero
+			trigger := e.trigger("Ed", agent, in)
+			started := 0
+			for i, s := range c.steps {
+				s.before(e, agent)
+				e.at(e.service.now().Add(s.advance))
+				fired, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "because", Key: s.key, Hop: s.hop})
+				if err != nil {
+					t.Fatalf("step %d: %v", i, err)
+				}
+				wantOutcome := OutcomeWoke
+				if s.reason != "" {
+					wantOutcome = OutcomeRefused
+				}
+				if fired.Outcome != wantOutcome || fired.Reason != s.reason {
+					t.Errorf("step %d: outcome %q reason %q, want %q %q", i, fired.Outcome, fired.Reason, wantOutcome, s.reason)
+				}
+				if s.reason == "" {
+					started++
+				}
+			}
+			if len(e.runs.started) != started {
+				t.Errorf("%d runs, want %d", len(e.runs.started), started)
+			}
+			if started == 0 && len(e.runs.started) != 0 {
+				t.Error("a refused wake started a run")
+			}
+		})
+	}
+}
+
+func TestARefusedWakeIsRecordedToldAndRateLimited(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	trigger := e.trigger("Ed", agent, schedule(3600))
+	if _, err := e.service.Pause(t.Context(), e.people["Ed"], e.id(agent)); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "because", Key: "a"})
+	if err != nil || first.Outcome != OutcomeRefused || first.Reason != string(StatePaused) {
+		t.Fatalf("first %+v %v, want refused for paused", first, err)
+	}
+	second, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "again", Key: "b"})
+	if err != nil || second.ID.Valid {
+		t.Fatalf("second %+v %v, want no second record inside the spacing", second, err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM activity WHERE type = 'saved_agent.wake_refused'`); n != "1" {
+		t.Errorf("%s refusal rows, want 1", n)
+	}
+	items := e.inbox("Eve")
+	if len(items) != 1 || items[0].Reason != activity.ReasonSavedAgentWake || !strings.Contains(items[0].Excerpt, "paused") {
+		t.Errorf("Eve's inbox %+v, want the refusal with its reason", items)
+	}
+
+	e.at(e.service.now().Add(11 * time.Minute))
+	third, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "later", Key: "c"})
+	if err != nil || !third.ID.Valid {
+		t.Errorf("third %+v %v, want a new record after the spacing", third, err)
+	}
+	if len(e.runs.started) != 0 {
+		t.Error("a paused agent ran")
+	}
+}
+
+func TestATriggerOnAnAgentWhoseOwnerIsGoneStartsNothing(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	e.trigger("Ed", agent, schedule(60))
+	delete(e.known, e.people["Ed"].ID)
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Error("an agent whose owner is gone ran")
+	}
+	if got, err := e.service.Get(t.Context(), e.people["Ada"], e.id(agent)); err != nil || got.State != StateStoppedLostAccess {
+		t.Errorf("state %v %v, want stopped_lost_access", got.State, err)
+	}
+}
+
+func TestATriggerOnAnAgentWhoseOwnerLostAccessStartsNothing(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", Input{Name: "Checkout watcher", Instructions: "x", DatasourceUIDs: []string{"loki"}})
+	e.trigger("Ed", agent, schedule(60))
+	e.hidden["loki"] = true
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Error("an agent whose owner lost a datasource ran")
+	}
+	got := e.wakes(agent)
+	if len(got) != 1 || got[0].Outcome != OutcomeRefused || got[0].Reason != string(StateStoppedLostAccess) {
+		t.Errorf("wakes %+v, want one refusal for lost access", got)
+	}
+}
+
+func TestAFailedRunStartIsRecordedAsARefusedWake(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	trigger := e.trigger("Ed", agent, schedule(3600))
+	e.runs.failure = errors.New("queue is down")
+
+	got, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "because", Key: "a"})
+	if err != nil || got.Outcome != OutcomeRefused || got.Reason != ReasonStartFailed {
+		t.Errorf("wake %+v %v, want refused with start_failed", got, err)
+	}
+}
+
+func TestCreatingTriggersFollowsTheModeOfTheServerAndTheLimits(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+
+	if got := e.trigger("Ed", agent, schedule(60)); got.State != TriggerActive {
+		t.Errorf("state %q on a replay server, want active", got.State)
+	}
+	e.service.TriggersStartPaused = true
+	started := e.trigger("Ed", agent, schedule(60))
+	if started.State != TriggerPaused {
+		t.Fatalf("state %q on a real provider, want paused", started.State)
+	}
+	e.after(5 * time.Minute)
+	e.evaluate()
+	if n := len(e.runs.started); n != 1 {
+		t.Errorf("%d runs, want only the active trigger's", n)
+	}
+	active := TriggerActive
+	got, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], e.id(agent), mustUUID(t, started.ID), TriggerPatch{State: &active})
+	if err != nil || got.State != TriggerActive {
+		t.Errorf("a person turning it on: %+v %v", got, err)
+	}
+
+	for len(e.mustList(agent)) < MaxTriggersPerAgent {
+		e.trigger("Ed", agent, schedule(60))
+	}
+	_, err = e.service.CreateTrigger(t.Context(), e.people["Ed"], e.id(agent), schedule(60))
+	wantInvalid(t, err, CodeTriggerLimit)
+}
+
+func (e *triggerEnv) mustList(agent Agent) []Trigger {
+	e.t.Helper()
+	got, err := e.service.ListTriggers(e.t.Context(), e.people["Ed"], e.id(agent))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got
+}
+
+func mustUUID(t *testing.T, s string) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := id.Scan(s); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestAWorkspaceHoldsAtMostTwoHundredRuleTriggers(t *testing.T) {
+	e := newTriggerEnv(t)
+	for i := range MaxRulesPerWorkspace / MaxTriggersPerAgent {
+		filled := e.create("Ed", basic(fmt.Sprintf("Watcher %d", i)))
+		for range MaxTriggersPerAgent {
+			_, err := e.d.DB.Queries().InsertAgentTrigger(t.Context(), dbsqlc.InsertAgentTriggerParams{
+				AgentID: e.id(filled), Kind: KindRule, Filter: []byte(`{}`), State: TriggerPaused,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	agent := e.create("Ed", basic("Checkout watcher"))
+
+	_, err := e.service.CreateTrigger(t.Context(), e.people["Ed"], e.id(agent), ruleInput("checkout", 5))
+	wantInvalid(t, err, CodeTriggerLimit)
+	if _, err := e.service.CreateTrigger(t.Context(), e.people["Ed"], e.id(agent), schedule(60)); err != nil {
+		t.Errorf("a schedule is not a rule: %v", err)
+	}
+}
+
+func TestTriggerInputIsCheckedBeforeItIsStored(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", Input{Name: "Checkout watcher", Instructions: "x", DatasourceUIDs: []string{"loki"}})
+	longCooldown := int(MaxCooldown/time.Second) + 1
+	badRule := func(change func(*RuleFilter)) TriggerInput {
+		in := ruleInput("checkout", 5)
+		in.Rule.DatasourceUID = "loki"
+		change(in.Rule)
+		return in
+	}
+	folder := "0190a5c0-0000-7000-8000-0000000000ff"
+
+	for name, c := range map[string]struct {
+		in   TriggerInput
+		code string
+	}{
+		"a schedule under a minute":          {schedule(30), CodeInvalidTrigger},
+		"a schedule over a week":             {schedule(int(MaxInterval/time.Second) + 1), CodeInvalidTrigger},
+		"an unknown kind":                    {TriggerInput{Kind: "cron"}, CodeInvalidTrigger},
+		"a schedule without an interval":     {TriggerInput{Kind: KindSchedule}, CodeInvalidTrigger},
+		"a cooldown past a week":             {TriggerInput{Kind: KindSchedule, Schedule: &ScheduleFilter{IntervalSeconds: 60}, CooldownSeconds: &longCooldown}, CodeInvalidTrigger},
+		"an event with no types":             {eventInput(), CodeInvalidTrigger},
+		"an unknown event type":              {eventInput("made.up"), CodeInvalidTrigger},
+		"an administrative event type":       {eventInput(activity.TypeUserRoleChanged), CodeInvalidTrigger},
+		"an event on a bad folder id":        {TriggerInput{Kind: KindEvent, Event: &EventFilter{Types: []string{activity.TypeObservationCreated}, FolderID: "x"}}, CodeInvalidTrigger},
+		"an event on a folder not readable":  {TriggerInput{Kind: KindEvent, Event: &EventFilter{Types: []string{activity.TypeObservationCreated}, FolderID: folder}}, CodeScopeNotRead},
+		"an event on an observation hidden":  {TriggerInput{Kind: KindEvent, Event: &EventFilter{Types: []string{activity.TypeObservationCreated}, ObservationID: folder}}, CodeScopeNotRead},
+		"a rule with an unknown signal":      {badRule(func(r *RuleFilter) { r.Signal = "cpu" }), CodeInvalidTrigger},
+		"a rule with a bad service":          {badRule(func(r *RuleFilter) { r.Service = "a{b}" }), CodeInvalidTrigger},
+		"a rule with a bad comparison":       {badRule(func(r *RuleFilter) { r.Comparison = "equal" }), CodeInvalidTrigger},
+		"a rule with a hold over six hours":  {badRule(func(r *RuleFilter) { r.HoldSeconds = 7 * 3600 }), CodeInvalidTrigger},
+		"a rule on another datasource":       {ruleInput("checkout", 5), CodeInvalidTrigger},
+		"a rule with an interval of seconds": {badRule(func(r *RuleFilter) { r.IntervalSeconds = 10 }), CodeInvalidTrigger},
+	} {
+		_, err := e.service.CreateTrigger(t.Context(), e.people["Ed"], e.id(agent), c.in)
+		var invalid *InvalidInputError
+		if !errors.As(err, &invalid) || invalid.Code != c.code {
+			t.Errorf("%s: %v, want %s", name, err, c.code)
+		}
+	}
+	if n := len(e.mustList(agent)); n != 0 {
+		t.Errorf("%d triggers stored from refused input", n)
+	}
+}
+
+func TestOnlyTheOwnerOrAnAdminChangesTriggers(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	made := e.trigger("Ed", agent, schedule(60))
+
+	if _, err := e.service.CreateTrigger(t.Context(), e.people["Eve"], e.id(agent), schedule(60)); err == nil {
+		t.Error("another editor made a trigger")
+	}
+	if _, err := e.service.CreateTrigger(t.Context(), e.people["Vic"], e.id(agent), schedule(60)); err == nil {
+		t.Error("a viewer made a trigger")
+	}
+	if err := e.service.DeleteTrigger(t.Context(), e.people["Eve"], e.id(agent), mustUUID(t, made.ID)); err == nil {
+		t.Error("another editor deleted a trigger")
+	}
+	if _, err := e.service.ListTriggers(t.Context(), e.people["Eve"], e.id(agent)); err == nil {
+		t.Error("another editor listed triggers")
+	}
+	if _, err := e.service.CreateTrigger(t.Context(), e.people["Ada"], e.id(agent), schedule(120)); err != nil {
+		t.Errorf("an Admin: %v", err)
+	}
+	if runs := len(e.runs.started); runs != 0 {
+		t.Errorf("%d runs started by changing triggers", runs)
+	}
+}
+
+func TestUpdatingAndDeletingATriggerIsAuditedAndRearmed(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	made := e.trigger("Ed", agent, eventInput(activity.TypeObservationCreated))
+	id, agentID := mustUUID(t, made.ID), e.id(agent)
+	before := e.row(made)
+
+	if _, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, id, TriggerPatch{}); !errors.Is(err, ErrNothingChanged) {
+		t.Errorf("an empty patch: %v", err)
+	}
+	paused := TriggerPaused
+	if _, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, id, TriggerPatch{State: &paused}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "While paused"}); err != nil {
+		t.Fatal(err)
+	}
+	active := TriggerActive
+	if _, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, id, TriggerPatch{State: &active}); err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Error("an event from while the trigger was paused woke the agent after resume")
+	}
+	if after := e.row(made); after.CursorSeq.Int64 < before.CursorSeq.Int64 {
+		t.Errorf("cursor moved back from %d to %d", before.CursorSeq.Int64, after.CursorSeq.Int64)
+	}
+	cooldown := 120
+	got, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, id, TriggerPatch{
+		Event: &EventFilter{Types: []string{activity.TypeObservationUpdated}}, CooldownSeconds: &cooldown,
+	})
+	if err != nil || got.Event.Types[0] != activity.TypeObservationUpdated || got.CooldownSeconds != 120 {
+		t.Fatalf("updated %+v %v", got, err)
+	}
+	if err := e.service.DeleteTrigger(t.Context(), e.people["Ed"], agentID, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.service.DeleteTrigger(t.Context(), e.people["Ed"], agentID, id); !errors.Is(err, ErrTriggerNotFound) {
+		t.Errorf("a second delete: %v", err)
+	}
+	if _, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, id, TriggerPatch{State: &paused}); !errors.Is(err, ErrTriggerNotFound) {
+		t.Errorf("updating a deleted trigger: %v", err)
+	}
+	for action, want := range map[string]int{
+		"saved_agent.trigger_create": 1, "saved_agent.trigger_pause": 1, "saved_agent.trigger_resume": 1,
+		"saved_agent.trigger_update": 1, "saved_agent.trigger_delete": 1,
+	} {
+		if got := len(e.d.AuditEvents(t, action)); got != want {
+			t.Errorf("%d %s events, want %d", got, action, want)
+		}
+	}
+}
+
+func TestDeletingAnAgentRemovesItsTriggersAndWakes(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	trigger := e.trigger("Ed", agent, schedule(3600))
+	if _, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "because", Key: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.service.Delete(t.Context(), e.people["Ed"], e.id(agent)); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.scalar(`SELECT (SELECT count(*) FROM agent_triggers) + (SELECT count(*) FROM agent_trigger_firings) || ''`); n != "0" {
+		t.Errorf("%s trigger rows left behind", n)
+	}
+}
+
+func TestWakesPageNewestFirstAndFilterByTrigger(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	a := e.trigger("Ed", agent, schedule(3600))
+	b := e.trigger("Ed", agent, schedule(7200))
+	for i, trigger := range []Trigger{a, b, a} {
+		if _, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger), Summary: "because", Key: string(rune('a' + i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, next, err := e.service.Wakes(t.Context(), e.people["Ed"], e.id(agent), nil, "", 2)
+	if err != nil || len(page) != 2 || next == "" {
+		t.Fatalf("page %+v next %q %v", page, next, err)
+	}
+	rest, next, err := e.service.Wakes(t.Context(), e.people["Ed"], e.id(agent), nil, next, 2)
+	if err != nil || len(rest) != 1 || next != "" {
+		t.Fatalf("rest %+v next %q %v", rest, next, err)
+	}
+	only := mustUUID(t, a.ID)
+	if got, _, _ := e.service.Wakes(t.Context(), e.people["Ed"], e.id(agent), &only, "", 10); len(got) != 2 {
+		t.Errorf("%d wakes of one trigger, want 2", len(got))
+	}
+	if _, _, err := e.service.Wakes(t.Context(), e.people["Ed"], e.id(agent), nil, "garbage", 10); !errors.Is(err, ErrInvalidCursor) {
+		t.Errorf("a bad cursor: %v", err)
+	}
+	listed := e.mustList(agent)
+	if len(listed) != 2 || listed[0].Last == nil || listed[0].Last.Outcome != OutcomeWoke {
+		t.Errorf("triggers %+v, want each with its last firing", listed)
+	}
+}
+
+func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	id := e.id(agent)
+	e.spend(agent, "succeeded", `{"cost_usd":0.4,"model_calls":3}`, "", e.base.Add(-time.Hour))
+	hour := 3600
+	runsBefore := e.scalar(`SELECT count(*)::text FROM agent_requests`)
+
+	every := schedule(3600)
+	every.CooldownSeconds = &hour
+	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every)
+	if err != nil || got.Kind != KindSchedule || got.WouldWake != 168 || got.To.Sub(got.From) != BacktestWindow {
+		t.Fatalf("schedule backtest %+v %v, want 168 wakes over 7 days", got, err)
+	}
+	if got.EstimatedUSD == nil || *got.EstimatedUSD < 0.4*168-1e-6 || got.UpperBoundUSD != DefaultCostCapUSD*168 {
+		t.Errorf("schedule cost %+v, want the estimate from past runs and the cap as the upper bound", got)
+	}
+
+	for range 3 {
+		if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "Seen"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.after(time.Hour)
+	zero := 0
+	events := eventInput(activity.TypeObservationCreated)
+	events.CooldownSeconds = &zero
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events); err != nil || got.Matching < 3 || got.WouldWake != got.Matching {
+		t.Errorf("event backtest %+v %v, want every recent event", got, err)
+	}
+	events.CooldownSeconds = &hour
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events); err != nil || got.WouldWake != 1 {
+		t.Errorf("event backtest with a cooldown %+v %v, want one wake", got, err)
+	}
+
+	e.rules.value = func(_ string, at time.Time) float64 {
+		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
+			return 9
+		}
+		return 1
+	}
+	rule := ruleInput("checkout", 5)
+	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, rule)
+	if err != nil || got.Threshold == nil || *got.Threshold != 5 || len(got.Series) == 0 || got.WouldWake < 3 || got.WouldWake > 4 {
+		t.Errorf("rule backtest %+v %v, want the series and a few episodes", got, err)
+	}
+	e.rules.readErr = signals.ErrNoData
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule); err != nil || !got.NoData || got.WouldWake != 0 {
+		t.Errorf("rule backtest with no data %+v %v", got, err)
+	}
+	e.rules.readErr = errors.New("down")
+	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule); err == nil {
+		t.Error("a failing read gave a backtest")
+	}
+
+	if after := e.scalar(`SELECT count(*)::text FROM agent_requests`); after != runsBefore || len(e.runs.started) != 0 {
+		t.Errorf("backtests changed runs from %s to %s or started %d", runsBefore, after, len(e.runs.started))
+	}
+	if n := len(e.mustList(agent)); n != 0 {
+		t.Errorf("%d triggers stored by backtests", n)
+	}
+	if _, err := e.service.Backtest(t.Context(), e.people["Eve"], id, every); err == nil {
+		t.Error("another editor ran a backtest")
+	}
+	_, err = e.service.Backtest(t.Context(), e.people["Ed"], id, schedule(5))
+	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestTheTriggerAPISavesListsBacktestsAndDeletes(t *testing.T) {
+	e := newTriggerEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"x"}`), http.StatusCreated)
+	base := "/saved-agents/" + created["id"].(string)
+
+	made := decodeBody(t, e.do("Ed", http.MethodPost, base+"/triggers", `{"kind":"schedule","schedule":{"interval_seconds":300},"cooldown_seconds":0}`), http.StatusCreated)
+	id := made["id"].(string)
+	if made["kind"] != "schedule" || made["state"] != "active" || made["next_due_at"] == nil || made["last_firing"] != nil {
+		t.Errorf("created %v", made)
+	}
+	list := decodeBody(t, e.do("Ed", http.MethodGet, base+"/triggers", ""), http.StatusOK)["triggers"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("list %v", list)
+	}
+	patched := decodeBody(t, e.do("Ed", http.MethodPatch, base+"/triggers/"+id, `{"state":"paused"}`), http.StatusOK)
+	if patched["state"] != "paused" {
+		t.Errorf("patched %v", patched)
+	}
+	back := decodeBody(t, e.do("Ed", http.MethodPost, base+"/triggers/backtest", `{"kind":"schedule","schedule":{"interval_seconds":3600},"cooldown_seconds":0}`), http.StatusOK)
+	if back["would_wake"] != 168.0 || back["upper_bound_spend_usd"] == nil {
+		t.Errorf("backtest %v", back)
+	}
+	wakes := decodeBody(t, e.do("Ed", http.MethodGet, base+"/wakes", ""), http.StatusOK)
+	if got := wakes["wakes"].([]any); len(got) != 0 || wakes["next_cursor"] != nil {
+		t.Errorf("wakes %v", wakes)
+	}
+
+	for name, c := range map[string]struct {
+		as, method, target, body string
+		status                   int
+		code                     string
+	}{
+		"a bad interval":        {"Ed", http.MethodPost, base + "/triggers", `{"kind":"schedule","schedule":{"interval_seconds":5}}`, http.StatusUnprocessableEntity, CodeInvalidTrigger},
+		"a body that is not it": {"Ed", http.MethodPost, base + "/triggers", `{"kind":`, http.StatusBadRequest, "invalid_request"},
+		"an empty patch":        {"Ed", http.MethodPatch, base + "/triggers/" + id, `{}`, http.StatusBadRequest, "invalid_request"},
+		"an unknown trigger":    {"Ed", http.MethodPatch, base + "/triggers/0190a5c0-0000-7000-8000-0000000000ff", `{"state":"active"}`, http.StatusNotFound, "not_found"},
+		"a bad trigger id":      {"Ed", http.MethodDelete, base + "/triggers/x", "", http.StatusBadRequest, "invalid_request"},
+		"someone else's agent":  {"Eve", http.MethodGet, base + "/triggers", "", http.StatusNotFound, "not_found"},
+		"a viewer saving":       {"Vic", http.MethodPost, base + "/triggers", `{"kind":"schedule","schedule":{"interval_seconds":60}}`, http.StatusNotFound, "not_found"},
+		"a bad wakes cursor":    {"Ed", http.MethodGet, base + "/wakes?cursor=zz", "", http.StatusBadRequest, "invalid_request"},
+	} {
+		got := decodeBody(t, e.do(c.as, c.method, c.target, c.body), c.status)
+		if got["code"] != c.code {
+			t.Errorf("%s: code %v, want %s", name, got["code"], c.code)
+		}
+	}
+	decodeBody(t, e.do("Ed", http.MethodDelete, base+"/triggers/"+id, ""), http.StatusNoContent)
+	decodeBody(t, e.do("Ed", http.MethodDelete, base+"/triggers/"+id, ""), http.StatusNotFound)
+}
+
+func TestReasonTextNamesEveryRefusalReason(t *testing.T) {
+	for _, reason := range []string{
+		string(StatePaused), string(StatePausedBudget), string(StatePausedAdmin), string(StateStoppedLostAccess),
+		ReasonHopLimit, ReasonCooldown, ReasonDuplicate, ReasonBudgetSpent, ReasonModelUnpriced, ReasonStartFailed,
+	} {
+		if ReasonText(reason) == "" {
+			t.Errorf("reason %q has no text", reason)
+		}
+	}
+	if got := shorten(strings.Repeat("é", 400), maxSummaryRunes); len([]rune(got)) != maxSummaryRunes {
+		t.Errorf("shortened to %d runes, want %d", len([]rune(got)), maxSummaryRunes)
+	}
+	if got := shorten("short", maxSummaryRunes); got != "short" {
+		t.Errorf("shortened %q", got)
+	}
+}
+
+func TestAnEventTriggerWithoutACursorParksAtTheHeadBeforeItReadsAnything(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	made, err := e.d.DB.Queries().InsertAgentTrigger(t.Context(), dbsqlc.InsertAgentTriggerParams{
+		AgentID: e.id(agent), Kind: KindEvent, Filter: []byte(`{"types":["observation.created"]}`), State: TriggerActive,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if got := e.row(triggerOf(made)); !got.CursorXid.Valid || len(e.runs.started) != 0 {
+		t.Errorf("cursor %+v with %d runs, want it parked and nothing woken", got.CursorXid, len(e.runs.started))
+	}
+}
+
+func TestARuleWhoseServiceFellOutOfTheSharedReadIsReadOnItsOwn(t *testing.T) {
+	e := newTriggerEnv(t)
+	e.rules.capped = true
+	e.rules.value = constant(9)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	e.trigger("Ed", agent, ruleInput("checkout", 5))
+
+	e.after(2 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 1 || len(e.rules.reads) != 2 || e.rules.reads[1].Service != "checkout" {
+		t.Errorf("%d runs and reads %+v, want a read of the one service after the shared one was cut", len(e.runs.started), e.rules.reads)
+	}
+}
+
+func TestUpdatingARuleOrAScheduleRearmsIt(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout watcher"))
+	rule := e.trigger("Ed", agent, ruleInput("checkout", 5))
+	every := e.trigger("Ed", agent, schedule(3600))
+	agentID := e.id(agent)
+
+	changed := *ruleInput("checkout", 50).Rule
+	got, err := e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, mustUUID(t, rule.ID), TriggerPatch{Rule: &changed})
+	if err != nil || got.Rule.Threshold != 50 || got.RuleStatus.State != RuleOK || got.RuleStatus.Value != nil {
+		t.Errorf("rule %+v %v, want the new threshold and a fresh state", got, err)
+	}
+	faster := ScheduleFilter{IntervalSeconds: 60}
+	got, err = e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, mustUUID(t, every.ID), TriggerPatch{Schedule: &faster})
+	if err != nil || got.Schedule.IntervalSeconds != 60 || got.NextDueAt == nil || !got.NextDueAt.Before(e.base.Add(2*time.Minute)) {
+		t.Errorf("schedule %+v %v, want it due within a minute", got, err)
+	}
+	bad := ScheduleFilter{IntervalSeconds: 5}
+	_, err = e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, mustUUID(t, every.ID), TriggerPatch{Schedule: &bad})
+	wantInvalid(t, err, CodeInvalidTrigger)
+	stray := "paused"
+	_, err = e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, mustUUID(t, every.ID), TriggerPatch{State: &stray, Event: &EventFilter{}})
+	wantInvalid(t, err, CodeInvalidTrigger)
+	odd := "sleeping"
+	_, err = e.service.UpdateTrigger(t.Context(), e.people["Ed"], agentID, mustUUID(t, every.ID), TriggerPatch{State: &odd})
+	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestTheTriggerAPIShowsRulesEventsLastFiringsAndWhyAWakeWasRefused(t *testing.T) {
+	e := newTriggerEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"x"}`), http.StatusCreated)
+	base := "/saved-agents/" + created["id"].(string)
+	observation := created["observation_id"].(string)
+
+	rule := decodeBody(t, e.do("Ed", http.MethodPost, base+"/triggers", `{"kind":"rule","cooldown_seconds":0,"rule":{"datasource_uid":"prom","signal":"error_rate","service":"checkout","comparison":"above","threshold":5,"hold_seconds":0,"interval_seconds":60}}`), http.StatusCreated)
+	if rule["rule_status"].(map[string]any)["state"] != "ok" || rule["rule"].(map[string]any)["threshold"] != 5.0 {
+		t.Errorf("rule %v", rule)
+	}
+	event := decodeBody(t, e.do("Ed", http.MethodPost, base+"/triggers", `{"kind":"event","event":{"types":["observation.created","observation.created"],"observation_id":"`+observation+`"}}`), http.StatusCreated)
+	if got := event["event"].(map[string]any); len(got["types"].([]any)) != 1 || got["observation_id"] != observation || got["folder_id"] != nil {
+		t.Errorf("event %v", got)
+	}
+	patched := decodeBody(t, e.do("Ed", http.MethodPatch, base+"/triggers/"+event["id"].(string), `{"event":{"types":["observation.updated"]},"cooldown_seconds":60}`), http.StatusOK)
+	if patched["cooldown_seconds"] != 60.0 || patched["event"].(map[string]any)["types"].([]any)[0] != "observation.updated" {
+		t.Errorf("patched %v", patched)
+	}
+	decodeBody(t, e.do("Ed", http.MethodPatch, base+"/triggers/"+rule["id"].(string), `{"rule":{"datasource_uid":"prom","signal":"p95_latency_ms","service":"cart","comparison":"below","threshold":1,"interval_seconds":120}}`), http.StatusOK)
+
+	decodeBody(t, e.do("Ed", http.MethodPost, base+"/pause", ""), http.StatusOK)
+	trigger := e.mustList(Agent{ID: created["id"].(string)})
+	if err := e.service.EvaluateTriggers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	first, err := e.service.Wake(t.Context(), Cause{Trigger: e.row(trigger[0]), Summary: "because", Key: "k"})
+	if err != nil || first.Outcome != OutcomeRefused {
+		t.Fatalf("wake %+v %v", first, err)
+	}
+	wakes := decodeBody(t, e.do("Ed", http.MethodGet, base+"/wakes?trigger_id="+trigger[0].ID, ""), http.StatusOK)["wakes"].([]any)
+	if len(wakes) != 1 || wakes[0].(map[string]any)["reason"] != "paused" || wakes[0].(map[string]any)["reason_text"] != "the agent is paused" {
+		t.Errorf("wakes %v, want the refusal with its reason", wakes)
+	}
+	listed := decodeBody(t, e.do("Ed", http.MethodGet, base+"/triggers", ""), http.StatusOK)["triggers"].([]any)
+	if listed[0].(map[string]any)["last_firing"] == nil {
+		t.Errorf("triggers %v, want the last firing", listed)
+	}
+	decodeBody(t, e.do("Ed", http.MethodGet, base+"/wakes?trigger_id=x", ""), http.StatusBadRequest)
+
+	e.rules.value = constant(9)
+	back := decodeBody(t, e.do("Ed", http.MethodPost, base+"/triggers/backtest", `{"kind":"rule","cooldown_seconds":0,"rule":{"datasource_uid":"prom","signal":"error_rate","service":"checkout","comparison":"above","threshold":5,"interval_seconds":60}}`), http.StatusOK)
+	if back["threshold"] != 5.0 || len(back["series"].([]any)) == 0 || back["would_wake"] != 1.0 {
+		t.Errorf("rule backtest %v, want the series and one episode", back["would_wake"])
+	}
+}
