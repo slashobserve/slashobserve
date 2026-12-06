@@ -233,7 +233,7 @@ func (s *Service) cliAuthorize(c *gin.Context) {
 			CodeChallenge: in.challenge,
 			Label:         in.label,
 			BrowserHash:   opaquetoken.Hash(browser),
-			ExpiresAt:     pgtype.Timestamptz{Time: time.Now().Add(cliRequestTTL), Valid: true},
+			TtlSeconds:    cliRequestTTL.Seconds(),
 			MaxPending:    maxPendingCLILogins,
 		})
 		if err != nil {
@@ -366,7 +366,7 @@ func (s *Service) approveCLILogin(c *gin.Context) {
 			UserID:      row.UserID,
 			BrowserHash: browser,
 			CodeHash:    codeHash,
-			ExpiresAt:   pgtype.Timestamptz{Time: time.Now().Add(cliCodeTTL), Valid: true},
+			TtlSeconds:  cliCodeTTL.Seconds(),
 		})
 		if err != nil {
 			return err
@@ -459,7 +459,7 @@ func (s *Service) cliExchange(c *gin.Context) {
 		return
 	}
 	switch {
-	case !pending.ExpiresAt.Time.After(time.Now()):
+	case !pending.Live:
 		s.refuseCLILogin(c, http.StatusBadRequest, "invalid_grant", "the sign-in code expired; run observe login --browser again")
 		return
 	case in.RedirectURI != pending.RedirectUri || !pkce.Matches(in.CodeVerifier, pending.CodeChallenge):

@@ -12,14 +12,14 @@ import (
 )
 
 const approveCLILoginRequest = `-- name: ApproveCLILoginRequest :one
-UPDATE cli_login_requests SET code_hash = $1, expires_at = $2
+UPDATE cli_login_requests SET code_hash = $1, expires_at = now() + make_interval(secs => $2::double precision)
 WHERE id = $3 AND user_id = $4 AND browser_hash = $5 AND code_hash IS NULL AND expires_at > now()
 RETURNING redirect_uri, state
 `
 
 type ApproveCLILoginRequestParams struct {
 	CodeHash    []byte
-	ExpiresAt   pgtype.Timestamptz
+	TtlSeconds  float64
 	ID          pgtype.UUID
 	UserID      pgtype.UUID
 	BrowserHash []byte
@@ -33,7 +33,7 @@ type ApproveCLILoginRequestRow struct {
 func (q *Queries) ApproveCLILoginRequest(ctx context.Context, arg ApproveCLILoginRequestParams) (ApproveCLILoginRequestRow, error) {
 	row := q.db.QueryRow(ctx, approveCLILoginRequest,
 		arg.CodeHash,
-		arg.ExpiresAt,
+		arg.TtlSeconds,
 		arg.ID,
 		arg.UserID,
 		arg.BrowserHash,
@@ -45,7 +45,7 @@ func (q *Queries) ApproveCLILoginRequest(ctx context.Context, arg ApproveCLILogi
 
 const consumeCLILoginCode = `-- name: ConsumeCLILoginCode :one
 DELETE FROM cli_login_requests WHERE code_hash = $1
-RETURNING user_id, redirect_uri, code_challenge, label, expires_at
+RETURNING user_id, redirect_uri, code_challenge, label, expires_at > now() AS live
 `
 
 type ConsumeCLILoginCodeRow struct {
@@ -53,7 +53,7 @@ type ConsumeCLILoginCodeRow struct {
 	RedirectUri   string
 	CodeChallenge string
 	Label         pgtype.Text
-	ExpiresAt     pgtype.Timestamptz
+	Live          bool
 }
 
 func (q *Queries) ConsumeCLILoginCode(ctx context.Context, codeHash []byte) (ConsumeCLILoginCodeRow, error) {
@@ -64,14 +64,14 @@ func (q *Queries) ConsumeCLILoginCode(ctx context.Context, codeHash []byte) (Con
 		&i.RedirectUri,
 		&i.CodeChallenge,
 		&i.Label,
-		&i.ExpiresAt,
+		&i.Live,
 	)
 	return i, err
 }
 
 const createCLILoginRequest = `-- name: CreateCLILoginRequest :one
 INSERT INTO cli_login_requests (user_id, redirect_uri, state, code_challenge, label, browser_hash, expires_at)
-SELECT $1, $2, $3, $4, $5, $6, $7
+SELECT $1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7::double precision)
 WHERE (SELECT count(*) FROM cli_login_requests WHERE user_id = $1 AND code_hash IS NULL AND expires_at > now()) < $8::bigint
 RETURNING id
 `
@@ -83,7 +83,7 @@ type CreateCLILoginRequestParams struct {
 	CodeChallenge string
 	Label         pgtype.Text
 	BrowserHash   []byte
-	ExpiresAt     pgtype.Timestamptz
+	TtlSeconds    float64
 	MaxPending    int64
 }
 
@@ -95,7 +95,7 @@ func (q *Queries) CreateCLILoginRequest(ctx context.Context, arg CreateCLILoginR
 		arg.CodeChallenge,
 		arg.Label,
 		arg.BrowserHash,
-		arg.ExpiresAt,
+		arg.TtlSeconds,
 		arg.MaxPending,
 	)
 	var id pgtype.UUID

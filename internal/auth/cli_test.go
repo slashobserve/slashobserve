@@ -12,8 +12,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 )
 
 const testChallenge = "roZp3U1RTug-PMbMWN4Ihczk_WW2r3icDyJEBoCA56Q"
@@ -345,7 +348,11 @@ func TestACLISignInCodeWorksOnceForItsVerifierAndRedirect(t *testing.T) {
 
 	c, code = approved()
 	e.d.Exec(t, `UPDATE cli_login_requests SET expires_at = now() - interval '1 second' WHERE code_hash IS NOT NULL`)
-	refused("an expired code", e.exchangeCLI(c, code), "invalid_grant")
+	expired := e.exchangeCLI(c, code)
+	refused("an expired code", expired, "invalid_grant")
+	if got := decode(t, expired)["error"]; got != "the sign-in code expired; run observe login --browser again" {
+		t.Errorf("an expired code says %q", got)
+	}
 
 	c, code = approved()
 	refused("a code sent with a token", e.exchangeCLI(c, code, "Bearer sok_"+strings.Repeat("a", 43)), "invalid_request")
@@ -360,6 +367,48 @@ func TestACLISignInCodeWorksOnceForItsVerifierAndRedirect(t *testing.T) {
 	}
 	if denied != 7 {
 		t.Errorf("%d refused exchanges recorded, want 7", denied)
+	}
+}
+
+func TestACLISignInCodeExpiresByTheDatabaseClock(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.signIn("root@example.com")
+	var user pgtype.UUID
+	if err := user.Scan(e.one(`SELECT id::text FROM users WHERE email = 'root@example.com'`)); err != nil {
+		t.Fatal(err)
+	}
+	browser, codeHash := opaquetoken.Hash("browser"), opaquetoken.Hash("code")
+	liveAfter := func(codeTTL float64) bool {
+		t.Helper()
+		var live bool
+		err := e.d.InTx(t.Context(), func(q *dbsqlc.Queries) error {
+			id, err := q.CreateCLILoginRequest(t.Context(), dbsqlc.CreateCLILoginRequestParams{
+				UserID: user, RedirectUri: "http://127.0.0.1:43123/callback", State: "s", CodeChallenge: testChallenge,
+				BrowserHash: browser, TtlSeconds: cliRequestTTL.Seconds(), MaxPending: maxPendingCLILogins,
+			})
+			if err != nil {
+				return err
+			}
+			if _, err := q.ApproveCLILoginRequest(t.Context(), dbsqlc.ApproveCLILoginRequestParams{
+				ID: id, UserID: user, BrowserHash: browser, CodeHash: codeHash, TtlSeconds: codeTTL,
+			}); err != nil {
+				return err
+			}
+			pending, err := q.ConsumeCLILoginCode(t.Context(), codeHash)
+			live = pending.Live
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return live
+	}
+	if liveAfter(0) {
+		t.Error("a code that ends at the database's own now is still live")
+	}
+	if !liveAfter(cliCodeTTL.Seconds()) {
+		t.Error("a fresh code is not live")
 	}
 }
 
