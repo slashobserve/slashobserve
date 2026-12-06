@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { forgetHomeChecked } from "@/home/home-dashboard"
 import { getSession, loginHref, sessionEnded } from "@/lib/auth"
 import { cn } from "@/lib/utils"
+import { leavesBase } from "@/lib/workspace-base"
 
 type LoginSearch = {
   return_to?: string | undefined
@@ -46,7 +47,11 @@ export const Route = createFileRoute("/login")({
     try {
       const session = await getSession()
       if (session.authenticated) {
-        throw redirect({ href: localPath(search.return_to) })
+        const target = localPath(search.return_to)
+        throw redirect({
+          href: target,
+          reloadDocument: leavesBase(target),
+        })
       }
       forgetHomeChecked()
     } catch (error) {

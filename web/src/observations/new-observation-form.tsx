@@ -13,6 +13,7 @@ import { asDashboardSpec, latestDashboardQuery } from "@/dashboards/queries"
 import { datasourcesQuery } from "@/datasources/queries"
 import { observationLink } from "@/lib/links"
 import { cleanText, lineRule, textError } from "@/lib/user-text"
+import { appUrl } from "@/lib/workspace-base"
 import { useAgentInfo, useCreateObserveRequest } from "@/observe/queries"
 
 import { FolderSelect } from "./folder-select"
@@ -236,7 +237,7 @@ export function NewObservationForm({
       const observationId = envelope.observation.id
       await followUps({
         observationId,
-        links: noteLinks(text, window.location.origin),
+        links: noteLinks(text, appUrl("")),
         prompt: agentStart ? text || cleanText(title) : null,
       })
       void navigate(observationLink(observationId))

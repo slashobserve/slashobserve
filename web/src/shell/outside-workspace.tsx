@@ -1,0 +1,50 @@
+import { Button, buttonVariants } from "@/components/ui/button"
+import { useDocumentTitle } from "@/lib/document-title"
+import { cn } from "@/lib/utils"
+import { base } from "@/lib/workspace-base"
+
+import { useSignOut } from "./use-sign-out"
+
+export class OutsideWorkspace extends Error {
+  constructor() {
+    super("signed in outside this workspace")
+    this.name = "OutsideWorkspace"
+  }
+}
+
+export function OutsideWorkspacePage({
+  workspaceBase = base,
+}: {
+  workspaceBase?: string
+}) {
+  const named = workspaceBase !== ""
+  const title = named
+    ? "Workspace not found"
+    : "You are not a member of any workspace"
+  useDocumentTitle(`${title} - SlashObserve`)
+  const { signOut, pending } = useSignOut()
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      <p className="max-w-md text-sm text-muted-foreground">
+        {named
+          ? "This workspace does not exist, or you are not a member of it."
+          : "Ask an Admin to invite you to a workspace, then sign in again."}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {named ? (
+          <a href="/" className={cn(buttonVariants({ variant: "outline" }))}>
+            Go to your workspace
+          </a>
+        ) : null}
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() => void signOut()}
+        >
+          Sign out
+        </Button>
+      </div>
+    </main>
+  )
+}

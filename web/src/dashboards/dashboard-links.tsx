@@ -26,6 +26,7 @@ import {
 } from "@/panels/field-config"
 import { dashlistSearch } from "@/panels/dashlist/dashlist-links"
 import type { TimeOptions } from "@/lib/time"
+import { inWorkspace } from "@/lib/workspace-base"
 import type { Dashboard } from "@/spec"
 
 import {
@@ -38,7 +39,7 @@ import {
 
 export function anchorProps(link: ResolvedLink) {
   return {
-    href: link.href,
+    href: inWorkspace(link.href),
     target: link.newTab ? "_blank" : undefined,
     rel: link.newTab ? "noopener noreferrer" : undefined,
   }
@@ -60,8 +61,9 @@ function onPlainClick(event: MouseEvent<HTMLElement>, follow: () => void) {
 }
 
 function openLink(link: ResolvedLink) {
-  if (link.newTab) window.open(link.href, "_blank", "noopener,noreferrer")
-  else window.location.assign(link.href)
+  const href = inWorkspace(link.href)
+  if (link.newTab) window.open(href, "_blank", "noopener,noreferrer")
+  else window.location.assign(href)
 }
 
 export function oneClickProps(links: ResolvedLink[], action?: () => void) {

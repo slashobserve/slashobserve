@@ -1,4 +1,5 @@
 import { signedInPrincipalId } from "@/lib/auth"
+import { workspaceKey } from "@/lib/workspace-base"
 
 const unscopedKeys = [
   "slashobserve-recent-dashboards",
@@ -19,12 +20,12 @@ export function clearUnscopedHistory() {
   }
 }
 
-export function scopedKey(base: string): string | null {
+export function scopedKey(name: string): string | null {
   const id = signedInPrincipalId()
   if (id === undefined) return null
   if (!cleared) {
     cleared = true
     clearUnscopedHistory()
   }
-  return `${base}:${id}`
+  return `${workspaceKey(name)}:${id}`
 }

@@ -40,20 +40,20 @@ function linkSearch(
 type SharedDashboard = { id: string; title: string }
 
 function dashboardUrl(
-  origin: string,
+  root: string,
   dashboard: SharedDashboard,
   query: LinkQuery
 ): string {
-  return `${origin}${dashboardPath(dashboard.id, dashboard.title)}${stringifySearch(query)}`
+  return `${root}${dashboardPath(dashboard.id, dashboard.title)}${stringifySearch(query)}`
 }
 
 export function dashboardShareUrl(
-  origin: string,
+  root: string,
   dashboard: SharedDashboard,
   search: DashboardSearchParams,
   options: ShareOptions
 ): string {
-  return dashboardUrl(origin, dashboard, linkSearch(search, options))
+  return dashboardUrl(root, dashboard, linkSearch(search, options))
 }
 
 export type PanelChoice = { id: string; title: string }
@@ -92,13 +92,13 @@ export function sharedPanelId(
 }
 
 export function panelShareUrl(
-  origin: string,
+  root: string,
   dashboard: SharedDashboard,
   panelId: string,
   search: DashboardSearchParams,
   options: ShareOptions
 ): string {
-  return dashboardUrl(origin, dashboard, {
+  return dashboardUrl(root, dashboard, {
     ...linkSearch(search, options),
     panel: panelId,
   })

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { api } from "@/api/client"
+import { installApi } from "@/api/client"
 import { type ProblemTexts, unwrap } from "@/api/errors"
 import { userKeys } from "@/api/keys"
 
@@ -31,11 +31,11 @@ function runAction(id: string, action: PersonAction): Promise<unknown> {
   const params = { params: { path: { id } } }
   switch (action) {
     case "deactivate":
-      return api.POST("/users/{id}/deactivate", params).then(unwrap)
+      return installApi.POST("/users/{id}/deactivate", params).then(unwrap)
     case "reactivate":
-      return api.POST("/users/{id}/reactivate", params).then(unwrap)
+      return installApi.POST("/users/{id}/reactivate", params).then(unwrap)
     case "remove":
-      return api.DELETE("/users/{id}", params).then(unwrap)
+      return installApi.DELETE("/users/{id}", params).then(unwrap)
   }
 }
 

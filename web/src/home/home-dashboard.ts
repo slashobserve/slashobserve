@@ -10,8 +10,9 @@ import { toast } from "sonner"
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { homeDashboardKeys } from "@/api/keys"
+import { workspaceKey } from "@/lib/workspace-base"
 
-const checkedKey = "observe.home-dashboard-checked"
+const checkedKey = workspaceKey("observe.home-dashboard-checked")
 
 function homeDashboardQuery() {
   return queryOptions({

@@ -8,6 +8,7 @@ import { dashboardKeys, proposalKeys, threadKeys } from "@/api/keys"
 import { refreshSession } from "@/lib/auth"
 import { closeWhileCached } from "@/lib/page-cache"
 import { catchUpWithSession } from "@/lib/session-sync"
+import { apiBase } from "@/lib/workspace-base"
 
 import { latestDashboardQuery, type DashboardEnvelope } from "../queries"
 import {
@@ -82,7 +83,7 @@ export function useDashboardEvents(
   })
 
   useEffect(() => {
-    const url = `/api/v1/dashboards/${encodeURIComponent(dashboardId)}/events`
+    const url = `${apiBase}/dashboards/${encodeURIComponent(dashboardId)}/events`
     let source: EventSource | undefined
     let disposed = false
     let suspended = false

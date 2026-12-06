@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
@@ -337,6 +337,22 @@ describe("serverEntry", () => {
   ] as const)("labels a %s result", (kind, id, label) => {
     const entry = serverEntry(result({ kind }), "/d/x#comment")
     expect(entry).toMatchObject({ kind, id, label, path: "/d/x" })
+  })
+
+  it("drops the workspace base the server puts on an address", async () => {
+    history.replaceState(null, "", "/w/payments/search")
+    vi.resetModules()
+    try {
+      const palette = await import("./palette-items")
+      expect(
+        palette.serverEntry(
+          result({ kind: "dashboard" }),
+          "/w/payments/d/x/checkout?from=now-1h"
+        ).path
+      ).toBe("/d/x/checkout?from=now-1h")
+    } finally {
+      history.replaceState(null, "", "/")
+    }
   })
 })
 

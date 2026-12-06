@@ -2,6 +2,7 @@ import createClient, { type Middleware } from "openapi-fetch"
 
 import { invalidateSession } from "@/lib/auth"
 import { isRecord } from "@/lib/parse"
+import { apiBaseOf, base } from "@/lib/workspace-base"
 import { NetworkError } from "./errors"
 import type { paths } from "./schema.gen"
 import { validateResponses } from "./validate"
@@ -52,11 +53,18 @@ async function fetchOrThrowNetworkError(
   }
 }
 
-export const api = createClient<paths>({
-  fetch: fetchOrThrowNetworkError,
-  baseUrl: "/api/v1",
-  credentials: "same-origin",
-  headers: { Accept: "application/json" },
-})
-api.use(validateResponses)
-api.use(unauthorized)
+export function apiFor(workspaceBase: string) {
+  const client = createClient<paths>({
+    fetch: fetchOrThrowNetworkError,
+    baseUrl: apiBaseOf(workspaceBase),
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  })
+  client.use(validateResponses)
+  client.use(unauthorized)
+  return client
+}
+
+export const api = apiFor(base)
+
+export const installApi = apiFor("")

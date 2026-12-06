@@ -73,7 +73,7 @@ export function serve(routes: Routes, principal: Principal | null = ada) {
       }
       const call: Sent = {
         method: request.method,
-        path: url.pathname.replace(/^\/api\/v1/, ""),
+        path: url.pathname.replace(/^(\/w\/[^/]+)?\/api\/v1/, ""),
         search: url.searchParams,
         body,
       }
@@ -125,7 +125,11 @@ function mount(router: AnyRouter, queryClient: QueryClient) {
   return { ...result, user, router, queryClient }
 }
 
-type AppOptions = { principal?: Principal | null; routes?: Routes }
+type AppOptions = {
+  principal?: Principal | null
+  routes?: Routes
+  base?: string
+}
 
 export function renderApp(url: string, options: AppOptions = {}) {
   const server = serve(
@@ -135,10 +139,12 @@ export function renderApp(url: string, options: AppOptions = {}) {
   leaveSession()
   invalidateSession()
   const queryClient = testQueryClient()
+  const base = options.base ?? ""
   const router = createRouter({
     routeTree,
+    basepath: base || "/",
     context: { queryClient },
-    history: createMemoryHistory({ initialEntries: [url] }),
+    history: createMemoryHistory({ initialEntries: [base + url] }),
     parseSearch,
     stringifySearch,
   })

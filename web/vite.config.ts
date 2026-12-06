@@ -42,6 +42,7 @@ export default defineConfig({
     },
     proxy: {
       "/api": devServer,
+      "^/w/[^/]+/api/": devServer,
       "/healthz": devServer,
       "/readyz": devServer,
     },

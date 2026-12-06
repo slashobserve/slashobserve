@@ -10,7 +10,12 @@ import {
 
 import { completing, fixture } from "@/test/api-fixtures"
 
-import { api, setRoleRefusedHandler, setUnauthorizedHandler } from "./client"
+import {
+  api,
+  apiFor,
+  setRoleRefusedHandler,
+  setUnauthorizedHandler,
+} from "./client"
 import { ApiError, NetworkError, unwrap } from "./errors"
 import { instanceQuery } from "./instance"
 import { componentSchemas } from "./schema.zod.gen"
@@ -61,6 +66,18 @@ describe("api client", () => {
     expect(new URL(seen?.url ?? "").pathname).toBe("/api/v1/instance")
     expect(seen?.headers.get("accept")).toBe("application/json")
     expect(seen?.credentials).toBe("same-origin")
+  })
+
+  it("sends a workspace's requests under its base", async () => {
+    let seen: Request | undefined
+    respond = (request) => {
+      seen = request
+      return Response.json(instance)
+    }
+    unwrap(await apiFor("/w/payments").GET("/instance"))
+    expect(new URL(seen?.url ?? "").pathname).toBe(
+      "/w/payments/api/v1/instance"
+    )
   })
 
   it("turns an error body into an ApiError with its code and message", async () => {

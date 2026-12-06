@@ -9,6 +9,7 @@ import type { PanelDataResponse, WireFrame } from "@/dashboards/queries"
 import type { DatasourceStatus } from "@/datasources/queries"
 import { cellText } from "@/logs/plain-table"
 import { requestZone } from "@/lib/time"
+import { workspaceKey } from "@/lib/workspace-base"
 import { clickhouseLogsTemplate, lokiAllStreams } from "@/logs/context-query"
 import { rowTime } from "@/logs/frames"
 import { isSearchFamily, type LogsSearch } from "@/logs/search"
@@ -18,7 +19,7 @@ export type TraceLogsWindow = { from: string; to: string }
 
 export type TraceLogLine = { time: number | null; body: string }
 
-const storageKey = "slashobserve-trace-logs-datasource"
+const storageKey = workspaceKey("slashobserve-trace-logs-datasource")
 const logsTypes = new Set(["loki", "clickhouse", "elasticsearch", "opensearch"])
 const paddingMs = 60_000
 const lineLimit = 500

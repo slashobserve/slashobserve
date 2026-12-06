@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 
-import { api } from "@/api/client"
+import { api, installApi } from "@/api/client"
 import { type ProblemTexts, unwrap } from "@/api/errors"
 import { userKeys } from "@/api/keys"
 import type { paths } from "@/api/schema.gen"
@@ -61,7 +61,7 @@ export function useSignOutEverywhere(signedInUserId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) =>
-      api
+      installApi
         .DELETE("/users/{id}/sessions", { params: { path: { id } } })
         .then(unwrap),
     onSettled: (_data, _error, id) =>

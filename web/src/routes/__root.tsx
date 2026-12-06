@@ -5,6 +5,7 @@ import {
   Outlet,
   createRootRouteWithContext,
   useRouter,
+  type ErrorComponentProps,
 } from "@tanstack/react-router"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -13,6 +14,10 @@ import { LiveToaster, Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { useFocusAfterNavigation } from "@/shell/focus-after-navigation"
+import {
+  OutsideWorkspace,
+  OutsideWorkspacePage,
+} from "@/shell/outside-workspace"
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -67,8 +72,15 @@ function NotFound() {
   )
 }
 
-function RootError({ reset }: { reset: () => void }) {
+function RootError({ error, reset }: ErrorComponentProps) {
   const router = useRouter()
+  if (error instanceof OutsideWorkspace) {
+    return (
+      <Shell>
+        <OutsideWorkspacePage />
+      </Shell>
+    )
+  }
   return (
     <Shell>
       <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">

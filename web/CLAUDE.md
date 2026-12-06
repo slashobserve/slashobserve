@@ -34,7 +34,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - The browser never calls a datasource: query lint comes only from `POST /api/v1/datasources/{uid}/lint`, and codemirror-promql never gets a `remote`.
 - The browser never computes version diffs; it groups the server's `Diff` with `groupChanges`.
 - A new API key or public link address lives only in its create form's state (mutation `gcTime: 0`), never in the query cache or storage; key snippets reference `OBSERVE_TOKEN`.
-- Every `localStorage` key comes from `scopedKey` (`src/lib/scoped-storage.ts`); recents and prompt history never reach the server.
+- A remembered value that belongs to a workspace takes its `localStorage` key from `workspaceKey` (`src/lib/workspace-base.ts`), which adds the slug under a base, or from `scopedKey` (`src/lib/scoped-storage.ts`) when it also belongs to one person; only layout and theme preferences stay shared; recents and prompt history never reach the server.
 - Import JSON never enters a query key, the address, history state or storage; it lives only in the import page's state.
 - HTML reaches the page only through the one sanitizing schema in `src/panels/text/html.tsx`; no LLM-written HTML or JS is ever rendered.
 - A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); an agent's comment text renders backtick code spans as code and everything else literally, so links, images and headings never render.
@@ -55,7 +55,14 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 
 ## Routes and shell
 
-- `_authed` only checks the session; every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`), the consent page and the CLI sign-in page (`_authed/cli-login/$requestId`).
+- `src/lib/workspace-base.ts` reads the workspace base (`/w/<slug>`, or empty at the root) once from the address, and is the one source of it: the router's `basepath`, `api` and every raw API path (`apiBase`; ESLint refuses an `/api/v1` string elsewhere, except the root `auth` calls in `lib/auth.ts`), a copied address (`appUrl`), a router path in a plain `href` or `window.open` (`appPath`), a server address turned into a router path (`routerPath`), and a root-relative link from stored text or a Spec (`inWorkspace`, in `MarkdownLink`, `linkParts` and `anchorProps`).
+  Install-scope operations answer 404 under a base, so they stay at the root: `installApi` for the People page's deactivate, reactivate, remove and sign out everywhere and for the CLI sign-in page, and `lib/auth.ts` for sign-in and sign-out.
+  At the root nothing changes, so single mode keeps today's paths and keys.
+- `_authed` only checks the session: at the root through `/api/v1/auth/session`, under a base through the workspace's `/me`; a 404 there, or no role at the root, throws `OutsideWorkspace`, which the root error component renders as "Workspace not found" or "You are not a member of any workspace".
+  Its sign-in redirect keeps the base in `return_to`, and `/login` reloads the document only for a `return_to` under another base.
+- Every page renders inside `_authed/_shell` except the dashboard (`_authed/d/$dashboardId`), the build (`_authed/b/$requestId`), and the consent and CLI sign-in pages (`_signedIn/connect/$requestId`, `_signedIn/cli-login/$requestId`).
+- `_signedIn` holds the pages that need a session but no workspace role: it only sends a signed-out visitor to `/login` with `return_to` and marks the home dashboard checked, as `_authed` does.
+  The CLI sign-in page is root-only, so in multi mode a root session without a workspace role still opens it; the consent page follows the base it was opened under, because consent requests are per workspace.
 - Every dashboard link comes from `src/lib/links.ts`, whose `slugOf` matches Go's `links.Slug`; the old `/dashboards`, `/folders`, `/observe` and `/builds` routes only redirect.
 - `/connect/$requestId` navigates to the server's `redirect_to` and never stores it.
 - `/cli-login/$requestId` navigates only to an `http` loopback `redirect_to` (`loopbackUrl`) and never stores it.
