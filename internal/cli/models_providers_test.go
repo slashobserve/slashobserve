@@ -8,7 +8,7 @@ func TestModelProviders(t *testing.T) {
 		return `{"id":"` + id1 + `","uid":"prov-abcdefgh","kind":"openai_compatible","label":"vLLM","base_url":"http://vllm.internal:8000/v1","key_set":false,"models":["llama","qwen"],"default_effort":null,"created_at":"` + at1 + `","updated_at":"` + at1 + `"` + fields + `}`
 	}
 	shown := func(keySet string) string {
-		return tab("UID\tprov-abcdefgh", "Label\tvLLM", "Kind\topenai_compatible", "Base URL\thttp://vllm.internal:8000/v1", "Key\t"+keySet, "Models\tllama, qwen", "Default effort\t-")
+		return tab("UID\tprov-abcdefgh", "Label\tvLLM", "Kind\topenai_compatible", "Base URL\thttp://vllm.internal:8000/v1", "Key\t"+keySet, "Models\tllama, qwen", "Default effort\t-", "Listed\tnot fetched")
 	}
 	env := `{"provider":"anthropic","host":null,"models":[]}`
 	runCases(t, []cliCase{
@@ -16,15 +16,15 @@ func TestModelProviders(t *testing.T) {
 			name:  "list prints the environment provider then the records",
 			args:  []string{"models", "providers", "list"},
 			calls: []call{{req: "GET model-providers", reply: `{"environment":` + env + `,"providers":[` + provider("") + `]}`}},
-			out: "Set by the server's environment: anthropic\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT",
-				id1+"\tprov-abcdefgh\tvLLM\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-"),
+			out: "Set by the server's environment: anthropic; listed: not fetched\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT\tLISTED",
+				id1+"\tprov-abcdefgh\tvLLM\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-\tnot fetched"),
 		},
 		{
 			name:  "list marks a provider from the provisioning file",
 			args:  []string{"models", "providers", "list"},
 			calls: []call{{req: "GET model-providers", reply: `{"environment":` + env + `,"providers":[` + provider(`,"provisioned":true`) + `]}`}},
-			out: "Set by the server's environment: anthropic\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT",
-				id1+"\tprov-abcdefgh\tvLLM (file)\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-"),
+			out: "Set by the server's environment: anthropic; listed: not fetched\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT\tLISTED",
+				id1+"\tprov-abcdefgh\tvLLM (file)\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-\tnot fetched"),
 		},
 		{
 			name:  "edit reports a provider from the provisioning file",
@@ -37,7 +37,7 @@ func TestModelProviders(t *testing.T) {
 			name:  "list names the environment host",
 			args:  []string{"models", "providers", "list"},
 			calls: []call{{req: "GET model-providers", reply: `{"environment":{"provider":"openai","host":"gw.example.com","models":[]},"providers":[]}`}},
-			out:   "Set by the server's environment: openai at gw.example.com\n",
+			out:   "Set by the server's environment: openai at gw.example.com; listed: not fetched\n",
 			err:   "No providers added\n",
 		},
 		{
@@ -47,6 +47,29 @@ func TestModelProviders(t *testing.T) {
 			out:   "The server has no provider of its own; no prompt can run and none can be added.\n",
 			err:   "No providers added\n",
 		},
+		{
+			name: "list shows what was fetched and why a fetch failed",
+			args: []string{"models", "providers", "list"},
+			calls: []call{{req: "GET model-providers", reply: `{"environment":{"provider":"anthropic","host":null,"models":[],"model_list":{"models":[{"id":"a","label":"A","hidden":false},{"id":"b","label":"B","hidden":true}],"fetched_at":"` + at1 + `","error":null}},"providers":[` +
+				provider(`,"model_list":{"models":[],"fetched_at":null,"error":{"code":"unauthorized","message":"the provider refused the key"}}`) + `]}`}},
+			out: "Set by the server's environment: anthropic; listed: 2 models, 2026-01-02T03:04Z, 1 hidden\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT\tLISTED",
+				id1+"\tprov-abcdefgh\tvLLM\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-\tlast fetch failed: the provider refused the key"),
+		},
+		{
+			name:  "refresh fetches every list and prints the providers",
+			args:  []string{"models", "providers", "refresh"},
+			calls: []call{{req: "POST model-providers/refresh", body: `{}`, reply: `{"environment":` + env + `,"providers":[` + provider(`,"model_list":{"models":[],"fetched_at":null,"error":null}`) + `]}`}},
+			out: "Set by the server's environment: anthropic; listed: not fetched\n" + tab("ID\tUID\tLABEL\tKIND\tBASE URL\tKEY\tMODELS\tDEFAULT EFFORT\tLISTED",
+				id1+"\tprov-abcdefgh\tvLLM\topenai_compatible\thttp://vllm.internal:8000/v1\tno\tllama, qwen\t-\tnot fetched"),
+		},
+		{
+			name:  "refresh reports an agent that is not running",
+			args:  []string{"models", "providers", "refresh"},
+			calls: []call{{req: "POST model-providers/refresh", body: `{}`, status: 503, reply: `{"error":"the built-in agent is not running","code":"agent_unavailable"}`}},
+			code:  1,
+			err:   "the built-in agent is not running (agent_unavailable)\n",
+		},
+		{name: "refresh needs a key", bare: true, args: []string{"--server", "{server}", "models", "providers", "refresh"}, code: 1, err: msgSignIn + "\n"},
 		{name: "list reports a failing read", args: []string{"models", "providers", "list"}, calls: []call{{req: "GET model-providers", status: 403, reply: `{"error":"admins only","code":"forbidden_role"}`}}, code: 1, err: "admins only (forbidden_role)\n"},
 		{
 			name:  "add sends the key read from standard input",
@@ -61,7 +84,13 @@ func TestModelProviders(t *testing.T) {
 			calls: []call{{req: "POST model-providers", body: `{"kind":"openai_compatible","label":"vLLM","models":["llama"]}`, status: 201, reply: provider("")}},
 			out:   "Added model provider " + id1 + "\n" + shown("no"),
 		},
-		{name: "add needs a kind, a label and a model", args: []string{"models", "providers", "add", "--kind", "openai"}, code: 2, err: "pass --kind, --label and at least one --model\n"},
+		{name: "add needs a kind and a label", args: []string{"models", "providers", "add", "--kind", "openai"}, code: 2, err: "pass --kind and --label\n"},
+		{
+			name:  "add without models leaves the list to the provider",
+			args:  []string{"models", "providers", "add", "--kind", "openai_compatible", "--label", "vLLM", "--base-url", "http://vllm.internal:8000/v1"},
+			calls: []call{{req: "POST model-providers", body: `{"base_url":"http://vllm.internal:8000/v1","kind":"openai_compatible","label":"vLLM"}`, status: 201, reply: provider("")}},
+			out:   "Added model provider " + id1 + "\n" + shown("no"),
+		},
 		{name: "add refuses an empty key", args: []string{"models", "providers", "add", "--kind", "openai", "--label", "x", "--model", "m", "--key-file", "-"}, stdin: "\n", code: 2, err: "the credential in standard input is empty\n"},
 		{name: "add needs a key", bare: true, args: []string{"--server", "{server}", "models", "providers", "add", "--kind", "openai", "--label", "x", "--model", "m"}, code: 1, err: msgSignIn + "\n"},
 		{

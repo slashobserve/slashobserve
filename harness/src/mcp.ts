@@ -11,9 +11,12 @@ import {
   type CallHints,
   type ClaimAnswer,
   type ClaimDraftAnswer,
+  type ClaimModelListAnswer,
   type FinishAnswer,
   type FinishDraftAnswer,
   type FinishDraftInput,
+  type FinishModelListAnswer,
+  type FinishModelListInput,
   type FinishInput,
   type ReleaseAnswer,
   type ReleaseInput,
@@ -27,10 +30,13 @@ import {
   callMetaKey,
   claimAnswer,
   claimDraftAnswer,
+  claimModelListAnswer,
   claimInput,
   finishAnswer,
   finishDraftAnswer,
   finishDraftInput,
+  finishModelListAnswer,
+  finishModelListInput,
   finishInput,
   noRunMeta,
   parseToolError,
@@ -91,6 +97,17 @@ export interface DraftApi {
     input: FinishDraftInput,
     signal?: AbortSignal
   ): Promise<FinishDraftAnswer>
+}
+
+export interface ModelListApi {
+  claimModelList(
+    waitSeconds: number,
+    signal?: AbortSignal
+  ): Promise<ClaimModelListAnswer>
+  finishModelList(
+    input: FinishModelListInput,
+    signal?: AbortSignal
+  ): Promise<FinishModelListAnswer>
 }
 
 export class ProtocolError extends Error {
@@ -332,7 +349,7 @@ export class McpClient implements RunTools {
   }
 }
 
-export class ClaimClient implements ClaimApi, DraftApi {
+export class ClaimClient implements ClaimApi, DraftApi, ModelListApi {
   private readonly base: McpClient
 
   constructor(base: McpClient) {
@@ -361,6 +378,32 @@ export class ClaimClient implements ClaimApi, DraftApi {
       finishDraftInput.parse(input),
       finishDraftAnswer,
       draftTurnTimeoutMs,
+      signal
+    )
+  }
+
+  claimModelList(
+    waitSeconds: number,
+    signal?: AbortSignal
+  ): Promise<ClaimModelListAnswer> {
+    return this.base.claimTool(
+      "claim_model_list",
+      claimInput.parse({ wait_seconds: waitSeconds }),
+      claimModelListAnswer,
+      claimTimeoutMs,
+      signal
+    )
+  }
+
+  finishModelList(
+    input: FinishModelListInput,
+    signal?: AbortSignal
+  ): Promise<FinishModelListAnswer> {
+    return this.base.claimTool(
+      "finish_model_list",
+      finishModelListInput.parse(input),
+      finishModelListAnswer,
+      reportTimeoutMs,
       signal
     )
   }

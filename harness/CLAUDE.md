@@ -13,6 +13,8 @@ Session rules (retry in one place, append-only provider history, reasoning parts
 - `src/turn.ts`: one model turn: reads in parallel (at most 4), then saves one at a time, each through a `Watch`; a refused call never reaches the server.
 - `src/phase.ts`: the one list of save, query and data-reading tools (`readsData`); `read_series` is for the sweep only and never offered to the model.
 - `src/draft.ts`: model calls for the server's query drafts (`claim_draft`, `finish_draft`); the server writes the request and checks every answer, so no draft text or rule lives here.
+- `src/modellist.ts`: lists a provider's models for the server (`claim_model_list`, `finish_model_list`): only `GET /v1/models` (Anthropic paginated with `display_name`, OpenAI and compatible addresses ids only), never a generation.
+  The key lives only in that request's variables, no redirect is followed, and nothing of the request is logged but its id and provider.
 - `src/shutdown.ts` and `main.ts`: keep `process.on` for `SIGTERM` and `SIGINT`, because a second signal on a one-shot listener kills the process before it releases its runs.
 - `src/guard/`: the run guards; one call key for every call (`callKey`, canonical JSON), each finding send-back once per attempt, never re-armed by a restart; Go step texts are kept; scenarios in `test/fixtures/guard/`.
   `report_run`'s `conclude: true` calls `Guard.concludeNow` once: every later read is refused (`conclude_now`), the stage is `conclude`, and the model is told once to save its finding.

@@ -17,6 +17,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/harness"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
+	"github.com/slashobserve/slashobserve/internal/modellists"
+	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
 )
 
@@ -42,6 +44,7 @@ type sidecarSetup struct {
 	path   string
 	url    *url.URL
 	drafts *drafts.Queue
+	lists  *modellists.Queue
 }
 
 func prepareAgentRuntime(cfg config.Config, providerConfigured bool, modelCalls drafts.Metrics, logger *slog.Logger) (*sidecarSetup, error) {
@@ -58,7 +61,8 @@ func prepareAgentRuntime(cfg config.Config, providerConfigured bool, modelCalls 
 	}
 	model := modelSettingsOf(cfg.LLM, cfg.Agent.SessionRenewBytes)
 	queue := drafts.New(drafts.Config{Model: func() *claims.ModelSettings { return model(false) }, Timeout: tools.DraftDeadline, Metrics: modelCalls})
-	return &sidecarSetup{path: path, url: serverURL, drafts: queue}, nil
+	lists := modellists.New(modellists.Config{Timeout: tools.ModelListDeadline})
+	return &sidecarSetup{path: path, url: serverURL, drafts: queue, lists: lists}, nil
 }
 
 func (s *sidecarSetup) internalURL() *url.URL {
@@ -73,6 +77,20 @@ func (s *sidecarSetup) draftQueue() tools.DraftQueue {
 		return nil
 	}
 	return s.drafts
+}
+
+func (s *sidecarSetup) modelListQueue() tools.ModelListQueue {
+	if s == nil {
+		return nil
+	}
+	return s.lists
+}
+
+func (s *sidecarSetup) modelLister() modelproviders.Lister {
+	if s == nil {
+		return nil
+	}
+	return s.lists
 }
 
 func (s *sidecarSetup) draftModel() tools.DraftModel {
@@ -130,7 +148,7 @@ func (s *sidecarSetup) start(ctx context.Context, cfg config.Config, service *cl
 	}
 	supervisor := harness.NewSupervisor(harness.SupervisorConfig{
 		Path: s.path, ServerURL: s.url.String(), Slots: cfg.Agent.Workers,
-		LogLevel: cfg.LogLevel, Logger: logger, OnExit: observeAgentExit(service, s.drafts, logger),
+		LogLevel: cfg.LogLevel, Logger: logger, OnExit: observeAgentExit(service, s.drafts, s.lists, logger),
 	})
 	return supervisor, startBackground(ctx, "harness supervisor", supervisor.Run, logger)
 }
@@ -179,9 +197,10 @@ func (m mcpCredentials) observeAgent(header string) (mcp.Credential, bool, bool)
 	return mcp.Credential{Claimer: &builtIn, Loopback: true, ClaimOnly: true}, true, true
 }
 
-func observeAgentExit(service *claims.Service, queue *drafts.Queue, logger *slog.Logger) func(context.Context) {
+func observeAgentExit(service *claims.Service, queue *drafts.Queue, lists *modellists.Queue, logger *slog.Logger) func(context.Context) {
 	return func(ctx context.Context) {
 		queue.Lost()
+		lists.Lost()
 		if err := service.ReleaseHeld(ctx, service.BuiltIn()); err != nil {
 			logger.Error("release the runs the harness held", logattrs.Failure("harness_release_failed", err)...)
 		}

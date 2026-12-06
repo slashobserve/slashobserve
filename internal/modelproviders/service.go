@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -23,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/sealed"
@@ -50,10 +52,18 @@ type Deps struct {
 	Key            sealed.Sealer
 	Domains        Domains
 	OutboundLocked bool
-	Env            catalogue.Catalogue
+	Env            catalogue.Input
+	EnvList        listing.Request
 	EnvHost        string
+	Lister         Lister
 	Prices         pricing.Table
+	Now            func() time.Time
+	Limits         Limits
 	Logger         *slog.Logger
+}
+
+type Limits interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
 }
 
 type Service struct {
@@ -61,16 +71,24 @@ type Service struct {
 	key            sealed.Sealer
 	domains        Domains
 	outboundLocked bool
-	env            catalogue.Catalogue
+	env            catalogue.Input
+	envList        listing.Request
 	envHost        string
+	lister         Lister
 	prices         pricing.Table
+	now            func() time.Time
+	limits         Limits
+	retryEvery     time.Duration
 	logger         *slog.Logger
 }
 
 func New(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
 	return &Service{
-		db: d.DB, key: d.Key, domains: d.Domains, outboundLocked: d.OutboundLocked, env: d.Env, envHost: d.EnvHost,
-		prices: d.Prices, logger: d.Logger,
+		db: d.DB, key: d.Key, domains: d.Domains, outboundLocked: d.OutboundLocked, env: d.Env, envList: d.EnvList, envHost: d.EnvHost,
+		lister: d.Lister, prices: d.Prices, now: d.Now, limits: d.Limits, retryEvery: listRetryEvery, logger: d.Logger,
 	}
 }
 
@@ -79,14 +97,25 @@ type Environment struct {
 	Provider   string
 	Host       string
 	Models     []catalogue.Entry
+	Typed      []string
+	List       ModelList
+	Listed     bool
 }
 
-func (s *Service) Environment() Environment {
-	entries := s.env.View().Models
-	if len(entries) == 0 {
-		return Environment{Models: []catalogue.Entry{}}
+func (s *Service) Environment(ctx context.Context) (Environment, error) {
+	if s.env.Provider == "" {
+		return Environment{Models: []catalogue.Entry{}, Typed: []string{}}, nil
 	}
-	return Environment{Configured: true, Provider: entries[0].Provider, Host: s.envHost, Models: entries}
+	list, err := s.listFor(ctx, EnvironmentKey)
+	if err != nil {
+		return Environment{}, err
+	}
+	costLimited, err := s.costLimited(ctx)
+	if err != nil {
+		return Environment{}, err
+	}
+	entries := s.envCatalogue(list, costLimited).View().Models
+	return Environment{Configured: true, Provider: s.env.Provider, Host: s.envHost, Models: entries, Typed: slices.Clone(s.env.Models), List: list, Listed: s.envList.Provider != ""}, nil
 }
 
 func (s *Service) List(ctx context.Context) ([]Provider, error) {
@@ -94,11 +123,22 @@ func (s *Service) List(ctx context.Context) ([]Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list model providers: %w", err)
 	}
+	lists, err := s.lists(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Provider, len(rows))
 	for i, row := range rows {
 		out[i] = providerOf(row)
+		out[i].List = lists[row.Uid]
 	}
 	return out, nil
+}
+
+func (s *Service) withList(ctx context.Context, p Provider) (Provider, error) {
+	list, err := s.listFor(ctx, p.UID)
+	p.List = list
+	return p, err
 }
 
 func newID() pgtype.UUID {
@@ -127,7 +167,7 @@ func (s *Service) seal(ctx context.Context, id pgtype.UUID, key string) ([]byte,
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Provider, error) {
-	if s.env.Empty() {
+	if s.env.Provider == "" {
 		return Provider{}, ErrNoEnvironmentProvider
 	}
 	clean, err := checkFields(in.Kind, in.Label, in.BaseURL, in.Models, in.DefaultEffort)
@@ -172,7 +212,8 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Prov
 		return Provider{}, uniqueLabel(err)
 	}
 	s.logger.InfoContext(ctx, "model provider added", slog.String("actor_id", by.ID), slog.String("uid", row.Uid), slog.String("kind", row.Kind))
-	return providerOf(row), nil
+	s.refreshAfterSave(ctx, row)
+	return s.withList(ctx, providerOf(row))
 }
 
 const updateAttempts = 3
@@ -218,6 +259,11 @@ func applyUpdate(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, current
 	if err != nil {
 		return locked, row, err
 	}
+	if locked.BaseUrl != row.BaseUrl || patch.APIKey != nil {
+		if err := q.ClearModelList(ctx, row.Uid); err != nil {
+			return locked, row, err
+		}
+	}
 	return locked, row, audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(row), Data: updatedData(locked, row, patch.APIKey != nil)})
 }
 
@@ -261,7 +307,10 @@ func (s *Service) updateOnce(ctx context.Context, by auth.Principal, id pgtype.U
 		s.releaseHost(ctx, by, before.BaseUrl.String)
 	}
 	s.logger.InfoContext(ctx, "model provider updated", slog.String("actor_id", by.ID), slog.String("uid", row.Uid), slog.Bool("key_changed", patch.APIKey != nil))
-	return providerOf(row), nil
+	if before.BaseUrl.String != row.BaseUrl.String || patch.APIKey != nil {
+		s.refreshAfterSave(ctx, row)
+	}
+	return s.withList(ctx, providerOf(row))
 }
 
 func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
@@ -284,7 +333,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 		if inUse {
 			return &InUseError{Label: row.Label}
 		}
-		if _, err := q.DeleteModelProvider(ctx, id); err != nil {
+		if err := deleteProvider(ctx, q, row); err != nil {
 			return err
 		}
 		removed = row
@@ -296,6 +345,13 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	s.releaseHost(ctx, by, removed.BaseUrl.String)
 	s.logger.InfoContext(ctx, "model provider removed", slog.String("actor_id", by.ID), slog.String("uid", removed.Uid))
 	return nil
+}
+
+func deleteProvider(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ModelProvider) error {
+	if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
+		return err
+	}
+	return q.DeleteModelProviderList(ctx, row.Uid)
 }
 
 func (s *Service) replacementKey(ctx context.Context, id pgtype.UUID, kind string, key *string) ([]byte, error) {

@@ -253,7 +253,7 @@ The agent answers in the thread and changes nothing: it reads the latest version
 It saves no version and opens no observation.
 
 When the box asks Observe Agent, its model shows under the box.
-When an Admin allows more than one model with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models)), the model is a menu labelled "Model" that lists the server's default first, marked "default".
+When more than one model is offered, because an Admin typed more in `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models)) or the provider lists them (see [Models and providers](../operate/models-and-providers.md#fetched-model-lists)), the model is a menu labelled "Model" that lists the server's default first, marked "default".
 The choice is the same one the chat box keeps, and the run of that message uses it; a connected agent runs on its own model.
 
 ### From the form
