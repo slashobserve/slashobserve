@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
@@ -716,4 +717,48 @@ func TestEditingOtherFieldsNeedsNoAddressCheckWhenTheBaseURLIsUntouched(t *testi
 		t.Errorf("edit that repeats the address = %d %s", r.status, r.raw)
 	}
 	e.problem(e.do(http.MethodPatch, "/"+id, `{"base_url":"http://10.0.0.6:8000/v1"}`), http.StatusForbidden, "outbound_domain_not_allowed")
+}
+
+func TestAnEditKeepsTheFieldsAConcurrentEditChanged(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	pgID := uuidOf(t, id)
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	holder := make(chan error, 1)
+	go func() {
+		holder <- e.d.DB.InTx(e.ctx(), func(q *dbsqlc.Queries) error {
+			if _, err := q.GetModelProviderForUpdate(e.ctx(), pgID); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			_, err := q.UpdateModelProvider(e.ctx(), dbsqlc.UpdateModelProviderParams{
+				ID: pgID, Label: "vLLM", BaseUrl: pgtype.Text{String: vllm, Valid: true}, Models: []string{"mistral"},
+				DefaultEffort: pgtype.Text{String: "low", Valid: true},
+			})
+			return err
+		})
+	}()
+	<-locked
+	edited := make(chan reply, 1)
+	go func() { edited <- e.do(http.MethodPatch, "/"+id, `{"label":"Renamed"}`) }()
+	for waiting := 0; waiting == 0; {
+		_ = e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`).Scan(&waiting)
+	}
+	close(release)
+	if err := <-holder; err != nil {
+		t.Fatal(err)
+	}
+	if r := <-edited; r.status != http.StatusOK {
+		t.Fatalf("edit = %d %s", r.status, r.raw)
+	}
+	list, err := e.svc.List(e.ctx())
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %v %v", list, err)
+	}
+	if got := list[0]; got.Label != "Renamed" || len(got.Models) != 1 || got.Models[0] != "mistral" {
+		t.Errorf("provider = %+v", got)
+	}
 }

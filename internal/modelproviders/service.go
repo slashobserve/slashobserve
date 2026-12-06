@@ -175,7 +175,25 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Prov
 	return providerOf(row), nil
 }
 
+const updateAttempts = 3
+
+var errChangedMeanwhile = errors.New("the model provider changed while it was being edited; try again")
+
 func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID, patch Patch) (Provider, error) {
+	for attempt := 1; ; attempt++ {
+		out, err := s.updateOnce(ctx, by, id, patch)
+		if errors.Is(err, errChangedMeanwhile) && attempt < updateAttempts {
+			continue
+		}
+		return out, err
+	}
+}
+
+func mergedWith(row dbsqlc.ModelProvider, patch Patch) (checked, error) {
+	return checkFields(row.Kind, pick(patch.Label, row.Label), pick(patch.BaseURL, row.BaseUrl.String), pickList(patch.Models, row.Models), pick(patch.DefaultEffort, row.DefaultEffort.String))
+}
+
+func (s *Service) updateOnce(ctx context.Context, by auth.Principal, id pgtype.UUID, patch Patch) (Provider, error) {
 	var before, row dbsqlc.ModelProvider
 	current, err := s.db.Queries().GetModelProvider(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -184,16 +202,17 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if err != nil {
 		return Provider{}, fmt.Errorf("get model provider: %w", err)
 	}
-	clean, err := checkFields(current.Kind, pick(patch.Label, current.Label), pick(patch.BaseURL, current.BaseUrl.String), pickList(patch.Models, current.Models), pick(patch.DefaultEffort, current.DefaultEffort.String))
+	planned, err := mergedWith(current, patch)
 	if err != nil {
 		return Provider{}, err
 	}
-	sealedKey, err := s.replacementKey(ctx, id, clean.kind, patch.APIKey)
+	sealedKey, err := s.replacementKey(ctx, id, planned.kind, patch.APIKey)
 	if err != nil {
 		return Provider{}, err
 	}
-	host := clean.host
-	if patch.BaseURL == nil || clean.baseURL == current.BaseUrl.String {
+	addressUntouched := patch.BaseURL == nil || planned.baseURL == current.BaseUrl.String
+	host := planned.host
+	if addressUntouched {
 		host = nil
 	}
 	if err := s.mayConnect(ctx, host); err != nil {
@@ -204,6 +223,13 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
+		if err != nil {
+			return err
+		}
+		if addressUntouched && locked.BaseUrl.String != current.BaseUrl.String {
+			return errChangedMeanwhile
+		}
+		clean, err := mergedWith(locked, patch)
 		if err != nil {
 			return err
 		}
