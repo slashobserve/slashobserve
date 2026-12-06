@@ -714,6 +714,27 @@ func TestPublicRoutesAreNeverStored(t *testing.T) {
 	}
 }
 
+func TestPublicRoutesRunAfterThePublicWorkspaceMiddleware(t *testing.T) {
+	t.Parallel()
+	linked := workspace.Workspace{ID: uuid.New()}
+	var seen workspace.Workspace
+	h := newServer(t, Options{
+		PublicWorkspace: func(c *gin.Context) {
+			c.Request = c.Request.WithContext(workspace.With(c.Request.Context(), linked))
+			c.Next()
+		},
+		Public: []PublicRegistrar{publicFunc(func(g *gin.RouterGroup) {
+			g.GET("/:token", func(c *gin.Context) {
+				seen, _ = workspace.From(c.Request.Context())
+				c.Status(http.StatusOK)
+			})
+		})},
+	})
+	if rec := serve(h, http.MethodGet, "/api/v1/public/abc"); rec.Code != 200 || seen != linked {
+		t.Errorf("public = %d in workspace %v, want the link's %v", rec.Code, seen, linked)
+	}
+}
+
 func TestPhasesMoveOnlyAlongTheMachine(t *testing.T) {
 	t.Parallel()
 	logger, lines := newLogger()

@@ -745,7 +745,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
 		},
-		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
+		Public:          []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
+		PublicWorkspace: publicLinksHandler.InLinkWorkspace,
 		Mounts: slices.Concat([]server.Mount{{
 			Path: "/mcp",
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{

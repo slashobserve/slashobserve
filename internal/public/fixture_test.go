@@ -136,7 +136,7 @@ func newWorld(t *testing.T) *world {
 		public.WithRCAs(w.obs), public.WithVariableOptions(w.options))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	handler := public.NewHandler(w.links, access, logger)
-	w.api = newClient(handler.Register, handler.RegisterPublic)
+	w.api = newClient(handler.Register, handler.RegisterPublic, handler.InLinkWorkspace)
 	return w
 }
 
@@ -215,9 +215,9 @@ type client struct {
 	people map[string]auth.Principal
 }
 
-func newClient(register func(auth.Routes), registerPublic func(*gin.RouterGroup)) *client {
+func newClient(register func(auth.Routes), registerPublic func(*gin.RouterGroup), inLinkWorkspace gin.HandlerFunc) *client {
 	c := &client{engine: gin.New(), people: map[string]auth.Principal{}}
-	registerPublic(c.engine.Group("/api/v1/public"))
+	registerPublic(c.engine.Group("/api/v1/public", inLinkWorkspace))
 	c.engine.Use(func(g *gin.Context) {
 		c.mu.Lock()
 		p, ok := c.people[g.GetHeader("X-As")]
