@@ -276,6 +276,75 @@ describe("provider errors", () => {
     expect(mapped).toMatchObject({ failure, status })
   })
 
+  it.each([
+    ["anthropic 401", 401, { type: "authentication_error" }],
+    ["anthropic 403", 403, { type: "permission_error" }],
+    [
+      "openai 401",
+      401,
+      { type: "invalid_request_error", code: "invalid_api_key" },
+    ],
+    [
+      "openai-compatible 401 with another code",
+      401,
+      { type: "invalid_request_error", code: "incorrect_api_key" },
+    ],
+    [
+      "openai 403",
+      403,
+      { type: "invalid_request_error", code: "permission_denied" },
+    ],
+    ["a bare 401", 401, {}],
+    ["a bare 403", 403, {}],
+    [
+      "a typed refusal without a refusing status",
+      400,
+      { type: "authentication_error" },
+    ],
+    [
+      "a coded refusal without a refusing status",
+      400,
+      { code: "invalid_api_key" },
+    ],
+  ])("maps %s to provider_auth", (_name, status, envelope) => {
+    const mapped = toCallError(
+      { statusCode: status, data: { error: envelope } },
+      context(),
+      undefined
+    )
+    expect(mapped).toMatchObject({ failure: "provider_auth", status })
+  })
+
+  it.each([
+    [400, { type: "invalid_request_error", code: "context_length_exceeded" }],
+    [404, { type: "not_found_error" }],
+    [429, { type: "authentication_error" }],
+    [500, { type: "api_error" }],
+  ])("keeps %d with %j out of provider_auth", (status, envelope) => {
+    const mapped = toCallError(
+      { statusCode: status, data: { error: envelope } },
+      context(),
+      undefined
+    )
+    expect(mapped).not.toMatchObject({ failure: "provider_auth" })
+  })
+
+  it("keeps the key and the provider message out of a refused key's error", () => {
+    const mapped = toCallError(
+      {
+        statusCode: 401,
+        data: {
+          error: { type: "authentication_error", message: "bad sk-secret" },
+        },
+      },
+      context({ logProviderErrors: false }),
+      undefined
+    )
+    expect(JSON.stringify(mapped)).not.toContain("sk-secret")
+    expect(String(mapped)).not.toContain("sk-secret")
+    expect(mapped).toMatchObject({ providerMessage: "" })
+  })
+
   it("reads the error envelope from parsed data and leaves out tokens that are not plain", () => {
     const mapped = toCallError(
       {
@@ -346,6 +415,8 @@ describe("retry", () => {
     [callError("provider_error"), true],
     [callError("provider_error", 529), true],
     [callError("provider_error", 400), false],
+    [callError("provider_auth", 401), false],
+    [callError("provider_auth", 403), false],
     [new Error("x"), false],
   ])("treats %p as retryable: %p", (error, want) => {
     expect(retryable(error)).toBe(want)

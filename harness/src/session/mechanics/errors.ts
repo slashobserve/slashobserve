@@ -1,11 +1,26 @@
 import { isRecord } from "../../narrow"
 import type { Finish } from "../model"
-import { CallError, type CallDetails } from "../types"
+import { CallError, type CallDetails, type CallFailure } from "../types"
 import { parseRetryAfter } from "./retry"
 import { truncateUtf8 } from "./compact"
 
 export const maxProviderMessageBytes = 1024
 export const redactedKey = "[redacted]"
+
+const refusedKeyStatuses = new Set([401, 403])
+const refusedKeyTypes = new Set([
+  "authentication_error",
+  "permission_error",
+  "invalid_authentication",
+])
+const refusedKeyCodes = new Set([
+  "invalid_api_key",
+  "incorrect_api_key",
+  "invalid_authentication",
+  "authentication_error",
+  "permission_denied",
+  "permission_error",
+])
 
 const plainToken = /^[A-Za-z0-9_.:-]{1,128}$/
 const loneSurrogates =
@@ -100,6 +115,17 @@ function detailsOf(error: Record<string, unknown>, ctx: ErrorContext) {
   return details
 }
 
+function failureOf(status: number, details: CallDetails): CallFailure {
+  if (status === 429) {
+    return "rate_limited"
+  }
+  const refusedKey =
+    refusedKeyStatuses.has(status) ||
+    refusedKeyTypes.has(details.type ?? "") ||
+    refusedKeyCodes.has(details.code ?? "")
+  return refusedKey ? "provider_auth" : "provider_error"
+}
+
 export function toCallError(
   error: unknown,
   ctx: ErrorContext,
@@ -113,13 +139,13 @@ export function toCallError(
   }
   const status = statusOf(error)
   if (status !== undefined && isRecord(error)) {
-    const failure = status === 429 ? "rate_limited" : "provider_error"
+    const details = detailsOf(error, ctx)
     return new CallError(
       ctx.provider,
-      failure,
+      failureOf(status, details),
       status,
       false,
-      detailsOf(error, ctx)
+      details
     )
   }
   if (ctx.call.aborted) {
