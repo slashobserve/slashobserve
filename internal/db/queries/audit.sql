@@ -1,20 +1,31 @@
 -- name: InsertAuditEvent :exec
-INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms,
-  actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id,
-  origin, origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route,
-  target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid,
-  data, activity_seq, server_id, server_version)
+INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin, origin_client,
+  tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version, workspace_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-  $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40);
+  $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41);
 
--- name: CopyAuditEvents :copyfrom
-INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms,
-  actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id,
-  origin, origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route,
-  target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid,
-  data, activity_seq, server_id, server_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-  $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40);
+-- name: InsertAuditEvents :exec
+INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
+  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
+SELECT u.workspace_id, u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
+  NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
+  NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
+FROM (SELECT
+  unnest(@workspace_ids::uuid[]) AS workspace_id, unnest(@ids::uuid[]) AS id, unnest(@occurred_ats::timestamptz[]) AS occurred_at,
+  unnest(@categories::text[]) AS category, unnest(@actions::text[]) AS action, unnest(@outcomes::text[]) AS outcome,
+  unnest(@reasons::text[]) AS reason, unnest(@statuses::int4[]) AS status, unnest(@duration_mss::int4[]) AS duration_ms,
+  unnest(@actor_kinds::text[]) AS actor_kind, unnest(@actor_ids::uuid[]) AS actor_id, unnest(@actor_names::text[]) AS actor_name,
+  unnest(@actor_roles::text[]) AS actor_role, unnest(@initiators::text[]) AS initiator, unnest(@agent_ids::uuid[]) AS agent_id,
+  unnest(@agent_names::text[]) AS agent_name, unnest(@run_ids::uuid[]) AS run_id, unnest(@auth_methods::text[]) AS auth_method,
+  unnest(@credential_ids::text[]) AS credential_id, unnest(@origins::text[]) AS origin, unnest(@origin_clients::text[]) AS origin_client,
+  unnest(@tools::text[]) AS tool, unnest(@client_ips::text[]) AS client_ip, unnest(@user_agents::text[]) AS user_agent,
+  unnest(@request_ids::uuid[]) AS request_id, unnest(@trace_ids::text[]) AS trace_id, unnest(@http_methods::text[]) AS http_method,
+  unnest(@routes::text[]) AS route, unnest(@target_kinds::text[]) AS target_kind, unnest(@target_ids::text[]) AS target_id,
+  unnest(@target_names::text[]) AS target_name, unnest(@folder_ids::uuid[]) AS folder_id, unnest(@dashboard_ids::uuid[]) AS dashboard_id,
+  unnest(@observation_ids::uuid[]) AS observation_id, unnest(@thread_ids::uuid[]) AS thread_id, unnest(@chat_ids::uuid[]) AS chat_id,
+  unnest(@datasource_uids::text[]) AS datasource_uid, unnest(@data::jsonb[]) AS data, unnest(@activity_seqs::bigint[]) AS activity_seq,
+  unnest(@server_ids::text[]) AS server_id, unnest(@server_versions::text[]) AS server_version
+) AS u;
 
 -- name: CountCommittedAuditEvents :one
 SELECT count(*) FROM audit_events
