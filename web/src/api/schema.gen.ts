@@ -469,6 +469,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{id}/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a person from this workspace.
+         * @description Admin only, from a person's session; service-account keys cannot. It exists only when SLASHOBSERVE_WORKSPACES is multi. It removes the person from the workspace the request is made in and from no other. In one transaction the membership, the person's team memberships and folder grants in the workspace go, and the agents they connected to it are disconnected. Their dashboards, observations and other saved work stay in the workspace, and they keep their sign-in and every other membership. A membership that SLASHOBSERVE_ADMIN_EMAILS, being the first person, or a `group=slug:role` mapping gives is locked (`role_locked`), since the next sign-in would add it again.
+         */
+        delete: operations["removeMembership"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs": {
         parameters: {
             query?: never;
@@ -12825,6 +12847,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    removeMembership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is no longer a member of this workspace. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The membership is locked (`role_locked`), the person is the workspace's last active Admin (`last_admin`), or the workspace is being deleted (`workspace_deleting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

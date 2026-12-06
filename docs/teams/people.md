@@ -130,7 +130,10 @@ A person signs in once for the whole install and holds a membership, with its ow
 - Deactivating, reactivating, removing and signing someone out act on every workspace, so they need an install Admin.
   When the person is not a member of the workspace you are in, deactivate and reactivate answer 204 with no body.
 - An install Admin adds people to a workspace and removes them from it.
-  Removing someone from one workspace takes their team memberships, folder grants and connected agents there, and keeps what they made.
+- An Admin of a workspace removes a member from that workspace only, with `DELETE /w/<slug>/api/v1/users/{id}/membership`.
+  A key cannot; the call needs a signed-in Admin.
+
+Removing someone from one workspace takes their team memberships, folder grants and connected agents there, and keeps what they made.
 
 See [Run several workspaces](../operate/workspaces.md).
 

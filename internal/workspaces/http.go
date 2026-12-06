@@ -57,6 +57,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.PUT("/install-admins/:user_id", auth.RoleInstallAdmin, h.grantInstallAdmin)
 	api.DELETE("/install-admins/:user_id", auth.RoleInstallAdmin, h.revokeInstallAdmin)
 	api.GET("/install/users", auth.RoleInstallAdmin, h.listInstallUsers)
+	api.DELETE("/users/:id/membership", auth.RoleAdmin, auth.RequireUser, h.removeMembership)
 }
 
 type workspaceJSON struct {
@@ -396,11 +397,29 @@ func (h *Handler) setMember(c *gin.Context) {
 }
 
 func (h *Handler) removeMember(c *gin.Context) {
-	userID, ok := httpapi.UUIDParam(c, "user_id")
+	h.remove(c, "user_id", h.inWorkspace)
+}
+
+func (h *Handler) removeMembership(c *gin.Context) {
+	h.remove(c, "id", h.requestWorkspace)
+}
+
+func (h *Handler) requestWorkspace(c *gin.Context) (target, bool) {
+	ctx := c.Request.Context()
+	w, _ := workspace.From(ctx)
+	row, err := h.service.Get(ctx, w.ID)
+	if h.answered(c, err, "read a workspace") {
+		return target{}, false
+	}
+	return target{ctx: ctx, slug: row.Slug}, true
+}
+
+func (h *Handler) remove(c *gin.Context, userParam string, where func(*gin.Context) (target, bool)) {
+	userID, ok := httpapi.UUIDParam(c, userParam)
 	if !ok {
 		return
 	}
-	in, ok := h.inWorkspace(c)
+	in, ok := where(c)
 	if !ok {
 		return
 	}
