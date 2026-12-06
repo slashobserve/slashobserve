@@ -1,6 +1,13 @@
-import { ChevronDownIcon, CpuIcon, LockIcon, UsersIcon } from "lucide-react"
+import {
+  ArrowUpIcon,
+  ChevronDownIcon,
+  CpuIcon,
+  LockIcon,
+  UsersIcon,
+} from "lucide-react"
 
 import { AgentMark } from "@/components/agent-mark"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +40,45 @@ import {
   providerGroups,
   useModelChoice,
 } from "./model-choice"
+
+export const composerFrameClass =
+  "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring"
+
+export const composerTextareaClass =
+  "relative field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+
+export const composerFullTextClass =
+  "[scrollbar-gutter:stable] px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
+
+export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
+
+export function ComposerSendButton({
+  label,
+  empty,
+  disabled,
+  busy,
+}: {
+  label: string
+  empty: boolean
+  disabled: boolean
+  busy: boolean
+}) {
+  return (
+    <Button
+      type="submit"
+      variant={empty ? "secondary" : "default"}
+      size="icon"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      focusableWhenDisabled
+      aria-busy={busy || undefined}
+      className={composerRoundButtonClass}
+    >
+      <ArrowUpIcon aria-hidden="true" className="size-4 narrow:size-[18px]" />
+    </Button>
+  )
+}
 
 export function RunKindChip({
   value,
