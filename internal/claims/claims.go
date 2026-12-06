@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/events"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -43,7 +44,7 @@ type Config struct {
 	Runs        *revisions.Service
 	Listen      events.Listener
 	Served      *workspace.Served
-	PublicURL   *url.URL
+	Links       links.Base
 	InternalURL *url.URL
 	InstanceID  string
 	Model       func(question bool) *ModelSettings
@@ -62,7 +63,7 @@ type Service struct {
 	runs          *revisions.Service
 	listen        events.Listener
 	served        *workspace.Served
-	publicURL     *url.URL
+	links         links.Base
 	internalURL   *url.URL
 	instanceID    string
 	model         func(question bool) *ModelSettings
@@ -80,15 +81,15 @@ type Service struct {
 }
 
 func New(c Config) *Service {
-	if c.DB == nil || c.Runs == nil || c.Listen == nil || c.Served == nil || c.PublicURL == nil {
-		panic("claims.New needs a database, the runs service, a listener, the served workspaces and the public URL")
+	if c.DB == nil || c.Runs == nil || c.Listen == nil || c.Served == nil {
+		panic("claims.New needs a database, the runs service, a listener, and the served workspaces")
 	}
 	s := &Service{
 		db:          c.DB,
 		runs:        c.Runs,
 		listen:      c.Listen,
 		served:      c.Served,
-		publicURL:   c.PublicURL,
+		links:       c.Links,
 		internalURL: c.InternalURL,
 		instanceID:  c.InstanceID,
 		model:       c.Model,

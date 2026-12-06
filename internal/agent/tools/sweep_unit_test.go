@@ -23,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/homedash"
 	"github.com/slashobserve/slashobserve/internal/imports"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
@@ -96,7 +97,7 @@ func brokenDeps() Deps {
 		Health: &health.Service{}, Annotations: &annotations.Service{},
 		Activity: &activity.Store{}, Audit: &trail.Reader{},
 		Search: &search.Service{}, Stars: &stars.Service{}, AccessRequests: &accessrequests.Service{}, Viewers: &viewers.Service{},
-		Home: &homedash.Service{}, PublicURL: &url.URL{Scheme: "https", Host: "so.example"},
+		Home: &homedash.Service{}, Links: links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, nil, false),
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/logtest"
@@ -452,12 +454,19 @@ func TestGroupRolesMapOntoInstanceRoles(t *testing.T) {
 
 func TestOnlySavedFindingsHaveAURLAndNamesComeFromReadableDatasources(t *testing.T) {
 	t.Parallel()
-	base, _ := url.Parse("https://so.test")
-	link := savedFindingURL(base)
-	if got := link(findings.Finding{ObservationID: "o1"}); got != "https://so.test/o/o1" {
-		t.Errorf("saved = %q", got)
+	public, _ := url.Parse("https://so.test")
+	payments := workspace.Workspace{ID: uuid.New()}
+	served := workspace.NewServed()
+	served.Serve(payments, "payments")
+	inPayments := workspace.With(t.Context(), payments)
+	if got := savedFindingURL(links.NewBase(public, served, false))(inPayments, findings.Finding{ObservationID: "o1"}); got != "https://so.test/o/o1" {
+		t.Errorf("saved in single mode = %q", got)
 	}
-	if got := link(findings.Finding{}); got != "" {
+	link := savedFindingURL(links.NewBase(public, served, true))
+	if got := link(inPayments, findings.Finding{ObservationID: "o1"}); got != "https://so.test/w/payments/o/o1" {
+		t.Errorf("saved in multi mode = %q", got)
+	}
+	if got := link(inPayments, findings.Finding{}); got != "" {
 		t.Errorf("unsaved = %q", got)
 	}
 	reg, err := datasource.NewRegistry(slog.New(slog.DiscardHandler),

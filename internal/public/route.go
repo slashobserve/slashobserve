@@ -13,7 +13,7 @@ import (
 
 func (s *Service) linkWorkspace(ctx context.Context, served *workspace.Served, token string) (workspace.Workspace, bool, error) {
 	hash := opaquetoken.Hash(token)
-	for _, w := range served.All() {
+	for _, w := range served.ToSearch(ctx) {
 		_, err := s.db.Queries().PublicLinkWorkspace(workspace.With(ctx, w), hash)
 		if err == nil {
 			return w, true, nil

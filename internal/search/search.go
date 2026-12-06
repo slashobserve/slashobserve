@@ -92,13 +92,13 @@ type Page struct {
 }
 
 type Service struct {
-	db        *db.DB
-	access    *folders.Access
-	publicURL *url.URL
+	db     *db.DB
+	access *folders.Access
+	links  links.Base
 }
 
-func New(database *db.DB, access *folders.Access, publicURL *url.URL) *Service {
-	return &Service{db: database, access: access, publicURL: publicURL}
+func New(database *db.DB, access *folders.Access, base links.Base) *Service {
+	return &Service{db: database, access: access, links: base}
 }
 
 func (s *Service) Search(ctx context.Context, by auth.Principal, r Request) (Page, error) {
@@ -139,8 +139,9 @@ func (s *Service) Search(ctx context.Context, by auth.Principal, r Request) (Pag
 		return Page{}, fmt.Errorf("search workspace: %w", err)
 	}
 	page := Page{Results: make([]Result, 0, min(len(rows), limit))}
+	base := s.links.For(ctx)
 	for _, row := range rows[:min(len(rows), limit)] {
-		result, err := s.resultOf(row)
+		result, err := resultOf(base, row)
 		if err != nil {
 			return Page{}, err
 		}
@@ -164,7 +165,7 @@ func kindNames(kinds []Kind) []string {
 	return names
 }
 
-func (s *Service) resultOf(row dbsqlc.SearchWorkspaceRow) (Result, error) {
+func resultOf(base *url.URL, row dbsqlc.SearchWorkspaceRow) (Result, error) {
 	result := Result{
 		Kind:      Kind(row.Kind),
 		ID:        row.ID.String(),
@@ -179,7 +180,7 @@ func (s *Service) resultOf(row dbsqlc.SearchWorkspaceRow) (Result, error) {
 		result.ThreadID = row.ThreadID.String()
 		result.Target = &Target{Kind: Kind(row.SubjectKind), ID: row.SubjectID.String(), Title: row.Title}
 	}
-	address, err := s.addressOf(row)
+	address, err := addressOf(base, row)
 	if err != nil {
 		return Result{}, err
 	}
@@ -187,19 +188,19 @@ func (s *Service) resultOf(row dbsqlc.SearchWorkspaceRow) (Result, error) {
 	return result, nil
 }
 
-func (s *Service) addressOf(row dbsqlc.SearchWorkspaceRow) (string, error) {
+func addressOf(base *url.URL, row dbsqlc.SearchWorkspaceRow) (string, error) {
 	switch Kind(row.SubjectKind) {
 	case KindDashboard:
-		return links.Dashboard(s.publicURL, row.SubjectID.String(), row.Title), nil
+		return links.Dashboard(base, row.SubjectID.String(), row.Title), nil
 	case KindAnnotation:
-		return s.annotationURL(row), nil
+		return annotationURL(base, row), nil
 	case KindObservation:
-		return links.Observation(s.publicURL, row.SubjectID.String()), nil
+		return links.Observation(base, row.SubjectID.String()), nil
 	}
-	return s.savedSearchURL(row)
+	return savedSearchURL(base, row)
 }
 
-func (s *Service) annotationURL(row dbsqlc.SearchWorkspaceRow) string {
+func annotationURL(base *url.URL, row dbsqlc.SearchWorkspaceRow) string {
 	if !row.AnnotationDashboardID.Valid {
 		return ""
 	}
@@ -212,10 +213,10 @@ func (s *Service) annotationURL(row dbsqlc.SearchWorkspaceRow) string {
 		"from": {strconv.FormatInt(from.Add(-annotationMargin).UnixMilli(), 10)},
 		"to":   {strconv.FormatInt(to.Add(annotationMargin).UnixMilli(), 10)},
 	}
-	return links.Dashboard(s.publicURL, row.AnnotationDashboardID.String(), row.AnnotationDashboardTitle.String) + "?" + window.Encode()
+	return links.Dashboard(base, row.AnnotationDashboardID.String(), row.AnnotationDashboardTitle.String) + "?" + window.Encode()
 }
 
-func (s *Service) savedSearchURL(row dbsqlc.SearchWorkspaceRow) (string, error) {
+func savedSearchURL(base *url.URL, row dbsqlc.SearchWorkspaceRow) (string, error) {
 	saved := savedsearches.SavedSearch{
 		Kind:          savedsearches.Kind(row.SavedKind.String),
 		DatasourceUID: row.SavedDatasourceUid.String,
@@ -228,5 +229,5 @@ func (s *Service) savedSearchURL(row dbsqlc.SearchWorkspaceRow) (string, error) 
 	if err := json.Unmarshal(row.SavedFilters, &saved.Filters); err != nil {
 		return "", fmt.Errorf("decode filters of saved search %s: %w", row.SubjectID.String(), err)
 	}
-	return savedsearches.URL(s.publicURL, saved), nil
+	return savedsearches.URL(base, saved), nil
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
@@ -143,7 +144,7 @@ func newWorld(t *testing.T) *world {
 	w := &world{db: d, access: access, logs: logs, freezer: &freezer{}, checker: &checker{}}
 	w.dash = dashboards.New(d.DB, queryproxy.NewRunner(registry, slog.New(slog.DiscardHandler)), access, slog.New(slog.DiscardHandler))
 	w.notes = annotations.New(d.DB, access)
-	w.svc = observations.New(d.DB, access, w.freezer, &url.URL{Scheme: "https", Host: "observe.example.com"}, logger,
+	w.svc = observations.New(d.DB, access, w.freezer, links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false), logger,
 		observations.WithOutputs(w.dash, w.notes), observations.WithPlacement(w.dash.Placement()))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(func(api auth.Routes) {

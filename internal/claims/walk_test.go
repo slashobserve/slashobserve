@@ -74,7 +74,7 @@ func TestAClaimedRunIsLookedUpFirstInTheWorkspaceItWasClaimedIn(t *testing.T) {
 		t.Errorf("a claimed run lookup moved the claim rotation from %d to %d", before, after)
 	}
 
-	fresh := New(Config{DB: w.d.DB, Runs: w.runs, Listen: w.d.Listen, Served: workspace.NewServed(workspace.Default(), w.b), PublicURL: w.svc.publicURL, InstanceID: "server-1", Logger: slog.New(slog.DiscardHandler)})
+	fresh := New(Config{DB: w.d.DB, Runs: w.runs, Listen: w.d.Listen, Served: workspace.NewServed(workspace.Default(), w.b), Links: w.svc.links, InstanceID: "server-1", Logger: slog.New(slog.DiscardHandler)})
 	if first, _ := workspace.From(fresh.placesOf(onBareMCP, me, id)[0]); first != workspace.Default() {
 		t.Errorf("a server that never claimed the run starts its lookup in %v, want the served order", first.ID)
 	}

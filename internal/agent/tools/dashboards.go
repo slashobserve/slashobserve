@@ -131,7 +131,7 @@ func (r *Registry) listDashboards(ctx context.Context, input json.RawMessage) (R
 			return Result{}, err
 		}
 		titles.restart()
-		items, next = r.dashboardItems(slices.DeleteFunc(page.Items, func(d dashboards.ListItem) bool { return !titles.keep(d.Folder.ID, d.ID) })), page.NextCursor
+		items, next = r.dashboardItems(ctx, slices.DeleteFunc(page.Items, func(d dashboards.ListItem) bool { return !titles.keep(d.Folder.ID, d.ID) })), page.NextCursor
 		kept, cut := fit(items, listBudget)
 		if !cut || limit <= 1 {
 			break
@@ -146,7 +146,7 @@ func (r *Registry) listDashboards(ctx context.Context, input json.RawMessage) (R
 	return success("Listed "+plural(len(items), "dashboard", "dashboards"), out), nil
 }
 
-func (r *Registry) dashboardItems(list []dashboards.ListItem) []dashboardItemOut {
+func (r *Registry) dashboardItems(ctx context.Context, list []dashboards.ListItem) []dashboardItemOut {
 	items := make([]dashboardItemOut, len(list))
 	for i, d := range list {
 		items[i] = dashboardItemOut{
@@ -156,7 +156,7 @@ func (r *Registry) dashboardItems(list []dashboards.ListItem) []dashboardItemOut
 			LatestVersion: d.LatestVersion,
 			UpdatedAt:     d.UpdatedAt.UTC().Format(time.RFC3339),
 			ViewCount:     d.ViewCount,
-			URL:           links.Dashboard(r.deps.PublicURL, d.ID, d.Title),
+			URL:           links.Dashboard(r.deps.Links.For(ctx), d.ID, d.Title),
 			Folder:        d.Folder.Title,
 			ManagedBy:     d.ManagedBy.String(),
 		}
@@ -279,7 +279,7 @@ func (r *Registry) getDashboard(ctx context.Context, input json.RawMessage) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	out := dashboardOut{DashboardID: dash.ID, Version: ver.Number, Title: ver.Spec.Title, URL: links.Dashboard(r.deps.PublicURL, dash.ID, ver.Spec.Title), Folder: dash.Folder.Title, SavedBy: ver.Author.Name, Origin: ver.Origin, ManagedBy: access.ManagedBy().String(), SavedAt: ver.CreatedAt.UTC().Format(time.RFC3339), Summary: ver.Summary, Spec: ver.Spec, Unverified: newUnverifiedOut(ver.Spec, ver.Unverified.Shown(access.Provisioned))}
+	out := dashboardOut{DashboardID: dash.ID, Version: ver.Number, Title: ver.Spec.Title, URL: links.Dashboard(r.deps.Links.For(ctx), dash.ID, ver.Spec.Title), Folder: dash.Folder.Title, SavedBy: ver.Author.Name, Origin: ver.Origin, ManagedBy: access.ManagedBy().String(), SavedAt: ver.CreatedAt.UTC().Format(time.RFC3339), Summary: ver.Summary, Spec: ver.Spec, Unverified: newUnverifiedOut(ver.Spec, ver.Unverified.Shown(access.Provisioned))}
 	if out.ImportAttention, out.ImportAttentionTruncated, err = r.importAttention(ctx, id, ver.Number); err != nil {
 		return Result{}, err
 	}
@@ -508,7 +508,7 @@ func (r *Registry) createDashboard(ctx context.Context, input json.RawMessage) (
 	if err != nil {
 		return saveFailure(ctx, err)
 	}
-	return success("Saved version "+strconv.Itoa(ver.Number), withAdvice(ctx, r.savedOut(dash, ver, &replayed), ver.Spec)), nil
+	return success("Saved version "+strconv.Itoa(ver.Number), withAdvice(ctx, r.savedOut(ctx, dash, ver, &replayed), ver.Spec)), nil
 }
 
 const identicalSearchLimit = 50
@@ -519,7 +519,7 @@ func (r *Registry) alreadySaved(ctx context.Context, principal auth.Principal, f
 		return Result{}, false, err
 	}
 	replayed := true
-	return success("Found the dashboard already saved as version "+strconv.Itoa(ver.Number), withAdvice(ctx, r.savedOut(dash, ver, &replayed), ver.Spec)), true, nil
+	return success("Found the dashboard already saved as version "+strconv.Itoa(ver.Number), withAdvice(ctx, r.savedOut(ctx, dash, ver, &replayed), ver.Spec)), true, nil
 }
 
 func (r *Registry) identicalDashboard(ctx context.Context, principal auth.Principal, requested pgtype.UUID, raw json.RawMessage) (dashboards.Dashboard, dashboards.Version, bool, error) {
@@ -615,9 +615,9 @@ func (r *Registry) updateDashboard(ctx context.Context, input json.RawMessage) (
 
 func (r *Registry) saveSucceeded(ctx context.Context, saved dashboards.SaveResult, before *spec.Dashboard) Result {
 	if saved.Proposal != nil {
-		return r.proposed(saved)
+		return r.proposed(ctx, saved)
 	}
-	out := r.editedOut(saved.Dashboard, saved.Version, &saved.Replayed)
+	out := r.editedOut(ctx, saved.Dashboard, saved.Version, &saved.Replayed)
 	out.MergedFrom = saved.MergedFrom
 	out.Outcome = saved.Outcome()
 	out = withAdvice(ctx, out, saved.Version.Spec)
@@ -633,7 +633,7 @@ func savedStep(saved dashboards.SaveResult) string {
 	return step
 }
 
-func (r *Registry) proposed(saved dashboards.SaveResult) Result {
+func (r *Registry) proposed(ctx context.Context, saved dashboards.SaveResult) Result {
 	ref := saved.Proposal
 	step, message := proposedStep, proposedMessage
 	if ref.Awaits == dashboards.AwaitsRequester {
@@ -644,7 +644,7 @@ func (r *Registry) proposed(saved dashboards.SaveResult) Result {
 		ProposalID: ref.ID,
 		Revision:   ref.Revision,
 		Opened:     ref.Opened,
-		URL:        links.Dashboard(r.deps.PublicURL, saved.Dashboard.ID, saved.Dashboard.Title),
+		URL:        links.Dashboard(r.deps.Links.For(ctx), saved.Dashboard.ID, saved.Dashboard.Title),
 		Message:    message,
 		Outcome:    saved.Outcome(),
 	})
@@ -768,13 +768,13 @@ func summaryOr(summary, fallback string) string {
 	return summary
 }
 
-func (r *Registry) editedOut(dash dashboards.Dashboard, ver dashboards.Version, replayed *bool) savedOut {
-	out := r.savedOut(dash, ver, replayed)
+func (r *Registry) editedOut(ctx context.Context, dash dashboards.Dashboard, ver dashboards.Version, replayed *bool) savedOut {
+	out := r.savedOut(ctx, dash, ver, replayed)
 	out.Warning = dash.ManagedBy.EditWarning()
 	return out
 }
 
-func (r *Registry) savedOut(dash dashboards.Dashboard, ver dashboards.Version, replayed *bool) savedOut {
+func (r *Registry) savedOut(ctx context.Context, dash dashboards.Dashboard, ver dashboards.Version, replayed *bool) savedOut {
 	entries := ver.Spec.AllPanels()
 	panels := make([]panelOut, len(entries))
 	for i, e := range entries {
@@ -788,7 +788,7 @@ func (r *Registry) savedOut(dash dashboards.Dashboard, ver dashboards.Version, r
 	return savedOut{
 		DashboardID:      dash.ID,
 		Version:          ver.Number,
-		URL:              links.Dashboard(r.deps.PublicURL, dash.ID, ver.Spec.Title),
+		URL:              links.Dashboard(r.deps.Links.For(ctx), dash.ID, ver.Spec.Title),
 		Replayed:         replayed,
 		ManagedBy:        dash.ManagedBy.String(),
 		Panels:           panels,

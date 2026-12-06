@@ -59,7 +59,7 @@ func (w *world) stoppedBuild(p auth.Principal) string {
 func TestAStoppedBuildIsReadByItsRequesterAndSavedOrContinuedOnce(t *testing.T) {
 	t.Parallel()
 	b := &builds{}
-	w := newWorldWith(t, ObserveOptions{DashboardURL: func(id, _ string) string { return "/d/" + id }}, func(s *Service) { s.builds = b })
+	w := newWorldWith(t, ObserveOptions{DashboardURL: func(_ context.Context, id, _ string) string { return "/d/" + id }}, func(s *Service) { s.builds = b })
 	b.w = w
 	ada, grace, root := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
 
@@ -145,7 +145,7 @@ func TestAnAnswerIsSavedAndSharedOnlyByItsRequester(t *testing.T) {
 	var saveErr, shareErr error
 	saveOutcome, shared := AnswerCreated, SharedAnswer{ThreadID: "t1", MessageID: "m1"}
 	w := newWorldWith(t, ObserveOptions{
-		ObservationURL: func(id string) string { return "/o/" + id },
+		ObservationURL: func(_ context.Context, id string) string { return "/o/" + id },
 		SaveAnswer: func(context.Context, auth.Principal, pgtype.UUID) (SavedAnswer, error) {
 			return SavedAnswer{ObservationID: "obs-1", Outcome: saveOutcome}, saveErr
 		},

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -151,7 +150,7 @@ type Service struct {
 	dashboards *dashboards.Service
 	registry   *datasource.Registry
 	guard      *placement.Guard
-	publicURL  *url.URL
+	links      links.Base
 	logger     *slog.Logger
 	now        func() time.Time
 	rcas       RCAs
@@ -160,11 +159,11 @@ type Service struct {
 
 type Option func(*Service)
 
-func New(database *db.DB, access *folders.Access, dashboardService *dashboards.Service, registry *datasource.Registry, publicURL *url.URL, logger *slog.Logger, opts ...Option) *Service {
+func New(database *db.DB, access *folders.Access, dashboardService *dashboards.Service, registry *datasource.Registry, base links.Base, logger *slog.Logger, opts ...Option) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Service{db: database, access: access, dashboards: dashboardService, registry: registry, guard: placement.New(registry), publicURL: publicURL, logger: logger, now: time.Now}
+	s := &Service{db: database, access: access, dashboards: dashboardService, registry: registry, guard: placement.New(registry), links: base, logger: logger, now: time.Now}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -297,7 +296,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, dashboardID pgt
 	if err != nil {
 		return Created{}, err
 	}
-	return Created{Link: judged(link, false, s.dashboardReason(ctx, d), s.now()), Token: token, URL: links.Public(s.publicURL, token)}, nil
+	return Created{Link: judged(link, false, s.dashboardReason(ctx, d), s.now()), Token: token, URL: links.Public(s.links.For(ctx), token)}, nil
 }
 
 func (s *Service) insertLink(ctx context.Context, by auth.Principal, params dbsqlc.CreatePublicLinkParams) (dbsqlc.CreatePublicLinkRow, error) {

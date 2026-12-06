@@ -42,8 +42,8 @@ type ObserveOptions struct {
 	Provider           string
 	Model              string
 	Effort             string
-	DashboardURL       func(dashboardID, title string) string
-	ObservationURL     func(observationID string) string
+	DashboardURL       func(ctx context.Context, dashboardID, title string) string
+	ObservationURL     func(ctx context.Context, observationID string) string
 	Finding            func(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (json.RawMessage, bool, error)
 	SaveAnswer         AnswerSaver
 	ShareAnswer        AnswerSharer

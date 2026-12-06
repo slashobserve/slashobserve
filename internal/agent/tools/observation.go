@@ -418,8 +418,8 @@ func (r *Registry) blockInput(ctx context.Context, principal auth.Principal, b b
 	return in, Result{}, true, nil
 }
 
-func (r *Registry) addedBlock(b observations.Block) Result {
-	out := observationWrittenOut{ObservationID: b.ObservationID, BlockID: b.ID, State: string(b.State), Version: b.Version, URL: r.deps.Observations.URL(b.ObservationID)}
+func (r *Registry) addedBlock(ctx context.Context, b observations.Block) Result {
+	out := observationWrittenOut{ObservationID: b.ObservationID, BlockID: b.ID, State: string(b.State), Version: b.Version, URL: r.deps.Observations.URL(ctx, b.ObservationID)}
 	if b.State == observations.BlockRequested {
 		out.Note = requestedBlockNote
 	}
@@ -498,7 +498,7 @@ func (r *Registry) createObservation(ctx context.Context, input json.RawMessage)
 	if err != nil {
 		return r.observationFailure(ctx, "Created an observation", err)
 	}
-	res = success("Created observation "+o.ID, observationWrittenOut{ObservationID: o.ID, State: string(o.State), URL: r.deps.Observations.URL(o.ID)})
+	res = success("Created observation "+o.ID, observationWrittenOut{ObservationID: o.ID, State: string(o.State), URL: r.deps.Observations.URL(ctx, o.ID)})
 	res.Created = []string{o.ID}
 	for _, block := range o.Blocks {
 		res.Created = append(res.Created, block.ID)
@@ -539,7 +539,7 @@ func (r *Registry) addBlock(ctx context.Context, input json.RawMessage) (Result,
 	if err != nil || !ok {
 		return res, err
 	}
-	return r.addedBlock(block), nil
+	return r.addedBlock(ctx, block), nil
 }
 
 func (r *Registry) updateBlock(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -574,7 +574,7 @@ func (r *Registry) updateBlock(ctx context.Context, input json.RawMessage) (Resu
 	if err != nil {
 		return r.observationFailure(ctx, "Updated a block", err)
 	}
-	out := observationWrittenOut{ObservationID: block.ObservationID, BlockID: block.ID, State: string(block.State), Version: block.Version, URL: r.deps.Observations.URL(block.ObservationID)}
+	out := observationWrittenOut{ObservationID: block.ObservationID, BlockID: block.ID, State: string(block.State), Version: block.Version, URL: r.deps.Observations.URL(ctx, block.ObservationID)}
 	if block.State == observations.BlockRequested {
 		out.Note = requestedBlockNote
 	}
@@ -712,7 +712,7 @@ func (r *Registry) arrangeBlocks(ctx context.Context, input json.RawMessage) (Re
 	if err != nil {
 		return r.observationFailure(ctx, "Arranged an observation", err)
 	}
-	out := arrangedOut{ObservationID: id.String(), Blocks: make([]arrangedBlockOut, len(arranged)), URL: r.deps.Observations.URL(id.String())}
+	out := arrangedOut{ObservationID: id.String(), Blocks: make([]arrangedBlockOut, len(arranged)), URL: r.deps.Observations.URL(ctx, id.String())}
 	for i, b := range arranged {
 		out.Blocks[i] = arrangedBlockOut{BlockID: b.ID, Position: b.Position, Width: string(b.Width), Height: b.Height}
 	}
@@ -739,7 +739,7 @@ func (r *Registry) resolveObservation(ctx context.Context, input json.RawMessage
 	if err != nil {
 		return r.observationFailure(ctx, "Resolved an observation", err)
 	}
-	return success("Resolved observation "+o.ID, observationWrittenOut{ObservationID: o.ID, State: string(o.State), URL: r.deps.Observations.URL(o.ID)}), nil
+	return success("Resolved observation "+o.ID, observationWrittenOut{ObservationID: o.ID, State: string(o.State), URL: r.deps.Observations.URL(ctx, o.ID)}), nil
 }
 
 func (r *Registry) keepBlock(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -769,7 +769,7 @@ func (r *Registry) keepBlock(ctx context.Context, input json.RawMessage) (Result
 	if err != nil {
 		return r.observationFailure(ctx, "Kept a block", err)
 	}
-	return success("Kept block "+block.ID, observationWrittenOut{ObservationID: block.ObservationID, BlockID: block.ID, State: string(block.State), Version: block.Version, URL: r.deps.Observations.URL(block.ObservationID)}), nil
+	return success("Kept block "+block.ID, observationWrittenOut{ObservationID: block.ObservationID, BlockID: block.ID, State: string(block.State), Version: block.Version, URL: r.deps.Observations.URL(ctx, block.ObservationID)}), nil
 }
 
 func (r *Registry) discardBlock(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -819,7 +819,7 @@ func (r *Registry) getObservation(ctx context.Context, input json.RawMessage) (R
 	readContentIn(ctx, o.ID, o.Folder)
 	blocks := o.Blocks
 	o.Blocks = nil
-	out := observationViewOut{ObservationJSON: observations.ObservationOf(o, r.deps.Observations.URL(o.ID)), Blocks: make([]blockViewOut, len(blocks))}
+	out := observationViewOut{ObservationJSON: observations.ObservationOf(o, r.deps.Observations.URL(ctx, o.ID)), Blocks: make([]blockViewOut, len(blocks))}
 	for i, b := range blocks {
 		out.Blocks[i] = blockView(b)
 	}
@@ -1003,7 +1003,7 @@ func (r *Registry) listObservations(ctx context.Context, input json.RawMessage) 
 		list = slices.DeleteFunc(list, func(o observations.Observation) bool { return !titles.keep(o.Folder.ID, o.ID) })
 		out := observationListOut{Observations: make([]observations.ObservationJSON, len(list)), LeftOut: titles.leftOut, LeftOutWhy: titles.note("observation", "observations")}
 		for i, o := range list {
-			out.Observations[i] = observations.ObservationOf(o, r.deps.Observations.URL(o.ID))
+			out.Observations[i] = observations.ObservationOf(o, r.deps.Observations.URL(ctx, o.ID))
 		}
 		if next != "" {
 			out.NextCursor = &next

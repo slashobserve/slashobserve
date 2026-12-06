@@ -21,6 +21,10 @@ A service-account key belongs to one workspace, so it answers `401` under anothe
 
 A server in single mode answers at the root as before, and also under the first workspace's base.
 
+In multi mode every address the server returns carries the workspace's base: dashboard, observation, chat and explore links in API and MCP answers, public links (`/w/<slug>/p/<token>` and `/w/<slug>/rca/<token>`), and an agent run's session URL (`/w/<slug>/mcp`).
+An invite's sign-in link is `/login?return_to=/w/<slug>/`, so the invited person lands in the workspace that invited them.
+In single mode these addresses have no base, as before.
+
 ## Catch a misspelt parameter
 
 A list route is a `GET` that returns a page of items.
@@ -96,8 +100,10 @@ A rejected panel answers `422 invalid_spec` with `issues` that name the failing 
 | In multi mode, a workspace route at the root with a session | `403 forbidden_role`; name the workspace in the path. |
 | In multi mode, a key at the root | Served in the key's own workspace, so scripts written before multi mode keep working. |
 | In multi mode, a web page at the root with a session | `302` to the same page under your home workspace: the first workspace if you belong to it, otherwise the oldest active one you joined. |
+| A public link token or an agent run token under a base | Served only when it belongs to that workspace; at the root it is served in its own workspace. |
 
 A slug that is renamed stops answering at once, and links that spell the old slug answer `404`.
+That includes public links, the links an observation pinned to a dashboard writes into its annotation, and the session URL of a run claimed before the rename.
 Keys, connected agents and public link tokens keep working under the new slug.
 
 ### Query parameters
