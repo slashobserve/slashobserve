@@ -40,6 +40,7 @@ type Service struct {
 	replies      replyRounds
 	logger       *slog.Logger
 	panels       PanelChecker
+	mentionables Mentionables
 	specs        SpecReader
 	builds       Builds
 	threads      Threads

@@ -103,6 +103,21 @@ func (s *Service) Start(ctx context.Context, by auth.Principal, req StartRequest
 	return Started{AgentRequest: row}, err
 }
 
+func withSubjectOf(ctx context.Context, req StartRequest) context.Context {
+	for _, subject := range []struct {
+		kind string
+		id   *string
+	}{{"observation", req.ObservationID}, {"dashboard", req.DashboardID}} {
+		if subject.id == nil {
+			continue
+		}
+		if id, err := db.ParseUUID(*subject.id); err == nil {
+			return WithContextSubject(ctx, subject.kind, id)
+		}
+	}
+	return ctx
+}
+
 func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartRequest) (context.Context, string, turnInput, error) {
 	ctx, prompt, err := checkStartText(ctx, req)
 	if err != nil {
@@ -111,7 +126,7 @@ func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartReques
 	if ctx, err = s.WithRequestedChoice(ctx, req.Model, req.Effort); err != nil {
 		return ctx, "", turnInput{}, err
 	}
-	if ctx, err = s.WithRequestedContext(ctx, by, req.Context); err != nil {
+	if ctx, err = s.WithRequestedContext(withSubjectOf(ctx, req), by, req.Context); err != nil {
 		return ctx, "", turnInput{}, err
 	}
 	if req.AsOf != nil {

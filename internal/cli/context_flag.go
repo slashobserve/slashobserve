@@ -13,7 +13,7 @@ type contextFlags struct {
 }
 
 func (c *contextFlags) add(cmd *cobra.Command) {
-	cmd.Flags().StringArrayVar(&c.refs, "context", nil, "a typed reference the question carries, as dashboard:<id>, panel:<dashboard id>/<panel id>, observation:<id>, saved_search:<id>, datasource:<uid>, service:<name> or service:<datasource uid>/<name>, time_range:<from>..<to>; repeat it for more, at most 20")
+	cmd.Flags().StringArrayVar(&c.refs, "context", nil, "a typed reference the question carries, as dashboard:<id>, panel:<dashboard id>/<panel id>, observation:<id>, saved_search:<id>, datasource:<uid>, service:<name> or service:<datasource uid>/<name>, time_range:<from>..<to>, person:<user id> or agent:<observe, connection or service account id>; repeat it for more, at most 20")
 }
 
 func (c contextFlags) apply(payload map[string]any) error {
@@ -42,7 +42,7 @@ func parseContextRef(raw string) (map[string]string, error) {
 		return nil, usagef("--context %q must be <kind>:<reference>", raw)
 	}
 	switch kind {
-	case "dashboard", "observation", "saved_search", "datasource":
+	case "dashboard", "observation", "saved_search", "datasource", "person", "agent":
 		return map[string]string{"kind": kind, "id": rest}, nil
 	case "panel":
 		parent, id, ok := strings.Cut(rest, "/")
@@ -65,5 +65,5 @@ func parseContextRef(raw string) (map[string]string, error) {
 		}
 		return map[string]string{"kind": kind, "from": from, "to": to}, nil
 	}
-	return nil, usagef("--context kind must be dashboard, panel, observation, saved_search, datasource, service or time_range")
+	return nil, usagef("--context kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent")
 }

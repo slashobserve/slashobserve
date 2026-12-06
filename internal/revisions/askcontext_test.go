@@ -31,6 +31,18 @@ func readableExcept(hidden string) Option {
 	return WithDatasourceCheck(func(_ context.Context, _ auth.Principal, uid string) bool { return uid != hidden })
 }
 
+type namedMentionables struct{ seen map[string]string }
+
+func (m namedMentionables) Person(_ context.Context, _ auth.Principal, user pgtype.UUID, on ContextSubject) (string, bool, error) {
+	name, ok := m.seen[user.String()]
+	return name, ok && on.Kind == "dashboard", nil
+}
+
+func (m namedMentionables) Agent(_ context.Context, _ auth.Principal, id string) (string, bool, error) {
+	name, ok := m.seen[id]
+	return name, ok, nil
+}
+
 func TestARunRecordsItsContextAndTheClaimCarriesIt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, readableExcept("secret"), WithSpecs(specReader{}))
@@ -186,5 +198,33 @@ func TestAQueuedTurnKeepsItsContextAndRefusesAnUnreadableOne(t *testing.T) {
 	next := w.claim(builtin)
 	if got := next.Request.Context; len(got) != 1 || got[0].Kind != ContextService || got[0].ID != "cart" {
 		t.Errorf("the started turn carries %v", got)
+	}
+}
+
+func TestAPersonOrAnAgentIsReferencedOnlyWhenTheRequesterMaySeeThem(t *testing.T) {
+	t.Parallel()
+	seen, unseen := uuid.NewString(), uuid.NewString()
+	w := newWorld(t, WithMentionables(namedMentionables{seen: map[string]string{seen: "Ann", "observe": "Observe Agent"}}))
+	ada := w.user("Ada", auth.RoleEditor)
+	dashboard := w.dashboard("Checkout", pgtype.UUID{})
+
+	view := w.start(ada, map[string]any{"prompt": "Ask Ann", "dashboard_id": dashboard.String(), "context": []map[string]any{
+		{"kind": "person", "id": seen}, {"kind": "agent", "id": "observe"},
+	}})
+	refs := contextRefs(t, view)
+	if len(refs) != 2 || refs[0]["kind"] != "person" || refs[0]["name"] != "Ann" || refs[1]["name"] != "Observe Agent" {
+		t.Errorf("the run records %v", refs)
+	}
+
+	for name, body := range map[string]map[string]any{
+		"unseen person":    {"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "person", "id": unseen}}},
+		"person no target": {"prompt": "x", "context": []map[string]any{{"kind": "person", "id": seen}}},
+		"unknown agent":    {"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "agent", "id": unseen}}},
+		"person not uuid":  {"prompt": "x", "dashboard_id": dashboard.String(), "context": []map[string]any{{"kind": "person", "id": "ann"}}},
+	} {
+		got := w.want(ada, http.MethodPost, "/observe", body, http.StatusBadRequest)
+		if message, _ := got["error"].(string); got["code"] != "invalid_request" || !strings.HasPrefix(message, "context") {
+			t.Errorf("%s = %v", name, got)
+		}
 	}
 }

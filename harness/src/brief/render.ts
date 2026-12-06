@@ -95,6 +95,8 @@ const contextKinds: Record<ContextRef["kind"], string> = {
   datasource: "datasource",
   service: "service",
   time_range: "time range",
+  person: "person",
+  agent: "agent",
 }
 
 function contextLine(ref: ContextRef): string {

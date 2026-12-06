@@ -237,3 +237,32 @@ func TestAnAskCarriesItsContextAndRefusesAReferenceTheAskerCannotRead(t *testing
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"dashboard","id":"00000000-0000-0000-0000-000000000000"}]}`), http.StatusBadRequest, "invalid_request", "")
 }
+
+func TestAnAskNamesAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor, "ops")
+	ann := w.user(t, "ann", auth.RoleViewer, "ops")
+	bob := w.user(t, "bob", auth.RoleViewer)
+	bot := w.key(t, "bot", auth.RoleEditor)
+	w.exec(t, `UPDATE service_accounts SET takes_runs = true WHERE id = $1`, bot.ID)
+	board := w.dashboard(t, ed, w.restricted(t, "Ops", "ops"), "Payroll")
+
+	body := func(refs string) string {
+		return `{"target":"dashboard:` + board.String() + `","body":"@observe who knows?","context":` + refs + `}`
+	}
+	th := w.open(t, "ed", body(`[{"kind":"person","id":"`+ann.ID+`"},{"kind":"agent","id":"observe"},{"kind":"agent","id":"`+bot.ID+`"}]`))
+	stored := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID)
+	for _, want := range []string{`"kind": "person"`, `"name": "ann"`, `"name": "Observe Agent"`, `"name": "bot"`} {
+		if !strings.Contains(stored, want) {
+			t.Errorf("the ask stored %q, want %s", stored, want)
+		}
+	}
+
+	hidden := `[{"kind":"person","id":"` + bob.ID + `"}]`
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":`+hidden+`}`), http.StatusBadRequest, "invalid_request", "")
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", body(hidden)), http.StatusBadRequest, "invalid_request", "")
+	for _, ref := range []string{`{"kind":"agent","id":"00000000-0000-0000-0000-000000000000"}`, `{"kind":"agent","id":"not-an-agent"}`, `{"kind":"person","id":"00000000-0000-0000-0000-000000000000"}`} {
+		wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[`+ref+`]}`), http.StatusBadRequest, "invalid_request", "")
+	}
+}

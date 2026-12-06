@@ -212,6 +212,8 @@ export const runBrief = z.object({
             "datasource",
             "service",
             "time_range",
+            "person",
+            "agent",
           ]),
           id: z.string().nullish(),
           parent_id: z.string().nullish(),

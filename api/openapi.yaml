@@ -6323,12 +6323,12 @@ components:
       properties:
         kind:
           type: string
-          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range]
+          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range, person, agent]
         id:
           type: string
           minLength: 1
           maxLength: 200
-          description: The dashboard, observation or saved search id, the panel id, the datasource uid or the service name; not used by `time_range`.
+          description: The dashboard, observation or saved search id, the panel id, the datasource uid, the service name, the person's user id, or the agent's handle (`observe`) or connection or service account id; not used by `time_range`.
         parent_id:
           type: string
           minLength: 1
@@ -6347,7 +6347,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range]
+          enum: [dashboard, panel, observation, saved_search, datasource, service, time_range, person, agent]
         id:
           type: string
           nullable: true
@@ -6356,7 +6356,7 @@ components:
           nullable: true
         name:
           type: string
-          description: The title of the dashboard, panel, observation or saved search, the datasource uid or the service name, as the server read it when the message was sent; empty for a `time_range`.
+          description: The title of the dashboard, panel, observation or saved search, the datasource uid, the service name, or the name of the person or agent, as the server read it when the message was sent; empty for a `time_range`.
         from:
           type: string
           nullable: true

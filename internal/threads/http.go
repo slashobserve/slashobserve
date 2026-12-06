@@ -318,7 +318,7 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context)
+	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context, func() (string, pgtype.UUID, error) { return string(target.Kind), target.ID, nil })
 	if !ok {
 		return
 	}
@@ -351,7 +351,9 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context)
+	ctx, ok := th.withRequestChoice(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model, req.Effort, req.Context, func() (string, pgtype.UUID, error) {
+		return th.service.TargetOf(c.Request.Context(), httpapi.Caller(c), id)
+	})
 	if !ok {
 		return
 	}
@@ -363,13 +365,18 @@ func (th *Threads) reply(c *gin.Context) {
 	th.respondSent(c, sent)
 }
 
-func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string, refs []revisions.ContextRef) (context.Context, bool) {
+func (th *Threads) withRequestChoice(ctx context.Context, c *gin.Context, model, effort *string, refs []revisions.ContextRef, subject func() (string, pgtype.UUID, error)) (context.Context, bool) {
 	if model == nil && effort == nil && len(refs) == 0 {
 		return ctx, true
 	}
 	ctx, err := th.asks.queue.WithRequestedChoice(ctx, model, effort)
-	if err == nil {
-		ctx, err = th.asks.queue.WithRequestedContext(ctx, httpapi.Caller(c), refs)
+	if err == nil && len(refs) > 0 {
+		kind, id, subjectErr := subject()
+		if subjectErr != nil {
+			th.fail(c, "read the target of a thread", subjectErr)
+			return ctx, false
+		}
+		ctx, err = th.asks.queue.WithRequestedContext(revisions.WithContextSubject(ctx, kind, id), httpapi.Caller(c), refs)
 	}
 	if err != nil {
 		reply := revisions.StartReplyFor(err)

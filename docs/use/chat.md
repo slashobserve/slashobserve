@@ -955,8 +955,9 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 - Every request carries its `chat_id`, the id of the chat's first request.
 - Without `chat_id` a new chat starts, except a `revise` on a dashboard, which joins your latest chat on that dashboard unless `new_chat` is true.
   `new_chat` matters only for a `revise` on a dashboard, because a private ask already starts its own chat.
-- `context` lists the things the message is about, up to 20 references, each with a `kind` (`dashboard`, `panel`, `observation`, `saved_search`, `datasource`, `service` or `time_range`) and an `id`.
+- `context` lists the things the message is about, up to 20 references, each with a `kind` (`dashboard`, `panel`, `observation`, `saved_search`, `datasource`, `service`, `time_range`, `person` or `agent`) and an `id`.
   A panel names its dashboard as `parent_id`, a service may name its datasource there, and a `time_range` carries `from` and `to` instead of an id.
+  A `person` is a user id and an `agent` is `observe`, one of your connections or a service account that takes runs, as an `@` mention names them; both are only pointers, and a person is accepted only on a dashboard or observation they can also view.
   The server merges repeats, takes one `time_range` at most, and refuses with 400 `invalid_request` a reference you cannot read or that does not exist, with the same reason for both.
   The run's datasources and services are those of the scope together with the references, and a `time_range` sets the window only when the run has none and is not a `revise`.
   Retry, continue, re-run and a queued follow-up keep the references; an ask again or an edit does not.

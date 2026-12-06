@@ -28,6 +28,8 @@ const (
 	ContextDatasource  = "datasource"
 	ContextService     = "service"
 	ContextTimeRange   = "time_range"
+	ContextPerson      = "person"
+	ContextAgent       = "agent"
 )
 
 type ContextRef struct {
@@ -40,6 +42,31 @@ type ContextRef struct {
 }
 
 type contextKey struct{}
+
+type subjectKey struct{}
+
+type ContextSubject struct {
+	Kind string
+	ID   pgtype.UUID
+}
+
+type Mentionables interface {
+	Person(ctx context.Context, by auth.Principal, user pgtype.UUID, on ContextSubject) (name string, ok bool, err error)
+	Agent(ctx context.Context, by auth.Principal, id string) (name string, ok bool, err error)
+}
+
+func WithMentionables(m Mentionables) Option {
+	return func(s *Service) { s.mentionables = m }
+}
+
+func WithContextSubject(ctx context.Context, kind string, id pgtype.UUID) context.Context {
+	return context.WithValue(ctx, subjectKey{}, ContextSubject{Kind: kind, ID: id})
+}
+
+func contextSubject(ctx context.Context) (ContextSubject, bool) {
+	on, ok := ctx.Value(subjectKey{}).(ContextSubject)
+	return on, ok && on.ID.Valid
+}
 
 func WithContext(ctx context.Context, refs []ContextRef) context.Context {
 	return context.WithValue(ctx, contextKey{}, refs)
@@ -135,8 +162,12 @@ func (s *Service) checkRef(ctx context.Context, by auth.Principal, ref ContextRe
 		return s.checkServiceRef(ctx, by, ref)
 	case ContextTimeRange:
 		return checkTimeRangeRef(ref)
+	case ContextPerson:
+		return s.checkPersonRef(ctx, by, ref)
+	case ContextAgent:
+		return s.checkAgentRef(ctx, by, ref)
 	}
-	return ContextRef{}, refused("context: kind must be dashboard, panel, observation, saved_search, datasource, service or time_range")
+	return ContextRef{}, refused("context: kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent")
 }
 
 func contextUUID(ref ContextRef, id string) (pgtype.UUID, error) {
@@ -264,6 +295,42 @@ func (s *Service) checkServiceRef(ctx context.Context, by auth.Principal, ref Co
 		out.ParentID = parent[0]
 	}
 	return out, nil
+}
+
+func (s *Service) checkPersonRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
+	id, err := contextUUID(ref, ref.ID)
+	if err != nil {
+		return ContextRef{}, err
+	}
+	on, ok := contextSubject(ctx)
+	if !ok || s.mentionables == nil {
+		return ContextRef{}, unreadable(ref)
+	}
+	name, ok, err := s.mentionables.Person(ctx, by, id, on)
+	if err != nil {
+		return ContextRef{}, fmt.Errorf("read the person of a context reference: %w", err)
+	}
+	if !ok {
+		return ContextRef{}, unreadable(ref)
+	}
+	return ContextRef{Kind: ref.Kind, ID: id.String(), Name: name}, nil
+}
+
+func (s *Service) checkAgentRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
+	if ref.ID == "" || len(ref.ID) > 64 {
+		return ContextRef{}, refused("context: an agent needs its id")
+	}
+	if s.mentionables == nil {
+		return ContextRef{}, unreadable(ref)
+	}
+	name, ok, err := s.mentionables.Agent(ctx, by, ref.ID)
+	if err != nil {
+		return ContextRef{}, fmt.Errorf("read the agent of a context reference: %w", err)
+	}
+	if !ok {
+		return ContextRef{}, unreadable(ref)
+	}
+	return ContextRef{Kind: ref.Kind, ID: ref.ID, Name: name}, nil
 }
 
 func checkTimeRangeRef(ref ContextRef) (ContextRef, error) {
