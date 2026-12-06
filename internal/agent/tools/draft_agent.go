@@ -38,11 +38,9 @@ const (
 	lastDraftTurnNote    = "\nThis is your last turn: call submit_agent with a fixed draft, or cannot_draft_agent."
 	draftStillFails      = "The drafted agent still fails after one correction: "
 
-	reasonNoAgent         = "The model did not return an agent."
-	reasonAgentDeclined   = "The model declined this request."
-	reasonAgentCutOff     = "The model's answer was cut off."
-	reasonNoAgentReplay   = "No replay fixture matches this request."
-	reasonDraftNeedsModel = "No model is configured on this server, so Describe is off."
+	reasonNoAgent       = "The model did not return an agent."
+	reasonAgentDeclined = "The model declined this request."
+	reasonAgentCutOff   = "The model's answer was cut off."
 
 	descSubmitAgent      = "Answer with the whole agent draft: name, instructions, datasources, folders, tools, triggers as real rules and both budgets."
 	descCannotDraftAgent = "Answer that this request cannot become an agent, with one sentence saying why."
