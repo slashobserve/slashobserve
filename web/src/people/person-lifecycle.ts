@@ -5,7 +5,8 @@ import { api, installApi } from "@/api/client"
 import { type ProblemTexts, unwrap } from "@/api/errors"
 import { userKeys } from "@/api/keys"
 import { instanceQuery } from "@/api/instance"
-import { useWorkspaceSubtitle } from "@/shell/workspace-switcher"
+import { base, slugOf } from "@/lib/workspace-base"
+import { myWorkspacesQuery } from "@/workspaces/queries"
 
 import type { User } from "./queries"
 
@@ -42,16 +43,23 @@ export function actionsFor(
     : fromWorkspace
 }
 
-export function usePeopleScope(): PeopleScope {
+export function usePeopleScope(workspaceBase = base): PeopleScope {
   const { principal } = useRouteContext({ from: "/_authed" })
-  const mode = useQuery({
-    ...instanceQuery(),
-    select: (instance) => instance.workspace_mode,
+  const slug = slugOf(workspaceBase)
+  const multi =
+    useQuery({
+      ...instanceQuery(),
+      select: (instance) => instance.workspace_mode === "multi",
+    }).data === true
+  const name = useQuery({
+    ...myWorkspacesQuery(),
+    enabled: multi && slug !== null,
+    select: (mine) =>
+      mine.workspaces.find((workspace) => workspace.slug === slug)?.name,
   }).data
-  const workspace = useWorkspaceSubtitle()
   return {
-    workspace: mode === "multi" ? workspace : null,
-    installActions: mode === "single" || principal.install_admin === true,
+    workspace: multi && slug !== null ? (name ?? "this workspace") : null,
+    installActions: principal.install_admin === true,
   }
 }
 
