@@ -502,6 +502,7 @@ func TestAPersonHasAtMostFivePendingCLISignInsAndTwentyLiveSessions(t *testing.T
 	}
 	e.approveCLI(root, pending[0])
 	e.startCLI(root, c, first.browser)
+	e.approveCLI(root, pending[1])
 
 	e.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, kind, created_at)
 		SELECT sha256(convert_to(g::text, 'UTF8')), $1, now() + interval '1 hour', 'cli', now() - g * interval '1 minute' FROM generate_series(1, 20) g`, rootID)
