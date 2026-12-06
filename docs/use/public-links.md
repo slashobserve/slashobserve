@@ -6,10 +6,14 @@ description: Share one dashboard read-only with people who have no account throu
 A public link opens one dashboard read-only for anyone who has the link, with no sign-in.
 Use it for a status screen, a vendor, or a wall TV that has no account.
 TV mode shows a dashboard full screen on a wall display, for people who do have an account.
+This page helps a folder manager share a dashboard with people outside the workspace, and helps anyone who can view a dashboard show it on a wall screen.
+
+## Before you start
+
+- To create, list or revoke a public link, you need Manage on the dashboard's folder; [Who can create a link](#who-can-create-a-link) explains.
+- To show a dashboard in TV mode, sign in as someone who can view it; [Sign-in for a TV](#sign-in-for-a-tv) has the details.
 
 ## Share a dashboard with a public link
-
-You need Manage on the dashboard's folder; [Who can create a link](#who-can-create-a-link) explains.
 
 1. Open the dashboard and choose **Share**.
 2. Under **Public links**, below "Who has access", pick how variables behave.
@@ -237,3 +241,10 @@ A free link also answers 400 `selection_not_allowed` on a public route when a re
 
 A public route that fails answers the same status and code as the signed-in route, with a fixed message for that code.
 It never passes on a datasource's own error text, because that text can name tables, columns or parts of the queries the link hides.
+
+## See also
+
+- [Observations](observations.md#share-a-revision) shares a published RCA with its own links.
+- [Folders](../teams/folders.md) explains the Manage level.
+- [CLI](cli.md#share-a-dashboard-with-a-public-link) creates, lists and revokes links from a terminal.
+- [Addresses and viewing tools in the web app](web.md) covers the More menu.
