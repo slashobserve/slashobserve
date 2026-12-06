@@ -3,7 +3,6 @@ package workspaces
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"testing"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -32,6 +32,7 @@ type env struct {
 	d    *dbtest.Database
 	keys *keys
 	svc  *Service
+	logs *logtest.Capture
 }
 
 var admin = auth.Principal{Kind: auth.KindUser, ID: uuid.NewString(), Name: "root", InstallAdmin: true}
@@ -40,7 +41,8 @@ func newEnv(t *testing.T) env {
 	t.Helper()
 	d := dbtest.New(t)
 	k := &keys{}
-	return env{t: t, d: d, keys: k, svc: New(d.DB, k, slog.New(slog.DiscardHandler))}
+	logger, logs := logtest.New()
+	return env{t: t, d: d, keys: k, svc: New(d.DB, k, logger), logs: logs}
 }
 
 func (e env) one(sql string, args ...any) string {
@@ -202,5 +204,28 @@ func TestPurgingADeletedWorkspaceLeavesNoRowOfItButItsAuditEvents(t *testing.T) 
 	}
 	if len(e.keys.destroyed) != 1 || e.keys.destroyed[0] != w {
 		t.Errorf("keys destroyed for %v", e.keys.destroyed)
+	}
+}
+
+func TestAWorkspaceThatCannotBePurgedDoesNotHoldUpTheOthers(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	stuck, next := workspace.Workspace{ID: uuid.New()}, workspace.Workspace{ID: uuid.New()}
+	for slug, ws := range map[string]workspace.Workspace{"stuck": stuck, "next": next} {
+		e.d.Exec(t, `INSERT INTO workspaces (id, slug, name, state, state_changed_at) VALUES ($1, $2, $2, 'deleting', now() - interval '1 hour')`, ws.ID, slug)
+		e.d.Exec(t, `INSERT INTO folders (workspace_id, title) VALUES ($1, 'Kept')`, ws.ID)
+	}
+	e.d.Exec(t, `CREATE FUNCTION keep_stuck() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.workspace_id = '`+stuck.ID.String()+`' THEN RAISE EXCEPTION 'held'; END IF; RETURN OLD; END $$`)
+	e.d.Exec(t, `CREATE TRIGGER keep_stuck BEFORE DELETE ON folders FOR EACH ROW EXECUTE FUNCTION keep_stuck()`)
+	if err := e.svc.PurgeJob()(t.Context()); err == nil {
+		t.Error("the job succeeded though a workspace was not purged")
+	}
+	if got := e.one(`SELECT string_agg(slug, ' ' ORDER BY slug) FROM workspaces WHERE state = 'deleting'`); got != "stuck" {
+		t.Errorf("left deleting: %s, want only the stuck workspace", got)
+	}
+	record := e.logs.Find(t, "workspace not purged")
+	e.logs.AssertSafeFailure(t, record, "workspace_purge_failed")
+	if record["workspace_slug"] != "stuck" {
+		t.Errorf("logged %v", record)
 	}
 }

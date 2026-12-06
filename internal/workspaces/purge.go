@@ -2,6 +2,7 @@ package workspaces
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -26,12 +28,14 @@ func (s *Service) PurgeJob() func(context.Context) error {
 		if err != nil {
 			return fmt.Errorf("list workspaces to purge: %w", err)
 		}
+		var errs []error
 		for _, w := range due {
 			if err := s.purge(ctx, workspace.Workspace{ID: w.ID.Bytes}, w.Slug); err != nil {
-				return err
+				s.logger.ErrorContext(ctx, "workspace not purged", logattrs.Failure("workspace_purge_failed", err, slog.String("workspace_id", uuid.UUID(w.ID.Bytes).String()), slog.String("workspace_slug", w.Slug))...)
+				errs = append(errs, err)
 			}
 		}
-		return nil
+		return errors.Join(errs...)
 	}
 }
 
