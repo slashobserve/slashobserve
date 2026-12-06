@@ -144,6 +144,8 @@ Each event is one log record in the `slashobserve.audit` scope, under the resour
 The attributes use the standard names where one exists: `user.id`, `client.address`, `user_agent.original`, `http.route`, `http.request.method` and `http.response.status_code`.
 Every other field is under `slashobserve.audit.`, for example `slashobserve.audit.outcome`, `slashobserve.audit.category`, `slashobserve.audit.actor_name`, `slashobserve.audit.target_kind` and `slashobserve.audit.run_id`.
 A field an event does not have is left out.
+The export covers every workspace of the server, so each record also carries `slashobserve.audit.workspace_id`, the id of the workspace the event belongs to.
+It is an export attribute only and is not a field of the audit queries.
 The full list of fields is in [Audit queries](../reference/audit-queries.md#fields).
 
 ### Query text in the export

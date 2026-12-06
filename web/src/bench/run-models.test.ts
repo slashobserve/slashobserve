@@ -142,6 +142,11 @@ describe("run record", () => {
       "Not started",
     ],
     [
+      { status: "failed", state: "failed", failure_code: "daily_run_limit" },
+      "Ask",
+      "Not started",
+    ],
+    [
       { status: "failed", state: "failed", failure_code: null },
       "Ask",
       "Run failed",

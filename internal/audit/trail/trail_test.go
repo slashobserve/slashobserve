@@ -406,9 +406,9 @@ func TestAnEventShowsTheEventsOfItsRequestAndRun(t *testing.T) {
 }
 
 func bulk(e *env, n int, name string) {
-	e.d.Exec(e.t, `INSERT INTO audit_events (id, occurred_at, category, action, outcome, status, actor_kind, actor_name, initiator, origin, target_name, server_id, server_version)
-SELECT gen_random_uuid(), $1::timestamptz - n * interval '1 millisecond', 'content', 'dashboard.update', 'success', 200, 'user', 'Ada', 'person', 'web', $3, 'test', 'test'
-FROM generate_series(1, $2::int) n`, e.now, n, name)
+	e.d.Exec(e.t, `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, status, actor_kind, actor_name, initiator, origin, target_name, server_id, server_version)
+SELECT $4, gen_random_uuid(), $1::timestamptz - n * interval '1 millisecond', 'content', 'dashboard.update', 'success', 200, 'user', 'Ada', 'person', 'web', $3, 'test', 'test'
+FROM generate_series(1, $2::int) n`, e.now, n, name, workspace.DefaultID)
 }
 
 func TestTheExportStreamsEveryMatchingRowAsNDJSONOrCSV(t *testing.T) {

@@ -91,7 +91,14 @@ func (r *Reader) read(ctx context.Context, fn func(db.Rows) error) error {
 }
 
 func (r *Reader) readWithin(ctx context.Context, timeout time.Duration, fn func(db.Rows) error) error {
-	err := r.db.ReadWithin(ctx, timeout, fn)
+	return timedOutAs(ctx, r.db.ReadWithin(ctx, timeout, fn))
+}
+
+func (r *Reader) readAcrossWorkspaces(ctx context.Context, timeout time.Duration, fn func(db.Rows) error) error {
+	return timedOutAs(ctx, r.db.ReadAcrossWithin(ctx, timeout, fn))
+}
+
+func timedOutAs(ctx context.Context, err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == queryCanceled && ctx.Err() == nil {
 		return ErrTimeout

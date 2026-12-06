@@ -12,10 +12,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -59,20 +61,25 @@ func (e env) person(name string, role auth.Role) auth.Principal {
 
 func (e env) do(p auth.Principal, method, path, body string) (int, map[string]any) {
 	e.t.Helper()
+	return e.doIn(workspace.Default(), p, method, path, body)
+}
+
+func (e env) doIn(w workspace.Workspace, p auth.Principal, method, path, body string) (int, map[string]any) {
+	e.t.Helper()
 	r := gin.New()
 	g := r.Group("/api/v1", func(c *gin.Context) {
-		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
+		c.Request = c.Request.WithContext(auth.WithPrincipal(workspace.With(c.Request.Context(), w), p))
 	})
 	NewHandler(e.d.DB, e.auth, folders.NewAccess(e.d.DB), slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(g))
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(e.t.Context(), method, path, strings.NewReader(body)))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequestWithContext(e.t.Context(), method, path, strings.NewReader(body)))
 	var out map[string]any
-	if w.Body.Len() > 0 {
-		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-			e.t.Fatalf("%s %s: %d %q", method, path, w.Code, w.Body)
+	if rec.Body.Len() > 0 {
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			e.t.Fatalf("%s %s: %d %q", method, path, rec.Code, rec.Body)
 		}
 	}
-	return w.Code, out
+	return rec.Code, out
 }
 
 func (e env) activity() []string {
@@ -438,5 +445,22 @@ func TestThePersonMachineOffersMovesOnlyToSignedInAdmins(t *testing.T) {
 	}
 	if got := allowedActions(facts{state: StateRemoved, caller: admin}); len(got) != 0 {
 		t.Errorf("removed = %v", got)
+	}
+}
+
+func TestRemovingAPersonRecordsItInTheWorkspaceOfTheRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	b := workspace.Workspace{ID: uuid.New()}
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, b.ID)
+	userPath := "/api/v1/users/" + pat.ID
+	e.doIn(b, root, http.MethodPost, userPath+"/deactivate", "")
+	if code, _ := e.doIn(b, root, http.MethodDelete, userPath, ""); code != http.StatusNoContent {
+		t.Fatalf("remove in workspace B = %d", code)
+	}
+	if got := e.one(`SELECT workspace_id::text FROM activity WHERE type = 'user.removed'`); got != b.ID.String() {
+		t.Errorf("the removal was recorded in %s, want workspace B", got)
 	}
 }

@@ -77,6 +77,12 @@ type User struct {
 	Title string
 }
 
+type LimitError struct{ Limit int }
+
+func (e *LimitError) Error() string {
+	return fmt.Sprintf("this workspace may have at most %d datasources added in the app", e.Limit)
+}
+
 type InUseError struct {
 	UID    string
 	Users  []User
@@ -382,12 +388,16 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, def Definition,
 	if creator, err := db.ParseUUID(by.ID); err == nil && by.Kind == auth.KindUser {
 		params.CreatedBy = creator
 	}
+	limit, err := s.limit(ctx)
+	if err != nil {
+		return Record{}, err
+	}
 	var row dbsqlc.Datasource
 	err = s.saveOnAllowedHost(ctx, by, cand.host, func(q *dbsqlc.Queries) error {
 		if err := q.LockDatasourceUID(ctx, workspace.LockKey(ctx, cand.def.UID)); err != nil {
 			return err
 		}
-		if err := refuseWhenFull(ctx, q); err != nil {
+		if err := refuseWhenFull(ctx, q, limit); err != nil {
 			return err
 		}
 		var err error
@@ -418,7 +428,15 @@ func (s *Service) sealChanged(ctx context.Context, row dbsqlc.Datasource, secret
 	return s.seal(ctx, row.ID, secrets)
 }
 
-func refuseWhenFull(ctx context.Context, q *dbsqlc.Queries) error {
+func (s *Service) limit(ctx context.Context) (int, error) {
+	if s.settings == nil {
+		return 0, nil
+	}
+	settings, err := s.settings.For(ctx)
+	return settings.Limits.Datasources, err
+}
+
+func refuseWhenFull(ctx context.Context, q *dbsqlc.Queries, limit int) error {
 	if err := q.LockDatasourceCount(ctx, workspace.LockKey(ctx, "datasources:count")); err != nil {
 		return err
 	}
@@ -428,6 +446,9 @@ func refuseWhenFull(ctx context.Context, q *dbsqlc.Queries) error {
 	}
 	if count >= MaxAppDatasources {
 		return ErrTooMany
+	}
+	if limit > 0 && count >= int64(limit) {
+		return &LimitError{Limit: limit}
 	}
 	return nil
 }

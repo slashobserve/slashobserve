@@ -182,8 +182,6 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	case errors.As(err, &inUse):
 		h.failInUse(c, inUse)
 	case folders.AbortRestricted(c, err):
-	case errors.Is(err, ErrTooMany):
-		httpapi.AbortError(c, http.StatusUnprocessableEntity, "too_many_datasources", "at most 100 datasources can be added in the app")
 	case errors.Is(err, ErrAllowlistFull):
 		httpapi.AbortError(c, http.StatusUnprocessableEntity, "too_many_domains", "at most 100 outbound domains can be allowed")
 	case errors.Is(err, ErrAddressRefused):
@@ -202,7 +200,12 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 }
 
 func abortRefusedChange(c *gin.Context, err error) bool {
+	var limited *LimitError
 	switch {
+	case errors.As(err, &limited):
+		httpapi.AbortError(c, http.StatusUnprocessableEntity, "datasource_limit", limited.Error())
+	case errors.Is(err, ErrTooMany):
+		httpapi.AbortError(c, http.StatusUnprocessableEntity, "too_many_datasources", "at most 100 datasources can be added in the app")
 	case errors.Is(err, ErrIdentityChanged):
 		httpapi.AbortError(c, http.StatusUnprocessableEntity, "invalid_datasource", err.Error())
 	case errors.Is(err, ErrSecretRequired):

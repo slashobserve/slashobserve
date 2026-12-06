@@ -104,6 +104,7 @@ export function runStateOf(
         case "budget_exhausted":
           return { word: "Stopped at the limit", tone: "warning" }
         case "daily_spend_limit":
+        case "daily_run_limit":
           return { word: "Not started", tone: "warning" }
         default:
           return { word: "Run failed", tone: "critical" }

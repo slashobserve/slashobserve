@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -269,5 +270,65 @@ func TestTheRunDeskAnswersTheSameRunsAsTheAPI(t *testing.T) {
 	}
 	if _, err := desk.Build(t.Context(), id, grace); err == nil {
 		t.Errorf("another person read the build")
+	}
+}
+
+type runLimit int
+
+func (r runLimit) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{Limits: config.WorkspaceLimits{AgentRunsPerDay: int(r)}}, nil
+}
+
+type readsOnce struct {
+	calls *atomic.Int32
+}
+
+func (r readsOnce) For(context.Context) (config.WorkspaceSettings, error) {
+	if r.calls.Add(1) > 1 {
+		return config.WorkspaceSettings{}, errors.New("unread")
+	}
+	return config.WorkspaceSettings{Limits: config.WorkspaceLimits{AgentRunsPerDay: 5}}, nil
+}
+
+func TestARunFailsWhenTheDailyRunLimitCannotBeCheckedInsteadOfSlippingPastIt(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithSettings(readsOnce{calls: &atomic.Int32{}}), WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleViewer)
+	id := w.ask(ada, "Why is search slow?")
+	w.noClaim(builtin)
+	got := w.get(ada, id)
+	if got["state"] != "failed" || got["failure_code"] != string(FailureDailySpendUnread) || len(got["steps"].([]any)) != 0 {
+		t.Errorf("a run whose run limit could not be checked = %v", got)
+	}
+}
+
+func TestTheDailyRunLimitStopsTheRunPastItWithAPlainReason(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithSettings(runLimit(1)), WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleViewer)
+	var ids []string
+	for _, question := range []string{"Why is search slow?", "Why is checkout slow?", "Why is login slow?"} {
+		ids = append(ids, w.ask(ada, question))
+	}
+	held := w.claim(builtin)
+	if held.Row.ID.String() != ids[0] {
+		t.Fatalf("the first claim took %s", held.Row.ID)
+	}
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
+		t.Fatal(err)
+	}
+	w.noClaim(builtin)
+	for _, id := range ids[1:] {
+		got := w.get(ada, id)
+		if got["state"] != "failed" || got["failure_code"] != string(FailureDailyRunLimit) || len(got["steps"].([]any)) != 0 {
+			t.Errorf("a run past the daily run limit = %v", got)
+		}
+		if msg, _ := got["error"].(string); !strings.Contains(msg, "limit of agent runs for the day") {
+			t.Errorf("the reason is %q", msg)
+		}
+	}
+	w.svc.settings = runLimit(0)
+	if got := w.get(ada, ids[0])["failure_code"]; got != string(FailureProviderError) {
+		t.Errorf("a run inside the limit = %v", got)
 	}
 }

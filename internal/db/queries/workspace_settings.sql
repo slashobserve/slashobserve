@@ -11,3 +11,6 @@ ON CONFLICT (workspace_id, key) DO UPDATE SET value = EXCLUDED.value, source = E
 
 -- name: DeleteWorkspaceSettingsFromEnvironmentExcept :exec
 DELETE FROM workspace_settings WHERE source = 'environment' AND NOT (key = ANY(@keys::text[]));
+
+-- name: DeleteWorkspaceSetting :exec
+DELETE FROM workspace_settings WHERE key = @key;

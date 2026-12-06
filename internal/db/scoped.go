@@ -168,19 +168,6 @@ func (p scopedPool) QueryRow(ctx context.Context, sql string, args ...any) pgx.R
 	return queryRowScoped(ctx, p.d.pool, p.d.scope().statement, id, sql, args)
 }
 
-func (p scopedPool) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, source pgx.CopyFromSource) (int64, error) {
-	id, err := p.d.workspaceOf(ctx)
-	if err != nil {
-		return 0, err
-	}
-	var copied int64
-	err = pgx.BeginFunc(ctx, p.d.pool, func(tx pgx.Tx) error {
-		copied, err = (&scopedTx{tx: tx, scope: p.d.scope().statement, workspaceID: id}).CopyFrom(ctx, table, columns, source)
-		return err
-	})
-	return copied, err
-}
-
 type scopedTx struct {
 	tx          pgx.Tx
 	scope       string
@@ -239,11 +226,4 @@ func (t *scopedTx) sendFirst(ctx context.Context, sql string, args []any) (pgx.B
 	}
 	t.set = true
 	return results, nil
-}
-
-func (t *scopedTx) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, source pgx.CopyFromSource) (int64, error) {
-	if err := t.ensure(ctx); err != nil {
-		return 0, err
-	}
-	return t.tx.CopyFrom(ctx, table, columns, source)
 }

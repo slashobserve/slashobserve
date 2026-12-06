@@ -25,23 +25,26 @@ func (r *Reader) Since(ctx context.Context, after filter.Position, limit int) ([
 	if err != nil {
 		return nil, refused(err)
 	}
-	return r.positioned(ctx, c, r.timeout)
+	return r.positioned(ctx, c, r.timeout, r.readAcrossWorkspaces)
 }
 
-func (r *Reader) positioned(ctx context.Context, c filter.Compiled, timeout time.Duration) ([]Positioned, error) {
+type readFunc func(ctx context.Context, timeout time.Duration, fn func(db.Rows) error) error
+
+func (r *Reader) positioned(ctx context.Context, c filter.Compiled, timeout time.Duration, read readFunc) ([]Positioned, error) {
 	out := []Positioned{}
-	err := r.readWithin(ctx, timeout, func(tx db.Rows) error {
+	err := read(ctx, timeout, func(tx db.Rows) error {
 		rows, err := tx.Query(ctx, c.SQL, c.Args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var xid string
-			e, err := scanEvent(rows, &xid)
+			var xid, workspaceID string
+			e, err := scanEvent(rows, &xid, &workspaceID)
 			if err != nil {
 				return err
 			}
+			e.WorkspaceID = workspaceID
 			at := filter.Position{Seq: e.Seq}
 			if at.Xid, err = strconv.ParseUint(xid, 10, 64); err != nil {
 				return fmt.Errorf("read audit position: %w", err)

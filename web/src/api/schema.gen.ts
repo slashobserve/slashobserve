@@ -2543,7 +2543,7 @@ export interface paths {
         };
         /**
          * Tell whether an agent is configured, which provider it uses and which models a run may pick.
-         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false, `provider` and `model` are null and `models` is empty. `model` is the default model, and `models` lists every model a run may pick with `model` on `POST /observe`, the default first: `SLASHOBSERVE_LLM_MODEL` and the ones an Admin adds in `SLASHOBSERVE_LLM_MODELS`; `GET /models` adds each one's efforts and price. For an Admin it also answers `today_cost_usd`, what the built-in agent's runs cost since midnight UTC, finished runs and the live cost of running ones (connected agents are not counted), and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else. Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC. When the server cannot read today's cost at that claim, the request ends the same way with `daily_spend_unread`.
+         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false, `provider` and `model` are null and `models` is empty. `model` is the default model, and `models` lists every model a run may pick with `model` on `POST /observe`, the default first: `SLASHOBSERVE_LLM_MODEL` and the ones an Admin adds in `SLASHOBSERVE_LLM_MODELS`; `GET /models` adds each one's efforts and price. For an Admin it also answers `today_cost_usd`, what the built-in agent's runs cost since midnight UTC, finished runs and the live cost of running ones (connected agents are not counted), and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else. Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC. When the server cannot read today's cost at that claim, the request ends the same way with `daily_spend_unread`. When the workspace has an agent runs a day limit and has already started that many built-in runs since midnight UTC, the request ends the same way with `daily_run_limit`.
          */
         get: operations["getAgent"];
         put?: never;
@@ -4515,6 +4515,50 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename the workspace.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. A name is 1 to 80 characters on one line. The slug, which names the workspace's provisioning folder, does not change.
+         */
+        patch: operations["renameWorkspace"];
+        trace?: never;
+    };
+    "/workspace/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the workspace's name, settings and limits.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. Each entry in `settings` carries its effective `value`, the `default` it has when nothing sets it, and where the value comes from in `source`: `environment` for a setting given in the server's environment, `workspace` when an Admin changed it, `default` otherwise. A setting whose `source` is `environment` also names the variable in `environment` and cannot be changed here. `limits` are the bounds an Admin of this install sets for the workspace; `0` means no limit. `can_change_limits` says whether the caller may change them.
+         */
+        get: operations["getWorkspaceSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the workspace's settings or limits.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `settings` maps a setting key to its new value, written as the environment writes it (`72h`, `2.5`), or to `null` to return it to its default. Every change in one request is applied together or not at all. A key whose value is given in the server's environment is refused with `409` and the code `set_by_environment`. A daily spend above the workspace's daily spend limit is refused with `422` and the code `over_limit`. `limits` maps `datasources`, `agent_runs_per_day` or `daily_spend_usd` to a number, or to `null` to remove the limit. Every change is recorded in the audit log with the keys it changed and never the values.
+         */
+        patch: operations["updateWorkspaceSettings"];
         trace?: never;
     };
     "/workspace/secret-key/rotate": {
@@ -7717,7 +7761,7 @@ export interface components {
             } | null;
             /** @description Why the suggestion failed, set only when the status is `failed`. */
             error: string | null;
-            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know. */
+            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit`, `daily_spend_unread` or `daily_run_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description Tokens, model calls and timings of the attempt that finished the suggestion. Null when no model call was attempted. */
             usage: components["schemas"]["AgentUsage"] | null;
@@ -8091,7 +8135,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description The model the built-in agent runs this request on, picked with `model` when it started or else the default; null for a run of a connected agent, whose session uses its own model, and for a request made before requests recorded their model. */
             model?: string | null;
@@ -9924,6 +9968,39 @@ export interface components {
             webhook: components["schemas"]["Webhook"];
             /** @description The signing secret, `whsec_` and 43 characters. It is shown only in this response. */
             secret: string;
+        };
+        WorkspaceSettings: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            settings: {
+                /** @enum {string} */
+                key: "activity_retention" | "agent_run_timeout" | "agent_run_max_cost_usd" | "agent_daily_max_cost_usd" | "agent_run_max_model_calls";
+                /** @description The effective value, written as the environment writes it. */
+                value: string;
+                default: string;
+                /** @enum {string} */
+                source: "environment" | "workspace" | "default";
+                /** @description The environment variable that gives the value, when `source` is `environment`. */
+                environment: string | null;
+            }[];
+            limits: {
+                datasources: number;
+                agent_runs_per_day: number;
+                daily_spend_usd: number;
+            };
+            can_change_limits: boolean;
+        };
+        UpdateWorkspaceSettingsRequest: {
+            settings?: {
+                [key: string]: string | null;
+            };
+            limits?: {
+                datasources?: number | null;
+                agent_runs_per_day?: number | null;
+                daily_spend_usd?: number | null;
+            };
         };
         SecretKeyRotation: {
             /** @description The version of the data key that is active now. Versions count up for each workspace from 1. */
@@ -13182,7 +13259,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["TooLarge"];
-            /** @description The definition is not valid (`invalid_datasource`, with the fields to fix), 100 datasources already exist (`too_many_datasources`), or the outbound allowlist is full (`too_many_domains`). */
+            /** @description The definition is not valid (`invalid_datasource`, with the fields to fix), 100 datasources already exist (`too_many_datasources`), the workspace's datasource limit is reached (`datasource_limit`), or the outbound allowlist is full (`too_many_domains`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22661,6 +22738,114 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    renameWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The workspace as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The name is empty, too long or has a line break (`invalid_name`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The setting is given in the server's environment (`set_by_environment`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value is not valid for its setting (`invalid_setting`), or a daily spend is above the workspace's limit (`over_limit`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

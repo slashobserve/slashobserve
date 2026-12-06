@@ -40,49 +40,6 @@ func (q *Queries) AdvanceAuditExportCursor(ctx context.Context, arg AdvanceAudit
 	return err
 }
 
-type CopyAuditEventsParams struct {
-	ID            pgtype.UUID
-	OccurredAt    pgtype.Timestamptz
-	Category      string
-	Action        string
-	Outcome       string
-	Reason        pgtype.Text
-	Status        pgtype.Int4
-	DurationMs    pgtype.Int4
-	ActorKind     string
-	ActorID       pgtype.UUID
-	ActorName     pgtype.Text
-	ActorRole     pgtype.Text
-	Initiator     string
-	AgentID       pgtype.UUID
-	AgentName     pgtype.Text
-	RunID         pgtype.UUID
-	AuthMethod    pgtype.Text
-	CredentialID  pgtype.Text
-	Origin        string
-	OriginClient  pgtype.Text
-	Tool          pgtype.Text
-	ClientIp      *netip.Addr
-	UserAgent     pgtype.Text
-	RequestID     pgtype.UUID
-	TraceID       pgtype.Text
-	HttpMethod    pgtype.Text
-	Route         pgtype.Text
-	TargetKind    pgtype.Text
-	TargetID      pgtype.Text
-	TargetName    pgtype.Text
-	FolderID      pgtype.UUID
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
-	ThreadID      pgtype.UUID
-	ChatID        pgtype.UUID
-	DatasourceUid pgtype.Text
-	Data          []byte
-	ActivitySeq   pgtype.Int8
-	ServerID      string
-	ServerVersion string
-}
-
 const countCommittedAuditEvents = `-- name: CountCommittedAuditEvents :one
 SELECT count(*) FROM audit_events
 WHERE occurred_at = ANY($1::timestamptz[]) AND id = ANY($2::uuid[])
@@ -144,13 +101,10 @@ func (q *Queries) GetOldestAuditEventAt(ctx context.Context) (pgtype.Timestamptz
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
-INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms,
-  actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id,
-  origin, origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route,
-  target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid,
-  data, activity_seq, server_id, server_version)
+INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin, origin_client,
+  tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version, workspace_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-  $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40)
+  $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41)
 `
 
 type InsertAuditEventParams struct {
@@ -194,6 +148,7 @@ type InsertAuditEventParams struct {
 	ActivitySeq   pgtype.Int8
 	ServerID      string
 	ServerVersion string
+	WorkspaceID   pgtype.UUID
 }
 
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
@@ -238,6 +193,122 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		arg.ActivitySeq,
 		arg.ServerID,
 		arg.ServerVersion,
+		arg.WorkspaceID,
+	)
+	return err
+}
+
+const insertAuditEvents = `-- name: InsertAuditEvents :exec
+INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
+  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
+SELECT u.workspace_id, u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
+  NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
+  NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
+FROM (SELECT
+  unnest($1::uuid[]) AS workspace_id, unnest($2::uuid[]) AS id, unnest($3::timestamptz[]) AS occurred_at,
+  unnest($4::text[]) AS category, unnest($5::text[]) AS action, unnest($6::text[]) AS outcome,
+  unnest($7::text[]) AS reason, unnest($8::int4[]) AS status, unnest($9::int4[]) AS duration_ms,
+  unnest($10::text[]) AS actor_kind, unnest($11::uuid[]) AS actor_id, unnest($12::text[]) AS actor_name,
+  unnest($13::text[]) AS actor_role, unnest($14::text[]) AS initiator, unnest($15::uuid[]) AS agent_id,
+  unnest($16::text[]) AS agent_name, unnest($17::uuid[]) AS run_id, unnest($18::text[]) AS auth_method,
+  unnest($19::text[]) AS credential_id, unnest($20::text[]) AS origin, unnest($21::text[]) AS origin_client,
+  unnest($22::text[]) AS tool, unnest($23::text[]) AS client_ip, unnest($24::text[]) AS user_agent,
+  unnest($25::uuid[]) AS request_id, unnest($26::text[]) AS trace_id, unnest($27::text[]) AS http_method,
+  unnest($28::text[]) AS route, unnest($29::text[]) AS target_kind, unnest($30::text[]) AS target_id,
+  unnest($31::text[]) AS target_name, unnest($32::uuid[]) AS folder_id, unnest($33::uuid[]) AS dashboard_id,
+  unnest($34::uuid[]) AS observation_id, unnest($35::uuid[]) AS thread_id, unnest($36::uuid[]) AS chat_id,
+  unnest($37::text[]) AS datasource_uid, unnest($38::jsonb[]) AS data, unnest($39::bigint[]) AS activity_seq,
+  unnest($40::text[]) AS server_id, unnest($41::text[]) AS server_version
+) AS u
+`
+
+type InsertAuditEventsParams struct {
+	WorkspaceIds   []pgtype.UUID
+	Ids            []pgtype.UUID
+	OccurredAts    []pgtype.Timestamptz
+	Categories     []string
+	Actions        []string
+	Outcomes       []string
+	Reasons        []string
+	Statuses       []int32
+	DurationMss    []int32
+	ActorKinds     []string
+	ActorIds       []pgtype.UUID
+	ActorNames     []string
+	ActorRoles     []string
+	Initiators     []string
+	AgentIds       []pgtype.UUID
+	AgentNames     []string
+	RunIds         []pgtype.UUID
+	AuthMethods    []string
+	CredentialIds  []string
+	Origins        []string
+	OriginClients  []string
+	Tools          []string
+	ClientIps      []string
+	UserAgents     []string
+	RequestIds     []pgtype.UUID
+	TraceIds       []string
+	HttpMethods    []string
+	Routes         []string
+	TargetKinds    []string
+	TargetIds      []string
+	TargetNames    []string
+	FolderIds      []pgtype.UUID
+	DashboardIds   []pgtype.UUID
+	ObservationIds []pgtype.UUID
+	ThreadIds      []pgtype.UUID
+	ChatIds        []pgtype.UUID
+	DatasourceUids []string
+	Data           [][]byte
+	ActivitySeqs   []int64
+	ServerIds      []string
+	ServerVersions []string
+}
+
+func (q *Queries) InsertAuditEvents(ctx context.Context, arg InsertAuditEventsParams) error {
+	_, err := q.db.Exec(ctx, insertAuditEvents,
+		arg.WorkspaceIds,
+		arg.Ids,
+		arg.OccurredAts,
+		arg.Categories,
+		arg.Actions,
+		arg.Outcomes,
+		arg.Reasons,
+		arg.Statuses,
+		arg.DurationMss,
+		arg.ActorKinds,
+		arg.ActorIds,
+		arg.ActorNames,
+		arg.ActorRoles,
+		arg.Initiators,
+		arg.AgentIds,
+		arg.AgentNames,
+		arg.RunIds,
+		arg.AuthMethods,
+		arg.CredentialIds,
+		arg.Origins,
+		arg.OriginClients,
+		arg.Tools,
+		arg.ClientIps,
+		arg.UserAgents,
+		arg.RequestIds,
+		arg.TraceIds,
+		arg.HttpMethods,
+		arg.Routes,
+		arg.TargetKinds,
+		arg.TargetIds,
+		arg.TargetNames,
+		arg.FolderIds,
+		arg.DashboardIds,
+		arg.ObservationIds,
+		arg.ThreadIds,
+		arg.ChatIds,
+		arg.DatasourceUids,
+		arg.Data,
+		arg.ActivitySeqs,
+		arg.ServerIds,
+		arg.ServerVersions,
 	)
 	return err
 }

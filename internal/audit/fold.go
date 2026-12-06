@@ -12,6 +12,7 @@ import (
 )
 
 type foldKey struct {
+	workspace  pgtype.UUID
 	action     string
 	reason     string
 	targetKind string
@@ -53,6 +54,7 @@ func providerErrorOf(row dbsqlc.InsertAuditEventParams) string {
 
 func foldKeyOf(row dbsqlc.InsertAuditEventParams) foldKey {
 	return foldKey{
+		workspace:  row.WorkspaceID,
 		provider:   providerErrorOf(row),
 		action:     row.Action,
 		reason:     row.Reason.String,
@@ -65,6 +67,7 @@ func foldKeyOf(row dbsqlc.InsertAuditEventParams) foldKey {
 
 func overflowRow(row dbsqlc.InsertAuditEventParams) dbsqlc.InsertAuditEventParams {
 	return dbsqlc.InsertAuditEventParams{
+		WorkspaceID:   row.WorkspaceID,
 		ID:            row.ID,
 		OccurredAt:    row.OccurredAt,
 		Category:      row.Category,
@@ -91,7 +94,7 @@ func (f *folds) absorb(row dbsqlc.InsertAuditEventParams, now time.Time) (write 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, found := f.open[key]; !found && len(f.open) >= f.limit {
-		key = foldKey{action: row.Action, reason: row.Reason.String, overflow: true}
+		key = foldKey{workspace: row.WorkspaceID, action: row.Action, reason: row.Reason.String, overflow: true}
 		row = overflowRow(row)
 	}
 	if open, found := f.open[key]; found {

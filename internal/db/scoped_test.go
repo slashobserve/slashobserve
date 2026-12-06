@@ -311,18 +311,8 @@ func TestReadWithinAndCopyRunInTheWorkspace(t *testing.T) {
 		t.Fatalf("ReadWithin saw %q, %v, want %s", got, err, id)
 	}
 
-	raw.Exec(t, `CREATE TABLE copied (n integer, seen text DEFAULT current_setting('slashobserve.workspace_id', true))`)
-	raw.Exec(t, `GRANT INSERT ON copied TO `+raw.AppRole())
-	n, err := db.ScopedPool(d).CopyFrom(ctx, pgx.Identifier{"copied"}, []string{"n"}, pgx.CopyFromRows([][]any{{1}, {2}}))
-	if err != nil || n != 2 {
-		t.Fatalf("CopyFrom = %d, %v", n, err)
-	}
-	var copied int
-	if err := raw.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM copied WHERE seen = $1`, id).Scan(&copied); err != nil || copied != 2 {
-		t.Errorf("%d copied rows in the workspace, %v, want 2", copied, err)
-	}
 	if leaked := settingOnTheConnection(t, d); leaked != "" {
-		t.Errorf("the connection kept %q after the copy", leaked)
+		t.Errorf("the connection kept %q after the read", leaked)
 	}
 }
 
@@ -334,13 +324,12 @@ func TestAContextWithoutAWorkspaceIsRefusedBeforeAnythingRuns(t *testing.T) {
 	scoped := db.ScopedPool(d)
 	_, queryErr := scoped.Query(ctx, `INSERT INTO folders (title) VALUES ('ws-query') RETURNING id`)
 	_, execErr := scoped.Exec(ctx, `INSERT INTO folders (title) VALUES ('ws-exec')`)
-	_, copyErr := scoped.CopyFrom(ctx, pgx.Identifier{"folders"}, []string{"title"}, pgx.CopyFromRows([][]any{{"ws-copy"}}))
 	_, createErr := d.Queries().CreateFolder(ctx, dbsqlc.CreateFolderParams{Title: "ws-row"})
 	ran := false
 	txErr := d.InTx(ctx, func(*dbsqlc.Queries) error { ran = true; return nil })
 	savepointErr := d.InTxWithSavepoints(ctx, func(*dbsqlc.Queries, db.Savepoint) error { ran = true; return nil })
 	readErr := d.ReadWithin(ctx, time.Minute, func(db.Rows) error { ran = true; return nil })
-	for name, err := range map[string]error{"Query": queryErr, "Exec": execErr, "CopyFrom": copyErr, "QueryRow": createErr, "InTx": txErr, "InTxWithSavepoints": savepointErr, "ReadWithin": readErr} {
+	for name, err := range map[string]error{"Query": queryErr, "Exec": execErr, "QueryRow": createErr, "InTx": txErr, "InTxWithSavepoints": savepointErr, "ReadWithin": readErr} {
 		if !errors.Is(err, db.ErrNoWorkspace) {
 			t.Errorf("%s without a workspace = %v, want ErrNoWorkspace", name, err)
 		}

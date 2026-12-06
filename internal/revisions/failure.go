@@ -40,5 +40,6 @@ const (
 	FailureCallCeiling         FailureCode = "call_ceiling"
 	FailureDailySpendLimit     FailureCode = "daily_spend_limit"
 	FailureDailySpendUnread    FailureCode = "daily_spend_unread"
+	FailureDailyRunLimit       FailureCode = "daily_run_limit"
 	FailureTooManyRequests     FailureCode = "too_many_requests"
 )

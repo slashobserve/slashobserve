@@ -1,0 +1,116 @@
+workspace-settings:
+  get:
+    operationId: getWorkspaceSettings
+    x-audit: { none: "settings read; reads are not recorded" }
+    x-surfaces:
+      cli: [observe workspace settings]
+    summary: Read the workspace's name, settings and limits.
+    description: >-
+      Only Admins can call this endpoint, signed in or with an Admin service-account key.
+      Each entry in `settings` carries its effective `value`, the `default` it has when nothing sets it, and where the value comes from in `source`: `environment` for a setting given in the server's environment, `workspace` when an Admin changed it, `default` otherwise.
+      A setting whose `source` is `environment` also names the variable in `environment` and cannot be changed here.
+      `limits` are the bounds an Admin of this install sets for the workspace; `0` means no limit.
+      `can_change_limits` says whether the caller may change them.
+    responses:
+      "200":
+        description: The workspace.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/WorkspaceSettings"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  patch:
+    operationId: updateWorkspaceSettings
+    x-audit: { action: workspace.settings_update, target: { kind: workspace } }
+    x-surfaces:
+      cli: [observe workspace settings set, observe workspace settings reset]
+    summary: Change the workspace's settings or limits.
+    description: >-
+      Only Admins can call this endpoint, signed in or with an Admin service-account key.
+      `settings` maps a setting key to its new value, written as the environment writes it (`72h`, `2.5`), or to `null` to return it to its default.
+      Every change in one request is applied together or not at all.
+      A key whose value is given in the server's environment is refused with `409` and the code `set_by_environment`.
+      A daily spend above the workspace's daily spend limit is refused with `422` and the code `over_limit`.
+      `limits` maps `datasources`, `agent_runs_per_day` or `daily_spend_usd` to a number, or to `null` to remove the limit.
+      Every change is recorded in the audit log with the keys it changed and never the values.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/UpdateWorkspaceSettingsRequest"
+    responses:
+      "200":
+        description: The workspace as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/WorkspaceSettings"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "409":
+        description: "The setting is given in the server's environment (`set_by_environment`)."
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "422":
+        description: "A value is not valid for its setting (`invalid_setting`), or a daily spend is above the workspace's limit (`over_limit`)."
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+workspace:
+  patch:
+    operationId: renameWorkspace
+    x-audit: { action: workspace.rename, target: { kind: workspace } }
+    x-surfaces:
+      cli: [observe workspace rename]
+    summary: Rename the workspace.
+    description: >-
+      Only Admins can call this endpoint, signed in or with an Admin service-account key.
+      A name is 1 to 80 characters on one line.
+      The slug, which names the workspace's provisioning folder, does not change.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name:
+                type: string
+    responses:
+      "200":
+        description: The workspace as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/WorkspaceSettings"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "422":
+        description: "The name is empty, too long or has a line break (`invalid_name`)."
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
