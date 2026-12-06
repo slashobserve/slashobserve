@@ -76,10 +76,11 @@ func New(cfg Config, database *db.DB, people People) *Server {
 		tokenClient:    ratelimit.New(tokenPerClientPerMinute, limitWindow, nil),
 		revokeLimit:    gate(revokePerAddressPerMinute, limitWindow, revokePerMinute, cfg.Share),
 	}
-	resourceMetadata := s.protectedResourceMetadata()
+	resourceMetadata := s.protectedResourceMetadata(s.resource)
 	s.routes = []route{
-		{"/.well-known/oauth-protected-resource/mcp", resourceMetadata},
-		{"/.well-known/oauth-protected-resource", resourceMetadata},
+		{resourceMetadataPath + "/mcp", resourceMetadata},
+		{resourceMetadataPath + workspace.PathPrefix + ":slug/mcp", s.workspaceResourceMetadata},
+		{resourceMetadataPath, resourceMetadata},
 		{"/.well-known/oauth-authorization-server", s.authorizationServerMetadata},
 		{"/oauth/authorize", s.authorize},
 		{"/oauth/token", s.token},
@@ -87,9 +88,19 @@ func New(cfg Config, database *db.DB, people People) *Server {
 		{"/oauth/revoke", s.revoke},
 	}
 	for _, r := range s.routes {
-		s.mux.HandleFunc(r.path, r.handler)
+		s.mux.HandleFunc(muxPattern(r.path), r.handler)
 	}
 	return s
+}
+
+func muxPattern(ginPath string) string {
+	segments := strings.Split(ginPath, "/")
+	for i, segment := range segments {
+		if name, ok := strings.CutPrefix(segment, ":"); ok {
+			segments[i] = "{" + name + "}"
+		}
+	}
+	return strings.Join(segments, "/")
 }
 
 func gate(perAddress int, addressWindow time.Duration, total int, share func(int) int) ratelimit.Gate {
@@ -121,8 +132,36 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-func (s *Server) ResourceMetadataURL() string {
-	return s.issuer + "/.well-known/oauth-protected-resource/mcp"
+const resourceMetadataPath = "/.well-known/oauth-protected-resource"
+
+func (s *Server) ResourceMetadataURL(ctx context.Context) string {
+	if named, ok := workspace.Named(ctx); ok {
+		return s.issuer + resourceMetadataPath + named.Base() + "/mcp"
+	}
+	return s.issuer + resourceMetadataPath + "/mcp"
+}
+
+func (s *Server) resourceOf(slug string) string {
+	if slug == "" {
+		return s.resource
+	}
+	return s.issuer + workspace.Base(slug) + "/mcp"
+}
+
+func (s *Server) resourceSlug(raw string) (string, bool) {
+	given := canonicalResource(raw)
+	if given == canonicalResource(s.resource) {
+		return "", true
+	}
+	rest, ok := strings.CutPrefix(given, canonicalResource(s.issuer)+workspace.PathPrefix)
+	if !ok {
+		return "", false
+	}
+	slug, ok := strings.CutSuffix(rest, "/mcp")
+	if !ok || !workspace.ValidSlug(slug) {
+		return "", false
+	}
+	return slug, true
 }
 
 type oauthError struct {
@@ -226,7 +265,7 @@ func canonicalEqual(a, b string) bool {
 
 func inHoldingWorkspace[T any](ctx context.Context, served *workspace.Served, try func(context.Context) (T, bool, error)) (T, bool, error) {
 	var none T
-	for _, w := range served.All() {
+	for _, w := range served.ToSearch(ctx) {
 		v, held, err := try(workspace.With(ctx, w))
 		if err != nil || held {
 			return v, held, err

@@ -1,10 +1,12 @@
 package mcpauth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -157,5 +159,182 @@ func TestPruneClientsKeepsAClientThatOnlyAnotherWorkspaceUses(t *testing.T) {
 	}
 	if got := e.scalar(`SELECT count(*)::text FROM oauth_clients WHERE id = $1`, unused); got != "0" {
 		t.Errorf("a client no workspace uses survived the prune")
+	}
+}
+
+type twoWorkspaces struct {
+	*env
+	second workspace.Workspace
+	slug   string
+}
+
+func newTwoWorkspaces(t *testing.T) twoWorkspaces {
+	t.Helper()
+	return newTwoWorkspacesFrom(newEnv(t))
+}
+
+func newTwoWorkspacesFrom(e *env) twoWorkspaces {
+	t := e.t
+	t.Helper()
+	second := workspace.Workspace{ID: uuid.New()}
+	slug := "b-" + second.ID.String()[:8]
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, second.ID, slug)
+	served := workspace.NewServed()
+	served.Serve(workspace.Default(), "default")
+	served.Serve(second, slug)
+	public, err := url.Parse(publicURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.route(New(Config{PublicURL: public, Logger: e.srv.logger, Served: served}, e.d.DB, e.srv.people))
+	return twoWorkspaces{env: e, second: second, slug: slug}
+}
+
+func (w twoWorkspaces) member(name string) auth.Principal {
+	w.t.Helper()
+	p := w.person(name, auth.RoleEditor)
+	w.d.Exec(w.t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, w.second.ID, p.ID)
+	return p
+}
+
+func (w twoWorkspaces) pendingFor(clientID, resource string) (string, *http.Cookie) {
+	w.t.Helper()
+	q := authorizeQuery(clientID)
+	q.Set("resource", resource)
+	rec := w.authorize(q)
+	if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), "/connect/") {
+		w.t.Fatalf("authorize answered %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	return strings.TrimPrefix(rec.Header().Get("Location"), "/connect/"), browserCookie(w.t, rec)
+}
+
+func (w twoWorkspaces) exchange(clientID, code, resource string) tokenResponse {
+	w.t.Helper()
+	form := exchangeForm(clientID, code)
+	form.Set("resource", resource)
+	return decode[tokenResponse](w.t, w.form("/oauth/token", form), http.StatusOK)
+}
+
+func (w twoWorkspaces) on(slug string, id workspace.Workspace) context.Context {
+	return workspace.WithNamed(w.t.Context(), workspace.Name{Slug: slug, Workspace: id})
+}
+
+func (w twoWorkspaces) opens(ctx context.Context, token string) (workspace.Workspace, bool) {
+	w.t.Helper()
+	access, ok, err := w.srv.Authenticate(ctx, "Bearer "+token)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return access.Workspace, ok
+}
+
+func TestAGrantForAWorkspaceIsMadeThereAndRefusedOnAnotherWorkspacesURL(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t)
+	w.member("Ana")
+	client := w.register(clientName, callback)
+	resource := publicURL + "/w/" + w.slug + "/mcp"
+	id, cookie := w.pendingFor(client, resource)
+	if got := w.scalar(`SELECT resource FROM oauth_requests WHERE id = $1`, id); got != resource {
+		t.Errorf("the request stored resource %s", got)
+	}
+
+	shown := decode[map[string]any](t, w.api("Ana", http.MethodGet, "/oauth/requests/"+id, "", cookie), http.StatusOK)
+	if shown["workspace"] != w.slug {
+		t.Errorf("the request names workspace %v, want %s", shown["workspace"], w.slug)
+	}
+	refused := w.apiIn("default", "Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie)
+	wantBody(t, refused, http.StatusConflict, `{"code":"wrong_workspace","error":"`+wrongWorkspaceMessage+`"}`)
+	if got := w.scalar(`SELECT count(*)::text FROM oauth_requests WHERE id = $1`, id); got != "1" {
+		t.Errorf("approving in the wrong workspace consumed the request")
+	}
+
+	approved := decode[redirectJSON](t, w.apiIn(w.slug, "Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie), http.StatusOK)
+	code := redirected(t, approved.RedirectTo).Get("code")
+	if got := w.scalar(`SELECT workspace_id::text || ' ' || resource FROM oauth_codes WHERE code_hash = $1`, sha(code)); got != w.second.ID.String()+" "+resource {
+		t.Errorf("the code is %s, want it in the second workspace for its resource", got)
+	}
+	tokens := w.exchange(client, code, resource)
+
+	if got, ok := w.opens(w.on(w.slug, w.second), tokens.AccessToken); !ok || got != w.second {
+		t.Errorf("on its workspace's URL = %v %v", got.ID, ok)
+	}
+	if _, ok := w.opens(w.on("default", workspace.Default()), tokens.AccessToken); ok {
+		t.Error("a grant for the second workspace was accepted on the first workspace's URL")
+	}
+	if got, ok := w.opens(t.Context(), tokens.AccessToken); !ok || got != w.second {
+		t.Errorf("on bare /mcp = %v %v", got.ID, ok)
+	}
+	if got, ok := w.opens(w.on("renamed", w.second), tokens.AccessToken); !ok || got != w.second {
+		t.Errorf("after a rename of its workspace = %v %v", got.ID, ok)
+	}
+}
+
+func TestABareConnectionIsPickedIntoAWorkspaceOnTheConsentScreen(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t)
+	w.member("Ana")
+	client := w.register(clientName, callback)
+	id, cookie := w.pendingFor(client, resourceURL)
+
+	shown := decode[map[string]any](t, w.api("Ana", http.MethodGet, "/oauth/requests/"+id, "", cookie), http.StatusOK)
+	if workspaceNamed, present := shown["workspace"]; !present || workspaceNamed != nil {
+		t.Errorf("a bare request names workspace %v", workspaceNamed)
+	}
+	approved := decode[redirectJSON](t, w.apiIn(w.slug, "Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie), http.StatusOK)
+	tokens := w.exchange(client, redirected(t, approved.RedirectTo).Get("code"), resourceURL)
+
+	if got, ok := w.opens(t.Context(), tokens.AccessToken); !ok || got != w.second {
+		t.Errorf("on bare /mcp = %v %v, want the picked workspace", got.ID, ok)
+	}
+	if got, ok := w.opens(w.on(w.slug, w.second), tokens.AccessToken); !ok || got != w.second {
+		t.Errorf("on the picked workspace's URL = %v %v", got.ID, ok)
+	}
+	if _, ok := w.opens(w.on("default", workspace.Default()), tokens.AccessToken); ok {
+		t.Error("the grant was accepted on another workspace's URL")
+	}
+	listed := decode[map[string][]map[string]any](t, w.apiIn(w.slug, "Ana", http.MethodGet, "/me/grants", ""), http.StatusOK)
+	if len(listed["grants"]) != 1 {
+		t.Errorf("the picked workspace lists %d grants, want 1", len(listed["grants"]))
+	}
+	if first := decode[map[string][]map[string]any](t, w.apiIn("default", "Ana", http.MethodGet, "/me/grants", ""), http.StatusOK); len(first["grants"]) != 0 {
+		t.Errorf("the first workspace lists %d grants, want none", len(first["grants"]))
+	}
+}
+
+func TestABareGrantFromSingleModeKeepsWorkingInMultiMode(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.person("Ana", auth.RoleEditor)
+	single := e.connect("Ana")
+	w := newTwoWorkspacesFrom(e)
+	if got, ok := w.opens(t.Context(), single.tokens.AccessToken); !ok || got != workspace.Default() {
+		t.Errorf("on bare /mcp = %v %v", got.ID, ok)
+	}
+	if got, ok := w.opens(w.on("default", workspace.Default()), single.tokens.AccessToken); !ok || got != workspace.Default() {
+		t.Errorf("on the first workspace's URL = %v %v", got.ID, ok)
+	}
+	if _, ok := w.opens(w.on(w.slug, w.second), single.tokens.AccessToken); ok {
+		t.Error("a grant of the first workspace was accepted on the second's URL")
+	}
+}
+
+func TestTheConsentRoutesAnswerAPersonWithoutARoleInTheRequestsWorkspace(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t)
+	w.people["Nobody"] = auth.Principal{Kind: auth.KindUser, ID: w.person("Nobody", auth.RoleEditor).ID, Name: "Nobody", Email: "nobody@example.com"}
+	client := w.register(clientName, callback)
+	id, cookie := w.pendingFor(client, resourceURL)
+
+	shown := decode[map[string]any](t, w.apiIn("no-such", "Nobody", http.MethodGet, "/oauth/requests/"+id, "", cookie), http.StatusOK)
+	if person := shown["person"].(map[string]any); person["role"] != nil {
+		t.Errorf("a person without a role is shown with role %v", person["role"])
+	}
+	if rec := w.apiIn("no-such", "Nobody", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie); rec.Code != http.StatusForbidden {
+		t.Errorf("approving without a role = %d %s", rec.Code, rec.Body)
+	}
+	denied := decode[redirectJSON](t, w.apiIn("no-such", "Nobody", http.MethodPost, "/oauth/requests/"+id+"/deny", "", cookie), http.StatusOK)
+	if redirected(t, denied.RedirectTo).Get("error") != "access_denied" {
+		t.Errorf("deny = %s", denied.RedirectTo)
 	}
 }

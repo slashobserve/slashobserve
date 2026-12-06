@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	mcpserver "github.com/mark3labs/mcp-go/server"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type serverMetadata struct {
@@ -20,9 +22,18 @@ type serverMetadata struct {
 	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"`
 }
 
-func (s *Server) protectedResourceMetadata() http.HandlerFunc {
+func (s *Server) workspaceResourceMetadata(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if !workspace.ValidSlug(slug) {
+		http.NotFound(w, r)
+		return
+	}
+	s.protectedResourceMetadata(s.resourceOf(slug))(w, r)
+}
+
+func (s *Server) protectedResourceMetadata(resource string) http.HandlerFunc {
 	handler := mcpserver.NewProtectedResourceMetadataHandler(mcpserver.ProtectedResourceMetadataConfig{
-		Resource:               s.resource,
+		Resource:               resource,
 		AuthorizationServers:   []string{s.issuer},
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           "SlashObserve",

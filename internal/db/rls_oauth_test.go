@@ -72,10 +72,10 @@ func TestOAuthOfTwoWorkspacesStaysApart(t *testing.T) {
 	if n := w.countIn(w.a, t, `SELECT count(*) FROM oauth_tokens`); n != 0 {
 		t.Errorf("workspace A sees %d tokens of workspace B", n)
 	}
-	if _, err := q.GetOAuthAccess(w.a, dbsqlc.GetOAuthAccessParams{TokenHash: oauthHash(1), Resource: "https://so.example/mcp"}); err == nil {
+	if _, err := q.GetOAuthAccess(w.a, oauthHash(1)); err == nil {
 		t.Error("workspace A resolves workspace B's access token")
 	}
-	if _, err := q.GetOAuthAccess(w.b, dbsqlc.GetOAuthAccessParams{TokenHash: oauthHash(1), Resource: "https://so.example/mcp"}); err != nil {
+	if _, err := q.GetOAuthAccess(w.b, oauthHash(1)); err != nil {
 		t.Errorf("workspace B resolves its own access token: %v", err)
 	}
 
@@ -101,19 +101,6 @@ func TestOAuthOfTwoWorkspacesStaysApart(t *testing.T) {
 	refused("a code of workspace A used for workspace B's grant", err)
 	if _, err := scoped.Exec(w.a, `UPDATE oauth_codes SET used_at = now(), grant_id = $1 WHERE code_hash = $2`, grantA.ID, codeHash); err != nil {
 		t.Errorf("a code of workspace A used for its own grant: %v", err)
-	}
-
-	request, err := q.CreateOAuthRequest(w.b, dbsqlc.CreateOAuthRequestParams{
-		ClientID: client, RedirectUri: "https://a.example/cb", CodeChallenge: strings.Repeat("a", 43), Resource: "r", ExpiresAt: inAnHour(), BrowserHash: oauthHash(4), MaxOutstanding: 10,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.GetOAuthRequest(w.a, request); err == nil {
-		t.Error("workspace A reads workspace B's pending request")
-	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM oauth_requests`); n != 0 {
-		t.Errorf("workspace A counts %d of workspace B's pending requests", n)
 	}
 
 	opsB := folderIn(w.b, t, q, "Ops")
@@ -167,6 +154,60 @@ func TestOAuthClientsAreSharedByEveryWorkspace(t *testing.T) {
 	}
 }
 
+func TestAPendingOAuthRequestIsReadFromEveryWorkspace(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	client := rawScalar[string](t, raw, `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`)
+	request, err := q.CreateOAuthRequest(w.b, dbsqlc.CreateOAuthRequestParams{
+		ClientID: client, RedirectUri: "https://a.example/cb", CodeChallenge: strings.Repeat("a", 43), Resource: "r", ExpiresAt: inAnHour(), BrowserHash: oauthHash(4), MaxOutstanding: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := q.GetOAuthRequest(w.a, request); err != nil || got.Resource != "r" {
+		t.Errorf("workspace A reads a request made from workspace B as %q, %v", got.Resource, err)
+	}
+}
+
+func TestPendingOAuthRequestsLeaveTheirWorkspaceAndComeBackToTheDefault(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, 51); err != nil {
+		t.Fatal(err)
+	}
+	client := rawScalar[string](t, raw, `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`)
+	raw.Exec(t, `INSERT INTO oauth_requests (workspace_id, client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash) VALUES ($1, $2, 'https://a.example/cb', $3, 'r', now() + interval '1 minute', $4)`, workspace.DefaultID, client, strings.Repeat("a", 43), oauthHash(4))
+
+	if err := db.MigrateTo(t.Context(), d, 52); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM oauth_requests`); n != 1 {
+		t.Errorf("%d pending requests after the migration, want 1", n)
+	}
+	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('oauth_requests_expires_idx'::regclass)`); !strings.HasSuffix(got, "(expires_at)") {
+		t.Errorf("oauth_requests_expires_idx is %s", got)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_class WHERE relname = 'oauth_requests' AND relrowsecurity`); n != 0 {
+		t.Error("oauth_requests keeps row security")
+	}
+
+	if err := db.MigrateDownTo(t.Context(), d, 51); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM oauth_requests WHERE workspace_id = $1`, workspace.DefaultID); n != 1 {
+		t.Errorf("%d pending requests in the default workspace after the way back, want 1", n)
+	}
+	if got := rawScalar[string](t, raw, `SELECT pg_get_indexdef('oauth_requests_expires_idx'::regclass)`); !strings.Contains(got, "(workspace_id, expires_at)") {
+		t.Errorf("oauth_requests_expires_idx after the way back is %s", got)
+	}
+	if !enforced(t, d) {
+		t.Error("row security reads as not enforced after the way back")
+	}
+}
+
 func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
@@ -195,7 +236,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 51); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {
@@ -227,11 +268,11 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	q := d.Queries()
-	if _, err := q.GetOAuthAccess(ctx, dbsqlc.GetOAuthAccessParams{TokenHash: oauthHash(1), Resource: "r"}); err != nil {
+	if _, err := q.GetOAuthAccess(ctx, oauthHash(1)); err != nil {
 		t.Errorf("the one workspace resolves the access token seeded before the upgrade: %v", err)
 	}
 	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
-	if _, err := q.GetOAuthAccess(other, dbsqlc.GetOAuthAccessParams{TokenHash: oauthHash(1), Resource: "r"}); err == nil {
+	if _, err := q.GetOAuthAccess(other, oauthHash(1)); err == nil {
 		t.Error("another workspace resolves the access token")
 	}
 	if !enforced(t, d) {

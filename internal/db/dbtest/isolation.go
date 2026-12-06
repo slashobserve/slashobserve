@@ -26,6 +26,7 @@ var coreShared = map[string]string{
 	"instance":             "The install's singleton: its id and creation time.",
 	"jobs":                 "Leases of process jobs; one job runs every workspace inside one lease, so per-workspace rows would split the leases.",
 	"oauth_clients":        "Dynamic client registration is per install; a grant, not a client, carries the workspace.",
+	"oauth_requests":       "A connection request is made before its workspace is chosen.",
 	"oidc_login_states":    "Sign-in happens before a workspace is chosen.",
 	"server_instances":     "A heartbeat per server process, which serves every workspace; the scheduler's leases depend on it being install-level.",
 	"sessions":             "A session is a signed-in person, before any workspace is chosen.",

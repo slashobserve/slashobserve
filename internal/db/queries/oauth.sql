@@ -20,7 +20,7 @@ RETURNING id;
 DELETE FROM oauth_requests WHERE expires_at <= now();
 
 -- name: GetOAuthRequest :one
-SELECT r.id, r.client_id, r.redirect_uri, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
+SELECT r.id, r.client_id, r.redirect_uri, r.resource, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
 FROM oauth_requests r
 JOIN oauth_clients c ON c.id = r.client_id
 WHERE r.id = $1 AND r.expires_at > now();
@@ -99,15 +99,14 @@ FOR UPDATE OF t, g;
 UPDATE oauth_tokens SET rotated_at = now() WHERE token_hash = $1;
 
 -- name: GetOAuthAccess :one
-SELECT g.id, g.user_id, g.last_used_at, g.mode, c.name
+SELECT g.id, g.user_id, g.last_used_at, g.mode, g.resource, c.name
 FROM oauth_tokens t
 JOIN oauth_grants g ON g.id = t.grant_id
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE t.token_hash = @token_hash
   AND t.kind = 'access'
   AND t.expires_at > now()
-  AND oauth_grant_live(g)
-  AND g.resource = @resource;
+  AND oauth_grant_live(g);
 
 -- name: TouchOAuthGrant :exec
 UPDATE oauth_grants SET last_used_at = now()

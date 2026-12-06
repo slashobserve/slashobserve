@@ -89,8 +89,6 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + wsText + `, ` + person + `, 'https://seed.test/mcp', now() + interval '1 hour')`},
 	{"oauth_codes", `INSERT INTO oauth_codes (workspace_id, code_hash, client_id, user_id, redirect_uri, code_challenge, resource, expires_at)
 		VALUES (` + ws + `, ` + digest + `, ` + wsText + `, ` + person + `, 'https://seed.test/callback', 'seed', 'https://seed.test/mcp', now() + interval '1 hour')`},
-	{"oauth_requests", `INSERT INTO oauth_requests (workspace_id, client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash)
-		VALUES (` + ws + `, ` + wsText + `, 'https://seed.test/callback', repeat('a', 43), 'https://seed.test/mcp', now() + interval '1 hour', ` + digest + `)`},
 	{"oauth_tokens", `INSERT INTO oauth_tokens (workspace_id, token_hash, grant_id, kind, expires_at)
 		VALUES (` + ws + `, ` + digest + `, ` + its("oauth_grants") + `, 'access', now() + interval '1 hour')`},
 	{"observation_dashboards", `INSERT INTO observation_dashboards (workspace_id, observation_id, dashboard_id, created_by_kind, created_by_id)

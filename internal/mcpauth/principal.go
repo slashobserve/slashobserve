@@ -41,12 +41,15 @@ func (s *Server) Authenticate(ctx context.Context, header string) (Access, bool,
 }
 
 func (s *Server) accessIn(ctx context.Context, hash []byte) (Access, bool, error) {
-	row, err := s.db.Queries().GetOAuthAccess(ctx, dbsqlc.GetOAuthAccessParams{TokenHash: hash, Resource: s.resource})
+	row, err := s.db.Queries().GetOAuthAccess(ctx, hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Access{}, false, nil
 	}
 	if err != nil {
 		return Access{}, false, err
+	}
+	if _, ours := s.resourceSlug(row.Resource); !ours {
+		return Access{}, false, nil
 	}
 	principal, err := s.people.Principal(ctx, auth.KindUser, row.UserID.String())
 	if errors.Is(err, auth.ErrPrincipalGone) {

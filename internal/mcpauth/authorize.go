@@ -1,6 +1,7 @@
 package mcpauth
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 type authorizeParams struct {
 	state         string
 	codeChallenge string
+	resource      string
 }
 
 func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +74,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 			RedirectUri:    redirectURI,
 			State:          pgtype.Text{String: params.state, Valid: params.state != ""},
 			CodeChallenge:  params.codeChallenge,
-			Resource:       s.resource,
+			Resource:       params.resource,
 			ExpiresAt:      pgtype.Timestamptz{Time: time.Now().Add(requestTTL), Valid: true},
 			MaxOutstanding: maxPendingRequests,
 			BrowserHash:    browserHash,
@@ -146,11 +148,15 @@ func (s *Server) checkAuthorizeParams(q url.Values) (authorizeParams, *oauthErro
 		return p, invalidRequest("a PKCE code_challenge with code_challenge_method S256 is required")
 	}
 	p.codeChallenge = challenge
-	for _, resource := range q["resource"] {
-		if !canonicalEqual(resource, s.resource) {
+	for _, given := range q["resource"] {
+		slug, ok := s.resourceSlug(given)
+		named := s.resourceOf(slug)
+		if !ok || (p.resource != "" && named != p.resource) {
 			return p, errInvalidTarget
 		}
+		p.resource = named
 	}
+	p.resource = cmp.Or(p.resource, s.resource)
 	return p, nil
 }
 

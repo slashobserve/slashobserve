@@ -226,14 +226,14 @@ func newWorld(t *testing.T, o options) *world {
 		deps.Runner = nil
 	}
 	reg := tools.New(deps)
-	opts := Options{PublicURL: publicURL, ResourceMetadataURL: "https://so.example/.well-known/oauth-protected-resource/mcp", Version: "test", Logger: logger, Runs: sess, PanelApp: o.panel}
+	creds := credentials{keys: people, runs: cl, oauth: mcpauth.New(mcpauth.Config{PublicURL: publicURL, Logger: logger, Served: workspace.NewServed(workspace.Default())}, d.DB, people)}
+	opts := Options{PublicURL: publicURL, ResourceMetadataURL: creds.oauth.ResourceMetadataURL, Version: "test", Logger: logger, Runs: sess, PanelApp: o.panel}
 	if o.noRuns {
 		opts.Runs = nil
 	}
 	if o.noMetaURL {
-		opts.ResourceMetadataURL = ""
+		opts.ResourceMetadataURL = nil
 	}
-	creds := credentials{keys: people, runs: cl, oauth: mcpauth.New(mcpauth.Config{PublicURL: publicURL, Logger: logger, Served: workspace.NewServed(workspace.Default())}, d.DB, people)}
 	recordRequests, flush := recorder(t, d, o.audit)
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()

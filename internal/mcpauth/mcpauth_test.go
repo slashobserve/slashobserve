@@ -22,13 +22,10 @@ func TestMetadataDescribesThisServerAsIssuerAndItsMCPURLAsTheResource(t *testing
 	t.Parallel()
 	e := newEnv(t)
 	if got := e.srv.Paths(); !slices.Equal(got, []string{
-		"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server",
+		"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/w/:slug/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server",
 		"/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke",
 	}) {
 		t.Errorf("Paths = %v", got)
-	}
-	if got := e.srv.ResourceMetadataURL(); got != "http://so.test/.well-known/oauth-protected-resource/mcp" {
-		t.Errorf("ResourceMetadataURL = %s", got)
 	}
 	get := func(method, path string) *httptest.ResponseRecorder {
 		return e.serve(httptest.NewRequestWithContext(t.Context(), method, path, nil))
@@ -249,7 +246,7 @@ func TestAConnectionRunsFromRegistrationToAnAuthenticatedAccessToken(t *testing.
 	delete(shown, "expires_at")
 	delete(shown["client"].(map[string]any), "registered_at")
 	body, _ := json.Marshal(shown)
-	want := fmt.Sprintf(`{"client":{"id":%q,"local":true,"name":%q,"redirect_host":"127.0.0.1:43110"},"id":%q,"person":{"email":"ana@example.com","id":%q,"name":"Ana","role":"editor"},"replaces_grant":false}`, client, clientName, id, ana.ID)
+	want := fmt.Sprintf(`{"client":{"id":%q,"local":true,"name":%q,"redirect_host":"127.0.0.1:43110"},"id":%q,"person":{"email":"ana@example.com","id":%q,"name":"Ana","role":"editor"},"replaces_grant":false,"workspace":null}`, client, clientName, id, ana.ID)
 	if string(body) != want {
 		t.Errorf("request = %s\nwant      %s", body, want)
 	}
