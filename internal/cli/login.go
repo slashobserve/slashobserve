@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -53,30 +56,32 @@ func (a *app) runLogin(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	base, err := normalizeServer(cmp.Or(a.server, os.Getenv(envServer), saved.Server))
+	server := cmp.Or(a.server, os.Getenv(envServer), saved.Server)
+	if a.browserLogin {
+		root, err := normalizeServer(server)
+		if err != nil {
+			return err
+		}
+		return a.runBrowserLogin(cmd.Context(), path, saved, root)
+	}
+	addr, err := settings{server: server, workspace: cmp.Or(a.workspace, os.Getenv(envWorkspace))}.address()
 	if err != nil {
 		return err
 	}
-	if a.browserLogin {
-		return a.runBrowserLogin(cmd.Context(), path, saved, base)
-	}
-	return a.runKeyLogin(cmd.Context(), path, saved, base)
+	return a.runKeyLogin(cmd.Context(), path, saved, addr)
 }
 
-func (a *app) runKeyLogin(ctx context.Context, path string, saved fileConfig, base *url.URL) error {
-	a.hintKeysPage(base)
+func (a *app) runKeyLogin(ctx context.Context, path string, saved fileConfig, addr address) error {
+	a.hintKeysPage(addr.base())
 	key, err := a.readKey(ctx)
 	if err != nil {
 		return err
 	}
-	c, err := a.clientFor(base, key)
+	c, err := a.clientFor(addr, key)
 	if err != nil {
 		return err
 	}
-	data, err := c.get(ctx, "me", nil)
-	if errors.Is(err, errUnauthorized) {
-		return errors.New("the server did not accept that key")
-	}
+	data, err := keyOwnerOf(ctx, c, addr)
 	if err != nil {
 		return err
 	}
@@ -84,8 +89,13 @@ func (a *app) runKeyLogin(ctx context.Context, path string, saved fileConfig, ba
 	if err != nil {
 		return err
 	}
-	saved.Server, saved.Token = base.String(), key
-	if !saved.Person.savedFor(base) {
+	if addr.workspace == "" {
+		if addr.workspace, err = keyWorkspace(ctx, c); err != nil {
+			return err
+		}
+	}
+	saved.Server, saved.Workspace, saved.Token = addr.root.String(), addr.workspace, key
+	if !saved.Person.savedFor(addr.root) {
 		saved.Person = nil
 	}
 	if err := saveFileConfig(path, saved); err != nil {
@@ -96,8 +106,57 @@ func (a *app) runKeyLogin(ctx context.Context, path string, saved fileConfig, ba
 		out.body(data)
 		return nil
 	}
-	out.confirm("Signed in to %s as %s", base.String(), text(who.Name))
+	out.confirm("Signed in to %s as %s", addr.base().String(), text(who.Name))
 	return nil
+}
+
+func keyOwnerOf(ctx context.Context, c *client, addr address) ([]byte, error) {
+	data, err := c.get(ctx, "me", nil)
+	if errors.Is(err, errUnauthorized) {
+		return nil, refusedKey(ctx, c, addr)
+	}
+	var api *apiError
+	if errors.As(err, &api) && api.status == http.StatusNotFound && addr.workspace != "" {
+		return nil, fmt.Errorf("the server serves no workspace %s; check the slug", addr.workspace)
+	}
+	return data, err
+}
+
+func refusedKey(ctx context.Context, c *client, addr address) error {
+	if addr.workspace == "" {
+		return errors.New("the server did not accept that key")
+	}
+	_, err := c.install().get(ctx, "me", nil)
+	switch {
+	case errors.Is(err, errUnauthorized):
+		return errors.New("the server did not accept that key")
+	case err != nil:
+		return err
+	}
+	return fmt.Errorf("that key belongs to another workspace than %s; run observe login without --workspace to sign in to the key's own workspace", addr.workspace)
+}
+
+func keyWorkspace(ctx context.Context, c *client) (string, error) {
+	data, err := c.install().get(ctx, "instance", nil)
+	if err != nil {
+		return "", err
+	}
+	info, err := decode[instanceInfo](data)
+	if err != nil || info.WorkspaceMode != "multi" {
+		return "", err
+	}
+	data, err = c.install().get(ctx, "me/workspaces", nil)
+	if err != nil {
+		return "", err
+	}
+	mine, err := decode[memberWorkspaces](data)
+	if err != nil {
+		return "", err
+	}
+	if len(mine.Workspaces) != 1 || !workspace.ValidSlug(mine.Workspaces[0].Slug) {
+		return "", errors.New("the server did not say which workspace the key belongs to")
+	}
+	return mine.Workspaces[0].Slug, nil
 }
 
 func (a *app) hintKeysPage(base *url.URL) {
@@ -214,7 +273,7 @@ func (a *app) runLogout(cmd *cobra.Command, _ []string) error {
 			a.endPersonSignIn(cmd.Context(), out, saved.Person)
 		}
 		hadKey := saved.Token != ""
-		saved.Token, saved.Person = "", nil
+		saved.Token, saved.Workspace, saved.Person = "", "", nil
 		if err := saveFileConfig(path, saved); err != nil {
 			return err
 		}

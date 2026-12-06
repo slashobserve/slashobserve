@@ -103,7 +103,7 @@ func (a *app) runBrowserLogin(ctx context.Context, path string, saved fileConfig
 	if err != nil {
 		return err
 	}
-	c, err := a.clientFor(base, issued.Token)
+	c, err := a.clientFor(address{root: base}, issued.Token)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (a *app) runBrowserLogin(ctx context.Context, path string, saved fileConfig
 		return err
 	}
 	if !savedServerIs(saved.Server, base) {
-		saved.Token = ""
+		saved.Token, saved.Workspace = "", ""
 	}
 	saved.Server = base.String()
 	saved.Person = &personToken{Server: base.String(), Token: issued.Token, ID: issued.ID, ExpiresAt: issued.ExpiresAt, Name: issued.Name}
@@ -181,7 +181,7 @@ func codeOf(q url.Values) (string, error) {
 }
 
 func (a *app) exchangeCode(ctx context.Context, base *url.URL, login browserLogin, code string) (personSignIn, error) {
-	data, err := a.keylessClient(base).post(ctx, "auth/cli/token", map[string]string{"code": code, "code_verifier": login.verifier, "redirect_uri": login.redirect})
+	data, err := a.keylessClient(address{root: base}).post(ctx, "auth/cli/token", map[string]string{"code": code, "code_verifier": login.verifier, "redirect_uri": login.redirect})
 	if err != nil {
 		return personSignIn{}, err
 	}
@@ -216,7 +216,7 @@ func (a *app) deletePersonSession(ctx context.Context, p *personToken) error {
 	if err != nil {
 		return err
 	}
-	c, err := a.clientFor(base, p.Token)
+	c, err := a.clientFor(address{root: base}, p.Token)
 	if err != nil {
 		return err
 	}

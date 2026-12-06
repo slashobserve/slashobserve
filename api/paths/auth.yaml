@@ -131,6 +131,8 @@ me-workspaces:
     operationId: listMyWorkspaces
     x-scope: install
     x-audit: { none: "reads the caller's own memberships" }
+    x-surfaces:
+      cli: [observe workspaces mine, observe login]
     summary: List the workspaces the caller belongs to, with each one's base.
     description: >-
       A person gets every active and suspended workspace they are a member of; a service-account key gets its one workspace.

@@ -102,12 +102,13 @@ func (a *app) personCall(ctx context.Context, call func(context.Context, *client
 func (a *app) workspacesCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "workspaces",
-		Short: "List, create, rename, suspend, resume and delete workspaces",
-		Long:  "workspaces manages the install's workspaces when the server runs with SLASHOBSERVE_WORKSPACES=multi." + installAdminLong,
+		Short: "List your workspaces, and list, create, rename, suspend, resume and delete the install's",
+		Long:  "workspaces mine lists the workspaces you belong to.\nThe other commands manage the install's workspaces when the server runs with SLASHOBSERVE_WORKSPACES=multi." + installAdminLong,
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(
+		a.workspacesMineCommand(),
 		&cobra.Command{Use: "list", Short: "List every workspace, first created first", Args: noArgs, RunE: a.runWorkspacesList},
 		a.workspacesCreateCommand(),
 		&cobra.Command{Use: "rename <workspace-id> <name>", Short: "Rename a workspace", Args: exactArgs(2, "a workspace id and a name"), RunE: a.runWorkspacesRename},

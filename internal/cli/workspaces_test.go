@@ -208,6 +208,21 @@ func TestPersonOnlyCommandsChooseTheirCredential(t *testing.T) {
 			err:   "The workspace has no members\n",
 		},
 		{
+			name: "a token with a workspace named still manages workspaces at the root", bare: true, env: xdg,
+			files: map[string]string{config: `{"server":"{server}"}`},
+			args:  []string{"--token", testKey, "--workspace", "acme", "workspaces", "list"},
+			calls: []call{list},
+			out:   tab("ID\tSLUG\tNAME\tSTATE\tMEMBERS\tCREATED"),
+		},
+		{
+			name: "the person token goes to the root whatever workspace is named", bare: true,
+			env:   map[string]string{"XDG_CONFIG_HOME": "{dir}/cfg", "OBSERVE_WORKSPACE": "acme"},
+			files: map[string]string{config: `{"server":"{server}",` + person("{server}", testKey) + `}`},
+			args:  []string{"--server", "{server}/w/beta", "workspaces", "list"},
+			calls: []call{list},
+			out:   tab("ID\tSLUG\tNAME\tSTATE\tMEMBERS\tCREATED"),
+		},
+		{
 			name: "audit --install uses the saved person token instead of the saved key", bare: true, env: xdg,
 			files: map[string]string{config: `{"server":"{server}","token":"so_sk_other",` + person("{server}", testKey) + `}`},
 			args:  []string{"audit", "search", "--install", "--json"},
