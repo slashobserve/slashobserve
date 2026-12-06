@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/audit/filter"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/audit/trail/trailtest"
@@ -138,7 +140,7 @@ func newEnv(t *testing.T) *env {
 	endpoint, _ := url.Parse(srv.URL + "/otlp")
 	sender := NewSender(endpoint, map[string]datasource.Secret{"X-Api-Key": datasource.NewSecret("export-key")})
 	c := &counts{dropped: map[string]int{}}
-	cursor := NewCursor(d.Queries())
+	cursor := NewCursor(d.DB)
 	x := New(trail.NewReader(d.DB, logger), cursor, sender.Send, c, logger)
 	x.BatchSize = 4
 	return &env{t: t, d: d, recv: recv, cursor: cursor, exporter: x, counts: c, logs: logs}
@@ -171,6 +173,22 @@ func (e *env) insert(names ...string) {
 		events = append(events, trailtest.Event{At: time.Now(), TargetName: n, Outcome: "success"})
 	}
 	trailtest.Insert(e.t, e.d, events...)
+}
+
+func TestEventsOfEveryWorkspaceAreExportedAndMeasuredTogether(t *testing.T) {
+	e := newEnv(t)
+	e.insert("in-default")
+	other := uuid.New()
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, other)
+	e.d.Exec(t, `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, target_name, server_id, server_version)
+		VALUES ($1, gen_random_uuid(), now(), 'content', 'dashboard.update', 'success', 'user', 'person', 'web', 'in-b', 'test', 'test')`, other)
+	got, err := e.exporter.Source.Since(context.Background(), filter.Position{}, 10)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("Since = %d events, %v, want the events of both workspaces", len(got), err)
+	}
+	if oldest, err := e.cursor.Oldest(context.Background()); err != nil || oldest.IsZero() {
+		t.Errorf("Oldest = %v, %v", oldest, err)
+	}
 }
 
 func TestEveryEventIsExportedOnceInOrderAndTheCursorRemembersTheLast(t *testing.T) {
@@ -528,7 +546,7 @@ func TestTheLagWatcherReportsUntilStopped(t *testing.T) {
 
 func TestTheCursorReportsNothingBeforeTheFirstExport(t *testing.T) {
 	d := dbtest.New(t)
-	c := NewCursor(d.Queries())
+	c := NewCursor(d.DB)
 	if stored, err := c.Load(t.Context()); err != nil || stored.Exists {
 		t.Errorf("Load = %+v %v", stored, err)
 	}

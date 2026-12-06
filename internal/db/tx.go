@@ -108,6 +108,22 @@ func (d *DB) ReadWithin(ctx context.Context, timeout time.Duration, fn func(Rows
 	return fn(tx)
 }
 
+func (d *DB) ReadAcrossWithin(ctx context.Context, timeout time.Duration, fn func(Rows) error) error {
+	tx, err := d.direct.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin read: %w", err)
+	}
+	defer func() {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+		defer cancel()
+		_ = tx.Rollback(rctx)
+	}()
+	if _, err := tx.Exec(ctx, "SELECT set_config('statement_timeout', $1, true)", strconv.FormatInt(timeout.Milliseconds(), 10)); err != nil {
+		return fmt.Errorf("set statement timeout: %w", err)
+	}
+	return fn(tx)
+}
+
 func (d *DB) InOwnerTx(ctx context.Context, fn func(*dbsqlc.Queries) error) error {
 	return pgx.BeginFunc(ctx, d.direct, func(tx pgx.Tx) error { return fn(dbsqlc.New(tx)) })
 }

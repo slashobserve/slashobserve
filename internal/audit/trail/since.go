@@ -25,12 +25,14 @@ func (r *Reader) Since(ctx context.Context, after filter.Position, limit int) ([
 	if err != nil {
 		return nil, refused(err)
 	}
-	return r.positioned(ctx, c, r.timeout)
+	return r.positioned(ctx, c, r.timeout, r.readAcrossWorkspaces)
 }
 
-func (r *Reader) positioned(ctx context.Context, c filter.Compiled, timeout time.Duration) ([]Positioned, error) {
+type readFunc func(ctx context.Context, timeout time.Duration, fn func(db.Rows) error) error
+
+func (r *Reader) positioned(ctx context.Context, c filter.Compiled, timeout time.Duration, read readFunc) ([]Positioned, error) {
 	out := []Positioned{}
-	err := r.readWithin(ctx, timeout, func(tx db.Rows) error {
+	err := read(ctx, timeout, func(tx db.Rows) error {
 		rows, err := tx.Query(ctx, c.SQL, c.Args...)
 		if err != nil {
 			return err

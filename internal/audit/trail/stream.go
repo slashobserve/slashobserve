@@ -106,7 +106,7 @@ func (f *Follow) Next(ctx context.Context) ([]Followed, error) {
 	if err != nil {
 		return nil, refused(err)
 	}
-	rows, err := f.reader.positioned(ctx, c, f.reader.followTimeout)
+	rows, err := f.reader.positioned(ctx, c, f.reader.followTimeout, f.reader.readWithin)
 	if err != nil {
 		return nil, err
 	}

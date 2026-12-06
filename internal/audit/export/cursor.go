@@ -9,15 +9,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit/filter"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 type Cursor struct {
-	queries *dbsqlc.Queries
+	db *db.DB
 }
 
-func NewCursor(queries *dbsqlc.Queries) *Cursor {
-	return &Cursor{queries: queries}
+func NewCursor(database *db.DB) *Cursor {
+	return &Cursor{db: database}
 }
 
 type Stored struct {
@@ -27,7 +28,11 @@ type Stored struct {
 }
 
 func (c *Cursor) Load(ctx context.Context) (Stored, error) {
-	row, err := c.queries.GetAuditExportCursor(ctx)
+	var row dbsqlc.GetAuditExportCursorRow
+	err := c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		row, err = q.GetAuditExportCursor(ctx)
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Stored{}, nil
 	}
@@ -38,7 +43,11 @@ func (c *Cursor) Load(ctx context.Context) (Stored, error) {
 }
 
 func (c *Cursor) Oldest(ctx context.Context) (time.Time, error) {
-	oldest, err := c.queries.GetOldestAuditEventAt(ctx)
+	var oldest pgtype.Timestamptz
+	err := c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		oldest, err = q.GetOldestAuditEventAt(ctx)
+		return err
+	})
 	if err != nil || !oldest.Valid {
 		return time.Time{}, err
 	}
@@ -46,15 +55,21 @@ func (c *Cursor) Oldest(ctx context.Context) (time.Time, error) {
 }
 
 func (c *Cursor) Advance(ctx context.Context, at filter.Position, occurredAt time.Time) error {
-	return c.queries.AdvanceAuditExportCursor(ctx, dbsqlc.AdvanceAuditExportCursorParams{
-		Xid:        pgtype.Uint64{Uint64: at.Xid, Valid: true},
-		Seq:        at.Seq,
-		OccurredAt: pgtype.Timestamptz{Time: occurredAt, Valid: true},
+	return c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
+		return q.AdvanceAuditExportCursor(ctx, dbsqlc.AdvanceAuditExportCursorParams{
+			Xid:        pgtype.Uint64{Uint64: at.Xid, Valid: true},
+			Seq:        at.Seq,
+			OccurredAt: pgtype.Timestamptz{Time: occurredAt, Valid: true},
+		})
 	})
 }
 
 func (c *Cursor) Lag(ctx context.Context) (time.Duration, error) {
-	seconds, err := c.queries.GetAuditExportLag(ctx)
+	var seconds float64
+	err := c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		seconds, err = q.GetAuditExportLag(ctx)
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}

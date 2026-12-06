@@ -323,6 +323,32 @@ func TestReadWithinIsReadOnlyAndTimeBounded(t *testing.T) {
 	}
 }
 
+func TestReadAcrossWithinNeedsNoWorkspaceAndIsReadOnlyAndTimeBounded(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	run := func(timeout time.Duration, sql string) error {
+		return d.ReadAcrossWithin(t.Context(), timeout, func(r db.Rows) error {
+			rows, err := r.Query(t.Context(), sql)
+			if err == nil {
+				rows.Close()
+				err = rows.Err()
+			}
+			return err
+		})
+	}
+	if err := run(time.Minute, `SELECT count(*) FROM workspaces`); err != nil {
+		t.Fatalf("a read without a workspace = %v", err)
+	}
+	var pgErr *pgconn.PgError
+	if err := run(time.Minute, `INSERT INTO teams (name, created_by_name) VALUES ('read', 'Ada')`); !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+		t.Fatalf("a write inside ReadAcrossWithin = %v, want read_only_sql_transaction", err)
+	}
+	if err := run(50*time.Millisecond, `SELECT pg_sleep(5)`); !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("a slow read = %v, want query_canceled", err)
+	}
+}
+
 func TestListenDeliversNotificationsUntilTheContextEnds(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
