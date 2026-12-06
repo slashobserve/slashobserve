@@ -1,8 +1,10 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 
@@ -47,8 +49,10 @@ type landing struct {
 
 func (l landing) Home(r *http.Request) (string, bool) { return l.home(r) }
 
-func (landing) RememberWorkspace(w http.ResponseWriter, _ *http.Request, slug string) {
-	w.Header().Add("Set-Cookie", "last="+slug)
+func (landing) RememberWorkspace(w http.ResponseWriter, r *http.Request, slug string) {
+	if session, err := r.Cookie("so_session"); err == nil && session.Value == "member" {
+		w.Header().Add("Set-Cookie", "last="+slug)
+	}
 }
 
 func newPathWorld(t *testing.T, multi bool, home func(*http.Request) (string, bool)) *pathWorld {
@@ -213,16 +217,32 @@ func TestAMultiRootPageGoesToTheHomeWorkspace(t *testing.T) {
 func TestAWorkspacePageIsRememberedForTheNextLanding(t *testing.T) {
 	t.Parallel()
 	p := newPathWorld(t, true, func(*http.Request) (string, bool) { return "", false })
-	if got := serve(p.h, http.MethodGet, "/w/payments/d/abc").Header().Get("Set-Cookie"); got != "last=payments" {
-		t.Errorf("a payments page set %q", got)
+	member := []string{"Cookie", "so_session=member"}
+	if got := serve(p.h, http.MethodGet, "/w/payments/d/abc", member...).Header().Get("Set-Cookie"); got != "last=payments" {
+		t.Errorf("a member's payments page set %q", got)
 	}
-	for _, target := range []string{"/w/no-such/d/abc", "/d/abc", "/w/payments/api/v1/here", "/w/payments/assets/app.js"} {
-		if got := serve(p.h, http.MethodGet, target).Header().Get("Set-Cookie"); got != "" {
+	unknown := serve(p.h, http.MethodGet, "/w/no-such/d/abc", member...)
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"signed out": serve(p.h, http.MethodGet, "/w/payments/d/abc"),
+		"non-member": serve(p.h, http.MethodGet, "/w/payments/d/abc", "Cookie", "so_session=outsider"),
+	} {
+		if rec.Code != unknown.Code || !maps.EqualFunc(rec.Header(), unknown.Header(), slices.Equal) || rec.Body.String() != unknown.Body.String() {
+			t.Errorf("a %s payments page = %d %v, want the unknown slug's %d %v", name, rec.Code, rec.Header(), unknown.Code, unknown.Header())
+		}
+	}
+	if got := unknown.Header().Get("Set-Cookie"); got != "" {
+		t.Errorf("an unknown slug set %q", got)
+	}
+	for _, target := range []string{"/d/abc", "/w/payments/api/v1/here", "/w/payments/assets/app.js"} {
+		if got := serve(p.h, http.MethodGet, target, member...).Header().Get("Set-Cookie"); got != "" {
 			t.Errorf("%s set %q", target, got)
 		}
 	}
-	if got := serve(p.h, http.MethodHead, "/w/payments/d/abc").Header().Get("Set-Cookie"); got != "" {
+	if got := serve(p.h, http.MethodHead, "/w/payments/d/abc", member...).Header().Get("Set-Cookie"); got != "" {
 		t.Errorf("a HEAD of a payments page set %q", got)
+	}
+	if got := serve(p.h, http.MethodGet, "/w/payments/d/abc", "Cookie", "so_session=member", "Sec-Fetch-Site", "cross-site").Header().Get("Set-Cookie"); got != "" {
+		t.Errorf("a page opened from another site set %q", got)
 	}
 }
 

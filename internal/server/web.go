@@ -203,7 +203,7 @@ func sendHome(c *gin.Context, landing Landing) bool {
 
 func rememberBase(c *gin.Context, landing Landing) {
 	named, ok := workspace.Named(c.Request.Context())
-	if !ok || named.Workspace == workspace.Nowhere() || c.Request.Method != http.MethodGet {
+	if !ok || named.Workspace == workspace.Nowhere() || c.Request.Method != http.MethodGet || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
 		return
 	}
 	landing.RememberWorkspace(c.Writer, c.Request, named.Slug)

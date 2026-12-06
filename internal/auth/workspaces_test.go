@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -355,6 +356,35 @@ func TestAStreamEndsWhenItsPersonLeavesOrItsWorkspaceIsSuspended(t *testing.T) {
 	w.d.Exec(t, `DELETE FROM workspace_members WHERE workspace_id = $1`, w.payments.ID)
 	if still() {
 		t.Error("a stream goes on after its person left the workspace")
+	}
+}
+
+func TestOnlyAnActiveMemberIsRememberedInAWorkspace(t *testing.T) {
+	t.Parallel()
+	w := newTwoWorkspaces(t, RolePolicy{GroupRoles: []GroupRole{{Group: "pay", Role: RoleViewer, Workspace: "payments"}}})
+	root := w.signIn("root@example.com")
+	pat := w.signIn("pat@example.com", func(c map[string]any) { c["groups"] = []any{"pay"} })
+	remembered := func(cookie *http.Cookie) string {
+		named := workspace.Name{Slug: "payments", Workspace: w.payments}
+		r := httptest.NewRequestWithContext(workspace.With(workspace.WithNamed(t.Context(), named), w.payments), http.MethodGet, "/d/x", nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		w.svc.RememberWorkspace(rec, r, "payments")
+		return rec.Header().Get("Set-Cookie")
+	}
+	if got := remembered(pat); !strings.HasPrefix(got, lastWorkspaceCookie+"=payments;") {
+		t.Errorf("a member of payments set %q", got)
+	}
+	for name, cookie := range map[string]*http.Cookie{"signed out": nil, "a non-member": root} {
+		if got := remembered(cookie); got != "" {
+			t.Errorf("%s set %q", name, got)
+		}
+	}
+	w.d.Exec(t, `UPDATE workspaces SET state = 'suspended' WHERE id = $1`, w.payments.ID)
+	if got := remembered(pat); got != "" {
+		t.Errorf("a member of a suspended workspace set %q", got)
 	}
 }
 

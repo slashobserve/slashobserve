@@ -61,17 +61,8 @@ func (s *Service) keyWalk() []workspace.Workspace {
 }
 
 func (s *Service) Home(r *http.Request) (string, bool) {
-	row, ok, err := s.sessionRow(r)
-	if err != nil {
-		s.logger.WarnContext(r.Context(), "session of a home redirect not found", logattrs.Failure("session_lookup_failed", err)...)
-		return "", false
-	}
+	joined, ok := s.sessionWorkspaces(r)
 	if !ok {
-		return "", false
-	}
-	joined, err := s.personWorkspaces(r.Context(), row.ID)
-	if err != nil {
-		s.logger.WarnContext(r.Context(), "home workspace not found", logattrs.Failure("home_workspace_lookup_failed", err)...)
 		return "", false
 	}
 	return s.homeOf(joined, s.lastWorkspaceOf(r))
@@ -81,7 +72,31 @@ func (s *Service) RememberWorkspace(w http.ResponseWriter, r *http.Request, slug
 	if s.lastWorkspaceOf(r) == slug {
 		return
 	}
+	joined, ok := s.sessionWorkspaces(r)
+	if !ok {
+		return
+	}
+	if home, _ := s.homeOf(joined, slug); home != slug {
+		return
+	}
 	http.SetCookie(w, BrowserCookie(s.lastWorkspace, slug, int(lastWorkspaceTTL.Seconds()), s.secureCookies))
+}
+
+func (s *Service) sessionWorkspaces(r *http.Request) ([]dbsqlc.ListPersonWorkspacesRow, bool) {
+	row, ok, err := s.sessionRow(r)
+	if err != nil {
+		s.logger.WarnContext(r.Context(), "session of a landing not found", logattrs.Failure("session_lookup_failed", err)...)
+		return nil, false
+	}
+	if !ok {
+		return nil, false
+	}
+	joined, err := s.personWorkspaces(r.Context(), row.ID)
+	if err != nil {
+		s.logger.WarnContext(r.Context(), "workspaces of a landing not found", logattrs.Failure("home_workspace_lookup_failed", err)...)
+		return nil, false
+	}
+	return joined, true
 }
 
 func (s *Service) lastWorkspaceOf(r *http.Request) string {
