@@ -1,13 +1,14 @@
 package db_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
-func TestInstallAdminsComeFromEmailsTheFirstUserAndManualAdmins(t *testing.T) {
+func TestInstallAdminsComeFromEveryAdminOfTheFirstWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
@@ -18,7 +19,7 @@ func TestInstallAdminsComeFromEmailsTheFirstUserAndManualAdmins(t *testing.T) {
 		{"ada", "admin", "admin_emails", "admin_emails"},
 		{"bo", "admin", "first_user", "first_user"},
 		{"cy", "admin", "manual", "manual"},
-		{"di", "admin", "group", ""},
+		{"di", "admin", "group", "manual"},
 		{"ed", "editor", "manual", ""},
 		{"flo", "editor", "default", ""},
 	}
@@ -39,6 +40,11 @@ func TestInstallAdminsComeFromEmailsTheFirstUserAndManualAdmins(t *testing.T) {
 		t.Errorf("%d workspaces have a state change time, want both", n)
 	}
 
+	raw.Exec(t, `INSERT INTO workspaces (id, slug, name, state) VALUES (gen_random_uuid(), 'gone', 'Gone', 'deleting')`)
+	if err := db.MigrateDownTo(t.Context(), d, 46); err == nil || !strings.Contains(err.Error(), "a workspace is being deleted") {
+		t.Fatalf("migrating down with a workspace being deleted = %v", err)
+	}
+	raw.Exec(t, `DELETE FROM workspaces WHERE slug = 'gone'`)
 	if err := db.MigrateDownTo(t.Context(), d, 46); err != nil {
 		t.Fatal(err)
 	}

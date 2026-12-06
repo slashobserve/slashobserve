@@ -1,10 +1,10 @@
 -- +goose Up
 ALTER TABLE users ADD COLUMN install_admin_source text,
     ADD CONSTRAINT users_install_admin_source_check CHECK ((install_admin_source = ANY (ARRAY['admin_emails'::text, 'first_user'::text, 'manual'::text])));
-UPDATE users u SET install_admin_source = m.role_source
+UPDATE users u SET install_admin_source = CASE m.role_source WHEN 'group' THEN 'manual' ELSE m.role_source END
 FROM workspace_members m
 WHERE m.user_id = u.id AND m.workspace_id = '00000000-0000-0000-0000-000000000001'::uuid
-  AND m.role = 'admin' AND m.role_source IN ('admin_emails', 'first_user', 'manual');
+  AND m.role = 'admin' AND m.role_source IN ('admin_emails', 'first_user', 'manual', 'group');
 
 ALTER TABLE workspaces DROP CONSTRAINT workspaces_state_check,
     ADD CONSTRAINT workspaces_state_check CHECK ((state = ANY (ARRAY['active'::text, 'suspended'::text, 'deleting'::text]))),
@@ -67,6 +67,15 @@ CREATE TRIGGER install_audit_events_append_only BEFORE UPDATE ON install_audit_e
 CREATE TRIGGER install_audit_events_no_truncate BEFORE TRUNCATE ON install_audit_events FOR EACH STATEMENT EXECUTE FUNCTION audit_events_refuse_change();
 
 -- +goose Down
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM workspaces WHERE state = 'deleting') THEN
+        RAISE EXCEPTION 'a workspace is being deleted; let the purge finish before migrating below 00048, or it would be served again';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
 DROP TABLE install_audit_events;
 UPDATE workspaces SET state = 'active' WHERE state <> 'active';
 ALTER TABLE workspaces DROP COLUMN state_changed_at,
