@@ -398,8 +398,8 @@ func TestAnEventTriggerReadsOnlyWhatItsOwnerMaySee(t *testing.T) {
 
 func (e *triggerEnv) rawRun(agentID string, hop int) string {
 	e.t.Helper()
-	return e.scalar(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope)
-		VALUES ('p', 'ask', 'user', $1, 'Ed', 'succeeded', 'succeeded', jsonb_build_object('agent', jsonb_build_object('id', $2::text, 'hop', $3::int)))
+	return e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'p', 'ask', 'user', $1, 'Ed', 'succeeded', 'succeeded', jsonb_build_object('agent', jsonb_build_object('id', $2::text, 'hop', $3::int)))
 		RETURNING id::text`, e.people["Ed"].ID, agentID, hop)
 }
 

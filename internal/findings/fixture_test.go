@@ -189,14 +189,14 @@ func (w *world) dashboard(t *testing.T, by auth.Principal, folder pgtype.UUID, t
 
 func (w *world) run(t *testing.T, by auth.Principal, dashboard any) pgtype.UUID {
 	t.Helper()
-	return w.uuid(t, `INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES ($1, 'why', CASE WHEN $1::uuid IS NULL THEN NULL ELSE 1 END, $2, $3, $4, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END) RETURNING id`,
+	return w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'why', CASE WHEN $1::uuid IS NULL THEN NULL ELSE 1 END, $2, $3, $4, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END) RETURNING id`,
 		dashboard, string(by.Kind), by.ID, by.Name)
 }
 
 func (w *world) chatRun(t *testing.T, by auth.Principal) pgtype.UUID {
 	t.Helper()
-	chat := w.uuid(t, `INSERT INTO chats (owner_kind, owner_id) VALUES ($1, $2) RETURNING id`, string(by.Kind), by.ID)
+	chat := w.uuid(t, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id`, string(by.Kind), by.ID)
 	run := w.run(t, by, nil)
 	w.exec(t, `UPDATE agent_requests SET chat_id = $1, state = 'succeeded', status = 'succeeded' WHERE id = $2`, chat, run)
 	return run

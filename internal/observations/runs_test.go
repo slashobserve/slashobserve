@@ -304,7 +304,7 @@ func TestAChatAndItsObservationShareRenames(t *testing.T) {
 	w.user(t, "other", auth.RoleEditor)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	chat := w.run(t, ed, nil, "chat")
-	w.db.Exec(t, `INSERT INTO chats (id, owner_kind, owner_id) VALUES ($1, 'user', $2)`, chat, ed.ID)
+	w.db.Exec(t, `INSERT INTO chats (workspace_id, id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2)`, chat, ed.ID)
 	w.db.Exec(t, `UPDATE agent_requests SET chat_id = id WHERE id = $1`, chat)
 	o := w.create(t, ed, w.general, "Shared title")
 	w.db.Exec(t, `UPDATE observations SET run_id = $2 WHERE id = $1`, o.ID, chat)

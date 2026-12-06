@@ -49,7 +49,7 @@ func (w *world) stoppedBuild(p auth.Principal) string {
 	w.t.Helper()
 	id := w.ask(p, fmt.Sprintf("Build me a dashboard %d", w.n))
 	w.n++
-	if err := w.exec(`INSERT INTO agent_request_builds (agent_request_id, spec, summary, panels) VALUES ($1, '{"title":"x","panels":[]}', 'one panel', 1)`, mustUUID(w.t, id)); err != nil {
+	if err := w.exec(`INSERT INTO agent_request_builds (workspace_id, agent_request_id, spec, summary, panels) VALUES ('00000000-0000-0000-0000-000000000001', $1, '{"title":"x","panels":[]}', 'one panel', 1)`, mustUUID(w.t, id)); err != nil {
 		w.t.Fatal(err)
 	}
 	w.failWith(id, FailureCallCeiling)

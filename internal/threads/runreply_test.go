@@ -125,8 +125,8 @@ func TestARunWithoutAThreadOrWhoseThreadIsGoneRepliesNowhere(t *testing.T) {
 	w := newWorld(t, true)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	board := w.dashboard(t, ed, w.general, "Checkout")
-	plain := w.uuid(t, `INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent, state, status)
-		VALUES ($1, 'x', 1, 'user', $2, 'ed', 'apply', 'queued', 'queued') RETURNING id`, board, ed.ID)
+	plain := w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent, state, status)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'x', 1, 'user', $2, 'ed', 'apply', 'queued', 'queued') RETURNING id`, board, ed.ID)
 	w.exec(t, `UPDATE agent_requests SET state = 'canceled', status = 'failed', failure_code = 'canceled' WHERE id = $1`, plain)
 	w.ended(t, plain)
 

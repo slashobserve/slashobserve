@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/placement"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -37,7 +38,7 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 	originKind, originClient := origin.From(ctx).Columns()
 	var row dbsqlc.AgentRequest
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockSuggestRequests(ctx); err != nil {
+		if err := q.LockSuggestRequests(ctx, workspace.LockKey(ctx, "agent_requests:suggest")); err != nil {
 			return fmt.Errorf("lock suggest requests: %w", err)
 		}
 		mine, err := q.CountActiveSuggestRequestsBy(ctx, requesterID)

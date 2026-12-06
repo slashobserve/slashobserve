@@ -8,6 +8,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
@@ -86,7 +87,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	started := time.Now()
 	var abandoned int64
 	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
-		if err := q.LockAgentRequestClaims(ctx); err != nil {
+		if err := q.LockAgentRequestClaims(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
 			return fmt.Errorf("lock agent request claims: %w", err)
 		}
 		if err := s.sweep(ctx, q, savepoint); err != nil {

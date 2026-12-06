@@ -14,6 +14,7 @@
 - It tries the harness's `sob_` token first, then keys, run tokens and OAuth.
 - A `sob_` token is accepted only from a loopback peer and serves only the claim and draft tools through `Registry.CallClaim`, which skips the role check only for tools marked `Claim`.
 - A run token is valid only while its claim (attempt and epoch) holds the lease, the run is `running` and its grant, if any, is live.
+  `claims.Authenticate` looks the token's hash up in each workspace the server serves and takes the first hit, and `/mcp` then serves the request in that run's workspace; a token of a workspace the server does not serve is refused like an unknown one.
 
 ## `show_panel`
 

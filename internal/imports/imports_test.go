@@ -538,8 +538,8 @@ func TestARepeatedRequestReplaysTheFirstImport(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, source{uid: "prom-a"})
 	eddie := e.user("eddie", auth.RoleEditor)
-	run := e.one(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, state, status, assigned_kind)
-		VALUES ('import checkout', 'ask', 'user', $1, 'eddie', 'running', 'running', 'builtin') RETURNING id`, eddie.ID)
+	run := e.one(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, state, status, assigned_kind)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'import checkout', 'ask', 'user', $1, 'eddie', 'running', 'running', 'builtin') RETURNING id`, eddie.ID)
 	req := Request{JSON: []byte(grafanaJSON("g1", "Checkout", "prom")), RequestID: uuid(t, run)}
 	first, err := e.svc.Import(e.ctx(eddie), eddie, req)
 	if err != nil || first.Replayed {

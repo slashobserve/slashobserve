@@ -9,15 +9,18 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/grantmode"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type RunAccess struct {
-	Request revisions.Request
-	Mode    grantmode.Mode
-	Agent   audit.Agent
+	Request   revisions.Request
+	Mode      grantmode.Mode
+	Agent     audit.Agent
+	Workspace workspace.Workspace
 }
 
 func (s *Service) Authenticate(ctx context.Context, header string) (RunAccess, bool, error) {
@@ -25,13 +28,22 @@ func (s *Service) Authenticate(ctx context.Context, header string) (RunAccess, b
 	if !found || !strings.EqualFold(scheme, "Bearer") || !opaquetoken.Shaped(token, tokenPrefix) {
 		return RunAccess{}, false, nil
 	}
-	held, err := s.db.Queries().GetRunTokenRun(ctx, opaquetoken.Hash(token))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return RunAccess{}, false, nil
+	hash := opaquetoken.Hash(token)
+	for _, w := range s.served.All() {
+		inWorkspace := workspace.With(ctx, w)
+		held, err := s.db.Queries().GetRunTokenRun(inWorkspace, hash)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return RunAccess{}, false, err
+		}
+		return s.accessOf(inWorkspace, w, held)
 	}
-	if err != nil {
-		return RunAccess{}, false, err
-	}
+	return RunAccess{}, false, nil
+}
+
+func (s *Service) accessOf(ctx context.Context, w workspace.Workspace, held dbsqlc.GetRunTokenRunRow) (RunAccess, bool, error) {
 	requester, err := s.runs.Requester(ctx, held.AgentRequest)
 	if errors.Is(err, auth.ErrPrincipalGone) {
 		return RunAccess{}, false, nil
@@ -41,7 +53,7 @@ func (s *Service) Authenticate(ctx context.Context, header string) (RunAccess, b
 	}
 	req := revisions.RequestOf(held.AgentRequest)
 	req.RequestedBy = requester
-	return RunAccess{Request: req, Mode: grantmode.Parse(held.GrantMode), Agent: revisions.AssignedAgent(held.AgentRequest, held.AssigneeName)}, true, nil
+	return RunAccess{Request: req, Mode: grantmode.Parse(held.GrantMode), Agent: revisions.AssignedAgent(held.AgentRequest, held.AssigneeName), Workspace: w}, true, nil
 }
 
 func (s *Service) RecordStep(ctx context.Context, req revisions.Request, st revisions.Step) {
