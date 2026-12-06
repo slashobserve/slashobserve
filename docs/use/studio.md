@@ -1,6 +1,6 @@
 ---
 title: Agent Studio
-description: Save an agent that watches part of your data, give it instructions, a scope, a tool list and a cost cap, run it by hand, and read what it found in its own observation.
+description: Save an agent that watches part of your data, give it instructions, a scope, a tool list and budgets per run and per month, run it by hand, and read what it found in its own observation.
 ---
 
 A saved agent is a standing set of instructions for the Observe Agent.
@@ -33,6 +33,10 @@ Its findings land there, and it follows the rules of every [observation](observa
   The model must have a price, or the agent cannot be saved or run, because its budget could not be enforced.
 - **Budget per run**: the most one run may cost, 1 US dollar by default.
   The server's own limit per run still applies, and the lower of the two ends the run.
+- **Budget per month**: the most the agent's runs may cost in a calendar month (UTC), 50 US dollars by default and at most 100000.
+  The budget per run may not be above it.
+  Agents saved before monthly budgets existed start at 50 US dollars, or at their budget per run when that is higher.
+  See [Budgets](#budgets).
 - **Activation**: `manual`, the only kind for now.
 
 ## States
@@ -41,12 +45,41 @@ Its findings land there, and it follows the rules of every [observation](observa
 |---|---|
 | `active` | Ready: Run now starts a run. |
 | `paused` | Switched off by the owner or an Admin. Run now is refused until it is resumed. |
+| `paused_budget` | The agent used its monthly budget. It runs again when the month turns or its budget is raised. |
+| `paused_admin` | An Admin paused every saved agent. Only a person's Run now starts it until an Admin resumes them all. |
 | `stopped_lost_access` | Stopped because the owner can no longer read a datasource or folder in the scope. |
 
 The server checks the scope when a run is queued and again when a worker claims it.
 If the owner lost access in between, the agent moves to `stopped_lost_access` and the run ends as failed with the reason `saved_agent_refused`.
 Resume a stopped agent once the access is back, or change its scope; resuming checks the scope again.
 The [states reference](../reference/states.md) lists every move.
+
+## Budgets
+
+The cost of a run is the `cost_usd` the server records for it, and that is the only cost source.
+The agent's spend this month is the sum of the runs that finished since the month began in UTC, plus the cost so far of every run still going, whenever it started.
+A run whose model had no price is counted at the budget per run it was given, never as zero, so editing the agent's budget later does not change what past runs cost.
+A run that is queued or has not made a model call yet holds its budget per run until it has a cost, and Run now counts those holds against what is left of the month.
+A run is capped at the smaller of the agent's budget per run and what is left of its monthly budget, so the month's budget is the most the agent's runs can add up to, even when several are started at once.
+Run now says when what is left is held by runs still going, and works again when they finish.
+
+When the spend reaches the monthly budget the agent moves to `paused_budget`.
+A job checks every minute, and Run now and a worker claiming a queued run check too, so a run over the budget starts nothing and says so: Run now answers 409 `saved_agent_budget_spent`, and a queued run ends as failed with `saved_agent_refused`.
+The agent runs again when the month turns, or at once when its owner or an Admin raises its monthly budget above the spend.
+Resume does not lift a `paused_budget` agent; only more budget or a new month does.
+The workspace's own daily and per-run limits still apply on top of every agent's budgets.
+
+## Pause all and Resume all
+
+An Admin can pause every saved agent in the workspace at once, for example when spend is running away.
+**Pause all** in Agent Studio, `POST /api/v1/saved-agents/pause-all` and `observe agents pause-all` move every `active` and `paused_budget` agent to `paused_admin`; agents their owners paused and agents stopped for lost access stay as they are.
+A person can still press Run now on a `paused_admin` agent; its budgets still apply.
+**Resume all**, `POST /api/v1/saved-agents/resume-all` and `observe agents resume-all` return every `paused_admin` agent to `active`, and the budget check then pauses again any that has used its month.
+Only an Admin, signed in or with an Admin service-account key, can do this.
+There is no MCP tool for it, and no agent or trigger can call it.
+Both are written to the audit trail as `saved_agent.pause_all` and `saved_agent.resume_all` with the number of agents they moved.
+
+A run on a paused agent starts nothing and says why: the 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin or stopped.
 
 ## Who may do what
 
@@ -68,13 +101,14 @@ Deleting an agent keeps its observation and findings.
 The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run and delete, with `GET /api/v1/saved-agent-tools` listing the tools an owner may allow, and `?agent_id=` giving the list of that agent's owner when an Admin edits someone else's agent.
 The MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`.
 No MCP tool deletes, and an agent inside a run cannot call any of them.
-The CLI has `observe agents list`, `get`, `create`, `update`, `pause`, `resume`, `run` and `delete`.
-Every create, change, pause, resume, stop, run and delete is written to the [audit trail](../reference/audit-queries.md).
+The CLI has `observe agents list`, `get`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all` and `resume-all`; `create` and `update` take `--budget` and `--monthly-budget`.
+Every create, change, pause, resume, stop, run, delete, budget pause and Pause all or Resume all is written to the [audit trail](../reference/audit-queries.md).
 
 ## In the web app
 
 **Agent Studio** is the page that was called Agents, and it has four tabs: **Saved agents**, **Observe Agent**, **Connected agents** and **Service accounts**.
-**Saved agents** lists every agent you can see with its owner, state and budget per run, and a **Run now** button where you may run it.
-An Editor or an Admin sees **New agent**, which opens the form to name the agent, write its instructions, pick datasources, folders and tools, choose who to tell, set a model, an effort and a budget per run, and save it.
+**Saved agents** lists every agent you can see with its owner, state, budget per run, spend this month against its monthly budget, and a **Run now** button where you may run it.
+An Admin also sees **Pause all**, and **Resume all** in a note that says when agents are paused by an Admin; everyone sees the note.
+An Editor or an Admin sees **New agent**, which opens the form to name the agent, write its instructions, pick datasources, folders and tools, choose who to tell, set a model, an effort and a budget per run and per month, and save it.
 An agent's page shows the same fields, its last runs, and a link to the observation its findings land in.
 **Edit**, **Pause**, **Resume**, **Run now** and **Delete** appear only where the server allows them for you.

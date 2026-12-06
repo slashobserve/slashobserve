@@ -14,7 +14,9 @@ const (
 	maxInstructionBytes = 256 << 10
 )
 
-var savedAgentStates = []string{"active", "paused", "stopped_lost_access"}
+var savedAgentStates = []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access"}
+
+const savedAgentStateList = "active, paused, paused_budget, paused_admin or stopped_lost_access"
 
 type savedAgentListOptions struct {
 	pageOptions
@@ -33,6 +35,7 @@ type savedAgentFlags struct {
 	model        string
 	effort       string
 	budget       float64
+	monthly      float64
 }
 
 type savedAgentRow struct {
@@ -45,6 +48,8 @@ type savedAgentRow struct {
 	Model         *string  `json:"model"`
 	Effort        *string  `json:"effort"`
 	CostCapUSD    float64  `json:"cost_cap_usd"`
+	MonthlyCapUSD float64  `json:"monthly_cap_usd"`
+	SpentUSD      float64  `json:"spent_this_month_usd"`
 	ObservationID *string  `json:"observation_id"`
 	UpdatedAt     string   `json:"updated_at"`
 	Instructions  string   `json:"instructions"`
@@ -64,6 +69,10 @@ type savedAgentListBody struct {
 	NextCursor  *string         `json:"next_cursor"`
 }
 
+type savedAgentsMovedBody struct {
+	Changed int `json:"changed"`
+}
+
 type savedAgentStartedBody struct {
 	RunID string `json:"run_id"`
 	State string `json:"state"`
@@ -78,19 +87,21 @@ func (a *app) agentsCommand() *cobra.Command {
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(a.agentsListCommand(), a.agentsGetCommand(), a.agentsCreateCommand(), a.agentsUpdateCommand(), a.agentsMoveCommand("pause", "Pause an active saved agent", "pause stops Run now and ends any run already waiting for the agent.\nIt needs the owner or an Admin."),
-		a.agentsMoveCommand("resume", "Resume a paused or stopped saved agent", "resume checks again that the owner can read the agent's scope.\nIt needs the owner or an Admin."), a.agentsRunCommand(), a.agentsDeleteCommand())
+		a.agentsMoveCommand("resume", "Resume a paused or stopped saved agent", "resume checks again that the owner can read the agent's scope.\nIt needs the owner or an Admin."), a.agentsRunCommand(), a.agentsDeleteCommand(),
+		a.agentsMoveAllCommand("pause-all", "Pause every saved agent in the workspace", "pause-all moves every active and budget-paused saved agent to paused_admin, so only a person's run starts them until resume-all.\nIt needs the Admin role, and no agent or MCP tool can do it."),
+		a.agentsMoveAllCommand("resume-all", "Resume every saved agent an Admin paused", "resume-all makes every paused_admin saved agent active again.\nIt needs the Admin role, and no agent or MCP tool can do it."))
 	return cmd
 }
 
 func (a *app) agentsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [--state active|paused|stopped_lost_access]",
+		Use:   "list [--state active|paused|paused_budget|paused_admin|stopped_lost_access]",
 		Short: "List the saved agents you can see, most recently changed first",
 		Args:  noArgs,
 		RunE:  a.runAgentsList,
 	}
 	addPageFlags(cmd, &a.agentList.pageOptions, maxSavedAgentPage)
-	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: active, paused or stopped_lost_access")
+	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: "+savedAgentStateList)
 	return cmd
 }
 
@@ -101,7 +112,7 @@ func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
 	query := a.agentList.query()
 	if state := a.agentList.state; state != "" {
 		if !containsString(savedAgentStates, state) {
-			return usagef("--state must be active, paused or stopped_lost_access, not %q", text(state))
+			return usagef("--state must be %s, not %q", savedAgentStateList, text(state))
 		}
 		query.Set("state", state)
 	}
@@ -165,7 +176,7 @@ func (a *app) runAgentsGet(cmd *cobra.Command, args []string) error {
 		out.line("datasources: %s", listOrAll(s.Datasources))
 		out.line("folders: %s", listOrAll(s.Folders))
 		out.line("tools: %s", listOrNone(s.Tools))
-		out.line("model: %s  effort: %s  budget per run: $%.2f", orDash(s.Model), orDash(s.Effort), s.CostCapUSD)
+		out.line("model: %s  effort: %s  budget per run: $%.2f  budget per month: $%.2f  spent this month: $%.2f", orDash(s.Model), orDash(s.Effort), s.CostCapUSD, s.MonthlyCapUSD, s.SpentUSD)
 		out.line("observation: %s", orDash(s.ObservationID))
 		if s.Runs != nil {
 			rows := make([][]string, 0, len(*s.Runs))
@@ -209,6 +220,7 @@ func addAgentFlags(cmd *cobra.Command, f *savedAgentFlags, replacing bool) {
 	flags.StringVar(&f.model, "model", "", "the model its runs use (observe models lists them); empty clears it on update")
 	flags.StringVar(&f.effort, "effort", "", "the effort its runs use; empty clears it on update")
 	flags.Float64Var(&f.budget, "budget", 0, "the most one run may cost in US dollars; default 1")
+	flags.Float64Var(&f.monthly, "monthly-budget", 0, "the most its runs may cost in a calendar month (UTC) in US dollars; default 50; at the limit the agent pauses until the month turns or you raise it")
 }
 
 func (a *app) readInstructions(cmd *cobra.Command, f savedAgentFlags) (*string, error) {
@@ -260,6 +272,9 @@ func (f savedAgentFlags) payload(cmd *cobra.Command, instructions *string) map[s
 	}
 	if cmd.Flags().Changed("budget") {
 		payload["cost_cap_usd"] = f.budget
+	}
+	if cmd.Flags().Changed("monthly-budget") {
+		payload["monthly_cap_usd"] = f.monthly
 	}
 	return payload
 }
@@ -350,7 +365,7 @@ func (a *app) runAgentsUpdate(cmd *cobra.Command, args []string) error {
 	}
 	payload := a.agentUpdate.payload(cmd, instructions)
 	if len(payload) == 0 {
-		return usagef("give at least one field to change, such as --name, --instructions, --tool or --budget")
+		return usagef("give at least one field to change, such as --name, --instructions, --tool, --budget or --monthly-budget")
 	}
 	c, err := a.newClient()
 	if err != nil {
@@ -394,6 +409,30 @@ func (a *app) agentsMoveCommand(verb, short, long string) *cobra.Command {
 			}
 			a.reportSavedAgent(data, fmt.Sprintf("%s saved agent %%s", pastTense(verb)), id)
 			return nil
+		},
+	}
+}
+
+func (a *app) agentsMoveAllCommand(verb, short, long string) *cobra.Command {
+	return &cobra.Command{
+		Use:   verb,
+		Short: short,
+		Long:  long,
+		Args:  noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := a.newClient()
+			if err != nil {
+				return err
+			}
+			data, err := c.post(cmd.Context(), "saved-agents/"+verb, struct{}{})
+			if err != nil {
+				return err
+			}
+			out := a.output()
+			return render(out, data, func(moved savedAgentsMovedBody) error {
+				out.line("%d saved agents changed", moved.Changed)
+				return nil
+			})
 		},
 	}
 }

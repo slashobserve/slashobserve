@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00033 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00034 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -60,6 +60,15 @@ The Breaking changes below affect how revisions and investigations end, panel se
   A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
   It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
   The API is `/api/v1/saved-agents`, the MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and the CLI is `observe agents`.
+- Monthly budgets and an Admin pause for saved agents.
+  Each saved agent has a `monthly_cap_usd` (default 50, at most 100000) on top of its `cost_cap_usd` per run, which may not exceed it.
+  Saved agents from before monthly budgets get a monthly budget of 50 US dollars, or their per-run budget when that is higher, and Run now counts the per-run budget of runs still going against the month, so several quick runs cannot overspend it.
+  The month is the calendar month in UTC and its spend is the sum of the agent's runs' `cost_usd`; a run whose model had no price counts as its per-run cap, never as zero, and a run is capped at what is left of the month.
+  At the cap the agent moves to `paused_budget`, within a minute through a leader-only job or at once when someone runs it, and runs again when the month turns or its cap is raised; `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` still applies on top.
+  `GET /api/v1/saved-agents` and the agent itself now return `monthly_cap_usd`, `spent_this_month_usd` and `state_changed_at`, `POST` and `PATCH` take `monthly_cap_usd`, `observe agents create` and `update` take `--monthly-budget`, and the MCP tools take `monthly_cap_usd`.
+  The new states are `paused_budget` and `paused_admin`; Run now on a `paused`, `paused_budget` or stopped agent starts nothing and answers 409 with the reason, and on a `paused_admin` agent a person can still run it by hand.
+  `POST /api/v1/saved-agents/pause-all` and `/resume-all` (`observe agents pause-all` and `resume-all`, and **Pause all** and **Resume all** in Agent Studio) are for an Admin only: no MCP tool, agent or trigger can call them.
+  Every budget pause and resume and every Pause all and Resume all is in the audit trail as `saved_agent.pause_budget`, `saved_agent.resume_budget`, `saved_agent.pause_all` and `saved_agent.resume_all`.
 - Agents check what already exists before they build.
   `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
   A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.

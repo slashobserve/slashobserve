@@ -36,7 +36,7 @@ import {
   type SavedAgentRun,
 } from "./queries"
 import { RunNowButton } from "./run-now-button"
-import { budgetText, mayDo, SavedAgentStatus } from "./state"
+import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -263,8 +263,12 @@ function Body({ agent }: { agent: SavedAgent }) {
           {agent.effort === null ? "" : `, ${agent.effort} effort`}
         </Muted>
       </Section>
-      <Section title="Budget per run">
+      <Section title="Budget">
         <Muted>At most {budgetText(agent.cost_cap_usd)}.</Muted>
+        <Muted>
+          {monthText(agent.spent_this_month_usd, agent.monthly_cap_usd)} spent
+          this month.
+        </Muted>
       </Section>
       <Section title="Writes to">
         {agent.observation_id === null ? (

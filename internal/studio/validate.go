@@ -21,6 +21,7 @@ type checked struct {
 	model        *string
 	effort       *string
 	costCap      float64
+	monthlyCap   float64
 }
 
 func invalid(format string, args ...any) *InvalidInputError {
@@ -89,6 +90,16 @@ func cleanCostCap(raw *float64) (float64, error) {
 	return *raw, nil
 }
 
+func cleanMonthlyCap(raw *float64) (float64, error) {
+	if raw == nil {
+		return DefaultMonthlyCapUSD, nil
+	}
+	if !(*raw > 0) || *raw > MaxMonthlyCapUSD {
+		return 0, invalid("monthly_cap_usd must be above 0 and at most %g", MaxMonthlyCapUSD)
+	}
+	return *raw, nil
+}
+
 func clean(in Input) (checked, error) {
 	var out checked
 	var err error
@@ -116,6 +127,12 @@ func clean(in Input) (checked, error) {
 	out.model, out.effort = cleanChoice(in.Model), cleanChoice(in.Effort)
 	if out.costCap, err = cleanCostCap(in.CostCapUSD); err != nil {
 		return checked{}, err
+	}
+	if out.monthlyCap, err = cleanMonthlyCap(in.MonthlyCapUSD); err != nil {
+		return checked{}, err
+	}
+	if out.costCap > out.monthlyCap {
+		return checked{}, invalid("cost_cap_usd cannot be above monthly_cap_usd")
 	}
 	return out, nil
 }

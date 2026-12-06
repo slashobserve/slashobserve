@@ -67,6 +67,8 @@ type Agent struct {
 	ObservationID  pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	MonthlyCapUsd  float64
+	StateChangedAt pgtype.Timestamptz
 }
 
 type AgentRequest struct {

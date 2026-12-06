@@ -50,7 +50,7 @@ var (
 	movedKeys    = []string{"title", "from_folder_id", "to_folder_id"}
 	versionKeys  = []string{"version", "parent_version", "restored_from", "title", "summary"}
 	annotKeys    = []string{"title", "panel_id", "tags", "time_from", "time_to"}
-	agentKeys    = []string{"name", "from_name", "changed", "run_id"}
+	agentKeys    = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count"}
 	savedKeys    = []string{"title", "kind", "changed", "from_folder_id", "to_folder_id"}
 	obsKeys      = []string{"title", "from_title", "from_folder_id", "to_folder_id", "revision"}
 	blockKeys    = []string{"title", "block_id", "block_kind", "state"}
@@ -161,6 +161,10 @@ var catalog = map[Action]Spec{
 	"saved_agent.stop":          change(CategoryContent, agentKeys),
 	"saved_agent.delete":        change(CategoryContent, agentKeys),
 	"saved_agent.run":           change(CategoryAgent, agentKeys),
+	"saved_agent.pause_budget":  change(CategoryContent, agentKeys),
+	"saved_agent.resume_budget": change(CategoryContent, agentKeys),
+	"saved_agent.pause_all":     change(CategoryContent, agentKeys),
+	"saved_agent.resume_all":    change(CategoryContent, agentKeys),
 	"saved_prompt.create":       change(CategoryContent, promptKeys),
 	"saved_prompt.update":       change(CategoryContent, promptKeys),
 	"saved_prompt.share":        change(CategoryContent, promptKeys),
