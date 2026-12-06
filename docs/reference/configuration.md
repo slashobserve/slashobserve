@@ -19,9 +19,9 @@ Every setting is one of two kinds.
   Every variable not listed below is a process setting.
 - A workspace setting is a value a workspace owns, kept in the database for each workspace.
 
-The server has one workspace today, so a workspace setting works as it always did.
-At start, each workspace setting you set in the environment becomes the value of that workspace and is read from there.
-The environment wins: a value set there is the workspace's value on every start, and nothing else changes it.
+At start, each workspace setting you set in the environment becomes the value of the first workspace and is read from there.
+With several workspaces turned on, the others keep their own values, which an Admin changes as [Workspace settings](../operate/workspace-settings.md) describes.
+The environment wins: a value set there is the first workspace's value on every start, and nothing else changes it.
 A workspace setting you leave out of the environment keeps its default.
 Remove a variable and the next start returns that setting to its default.
 Servers that share one database must share the same values for these variables, because each start stores its own, and a server with different values would overwrite the others'.
