@@ -119,6 +119,22 @@ export function useResumeSavedAgent() {
   })
 }
 
+export function usePauseAllSavedAgents() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: () => api.POST("/saved-agents/pause-all").then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export function useResumeAllSavedAgents() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: () => api.POST("/saved-agents/resume-all").then(unwrap),
+    onSettled: refresh,
+  })
+}
+
 export function useRunSavedAgent() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -150,6 +166,8 @@ export const savedAgentProblems: ProblemTexts = {
     saved_agent_name_taken: "Another saved agent already has this name.",
     saved_agent_stopped:
       "The owner can no longer read everything this agent is scoped to.",
+    saved_agent_budget_spent:
+      "This agent has used its monthly budget. It runs again when the month turns or its budget is raised.",
     model_unpriced:
       "This model has no price, so the agent's budget cannot be enforced.",
     scope_not_readable: "The owner cannot read part of this scope.",

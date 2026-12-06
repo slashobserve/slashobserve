@@ -63,7 +63,10 @@ type AgentJSON struct {
 	Effort         *string    `json:"effort"`
 	Activation     string     `json:"activation"`
 	CostCapUSD     float64    `json:"cost_cap_usd"`
+	MonthlyCapUSD  float64    `json:"monthly_cap_usd"`
+	SpentUSD       float64    `json:"spent_this_month_usd"`
 	State          State      `json:"state"`
+	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
 	AllowedActions []Action   `json:"allowed_actions"`
 	Runs           *[]runJSON `json:"runs"`
@@ -112,7 +115,10 @@ func JSONOf(a Agent) AgentJSON {
 		Effort:         a.Effort,
 		Activation:     a.Activation,
 		CostCapUSD:     a.CostCapUSD,
+		MonthlyCapUSD:  a.MonthlyCapUSD,
+		SpentUSD:       a.SpentUSD,
 		State:          a.State,
+		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
 		AllowedActions: a.AllowedActions,
 		CreatedAt:      httpapi.FormatTime(a.CreatedAt),
@@ -149,6 +155,7 @@ type createRequest struct {
 	Model          *string  `json:"model"`
 	Effort         *string  `json:"effort"`
 	CostCapUSD     *float64 `json:"cost_cap_usd"`
+	MonthlyCapUSD  *float64 `json:"monthly_cap_usd"`
 }
 
 type updateRequest struct {
@@ -162,6 +169,7 @@ type updateRequest struct {
 	Model          *string   `json:"model"`
 	Effort         *string   `json:"effort"`
 	CostCapUSD     *float64  `json:"cost_cap_usd"`
+	MonthlyCapUSD  *float64  `json:"monthly_cap_usd"`
 }
 
 type Handler struct {
@@ -176,6 +184,8 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 func (h *Handler) Register(api auth.Routes) {
 	api.GET("/saved-agents", auth.RoleViewer, h.list)
 	api.POST("/saved-agents", auth.RoleEditor, h.create)
+	api.POST("/saved-agents/pause-all", auth.RoleAdmin, h.pauseAll)
+	api.POST("/saved-agents/resume-all", auth.RoleAdmin, h.resumeAll)
 	api.GET("/saved-agent-tools", auth.RoleViewer, h.catalogue)
 	api.GET("/saved-agents/:id", auth.RoleViewer, h.get)
 	api.PATCH("/saved-agents/:id", auth.RoleViewer, h.update)
@@ -183,6 +193,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.POST("/saved-agents/:id/pause", auth.RoleViewer, h.pause)
 	api.POST("/saved-agents/:id/resume", auth.RoleViewer, h.resume)
 	api.POST("/saved-agents/:id/run", auth.RoleViewer, h.run)
+	h.registerTriggers(api)
 }
 
 func uuids(c *gin.Context, field string, raw []string) ([]pgtype.UUID, bool) {
@@ -268,7 +279,7 @@ func (h *Handler) create(c *gin.Context) {
 	}
 	saved, err := h.service.Create(c.Request.Context(), httpapi.Caller(c), Input{
 		Name: req.Name, Instructions: req.Instructions, DatasourceUIDs: req.DatasourceUIDs, FolderIDs: folderIDs,
-		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD,
+		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD, MonthlyCapUSD: req.MonthlyCapUSD,
 	})
 	if err != nil {
 		h.fail(c, "create saved agent", err)
@@ -314,13 +325,34 @@ func (h *Handler) update(c *gin.Context) {
 	}
 	saved, err := h.service.Update(c.Request.Context(), httpapi.Caller(c), id, Patch{
 		Name: req.Name, Instructions: req.Instructions, DatasourceUIDs: req.DatasourceUIDs, FolderIDs: folderIDs,
-		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD,
+		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD, MonthlyCapUSD: req.MonthlyCapUSD,
 	})
 	if err != nil {
 		h.fail(c, "update saved agent", err)
 		return
 	}
 	c.JSON(http.StatusOK, JSONOf(saved))
+}
+
+type movedJSON struct {
+	Changed int `json:"changed"`
+}
+
+func (h *Handler) pauseAll(c *gin.Context) {
+	h.moveAll(c, "pause all saved agents", h.service.PauseAll)
+}
+
+func (h *Handler) resumeAll(c *gin.Context) {
+	h.moveAll(c, "resume all saved agents", h.service.ResumeAll)
+}
+
+func (h *Handler) moveAll(c *gin.Context, action string, do func(context.Context, auth.Principal) (int, error)) {
+	changed, err := do(c.Request.Context(), httpapi.Caller(c))
+	if err != nil {
+		h.fail(c, action, err)
+		return
+	}
+	c.JSON(http.StatusOK, movedJSON{Changed: changed})
 }
 
 func (h *Handler) pause(c *gin.Context) { h.move(c, "pause saved agent", h.service.Pause) }
@@ -375,6 +407,8 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", ErrNotFound.Error())
+	case errors.Is(err, ErrTriggerNotFound):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", ErrTriggerNotFound.Error())
 	case errors.Is(err, ErrInvalidCursor):
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "cursor or state is not valid")
 	case errors.Is(err, ErrNothingChanged):
@@ -383,7 +417,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		lifecycle.AbortRefusal(c, refusal)
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, revisions.ErrForbidden):
 		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.BodyOf(err))
-	case errors.As(err, &invalid) && invalid.Code == CodeStopped:
+	case errors.As(err, &invalid) && (invalid.Code == CodeStopped || invalid.Code == CodeBudgetSpent):
 		httpapi.AbortText(c, http.StatusConflict, invalid.Code, invalid)
 	case errors.As(err, &invalid):
 		httpapi.AbortText(c, http.StatusUnprocessableEntity, invalid.Code, invalid)

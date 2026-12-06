@@ -4,6 +4,7 @@ import type { CreateSavedAgent, SavedAgent, UpdateSavedAgent } from "./queries"
 
 const maxNameLength = 120
 const maxCostCapUsd = 10000
+const maxMonthlyCapUsd = 100000
 
 export type FormState = {
   name: string
@@ -16,6 +17,7 @@ export type FormState = {
   model: string
   effort: string
   budget: string
+  monthlyBudget: string
 }
 
 export const emptyForm: FormState = {
@@ -29,6 +31,7 @@ export const emptyForm: FormState = {
   model: "",
   effort: "",
   budget: "1",
+  monthlyBudget: "50",
 }
 
 export function formOf(agent: SavedAgent): FormState {
@@ -43,17 +46,23 @@ export function formOf(agent: SavedAgent): FormState {
     model: agent.model ?? "",
     effort: agent.effort ?? "",
     budget: String(agent.cost_cap_usd),
+    monthlyBudget: String(agent.monthly_cap_usd),
   }
 }
 
-function budgetOf(text: string): number | null {
+function amountOf(text: string, most: number): number | null {
   const value = Number(text)
   const valid =
-    text.trim() !== "" &&
-    Number.isFinite(value) &&
-    value > 0 &&
-    value <= maxCostCapUsd
+    text.trim() !== "" && Number.isFinite(value) && value > 0 && value <= most
   return valid ? value : null
+}
+
+function budgetOf(text: string): number | null {
+  return amountOf(text, maxCostCapUsd)
+}
+
+function monthlyBudgetOf(text: string): number | null {
+  return amountOf(text, maxMonthlyCapUsd)
 }
 
 export function formProblem(form: FormState): string | null {
@@ -65,6 +74,13 @@ export function formProblem(form: FormState): string | null {
   }
   if (budgetOf(form.budget) === null) {
     return `The budget per run is more than $0 and at most $${maxCostCapUsd}.`
+  }
+  const monthly = monthlyBudgetOf(form.monthlyBudget)
+  if (monthly === null) {
+    return `The budget per month is more than $0 and at most $${maxMonthlyCapUsd}.`
+  }
+  if ((budgetOf(form.budget) ?? 0) > monthly) {
+    return "The budget per run cannot be more than the budget per month."
   }
   if (form.effort !== "" && form.model === "") {
     return "Pick a model to set an effort."
@@ -82,6 +98,7 @@ export function createBody(form: FormState): CreateSavedAgent {
     tell_user_ids: form.tellUsers,
     tell_team_ids: form.tellTeams,
     cost_cap_usd: budgetOf(form.budget) ?? 1,
+    monthly_cap_usd: monthlyBudgetOf(form.monthlyBudget) ?? 50,
     ...(form.model === "" ? {} : { model: form.model }),
     ...(form.effort === "" ? {} : { effort: form.effort }),
   }

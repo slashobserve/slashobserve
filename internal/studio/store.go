@@ -104,6 +104,7 @@ func (s *store) insertParams(owner auth.Principal, in checked) (dbsqlc.InsertSav
 		Model:          text(in.model),
 		Effort:         text(in.effort),
 		CostCapUsd:     in.costCap,
+		MonthlyCapUsd:  in.monthlyCap,
 	}
 	if err := params.OwnerID.Scan(owner.ID); err != nil {
 		return params, fmt.Errorf("owner id %q: %w", owner.ID, err)
@@ -150,6 +151,19 @@ func (s *store) locked(ctx context.Context, id pgtype.UUID, verify verifyFunc, w
 	return nil
 }
 
+func (s *store) exclusive(ctx context.Context, id pgtype.UUID, hold func(current dbsqlc.Agent) error) error {
+	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		current, err := q.LockSavedAgent(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return hold(current)
+	})
+}
+
 type change struct {
 	in      checked
 	changed []string
@@ -163,7 +177,7 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify ver
 		row, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
 			ID: id, Name: in.name, Instructions: in.instructions, DatasourceUids: in.datasources, FolderIds: in.folders,
 			Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
-			CostCapUsd: in.costCap,
+			CostCapUsd: in.costCap, MonthlyCapUsd: in.monthlyCap,
 		})
 		if err != nil {
 			return err
@@ -176,14 +190,14 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify ver
 	return row, err
 }
 
-func (s *store) setState(ctx context.Context, id pgtype.UUID, to State, action audit.Action, verify verifyFunc) (dbsqlc.Agent, error) {
+func (s *store) setState(ctx context.Context, id pgtype.UUID, to State, action audit.Action, data map[string]any, verify verifyFunc) (dbsqlc.Agent, error) {
 	var row dbsqlc.Agent
 	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, _ dbsqlc.Agent) error {
 		var err error
 		if row, err = q.SetSavedAgentState(ctx, dbsqlc.SetSavedAgentStateParams{ID: id, State: string(to)}); err != nil {
 			return err
 		}
-		return record(ctx, q, action, row, map[string]any{})
+		return record(ctx, q, action, row, data)
 	})
 	return row, err
 }

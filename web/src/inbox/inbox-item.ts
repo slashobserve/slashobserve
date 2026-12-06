@@ -41,6 +41,7 @@ const kindWords: Record<TargetKind, string> = {
   public_link: "a public link",
   access_request: "an access request",
   datasource_access: "a datasource",
+  saved_agent: "a saved agent",
 }
 
 const reasonLabels: Record<InboxReason, string> = {
@@ -53,6 +54,7 @@ const reasonLabels: Record<InboxReason, string> = {
   proposal_closed: "Proposal closed",
   access_request: "Access request",
   datasource_access: "Read access",
+  saved_agent_wake: "Agent wake",
 }
 
 function field(item: InboxItem, key: string): unknown {
@@ -129,7 +131,43 @@ export function itemHint(item: InboxItem): string | null {
   return `General is open to everyone by role and has no list to change. Raise ${item.actor.name}'s role on ${where}, or move it to a folder first.`
 }
 
+type WakeParts = { name: string; reason: string | null; summary: string }
+
+function wakeParts(item: InboxItem): WakeParts | null {
+  const name = textField(item, "name")
+  const text = textField(item, "text")
+  if (name === null || text === null) return null
+  if (item.type === "saved_agent.woke") {
+    const lead = `Woke ${name}: `
+    return text.startsWith(lead)
+      ? { name, reason: null, summary: text.slice(lead.length) }
+      : null
+  }
+  const lead = `Did not wake ${name} (`
+  if (!text.startsWith(lead)) return null
+  const rest = text.slice(lead.length)
+  const end = rest.indexOf("): ")
+  return end < 0
+    ? null
+    : { name, reason: rest.slice(0, end), summary: rest.slice(end + 3) }
+}
+
+function wakeText(item: InboxItem): ItemText | null {
+  const parts = wakeParts(item)
+  if (parts === null) return null
+  return parts.reason === null
+    ? { actor: "", verb: "Woke", object: parts.name }
+    : {
+        actor: "",
+        verb: "Did not wake",
+        object: `${parts.name} (${parts.reason})`,
+      }
+}
+
 export function itemExcerpt(item: InboxItem): string | null {
+  const summary =
+    item.reason === "saved_agent_wake" ? wakeParts(item)?.summary : undefined
+  if (summary !== undefined) return summary
   return item.excerpt === null || item.excerpt === "" ? null : item.excerpt
 }
 
@@ -172,6 +210,14 @@ function failedRunObject(item: InboxItem): string {
   const title = titleOf(item)
   if (item.question === null) return title ?? kindWords[item.target.kind]
   return title === null ? item.question : `${title}: ${item.question}`
+}
+
+function fallbackWakeText(item: InboxItem): ItemText {
+  return {
+    actor: "",
+    verb: item.type === "saved_agent.woke" ? "Woke" : "Did not wake",
+    object: textField(item, "name") ?? "a saved agent",
+  }
 }
 
 export function itemText(item: InboxItem): ItemText {
@@ -217,6 +263,9 @@ export function itemText(item: InboxItem): ItemText {
         verb: "asked for read access to",
         object: titleOf(item) ?? "a datasource",
       }
+    case "saved_agent.woke":
+    case "saved_agent.wake_refused":
+      return wakeText(item) ?? fallbackWakeText(item)
     case "run.failed":
       return {
         actor: "",
@@ -320,6 +369,8 @@ export function itemLink(item: InboxItem): ItemLink | null {
       return accessRequestLink(item)
     case "datasource_access":
       return page("/datasources")
+    case "saved_agent":
+      return page(`/agents/saved/${id}`)
     case "annotation":
       return item.dashboard_id === null
         ? null

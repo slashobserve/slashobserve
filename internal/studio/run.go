@@ -30,28 +30,11 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if err := permit(by, row, ActionRun); err != nil {
 		return Started{}, err
 	}
-	owner, err := s.ownerOf(ctx, by, row)
-	switch {
-	case errors.Is(err, auth.ErrPrincipalGone):
-		return Started{}, s.stop(ctx, row, "its owner no longer exists", err)
-	case err != nil:
-		return Started{}, err
-	}
-	if err := s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds); err != nil {
-		var lost *InvalidInputError
-		if errors.As(err, &lost) {
-			return Started{}, s.stop(ctx, row, lost.Message, err)
-		}
-		return Started{}, err
-	}
-	if !s.Priced(textPtr(row.Model)) {
-		return Started{}, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
-	}
-	observation, err := s.observationOf(ctx, owner, row)
+	owner, err := s.prepareRun(ctx, by, row)
 	if err != nil {
 		return Started{}, err
 	}
-	run, err := s.Runs.Start(revisions.WithAgent(ctx, scopeOf(row)), owner, requestFor(row, observation))
+	run, err := s.queueRun(ctx, owner, row, runVia{still: func(current dbsqlc.Agent) error { return permit(by, current, ActionRun) }})
 	if err != nil {
 		return Started{}, err
 	}
@@ -64,8 +47,76 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	return Started{RunID: run.ID.String(), State: revisions.State(run.State)}, nil
 }
 
-func scopeOf(row dbsqlc.Agent) revisions.AgentScope {
-	return revisions.AgentScope{ID: row.ID.String(), Name: row.Name, Tools: row.Tools, FolderIDs: uuidStrings(row.FolderIds), CostCapUSD: row.CostCapUsd}
+type runVia struct {
+	triggerID string
+	hop       int
+	still     func(current dbsqlc.Agent) error
+}
+
+func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, error) {
+	owner, err := s.ownerOf(ctx, by, row)
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
+		return auth.Principal{}, s.stop(ctx, row, "its owner no longer exists", err)
+	case err != nil:
+		return auth.Principal{}, err
+	}
+	if err := s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds); err != nil {
+		var lost *InvalidInputError
+		if errors.As(err, &lost) {
+			return auth.Principal{}, s.stop(ctx, row, lost.Message, err)
+		}
+		return auth.Principal{}, err
+	}
+	if !s.Priced(textPtr(row.Model)) {
+		return auth.Principal{}, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
+	}
+	switch within, err := s.withinBudget(ctx, row); {
+	case err != nil:
+		return auth.Principal{}, err
+	case !within:
+		return auth.Principal{}, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetSpentMessage(row)}
+	}
+	return owner, nil
+}
+
+func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, via runVia) (revisions.Started, error) {
+	observation, err := s.observationOf(ctx, owner, row)
+	if err != nil {
+		return revisions.Started{}, err
+	}
+	var run revisions.Started
+	err = s.store.exclusive(ctx, row.ID, func(current dbsqlc.Agent) error {
+		if err := via.still(current); err != nil {
+			return err
+		}
+		remaining, err := s.remainingOf(ctx, current)
+		switch {
+		case err != nil:
+			return err
+		case remaining <= 0:
+			return errOverBudget
+		}
+		scope := scopeOf(current, remaining)
+		scope.TriggerID, scope.Hop = via.triggerID, via.hop
+		run, err = s.Runs.Start(revisions.WithAgent(ctx, scope), owner, requestFor(current, observation))
+		return err
+	})
+	if !errors.Is(err, errOverBudget) {
+		return run, err
+	}
+	within, err := s.withinBudget(ctx, row)
+	switch {
+	case err != nil:
+		return run, err
+	case within:
+		return run, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetHeldMessage(row)}
+	}
+	return run, &InvalidInputError{Code: CodeBudgetSpent, Message: budgetSpentMessage(row)}
+}
+
+func scopeOf(row dbsqlc.Agent, remaining float64) revisions.AgentScope {
+	return revisions.AgentScope{ID: row.ID.String(), Name: row.Name, Tools: row.Tools, FolderIDs: uuidStrings(row.FolderIds), CostCapUSD: min(row.CostCapUsd, remaining)}
 }
 
 func requestFor(row dbsqlc.Agent, observation pgtype.UUID) revisions.StartRequest {
@@ -127,7 +178,7 @@ func (s *Service) stop(ctx context.Context, row dbsqlc.Agent, why string, cause 
 		}
 		return nil
 	}
-	_, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, verify)
+	_, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, map[string]any{}, verify)
 	switch {
 	case errors.Is(err, errNotStoppable), errors.Is(err, ErrNotFound):
 		return &InvalidInputError{Code: CodeStopped, Message: why, Cause: cause}
@@ -150,11 +201,13 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 	case err != nil:
 		return err
 	}
-	switch State(row.State) {
-	case StatePaused:
-		return &revisions.SavedAgentRefusal{Message: row.Name + " is paused, so this run did not start"}
-	case StateStoppedLostAccess:
-		return &revisions.SavedAgentRefusal{Message: row.Name + " is stopped because its owner lost access to part of its scope, so this run did not start"}
+	if why, blocked := noRunReasons[State(row.State)]; blocked {
+		return &revisions.SavedAgentRefusal{Message: row.Name + " " + why}
+	}
+	if within, err := s.withinBudget(ctx, row); err != nil {
+		return err
+	} else if !within {
+		return &revisions.SavedAgentRefusal{Message: budgetSpentMessage(row) + ", so this run did not start"}
 	}
 	if !s.Priced(textPtr(row.Model)) {
 		return &revisions.SavedAgentRefusal{Message: row.Name + ": " + unpricedMessage}

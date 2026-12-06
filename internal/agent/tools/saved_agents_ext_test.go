@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -89,5 +90,77 @@ func TestARunOfASavedAgentKeepsItsFindingInTheAgentsObservation(t *testing.T) {
 		if tl.Name == "run_saved_agent" && tl.OfferedInRun(run) {
 			t.Error("a run is offered run_saved_agent")
 		}
+	}
+}
+
+func TestASavedAgentsMonthlyBudgetIsSetAndRaisedFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	created := w.savedAgent(map[string]any{"name": "Budgeted", "monthly_cap_usd": 30})
+	wantIn(t, created, `"monthly_cap_usd":30`, `"spent_this_month_usd":0`)
+	id := created.str("id")
+
+	wantCode(t, w.call(w.editor, "update_saved_agent", map[string]any{"id": id, "cost_cap_usd": 31}), "invalid_saved_agent")
+	raised := w.ok(w.editor, "update_saved_agent", map[string]any{"id": id, "monthly_cap_usd": 60, "cost_cap_usd": 31})
+	wantIn(t, raised, `"monthly_cap_usd":60`)
+}
+
+func TestTriggersOfASavedAgentAreManagedFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.savedAgent(map[string]any{"name": "Triggered"}).str("id")
+
+	empty := w.ok(w.editor, "list_agent_triggers", map[string]any{"id": id})
+	if len(empty.list("triggers")) != 0 {
+		t.Fatalf("list_agent_triggers = %s", empty.raw)
+	}
+
+	draft := map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}}
+	wantIn(t, w.ok(w.editor, "backtest_agent_trigger", draft), `"would_wake":168`)
+	wantCode(t, w.call(w.editor, "backtest_agent_trigger", map[string]any{"id": "nope", "kind": "schedule"}), "invalid_request")
+	wantCode(t, w.call(w.viewer, "backtest_agent_trigger", draft), "not_found")
+
+	created := w.ok(w.editor, "create_agent_trigger", draft)
+	triggerID := created.str("id")
+	if triggerID == "" || created.str("kind") != "schedule" {
+		t.Fatalf("create_agent_trigger = %s", created.raw)
+	}
+	wantCode(t, w.call(w.editor, "create_agent_trigger", map[string]any{"id": "nope", "kind": "schedule"}), "invalid_request")
+	wantCode(t, w.call(w.editor, "create_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 5}}), "invalid_trigger")
+
+	listed := w.ok(w.editor, "list_agent_triggers", map[string]any{"id": id})
+	if len(listed.list("triggers")) != 1 {
+		t.Fatalf("list_agent_triggers = %s", listed.raw)
+	}
+	wantCode(t, w.call(w.editor, "list_agent_triggers", map[string]any{"id": "nope"}), "invalid_request")
+
+	paused := w.ok(w.editor, "update_agent_trigger", map[string]any{"id": id, "trigger_id": triggerID, "state": "paused"})
+	if paused.str("state") != "paused" {
+		t.Fatalf("update_agent_trigger = %s", paused.raw)
+	}
+	wantCode(t, w.call(w.editor, "update_agent_trigger", map[string]any{"id": id, "trigger_id": triggerID}), "invalid_request")
+	wantCode(t, w.call(w.editor, "update_agent_trigger", map[string]any{"id": id, "trigger_id": "nope", "state": "active"}), "invalid_request")
+	wantCode(t, w.call(w.editor, "update_agent_trigger", map[string]any{"id": "nope", "trigger_id": triggerID, "state": "active"}), "invalid_request")
+
+	wakes := w.ok(w.editor, "list_agent_wakes", map[string]any{"id": id, "trigger_id": triggerID, "limit": 5})
+	if len(wakes.list("wakes")) != 0 {
+		t.Fatalf("list_agent_wakes = %s", wakes.raw)
+	}
+	wantCode(t, w.call(w.editor, "list_agent_wakes", map[string]any{"id": id, "trigger_id": "nope"}), "invalid_request")
+	wantCode(t, w.call(w.editor, "list_agent_wakes", map[string]any{"id": id, "limit": 500}), "invalid_request")
+	wantCode(t, w.call(w.editor, "list_agent_wakes", map[string]any{"id": "nope"}), "invalid_request")
+}
+
+func TestARealProviderRefusesATriggerCreatedActiveFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil, func(d *tools.Deps, _ *datasource.Registry) { d.SavedAgents.TriggersStartPaused = true })
+	id := w.savedAgent(map[string]any{"name": "Real"}).str("id")
+
+	got := w.call(w.editor, "create_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 60}, "state": "active"})
+	wantCode(t, got, "invalid_trigger")
+	wantIn(t, got, "update")
+	created := w.ok(w.editor, "create_agent_trigger", map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 60}})
+	if created.str("state") != "paused" {
+		t.Errorf("create_agent_trigger = %s, want it paused", created.raw)
 	}
 }

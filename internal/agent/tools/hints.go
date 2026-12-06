@@ -10,6 +10,7 @@ var destructiveTools = map[string]bool{
 	nameUpdateObservation:       true,
 	nameUpdateSavedSearch:       true,
 	nameUpdateSavedAgent:        true,
+	nameUpdateAgentTrigger:      true,
 	nameEditComment:             true,
 	nameRenameFolder:            true,
 	nameRenameRun:               true,

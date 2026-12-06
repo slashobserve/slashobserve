@@ -332,6 +332,10 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents"
   /saved-agent-tools:
     $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/pause-all:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-pause-all"
+  /saved-agents/resume-all:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-resume-all"
   /saved-agents/{id}:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id"
   /saved-agents/{id}/pause:
@@ -340,6 +344,14 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-resume"
   /saved-agents/{id}/run:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-run"
+  /saved-agents/{id}/triggers:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers"
+  /saved-agents/{id}/triggers/backtest:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers-backtest"
+  /saved-agents/{id}/triggers/{trigger_id}:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers-trigger-id"
+  /saved-agents/{id}/wakes:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-wakes"
   /saved-searches:
     $ref: "./paths/saved-searches.yaml#/saved-searches"
   /saved-searches/{id}:
@@ -2810,7 +2822,7 @@ components:
           description: "The one display text: the name; `<name> (via <client>)` over MCP, `(via MCP)` when the client sent no name; `Observe Agent for <name>` when the built-in agent acted."
     ActivityType:
       type: string
-      enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
+      enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, saved_agent.woke, saved_agent.wake_refused, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
     ActivityEvent:
       type: object
       additionalProperties: false
@@ -2831,7 +2843,7 @@ components:
           properties:
             kind:
               type: string
-              enum: [dashboard, annotation, finding, saved_search, observation, proposal, thread, run, user, service_account, webhook, mcp_client, outbound_domain, grafana_connection, datasource, public_link, access_request, datasource_access]
+              enum: [dashboard, annotation, finding, saved_search, observation, proposal, thread, run, user, service_account, webhook, mcp_client, outbound_domain, grafana_connection, datasource, public_link, access_request, datasource_access, saved_agent]
             id:
               type: string
               format: uuid
@@ -2981,7 +2993,7 @@ components:
           properties:
             kind:
               type: string
-              enum: [dashboard, annotation, finding, saved_search, observation, proposal, thread, run, user, service_account, webhook, mcp_client, outbound_domain, grafana_connection, datasource, public_link, access_request, datasource_access]
+              enum: [dashboard, annotation, finding, saved_search, observation, proposal, thread, run, user, service_account, webhook, mcp_client, outbound_domain, grafana_connection, datasource, public_link, access_request, datasource_access, saved_agent]
             id:
               type: string
               format: uuid
@@ -3003,7 +3015,7 @@ components:
         reason:
           type: string
           nullable: true
-          enum: [proposal, requested_block, mention, reply, run_failed, repaired, proposal_closed, access_request, datasource_access]
+          enum: [proposal, requested_block, mention, reply, run_failed, repaired, proposal_closed, access_request, datasource_access, saved_agent_wake]
           description: The first rule the event matches, or null in the `everything` view when it matches none.
         unread:
           type: boolean
@@ -7918,7 +7930,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, state, observation_id, allowed_actions, runs, created_at, updated_at]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, allowed_actions, runs, created_at, updated_at]
       properties:
         id:
           type: string
@@ -7980,9 +7992,23 @@ components:
           exclusiveMinimum: true
           maximum: 10000
           description: The most one run may cost, in US dollars. The server's own limit still applies.
+        monthly_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 100000
+          description: The most the agent's runs may cost in a calendar month (UTC), in US dollars. At the cap the agent moves to `paused_budget` until the month turns or the cap is raised. The workspace's daily limit still applies.
+        spent_this_month_usd:
+          type: number
+          minimum: 0
+          description: What the agent's runs have cost since the month began, from each run's `cost_usd`. A run whose model had no price counts as its cost cap, never as zero.
         state:
           type: string
-          enum: [active, paused, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+        state_changed_at:
+          type: string
+          format: date-time
+          description: When the agent last moved to its state; an edit does not change it.
         observation_id:
           type: string
           format: uuid
@@ -8070,7 +8096,13 @@ components:
           minimum: 0
           exclusiveMinimum: true
           maximum: 10000
-          description: Default 1.
+          description: Default 1. It may not exceed `monthly_cap_usd`.
+        monthly_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 100000
+          description: Default 50.
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -8122,6 +8154,21 @@ components:
           minimum: 0
           exclusiveMinimum: true
           maximum: 10000
+        monthly_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 100000
+          description: Raising it above what the agent spent lets a `paused_budget` agent run again at once.
+    SavedAgentsMoved:
+      type: object
+      additionalProperties: false
+      required: [changed]
+      properties:
+        changed:
+          type: integer
+          minimum: 0
+          description: How many saved agents changed state.
     SavedAgentStarted:
       type: object
       additionalProperties: false
@@ -8152,6 +8199,289 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgentTool"
+    SavedAgentEventFilter:
+      type: object
+      additionalProperties: false
+      required: [types]
+      properties:
+        types:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ActivityType"
+        dashboard_id:
+          type: string
+          format: uuid
+          nullable: true
+        folder_id:
+          type: string
+          format: uuid
+          nullable: true
+        observation_id:
+          type: string
+          format: uuid
+          nullable: true
+    SavedAgentRuleFilter:
+      type: object
+      additionalProperties: false
+      required: [datasource_uid, signal, service, comparison, threshold]
+      properties:
+        datasource_uid:
+          type: string
+        signal:
+          type: string
+          enum: [error_rate, p95_latency_ms, request_rate]
+        service:
+          type: string
+          description: "One service name of at most 200 letters, digits, spaces and `_ . : / -`."
+        comparison:
+          type: string
+          enum: [above, below]
+        threshold:
+          type: number
+        hold_seconds:
+          type: integer
+          minimum: 0
+          maximum: 21600
+          description: How long the signal must stay past the threshold before the rule fires; 0 when omitted.
+        interval_seconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          description: How often the rule is read; 60 when omitted.
+    SavedAgentScheduleFilter:
+      type: object
+      additionalProperties: false
+      required: [interval_seconds]
+      properties:
+        interval_seconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+    SavedAgentRuleStatus:
+      type: object
+      additionalProperties: false
+      required: [state, since, value, checked_at]
+      properties:
+        state:
+          type: string
+          enum: [ok, pending, firing, no_data, error]
+        since:
+          type: string
+          format: date-time
+          nullable: true
+        value:
+          type: number
+          nullable: true
+        checked_at:
+          type: string
+          format: date-time
+          nullable: true
+    SavedAgentWake:
+      type: object
+      additionalProperties: false
+      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, hop]
+      properties:
+        id:
+          type: string
+          format: uuid
+        trigger_id:
+          type: string
+          format: uuid
+        trigger_kind:
+          type: string
+          enum: [event, rule, schedule]
+        fired_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        outcome:
+          type: string
+          enum: [woke, refused]
+        reason:
+          type: string
+          nullable: true
+          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit` or `start_failed`; null when it woke.
+        reason_text:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          maxLength: 300
+          description: What caused it, from names and ids only.
+        run_id:
+          type: string
+          format: uuid
+          nullable: true
+        hop:
+          type: integer
+          minimum: 0
+          description: How many agents woke agents on the way here; the limit is 3.
+    SavedAgentWakes:
+      type: object
+      additionalProperties: false
+      required: [wakes, next_cursor]
+      properties:
+        wakes:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentWake"
+        next_cursor:
+          type: string
+          nullable: true
+    SavedAgentTrigger:
+      type: object
+      additionalProperties: false
+      required: [id, agent_id, kind, state, cooldown_seconds, event, rule, schedule, rule_status, next_due_at, last_woke_at, last_firing, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [event, rule, schedule]
+        state:
+          type: string
+          enum: [active, paused]
+        cooldown_seconds:
+          type: integer
+          minimum: 0
+          maximum: 604800
+        event:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentEventFilter"
+          nullable: true
+        rule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentRuleFilter"
+          nullable: true
+        schedule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentScheduleFilter"
+          nullable: true
+        rule_status:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentRuleStatus"
+          nullable: true
+        next_due_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_woke_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_firing:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentWake"
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SavedAgentTriggers:
+      type: object
+      additionalProperties: false
+      required: [triggers]
+      properties:
+        triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentTrigger"
+    CreateSavedAgentTriggerRequest:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [event, rule, schedule]
+        event:
+          $ref: "#/components/schemas/SavedAgentEventFilter"
+        rule:
+          $ref: "#/components/schemas/SavedAgentRuleFilter"
+        schedule:
+          $ref: "#/components/schemas/SavedAgentScheduleFilter"
+        cooldown_seconds:
+          type: integer
+          minimum: 0
+          maximum: 604800
+        state:
+          type: string
+          enum: [active, paused]
+    UpdateSavedAgentTriggerRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        event:
+          $ref: "#/components/schemas/SavedAgentEventFilter"
+        rule:
+          $ref: "#/components/schemas/SavedAgentRuleFilter"
+        schedule:
+          $ref: "#/components/schemas/SavedAgentScheduleFilter"
+        cooldown_seconds:
+          type: integer
+          minimum: 0
+          maximum: 604800
+        state:
+          type: string
+          enum: [active, paused]
+    SavedAgentTriggerBacktest:
+      type: object
+      additionalProperties: false
+      required: [kind, from, to, matching, would_wake, truncated, no_data, series, threshold, estimated_spend_usd, upper_bound_spend_usd]
+      properties:
+        kind:
+          type: string
+          enum: [event, rule, schedule]
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        matching:
+          type: integer
+          minimum: 0
+          description: Events that matched, times the rule fired, or scheduled runs, before the cooldown.
+        would_wake:
+          type: integer
+          minimum: 0
+        truncated:
+          type: boolean
+        no_data:
+          type: boolean
+          description: True when the datasource held no span metrics for a rule.
+        series:
+          type: array
+          description: The rule's series at 5 minute steps; empty for other kinds.
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, value]
+            properties:
+              at:
+                type: string
+                format: date-time
+              value:
+                type: number
+        threshold:
+          type: number
+          nullable: true
+        estimated_spend_usd:
+          type: number
+          nullable: true
+        upper_bound_spend_usd:
+          type: number
     SavedSearch:
       type: object
       additionalProperties: false

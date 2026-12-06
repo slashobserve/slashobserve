@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -27,6 +29,8 @@ type Observations interface {
 	Update(ctx context.Context, by auth.Principal, id pgtype.UUID, in observations.UpdateInput) (observations.Observation, error)
 	Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error
 	Access(ctx context.Context, by auth.Principal, id pgtype.UUID) (observations.Placement, error)
+	AddBlock(ctx context.Context, by auth.Principal, observationID pgtype.UUID, in observations.BlockInput) (observations.Block, error)
+	UpdateBlock(ctx context.Context, by auth.Principal, blockID pgtype.UUID, in observations.BlockChange) (observations.Block, error)
 }
 
 type ToolInfo struct {
@@ -74,7 +78,12 @@ type Config struct {
 	DatasourceReadable revisions.DatasourceReadable
 	Choice             func(ctx context.Context, model, effort *string) error
 	Priced             func(model *string) bool
+	Activity           ActivitySource
+	Rules              RuleReader
+	Now                func() time.Time
 	Logger             *slog.Logger
+
+	TriggersStartPaused bool
 }
 
 type Service struct {
@@ -118,7 +127,17 @@ func permit(by auth.Principal, row dbsqlc.Agent, a Action) error {
 	if len(refusal.Allowed) == 0 {
 		return forbiddenFor(a)
 	}
+	if why, ok := noRunReasons[from]; ok && a == ActionRun {
+		refusal.Reason = why
+		refusal.Cause = errors.New(row.Name + " " + why)
+	}
 	return refusal
+}
+
+var noRunReasons = map[State]string{
+	StatePaused:            "is paused, so this run did not start",
+	StatePausedBudget:      "has used its monthly budget, so this run did not start; it runs again when the month turns (UTC) or its budget is raised",
+	StateStoppedLostAccess: "is stopped because its owner lost access to part of its scope, so this run did not start",
 }
 
 func forbiddenFor(a Action) error {
@@ -378,6 +397,12 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if updated.Name != row.Name {
 		s.rename(ctx, by, updated)
 	}
+	if settled, err := s.resettle(ctx, updated, changed); err != nil {
+		s.Logger.WarnContext(ctx, "saved agent budget state was not settled after a change",
+			logattrs.Failure("saved_agent_settle_failed", err, slog.String("saved_agent_id", id.String()))...)
+	} else {
+		updated = settled
+	}
 	s.Logger.InfoContext(ctx, "saved agent updated", slog.String("actor_id", by.ID), slog.String("saved_agent_id", id.String()))
 	return s.one(ctx, by, updated)
 }
@@ -455,7 +480,7 @@ func (s *Service) move(ctx context.Context, by auth.Principal, id pgtype.UUID, a
 	if _, err := s.open(ctx, by, id); err != nil {
 		return Agent{}, err
 	}
-	row, err := s.store.setState(ctx, id, to, event, func(current dbsqlc.Agent) error { return permit(by, current, a) })
+	row, err := s.store.setState(ctx, id, to, event, map[string]any{}, func(current dbsqlc.Agent) error { return permit(by, current, a) })
 	if err != nil {
 		return Agent{}, err
 	}

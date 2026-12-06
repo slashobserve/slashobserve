@@ -14,15 +14,17 @@ import (
 const (
 	ActivationManual = "manual"
 
-	MaxNameRunes        = 120
-	MaxInstructionRunes = revisions.MaxPromptRunes
-	MaxDatasources      = revisions.MaxScopeDatasources
-	MaxFolders          = 20
-	MaxTools            = 60
-	MaxTell             = 20
-	MaxCostCapUSD       = 10000.0
-	DefaultCostCapUSD   = 1.0
-	maxIdentifierRunes  = 200
+	MaxNameRunes         = 120
+	MaxInstructionRunes  = revisions.MaxPromptRunes
+	MaxDatasources       = revisions.MaxScopeDatasources
+	MaxFolders           = 20
+	MaxTools             = 60
+	MaxTell              = 20
+	MaxCostCapUSD        = 10000.0
+	DefaultCostCapUSD    = 1.0
+	MaxMonthlyCapUSD     = 100000.0
+	DefaultMonthlyCapUSD = 50.0
+	maxIdentifierRunes   = 200
 
 	ownerOrAdminMessage = "only the owner of this saved agent or an Admin may do this"
 	unpricedMessage     = "this model has no price, so the agent's budget cannot be enforced"
@@ -33,6 +35,7 @@ const (
 	CodeToolNotAllow  = "tool_not_allowed"
 	CodeStopped       = "saved_agent_stopped"
 	CodeModelUnpriced = "model_unpriced"
+	CodeBudgetSpent   = "saved_agent_budget_spent"
 )
 
 var (
@@ -80,7 +83,10 @@ type Agent struct {
 	Effort         *string
 	Activation     string
 	CostCapUSD     float64
+	MonthlyCapUSD  float64
+	SpentUSD       float64
 	State          State
+	StateChangedAt time.Time
 	ObservationID  string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
@@ -99,6 +105,7 @@ type Input struct {
 	Model          *string
 	Effort         *string
 	CostCapUSD     *float64
+	MonthlyCapUSD  *float64
 }
 
 type Patch struct {
@@ -112,6 +119,7 @@ type Patch struct {
 	Model          *string
 	Effort         *string
 	CostCapUSD     *float64
+	MonthlyCapUSD  *float64
 }
 
 type ListFilter struct {
@@ -124,7 +132,7 @@ func (f ListFilter) valid() bool {
 
 func (p Patch) empty() bool {
 	return p.Name == nil && p.Instructions == nil && p.DatasourceUIDs == nil && p.FolderIDs == nil && p.Tools == nil &&
-		p.TellUserIDs == nil && p.TellTeamIDs == nil && p.Model == nil && p.Effort == nil && p.CostCapUSD == nil
+		p.TellUserIDs == nil && p.TellTeamIDs == nil && p.Model == nil && p.Effort == nil && p.CostCapUSD == nil && p.MonthlyCapUSD == nil
 }
 
 type Run struct {
