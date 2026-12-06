@@ -206,7 +206,7 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 	if got := namesIn(t, d, `SELECT key || '=' || value || ':' || source FROM workspace_settings WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"run_limit=5:environment"}) {
 		t.Errorf("acme settings = %v, want the environment's", got)
 	}
-	if got := namesIn(t, d, `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`, acme.ID); !slices.Equal(got, []string{"acme-main"}) {
+	if got := namesIn(t, d, `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`, acme.ID); !slices.Equal(got, []string{modelproviders.ProvisionedUID("acme-main")}) {
 		t.Errorf("acme model providers = %v", got)
 	}
 	if got := namesIn(t, d, `SELECT version::text FROM workspace_secret_keys WHERE workspace_id = $1`, acme.ID); len(got) != 1 {
