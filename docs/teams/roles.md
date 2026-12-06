@@ -159,6 +159,19 @@ The server asks for the `groups` scope only when the provider lists it in `scope
 At most 200 groups are kept, each 1 to 256 bytes without control characters; others are dropped.
 Without a `groups` claim a person has no groups.
 
+## Roles in several workspaces
+
+With `SLASHOBSERVE_WORKSPACES=multi`, a role belongs to one membership in one workspace, so a person can be an Admin in one workspace and a Viewer in another; see [Workspaces](../concepts/workspaces.md).
+The order in [How a role is decided](#how-a-role-is-decided) runs for each workspace, with these differences:
+
+- `SLASHOBSERVE_ADMIN_EMAILS` and the first user make a person Admin of the first workspace only, and an install Admin.
+- A `group=role` entry applies to the first workspace, and a `group=slug:role` entry to the workspace with that slug.
+- Nobody gets Editor by default: a new person has no membership until one of the rules, an invite or an install Admin gives one.
+  When no rule applies any more, a membership falls back to the role an Admin chose, or else to Editor in the first workspace and to no membership in any other.
+
+Being an install Admin gives no role in any workspace; an install Admin who wants to open one adds themselves as a member.
+See [Choose install Admins](../operate/workspaces.md#choose-install-admins).
+
 ## Change someone's role
 
 An Admin chooses a role for the person on the People page; see [People](people.md).

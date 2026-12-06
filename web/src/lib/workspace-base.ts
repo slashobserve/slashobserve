@@ -14,6 +14,10 @@ export function apiBaseOf(workspaceBase: string): string {
   return `${workspaceBase}/api/v1`
 }
 
+export function slugOf(workspaceBase: string): string | null {
+  return workspaceBase === "" ? null : workspaceBase.slice(prefix.length)
+}
+
 export const base = baseOf(location.pathname)
 
 const slug = base.slice(prefix.length)

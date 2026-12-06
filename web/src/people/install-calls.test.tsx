@@ -55,6 +55,18 @@ describe("people actions in a workspace", () => {
     ])
   })
 
+  it("keep a removal from the workspace in the workspace", async () => {
+    const { usePersonAction } = await import("./person-lifecycle")
+    const action = renderHook(usePersonAction, { wrapper }).result
+    await action.current.mutateAsync({
+      id: "u-grace",
+      action: "remove_from_workspace",
+    })
+    expect(paths).toEqual([
+      "DELETE /w/payments/api/v1/users/u-grace/membership",
+    ])
+  })
+
   it("keep a role change in the workspace", async () => {
     const { useSetRole } = await import("./queries")
     const setRole = renderHook(useSetRole, { wrapper }).result

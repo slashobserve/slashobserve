@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { leaveSession } from "@/lib/auth"
 
+import { usePeopleScope } from "./person-lifecycle"
 import { useSignOutEverywhere, type User } from "./queries"
 
 export function SignOutEverywhereButton({ user }: { user: User }) {
@@ -28,6 +29,7 @@ export function SignOutEverywhereButton({ user }: { user: User }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const signOut = useSignOutEverywhere(principal.id)
   const isMe = principal.id === user.id
+  const { installActions } = usePeopleScope()
 
   function changeOpen(next: boolean) {
     if (!next && signOut.isPending) return
@@ -65,6 +67,8 @@ export function SignOutEverywhereButton({ user }: { user: User }) {
       },
     })
   }
+
+  if (!installActions) return null
 
   return (
     <>

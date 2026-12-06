@@ -14,10 +14,8 @@ import { LiveToaster, Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { useFocusAfterNavigation } from "@/shell/focus-after-navigation"
-import {
-  OutsideWorkspace,
-  OutsideWorkspacePage,
-} from "@/shell/outside-workspace"
+import { OutsideWorkspace } from "@/shell/outside-workspace"
+import { WorkspaceUnavailablePage } from "@/shell/suspended-workspace"
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -77,7 +75,7 @@ function RootError({ error, reset }: ErrorComponentProps) {
   if (error instanceof OutsideWorkspace) {
     return (
       <Shell>
-        <OutsideWorkspacePage />
+        <WorkspaceUnavailablePage />
       </Shell>
     )
   }

@@ -83,6 +83,7 @@ Signing in from a page in a workspace brings you back to that page.
 Recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into are kept per workspace on this browser.
 
 A workspace that does not exist, or that you are not a member of, shows **Workspace not found**, with a link to your own workspace.
+A suspended workspace you belong to shows **<name> is suspended** instead, with links to your other workspaces; if it is your only one, the root address shows the same page and names install Admins who can resume it.
 If you belong to no workspace at all, the root address says "You are not a member of any workspace", names up to three install Admins who can invite you, and offers **Sign out**.
 [Call a workspace's API](../reference/api-behavior.md#call-a-workspaces-api) describes the same base for the API and MCP.
 
