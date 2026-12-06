@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countStoredModelNames = `-- name: CountStoredModelNames :one
+SELECT
+  (SELECT count(*) FROM agents WHERE model = $1::text)::bigint AS agents,
+  (SELECT count(*) FROM agent_triggers WHERE agent_id IN (SELECT id FROM agents WHERE model = $1::text))::bigint AS triggers
+`
+
+type CountStoredModelNamesRow struct {
+	Agents   int64
+	Triggers int64
+}
+
+func (q *Queries) CountStoredModelNames(ctx context.Context, model string) (CountStoredModelNamesRow, error) {
+	row := q.db.QueryRow(ctx, countStoredModelNames, model)
+	var i CountStoredModelNamesRow
+	err := row.Scan(&i.Agents, &i.Triggers)
+	return i, err
+}
+
 const deleteModelProvider = `-- name: DeleteModelProvider :execrows
 DELETE FROM model_providers WHERE id = $1
 `

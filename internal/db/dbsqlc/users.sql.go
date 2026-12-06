@@ -39,9 +39,20 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (i
 	return result.RowsAffected(), nil
 }
 
+const ensureMembership = `-- name: EnsureMembership :exec
+INSERT INTO workspace_members (user_id, role)
+VALUES ($1, 'editor')
+ON CONFLICT (workspace_id, user_id) DO NOTHING
+`
+
+func (q *Queries) EnsureMembership(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, ensureMembership, userID)
+	return err
+}
+
 const getPerson = `-- name: GetPerson :one
 SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
-  u.role, u.role_source, u.role_group, u.manual_role_by_name,
+  m.role, m.role_source, m.role_group, m.manual_role_by_name,
   u.deactivated_at, u.deactivated_by_name,
   coalesce(dc.n, 0)::integer AS dashboard_count,
   coalesce(kc.n, 0)::integer AS key_count,
@@ -49,7 +60,8 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.dashboards, 0)::integer AS personal_dashboard_count,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
-FROM users u
+FROM workspace_members m
+JOIN users u ON u.id = m.user_id
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY($1::uuid[])
@@ -62,7 +74,7 @@ LEFT JOIN LATERAL (SELECT
     (SELECT count(*) FROM observations o JOIN folders f ON f.id = o.folder_id WHERE f.personal AND f.owner_id = u.id) AS observations,
     (SELECT count(*) FROM saved_searches s JOIN folders f ON f.id = s.folder_id WHERE f.personal AND f.owner_id = u.id) AS saved_searches
   WHERE u.deactivated_at IS NOT NULL) pc ON true
-WHERE u.id = $2
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND u.id = $2
 `
 
 type GetPersonParams struct {
@@ -118,7 +130,9 @@ func (q *Queries) GetPerson(ctx context.Context, arg GetPersonParams) (GetPerson
 }
 
 const getUserForRole = `-- name: GetUserForRole :one
-SELECT id, email, name, groups, manual_role, role, role_source, deactivated_at FROM users WHERE id = $1 FOR UPDATE
+SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = $1 FOR UPDATE OF u, m
 `
 
 type GetUserForRoleRow struct {
@@ -149,8 +163,9 @@ func (q *Queries) GetUserForRole(ctx context.Context, id pgtype.UUID) (GetUserFo
 }
 
 const getUserPrincipal = `-- name: GetUserPrincipal :one
-SELECT u.id, u.email, u.name, u.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
-FROM users u WHERE u.id = $1 AND u.deactivated_at IS NULL
+SELECT u.id, u.email, u.name, m.role, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE u.id = $1 AND u.deactivated_at IS NULL
 `
 
 type GetUserPrincipalRow struct {
@@ -187,7 +202,7 @@ func (q *Queries) IsFirstUser(ctx context.Context, id pgtype.UUID) (bool, error)
 
 const listUsers = `-- name: ListUsers :many
 SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
-  u.role, u.role_source, u.role_group, u.manual_role_by_name,
+  m.role, m.role_source, m.role_group, m.manual_role_by_name,
   u.deactivated_at, u.deactivated_by_name,
   coalesce(dc.n, 0)::integer AS dashboard_count,
   coalesce(kc.n, 0)::integer AS key_count,
@@ -195,7 +210,8 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.dashboards, 0)::integer AS personal_dashboard_count,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
-FROM users u
+FROM workspace_members m
+JOIN users u ON u.id = m.user_id
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY($1::uuid[])
@@ -208,8 +224,8 @@ LEFT JOIN LATERAL (SELECT
     (SELECT count(*) FROM observations o JOIN folders f ON f.id = o.folder_id WHERE f.personal AND f.owner_id = u.id) AS observations,
     (SELECT count(*) FROM saved_searches s JOIN folders f ON f.id = s.folder_id WHERE f.personal AND f.owner_id = u.id) AS saved_searches
   WHERE u.deactivated_at IS NOT NULL) pc ON true
-WHERE $2::timestamptz IS NULL
-  OR (u.created_at, u.id) < ($2::timestamptz, $3::uuid)
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND ($2::timestamptz IS NULL
+  OR (u.created_at, u.id) < ($2::timestamptz, $3::uuid))
 ORDER BY u.created_at DESC, u.id DESC
 LIMIT $4
 `
@@ -287,8 +303,10 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 }
 
 const listUsersForRoles = `-- name: ListUsersForRoles :many
-SELECT id, email, groups, manual_role, created_at, role, role_source, role_group, first_user
-FROM users ORDER BY created_at, id
+SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source, m.role_group, u.first_user
+FROM users u
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+ORDER BY u.created_at, u.id
 `
 
 type ListUsersForRolesRow struct {
@@ -334,7 +352,9 @@ func (q *Queries) ListUsersForRoles(ctx context.Context) ([]ListUsersForRolesRow
 }
 
 const lockAdmins = `-- name: LockAdmins :many
-SELECT id FROM users WHERE role = 'admin' AND deactivated_at IS NULL FOR UPDATE
+SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL
+FOR UPDATE OF m
 `
 
 func (q *Queries) LockAdmins(ctx context.Context) ([]pgtype.UUID, error) {
@@ -345,16 +365,29 @@ func (q *Queries) LockAdmins(ctx context.Context) ([]pgtype.UUID, error) {
 	defer rows.Close()
 	var items []pgtype.UUID
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+const mirrorFirstWorkspaceMembership = `-- name: MirrorFirstWorkspaceMembership :exec
+UPDATE users u SET role = m.role, role_source = m.role_source, role_group = m.role_group,
+  manual_role = m.manual_role, manual_role_by_id = m.manual_role_by_id, manual_role_by_name = m.manual_role_by_name
+FROM workspace_members m
+WHERE u.id = $1 AND m.user_id = u.id AND m.workspace_id = '00000000-0000-0000-0000-000000000001'::uuid
+  AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+func (q *Queries) MirrorFirstWorkspaceMembership(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, mirrorFirstWorkspaceMembership, id)
+	return err
 }
 
 const reactivateUser = `-- name: ReactivateUser :exec
@@ -379,8 +412,8 @@ func (q *Queries) RemoveDeactivatedUser(ctx context.Context, id pgtype.UUID) (st
 }
 
 const setManualRole = `-- name: SetManualRole :exec
-UPDATE users SET manual_role = $1, manual_role_by_id = $2, manual_role_by_name = $3
-WHERE id = $4
+UPDATE workspace_members SET manual_role = $1, manual_role_by_id = $2, manual_role_by_name = $3
+WHERE user_id = $4 AND workspace_id = current_setting('slashobserve.workspace_id')::uuid
 `
 
 type SetManualRoleParams struct {
@@ -400,24 +433,25 @@ func (q *Queries) SetManualRole(ctx context.Context, arg SetManualRoleParams) er
 	return err
 }
 
-const setUserRole = `-- name: SetUserRole :exec
-UPDATE users SET role = $1, role_source = $2, role_group = $3
-WHERE id = $4
+const setMembershipRole = `-- name: SetMembershipRole :exec
+INSERT INTO workspace_members (user_id, role, role_source, role_group)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role, role_source = EXCLUDED.role_source, role_group = EXCLUDED.role_group
 `
 
-type SetUserRoleParams struct {
+type SetMembershipRoleParams struct {
+	ID         pgtype.UUID
 	Role       string
 	RoleSource string
 	RoleGroup  pgtype.Text
-	ID         pgtype.UUID
 }
 
-func (q *Queries) SetUserRole(ctx context.Context, arg SetUserRoleParams) error {
-	_, err := q.db.Exec(ctx, setUserRole,
+func (q *Queries) SetMembershipRole(ctx context.Context, arg SetMembershipRoleParams) error {
+	_, err := q.db.Exec(ctx, setMembershipRole,
+		arg.ID,
 		arg.Role,
 		arg.RoleSource,
 		arg.RoleGroup,
-		arg.ID,
 	)
 	return err
 }

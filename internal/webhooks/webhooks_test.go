@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -180,7 +181,7 @@ func (e *env) routerFor(svc *Service) *gin.Engine {
 func (e *env) user(name string, role auth.Role) auth.Principal {
 	e.t.Helper()
 	var id string
-	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, md5($1) || '@example.com', $1, $2) RETURNING id`, name, string(role)).Scan(&id)
+	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, md5($1) || '@example.com', $1, $2) RETURNING id, role), m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT '00000000-0000-0000-0000-000000000001', id, role FROM u) SELECT id FROM u`, name, string(role)).Scan(&id)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -1044,6 +1045,30 @@ func (f *recordingFollowers) Follow(ctx context.Context) (*events.Follower, erro
 	f.seen = append(f.seen, w)
 	f.mu.Unlock()
 	return nil, events.ErrClosed
+}
+
+func TestTheWorkerStopsWhenTheOwnerIsRemovedFromTheWorkspace(t *testing.T) {
+	e := newEnv(t)
+	principals, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "http", Host: "so.test"}}, e.d.Queries(), e.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.worker = NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: principals, Sender: e.recv, Key: testKey, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default())})
+	hook, _ := e.create("hook", "", activity.TypeWebhookUpdated)
+	src, _ := e.create("source", "", activity.TypeWebhookDeleted)
+	e.rename(src, "one")
+	if sent := e.pass(); len(sent) == 0 {
+		t.Fatal("an Admin member's webhook sent nothing")
+	}
+
+	e.d.Exec(t, `DELETE FROM workspace_members WHERE user_id = $1`, e.admin.ID)
+	e.rename(src, "two")
+	if sent := e.pass(); len(sent) != 0 {
+		t.Errorf("sent %d for an owner who left the workspace", len(sent))
+	}
+	if h := e.hook(hook); h.DisabledReason != ReasonOwner {
+		t.Errorf("removed owner = %+v", h)
+	}
 }
 
 func TestTheWorkerFollowsEveryServedWorkspace(t *testing.T) {

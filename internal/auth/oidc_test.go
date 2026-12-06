@@ -50,7 +50,7 @@ func TestTheCodeFlowSignsInWithPKCEAndKeepsOnlyHashes(t *testing.T) {
 	if n := e.one(`SELECT count(*)::text FROM oidc_login_states`); n != "0" {
 		t.Errorf("%s login states left after the callback", n)
 	}
-	if got := e.one(`SELECT role || ' ' || role_source || ' ' || array_to_string(groups, ',') FROM users`); got != "admin first_user ops" {
+	if got := e.one(`SELECT m.role || ' ' || m.role_source || ' ' || array_to_string(u.groups, ',') FROM users u JOIN workspace_members m ON m.user_id = u.id`); got != "admin first_user ops" {
 		t.Errorf("user = %s", got)
 	}
 
@@ -263,11 +263,11 @@ func TestAnInviteSetsTheRoleOfThePersonWhoSignsInWithItsEmail(t *testing.T) {
 		c.RolePolicy = RolePolicy{AdminEmails: []string{"Boss@Example.com"}, GroupRoles: []GroupRole{{"ops", RoleCommenter}, {"leads", RoleAdmin}}}
 	})
 	e.signIn("boss@example.com")
-	e.d.Exec(t, `INSERT INTO user_invites (email, role, created_by_kind, created_by_id, created_by_name) VALUES ('Vera@example.com', 'viewer', 'user', gen_random_uuid(), 'Boss')`)
+	e.d.Exec(t, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'Vera@example.com', 'viewer', 'user', gen_random_uuid(), 'Boss')`)
 	e.signIn("vera@example.com")
 	e.signIn("olga@example.com", func(c map[string]any) { c["groups"] = []any{"ops", "leads"} })
 	e.signIn("pat@example.com")
-	got := e.one(`SELECT string_agg(email || ':' || role || ':' || role_source || ':' || coalesce(role_group, ''), ' ' ORDER BY email) FROM users`)
+	got := e.one(`SELECT string_agg(u.email || ':' || m.role || ':' || m.role_source || ':' || coalesce(m.role_group, ''), ' ' ORDER BY u.email) FROM users u JOIN workspace_members m ON m.user_id = u.id`)
 	want := "boss@example.com:admin:admin_emails: olga@example.com:admin:group:leads pat@example.com:editor:default: vera@example.com:viewer:manual:"
 	if got != want {
 		t.Errorf("users = %s\nwant  %s", got, want)

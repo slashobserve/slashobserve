@@ -160,7 +160,7 @@ It runs this series:
 4. The agent builds alone on two servers with 16 agent workers.
 
 To run one pass on the stack as it is, with the running servers as replicas, use `scripts/replicas.sh load [--only viewers|streams|mcp|agent] <label>`.
-The tool refuses to run against anything but this stack: a loopback target on port 58080 is the demo and one on 8080 is a local server, and both are rejected.
+The tool refuses to run against anything but this stack: a loopback target on port 8080 is the demo or a local server, and it is rejected.
 Another host needs `--remote <host>` with that exact host name.
 It never prints a key and deletes or resets nothing.
 
@@ -334,8 +334,8 @@ A gate fails the run when any of these happens:
 | `web-test` | A file other than Go or prose changed. | `make test-web COVER=1`: the web Vitest suite in one run, which fails below its coverage thresholds. |
 | `build` | Non-prose files changed. | `make build`, then `make generate`, which must leave every file unchanged. |
 | `image` | `Dockerfile` or `.dockerignore` changed. | A build of the `Dockerfile` from its own stages. |
-| `e2e-api` | Only in the merge queue for `main`, when non-test, non-prose files changed. | `make e2e`, with a 30 minute limit. |
-| `e2e-browser` | Only in the merge queue for `main`, when non-test, non-prose files changed. | `make e2e-browser` in two shards, each on its own stack, with a 30 minute limit; a test that passes on its retry is reported as flaky and does not fail the shard. |
+| `e2e-api` | In the merge queue for `main` and on a push to `main`, when non-test, non-prose files changed. | `make e2e`, with a 30 minute limit. |
+| `e2e-browser` | In the merge queue for `main` and on a push to `main`, when non-test, non-prose files changed. | `make e2e-browser` in two shards, each on its own stack, with a 30 minute limit; a test that passes on its retry is reported as flaky and does not fail the shard. |
 | `audit` | A lockfile, `package.json`, `go.mod` or `tools/` changed, on `main` and daily. | `make audit`. |
 | `check` | Always. | Passes when every job that ran has passed, the end-to-end jobs included; `audit` is separate. It is the one required check. |
 
@@ -343,7 +343,8 @@ Details of how CI picks jobs:
 
 - A pull request runs only the fast jobs its changed files need, never the end-to-end ones, and a skipped job counts as passed.
 - `main` merges through GitHub's merge queue, which runs every job, the end-to-end ones included, on the change as it will land, so `main` stays green while a pull request waits only for the fast jobs.
-- A push to `main` and a manual run start every job but the end-to-end ones, which already ran in the queue; to run them before queueing, run `make e2e-all` locally.
+- A push to `main` starts every job, the end-to-end ones included, so a change merged without the queue is still checked end to end after it lands.
+- A manual run starts every job but the end-to-end ones; to run them before merging, run `make e2e-all` locally.
 - The daily run starts only `audit`.
 - A web-only change skips the Go jobs, except when it changes `web/src/spec/defaults.gen.ts`, `harness/src/protocol.ts` or `harness/test/fixtures/prompts/guide-prometheus.md`, which Go tests read.
 - A Go-only change skips the web jobs.

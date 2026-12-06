@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
+	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -327,4 +330,139 @@ func TestAProvisionedKeyNeverLeavesTheServer(t *testing.T) {
 	if surfaces["audit"] == "" || surfaces["responses"] == "" || surfaces["errors"] == "" {
 		t.Error("the leak check read nothing")
 	}
+}
+
+func TestAnAddressTheAppWouldRefuseStopsTheStart(t *testing.T) {
+	t.Parallel()
+	pattern, err := domains.ParsePattern("*.internal.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true, Domains: domains.List{pattern}} })
+	entry := fileEntry("main", "From file", "")
+	entry.BaseURL = "http://stranger.example.org/v1"
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); !isInvalidIn(err, "baseUrl") {
+		t.Errorf("a host that is not on the list = %v", err)
+	}
+	entry.BaseURL = "http://10.0.0.5:8000/v1"
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); !isInvalidIn(err, "baseUrl") {
+		t.Errorf("an address with no domain name = %v", err)
+	}
+	if list, _ := e.svc.List(e.ctx()); len(list) != 0 {
+		t.Errorf("%d providers were stored", len(list))
+	}
+	entry.BaseURL = vllm
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); err != nil {
+		t.Fatal(err)
+	}
+	entry.BaseURL = "http://stranger.example.org/v1"
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); !isInvalidIn(err, "baseUrl") {
+		t.Errorf("a changed address = %v", err)
+	}
+	if p := e.onlyProvider(); p.BaseURL != vllm {
+		t.Errorf("the address became %s", p.BaseURL)
+	}
+}
+
+func isInvalidIn(err error, field string) bool {
+	var invalid *InvalidError
+	if !errors.As(err, &invalid) {
+		return false
+	}
+	for _, f := range invalid.Fields {
+		if f.Field == field {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *env) labels() map[string]string {
+	e.t.Helper()
+	list, err := e.svc.List(e.ctx())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := make(map[string]string, len(list))
+	for _, p := range list {
+		out[p.UID] = p.Label
+	}
+	return out
+}
+
+func TestEntriesThatSwapOrChainLabelsStartTogether(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a, b, c := ProvisionedUID("a"), ProvisionedUID("b"), ProvisionedUID("c")
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "Prod", ""), fileEntry("b", "Staging", "")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "Staging", ""), fileEntry("b", "Prod", "")}); err != nil {
+		t.Fatalf("a swap = %v", err)
+	}
+	if got := e.labels(); got[a] != "Staging" || got[b] != "Prod" {
+		t.Errorf("after a swap = %v", got)
+	}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "Prod", ""), fileEntry("b", "Other", ""), fileEntry("c", "Staging", "")}); err != nil {
+		t.Fatalf("a chain = %v", err)
+	}
+	if got := e.labels(); got[a] != "Prod" || got[b] != "Other" || got[c] != "Staging" {
+		t.Errorf("after a chain = %v", got)
+	}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "prod", ""), fileEntry("b", "OTHER", ""), fileEntry("c", "Staging", "")}); err != nil {
+		t.Fatalf("a change of case = %v", err)
+	}
+	if got := e.labels(); got[a] != "prod" || got[b] != "OTHER" {
+		t.Errorf("after a change of case = %v", got)
+	}
+}
+
+func TestTwoEntriesCannotShareALabelAndAnAppProviderKeepsItsOwn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.add(openAICompatible("Added in the app"))
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{fileEntry("a", "One", ""), fileEntry("b", "Two", "")}); err != nil {
+		t.Fatal(err)
+	}
+	for name, entries := range map[string][]config.ModelProvider{
+		"two entries":         {fileEntry("a", "One", ""), fileEntry("b", "one", "")},
+		"an app provider":     {fileEntry("a", "added in the app", ""), fileEntry("b", "Two", "")},
+		"a swap and a repeat": {fileEntry("a", "Two", ""), fileEntry("b", "Two", "")},
+	} {
+		err := e.svc.Provision(e.ctx(), entries)
+		if err == nil || !strings.Contains(err.Error(), "is already used by another model provider") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	got := e.labels()
+	if got[ProvisionedUID("a")] != "One" || got[ProvisionedUID("b")] != "Two" || len(got) != 3 {
+		t.Errorf("a refused file changed %v", got)
+	}
+}
+
+func TestAModelDroppedFromTheFileIsRemovedAndWarnedOfWhileAgentsNameIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	entry := fileEntry("main", "From file", leakyKey)
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); err != nil {
+		t.Fatal(err)
+	}
+	uid := ProvisionedUID("main")
+	agent := e.oneID(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, model) VALUES ($1, 'Watcher', 'user', $2, 'watch', 5, $3) RETURNING id`, serverWS.ID, e.admin.ID, StoredModel(uid, "qwen"))
+	e.d.Exec(t, `INSERT INTO agent_triggers (workspace_id, agent_id, kind, filter) VALUES ($1, $2, 'event', '{}')`, serverWS.ID, agent)
+	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model) VALUES ($1, $2, 'why', 'ask', 'Ada', $3)`, serverWS.ID, chat, StoredModel(uid, "qwen"))
+
+	entry.Models = []string{"llama"}
+	if err := e.svc.Provision(e.ctx(), []config.ModelProvider{entry}); err != nil {
+		t.Fatalf("dropping a model that something names = %v", err)
+	}
+	if p := e.onlyProvider(); !slices.Equal(p.Models, []string{"llama"}) {
+		t.Errorf("models = %v", p.Models)
+	}
+	record := e.logs.Find(t, "provisioned model dropped while saved agents name it")
+	if record["level"] != "WARN" || record["uid"] != uid || record["model"] != "qwen" || record["agents"] != float64(1) || record["triggers"] != float64(1) {
+		t.Errorf("warning = %v", record)
+	}
+	e.logs.AssertAbsent(t, leakyKey)
 }

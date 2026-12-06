@@ -58,6 +58,11 @@ SELECT (
   OR EXISTS (SELECT 1 FROM agents WHERE model = @model::text)
 )::boolean AS in_use;
 
+-- name: CountStoredModelNames :one
+SELECT
+  (SELECT count(*) FROM agents WHERE model = @model::text)::bigint AS agents,
+  (SELECT count(*) FROM agent_triggers WHERE agent_id IN (SELECT id FROM agents WHERE model = @model::text))::bigint AS triggers;
+
 -- name: ListSealedModelProviderKeys :many
 SELECT id, key_ciphertext FROM model_providers WHERE key_ciphertext IS NOT NULL ORDER BY id FOR UPDATE;
 

@@ -80,7 +80,7 @@ modelProviders:
 ```
 
 - `uid`, `kind`, `label` and `models` are required, and the other fields follow the rules of a provider added in the app, for the kind.
-  `uid` is yours: it is 1 to 40 letters, digits, dashes or underscores, and it is how the file tells an entry from the one before it.
+  `uid` is yours: it is 1 to 40 characters, starts with a letter or digit, and holds only letters, digits, dashes or underscores (`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`), and it is how the file tells an entry from the one before it.
   The server derives the stored provider UID, the `prov-` id that starts a model id, from it, so the same `uid` gives the same model ids on every restart and in every workspace.
 - A key is never written in the file.
   Name an environment variable with `secretEnv`, whose name starts with `SLASHOBSERVE_`, or a file with `secretFile`.
@@ -92,10 +92,12 @@ modelProviders:
   Edit the file instead.
 - Removing an entry deletes its provider and key at the next start, even while a saved agent names it.
   A run or agent that names a removed provider fails with the plain reason of any removed provider.
+- Dropping a model from an entry's `models` is applied the same way, even while a saved agent, a queued run or a queued chat turn names it.
+  The server logs one warning at start for each dropped model that saved agents still name, with the provider uid, the model and how many agents and triggers name it.
 - A key changes in the file's environment variable or key file, and the server seals the new value at the next start.
   Nothing reloads a running server.
 - A bad entry stops the server at start, with a message that names the file and the entry.
-  So does a label or uid that a provider added in the app already holds, a key without `SLASHOBSERVE_SECRET_KEY`, and a file with entries on a server with no `SLASHOBSERVE_LLM_PROVIDER`.
+  So does a `baseUrl` that the app would refuse (a host off a locked [outbound allowlist](outbound-access.md), or an address with no domain name on one), a label or uid that a provider added in the app already holds, a key without `SLASHOBSERVE_SECRET_KEY`, and a file with entries on a server with no `SLASHOBSERVE_LLM_PROVIDER`.
 - The file does not touch the [outbound allowlist](outbound-access.md).
   Allow the provider's domain yourself, or a run that claims it fails with `is not on the outbound allowlist`.
 

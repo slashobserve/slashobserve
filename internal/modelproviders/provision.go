@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -43,21 +45,24 @@ func (s *Service) Provision(ctx context.Context, entries []config.ModelProvider)
 		for _, e := range entries {
 			wanted[ProvisionedUID(e.UID)] = true
 		}
-		kept := make([]dbsqlc.ModelProvider, 0, len(rows))
-		for _, row := range rows {
-			if !row.Provisioned || wanted[row.Uid] {
-				kept = append(kept, row)
-				continue
-			}
-			if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
-				return err
-			}
-			if err := audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: createdData(row)}); err != nil {
-				return err
+		kept, err := removeUnlisted(ctx, q, rows, wanted)
+		if err != nil {
+			return err
+		}
+		cleans := make([]checked, len(entries))
+		for i, e := range entries {
+			if cleans[i], err = s.checkEntry(ctx, e); err != nil {
+				return fmt.Errorf("model provider %q: %w", e.UID, err)
 			}
 		}
-		for _, e := range entries {
-			row, err := s.provisionOne(ctx, q, e, kept)
+		if err := checkLabels(entries, cleans, kept); err != nil {
+			return err
+		}
+		if err := parkChangedLabels(ctx, q, entries, cleans, kept); err != nil {
+			return err
+		}
+		for i, e := range entries {
+			row, err := s.provisionOne(ctx, q, e, cleans[i], kept)
 			if err != nil {
 				return fmt.Errorf("model provider %q: %w", e.UID, err)
 			}
@@ -65,6 +70,60 @@ func (s *Service) Provision(ctx context.Context, entries []config.ModelProvider)
 		}
 		return nil
 	})
+}
+
+func removeUnlisted(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ModelProvider, wanted map[string]bool) ([]dbsqlc.ModelProvider, error) {
+	kept := make([]dbsqlc.ModelProvider, 0, len(rows))
+	for _, row := range rows {
+		if !row.Provisioned || wanted[row.Uid] {
+			kept = append(kept, row)
+			continue
+		}
+		if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
+			return nil, err
+		}
+		if err := audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: createdData(row)}); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
+}
+
+func checkLabels(entries []config.ModelProvider, cleans []checked, rows []dbsqlc.ModelProvider) error {
+	taken := make(map[string]bool, len(rows)+len(entries))
+	for _, row := range rows {
+		if !row.Provisioned {
+			taken[strings.ToLower(row.Label)] = true
+		}
+	}
+	for i, e := range entries {
+		label := strings.ToLower(cleans[i].label)
+		if taken[label] {
+			err := invalidField("label", fmt.Sprintf("%q is already used by another model provider", cleans[i].label))
+			return fmt.Errorf("model provider %q: %w", e.UID, err)
+		}
+		taken[label] = true
+	}
+	return nil
+}
+
+func parkChangedLabels(ctx context.Context, q *dbsqlc.Queries, entries []config.ModelProvider, cleans []checked, rows []dbsqlc.ModelProvider) error {
+	for i, e := range entries {
+		uid := ProvisionedUID(e.UID)
+		index := slices.IndexFunc(rows, func(r dbsqlc.ModelProvider) bool { return r.Uid == uid && r.Provisioned })
+		if index < 0 || rows[index].Label == cleans[i].label {
+			continue
+		}
+		row := rows[index]
+		_, err := q.UpdateProvisionedModelProvider(ctx, dbsqlc.UpdateProvisionedModelProviderParams{
+			ID: row.ID, Kind: row.Kind, Label: "parked " + row.ID.String(), BaseUrl: row.BaseUrl, Models: row.Models,
+			DefaultEffort: row.DefaultEffort, KeyCiphertext: row.KeyCiphertext,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func withRow(rows []dbsqlc.ModelProvider, row dbsqlc.ModelProvider) []dbsqlc.ModelProvider {
@@ -77,7 +136,7 @@ func withRow(rows []dbsqlc.ModelProvider, row dbsqlc.ModelProvider) []dbsqlc.Mod
 	return append(rows, row)
 }
 
-func checkEntry(e config.ModelProvider) (checked, error) {
+func (s *Service) checkEntry(ctx context.Context, e config.ModelProvider) (checked, error) {
 	clean, err := checkFields(e.Kind, e.Label, e.BaseURL, e.Models, e.DefaultEffort)
 	if err != nil {
 		return checked{}, inFileTerms(err)
@@ -90,7 +149,12 @@ func checkEntry(e config.ModelProvider) (checked, error) {
 			return checked{}, invalidField("secretEnv or secretFile", problem.Message)
 		}
 	}
-	return clean, nil
+	err = s.mayConnect(ctx, clean.host)
+	var refused *egress.HostError
+	if errors.Is(err, ErrAddressRefused) || errors.As(err, &refused) {
+		return checked{}, invalidField("baseUrl", err.Error())
+	}
+	return clean, err
 }
 
 func invalidField(field, message string) error {
@@ -112,18 +176,9 @@ func inFileTerms(err error) error {
 	return &InvalidError{Fields: fields}
 }
 
-func (s *Service) provisionOne(ctx context.Context, q *dbsqlc.Queries, e config.ModelProvider, rows []dbsqlc.ModelProvider) (dbsqlc.ModelProvider, error) {
-	clean, err := checkEntry(e)
-	if err != nil {
-		return dbsqlc.ModelProvider{}, err
-	}
+func (s *Service) provisionOne(ctx context.Context, q *dbsqlc.Queries, e config.ModelProvider, clean checked, rows []dbsqlc.ModelProvider) (dbsqlc.ModelProvider, error) {
 	uid := ProvisionedUID(e.UID)
 	index := slices.IndexFunc(rows, func(r dbsqlc.ModelProvider) bool { return r.Uid == uid })
-	for i, other := range rows {
-		if i != index && strings.EqualFold(other.Label, clean.label) {
-			return dbsqlc.ModelProvider{}, invalidField("label", fmt.Sprintf("%q is already used by another model provider", clean.label))
-		}
-	}
 	switch {
 	case index < 0:
 		return s.provisionNew(ctx, q, e.Key, uid, clean, len(rows))
@@ -160,6 +215,9 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, key 
 	if keySame && sameFields(row, clean) {
 		return row, nil
 	}
+	if err := s.warnOfDroppedModels(ctx, q, row, clean.models); err != nil {
+		return dbsqlc.ModelProvider{}, err
+	}
 	sealedKey := row.KeyCiphertext
 	if !keySame {
 		if sealedKey, err = s.sealOptional(ctx, row.ID, key); err != nil {
@@ -174,6 +232,23 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, key 
 		return dbsqlc.ModelProvider{}, err
 	}
 	return updated, audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(updated), Data: updatedData(row, updated, !keySame)})
+}
+
+func (s *Service) warnOfDroppedModels(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ModelProvider, kept []string) error {
+	for _, gone := range row.Models {
+		if slices.Contains(kept, gone) {
+			continue
+		}
+		named, err := q.CountStoredModelNames(ctx, StoredModel(row.Uid, gone))
+		if err != nil {
+			return err
+		}
+		if named.Agents > 0 {
+			s.logger.WarnContext(ctx, "provisioned model dropped while saved agents name it",
+				slog.String("uid", row.Uid), slog.String("model", gone), slog.Int64("agents", named.Agents), slog.Int64("triggers", named.Triggers))
+		}
+	}
+	return nil
 }
 
 func sameFields(row dbsqlc.ModelProvider, clean checked) bool {

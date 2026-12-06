@@ -267,31 +267,12 @@ type identity struct {
 }
 
 func (s *Service) signIn(ctx context.Context, id identity) (string, *loginFailure) {
-	user, err := s.upsertUser(ctx, dbsqlc.UpsertUserParams{
-		OidcIssuer:  id.Issuer,
-		OidcSubject: id.Subject,
-		Email:       id.Email,
-		Name:        id.Name,
-		Groups:      id.Groups,
-	})
+	user, err := s.registerUser(ctx, id)
 	if err != nil {
 		return "", &loginFailure{code: "internal", err: err}
 	}
 	if user.DeactivatedAt.Valid {
 		return "", &loginFailure{code: "account_deactivated", attrs: []any{slog.String("user_id", user.ID.String())}, target: audit.Target{Kind: "user", ID: user.ID.String()}}
-	}
-	if user.Inserted && id.EmailVerified {
-		manual, err := s.queries.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
-		switch {
-		case err == nil:
-			user.ManualRole = manual
-			s.logger.InfoContext(ctx, "invite accepted", slog.String("user_id", user.ID.String()), slog.String("role", manual.String))
-		case !errors.Is(err, pgx.ErrNoRows):
-			return "", &loginFailure{code: "internal", err: err}
-		}
-	}
-	if err := s.assignRole(ctx, user, id.Groups, id.EmailVerified); err != nil {
-		return "", &loginFailure{code: "internal", err: err}
 	}
 	token, hash, err := opaquetoken.New("")
 	if err != nil {
@@ -313,11 +294,37 @@ func (s *Service) signIn(ctx context.Context, id identity) (string, *loginFailur
 
 const firstUserIndex = "users_first_user_idx"
 
-func (s *Service) upsertUser(ctx context.Context, params dbsqlc.UpsertUserParams) (dbsqlc.UpsertUserRow, error) {
-	user, err := s.queries.UpsertUser(ctx, params)
+func (s *Service) registerUser(ctx context.Context, id identity) (dbsqlc.UpsertUserRow, error) {
+	var user dbsqlc.UpsertUserRow
+	attempt := func() error {
+		return s.inTx(ctx, func(q *dbsqlc.Queries) error {
+			var err error
+			user, err = q.UpsertUser(ctx, dbsqlc.UpsertUserParams{
+				OidcIssuer:  id.Issuer,
+				OidcSubject: id.Subject,
+				Email:       id.Email,
+				Name:        id.Name,
+				Groups:      id.Groups,
+			})
+			if err != nil || user.DeactivatedAt.Valid {
+				return err
+			}
+			if user.Inserted && id.EmailVerified {
+				manual, err := q.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
+				switch {
+				case err == nil:
+					s.logger.InfoContext(ctx, "invite accepted", slog.String("user_id", user.ID.String()), slog.String("role", manual.String))
+				case !errors.Is(err, pgx.ErrNoRows):
+					return err
+				}
+			}
+			return s.assignRole(ctx, q, user, id.Groups, id.EmailVerified)
+		})
+	}
+	err := attempt()
 	var pgErr *pgconn.PgError
 	if isUniqueViolation(err) && errors.As(err, &pgErr) && pgErr.ConstraintName == firstUserIndex {
-		return s.queries.UpsertUser(ctx, params)
+		err = attempt()
 	}
 	return user, err
 }

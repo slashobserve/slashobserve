@@ -206,6 +206,9 @@ func auditID(id string) uuid.NullUUID {
 }
 
 func (s *Service) storedRole(ctx context.Context, idAttr, id, stored string) Role {
+	if stored == "" {
+		return ""
+	}
 	role, ok := ParseRole(stored)
 	if !ok {
 		s.logger.WarnContext(ctx, "stored role is not a known role; using viewer", slog.String(idAttr, id))
