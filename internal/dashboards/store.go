@@ -23,6 +23,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/queryterms"
+	"github.com/slashobserve/slashobserve/internal/termsindex"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -113,6 +115,7 @@ type newVersion struct {
 	folder         folders.Folder
 	mergedProposal pgtype.UUID
 	replaced       int
+	terms          *queryterms.Terms
 	before         func(ctx context.Context, q *dbsqlc.Queries) (stayedPut bool, err error)
 	inTx           func(q *dbsqlc.Queries, dash Dashboard, ver Version) error
 }
@@ -143,6 +146,7 @@ func (st store) create(ctx context.Context, in newVersion) (Dashboard, Version, 
 func (st store) createWith(ctx context.Context, in newVersion, inTx func(q *dbsqlc.Queries, dash Dashboard, ver Version) error) (Dashboard, Version, error) {
 	var dash Dashboard
 	var ver Version
+	in = st.indexed(ctx, in)
 	err := st.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		if dash, ver, err = st.createIn(ctx, q, in); err != nil {
@@ -321,6 +325,7 @@ func (st store) addVersion(ctx context.Context, in newVersion) (Dashboard, Versi
 func (st store) addVersionWith(ctx context.Context, in newVersion, inTx func(q *dbsqlc.Queries, dash Dashboard, ver Version) error) (Dashboard, Version, error) {
 	var dash Dashboard
 	var ver Version
+	in = st.indexed(ctx, in)
 	err := st.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		stayedPut := false
 		if in.before != nil {
@@ -413,6 +418,12 @@ func insertVersion(ctx context.Context, q *dbsqlc.Queries, in newVersion, number
 	row, err := q.InsertDashboardVersion(ctx, params)
 	if err != nil {
 		return VersionMeta{}, fmt.Errorf("insert dashboard version: %w", err)
+	}
+	if in.terms == nil {
+		return VersionMeta{}, errors.New("new version without query terms")
+	}
+	if err := termsindex.Write(ctx, q, termsindex.Subject{Dashboard: in.dashboardID}, number, *in.terms); err != nil {
+		return VersionMeta{}, err
 	}
 	meta := metaFromRow(row.Version, row.ParentVersion, row.RestoredFrom, row.Summary, authorFromRow(row.AuthorKind, row.AuthorID, row.AuthorName, row.AuthorEmail), row.CreatedAt, row.Origin, row.OriginClient, row.AgentRequestID, row.MergedProposalID)
 	ev := versionEvent(in.dashboardID, meta)

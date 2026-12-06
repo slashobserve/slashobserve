@@ -52,6 +52,11 @@
 - The five per-kind search functions declare `COST 1000`, or the planner evaluates them on every version before joining to the latest.
 - `search_vector` joins its six parts with a one-lexeme gap, so a phrase never matches across two parts.
 
+## Query terms
+
+- `query_terms` holds one row per dashboard (latest version) or observation, written by their single writers and cascaded on delete; `dashboard_id` and `observation_id` are exclusive by `query_terms_subject_check`, and `subject_id` (generated) carries the one unique key, so `termsindex.Write` is the one upsert for both kinds.
+- A row is replaced only for a higher `(version, extractor)`, and a subject with no row, or an older `extractor`, is what the backfill picks.
+
 ## Folders in SQL
 
 - `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the statement's workspace's General (the first workspace's on the owner path), so a workspace needs its General folder made with it.

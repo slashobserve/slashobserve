@@ -109,6 +109,7 @@ A scheduled run that succeeds records none, and neither does a job stopped by a 
 | `oauth_prune` | 1 hour | Deletes expired OAuth data. |
 | `run_tokens_prune` | 1 hour | Deletes expired run tokens and stale agent worker records. |
 | `agent_requests_sweep` | 1 minute | Settles stuck agent requests. |
+| `query_terms_backfill` | 1 minute | Indexes the metrics, services and tables of up to 200 dashboards and 200 observations that have no index yet, so [agents find them](agent.md) before building something new. |
 | `audit_partitions` | 24 hours | Keeps the audit table's partitions. |
 | `audit_export` | 10 minutes | Posts audit events to a receiver, when configured. |
 
@@ -136,6 +137,11 @@ Details of `agent_requests_sweep`:
 - It retries thread replies that did not post in the last 24 hours.
 - It deletes expired build records.
 - A claim of an agent request also runs it first, at most once every 5 seconds on each server.
+
+Details of `query_terms_backfill`:
+
+- A save indexes its own dashboard or observation, so this job only covers content saved before the index existed and content an upgrade of the extractor left behind.
+- It runs once for each workspace.
 
 Details of `audit_partitions`:
 

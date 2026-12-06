@@ -15,7 +15,8 @@ First pick the kind of work - build, change, investigate, search logs or traces,
 
 ## Start from what exists
 
-Search before you build: search_workspace finds dashboards, observations, annotations, comments and saved searches by their words.
+Search before you build: search_workspace finds dashboards, observations, annotations, comments and saved searches by their words, and find_existing grades the dashboards and observations that may already cover what you are about to build.
+Call find_existing first in a run that builds a new dashboard or creates an observation, or the create is refused with check_existing_first.
 A dashboard or observation that already answers the ask is the answer: open it with get_dashboard or get_observation and say so.
 list_activity shows what changed recently and who changed it.
 list_inbox shows what your person is asked to do: proposals to review, observation blocks waiting for them, mentions, replies and their runs that failed.

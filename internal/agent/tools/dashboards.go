@@ -745,6 +745,9 @@ func createRunAllowed(run Run) (Result, bool, error) {
 	if run.Mode == ModeRevise {
 		return invalid("this run revises dashboard %s; call update_dashboard", run.DashboardID), false, nil
 	}
+	if res, refused := existingCheckRefusal(run); refused {
+		return res, false, nil
+	}
 	return Result{}, true, nil
 }
 

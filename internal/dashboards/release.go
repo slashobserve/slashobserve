@@ -52,7 +52,8 @@ func (s *Service) beforeRelease(ctx context.Context, by auth.Principal, in Relea
 		if err != nil {
 			return nil, err
 		}
-		kept = &newVersion{spec: parsed, canonical: canonical, summary: summary, author: authorOf(by), origin: origin.From(ctx), unverified: source.Unverified}
+		copyIn := s.store.indexed(ctx, newVersion{spec: parsed, canonical: canonical, summary: summary, author: authorOf(by), origin: origin.From(ctx), unverified: source.Unverified})
+		kept = &copyIn
 	}
 	moved := actor.In(ctx, by, "")
 	return func(ctx context.Context, q *dbsqlc.Queries) (bool, error) {

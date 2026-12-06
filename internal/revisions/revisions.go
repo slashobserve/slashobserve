@@ -268,6 +268,7 @@ type Request struct {
 	Services       []string
 
 	SavedAgent *AgentScope
+	BuildNew   bool
 
 	Model  string
 	Effort string

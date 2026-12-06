@@ -148,6 +148,18 @@ type Result struct {
 	Query      *revisions.StepQuery
 	Evidence   []revisions.EvidenceQuery
 	Source     string
+	Existing   *ExistingCheck
+}
+
+type ExistingCheck struct {
+	Matches []ExistingMatch
+}
+
+type ExistingMatch struct {
+	Kind  string       `json:"kind"`
+	ID    string       `json:"id"`
+	Grade string       `json:"grade"`
+	Why   []search.Why `json:"why,omitempty"`
 }
 
 type Edits struct {
@@ -270,6 +282,10 @@ type Run struct {
 	SavedAgent    string
 	Tools         []string
 	Folders       []pgtype.UUID
+
+	BuildNew        bool
+	ExistingChecked bool
+	Existing        []ExistingMatch
 
 	PrivateInvestigation bool
 }

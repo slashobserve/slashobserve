@@ -314,7 +314,7 @@ func briefTask(req revisions.Request, mode tools.Mode) brief.Task {
 		From: req.From, To: req.To, ContinueNote: req.ContinueNote, ThreadContext: req.ThreadContext, Continues: req.Continues, Attempt: req.Attempt,
 		ExtraCalls: req.ExtraCalls, Investigation: req.Investigation, TimeZone: req.TimeZone, AsOf: req.AsOf,
 		Pointer:     brief.Pointer{Anchor: req.Anchor, BlockID: req.BlockID, ObservationID: observationOf(req), ThreadAsk: req.ThreadAsk},
-		Datasources: req.DatasourceUIDs, Services: req.Services,
+		Datasources: req.DatasourceUIDs, Services: req.Services, BuildNew: req.BuildNew,
 	}
 }
 

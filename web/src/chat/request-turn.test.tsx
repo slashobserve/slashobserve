@@ -372,6 +372,32 @@ describe("RequestTurn", () => {
     ).toBe(true)
   })
 
+  it("shows what already exists under the answer of a request for a new dashboard", async () => {
+    const answered = run({
+      kind: "build",
+      result_kind: "answer",
+      finding: finding({
+        existing: [
+          fixture(componentSchemas.FindingExisting, {
+            kind: "dashboard",
+            id: "d1",
+            title: "Node Exporter Full",
+            grade: "same",
+          }),
+        ],
+      }),
+      steps: [step()],
+    })
+    fakeApi({ "GET /observe/r1": { request: answered } })
+    await renderSignedIn(turn(answered))
+    expect(
+      await screen.findByRole("link", { name: "Node Exporter Full" })
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Build a new one anyway" })
+    ).toBeVisible()
+  })
+
   it("says a finished ask found nothing it can show", async () => {
     const none = run({
       kind: "investigate",

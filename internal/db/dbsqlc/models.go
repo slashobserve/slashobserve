@@ -142,6 +142,7 @@ type AgentRequest struct {
 	ExtraCalls             int32
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
+	BuildNew               bool
 }
 
 type AgentRequestBuild struct {
@@ -457,6 +458,7 @@ type Finding struct {
 	EvidenceWindows    []byte
 	Coverage           []byte
 	Hypotheses         []byte
+	Existing           []byte
 }
 
 type Folder struct {
@@ -841,6 +843,27 @@ type PublicLink struct {
 	LastViewedAt  pgtype.Timestamptz
 	RcaID         pgtype.UUID
 	Label         string
+}
+
+type QueryTerm struct {
+	WorkspaceID     pgtype.UUID
+	SubjectKind     string
+	DashboardID     pgtype.UUID
+	ObservationID   pgtype.UUID
+	SubjectID       pgtype.UUID
+	Version         int32
+	Extractor       int16
+	DatasourceUids  []string
+	DatasourceTypes []string
+	Metrics         []string
+	MetricPrefixes  []string
+	Selectors       []string
+	Services        []string
+	Tables          []string
+	DataPanels      int32
+	Unparsed        int32
+	Truncated       bool
+	IndexedAt       pgtype.Timestamptz
 }
 
 type RunSession struct {
