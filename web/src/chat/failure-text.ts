@@ -141,12 +141,15 @@ export function stepRefusalText(step: string | RefusedStep): string | null {
 
 type FailureLink = { label: string; to: "/settings"; hash: string }
 
+const settingsLink: FailureLink = {
+  label: "Open settings",
+  to: "/settings",
+  hash: "workspace",
+}
+
 const adminLinks: Record<string, FailureLink> = {
-  daily_spend_limit: {
-    label: "Open settings",
-    to: "/settings",
-    hash: "workspace",
-  },
+  daily_spend_limit: settingsLink,
+  daily_run_limit: settingsLink,
 }
 
 export function failureAdminLink(
@@ -265,6 +268,12 @@ function spendText(admin: boolean, limitUsd: number | null): string {
   return `The workspace reached its daily agent spend limit${limit}. An admin can raise it in Settings.`
 }
 
+function runLimitText(admin: boolean): string {
+  return admin
+    ? "The workspace reached its limit of agent runs for the day. An admin can raise it in Settings."
+    : "The workspace reached its limit of agent runs for the day. An admin can raise it in Settings, or try again after midnight UTC."
+}
+
 export type FailureSentence = { where: string; next: string }
 
 export function failureSentence(facts: FailureFacts): FailureSentence | null {
@@ -277,6 +286,9 @@ export function failureSentence(facts: FailureFacts): FailureSentence | null {
       where: spendText(facts.admin, facts.spendLimitUsd ?? null),
       next: "",
     }
+  if (code === "daily_run_limit") {
+    return { where: runLimitText(facts.admin), next: "" }
+  }
   const text = failureText(code, facts.buildLeft)
   if (code === null || text === null) return null
   const next = facts.keepsEvidence ? "Evidence so far is kept." : text.next

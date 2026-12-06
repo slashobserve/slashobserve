@@ -788,6 +788,12 @@ describe("failure texts", () => {
       hash: "workspace",
     })
     expect(failureAdminLink("daily_spend_limit", false)).toBeNull()
+    expect(failureAdminLink("daily_run_limit", true)).toEqual({
+      label: "Open settings",
+      to: "/settings",
+      hash: "workspace",
+    })
+    expect(failureAdminLink("daily_run_limit", false)).toBeNull()
     expect(failureAdminLink(null, true)).toBeNull()
     expect(failureAdminLink("crashed", true)).toBeNull()
   })
@@ -916,6 +922,22 @@ describe("failure texts", () => {
       {
         where:
           "The workspace reached its daily agent spend limit. An admin can raise it in Settings.",
+        next: "",
+      },
+    ],
+    [
+      { code: "daily_run_limit" },
+      {
+        where:
+          "The workspace reached its limit of agent runs for the day. An admin can raise it in Settings, or try again after midnight UTC.",
+        next: "",
+      },
+    ],
+    [
+      { code: "daily_run_limit", admin: true },
+      {
+        where:
+          "The workspace reached its limit of agent runs for the day. An admin can raise it in Settings.",
         next: "",
       },
     ],
