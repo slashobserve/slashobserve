@@ -252,6 +252,10 @@ export const healthKeys = {
     ["health", "summary", folderId ?? "all"] as const,
 }
 
+export const workspaceSettingsKeys = {
+  detail: () => ["workspace-settings"] as const,
+}
+
 export const outboundDomainKeys = {
   list: () => ["outbound-domains"] as const,
 }

@@ -97,7 +97,7 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 			return Request{}, released
 		}
 	}
-	if verdict, handled := s.dailySpendGate(ctx, c, row); handled {
+	if verdict, handled := s.dailyGate(ctx, c, row); handled {
 		return Request{}, verdict
 	}
 	requester, err := s.Requester(ctx, row)

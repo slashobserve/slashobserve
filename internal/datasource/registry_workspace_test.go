@@ -140,3 +140,40 @@ func TestAPutAndABuiltInRacingForOneUidNeverBothWin(t *testing.T) {
 		}
 	}
 }
+
+func TestAWorkspaceFileDatasourceBelongsToOneWorkspaceAndRefusesTheApp(t *testing.T) {
+	t.Parallel()
+	a, b := twoWorkspaces(t)
+	r, _, _ := newTestRegistry(t, Instance{UID: "everywhere", Datasource: fake("loki")})
+	own := fake("prometheus")
+	if err := r.AddWorkspaceFile(a, Instance{UID: "acme-prom", Name: "Acme", Datasource: own, Audience: AudienceAdmins}); err != nil {
+		t.Fatal(err)
+	}
+	in, err := r.Describe(a, "acme-prom")
+	if err != nil || in.Source != SourceFile || in.Datasource != own {
+		t.Fatalf("A reads %+v, %v", in, err)
+	}
+	if _, err := r.Describe(b, "acme-prom"); !errors.Is(err, ErrNotVisible) {
+		t.Fatalf("B saw A's file datasource: %v", err)
+	}
+	if len(r.Visible(b)) != 1 || len(r.Visible(a)) != 2 {
+		t.Fatalf("visible: A %d, B %d", len(r.Visible(a)), len(r.Visible(b)))
+	}
+	if err := r.Put(a, Instance{UID: "acme-prom", Datasource: fake("loki")}); !errors.Is(err, ErrServerOwned) {
+		t.Fatalf("an app datasource replaced a file one: %v", err)
+	}
+	if r.Remove(a, "acme-prom") {
+		t.Fatal("a file datasource was removed like an app one")
+	}
+	if err := r.Put(b, Instance{UID: "acme-prom", Datasource: fake("loki")}); err != nil {
+		t.Fatalf("B could not use a uid only A's file holds: %v", err)
+	}
+	for _, uid := range []string{"acme-prom", "everywhere"} {
+		if err := r.AddWorkspaceFile(a, Instance{UID: uid, Datasource: fake("loki")}); err == nil {
+			t.Errorf("a second %q was accepted", uid)
+		}
+	}
+	if err := r.AddBuiltIn(Instance{UID: "acme-prom", Datasource: fake("loki")}); err == nil {
+		t.Fatal("a built-in took a uid a workspace file holds")
+	}
+}

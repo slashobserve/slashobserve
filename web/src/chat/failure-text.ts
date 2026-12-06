@@ -99,9 +99,14 @@ const texts: Record<string, FailureText> = {
       "The workspace reached its daily agent spend limit, so the run did not start.",
     next: "Try again after midnight UTC, or ask an admin to raise the limit.",
   },
+  daily_run_limit: {
+    meaning:
+      "The workspace reached its limit of agent runs for the day, so the run did not start.",
+    next: "Try again after midnight UTC, or ask an admin to raise the limit.",
+  },
   daily_spend_unread: {
     meaning:
-      "The server could not read today's agent spend, so the run did not start.",
+      "The server could not check today's agent limits, so the run did not start.",
     next: "Try again in a minute, and ask an admin to check the server if it keeps failing.",
   },
   too_many_requests: {
@@ -136,12 +141,15 @@ export function stepRefusalText(step: string | RefusedStep): string | null {
 
 type FailureLink = { label: string; to: "/settings"; hash: string }
 
+const settingsLink: FailureLink = {
+  label: "Open settings",
+  to: "/settings",
+  hash: "workspace",
+}
+
 const adminLinks: Record<string, FailureLink> = {
-  daily_spend_limit: {
-    label: "Open settings",
-    to: "/settings",
-    hash: "server",
-  },
+  daily_spend_limit: settingsLink,
+  daily_run_limit: settingsLink,
 }
 
 export function failureAdminLink(
@@ -260,6 +268,12 @@ function spendText(admin: boolean, limitUsd: number | null): string {
   return `The workspace reached its daily agent spend limit${limit}. An admin can raise it in Settings.`
 }
 
+function runLimitText(admin: boolean): string {
+  return admin
+    ? "The workspace reached its limit of agent runs for the day. An admin can raise it in Settings."
+    : "The workspace reached its limit of agent runs for the day. An admin can raise it in Settings, or try again after midnight UTC."
+}
+
 export type FailureSentence = { where: string; next: string }
 
 export function failureSentence(facts: FailureFacts): FailureSentence | null {
@@ -272,6 +286,9 @@ export function failureSentence(facts: FailureFacts): FailureSentence | null {
       where: spendText(facts.admin, facts.spendLimitUsd ?? null),
       next: "",
     }
+  if (code === "daily_run_limit") {
+    return { where: runLimitText(facts.admin), next: "" }
+  }
   const text = failureText(code, facts.buildLeft)
   if (code === null || text === null) return null
   const next = facts.keepsEvidence ? "Evidence so far is kept." : text.next

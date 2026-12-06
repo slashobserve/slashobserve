@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasourceadmin"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
@@ -30,6 +31,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
@@ -113,11 +115,16 @@ type options struct {
 	lock      allowlist.Lock
 	instances []datasource.Instance
 	served    []workspace.Workspace
+	settings  datasourceadmin.Settings
 }
 
 func newEnv(t *testing.T, o options) *env {
 	t.Helper()
-	d := dbtest.New(t)
+	return newEnvOn(t, dbtest.New(t), o)
+}
+
+func newEnvOn(t *testing.T, d *dbtest.Database, o options) *env {
+	t.Helper()
 	for _, p := range []auth.Principal{admin, editor, viewer} {
 		d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ($1::uuid, 'iss', $1::text, $2, $3, $4)`, p.ID, p.Email, p.Name, string(p.Role))
 	}
@@ -134,7 +141,7 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	s := &slots{total: map[string]int{}}
 	store := allowlist.New(d.DB, o.lock, logger)
-	svc := datasourceadmin.New(datasourceadmin.Deps{DB: d.DB, Registry: reg, Slots: s, Key: o.key, Domains: store, OutboundLocked: o.lock.Locked, Access: folders.NewAccess(d.DB), Served: workspace.NewServed(o.served...), Logger: logger})
+	svc := datasourceadmin.New(datasourceadmin.Deps{DB: d.DB, Registry: reg, Slots: s, Key: o.key, Domains: store, OutboundLocked: o.lock.Locked, Access: folders.NewAccess(d.DB), Served: workspace.NewServed(o.served...), Settings: o.settings, Logger: logger})
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	g := r.Group("/api/v1", func(c *gin.Context) {
@@ -777,5 +784,31 @@ func TestAFailedKeyLookupIsNotRememberedAsUnreadableCredentials(t *testing.T) {
 	}
 	if err := in.Datasource.CheckHealth(ctx); err != nil {
 		t.Errorf("the datasource stayed unavailable after the lookup recovered: %v", err)
+	}
+}
+
+func TestTheWorkspaceLimitHoldsTheDatasourcesAddedInTheApp(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, _ := logtest.New()
+	settings := workspacesettings.New(d.DB, logger, nil)
+	ctx := workspace.With(t.Context(), workspace.Default())
+	limit := "2"
+	if _, err := settings.Apply(ctx, nil, []workspacesettings.Change{{Key: config.KeyLimitDatasources, Value: &limit}}); err != nil {
+		t.Fatal(err)
+	}
+	e := newEnvOn(t, d, options{settings: settings})
+	for _, uid := range []string{"a", "b"} {
+		if rec := e.do(t, admin, http.MethodPost, "/datasources", promBody(uid, "http://10.0.0.1:9090")); rec.Code != http.StatusCreated {
+			t.Fatalf("create %s = %d %s", uid, rec.Code, rec.Body)
+		}
+	}
+	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("c", "http://10.0.0.1:9090")), http.StatusUnprocessableEntity, "datasource_limit", "this workspace may have at most 2 datasources added in the app")
+	var none *string
+	if _, err := settings.Apply(ctx, nil, []workspacesettings.Change{{Key: config.KeyLimitDatasources, Value: none}}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.do(t, admin, http.MethodPost, "/datasources", promBody("c", "http://10.0.0.1:9090")); rec.Code != http.StatusCreated {
+		t.Errorf("create after the limit was removed = %d %s", rec.Code, rec.Body)
 	}
 }

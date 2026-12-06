@@ -2080,6 +2080,27 @@ A credential the server cannot read with `SLASHOBSERVE_SECRET_KEY` is left as it
 Without `SLASHOBSERVE_SECRET_KEY` the command fails with `secret_key_missing`.
 The same call is `POST /api/v1/workspace/secret-key/rotate`, and it is audited as `workspace.secret_key_rotate`.
 
+`observe workspace settings` shows the workspace's name and slug, its settings and the limits on it.
+A setting the server's environment gives shows `Set by the server's environment` with the variable, and cannot be changed.
+It needs an Admin key.
+
+```sh
+observe workspace settings
+observe workspace settings set agent_run_timeout 45m agent_daily_max_cost_usd 40
+observe workspace settings reset agent_run_timeout
+observe workspace settings set limit.datasources 50
+observe workspace rename "Platform"
+```
+
+- `settings set <key> <value>...` changes settings and limits together or not at all, and prints the result.
+  Write a value as the environment does, such as `72h` or `2.5`.
+- `settings reset <key>...` returns a setting to its default and removes a limit.
+- The keys are `activity_retention`, `agent_run_timeout`, `agent_run_max_cost_usd`, `agent_daily_max_cost_usd` and `agent_run_max_model_calls`, and the limits `limit.datasources`, `limit.agent_runs_per_day` and `limit.daily_spend_usd`.
+- A setting the environment gives fails with `set_by_environment`, and a daily spend above `limit.daily_spend_usd` fails with `over_limit`.
+- `rename <name>` changes the name, 1 to 80 characters on one line, and keeps the slug.
+- The calls are `GET` and `PATCH /api/v1/workspace/settings` and `PATCH /api/v1/workspace`, audited as `workspace.settings_update` and `workspace.rename`.
+  The [Workspace settings](../operate/workspace-settings.md) page describes what each setting does.
+
 ## Use the CLI from an agent
 
 ### Agent skill

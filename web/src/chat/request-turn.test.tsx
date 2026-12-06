@@ -345,7 +345,7 @@ describe("RequestTurn", () => {
     ).toBeVisible()
     expect(screen.getByRole("link", { name: "Open settings" })).toHaveAttribute(
       "href",
-      "/settings#server"
+      "/settings#workspace"
     )
   })
 

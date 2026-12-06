@@ -62,3 +62,57 @@ func TestAWorkspaceSettingKeepsTheRestWhenOneIsApplied(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+func TestALimitIsParsedWithinItsBounds(t *testing.T) {
+	t.Parallel()
+	got, err := config.DefaultWorkspaceSettings().WithLimit(config.KeyLimitDatasources, " 12 ")
+	if err != nil || got.Limits.Datasources != 12 {
+		t.Fatalf("got %+v, %v", got.Limits, err)
+	}
+	for _, bad := range [][2]string{
+		{config.KeyLimitDatasources, "-1"},
+		{config.KeyLimitDatasources, "10001"},
+		{config.KeyLimitAgentRunsPerDay, "1.5"},
+		{config.KeyLimitDailySpendUSD, "-3"},
+		{config.KeyLimitDailySpendUSD, "lots"},
+	} {
+		if _, err := config.DefaultWorkspaceSettings().WithLimit(bad[0], bad[1]); err == nil {
+			t.Errorf("%s = %q was accepted", bad[0], bad[1])
+		}
+	}
+	if _, err := config.DefaultWorkspaceSettings().WithLimit("limit.nothing", "1"); !errors.Is(err, config.ErrUnknownWorkspaceSetting) {
+		t.Errorf("an unknown limit: %v", err)
+	}
+}
+
+func TestTheDailySpendLimitCapsTheSettingAndNothingElse(t *testing.T) {
+	t.Parallel()
+	limited := func(setting, ceiling float64) config.WorkspaceSettings {
+		w := config.DefaultWorkspaceSettings()
+		w.AgentDailyMaxCostUSD = setting
+		w.Limits.DailySpendUSD = ceiling
+		w.AgentRunMaxCostUSD = 9
+		return w.Capped()
+	}
+	for _, tc := range []struct{ setting, ceiling, want float64 }{
+		{0, 0, 0}, {50, 0, 50}, {0, 100, 100}, {150, 100, 100}, {60, 100, 60},
+	} {
+		got := limited(tc.setting, tc.ceiling)
+		if got.AgentDailyMaxCostUSD != tc.want || got.AgentRunMaxCostUSD != 9 {
+			t.Errorf("setting %v under limit %v = %+v, want %v", tc.setting, tc.ceiling, got, tc.want)
+		}
+	}
+}
+
+func TestEveryWorkspaceSettingNamesItsVariableAndDefault(t *testing.T) {
+	t.Parallel()
+	infos := config.WorkspaceSettingInfos()
+	if len(infos) != 5 {
+		t.Fatalf("%d settings", len(infos))
+	}
+	for _, info := range infos {
+		if !strings.HasPrefix(info.Environment, "SLASHOBSERVE_") || info.Default == "" {
+			t.Errorf("%+v", info)
+		}
+	}
+}

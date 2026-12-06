@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -76,11 +77,23 @@ func readInRoot(dir, rel string) ([]byte, error) {
 	return root.ReadFile(rel)
 }
 
-func Scan(dir string) ([]File, error) {
+var ErrUnsafeSlug = errors.New("the workspace slug is not a single plain folder name")
+
+func WorkspaceDir(root, slug string) (string, error) {
+	if slug == "" || strings.HasPrefix(slug, ".") || strings.ContainsAny(slug, "/\\\x00") {
+		return "", fmt.Errorf("%w: %q", ErrUnsafeSlug, slug)
+	}
+	return filepath.Join(root, slug), nil
+}
+
+func Scan(dir string, skipFolders ...string) ([]File, error) {
 	var files []File
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() && filepath.Dir(path) == filepath.Clean(dir) && slices.Contains(skipFolders, d.Name()) {
+			return filepath.SkipDir
 		}
 		if path != dir && strings.HasPrefix(d.Name(), ".") {
 			if d.IsDir() {

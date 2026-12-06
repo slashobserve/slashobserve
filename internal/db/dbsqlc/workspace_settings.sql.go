@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const deleteWorkspaceSetting = `-- name: DeleteWorkspaceSetting :exec
+DELETE FROM workspace_settings WHERE key = $1
+`
+
+func (q *Queries) DeleteWorkspaceSetting(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteWorkspaceSetting, key)
+	return err
+}
+
 const deleteWorkspaceSettingsFromEnvironmentExcept = `-- name: DeleteWorkspaceSettingsFromEnvironmentExcept :exec
 DELETE FROM workspace_settings WHERE source = 'environment' AND NOT (key = ANY($1::text[]))
 `

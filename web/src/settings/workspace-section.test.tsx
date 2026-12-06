@@ -1,0 +1,211 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+
+import type { SettingEntry } from "./workspace-settings"
+
+function entry(
+  key: SettingEntry["key"],
+  value: string,
+  source: SettingEntry["source"] = "default",
+  environment: string | null = null
+): SettingEntry {
+  return { key, value, default: value, source, environment }
+}
+
+const acme = fixture(componentSchemas.WorkspaceSettings, {
+  slug: "acme",
+  name: "Acme production",
+  settings: [
+    entry("activity_retention", "2160h", "workspace"),
+    entry("agent_run_timeout", "0"),
+    entry("agent_run_max_cost_usd", "2", "workspace"),
+    entry("agent_daily_max_cost_usd", "50", "workspace"),
+    entry("agent_run_max_model_calls", "0"),
+  ],
+  limits: { datasources: 0, agent_runs_per_day: 0, daily_spend_usd: 100 },
+  can_change_limits: true,
+})
+
+function open(routes: Routes = {}, role: "admin" | "editor" = "admin") {
+  return renderApp("/settings#workspace", {
+    principal: asRole(role),
+    routes: {
+      "GET /workspace/settings": acme,
+      "GET /outbound-domains": { domains: [], managed_by: "app" },
+      ...routes,
+    },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("Workspace settings", () => {
+  it("shows the workspace's values and the install Admin's limit", async () => {
+    open()
+    expect(await screen.findByLabelText("Name")).toHaveValue("Acme production")
+    expect(screen.getByLabelText("Spend a day")).toHaveValue("50")
+    expect(screen.getByLabelText("Spend a run")).toHaveValue("2")
+    expect(screen.getByLabelText("Activity log")).toHaveValue("90")
+    expect(screen.getByLabelText("Run time limit")).toHaveValue("")
+    expect(
+      screen.getByText("Up to $100, the install Admin's limit")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/For Acme production\. Changes here never touch/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled()
+  })
+
+  it("is listed only for an Admin", async () => {
+    open({}, "editor")
+    const nav = await screen.findByRole("navigation", {
+      name: "Settings sections",
+    })
+    expect(
+      within(nav).queryByRole("link", { name: "Workspace" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("sends only what changed and leaves the rest alone", async () => {
+    const { user, calls } = open({
+      "PATCH /workspace": { ...acme, name: "Acme prod" },
+      "PATCH /workspace/settings": acme,
+    })
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.type(name, "Acme prod")
+    const spend = screen.getByLabelText("Spend a day")
+    await user.clear(spend)
+    await user.type(spend, "75")
+    await user.clear(screen.getByLabelText("Run time limit"))
+    await user.type(screen.getByLabelText("Run time limit"), "30")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() =>
+      expect(calls("PATCH", "/workspace/settings")).toHaveLength(1)
+    )
+    expect(calls("PATCH", "/workspace")[0]?.body).toEqual({ name: "Acme prod" })
+    expect(calls("PATCH", "/workspace/settings")[0]?.body).toEqual({
+      settings: {
+        agent_daily_max_cost_usd: "75",
+        agent_run_timeout: "30m",
+      },
+    })
+    expect(
+      await screen.findByText("Saved the workspace settings")
+    ).toBeInTheDocument()
+  })
+
+  it("sends null for a field that was emptied", async () => {
+    const { user, calls } = open({ "PATCH /workspace/settings": acme })
+    await user.clear(await screen.findByLabelText("Spend a run"))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() =>
+      expect(calls("PATCH", "/workspace/settings")).toHaveLength(1)
+    )
+    expect(calls("PATCH", "/workspace/settings")[0]?.body).toEqual({
+      settings: { agent_run_max_cost_usd: null },
+    })
+    expect(calls("PATCH", "/workspace")).toHaveLength(0)
+  })
+
+  it("refuses a daily spend above the limit before sending", async () => {
+    const { user, calls } = open()
+    const spend = await screen.findByLabelText("Spend a day")
+    await user.clear(spend)
+    await user.type(spend, "150")
+    expect(
+      await screen.findByText("At most $100, the install Admin's limit.")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    expect(calls("PATCH", "/workspace/settings")).toHaveLength(0)
+  })
+
+  it("discards an edit", async () => {
+    const { user } = open()
+    const name = await screen.findByLabelText("Name")
+    await user.type(name, " two")
+    expect(name).toHaveValue("Acme production two")
+    await user.click(screen.getByRole("button", { name: "Discard" }))
+    expect(name).toHaveValue("Acme production")
+  })
+
+  it("shows a setting from the environment read only", async () => {
+    open({
+      "GET /workspace/settings": {
+        ...acme,
+        settings: [
+          entry(
+            "agent_daily_max_cost_usd",
+            "20",
+            "environment",
+            "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
+          ),
+          ...acme.settings.filter(
+            (each) => each.key !== "agent_daily_max_cost_usd"
+          ),
+        ],
+      },
+    })
+    const spend = await screen.findByLabelText("Spend a day")
+    expect(spend).toBeDisabled()
+    expect(spend).toHaveValue("20")
+    expect(
+      screen.getAllByText("Set by the server's environment").length
+    ).toBeGreaterThanOrEqual(2)
+    expect(
+      screen.getByText("SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD")
+    ).toBeInTheDocument()
+  })
+
+  it("says why a save was refused and keeps the edit", async () => {
+    const { user } = open({
+      "PATCH /workspace/settings": problem(
+        422,
+        "over_limit",
+        "Above the limit"
+      ),
+    })
+    const spend = await screen.findByLabelText("Spend a run")
+    await user.clear(spend)
+    await user.type(spend, "3")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    expect(
+      await screen.findByText(
+        "The daily spend is above the limit set for this workspace."
+      )
+    ).toBeInTheDocument()
+    expect(spend).toHaveValue("3")
+  })
+
+  it("renames only after the settings were saved", async () => {
+    const { user, calls } = open({
+      "PATCH /workspace": { ...acme, name: "Acme prod" },
+      "PATCH /workspace/settings": problem(422, "over_limit", "Above"),
+    })
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.type(name, "Acme prod")
+    const spend = screen.getByLabelText("Spend a run")
+    await user.clear(spend)
+    await user.type(spend, "3")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await screen.findByText(
+      "The daily spend is above the limit set for this workspace."
+    )
+    expect(calls("PATCH", "/workspace")).toHaveLength(0)
+  })
+
+  it("says when the settings cannot be loaded", async () => {
+    open({ "GET /workspace/settings": problem(500, "internal", "Down") })
+    expect(
+      await screen.findByText("Could not load the workspace settings")
+    ).toBeInTheDocument()
+  })
+})

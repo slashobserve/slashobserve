@@ -637,6 +637,19 @@ func (q *Queries) CountAgentRequestsBy(ctx context.Context, arg CountAgentReques
 	return total, err
 }
 
+const countBuiltinRunsStartedSince = `-- name: CountBuiltinRunsStartedSince :one
+SELECT count(*)::bigint FROM agent_requests
+WHERE assigned_kind = 'builtin' AND started_at >= $1
+  AND coalesce(failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread')
+`
+
+func (q *Queries) CountBuiltinRunsStartedSince(ctx context.Context, since pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, countBuiltinRunsStartedSince, since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countQueuedAgentRequestsBefore = `-- name: CountQueuedAgentRequestsBefore :one
 SELECT count(*) FROM agent_requests
 WHERE status = 'queued' AND (created_at, id) < ($1::timestamptz, $2::uuid)

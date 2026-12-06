@@ -269,6 +269,7 @@ The cloud metadata addresses are every link-local address (which covers `169.254
   A datasource whose domain was removed shows Unavailable until the domain is allowed again or the address is changed.
   The same happens when `SLASHOBSERVE_OUTBOUND_DOMAINS` now locks the list and the address is an IP address or a single-label host.
 - The server holds at most 100 datasources added in the app, and the 101st is refused with `422 too_many_datasources`.
+- An install can set a lower [limit](../operate/workspace-settings.md#limits-on-a-workspace) for a workspace, and an Admin who adds a datasource past it gets `422 datasource_limit` with the limit in the message.
 
 ### CLI
 

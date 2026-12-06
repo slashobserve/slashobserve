@@ -157,6 +157,9 @@ The Breaking changes below affect how revisions and investigations end, panel se
   Request lines, the `database ready` line and lines logged within a run or a scheduled job carry `workspace_id`.
 - The composer names things inline: `#` inserts a service, dashboard, panel, datasource or saved search as a token, a mention becomes a token, a time phrase such as "last hour" or "yesterday 9 to 11" becomes a chip that takes the place of the page's time, a token you cannot read shows amber with **Ask for access** and is never sent, and a **Run kind** chip infers Ask, Investigate or Revise from your words with the agent's own word rules, read from `spec/route/words.json`; what is sent stays text.
 - The composer's **Model** menu picks the model and its effort together: models are grouped by provider, an **Effort** row sits under them, and a turn, a queued follow-up and a reply that asks the agent send `model` and `effort`; the browser keeps your pick, and the menu is hidden when the server offers one model with no effort choice.
+- Workspace settings for an Admin: a Workspace settings page, `GET` and `PATCH /api/v1/workspace/settings`, `PATCH /api/v1/workspace`, `observe workspace settings`, `set` and `reset`, and `observe workspace rename` change the workspace's name, agent limits and activity retention in one audited step (`workspace.settings_update`, `workspace.rename`); a value set in the environment stays read only.
+  Limits per workspace cap its datasources, its built-in agent runs a day and its daily spend; a built-in run past the runs limit fails as `daily_run_limit`.
+  `SLASHOBSERVE_PROVISION_DIR/<slug>/` provisions the datasources, service accounts, MCP sources and dashboards of each other served workspace, and the first workspace's files are unchanged.
 
 ### Changed
 
