@@ -114,7 +114,7 @@ Any other `http` address is refused with `refusing plain http to <host>: use htt
 An address with credentials, a query or a fragment in it is refused too.
 The CLI drops the default ports `:443` and `:80` and a trailing `/`, and it keeps a path prefix.
 
-`observe logout` removes the saved key and the person sign-in below, and keeps the saved server.
+`observe logout` removes the saved key, its workspace and the person sign-in below, and keeps the saved server.
 The key stays valid on the server until someone revokes it.
 
 ### Sign in as a person
@@ -138,12 +138,57 @@ The result is a person token, saved in `cli.json` under `person` with the server
 It works only for the workspaces, members and install-admins commands and `audit search --install` and `audit show --install`; every other command keeps using your key, and a request outside that scope answers `person_token_scope`.
 It lasts 12 hours by default, as the server's `SLASHOBSERVE_CLI_SESSION_TTL` sets, and is not renewed: run `observe login --browser` again when it expires.
 
-- `observe login --browser` keeps a saved key for the same server, and drops it when it signs in to another server.
+- `observe login --browser` keeps a saved key for the same server, and drops it and its workspace when it signs in to another server.
 - `observe login` with a key keeps the person sign-in for the same server, and drops it for another server.
 - The CLI sends the person token only to the server it was saved for.
 - `observe logout` ends the person sign-in on the server too.
   When the server cannot be reached, the CLI forgets the token anyway and says when it ends by itself.
 - Deactivation and **Sign out everywhere** end it as well.
+
+A person sign-in covers the whole server, so `observe login --browser` ignores `--workspace` and `OBSERVE_WORKSPACE`.
+The workspaces, members and install-admins commands go to the server's own address, even with a key from `--token` or `OBSERVE_TOKEN` and a workspace named.
+
+### A second workspace
+
+A server can serve several workspaces, each at its own address, `https://observe.example.com/w/<slug>`.
+A service-account key belongs to one workspace, and the CLI sends it to that workspace's address.
+
+On such a server, `login` asks the server which workspace the key belongs to and saves its slug in `cli.json` next to the server and the key.
+It then prints `Signed in to https://observe.example.com/w/<slug> as <key name>`.
+On a server of one workspace it saves no workspace, and every call goes to the server's own address as before.
+
+To name the workspace yourself, pass `--workspace <slug>`, set `OBSERVE_WORKSPACE`, or give the workspace's address as the server:
+
+```sh
+observe login --server https://observe.example.com --workspace payments
+observe login --server https://observe.example.com/w/payments
+```
+
+`login` then checks the key under that workspace.
+When the key is valid on the server but belongs to another workspace, it says `that key belongs to another workspace than <slug>`.
+When the key is not valid anywhere, it says `the server did not accept that key`, and for a slug the server does not serve, `the server serves no workspace <slug>; check the slug`.
+A server address and `--workspace` that name two different workspaces exit 2.
+
+The CLI keeps one saved server, workspace and key.
+To work in a second workspace from one shell, give that shell the second workspace's key and slug:
+
+```sh
+export OBSERVE_SERVER=https://observe.example.com
+export OBSERVE_WORKSPACE=payments
+export OBSERVE_TOKEN=<a key of the payments workspace>
+```
+
+The saved workspace goes only with the saved key.
+A key from `--token` or `OBSERVE_TOKEN` uses the workspace from `--workspace`, `OBSERVE_WORKSPACE` or the server address, or none.
+Naming another workspace than the saved key's fails with `the saved key belongs to workspace <slug>; pass --token, or run observe login --workspace <other>`.
+
+A `cli.json` from an older CLI whose server is a workspace's address, with a key and no workspace, is read as the server and that workspace, so the key keeps going to its workspace.
+
+The links the CLI prints, `observe open` and `observe doctor` use the workspace's address, the saved key's workspace included.
+
+`observe workspaces mine` lists the workspaces you belong to, with each one's role, state and address.
+With a key it lists the key's one workspace, and with no key it uses your `observe login --browser` sign-in.
+The call is `GET /api/v1/me/workspaces`, which answers only at the server's own address, so the CLI sends it there whatever the workspace.
 
 ## Send a prompt
 
@@ -2164,7 +2209,7 @@ observe workspace rename "Platform"
 ### Workspaces, members and install Admins
 
 `observe workspaces`, `observe members` and `observe install-admins` manage an install with several workspaces, as [Workspaces](../operate/workspaces.md) describes.
-They need an install Admin signed in with `observe login --browser` (see [Sign in as a person](#sign-in-as-a-person)); a service-account key never reaches them.
+Apart from `workspaces mine`, they need an install Admin signed in with `observe login --browser` (see [Sign in as a person](#sign-in-as-a-person)); a service-account key never reaches them.
 
 ```sh
 observe workspaces list
@@ -2173,6 +2218,7 @@ observe install-admins list
 observe members set <workspace id> <person id> --role admin
 ```
 
+- `workspaces mine` lists the workspaces you belong to, with your key or, when there is none, your person sign-in, as [A second workspace](#a-second-workspace) describes.
 - `workspaces list` prints each workspace's id, slug, name, state, number of members and when it was created.
 - `workspaces create <slug> --name <name>` creates an empty workspace, and `workspaces rename <workspace id> <name>` changes its name.
 - `workspaces suspend <workspace id>` and `workspaces resume <workspace id>` stop and start serving it.
@@ -2225,6 +2271,7 @@ The CLI reads its settings in this order: flags, the environment, then the saved
 | Setting | Flag | Environment variable |
 | --- | --- | --- |
 | Server | `--server` | `OBSERVE_SERVER` |
+| Workspace | `--workspace` | `OBSERVE_WORKSPACE` |
 | Key | `--token` | `OBSERVE_TOKEN` |
 
 Prefer `OBSERVE_TOKEN` to `--token`, since flags end up in shell history and the process list.
@@ -2238,6 +2285,7 @@ Details of the saved file:
 - The file is `$XDG_CONFIG_HOME/slashobserve/cli.json` when that variable is an absolute path, else `~/.config/slashobserve/cli.json`.
 - The file has mode 0600 and its directory 0700.
 - Two server addresses match when their scheme, host and path match, with the default ports dropped.
+- A server address ending in `/w/<slug>` is saved as the server and the workspace apart, so `server` never holds a workspace path.
 
 `observe version`, or `--version`, prints the CLI's version, which is `dev` for a binary built without a version.
 `--json` has no effect on local commands: `skill install`, `completion` and `version`.
@@ -2249,6 +2297,7 @@ These flags work on every command.
 | Flag | Meaning |
 | --- | --- |
 | `--server` | The server address. |
+| `--workspace` | The workspace's slug, on a server that serves several. |
 | `--token` | The service-account key. |
 | `--json` | Print the API response body instead of text. |
 | `-q`, `--quiet` | Hide progress and confirmations. Results and errors still print. |
@@ -2435,6 +2484,7 @@ Every command also takes the global flags.
 | --- | --- |
 | `login` | `--with-token` |
 | `logout` | None. |
+| `workspaces mine` | None. |
 | `version` | None. |
 | `open [<id or address>]` | None. |
 | `doctor` | None. |

@@ -133,12 +133,12 @@ func TestConfigAndSignIn(t *testing.T) {
 			files: map[string]string{config: `{"theme":"dark","token":"old"}`},
 			args:  []string{"login", "--server", "{server}/", "--with-token"},
 			stdin: testKey + "\n",
-			calls: []call{{req: "GET me", reply: `{"name":"Deploy bot","kind":"service_account"}`}},
+			calls: []call{{req: "GET me", reply: `{"name":"Deploy bot","kind":"service_account"}`}, {req: "GET instance", reply: `{"workspace_mode":"single"}`}},
 			out:   "Signed in to {server} as Deploy bot\n",
 			want:  map[string]string{config: "{\n  \"server\": \"{server}\",\n  \"theme\": \"dark\",\n  \"token\": \"" + testKey + "\"\n}\n"},
 		},
-		{name: "login --json prints the caller", bare: true, env: withEnv("OBSERVE_SERVER", "{server}"), args: []string{"login", "--with-token", "--json"}, stdin: testKey, calls: []call{{req: "GET me", reply: `{"name":"Bot"}`}}, out: "{reply:0}\n"},
-		{name: "login uses the saved server", bare: true, env: xdg, files: map[string]string{config: `{"server":"{server}"}`}, args: []string{"login", "--with-token", "-q"}, stdin: testKey, calls: []call{{req: "GET me", reply: `{"name":"Bot"}`}}},
+		{name: "login --json prints the caller", bare: true, env: withEnv("OBSERVE_SERVER", "{server}"), args: []string{"login", "--with-token", "--json"}, stdin: testKey, calls: []call{{req: "GET me", reply: `{"name":"Bot"}`}, {req: "GET instance", reply: `{"workspace_mode":"single"}`}}, out: "{reply:0}\n"},
+		{name: "login uses the saved server", bare: true, env: xdg, files: map[string]string{config: `{"server":"{server}"}`}, args: []string{"login", "--with-token", "-q"}, stdin: testKey, calls: []call{{req: "GET me", reply: `{"name":"Bot"}`}, {req: "GET instance", reply: `{"version":"v1"}`}}},
 		{name: "login refuses a key the server rejects", bare: true, env: xdg, args: []string{"login", "--server", "{server}", "--with-token"}, stdin: testKey, calls: []call{{req: "GET me", status: 401, reply: `{"error":"no","code":"unauthorized"}`}}, code: 1, err: "the server did not accept that key\n"},
 		{name: "login needs a home for its config", bare: true, env: map[string]string{"XDG_CONFIG_HOME": "", "HOME": ""}, args: []string{"login", "--server", "{server}", "--with-token"}, stdin: testKey, code: 1, err: "find the config directory: $HOME is not defined\n"},
 		{name: "logout needs a home for its config", bare: true, env: map[string]string{"XDG_CONFIG_HOME": "", "HOME": ""}, args: []string{"logout"}, code: 1, err: "find the config directory: $HOME is not defined\n"},
@@ -158,7 +158,7 @@ func TestConfigAndSignIn(t *testing.T) {
 		{name: "login refuses a key with spaces", bare: true, env: xdg, args: []string{"login", "--server", "{server}", "--with-token"}, stdin: "a b", code: 2, err: "the key contains characters a key never has\n"},
 		{name: "login needs a server", bare: true, env: xdg, args: []string{"login", "--with-token"}, code: 1, err: errNoServer + "\n"},
 		{name: "login reports a config it cannot read", bare: true, env: xdg, files: map[string]string{config: `1`}, args: []string{"login"}, code: 1, err: "{dir}/" + config + " is not a valid CLI config (fix or delete it): the top level must be an object\n"},
-		{name: "logout removes the key and keeps the server", bare: true, env: withEnv("OBSERVE_TOKEN", "x"), files: map[string]string{config: `{"server":"https://a.example","token":"k"}`}, args: []string{"logout"}, out: "Signed out; the key stays valid until it is revoked on the server\n", err: "OBSERVE_TOKEN is still set in the environment\n", want: map[string]string{config: "{\n  \"server\": \"https://a.example\"\n}\n"}},
+		{name: "logout removes the key and keeps the server", bare: true, env: withEnv("OBSERVE_TOKEN", "x"), files: map[string]string{config: `{"server":"https://a.example","workspace":"acme","token":"k"}`}, args: []string{"logout"}, out: "Signed out; the key stays valid until it is revoked on the server\n", err: "OBSERVE_TOKEN is still set in the environment\n", want: map[string]string{config: "{\n  \"server\": \"https://a.example\"\n}\n"}},
 		{name: "logout without a key says so", bare: true, env: xdg, args: []string{"logout"}, out: "No saved key\n"},
 		{name: "logout reports a bad config", bare: true, env: xdg, files: map[string]string{config: `x`}, args: []string{"logout"}, code: 1, err: "{dir}/" + config + " is not a valid CLI config (fix or delete it): invalid character 'x' looking for beginning of value\n"},
 	})
@@ -227,13 +227,13 @@ func TestDoctorComparesReleaseVersions(t *testing.T) {
 		{req: "GET agent", reply: `{"available":true,"model":"m1"}`},
 	})
 	var stdout, stderr bytes.Buffer
-	a := &app{std: IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, version: "v1.2.0", token: testKey}
+	a := &app{std: IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, version: "v1.2.0", server: f.srv.URL, token: testKey}
 	base, err := normalizeServer(f.srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.version = "1.2.0"
-	got := a.diagnose(t.Context(), base.String(), a.keylessClient(base))
+	got := a.diagnose(t.Context(), base.String(), a.keylessClient(address{root: base}))
 	want := doctorReport{OK: false, Checks: []checkResult{
 		{"server", checkOK, base.String() + " is ready"},
 		{"key", checkOK, "Bot (service_account)"},

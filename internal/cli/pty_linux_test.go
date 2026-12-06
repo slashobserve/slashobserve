@@ -63,7 +63,7 @@ func terminalOutput(t *testing.T, columns uint16) (*os.File, func() string) {
 func TestLoginReadsAKeyTypedAtATerminal(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	f := newFake(t, dir, []call{{req: "GET me", reply: `{"name":"Bot"}`}})
+	f := newFake(t, dir, []call{{req: "GET me", reply: `{"name":"Bot"}`}, {req: "GET instance", reply: `{"workspace_mode":"single"}`}})
 	master, tty := openTerminal(t)
 	if _, err := master.WriteString(testKey + "\n"); err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestLoginReportsAConfigDirectoryItCannotCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	f := newFake(t, dir, []call{{req: "GET me", reply: `{"name":"Bot"}`}})
+	f := newFake(t, dir, []call{{req: "GET me", reply: `{"name":"Bot"}`}, {req: "GET instance", reply: `{"workspace_mode":"single"}`}})
 	var out, errOut bytes.Buffer
 	code := Main([]string{"login", "--server", f.srv.URL, "--with-token"}, IO{In: strings.NewReader(testKey), Out: &out, Err: &errOut}, "test")
 	if code != 1 || errOut.String() != "create "+dir+"/slashobserve: mkdir "+dir+"/slashobserve: file exists\n" {
