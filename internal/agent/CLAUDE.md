@@ -41,6 +41,8 @@
 
 ## Builds
 
+- A create run (`Run.Mode` create) must have called `find_existing` before `create_dashboard` or `create_observation`, unless its request chose `build_new`: `existingCheckRefusal` (`find_existing.go`) refuses with `check_existing_first` from `createRunAllowed` and the run branch of `create_observation`, reading `Run.ExistingChecked` from the run state.
+  The check that ran lifts it, not what it found; revise and investigate runs, imports and MCP calls outside a run are never held to it.
 - `finish`, `planned_panels` and `row` exist only in the agent's schemas (the `build` variant), and the agent's `update_panels` takes one `upsert` item.
 - A build save adds or changes at most one non-row panel (`onePanelPerSave`).
 - The server owns every build position: body `x` and `y` are ignored, an unchanged panel keeps its `gridPos`, and `place` (`place.go`) places new, resized or re-rowed panels through a panel patch.

@@ -585,6 +585,7 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
+	ctx = WithBuildNew(ctx, row.BuildNew)
 	ctx = withRerunOf(ctx, row.RerunOf)
 	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String})
 	return WithScope(ctx, RunScopeOf(row))

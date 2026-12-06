@@ -42,6 +42,7 @@ type Service struct {
 	threads      ThreadReader
 	answerReads  AnswerReadRecorder
 	names        DatasourceNames
+	existing     ExistingResolver
 	logger       *slog.Logger
 }
 
@@ -80,6 +81,7 @@ type SaveInput struct {
 	AgentRequestID  pgtype.UUID
 	DashboardID     pgtype.UUID
 	AskDashboardID  pgtype.UUID
+	Existing        []ExistingItem
 	FolderID        pgtype.UUID
 	Title, Markdown string
 	Evidence        []spec.Panel
@@ -273,7 +275,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (F
 		f.Folder = &folder
 	}
 	f.Abilities = abilities
-	return s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
+	return s.resolved(ctx, by, f)
 }
 
 func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (Finding, error) {
@@ -317,8 +319,16 @@ func (s *Service) ForRequest(ctx context.Context, by auth.Principal, requestID p
 	case err != nil:
 		return Finding{}, false, err
 	}
-	f, err = s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
+	f, err = s.resolved(ctx, by, f)
 	return f, err == nil, err
+}
+
+func (s *Service) resolved(ctx context.Context, by auth.Principal, f Finding) (Finding, error) {
+	f, err := s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
+	if err != nil {
+		return Finding{}, err
+	}
+	return s.existingIfViewable(ctx, by, f), nil
 }
 
 func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Finding) (Finding, error) {

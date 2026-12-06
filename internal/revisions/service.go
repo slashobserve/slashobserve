@@ -54,7 +54,8 @@ type Service struct {
 	sweepEvery   time.Duration
 
 	datasourceReadable DatasourceReadable
-	dailyMaxCostUSD    float64
+	savedAgents        SavedAgents
+	settings           Settings
 	catalogue          catalogue.Catalogue
 	queuedKick         chan pgtype.UUID
 }
@@ -326,6 +327,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		RerunOf:          rerunOf(ctx),
 		Model:            s.modelColumn(ctx, Assignee{}),
 		Effort:           s.effortColumn(ctx, Assignee{}),
+		BuildNew:         buildNewColumn(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")

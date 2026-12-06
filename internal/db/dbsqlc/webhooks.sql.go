@@ -55,7 +55,7 @@ WHERE id = (
   FOR UPDATE SKIP LOCKED
   LIMIT 1
 )
-RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format
+RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format, workspace_id
 `
 
 type ClaimWebhookParams struct {
@@ -87,6 +87,7 @@ func (q *Queries) ClaimWebhook(ctx context.Context, arg ClaimWebhookParams) (Web
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -172,7 +173,7 @@ func (q *Queries) FailWebhook(ctx context.Context, arg FailWebhookParams) (int64
 }
 
 const getWebhook = `-- name: GetWebhook :one
-SELECT w.id, w.name, w.url, w.secret_ciphertext, w.event_types, w.owner_kind, w.owner_id, w.cursor_xid, w.cursor_seq, w.consecutive_failures, w.next_attempt_at, w.lease_id, w.leased_by, w.lease_until, w.disabled_at, w.disabled_reason, w.created_at, w.updated_at, w.format, coalesce(u.name, sa.name, '')::text AS owner_name
+SELECT w.id, w.name, w.url, w.secret_ciphertext, w.event_types, w.owner_kind, w.owner_id, w.cursor_xid, w.cursor_seq, w.consecutive_failures, w.next_attempt_at, w.lease_id, w.leased_by, w.lease_until, w.disabled_at, w.disabled_reason, w.created_at, w.updated_at, w.format, w.workspace_id, coalesce(u.name, sa.name, '')::text AS owner_name
 FROM webhooks w
 LEFT JOIN users u ON w.owner_kind = 'user' AND u.id = w.owner_id
 LEFT JOIN service_accounts sa ON w.owner_kind = 'service_account' AND sa.id = w.owner_id
@@ -199,6 +200,7 @@ type GetWebhookRow struct {
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
 	Format              string
+	WorkspaceID         pgtype.UUID
 	OwnerName           string
 }
 
@@ -225,13 +227,14 @@ func (q *Queries) GetWebhook(ctx context.Context, id pgtype.UUID) (GetWebhookRow
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.WorkspaceID,
 		&i.OwnerName,
 	)
 	return i, err
 }
 
 const getWebhookForSkip = `-- name: GetWebhookForSkip :one
-SELECT w.id, w.name, w.url, w.secret_ciphertext, w.event_types, w.owner_kind, w.owner_id, w.cursor_xid, w.cursor_seq, w.consecutive_failures, w.next_attempt_at, w.lease_id, w.leased_by, w.lease_until, w.disabled_at, w.disabled_reason, w.created_at, w.updated_at, w.format, coalesce(w.lease_until >= clock_timestamp(), false)::boolean AS leased
+SELECT w.id, w.name, w.url, w.secret_ciphertext, w.event_types, w.owner_kind, w.owner_id, w.cursor_xid, w.cursor_seq, w.consecutive_failures, w.next_attempt_at, w.lease_id, w.leased_by, w.lease_until, w.disabled_at, w.disabled_reason, w.created_at, w.updated_at, w.format, w.workspace_id, coalesce(w.lease_until >= clock_timestamp(), false)::boolean AS leased
 FROM webhooks w
 WHERE w.id = $1
 FOR UPDATE
@@ -265,13 +268,14 @@ func (q *Queries) GetWebhookForSkip(ctx context.Context, id pgtype.UUID) (GetWeb
 		&i.Webhook.CreatedAt,
 		&i.Webhook.UpdatedAt,
 		&i.Webhook.Format,
+		&i.Webhook.WorkspaceID,
 		&i.Leased,
 	)
 	return i, err
 }
 
 const getWebhookForUpdate = `-- name: GetWebhookForUpdate :one
-SELECT id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format FROM webhooks WHERE id = $1 FOR UPDATE
+SELECT id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format, workspace_id FROM webhooks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWebhookForUpdate(ctx context.Context, id pgtype.UUID) (Webhook, error) {
@@ -297,6 +301,7 @@ func (q *Queries) GetWebhookForUpdate(ctx context.Context, id pgtype.UUID) (Webh
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -304,7 +309,7 @@ func (q *Queries) GetWebhookForUpdate(ctx context.Context, id pgtype.UUID) (Webh
 const insertWebhook = `-- name: InsertWebhook :one
 INSERT INTO webhooks (id, name, url, format, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format
+RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format, workspace_id
 `
 
 type InsertWebhookParams struct {
@@ -354,6 +359,7 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (W
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -361,7 +367,7 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (W
 const insertWebhookDelivery = `-- name: InsertWebhookDelivery :one
 INSERT INTO webhook_deliveries (webhook_id, delivery_id, event_type, activity_seq, duration_ms, status_code, outcome, error_code)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, webhook_id, delivery_id, event_type, activity_seq, attempted_at, duration_ms, status_code, outcome, error_code
+RETURNING id, webhook_id, delivery_id, event_type, activity_seq, attempted_at, duration_ms, status_code, outcome, error_code, workspace_id
 `
 
 type InsertWebhookDeliveryParams struct {
@@ -398,12 +404,13 @@ func (q *Queries) InsertWebhookDelivery(ctx context.Context, arg InsertWebhookDe
 		&i.StatusCode,
 		&i.Outcome,
 		&i.ErrorCode,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const listWebhookDeliveries = `-- name: ListWebhookDeliveries :many
-SELECT id, webhook_id, delivery_id, event_type, activity_seq, attempted_at, duration_ms, status_code, outcome, error_code FROM webhook_deliveries
+SELECT id, webhook_id, delivery_id, event_type, activity_seq, attempted_at, duration_ms, status_code, outcome, error_code, workspace_id FROM webhook_deliveries
 WHERE webhook_id = $1
   AND ($2::bigint IS NULL OR id < $2::bigint)
 ORDER BY id DESC
@@ -436,6 +443,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 			&i.StatusCode,
 			&i.Outcome,
 			&i.ErrorCode,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -448,7 +456,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 }
 
 const listWebhooks = `-- name: ListWebhooks :many
-SELECT w.id, w.name, w.url, w.secret_ciphertext, w.event_types, w.owner_kind, w.owner_id, w.cursor_xid, w.cursor_seq, w.consecutive_failures, w.next_attempt_at, w.lease_id, w.leased_by, w.lease_until, w.disabled_at, w.disabled_reason, w.created_at, w.updated_at, w.format, coalesce(u.name, sa.name, '')::text AS owner_name
+SELECT w.id, w.name, w.url, w.secret_ciphertext, w.event_types, w.owner_kind, w.owner_id, w.cursor_xid, w.cursor_seq, w.consecutive_failures, w.next_attempt_at, w.lease_id, w.leased_by, w.lease_until, w.disabled_at, w.disabled_reason, w.created_at, w.updated_at, w.format, w.workspace_id, coalesce(u.name, sa.name, '')::text AS owner_name
 FROM webhooks w
 LEFT JOIN users u ON w.owner_kind = 'user' AND u.id = w.owner_id
 LEFT JOIN service_accounts sa ON w.owner_kind = 'service_account' AND sa.id = w.owner_id
@@ -475,6 +483,7 @@ type ListWebhooksRow struct {
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
 	Format              string
+	WorkspaceID         pgtype.UUID
 	OwnerName           string
 }
 
@@ -507,6 +516,7 @@ func (q *Queries) ListWebhooks(ctx context.Context) ([]ListWebhooksRow, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Format,
+			&i.WorkspaceID,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err
@@ -520,11 +530,11 @@ func (q *Queries) ListWebhooks(ctx context.Context) ([]ListWebhooksRow, error) {
 }
 
 const lockWebhooks = `-- name: LockWebhooks :exec
-SELECT pg_advisory_xact_lock(hashtextextended('webhooks', 0))
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-func (q *Queries) LockWebhooks(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockWebhooks)
+func (q *Queries) LockWebhooks(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockWebhooks, key)
 	return err
 }
 
@@ -606,7 +616,7 @@ UPDATE webhooks
 SET secret_ciphertext = $1,
   updated_at = now()
 WHERE id = $2
-RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format
+RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format, workspace_id
 `
 
 type SetWebhookSecretParams struct {
@@ -637,6 +647,7 @@ func (q *Queries) SetWebhookSecret(ctx context.Context, arg SetWebhookSecretPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -685,7 +696,7 @@ SET name = $1,
   lease_until = CASE WHEN $11::boolean THEN NULL ELSE lease_until END,
   updated_at = now()
 WHERE id = $12
-RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format
+RETURNING id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq, consecutive_failures, next_attempt_at, lease_id, leased_by, lease_until, disabled_at, disabled_reason, created_at, updated_at, format, workspace_id
 `
 
 type UpdateWebhookParams struct {
@@ -739,6 +750,7 @@ func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (W
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

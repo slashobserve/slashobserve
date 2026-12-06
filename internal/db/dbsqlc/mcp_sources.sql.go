@@ -58,7 +58,7 @@ func (q *Queries) DeleteMCPSourceTools(ctx context.Context, sourceID pgtype.UUID
 }
 
 const getMCPSource = `-- name: GetMCPSource :one
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries FROM mcp_sources WHERE uid = $1
+SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources WHERE uid = $1
 `
 
 func (q *Queries) GetMCPSource(ctx context.Context, uid string) (McpSource, error) {
@@ -81,12 +81,13 @@ func (q *Queries) GetMCPSource(ctx context.Context, uid string) (McpSource, erro
 		&i.UpdatedAt,
 		&i.AllowPrivate,
 		&i.Discoveries,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getMCPSourceTool = `-- name: GetMCPSourceTool :one
-SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only FROM mcp_source_tools WHERE source_id = $1 AND name = $2 FOR UPDATE
+SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id FROM mcp_source_tools WHERE source_id = $1 AND name = $2 FOR UPDATE
 `
 
 type GetMCPSourceToolParams struct {
@@ -113,6 +114,7 @@ func (q *Queries) GetMCPSourceTool(ctx context.Context, arg GetMCPSourceToolPara
 		&i.UpdatedAt,
 		&i.ReadOnly,
 		&i.SeenReadOnly,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -120,7 +122,7 @@ func (q *Queries) GetMCPSourceTool(ctx context.Context, arg GetMCPSourceToolPara
 const insertMCPSource = `-- name: InsertMCPSource :one
 INSERT INTO mcp_sources (id, uid, name, description, url, audience, secret_header, secret, provisioned, allow_private, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries
+RETURNING id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id
 `
 
 type InsertMCPSourceParams struct {
@@ -169,6 +171,7 @@ func (q *Queries) InsertMCPSource(ctx context.Context, arg InsertMCPSourceParams
 		&i.UpdatedAt,
 		&i.AllowPrivate,
 		&i.Discoveries,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -204,7 +207,7 @@ func (q *Queries) ListMCPSourceToolCounts(ctx context.Context) ([]ListMCPSourceT
 }
 
 const listMCPSourceTools = `-- name: ListMCPSourceTools :many
-SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only FROM mcp_source_tools WHERE source_id = $1 ORDER BY name COLLATE "C"
+SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id FROM mcp_source_tools WHERE source_id = $1 ORDER BY name COLLATE "C"
 `
 
 func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) ([]McpSourceTool, error) {
@@ -232,6 +235,7 @@ func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) 
 			&i.UpdatedAt,
 			&i.ReadOnly,
 			&i.SeenReadOnly,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -244,7 +248,7 @@ func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) 
 }
 
 const listMCPSources = `-- name: ListMCPSources :many
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries FROM mcp_sources ORDER BY uid
+SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources ORDER BY uid
 `
 
 func (q *Queries) ListMCPSources(ctx context.Context) ([]McpSource, error) {
@@ -273,6 +277,7 @@ func (q *Queries) ListMCPSources(ctx context.Context) ([]McpSource, error) {
 			&i.UpdatedAt,
 			&i.AllowPrivate,
 			&i.Discoveries,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -285,7 +290,7 @@ func (q *Queries) ListMCPSources(ctx context.Context) ([]McpSource, error) {
 }
 
 const lockMCPSource = `-- name: LockMCPSource :one
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries FROM mcp_sources WHERE uid = $1 FOR UPDATE
+SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources WHERE uid = $1 FOR UPDATE
 `
 
 func (q *Queries) LockMCPSource(ctx context.Context, uid string) (McpSource, error) {
@@ -308,16 +313,17 @@ func (q *Queries) LockMCPSource(ctx context.Context, uid string) (McpSource, err
 		&i.UpdatedAt,
 		&i.AllowPrivate,
 		&i.Discoveries,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const lockMCPSourceCount = `-- name: LockMCPSourceCount :exec
-SELECT pg_advisory_xact_lock(hashtextextended('mcp_sources:count', 0))
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-func (q *Queries) LockMCPSourceCount(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockMCPSourceCount)
+func (q *Queries) LockMCPSourceCount(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockMCPSourceCount, key)
 	return err
 }
 
@@ -415,7 +421,7 @@ SET name = $1, description = $2, url = $3, audience = $4, secret_header = $5, se
     failure = CASE WHEN $9::boolean THEN NULL ELSE failure END,
     updated_at = clock_timestamp()
 WHERE uid = $10
-RETURNING id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries
+RETURNING id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id
 `
 
 type UpdateMCPSourceParams struct {
@@ -462,6 +468,7 @@ func (q *Queries) UpdateMCPSource(ctx context.Context, arg UpdateMCPSourceParams
 		&i.UpdatedAt,
 		&i.AllowPrivate,
 		&i.Discoveries,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

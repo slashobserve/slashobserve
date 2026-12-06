@@ -16,7 +16,7 @@ The token is either a person's OAuth access token, which [Connect your own agent
 Add `<public url>/mcp` to an MCP client, approve it once in your browser, and the client acts as you.
 The steps below use Claude Code and a server at `https://observe.example.com`.
 For the demo stack, use `http://localhost:58080/mcp`.
-The **Connect an agent** button on the [Agents page](agents.md) shows the Claude Code command with your address filled in.
+The **Connect an agent** button on the [Agent Studio](agents.md) shows the Claude Code command with your address filled in.
 
 1. Add the server to Claude Code:
 
@@ -94,7 +94,7 @@ A refresh token that was already exchanged, and an authorization code that expir
 
 In the web app, open Settings, Connected agents.
 An Admin sees and disconnects everyone's connections in Settings, Agent access.
-The [Agents page](agents.md) lists the same connections with their mode and presence.
+The [Agent Studio](agents.md) lists the same connections with their mode and presence.
 
 Disconnecting a client also ends a run it already claimed: the run's token stops working at once, and the run ends when its lease lapses.
 In Claude Code, `claude mcp logout slashobserve` clears only the credentials Claude Code stored, so disconnect in Settings too.
@@ -333,8 +333,9 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Folders: `list_folders`, `create_folder` and `rename_folder`.
 - Pins: `pin_dashboard`, `unpin_dashboard` and `list_pinned_dashboards` manage the dashboards in a person's sidebar.
 - Home dashboard: `get_home_dashboard`, `set_home_dashboard` and `clear_home_dashboard`.
-- Search: `search_workspace` runs the workspace [search](search.md).
+- Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
+- Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md); deleting one is for the web app, the API and the CLI.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
 - Activity: `list_activity` reads the [activity](activity.md) log.
 - Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
@@ -368,7 +369,7 @@ Two kinds of credential can claim:
 
 The claim tools are `claim_run`, `report_run`, `finish_run`, `release_run` and `get_run_brief`; MCP lists them like any other tool.
 Connect as in [Connect your own agent](#connect-your-own-agent) or [Connect a bot with a service-account key](#connect-a-bot-with-a-service-account-key), and poll with `claim_run` while the agent is idle.
-An agent that polls shows as `listening` on the [Agents page](agents.md), and as `working` while it holds a run.
+An agent that polls shows as `listening` on the [Agent Studio](agents.md), and as `working` while it holds a run.
 
 The loop of an agent that takes runs:
 
@@ -430,6 +431,7 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 - The hypothesis ledger: with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, an investigate run has `note_hypotheses`, which a connected agent gets only in an investigate run with a run token, never outside a run; the run stores the ledger it was last given.
 - Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
 - The finding: in a run of SlashObserve's own agent, `save_finding` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
+  In a run that builds a new dashboard or creates an observation, `save_finding` also takes `existing`, up to 5 `{kind, id}` items that the run's `find_existing` listed; an item it did not list is refused with `invalid_request`, and the answer returns each one as it is now to readers who can view it.
   Both kinds of agent may send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
   Both may send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
 - Task types: SlashObserve's own agent sorts an investigation into a [task type](../concepts/investigate.md#task-types) and sends it once as `report_run`'s `task`; the run then lists only that type's tools, and a call to another tool answers `unknown_tool` with a line naming the run's tools; `list_more_tools`, offered only in such a run, offers every investigation tool for the rest of the run, so list the tools again after it.
@@ -471,7 +473,7 @@ Some results also carry a note after the content, which an agent reads like any 
 `get_run_brief` takes `run_id`, `attempt`, an optional `claim_epoch` and an optional `reason` (`restart`, `output_limit`, `pending`, `conflict`, `continue`, `renewed`, `call_timeout`, `no_finding` or `no_answer`) and answers `reason`, `build`, `brief` and `agent_state`.
 `brief` holds what SlashObserve's own agent writes the system text and first message of a model session from, as fields:
 
-- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `extra_calls`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none), `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`), `datasource_uids` and `services` (the run's scope, empty when it has none); an unset value is `null`.
+- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `extra_calls`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none), `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`), `datasource_uids` and `services` (the run's scope, empty when it has none), and `build_new` (true when the requester chose to build without the existing check, so do not call `find_existing`); an unset value is `null`.
   `extra_calls` is the model calls the requester added when continuing an investigation stopped at its budget, and 0 otherwise.
   `zone` is the `label` (such as `CET`, or `UTC-03:00` where the zone has no abbreviation) and `offset_seconds` east of UTC of `time_zone` at `as_of`, or at the time of the call without one, and `null` when `time_zone` is unset or not a known zone.
 - `current`: the dashboard version the run works on, with `dashboard_id`, `number`, `spec`, `unverified` and `conversion` (the import notes of that version), or `null`; for a suggest run it is the base version with the draft panel in it.
@@ -541,7 +543,7 @@ The presence is one of these:
 - `offline` otherwise.
 
 A connection's `mode` is `direct` by default.
-Its person can switch it to `propose` with `PATCH /api/v1/me/grants/{id}` and the body `{"mode": "propose"}`, and back with `direct`, or with the **Mode** menu on the [Agents page](agents.md#direct-and-propose-mode).
+Its person can switch it to `propose` with `PATCH /api/v1/me/grants/{id}` and the body `{"mode": "propose"}`, and back with `direct`, or with the **Mode** menu on the [Agent Studio](agents.md#direct-and-propose-mode).
 The change applies from the agent's next request, and no key or agent can change it.
 
 In propose mode:
@@ -600,12 +602,14 @@ The server uses the role of the key's service account, or of the person for an O
 | `create_folder` | Viewer |
 | `create_observation` | Viewer |
 | `create_public_link` | Viewer |
+| `create_saved_agent` | Viewer |
 | `diff_dashboard_versions` | Viewer |
 | `discard_block` | Viewer |
 | `discard_proposal` | Viewer |
 | `draft_query` | Viewer |
 | `duplicate_dashboard` | Viewer |
 | `edit_comment` | Viewer |
+| `find_existing` | Viewer |
 | `find_mcp_tools` | Viewer |
 | `finish_run` | Viewer |
 | `get_audit_event` | Admin |
@@ -620,6 +624,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `get_run` | Viewer |
 | `get_run_brief` | Viewer |
 | `get_run_build` | Viewer |
+| `get_saved_agent` | Viewer |
 | `get_schema` | Viewer |
 | `get_spec_guide` | Viewer |
 | `get_trace` | Viewer |
@@ -652,6 +657,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_public_links` | Viewer |
 | `list_rcas` | Viewer |
 | `list_runs` | Viewer |
+| `list_saved_agents` | Viewer |
 | `list_saved_searches` | Viewer |
 | `list_services` | Viewer |
 | `log_context` | Viewer |
@@ -664,6 +670,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `merge_proposal` | Viewer |
 | `move_dashboard` | Viewer |
 | `move_observation` | Viewer |
+| `pause_saved_agent` | Viewer |
 | `pin_dashboard` | Viewer |
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
@@ -684,8 +691,10 @@ The server uses the role of the key's service account, or of the person for an O
 | `resolve_comment` | Viewer |
 | `resolve_observation` | Viewer |
 | `restore_dashboard_version` | Viewer |
+| `resume_saved_agent` | Viewer |
 | `retry_run` | Viewer |
 | `run_dashboard_health` | Admin |
+| `run_saved_agent` | Viewer |
 | `sample_rows` | Viewer |
 | `save_run_answer` | Viewer |
 | `save_search` | Viewer |
@@ -707,6 +716,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `update_dashboard` | Viewer |
 | `update_observation` | Viewer |
 | `update_panels` | Viewer |
+| `update_saved_agent` | Viewer |
 | `update_saved_search` | Viewer |
 
 The lowest role is the one the web app needs for the same work, and folder access decides the rest, as in the web app.
@@ -736,7 +746,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range` and `query_instant` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
@@ -2003,6 +2013,19 @@ Runs the [search](search.md) of the workspace.
 - Each result has its `kind`, `id`, `title`, a plain-text `snippet`, the `url`, the `folder` and `updated_at`.
   For a comment it also has the `target` it is on and its `thread_id`.
 - It finds only what the key may read, and the built-in agent has it too.
+
+#### `find_existing`
+
+Checks what already exists before you build a dashboard or an observation.
+
+- Pass `ask`, the request in plain words, and optionally `metric_names`, `selectors`, `services`, `datasource_uids` (the datasources of the run by default) and `kinds` (`dashboard`, `observation`).
+  Each list takes at most 20 items.
+- It answers a `verdict` of `same`, `related` or `none`, and up to 5 `matches`, each with its `kind`, `id`, `title`, `url`, `folder`, `owner`, `changed_at`, `changed_by`, `grade` and the `why` signals that matched.
+  An observation is graded `same` only when it holds at least one panel block that reads data.
+- `checked` counts the dashboards and observations compared, and `not_indexed` those that could not be compared yet.
+- It finds only what the key may read, and the built-in agent has it in every run.
+- A run that builds a new dashboard or creates an observation must call it first, or its create answers `check_existing_first` and nothing is created; see [The build](../concepts/agent.md#the-build).
+  The refusal holds only inside such a run, so a call outside a run, a revision and an investigation are not held to it.
 
 #### `list_annotations`
 

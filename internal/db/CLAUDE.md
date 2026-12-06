@@ -37,7 +37,7 @@
   A statement that needs the owner's rights (DDL, `ATTACH PARTITION`, as `AddAuditPartition` does) goes through `InOwnerTx` or `ExecOutsideTransaction`, never the pooled path.
 - An advisory lock key never repeats across workspaces: `WithSessionLock` adds the context's workspace to its key and refuses a context without one, and a lock query over a name an Admin or a client chooses takes `workspace.LockKey(ctx, name)` as its argument.
   The default workspace keeps exactly the key servers before workspaces used (`workspace.Qualify`), so a rolling upgrade's old and new servers still exclude each other; only another workspace's key carries its id.
-  A key over a row id needs nothing, ids being unique; a fixed key (`webhooks`, `mcp_sources:count`, `agent_requests:claim`, `:observe`, `:suggest`) is still one key for every workspace in its query text, and it guards a count or a queue that row-level security makes per workspace, so converting its table adds the workspace to the key in SQL.
+  A key over a row id needs nothing, ids being unique; a fixed key (`agent_requests:claim`, `:observe`, `:suggest`) is still one key for every workspace in its query text, and it guards a count or a queue that row-level security makes per workspace, so converting its table adds the workspace to the key in SQL.
 - `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
   Because tests therefore cannot catch a production context without a workspace, `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every `context.Background` and `context.TODO` outside tests with its reason.
 - `dbtest.New` runs the app role step, so tests run as the database's app role; a test that creates a table afterwards grants it to `d.AppRole()` (or runs `EnsureAppRole` again) before using it through the pool, and `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser, with the role granted by an admin, created by the login, or missing.
@@ -52,6 +52,11 @@
 - Changing one is a new migration with `CREATE OR REPLACE FUNCTION` and a `REINDEX INDEX` of every index that reaches it.
 - The five per-kind search functions declare `COST 1000`, or the planner evaluates them on every version before joining to the latest.
 - `search_vector` joins its six parts with a one-lexeme gap, so a phrase never matches across two parts.
+
+## Query terms
+
+- `query_terms` holds one row per dashboard (latest version) or observation, written by their single writers and cascaded on delete; `dashboard_id` and `observation_id` are exclusive by `query_terms_subject_check`, and `subject_id` (generated) carries the one unique key, so `termsindex.Write` is the one upsert for both kinds.
+- A row is replaced only for a higher `(version, extractor)`, and a subject with no row, or an older `extractor`, is what the backfill picks.
 
 ## Folders in SQL
 

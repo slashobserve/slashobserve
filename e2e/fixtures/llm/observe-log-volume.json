@@ -4,6 +4,14 @@
     {
       "tool_calls": [
         {
+          "name": "find_existing",
+          "input": { "ask": "log volume by service" }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
           "name": "get_schema",
           "input": { "datasource": "ch", "table": "otel_logs" }
         }

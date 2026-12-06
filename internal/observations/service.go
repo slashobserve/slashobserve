@@ -127,6 +127,10 @@ func (s *Service) write(ctx context.Context, by auth.Principal, id, runID pgtype
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput) (Observation, error) {
+	return s.CreateWith(ctx, by, in, nil)
+}
+
+func (s *Service) CreateWith(ctx context.Context, by auth.Principal, in CreateInput, alsoInTx func(q *dbsqlc.Queries, id pgtype.UUID) error) (Observation, error) {
 	title, err := validateTitle(in.Title)
 	if err != nil {
 		return Observation{}, err
@@ -155,33 +159,20 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput)
 		return Observation{}, err
 	}
 	var row dbsqlc.Observation
+	var alsoErr error
 	err = s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := placement.RunWrite(ctx, q, who, folder.ID); err != nil {
-			return err
-		}
 		var err error
-		row, err = q.CreateObservation(ctx, dbsqlc.CreateObservationParams{
-			FolderID:      folder.ID,
-			Title:         title,
-			TimeFrom:      timestamptz(in.From),
-			TimeTo:        timestamptz(in.To),
-			CreatedByKind: cols.Kind,
-			CreatedByID:   cols.ID,
-			CreatedByName: cols.Name,
-			Origin:        cols.Origin,
-			OriginClient:  cols.Client,
-			RunID:         cols.RunID,
-		})
-		if err != nil {
+		row, err = s.createRow(ctx, q, who, cols, folder.ID, title, in, prepared)
+		if err != nil || alsoInTx == nil {
 			return err
 		}
-		if err := appendEvent(ctx, q, activity.TypeObservationCreated, who, row.ID, eventData{Title: row.Title}); err != nil {
-			return err
-		}
-		return s.insertCreatedBlocks(ctx, q, row, prepared, who)
+		alsoErr = alsoInTx(q, row.ID)
+		return alsoErr
 	})
 	var refused *BlockError
 	switch {
+	case alsoErr != nil:
+		return Observation{}, alsoErr
 	case errors.As(err, &refused):
 		return Observation{}, err
 	case db.IsForeignKeyViolation(err):
@@ -192,6 +183,34 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput)
 	s.logger.InfoContext(ctx, "observation created",
 		slog.String("actor_id", by.ID), slog.String("observation_id", row.ID.String()), slog.String("folder_id", folder.ID.String()))
 	return s.Get(ctx, by, row.ID)
+}
+
+func (s *Service) createRow(ctx context.Context, q *dbsqlc.Queries, who actor.Actor, cols actor.Columns, folderID pgtype.UUID, title string, in CreateInput, prepared []preparedBlock) (dbsqlc.Observation, error) {
+	if err := placement.RunWrite(ctx, q, who, folderID); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	row, err := s.createObservation(ctx, q, dbsqlc.CreateObservationParams{
+		FolderID:      folderID,
+		Title:         title,
+		TimeFrom:      timestamptz(in.From),
+		TimeTo:        timestamptz(in.To),
+		CreatedByKind: cols.Kind,
+		CreatedByID:   cols.ID,
+		CreatedByName: cols.Name,
+		Origin:        cols.Origin,
+		OriginClient:  cols.Client,
+		RunID:         cols.RunID,
+	})
+	if err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	if err := appendEvent(ctx, q, activity.TypeObservationCreated, who, row.ID, eventData{Title: row.Title}); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	if err := s.insertCreatedBlocks(ctx, q, row, prepared, who); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	return row, nil
 }
 
 func (s *Service) insertCreatedBlocks(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Observation, blocks []preparedBlock, who actor.Actor) error {

@@ -1,0 +1,159 @@
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query"
+
+import { api } from "@/api/client"
+import { unwrap, type ProblemTexts } from "@/api/errors"
+import { agentKeys, savedAgentKeys } from "@/api/keys"
+import type { components } from "@/api/schema.gen"
+import { followCursor } from "@/lib/follow-cursor"
+
+export type SavedAgent = components["schemas"]["SavedAgent"]
+export type SavedAgentRun = components["schemas"]["SavedAgentRun"]
+export type SavedAgentState = SavedAgent["state"]
+export type CreateSavedAgent = components["schemas"]["CreateSavedAgentRequest"]
+export type UpdateSavedAgent = components["schemas"]["UpdateSavedAgentRequest"]
+
+const pageSize = 100
+const maxPages = 10
+
+export function savedAgentsQuery() {
+  return queryOptions({
+    queryKey: savedAgentKeys.list(),
+    queryFn: ({ signal }) =>
+      followCursor(
+        (cursor) =>
+          api
+            .GET("/saved-agents", {
+              params: {
+                query: {
+                  limit: pageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({
+              items: page.saved_agents,
+              next: page.next_cursor ?? null,
+            })),
+        maxPages
+      ),
+    staleTime: 15_000,
+  })
+}
+
+export function savedAgentQuery(id: string) {
+  return queryOptions({
+    queryKey: savedAgentKeys.detail(id),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/saved-agents/{id}", { params: { path: { id } }, signal })
+        .then(unwrap),
+    staleTime: 5_000,
+  })
+}
+
+export function savedAgentToolsQuery(agentId?: string) {
+  return queryOptions({
+    queryKey: savedAgentKeys.tools(agentId),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/saved-agent-tools", {
+          params: { query: agentId === undefined ? {} : { agent_id: agentId } },
+          signal,
+        })
+        .then(unwrap)
+        .then((body) => body.tools),
+    staleTime: 60_000,
+  })
+}
+
+function useRefresh() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: savedAgentKeys.all })
+}
+
+export function useCreateSavedAgent() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (body: CreateSavedAgent) =>
+      api.POST("/saved-agents", { body }).then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export function useUpdateSavedAgent(id: string) {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (body: UpdateSavedAgent) =>
+      api
+        .PATCH("/saved-agents/{id}", { params: { path: { id } }, body })
+        .then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export function usePauseSavedAgent() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api
+        .POST("/saved-agents/{id}/pause", { params: { path: { id } } })
+        .then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export function useResumeSavedAgent() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api
+        .POST("/saved-agents/{id}/resume", { params: { path: { id } } })
+        .then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export function useRunSavedAgent() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api
+        .POST("/saved-agents/{id}/run", { params: { path: { id } } })
+        .then(unwrap),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: savedAgentKeys.all }),
+        queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+      ]),
+  })
+}
+
+export function useDeleteSavedAgent() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api
+        .DELETE("/saved-agents/{id}", { params: { path: { id } } })
+        .then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export const savedAgentProblems: ProblemTexts = {
+  codes: {
+    saved_agent_name_taken: "Another saved agent already has this name.",
+    saved_agent_stopped:
+      "The owner can no longer read everything this agent is scoped to.",
+    model_unpriced:
+      "This model has no price, so the agent's budget cannot be enforced.",
+    scope_not_readable: "The owner cannot read part of this scope.",
+    tool_not_allowed: "The owner may not give this agent one of these tools.",
+  },
+  notFound: "This saved agent no longer exists.",
+}

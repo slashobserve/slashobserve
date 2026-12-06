@@ -222,7 +222,6 @@ type LLM struct {
 }
 
 type Agent struct {
-	RunTimeout         time.Duration
 	SessionRenewBytes  int
 	Workers            int
 	InvestigationCalls int
@@ -230,9 +229,6 @@ type Agent struct {
 
 	InvestigationCallsMax int
 	FindingGrounding      string
-	MaxRunCostUSD         float64
-	MaxDailyCostUSD       float64
-	MaxRunModelCalls      int
 	InvestigationBrief    bool
 	CodeMode              bool
 }
@@ -251,7 +247,6 @@ type Config struct {
 	OIDCClientID        string
 	OIDCClientSecret    datasource.Secret
 	SessionTTL          time.Duration
-	ActivityRetention   time.Duration
 	AuditRetention      time.Duration
 	AuditExport         AuditExport
 	AllowedEmailDomains []string
@@ -273,6 +268,9 @@ type Config struct {
 	LLM              LLM
 	Agent            Agent
 
+	Workspace        WorkspaceSettings
+	WorkspaceFromEnv map[string]string
+
 	OutboundDomainsLocked bool
 	OutboundDomains       domains.List
 
@@ -284,7 +282,7 @@ type Config struct {
 }
 
 func Load(lookup func(string) (string, bool)) (Config, error) {
-	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, ActivityRetention: defaultActivityRetention, AuditRetention: defaultAuditRetention}
+	cfg := Config{LogLevel: slog.LevelInfo, LogFormat: LogFormatJSON, SessionTTL: defaultSessionTTL, AuditRetention: defaultAuditRetention, Workspace: DefaultWorkspaceSettings()}
 	var errs []error
 
 	httpAddr, err := HTTPAddr(lookup)
@@ -317,8 +315,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	errs = append(errs, loadURLs(lookup, &cfg)...)
 	errs = append(errs, loadOIDC(lookup, &cfg)...)
 	errs = append(errs, loadSessionTTL(lookup, &cfg)...)
-	errs = append(errs, loadActivityRetention(lookup, &cfg)...)
 	errs = append(errs, loadAuditRetention(lookup, &cfg)...)
+	errs = append(errs, loadWorkspaceSettings(lookup, &cfg)...)
 	errs = append(errs, loadAuditExport(lookup, &cfg)...)
 	errs = append(errs, loadEmailDomains(lookup, &cfg)...)
 	errs = append(errs, loadProviderName(lookup, &cfg)...)
@@ -448,28 +446,28 @@ func loadSessionTTL(lookup func(string) (string, bool), cfg *Config) []error {
 	return errs
 }
 
-func loadActivityRetention(lookup func(string) (string, bool), cfg *Config) []error {
-	return loadRetention(lookup, envActivityRetention, minActivityRetention, maxActivityRetention, &cfg.ActivityRetention)
-}
-
 func loadAuditRetention(lookup func(string) (string, bool), cfg *Config) []error {
-	return loadRetention(lookup, envAuditRetention, minAuditRetention, maxAuditRetention, &cfg.AuditRetention)
-}
-
-func loadRetention(lookup func(string) (string, bool), name string, lowest, highest time.Duration, into *time.Duration) []error {
-	v := get(lookup, name)
+	v := get(lookup, envAuditRetention)
 	if v == "" {
 		return nil
 	}
+	retention, err := parseRetention(envAuditRetention, v, minAuditRetention, maxAuditRetention)
+	if err != nil {
+		return []error{err}
+	}
+	cfg.AuditRetention = retention
+	return nil
+}
+
+func parseRetention(name, v string, lowest, highest time.Duration) (time.Duration, error) {
 	retention, err := time.ParseDuration(v)
 	switch {
 	case err != nil:
-		return []error{fmt.Errorf("%s: %w", name, err)}
+		return 0, fmt.Errorf("%s: %w", name, err)
 	case retention < lowest || retention > highest:
-		return []error{fmt.Errorf("%s: must be between %s and %s, got %q", name, lowest, highest, v)}
+		return 0, fmt.Errorf("%s: must be between %s and %s, got %q", name, lowest, highest, v)
 	}
-	*into = retention
-	return nil
+	return retention, nil
 }
 
 func loadEmailDomains(lookup func(string) (string, bool), cfg *Config) []error {
@@ -778,12 +776,7 @@ func loadPrices(lookup func(string) (string, bool)) (pricing.Table, error) {
 }
 
 func loadAgent(lookup func(string) (string, bool), cfg *Config) []error {
-	timeout, err := loadTimeout(lookup, envAgentRunTimeout, defaultAgentRunTimeout, minAgentRunTimeout, 0)
-	cfg.Agent.RunTimeout = timeout
 	var errs []error
-	if err != nil {
-		errs = append(errs, err)
-	}
 	if v := get(lookup, envAgentSessionRenewKiB); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < minAgentSessionRenewKiB || n > maxAgentSessionRenewKiB {
@@ -813,24 +806,7 @@ func loadAgent(lookup func(string) (string, bool), cfg *Config) []error {
 	if cfg.Agent.CodeMode, err = loadBool(lookup, envAgentCodeMode, false); err != nil {
 		errs = append(errs, err)
 	}
-	errs = append(errs, loadCostLimits(lookup, cfg)...)
-	if err := loadRunMaxModelCalls(lookup, cfg); err != nil {
-		errs = append(errs, err)
-	}
 	return errs
-}
-
-func loadRunMaxModelCalls(lookup func(string) (string, bool), cfg *Config) error {
-	v := get(lookup, envAgentRunMaxModelCalls)
-	if v == "" {
-		return nil
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < minAgentRunModelCalls || n > maxAgentRunModelCalls {
-		return fmt.Errorf("%s: must be a whole number from %d to %d, got %q", envAgentRunMaxModelCalls, minAgentRunModelCalls, maxAgentRunModelCalls, v)
-	}
-	cfg.Agent.MaxRunModelCalls = n
-	return nil
 }
 
 func groundingMode(raw string) (string, error) {
@@ -884,25 +860,7 @@ func loadEffort(lookup func(string) (string, bool), llm *LLM) error {
 	return err
 }
 
-func loadCostLimits(lookup func(string) (string, bool), cfg *Config) []error {
-	var errs []error
-	run, err := loadCostLimit(lookup, envAgentRunMaxCostUSD, maxAgentRunCostUSD)
-	if err != nil {
-		errs = append(errs, err)
-	}
-	daily, err := loadCostLimit(lookup, envAgentDailyMaxCostUSD, maxAgentDailyCostUSD)
-	if err != nil {
-		errs = append(errs, err)
-	}
-	cfg.Agent.MaxRunCostUSD, cfg.Agent.MaxDailyCostUSD = run, daily
-	return errs
-}
-
-func loadCostLimit(lookup func(string) (string, bool), name string, most int) (float64, error) {
-	v := get(lookup, name)
-	if v == "" {
-		return 0, nil
-	}
+func parseCostLimit(name, v string, most int) (float64, error) {
 	usd, err := strconv.ParseFloat(v, 64)
 	if err != nil || math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 || usd > float64(most) {
 		return 0, fmt.Errorf("%s: must be a number of US dollars above 0 and at most %d, or 0 for no limit, got %q", name, most, v)
@@ -915,6 +873,10 @@ func loadTimeout(lookup func(string) (string, bool), name string, def, minimum, 
 	if v == "" {
 		return def, nil
 	}
+	return parseTimeout(name, v, def, minimum, maximum)
+}
+
+func parseTimeout(name, v string, def, minimum, maximum time.Duration) (time.Duration, error) {
 	d, err := time.ParseDuration(v)
 	switch {
 	case err != nil:

@@ -63,6 +63,13 @@ export function writeDatasources(statuses: readonly Datasource[]): string {
   return out
 }
 
+function checkExistingNote(buildNew: boolean): string {
+  if (buildNew) {
+    return " The requester chose to build a new dashboard even if one already covers the request, so build it and do not call find_existing."
+  }
+  return " Call find_existing first with the request, the metric names, services and datasources it names. When a dashboard or observation it lists already covers the request, answer with save_finding that names it and builds nothing; build a new dashboard only when nothing it lists covers the request."
+}
+
 const newDashboardLimits =
   " Without a folder_id the dashboard is saved in the requester's My Dashboards. If the request names a folder, find it with list_folders and pass its id as folder_id on your first save; use only a folder with can_create true, and when none fits, build it in My Dashboards and say in the last save's summary that it can be moved. This run cannot create alerts, and a dashboard that already exists is changed from its own chat. To change one, find it with list_dashboards by the id or exact title in the request, reading at most 3 pages with next_cursor: when exactly one dashboard matches, answer with save_finding that says the change is asked for on that dashboard's own chat, and pass its id as ask_on_dashboard_id; when none or several match, answer with save_finding that lists up to 5 candidate titles and pass no ask_on_dashboard_id. For an alert, answer with save_finding that says so, and that a dashboard with a threshold line can be asked for instead."
 
@@ -79,6 +86,7 @@ export type BuildContextInput = {
   prompt: string
   current: Revision | null
   hasBuild: boolean
+  buildNew: boolean
   seed: Seed
 }
 
@@ -88,7 +96,12 @@ export function buildContext(input: BuildContextInput): string {
   if (mode === "create" && !input.hasBuild) {
     out +=
       "\nCreate a new dashboard for the request, or answer it with save_finding if it only asks a question."
-    return out + newDashboardLimits + seedNote(seed)
+    return (
+      out +
+      checkExistingNote(input.buildNew) +
+      newDashboardLimits +
+      seedNote(seed)
+    )
   }
   if (current === null) {
     throw new Error("the brief has no dashboard to work on")

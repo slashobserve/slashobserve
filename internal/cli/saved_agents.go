@@ -1,0 +1,462 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+const (
+	maxSavedAgentPage   = 100
+	maxInstructionBytes = 256 << 10
+)
+
+var savedAgentStates = []string{"active", "paused", "stopped_lost_access"}
+
+type savedAgentListOptions struct {
+	pageOptions
+	state string
+}
+
+type savedAgentFlags struct {
+	name         string
+	instructions string
+	instrFile    string
+	datasources  []string
+	folders      []string
+	tools        []string
+	tellUsers    []string
+	tellTeams    []string
+	model        string
+	effort       string
+	budget       float64
+}
+
+type savedAgentRow struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Owner struct {
+		Name string `json:"name"`
+	} `json:"owner"`
+	Model         *string  `json:"model"`
+	Effort        *string  `json:"effort"`
+	CostCapUSD    float64  `json:"cost_cap_usd"`
+	ObservationID *string  `json:"observation_id"`
+	UpdatedAt     string   `json:"updated_at"`
+	Instructions  string   `json:"instructions"`
+	Datasources   []string `json:"datasource_uids"`
+	Folders       []string `json:"folder_ids"`
+	Tools         []string `json:"tools"`
+	Runs          *[]struct {
+		ID          string  `json:"id"`
+		State       string  `json:"state"`
+		CreatedAt   string  `json:"created_at"`
+		FailureCode *string `json:"failure_code"`
+	} `json:"runs"`
+}
+
+type savedAgentListBody struct {
+	SavedAgents []savedAgentRow `json:"saved_agents"`
+	NextCursor  *string         `json:"next_cursor"`
+}
+
+type savedAgentStartedBody struct {
+	RunID string `json:"run_id"`
+	State string `json:"state"`
+}
+
+func (a *app) agentsCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "agents",
+		Short: "List, save, change, pause, resume, run and delete saved agents",
+		Long:  "agents manages the saved agents of the Agent Studio: standing instructions that the Observe Agent follows when someone runs them.\nA saved agent has one observation, where its findings land, and runs only when you run it.",
+		Args:  groupArgs,
+		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	cmd.AddCommand(a.agentsListCommand(), a.agentsGetCommand(), a.agentsCreateCommand(), a.agentsUpdateCommand(), a.agentsMoveCommand("pause", "Pause an active saved agent", "pause stops Run now and ends any run already waiting for the agent.\nIt needs the owner or an Admin."),
+		a.agentsMoveCommand("resume", "Resume a paused or stopped saved agent", "resume checks again that the owner can read the agent's scope.\nIt needs the owner or an Admin."), a.agentsRunCommand(), a.agentsDeleteCommand())
+	return cmd
+}
+
+func (a *app) agentsListCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "list [--state active|paused|stopped_lost_access]",
+		Short: "List the saved agents you can see, most recently changed first",
+		Args:  noArgs,
+		RunE:  a.runAgentsList,
+	}
+	addPageFlags(cmd, &a.agentList.pageOptions, maxSavedAgentPage)
+	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: active, paused or stopped_lost_access")
+	return cmd
+}
+
+func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
+	if err := a.agentList.check(); err != nil {
+		return err
+	}
+	query := a.agentList.query()
+	if state := a.agentList.state; state != "" {
+		if !containsString(savedAgentStates, state) {
+			return usagef("--state must be active, paused or stopped_lost_access, not %q", text(state))
+		}
+		query.Set("state", state)
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.getPages(cmd.Context(), "saved-agents", query, a.agentList.all)
+	if err != nil {
+		return err
+	}
+	out := a.output()
+	return render(out, data, func(page savedAgentListBody) error {
+		rows := make([][]string, 0, len(page.SavedAgents))
+		for _, s := range page.SavedAgents {
+			rows = append(rows, []string{text(s.ID), text(s.Name), text(s.Owner.Name), text(s.State), when(s.UpdatedAt)})
+		}
+		out.table([]string{"ID", "NAME", "OWNER", "STATE", "UPDATED"}, rows)
+		pageFooter(out, len(page.SavedAgents), nil, page.NextCursor)
+		return nil
+	})
+}
+
+func containsString(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) agentsGetCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "get <saved-agent-id>",
+		Short: "Show one saved agent with its last runs",
+		Long:  "get prints the agent's owner, state, scope, tools, model and budget, its observation and, for the owner and Admins, its last runs.",
+		Args:  exactArgs(1, "one saved agent id"),
+		RunE:  a.runAgentsGet,
+	}
+}
+
+func (a *app) runAgentsGet(cmd *cobra.Command, args []string) error {
+	id, err := parseID(args[0])
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.get(cmd.Context(), "saved-agents/"+id, nil)
+	if err != nil {
+		return err
+	}
+	out := a.output()
+	return render(out, data, func(s savedAgentRow) error {
+		out.line("%s  %s  %s", text(s.ID), text(s.Name), text(s.State))
+		out.line("owner: %s", text(s.Owner.Name))
+		out.line("instructions: %s", text(s.Instructions))
+		out.line("datasources: %s", listOrAll(s.Datasources))
+		out.line("folders: %s", listOrAll(s.Folders))
+		out.line("tools: %s", listOrNone(s.Tools))
+		out.line("model: %s  effort: %s  budget per run: $%.2f", orDash(s.Model), orDash(s.Effort), s.CostCapUSD)
+		out.line("observation: %s", orDash(s.ObservationID))
+		if s.Runs != nil {
+			rows := make([][]string, 0, len(*s.Runs))
+			for _, r := range *s.Runs {
+				rows = append(rows, []string{text(r.ID), text(r.State), when(r.CreatedAt), orDash(r.FailureCode)})
+			}
+			out.table([]string{"RUN", "STATE", "STARTED", "FAILURE"}, rows)
+		}
+		return nil
+	})
+}
+
+func listOrAll(list []string) string {
+	if len(list) == 0 {
+		return "everything the owner can read"
+	}
+	return text(strings.Join(list, ", "))
+}
+
+func listOrNone(list []string) string {
+	if len(list) == 0 {
+		return "none besides save_finding, note_hypotheses and list_more_tools"
+	}
+	return text(strings.Join(list, ", "))
+}
+
+func addAgentFlags(cmd *cobra.Command, f *savedAgentFlags, replacing bool) {
+	flags := cmd.Flags()
+	verb := "the"
+	if replacing {
+		verb = "replaces all the"
+	}
+	flags.StringVar(&f.name, "name", "", "the name, 1 to 120 characters, unique ignoring case")
+	flags.StringVar(&f.instructions, "instructions", "", "what to watch and what is worth reporting")
+	flags.StringVar(&f.instrFile, "instructions-file", "", "read the instructions from this file, or - for standard input")
+	flags.StringSliceVar(&f.datasources, "datasource", nil, verb+" datasource uids a run may read, comma separated or repeated; none for all the owner can read")
+	flags.StringSliceVar(&f.folders, "folder", nil, verb+" folder ids a run may read, comma separated or repeated")
+	flags.StringSliceVar(&f.tools, "tool", nil, verb+" tools a run may call besides save_finding, note_hypotheses and list_more_tools")
+	flags.StringSliceVar(&f.tellUsers, "tell-user", nil, verb+" people ids the findings are for")
+	flags.StringSliceVar(&f.tellTeams, "tell-team", nil, verb+" team ids the findings are for")
+	flags.StringVar(&f.model, "model", "", "the model its runs use (observe models lists them); empty clears it on update")
+	flags.StringVar(&f.effort, "effort", "", "the effort its runs use; empty clears it on update")
+	flags.Float64Var(&f.budget, "budget", 0, "the most one run may cost in US dollars; default 1")
+}
+
+func (a *app) readInstructions(cmd *cobra.Command, f savedAgentFlags) (*string, error) {
+	changed := cmd.Flags().Changed("instructions")
+	if changed && f.instrFile != "" {
+		return nil, usagef("--instructions and --instructions-file exclude each other")
+	}
+	if f.instrFile == "" {
+		if !changed {
+			return nil, nil
+		}
+		return &f.instructions, nil
+	}
+	var raw []byte
+	var err error
+	if f.instrFile == "-" {
+		raw, err = io.ReadAll(io.LimitReader(a.std.In, maxInstructionBytes+1))
+		if err == nil && len(raw) > maxInstructionBytes {
+			err = fmt.Errorf("more than %d bytes", maxInstructionBytes)
+		}
+	} else {
+		raw, err = os.ReadFile(f.instrFile)
+	}
+	if err != nil {
+		return nil, usagef("cannot read the instructions: %v", err)
+	}
+	text := strings.TrimSpace(string(raw))
+	return &text, nil
+}
+
+func (f savedAgentFlags) payload(cmd *cobra.Command, instructions *string) map[string]any {
+	payload := map[string]any{}
+	if cmd.Flags().Changed("name") {
+		payload["name"] = f.name
+	}
+	if instructions != nil {
+		payload["instructions"] = *instructions
+	}
+	for flag, field := range map[string]string{"datasource": "datasource_uids", "folder": "folder_ids", "tool": "tools", "tell-user": "tell_user_ids", "tell-team": "tell_team_ids"} {
+		if cmd.Flags().Changed(flag) {
+			payload[field] = f.sliceOf(flag)
+		}
+	}
+	if cmd.Flags().Changed("model") {
+		payload["model"] = f.model
+	}
+	if cmd.Flags().Changed("effort") {
+		payload["effort"] = f.effort
+	}
+	if cmd.Flags().Changed("budget") {
+		payload["cost_cap_usd"] = f.budget
+	}
+	return payload
+}
+
+func (f savedAgentFlags) sliceOf(flag string) []string {
+	var list []string
+	switch flag {
+	case "datasource":
+		list = f.datasources
+	case "folder":
+		list = f.folders
+	case "tool":
+		list = f.tools
+	case "tell-user":
+		list = f.tellUsers
+	default:
+		list = f.tellTeams
+	}
+	if list == nil {
+		return []string{}
+	}
+	return list
+}
+
+func (a *app) agentsCreateCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "create --name <name> (--instructions <text> | --instructions-file <path>) [flags]",
+		Short: "Save an agent that you run by hand",
+		Long:  "create saves an agent owned by whoever signs in, which is the service account behind the key.\nIt makes the agent's one observation, named after the agent, where its findings land.\nWith no --datasource or --folder a run may read everything the owner can read, and a run may call only the tools given with --tool besides save_finding, note_hypotheses and list_more_tools.\nIt needs the Editor role.",
+		Example: "  observe agents create --name \"Checkout watcher\" --instructions \"Watch checkout for error spikes and report what changed\" --datasource loki --tool query_range --tool search_logs --budget 2\n" +
+			"  observe agents create --name Nightly --instructions-file instructions.md --model anthropic/claude-sonnet-5-5 --effort high",
+		Args: noArgs,
+		RunE: a.runAgentsCreate,
+	}
+	addAgentFlags(cmd, &a.agentSave, false)
+	return cmd
+}
+
+func (a *app) runAgentsCreate(cmd *cobra.Command, _ []string) error {
+	instructions, err := a.readInstructions(cmd, a.agentSave)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(a.agentSave.name) == "" {
+		return usagef("--name <name> is required")
+	}
+	if instructions == nil {
+		return usagef("--instructions <text> or --instructions-file <path> is required")
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.post(cmd.Context(), "saved-agents", a.agentSave.payload(cmd, instructions))
+	if err != nil {
+		return err
+	}
+	out := a.output()
+	return render(out, data, func(saved savedAgentRow) error {
+		out.notice("Saved agent %s", text(saved.ID))
+		out.line("%s", text(saved.Name))
+		return nil
+	})
+}
+
+func (a *app) agentsUpdateCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "update <saved-agent-id> [flags]",
+		Short: "Change a saved agent",
+		Long:  "update changes only the fields whose flags you give.\nA list flag replaces the whole list, so repeat the entries to keep, and --model \"\" or --effort \"\" clears that choice.\nThe scope, tools and model are checked again against the owner.\nIt needs the owner or an Admin.",
+		Example: "  observe agents update <id> --tool query_range --tool list_dashboards\n" +
+			"  observe agents update <id> --budget 5 --model \"\"",
+		Args: exactArgs(1, "one saved agent id"),
+		RunE: a.runAgentsUpdate,
+	}
+	addAgentFlags(cmd, &a.agentUpdate, true)
+	return cmd
+}
+
+func (a *app) runAgentsUpdate(cmd *cobra.Command, args []string) error {
+	id, err := parseID(args[0])
+	if err != nil {
+		return err
+	}
+	instructions, err := a.readInstructions(cmd, a.agentUpdate)
+	if err != nil {
+		return err
+	}
+	payload := a.agentUpdate.payload(cmd, instructions)
+	if len(payload) == 0 {
+		return usagef("give at least one field to change, such as --name, --instructions, --tool or --budget")
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.patch(cmd.Context(), "saved-agents/"+id, payload)
+	if err != nil {
+		return err
+	}
+	a.reportSavedAgent(data, "Updated saved agent %s", id)
+	return nil
+}
+
+func (a *app) reportSavedAgent(data []byte, format, id string) {
+	out := a.output()
+	if a.json {
+		out.body(data)
+		return
+	}
+	out.confirm(format, text(id))
+}
+
+func (a *app) agentsMoveCommand(verb, short, long string) *cobra.Command {
+	return &cobra.Command{
+		Use:   verb + " <saved-agent-id>",
+		Short: short,
+		Long:  long,
+		Args:  exactArgs(1, "one saved agent id"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := parseID(args[0])
+			if err != nil {
+				return err
+			}
+			c, err := a.newClient()
+			if err != nil {
+				return err
+			}
+			data, err := c.post(cmd.Context(), "saved-agents/"+id+"/"+verb, struct{}{})
+			if err != nil {
+				return err
+			}
+			a.reportSavedAgent(data, fmt.Sprintf("%s saved agent %%s", pastTense(verb)), id)
+			return nil
+		},
+	}
+}
+
+func pastTense(verb string) string {
+	return strings.ToUpper(verb[:1]) + verb[1:] + "d"
+}
+
+func (a *app) agentsRunCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "run <saved-agent-id>",
+		Short: "Run a saved agent now",
+		Long:  "run starts an investigation as the agent's owner with its instructions, scope, tool list, model and effort, and prints the run's id.\nFollow it with observe status <run-id>; its finding lands in the agent's observation.\nIt needs the owner or an Admin, and the agent active.",
+		Args:  exactArgs(1, "one saved agent id"),
+		RunE:  a.runAgentsRun,
+	}
+}
+
+func (a *app) runAgentsRun(cmd *cobra.Command, args []string) error {
+	id, err := parseID(args[0])
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.post(cmd.Context(), "saved-agents/"+id+"/run", struct{}{})
+	if err != nil {
+		return err
+	}
+	out := a.output()
+	return render(out, data, func(started savedAgentStartedBody) error {
+		out.notice("Started run %s", text(started.RunID))
+		out.line("%s", text(started.RunID))
+		return nil
+	})
+}
+
+func (a *app) agentsDeleteCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "delete <saved-agent-id>",
+		Short: "Delete a saved agent",
+		Long:  "delete removes the saved agent and keeps its observation and findings.\nIt needs the owner or an Admin.",
+		Args:  exactArgs(1, "one saved agent id"),
+		RunE:  a.runAgentsDelete,
+	}
+}
+
+func (a *app) runAgentsDelete(cmd *cobra.Command, args []string) error {
+	id, err := parseID(args[0])
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	if _, err := c.delete(cmd.Context(), "saved-agents/"+id); err != nil {
+		return err
+	}
+	if !a.json {
+		a.output().confirm("Deleted saved agent %s", text(id))
+	}
+	return nil
+}

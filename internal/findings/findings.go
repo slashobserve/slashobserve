@@ -74,6 +74,7 @@ type Finding struct {
 	ID, AgentRequestID, DashboardID, AnnotationID string
 	ObservationID, FolderID                       string
 	AskOnID, AskOnTitle                           string
+	Existing                                      []ExistingItem
 	Title, Markdown                               string
 	SuggestedChange                               string
 	ObserveWorthy                                 bool

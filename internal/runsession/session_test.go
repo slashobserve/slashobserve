@@ -3,6 +3,7 @@ package runsession
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
@@ -429,20 +431,87 @@ func TestASuggestionRunReadsItsBasePanelAndEndsWithTheSuggestedPanel(t *testing.
 	}
 }
 
-func TestTheAgentsReportsKeepItsStateTaskStepsAndUsageUntilTheCostLimit(t *testing.T) {
+type runCostLimit float64
+
+func (r runCostLimit) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{AgentRunMaxCostUSD: float64(r)}, nil
+}
+
+type unreadSettings struct{}
+
+func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{}, errors.New("unread")
+}
+
+func TestARunSessionIsNotOpenedWhenItsCostLimitCannotBeRead(t *testing.T) {
 	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Settings = unreadSettings{} })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 2}); stop || err == nil {
+		t.Errorf("usage with an unread limit = %v, %v", stop, err)
+	}
+}
+
+func pricedPerToken(t *testing.T) pricing.Table {
+	t.Helper()
 	prices, err := pricing.Parse([]byte("models:\n  m1: { input: 1000000, output: 1000000, cache_read: 0, cache_write: 0 }\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := newWorld(t, func(c *Config) { c.Prices, c.MaxRunCostUSD = prices, 5 })
+	return prices
+}
+
+func TestASessionStoredWithoutACostLimitReadsTheWorkspaceSettingOnceAndKeepsIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = pricedPerToken(t), runCostLimit(5) })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if _, err := w.svc.Brief(t.Context(), req, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.d.SQLDB(t).ExecContext(t.Context(), `UPDATE run_sessions SET state = state - 'max_run_cost_usd' WHERE agent_request_id = $1`, w.id(req)); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := w.session(req); state.MaxRunCostUSD != nil {
+		t.Fatalf("stored limit before the first usage = %v", *state.MaxRunCostUSD)
+	}
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 2}); stop || err != nil {
+		t.Fatalf("usage under the limit = %v, %v", stop, err)
+	}
+	if state, _ := w.session(req); state.MaxRunCostUSD == nil || *state.MaxRunCostUSD != 5 {
+		t.Fatalf("stored limit = %v", state.MaxRunCostUSD)
+	}
+	w.svc.settings = runCostLimit(100)
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 5}); !stop || err != nil {
+		t.Errorf("usage past the first-read limit = %v, %v", stop, err)
+	}
+}
+
+func TestAStoredLimitOfZeroMeansNoLimitAndIsNotReplacedByALaterSetting(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = pricedPerToken(t), runCostLimit(0) })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if _, err := w.svc.Brief(t.Context(), req, ""); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := w.session(req); state.MaxRunCostUSD == nil || *state.MaxRunCostUSD != 0 {
+		t.Fatalf("stored limit = %v", state.MaxRunCostUSD)
+	}
+	w.svc.settings = runCostLimit(5)
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 50}); stop || err != nil {
+		t.Errorf("usage under a stored limit of zero = %v, %v", stop, err)
+	}
+}
+
+func TestTheAgentsReportsKeepItsStateTaskStepsAndUsageUntilTheCostLimit(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = pricedPerToken(t), runCostLimit(5) })
 	ada := w.user("Ada")
 	dash := w.dashboard()
 	ctx := t.Context()
 	req := w.claimed(ada, revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(dash.String())})
 
 	task := route.Task("narrow")
-	err = w.svc.NoteAgent(ctx, req, tools.AgentReport{
+	err := w.svc.NoteAgent(ctx, req, tools.AgentReport{
 		State: &tools.AgentState{Session: []byte(`{"turn":3}`), Carry: []byte(` null `)},
 		Task:  &task,
 		Steps: []tools.ReportedStep{
@@ -690,5 +759,82 @@ func TestAContinueSeedsFromARunThatEndedThroughFinish(t *testing.T) {
 	}
 	if state, _ := w.session(next); len(state.Ledger) != 1 || state.Ledger[0].ID != "h1" {
 		t.Errorf("seeded ledger = %+v", state.Ledger)
+	}
+}
+
+func TestAnExistingCheckIsKeptForTheRunAndOnlyASuccessCounts(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	req := w.claimed(w.user("Ada"), ask("Build"))
+	if run, err := w.svc.Scope(t.Context(), req); err != nil || run.ExistingChecked || run.BuildNew {
+		t.Fatalf("a new run's scope = %+v, %v", run, err)
+	}
+	w.call(req, "find_existing", tools.Result{IsError: true, Content: map[string]any{"code": "invalid_request"}, Existing: &tools.ExistingCheck{}})
+	if state, _ := w.session(req); state.ExistingChecked {
+		t.Fatal("a refused check counted")
+	}
+	matches := []tools.ExistingMatch{{Kind: "dashboard", ID: "d1", Grade: "same"}}
+	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{Matches: matches}})
+	run, err := w.svc.Scope(t.Context(), req)
+	if err != nil || !run.ExistingChecked || len(run.Existing) != 1 || !reflect.DeepEqual(run.Existing, matches) {
+		t.Errorf("scope = %+v, %v", run, err)
+	}
+	more := []tools.ExistingMatch{{Kind: "dashboard", ID: "d1", Grade: "related"}, {Kind: "observation", ID: "o1", Grade: "related"}}
+	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{Matches: more}})
+	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{}})
+	if run, _ := w.svc.Scope(t.Context(), req); !run.ExistingChecked || !reflect.DeepEqual(run.Existing, more) {
+		t.Errorf("each check adds to what the run may cite, newest grade wins: %+v", run.Existing)
+	}
+}
+
+func TestACheckThatFailsForAReasonOfItsOwnStopsHoldingBackTheBuild(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		content map[string]any
+		held    bool
+		step    string
+	}{
+		"bad input":        {map[string]any{"code": "invalid_request", "message": "ask is required"}, true, ""},
+		"a refused role":   {map[string]any{"code": "forbidden_role", "message": "the role cannot do this"}, false, stepCheckLapsed + "the role cannot do this"},
+		"a failed handler": {map[string]any{"code": "tool_failed", "message": "find_existing failed: pq: broken"}, false, stepCheckLapsed + "the check could not run"},
+	} {
+		w := newWorld(t, nil)
+		req := w.claimed(w.user("Ada"), ask("Build"))
+		w.call(req, "find_existing", tools.Result{IsError: true, Content: tc.content})
+		state, _ := w.session(req)
+		if state.ExistingChecked == tc.held {
+			t.Errorf("%s: checked = %v", name, state.ExistingChecked)
+		}
+		if got := strings.Contains(w.messages(req), stepCheckLapsed); got == tc.held || (tc.step != "" && !strings.Contains(w.messages(req), tc.step)) {
+			t.Errorf("%s: steps = %s", name, w.messages(req))
+		}
+	}
+}
+
+func TestARunThatChoseToBuildNewRecordsTheSkipOnceAtItsFirstCreate(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	req := w.claimed(w.user("Ada"), ask("Build"))
+	req.BuildNew = true
+
+	w.call(req, "create_observation", tools.Result{IsError: true, Content: map[string]any{"code": "invalid_request"}})
+	w.call(req, "create_observation", tools.Result{Content: map[string]any{}, Created: []string{"o1"}})
+	w.call(req, "create_observation", tools.Result{Content: map[string]any{}, Created: []string{"o2"}})
+	skips := 0
+	for _, s := range w.steps(req) {
+		if s.Message == stepBuiltWithoutCheck {
+			skips++
+		}
+	}
+	if skips != 1 {
+		t.Errorf("recorded the skip %d times: %s", skips, w.messages(req))
+	}
+
+	checked := w.claimed(w.user("Bo"), ask("Build another"))
+	checked.BuildNew = true
+	w.call(checked, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{}})
+	w.call(checked, "create_observation", tools.Result{Content: map[string]any{}, Created: []string{"o3"}})
+	if strings.Contains(w.messages(checked), stepBuiltWithoutCheck) {
+		t.Errorf("a run that checked recorded a skip: %s", w.messages(checked))
 	}
 }

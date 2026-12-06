@@ -255,7 +255,12 @@ func (e *env) scalar(query string, args ...any) string {
 
 func (e *env) api(as, method, path, body string) *httptest.ResponseRecorder {
 	e.t.Helper()
-	r := httptest.NewRequestWithContext(e.t.Context(), method, "/api/v1/mcp-sources"+path, strings.NewReader(body))
+	return e.apiIn(e.t.Context(), as, method, path, body)
+}
+
+func (e *env) apiIn(ctx context.Context, as, method, path, body string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	r := httptest.NewRequestWithContext(ctx, method, "/api/v1/mcp-sources"+path, strings.NewReader(body))
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -36,8 +37,9 @@ const (
 
 	descFindingBase     = "Save your answer as a finding and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 8 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
 	descFindingAskOn    = " A request on Home to change an existing dashboard is made from its own chat: find it with list_dashboards; when exactly one matches, say so and pass its id as ask_on_dashboard_id, else list the candidates by title."
+	descFindingExisting = " When find_existing listed a dashboard or observation that already covers the request, answer with it instead of building another: pass up to 5 of them as existing."
 	descFindingFields   = " For an investigation also fill causes, onset (absolute time), impact (with numbers), confidence, ruled_out and next_steps, each in one or two sentences, or set no_incident when nothing was wrong; they must agree with the markdown."
-	descSaveFinding     = descFindingBase + descFindingFields + descFindingAskOn
+	descSaveFinding     = descFindingBase + descFindingFields + descFindingAskOn + descFindingExisting
 	propFindingMarkdown = `"markdown":{"type":"string","minLength":1,"maxLength":4000,"description":"The finding as Markdown, at most 400 words: a one-sentence answer first, then the evidence unless the request names a length or form."}`
 	propFindingTitle    = `"title":{"type":"string","maxLength":120,"description":"Three to eight words naming the answer's subject, such as Checkout 5xx errors by pod; not the question."}`
 	propFindingEvidence = `"evidence":{"type":"array","maxItems":8,"items":{"type":"object"},"description":"1 to 8 data panels in ObserveSpec form whose queries returned data; gridPos and ids are set for you. A panel may add its own from and to when it shows another window than the finding's."}`
@@ -45,6 +47,8 @@ const (
 	propFindingTo       = `"to":{"type":"string","description":"End of the evidence window: now or an RFC 3339 time."}`
 
 	propFindingAskOn = `"ask_on_dashboard_id":{"type":"string","description":"On Home: the id of the one existing dashboard the request asks to change."}`
+
+	propFindingExisting = `"existing":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["dashboard","observation"]},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false},"description":"On Home: the dashboards or observations from this run's find_existing that already cover the request, best first."}`
 
 	propFindingSuggestedChange = `"suggested_change":{"type":"string","maxLength":500,"description":"Asked about a dashboard only: the change the person asked for, in their terms, or the nearest safe one; omitted when none is needed, never repeated in markdown; a person with Comment applies it with Revise the dashboard, an agent over MCP."}`
 	propFindingObserveWorthy   = `"observe_worthy":{"type":"boolean","description":"True when the answer shows a jump, drop or error spike."}`
@@ -78,7 +82,7 @@ const (
 	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc + `,` + propFindingHyps
 	schemaFindingEnd        = `},"required":["markdown"],"additionalProperties":false}`
 
-	schemaSaveFinding = schemaFindingHead + propFindingAskOn + `,` + schemaFindingPlain + schemaFindingStructured + schemaFindingEnd
+	schemaSaveFinding = schemaFindingHead + propFindingAskOn + `,` + propFindingExisting + `,` + schemaFindingPlain + schemaFindingStructured + schemaFindingEnd
 
 	noteStructuredDropped = "causes, root_cause, onset, impact, confidence, ruled_out, next_steps and no_incident were dropped because this run is not an investigation; the finding is saved without them."
 )
@@ -91,7 +95,8 @@ func findingForRun(t Tool, mode Mode, investigation bool) Tool {
 	askOn := mode == ModeCreate
 	desc, schema := descFindingBase, schemaFindingHead
 	if askOn {
-		schema += propFindingAskOn + ","
+		schema += propFindingAskOn + "," + propFindingExisting + ","
+		desc += descFindingExisting
 	}
 	schema += schemaFindingPlain
 	if investigation {
@@ -118,6 +123,7 @@ type findingInput struct {
 	From     string            `json:"from"`
 	To       string            `json:"to"`
 	AskOn    string            `json:"ask_on_dashboard_id"`
+	Existing []existingRef     `json:"existing"`
 
 	SuggestedChange string                     `json:"suggested_change"`
 	ObserveWorthy   bool                       `json:"observe_worthy"`
@@ -204,6 +210,7 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 		return res, nil
 	}
 	save.AgentRequestID, save.DashboardID, save.AskDashboardID = requestID, dashboardID, extras.askOn
+	save.Existing = extras.existing
 	save.SuggestedChange, save.ObserveWorthy = suggested, in.ObserveWorthy
 	scoreNote := scoredCauses(ctx, &extras.structured, agent)
 	save.Structured = extras.structured
@@ -287,8 +294,14 @@ func askOnTarget(raw string, run Run) (pgtype.UUID, Result, bool) {
 	return id, Result{}, true
 }
 
+type existingRef struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
 type findingExtras struct {
 	askOn             pgtype.UUID
+	existing          []findings.ExistingItem
 	suggested         string
 	structured        findings.Structured
 	droppedStructured bool
@@ -299,6 +312,9 @@ func checkedExtras(in findingInput, run Run) (findingExtras, Result, bool) {
 	var res Result
 	var ok bool
 	if out.askOn, res, ok = askOnTarget(in.AskOn, run); !ok {
+		return findingExtras{}, res, false
+	}
+	if out.existing, res, ok = existingCited(in.Existing, run); !ok {
 		return findingExtras{}, res, false
 	}
 	if out.suggested, res, ok = suggestedChange(in.SuggestedChange, run); !ok {
@@ -313,6 +329,31 @@ func checkedExtras(in findingInput, run Run) (findingExtras, Result, bool) {
 		return findingExtras{}, invalid("%s", err), false
 	}
 	out.structured = structured
+	return out, Result{}, true
+}
+
+func existingCited(refs []existingRef, run Run) ([]findings.ExistingItem, Result, bool) {
+	if len(refs) == 0 {
+		return nil, Result{}, true
+	}
+	if run.Mode != ModeCreate {
+		return nil, invalid("existing applies only to a request on Home that builds a new dashboard; leave it out here"), false
+	}
+	if len(refs) > findings.MaxExisting {
+		return nil, invalid("existing takes at most %d items", findings.MaxExisting), false
+	}
+	var out []findings.ExistingItem
+	for _, ref := range refs {
+		at := slices.IndexFunc(run.Existing, func(m ExistingMatch) bool { return m.Kind == ref.Kind && m.ID == ref.ID })
+		if at < 0 {
+			return nil, invalid("existing names %s %s, which find_existing did not list in this run; cite only what it listed", clip(ref.Kind, maxStepNameBytes), clip(ref.ID, maxStepNameBytes)), false
+		}
+		if slices.ContainsFunc(out, func(i findings.ExistingItem) bool { return string(i.Kind) == ref.Kind && i.ID == ref.ID }) {
+			continue
+		}
+		m := run.Existing[at]
+		out = append(out, findings.ExistingItem{Kind: search.Kind(m.Kind), ID: m.ID, Grade: search.Grade(m.Grade), Why: m.Why})
+	}
 	return out, Result{}, true
 }
 

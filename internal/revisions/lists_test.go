@@ -1,6 +1,8 @@
 package revisions
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
 )
 
 func ids(list map[string]any) []string {
@@ -21,9 +24,37 @@ func ids(list map[string]any) []string {
 	return out
 }
 
+type dailyLimit float64
+
+func (d dailyLimit) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{AgentDailyMaxCostUSD: float64(d)}, nil
+}
+
+type unreadSettings struct{}
+
+func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{}, errors.New("unread")
+}
+
+func TestARunIsReleasedNotFailedWhenTheDailyLimitCannotBeRead(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithSettings(unreadSettings{}), WithCatalogue(testCatalogue("claude", "haiku")))
+	ada, root := w.user("Ada", auth.RoleViewer), w.user("Root", auth.RoleAdmin)
+	w.want(root, http.MethodGet, "/agent", nil, http.StatusInternalServerError)
+	id := w.ask(ada, "Why is search slow?")
+	w.noClaim(builtin)
+	if got := w.get(ada, id); got["state"] != "queued" || got["failure_code"] != nil {
+		t.Errorf("a run whose limit could not be read = %v", got)
+	}
+	w.svc.settings = dailyLimit(0)
+	if held := w.claim(builtin); held.Row.ID.String() != id {
+		t.Errorf("the released run was not claimed once the limit could be read")
+	}
+}
+
 func TestTheAgentShowsSpendOnlyToAdminsAndTheDailyLimitStopsNewRuns(t *testing.T) {
 	t.Parallel()
-	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithDailySpendLimit(1), WithCatalogue(testCatalogue("claude", "haiku")))
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithSettings(dailyLimit(1)), WithCatalogue(testCatalogue("claude", "haiku")))
 	ada, root := w.user("Ada", auth.RoleViewer), w.user("Root", auth.RoleAdmin)
 
 	info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK)

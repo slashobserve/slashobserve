@@ -173,10 +173,9 @@ describe("sidebar on a wide screen", () => {
     expect(
       within(nav).getByRole("link", { name: "Settings" })
     ).toBeInTheDocument()
-    expect(within(nav).getByRole("link", { name: "Agents" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    )
+    expect(
+      within(nav).getByRole("link", { name: "Agent Studio" })
+    ).toHaveAttribute("aria-current", "page")
   })
 
   it("collapses to a rail and expands from the button or the shortcut", async () => {

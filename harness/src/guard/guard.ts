@@ -131,6 +131,7 @@ export function toolPhase(name: string, readOnly: boolean): ToolPhase {
 }
 
 const saveFinding = "save_finding"
+const existingCheckTool = "find_existing"
 
 function freshWindow(): Window {
   return {
@@ -710,7 +711,7 @@ export class Guard {
 
   private admitRead(call: Call, adm: Admission): Admission {
     const s = this.state
-    if (s.turn.readGuard !== "") {
+    if (s.turn.readGuard !== "" && call.name !== existingCheckTool) {
       s.counts.saveNowRefusals++
       s.window.refused++
       return this.refuse(call, adm, s.turn.readGuard)

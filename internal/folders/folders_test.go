@@ -357,6 +357,11 @@ func TestLevelsShowEachPersonTheFoldersTheyMaySee(t *testing.T) {
 		t.Errorf("a read by Ada withholds folders from Ed: %v %v", other.Folders(), err)
 	}
 
+	scoped, err := e.access.Levels(WithScope(t.Context(), []pgtype.UUID{open}), ed)
+	if err != nil || len(scoped.Visible()) != 1 || scoped.Of(open) == (Abilities{}) {
+		t.Errorf("a folder scope of one folder leaves %v for Ed: %v", scoped.Folders(), err)
+	}
+
 	audience, err := AudienceOf(vic, levels)
 	if err != nil || audience.Admin || audience.ReaderKind != "user" || audience.ReaderID.String() != vic.ID || len(audience.Folders) != 3 {
 		t.Errorf("audience = %+v, %v", audience, err)

@@ -85,12 +85,14 @@ import (
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
 	"github.com/slashobserve/slashobserve/internal/signals"
 	"github.com/slashobserve/slashobserve/internal/stars"
+	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -401,7 +403,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverMetrics.Pool(database.Stat)
 
 	ctx = workspace.With(ctx, workspace.Default())
-	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
+	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
+	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -476,6 +479,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return err
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
+	findingsService.ResolveExistingWith(searchService)
 	findingURL := savedFindingURL(cfg.PublicURL)
 	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{
@@ -498,7 +502,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		revisions.WithAccess(folderAccess),
 		revisions.WithThreads(threads.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
-		revisions.WithDailySpendLimit(cfg.Agent.MaxDailyCostUSD),
+		revisions.WithSettings(workspaceSettings),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
@@ -507,6 +511,21 @@ func Run(ctx context.Context, set extension.Set) error {
 	models := catalogueOf(cfg.LLM)
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, models, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
+	savedAgentTools := &savedAgentTools{}
+	savedAgentsService := studio.New(studio.Config{
+		DB: database, Access: folderAccess, Observations: observationsService, Tools: savedAgentTools, Principals: authService, Runs: revisionsService,
+		DatasourceReadable: func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		},
+		Choice: func(ctx context.Context, model, effort *string) error {
+			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
+			return err
+		},
+		Priced: models.Priced,
+		Logger: logger,
+	})
+	revisionsService.SavedAgentsWith(savedAgentsService)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
@@ -516,13 +535,13 @@ func Run(ctx context.Context, set extension.Set) error {
 	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
-		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), RunTimeout: cfg.Agent.RunTimeout, Logger: logger,
+		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
 	runSessions := runsession.New(runsession.Config{
 		DB: database, Runs: revisionsService, Claims: claimsService, Builds: dashboardsService, Dashboards: dashboardsService,
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
-		Prices: cfg.LLM.Prices, MaxRunCostUSD: cfg.Agent.MaxRunCostUSD, Logger: logger,
+		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
 	})
 	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
 	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
@@ -544,6 +563,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Findings:       findingsService,
 		Observations:   observationsService,
 		SavedSearches:  savedSearchesService,
+		SavedAgents:    savedAgentsService,
 		Health:         healthService,
 		Annotations:    annotationsService,
 		Activity:       activityStore,
@@ -569,6 +589,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Logger:         logger,
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 	})
+	savedAgentTools.registry = toolRegistry
 
 	broker := events.NewBroker(database.Listen, logger, served)
 	go broker.Run(ctx)
@@ -588,7 +609,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
 	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
-	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, cfg.ActivityRetention)))
+	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, workspaceSettings)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
@@ -596,6 +617,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
+	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
+		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
+	}))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -639,7 +663,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	grafanaCtx, stopGrafana := context.WithCancel(ctx)
 	grafanaService := grafanaconn.New(grafanaCtx, grafanaconn.Deps{
 		DB: database, Egress: egressClient, Domains: outbound, Imports: importsService, Access: folderAccess,
-		Principals: authService, InstanceID: serverID, SecretKey: []byte(cfg.SecretKey.Reveal()), Logger: logger,
+		Principals: authService, Served: served, InstanceID: serverID, SecretKey: []byte(cfg.SecretKey.Reveal()), Logger: logger,
 	})
 	grafanaService.Start()
 	defer grafanaService.Wait()
@@ -693,6 +717,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			observations.NewHandler(observationsService, logger, observations.WithPanelChecker(toolRegistry)),
 			observations.NewRCAHandler(observationsService, logger),
 			savedsearches.NewHandler(savedSearchesService, logger, savedsearches.WithSaveGuard(toolRegistry)),
+			studio.NewHandler(savedAgentsService, logger),
 			proxyhttp.NewFindingData(proxyHandler, findingsService),
 			proxyhttp.NewObservationData(proxyHandler, observationsService),
 			proxyhttp.NewProposalData(proxyHandler, proposalsService),
@@ -944,6 +969,21 @@ func (b buildStore) SaveStoppedBuild(ctx context.Context, by auth.Principal, req
 	return revisions.SavedBuild{DashboardID: dash.ID, Version: ver.Number, Replayed: replayed}, nil
 }
 
+type savedAgentTools struct{ registry *tools.Registry }
+
+func (t *savedAgentTools) Check(ctx context.Context, owner auth.Principal, names []string) error {
+	return t.registry.CheckAllowlist(ctx, owner, names)
+}
+
+func (t *savedAgentTools) Allowable(ctx context.Context, owner auth.Principal) []studio.ToolInfo {
+	found := t.registry.AllowableTools(ctx, owner)
+	out := make([]studio.ToolInfo, len(found))
+	for i, f := range found {
+		out[i] = studio.ToolInfo{Name: f.Name, Description: f.Description}
+	}
+	return out
+}
+
 type runObservations struct {
 	service *observations.Service
 }
@@ -1042,9 +1082,9 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 func requirePricedModel(cfg config.Config, model string) error {
 	setting := ""
 	switch {
-	case cfg.Agent.MaxRunCostUSD > 0:
+	case cfg.Workspace.AgentRunMaxCostUSD > 0:
 		setting = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
-	case cfg.Agent.MaxDailyCostUSD > 0:
+	case cfg.Workspace.AgentDailyMaxCostUSD > 0:
 		setting = "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
 	}
 	if model == "" || setting == "" {
@@ -1100,7 +1140,7 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
-func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
+func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
@@ -1109,6 +1149,9 @@ func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, lo
 	ws, err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger)
 	if err != nil {
 		return applied, workspace.Workspace{}, err
+	}
+	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {
+		return applied, workspace.Workspace{}, withheld("workspace_settings_failed", err)
 	}
 	phases.Enter(server.PhaseProvisioning)
 	return applied, ws, nil

@@ -1,5 +1,5 @@
 -- name: LockWebhooks :exec
-SELECT pg_advisory_xact_lock(hashtextextended('webhooks', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountWebhooks :one
 SELECT count(*) FROM webhooks;

@@ -38,11 +38,16 @@ type State struct {
 	Wrote             bool                 `json:"wrote,omitempty"`
 	Committed         string               `json:"committed,omitempty"`
 	Usage             revisions.Usage      `json:"usage"`
+	MaxRunCostUSD     *float64             `json:"max_run_cost_usd,omitempty"`
 
 	Ledger []revisions.Hypothesis `json:"ledger,omitempty"`
 
 	Task     route.Task `json:"task,omitempty"`
 	AllTools bool       `json:"all_tools,omitempty"`
+
+	ExistingChecked bool                  `json:"existing_checked,omitempty"`
+	Existing        []tools.ExistingMatch `json:"existing,omitempty"`
+	SkippedCheck    bool                  `json:"skipped_check,omitempty"`
 
 	Agent *tools.AgentState `json:"agent_state,omitempty"`
 

@@ -47,6 +47,7 @@ func structuredRequest(t Task) tools.BriefRequest {
 			Anchor: t.Pointer.Anchor, BlockID: nonEmpty(t.Pointer.BlockID), ObservationID: nonEmpty(t.Pointer.ObservationID), ThreadAsk: t.Pointer.ThreadAsk,
 		},
 		DatasourceUIDs: names(t.Datasources), Services: names(t.Services),
+		BuildNew: t.BuildNew,
 	}
 }
 

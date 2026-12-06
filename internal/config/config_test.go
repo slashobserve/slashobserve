@@ -87,7 +87,8 @@ func TestDefaults(t *testing.T) {
 		"PublicURL":             cfg.PublicURL.String(),
 		"BrowserSignIn":         cfg.BrowserSignIn,
 		"SessionTTL":            cfg.SessionTTL,
-		"ActivityRetention":     cfg.ActivityRetention,
+		"Workspace":             cfg.Workspace,
+		"WorkspaceFromEnv":      len(cfg.WorkspaceFromEnv),
 		"AuditRetention":        cfg.AuditRetention,
 		"AuditExport":           cfg.AuditExport.Endpoint == nil && cfg.AuditExport.Headers == nil,
 		"APIContractCheck":      cfg.APIContractCheck,
@@ -117,7 +118,8 @@ func TestDefaults(t *testing.T) {
 		"PublicURL":             publicURL,
 		"BrowserSignIn":         false,
 		"SessionTTL":            168 * time.Hour,
-		"ActivityRetention":     4320 * time.Hour,
+		"Workspace":             config.WorkspaceSettings{ActivityRetention: 4320 * time.Hour},
+		"WorkspaceFromEnv":      0,
 		"AuditRetention":        8760 * time.Hour,
 		"AuditExport":           true,
 		"APIContractCheck":      false,
@@ -183,7 +185,7 @@ func TestEveryVariableIsRead(t *testing.T) {
 		{"log format", map[string]string{"SLASHOBSERVE_LOG_FORMAT": "TEXT"}, func(c config.Config) any { return c.LogFormat }, config.LogFormatText},
 		{"public url", map[string]string{"SLASHOBSERVE_PUBLIC_URL": "HTTP://Observe.Example.COM:8443/"}, func(c config.Config) any { return c.PublicURL.String() }, "http://observe.example.com:8443"},
 		{"session ttl", map[string]string{"SLASHOBSERVE_SESSION_TTL": "5m"}, func(c config.Config) any { return c.SessionTTL }, 5 * time.Minute},
-		{"activity retention", map[string]string{"SLASHOBSERVE_ACTIVITY_RETENTION": "24h"}, func(c config.Config) any { return c.ActivityRetention }, 24 * time.Hour},
+		{"activity retention", map[string]string{"SLASHOBSERVE_ACTIVITY_RETENTION": "24h"}, func(c config.Config) any { return c.Workspace.ActivityRetention }, 24 * time.Hour},
 		{"audit retention", map[string]string{"SLASHOBSERVE_AUDIT_RETENTION": "87600h"}, func(c config.Config) any { return c.AuditRetention }, 87600 * time.Hour},
 		{"audit endpoint", map[string]string{"SLASHOBSERVE_AUDIT_OTLP_ENDPOINT": "https://OTLP.example.com/v1/logs"}, func(c config.Config) any { return c.AuditExport.Endpoint.String() }, "https://otlp.example.com/v1/logs"},
 		{"contract check", map[string]string{"SLASHOBSERVE_API_CONTRACT_CHECK": "true"}, func(c config.Config) any { return c.APIContractCheck }, true},
@@ -237,14 +239,16 @@ func TestEveryVariableIsRead(t *testing.T) {
 			"SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD":  "1000000",
 			"SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS": "2000",
 			"SLASHOBSERVE_AGENT_CODE_MODE":           "true",
-		}, func(c config.Config) any { return c.Agent }, config.Agent{
-			RunTimeout: time.Minute, SessionRenewBytes: 32 << 10, Workers: 64, InvestigationCalls: 50, InvestigationCallsMax: 50,
-			FindingGrounding: "off", MaxRunCostUSD: 2.5, MaxDailyCostUSD: 1000000, MaxRunModelCalls: 2000, CodeMode: true,
-		}},
+		}, func(c config.Config) any { return []any{c.Agent, c.Workspace} }, []any{config.Agent{
+			SessionRenewBytes: 32 << 10, Workers: 64, InvestigationCalls: 50, InvestigationCallsMax: 50,
+			FindingGrounding: "off", CodeMode: true,
+		}, config.WorkspaceSettings{
+			ActivityRetention: 4320 * time.Hour, AgentRunTimeout: time.Minute, AgentRunMaxCostUSD: 2.5, AgentDailyMaxCostUSD: 1000000, AgentRunMaxModelCalls: 2000,
+		}}},
 		{"investigation calls and max", map[string]string{"SLASHOBSERVE_AGENT_INVESTIGATION_CALLS": "6", "SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX": "60", "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF": "on", "SLASHOBSERVE_AGENT_FINDING_GROUNDING": "enforce"}, func(c config.Config) any {
 			return []any{c.Agent.InvestigationCalls, c.Agent.InvestigationCallsMax, c.Agent.InvestigationBrief, c.Agent.FindingGrounding}
 		}, []any{6, 60, true, "enforce"}},
-		{"no limits", map[string]string{"SLASHOBSERVE_AGENT_RUN_TIMEOUT": "0", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "0"}, func(c config.Config) any { return [2]any{c.Agent.RunTimeout, c.Agent.MaxRunCostUSD} }, [2]any{time.Duration(0), 0.0}},
+		{"no limits", map[string]string{"SLASHOBSERVE_AGENT_RUN_TIMEOUT": "0", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "0"}, func(c config.Config) any { return [2]any{c.Workspace.AgentRunTimeout, c.Workspace.AgentRunMaxCostUSD} }, [2]any{time.Duration(0), 0.0}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

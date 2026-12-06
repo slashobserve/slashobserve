@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
 func TestMain(m *testing.M) {
@@ -555,5 +556,25 @@ func TestPlacementReportsAFailingRead(t *testing.T) {
 	}
 	if _, err := w.guard.FolderCensus(ctx, w.q, w.general); err == nil {
 		t.Error("a failing folder census")
+	}
+}
+
+func TestDatasourceTypesAreKnownWhoeverAsks(t *testing.T) {
+	t.Parallel()
+	reg, err := datasource.NewRegistry(slog.Default(),
+		datasource.Instance{UID: "filed", Datasource: fakeDS{}, Audience: datasource.AudienceAdmins},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeOf := New(reg).DatasourceTypes(t.Context())
+	if got, ok := typeOf("filed"); !ok || got != spec.Loki {
+		t.Errorf("filed = %q %v, want loki", got, ok)
+	}
+	if _, ok := typeOf("missing"); ok {
+		t.Error("an unknown uid has a type")
+	}
+	if _, ok := New(nil).DatasourceTypes(t.Context())("filed"); ok {
+		t.Error("a guard without a registry knows a type")
 	}
 }

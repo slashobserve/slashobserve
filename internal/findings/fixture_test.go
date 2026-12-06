@@ -33,6 +33,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/tctest"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -118,6 +119,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.svc.ResolveExistingWith(search.New(d.DB, access, &url.URL{Scheme: "https", Host: "observe.example.com"}))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(func(api auth.Routes) {
 		findings.NewHandler(w.svc, func(f findings.Finding) string {

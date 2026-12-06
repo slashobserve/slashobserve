@@ -35,6 +35,8 @@ type Task struct {
 
 	Datasources []string
 	Services    []string
+
+	BuildNew bool
 }
 
 type Pointer struct {

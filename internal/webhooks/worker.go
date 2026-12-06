@@ -58,7 +58,6 @@ type WorkerDeps struct {
 type Worker struct {
 	WorkerDeps
 	source source
-	slots  chan struct{}
 }
 
 func NewWorker(d WorkerDeps) *Worker {
@@ -68,7 +67,7 @@ func NewWorker(d WorkerDeps) *Worker {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Worker{WorkerDeps: d, source: source{store: d.Activity}, slots: make(chan struct{}, maxConcurrent)}
+	return &Worker{WorkerDeps: d, source: source{store: d.Activity}}
 }
 
 func (w *Worker) Run(ctx context.Context) {
@@ -107,12 +106,13 @@ func (w *Worker) runIn(ctx context.Context) {
 }
 
 func (w *Worker) pass(ctx context.Context) {
+	slots := make(chan struct{}, maxConcurrent)
 	claimed := []pgtype.UUID{}
 	var running sync.WaitGroup
 	defer running.Wait()
 	for {
 		select {
-		case w.slots <- struct{}{}:
+		case slots <- struct{}{}:
 		case <-ctx.Done():
 			return
 		}
@@ -120,7 +120,7 @@ func (w *Worker) pass(ctx context.Context) {
 			InstanceID: pgtype.Text{String: w.InstanceID, Valid: true}, LeaseSeconds: leaseTTL.Seconds(), Done: claimed,
 		})
 		if err != nil {
-			<-w.slots
+			<-slots
 			if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "claim webhook", logattrs.Failure("webhook_claim_failed", err)...)
 			}
@@ -128,7 +128,7 @@ func (w *Worker) pass(ctx context.Context) {
 		}
 		claimed = append(claimed, row.ID)
 		running.Go(func() {
-			defer func() { <-w.slots }()
+			defer func() { <-slots }()
 			w.serve(ctx, row)
 		})
 	}
