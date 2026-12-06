@@ -68,8 +68,8 @@ func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.
 		}
 		return auth.Principal{}, err
 	}
-	if !s.Priced(textPtr(row.Model)) {
-		return auth.Principal{}, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
+	if err := s.checkPriced(ctx, textPtr(row.Model)); err != nil {
+		return auth.Principal{}, err
 	}
 	switch within, err := s.withinBudget(ctx, row); {
 	case err != nil:
@@ -209,7 +209,10 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 	} else if !within {
 		return &revisions.SavedAgentRefusal{Message: budgetSpentMessage(row) + ", so this run did not start"}
 	}
-	if !s.Priced(textPtr(row.Model)) {
+	switch priced, err := s.Priced(ctx, textPtr(row.Model)); {
+	case err != nil:
+		return err
+	case !priced:
 		return &revisions.SavedAgentRefusal{Message: row.Name + ": " + unpricedMessage}
 	}
 	owner, err := s.Principals.Principal(ctx, auth.PrincipalKind(row.OwnerKind), row.OwnerID.String())

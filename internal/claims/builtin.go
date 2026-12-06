@@ -56,18 +56,38 @@ func (s *Service) BuiltIn() Claimer {
 	return Claimer{Kind: revisions.AssignBuiltin, ID: s.instanceID}
 }
 
-func (s *Service) modelFor(c Claimer, req revisions.Request) *ModelSettings {
+type ModelProviders interface {
+	ProviderSettings(ctx context.Context, base ModelSettings, model string) (ModelSettings, bool, error)
+}
+
+type UnavailableError struct {
+	Reason string
+}
+
+func (e *UnavailableError) Error() string { return e.Reason }
+
+func (s *Service) modelFor(ctx context.Context, c Claimer, req revisions.Request) (*ModelSettings, error) {
 	if c.Kind != revisions.AssignBuiltin || s.model == nil {
-		return nil
+		return nil, nil
 	}
 	settings := s.model(req.Investigates())
-	if settings != nil && req.Model != "" {
+	if settings == nil {
+		return nil, nil
+	}
+	named := false
+	if s.providers != nil && req.Model != "" {
+		var err error
+		if *settings, named, err = s.providers.ProviderSettings(ctx, *settings, req.Model); err != nil {
+			return nil, err
+		}
+	}
+	if !named && req.Model != "" {
 		settings.Model = req.Model
 	}
-	if settings != nil && req.Effort != "" {
+	if req.Effort != "" {
 		settings.Effort = req.Effort
 	}
-	return settings
+	return settings, nil
 }
 
 func (s *Service) sessionBase(c Claimer) *url.URL {

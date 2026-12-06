@@ -135,8 +135,13 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 	req := RequestOf(row)
 	req.RequestedBy = requester
 	if row.Model.Valid {
-		req.Model = s.catalogue.RunModel(row.Model.String)
-		req.Effort = s.catalogue.RunEffort(req.Model, row.Effort.String, req.Investigates())
+		models, err := s.catalogue.For(ctx)
+		if err != nil {
+			s.logger.ErrorContext(ctx, "read the model catalogue of an agent request", logattrs.Failure("agent_catalogue_failed", err, logAttrs(row)...)...)
+			return Request{}, s.checkFailedAdmission(ctx, row, checkModelCatalogue, err)
+		}
+		req.Model = models.RunModel(row.Model.String)
+		req.Effort = models.RunEffort(req.Model, row.Effort.String, req.Investigates())
 	}
 	return req, admitted
 }

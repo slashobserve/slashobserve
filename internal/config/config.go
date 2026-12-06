@@ -104,7 +104,7 @@ const (
 
 var instanceRoles = []string{"admin", "editor", "commenter", "viewer"}
 
-const defaultQuestionEffort = "high"
+const DefaultQuestionEffort = "high"
 
 var llmEfforts = map[string][]string{
 	LLMProviderAnthropic: {"low", "medium", "high", "xhigh", "max"},
@@ -855,7 +855,7 @@ func loadEffort(lookup func(string) (string, bool), llm *LLM) error {
 	}
 	llm.QuestionEffort = llm.Effort
 	if llm.Effort == "" && llm.Provider == LLMProviderAnthropic {
-		llm.QuestionEffort = defaultQuestionEffort
+		llm.QuestionEffort = DefaultQuestionEffort
 	}
 	return err
 }

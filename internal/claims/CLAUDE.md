@@ -5,6 +5,7 @@ The claim, report and offer side of agent runs.
 - `BuiltIn()` is the server's own sidecar; `eligible` accepts it only with this server's instance id.
 - Only an offer to the built-in claimer carries `model` (provider key included) and `agent` (`agentSettingsOf` in `internal/app/agentruntime.go`); no log line, error or other offer may carry a `ModelSettings`.
   Its `model.model` and `model.effort` are the run's own (`revisions.Request.Model` and `Effort`, resolved at admit from the catalogue), and every other setting stays the server's.
+  A run that names `<provider uid>/<model>` gets that provider's kind, base URL and key from `Config.Providers` (`internal/modelproviders`) at claim time, so the key is read for that one offer only; a `*UnavailableError` (provider removed, key unreadable, address no longer allowed) ends the run as `provider_error` with its plain reason, and any other lookup error releases the run.
 - The server applies none of the run loop settings itself; they reach the harness only through that offer.
 - `ReleaseHeld` requeues the built-in claimer's running runs when its child exits.
 - `Release` (`release_run`) is fenced by claimer, attempt and the claim epoch when sent.

@@ -29,6 +29,8 @@ UNION ALL
 SELECT 'datasource'::text AS kind, name, CASE WHEN type = 'clickhouse' THEN 'tcp://' || (config->>'address') ELSE config->>'address' END AS url FROM datasources
 UNION ALL
 SELECT 'mcp_source'::text AS kind, name, url FROM mcp_sources
+UNION ALL
+SELECT 'model_provider'::text AS kind, label AS name, base_url AS url FROM model_providers WHERE base_url IS NOT NULL
 ORDER BY kind, name;
 
 -- name: ClaimConnectionOutboundDomain :one

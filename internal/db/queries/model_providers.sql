@@ -1,0 +1,53 @@
+-- name: LockModelProviders :exec
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
+
+-- name: InsertModelProvider :one
+INSERT INTO model_providers (id, uid, kind, label, base_url, key_ciphertext, models, default_effort)
+VALUES (@id, @uid, @kind, @label, sqlc.narg('base_url'), sqlc.narg('key_ciphertext'), @models, sqlc.narg('default_effort'))
+RETURNING *;
+
+-- name: ListModelProviders :many
+SELECT * FROM model_providers ORDER BY created_at, id;
+
+-- name: GetModelProvider :one
+SELECT * FROM model_providers WHERE id = @id;
+
+-- name: GetModelProviderByUID :one
+SELECT * FROM model_providers WHERE uid = @uid;
+
+-- name: GetModelProviderForUpdate :one
+SELECT * FROM model_providers WHERE id = @id FOR UPDATE;
+
+-- name: UpdateModelProvider :one
+UPDATE model_providers
+SET label = @label,
+  base_url = sqlc.narg('base_url'),
+  models = @models,
+  default_effort = sqlc.narg('default_effort'),
+  key_ciphertext = CASE WHEN @replaces_key::boolean THEN sqlc.narg('key_ciphertext') ELSE key_ciphertext END,
+  updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: DeleteModelProvider :execrows
+DELETE FROM model_providers WHERE id = @id;
+
+-- name: ModelProviderInUse :one
+SELECT (
+  EXISTS (SELECT 1 FROM agent_requests WHERE starts_with(model, @prefix::text) AND state IN ('queued', 'running', 'canceling'))
+  OR EXISTS (SELECT 1 FROM chat_queued_turns WHERE starts_with(model, @prefix::text))
+  OR EXISTS (SELECT 1 FROM agents WHERE starts_with(model, @prefix::text))
+)::boolean AS in_use;
+
+-- name: StoredModelInUse :one
+SELECT (
+  EXISTS (SELECT 1 FROM agent_requests WHERE model = @model::text AND state IN ('queued', 'running', 'canceling'))
+  OR EXISTS (SELECT 1 FROM chat_queued_turns WHERE model = @model::text)
+  OR EXISTS (SELECT 1 FROM agents WHERE model = @model::text)
+)::boolean AS in_use;
+
+-- name: ListSealedModelProviderKeys :many
+SELECT id, key_ciphertext FROM model_providers WHERE key_ciphertext IS NOT NULL ORDER BY id FOR UPDATE;
+
+-- name: ResealModelProviderKey :exec
+UPDATE model_providers SET key_ciphertext = @key_ciphertext WHERE id = @id;

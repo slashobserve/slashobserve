@@ -22,6 +22,7 @@ const (
 	// Stored secrets are sealed under this label, so it keeps the feature's earlier name.
 	PurposeMCPSourceSecret  = "slashobserve context source secret v1"
 	PurposeWebhookSecret    = "slashobserve webhook signing secret v1"
+	PurposeModelProviderKey = "slashobserve model provider key v1"
 	purposeWorkspaceDataKey = "slashobserve workspace data key v1"
 	dataKeyBytes            = 32
 	headerLen               = 7

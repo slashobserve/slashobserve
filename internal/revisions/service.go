@@ -57,12 +57,12 @@ type Service struct {
 	datasourceReadable DatasourceReadable
 	savedAgents        SavedAgents
 	settings           Settings
-	catalogue          catalogue.Catalogue
+	catalogue          catalogue.Source
 	queuedKick         chan queuedStart
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), sweepEvery: ClaimSweepEvery, queuedKick: make(chan queuedStart, queuedTurnKickBuffer)}
+	s := &Service{db: database, logger: logger, catalogue: catalogue.Catalogue{}, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), sweepEvery: ClaimSweepEvery, queuedKick: make(chan queuedStart, queuedTurnKickBuffer)}
 	s.claimSweep = workspace.NewKeyed(func() *sweepGate { return &sweepGate{every: s.sweepEvery} })
 	for _, opt := range opts {
 		opt(s)
@@ -155,6 +155,10 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	if active >= MaxActive {
 		return dbsqlc.AgentRequest{}, ErrTooManyRevisions
 	}
+	modelColumn, effortColumn, err := s.runColumns(ctx, p.Assignee)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
 	originKind, originClient := origin.From(ctx).Columns()
 	row, err := q.EnqueueAgentRequest(ctx, dbsqlc.EnqueueAgentRequestParams{
 		ID:               slot.turn,
@@ -188,8 +192,8 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		Scope:            scopeColumn(ctx),
 		Context:          contextColumn(ctx),
 		RerunOf:          rerunOf(ctx),
-		Model:            s.modelColumn(ctx, p.Assignee),
-		Effort:           s.effortColumn(ctx, p.Assignee),
+		Model:            modelColumn,
+		Effort:           effortColumn,
 	})
 	if db.ViolatedUnique(err) == appliesFindingIndex {
 		return dbsqlc.AgentRequest{}, ErrFindingApplied
@@ -285,6 +289,10 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	if err != nil {
 		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
 	}
+	modelColumn, effortColumn, err := s.runColumns(ctx, Assignee{})
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
 	originKind, originClient := origin.From(ctx).Columns()
 	slot, err := takeChat(ctx, q, by, turn.chat, chatSubject{})
 	if err != nil {
@@ -328,8 +336,8 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		Scope:            scopeColumn(ctx),
 		Context:          contextColumn(ctx),
 		RerunOf:          rerunOf(ctx),
-		Model:            s.modelColumn(ctx, Assignee{}),
-		Effort:           s.effortColumn(ctx, Assignee{}),
+		Model:            modelColumn,
+		Effort:           effortColumn,
 		BuildNew:         buildNewColumn(ctx),
 	})
 	if err != nil {
@@ -401,23 +409,35 @@ func (s *Service) EnqueueAssignedInvestigate(ctx context.Context, q *dbsqlc.Quer
 	return s.enqueueInvestigate(ctx, q, p)
 }
 
-func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams) (dbsqlc.AgentRequest, error) {
-	requesterID, err := db.ParseUUID(p.By.ID)
-	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
-	}
+func takeInvestigateChat(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams, requesterID pgtype.UUID) (chatSlot, error) {
 	subject := chatSubject{dashboard: p.DashboardID}
 	if p.ObservationID.Valid {
 		subject = chatSubject{observation: p.ObservationID}
 	}
 	slot, err := takeChat(ctx, q, p.By, p.chat, subject)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return chatSlot{}, err
 	}
 	if !p.Ask && p.investigation() {
 		if err := checkInvestigateCaps(ctx, q, requesterID); err != nil {
-			return dbsqlc.AgentRequest{}, err
+			return chatSlot{}, err
 		}
+	}
+	return slot, nil
+}
+
+func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams) (dbsqlc.AgentRequest, error) {
+	requesterID, err := db.ParseUUID(p.By.ID)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
+	}
+	slot, err := takeInvestigateChat(ctx, q, p, requesterID)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
+	modelColumn, effortColumn, err := s.runColumns(ctx, p.Assignee)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	originKind, originClient := origin.From(ctx).Columns()
 	row, err := q.EnqueueInvestigateRequest(ctx, dbsqlc.EnqueueInvestigateRequestParams{
@@ -455,8 +475,8 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ContinuesID:  p.ContinuesID,
 		ContinueNote: pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""},
 		ExtraCalls:   httpapi.Int32(p.ExtraCalls),
-		Model:        s.modelColumn(ctx, p.Assignee),
-		Effort:       s.effortColumn(ctx, p.Assignee),
+		Model:        modelColumn,
+		Effort:       effortColumn,
 		Conclude:     p.Conclude,
 	})
 	if err != nil {

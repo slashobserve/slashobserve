@@ -1,6 +1,7 @@
 package catalogue
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -22,11 +23,23 @@ var (
 type Entry struct {
 	ID            string   `json:"id"`
 	Provider      string   `json:"provider"`
+	ProviderLabel string   `json:"provider_label"`
+	Environment   bool     `json:"environment"`
 	Model         string   `json:"model"`
 	Label         string   `json:"label"`
 	Efforts       []string `json:"efforts"`
 	DefaultEffort *string  `json:"default_effort"`
 	Priced        bool     `json:"priced"`
+
+	effort         string
+	questionEffort string
+}
+
+func (e Entry) stored() string {
+	if e.Environment {
+		return e.Model
+	}
+	return e.ID
 }
 
 type View struct {
@@ -36,6 +49,8 @@ type View struct {
 
 type Input struct {
 	Provider       string
+	ProviderLabel  string
+	Record         bool
 	Models         []string
 	Efforts        []string
 	Effort         string
@@ -49,13 +64,25 @@ type Choice struct {
 }
 
 type Catalogue struct {
-	entries        []Entry
-	effort         string
-	questionEffort string
+	entries []Entry
+}
+
+type Source interface {
+	For(ctx context.Context) (Catalogue, error)
+}
+
+func (c Catalogue) For(context.Context) (Catalogue, error) { return c, nil }
+
+func Merge(parts ...Catalogue) Catalogue {
+	var merged Catalogue
+	for _, part := range parts {
+		merged.entries = append(merged.entries, part.entries...)
+	}
+	return merged
 }
 
 func New(in Input) Catalogue {
-	c := Catalogue{effort: in.Effort, questionEffort: in.QuestionEffort}
+	var c Catalogue
 	if in.Provider == "" {
 		return c
 	}
@@ -66,13 +93,17 @@ func New(in Input) Catalogue {
 	for _, model := range models {
 		price, found := in.Prices.Lookup(model)
 		c.entries = append(c.entries, Entry{
-			ID:            in.Provider + "/" + model,
-			Provider:      in.Provider,
-			Model:         model,
-			Label:         model,
-			Efforts:       slices.Clone(in.Efforts),
-			DefaultEffort: textOrNil(in.Effort),
-			Priced:        found && price.Complete(),
+			ID:             in.Provider + "/" + model,
+			Provider:       in.Provider,
+			ProviderLabel:  in.ProviderLabel,
+			Environment:    !in.Record,
+			Model:          model,
+			Label:          model,
+			Efforts:        slices.Clone(in.Efforts),
+			DefaultEffort:  textOrNil(in.Effort),
+			Priced:         found && price.Complete(),
+			effort:         in.Effort,
+			questionEffort: in.QuestionEffort,
 		})
 	}
 	return c
@@ -103,7 +134,7 @@ func (c Catalogue) View() View {
 func (c Catalogue) Models() []string {
 	names := make([]string, 0, len(c.entries))
 	for _, e := range c.entries {
-		names = append(names, e.Model)
+		names = append(names, e.stored())
 	}
 	return names
 }
@@ -112,15 +143,26 @@ func (c Catalogue) DefaultModel() string {
 	if len(c.entries) == 0 {
 		return ""
 	}
-	return c.entries[0].Model
+	return c.entries[0].stored()
 }
 
 func (c Catalogue) entry(requested string) (Entry, bool) {
-	i := slices.IndexFunc(c.entries, func(e Entry) bool { return e.Model == requested || e.ID == requested })
-	if i < 0 {
-		return Entry{}, false
+	if i := slices.IndexFunc(c.entries, func(e Entry) bool { return e.ID == requested }); i >= 0 {
+		return c.entries[i], true
 	}
-	return c.entries[i], true
+	if i := slices.IndexFunc(c.entries, func(e Entry) bool { return e.Environment && e.Model == requested }); i >= 0 {
+		return c.entries[i], true
+	}
+	var matches []Entry
+	for _, e := range c.entries {
+		if !e.Environment && e.Model == requested {
+			matches = append(matches, e)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], true
+	}
+	return Entry{}, false
 }
 
 func (c Catalogue) Priced(model *string) bool {
@@ -153,7 +195,7 @@ func (c Catalogue) Resolve(model, effort *string) (Choice, error) {
 			}
 			return Choice{}, fmt.Errorf("%w; pick one of %s", ErrModelNotAllowed, strings.Join(ids, ", "))
 		}
-		chosen, choice.Model = found, found.Model
+		chosen, choice.Model = found, found.stored()
 	}
 	if effort != nil {
 		level := strings.ToLower(strings.TrimSpace(*effort))
@@ -173,8 +215,8 @@ func listOf(efforts []string) string {
 }
 
 func (c Catalogue) RunModel(chosen string) string {
-	if e, ok := c.entry(chosen); ok && e.Model == chosen {
-		return chosen
+	if e, ok := c.entry(chosen); ok {
+		return e.stored()
 	}
 	return c.DefaultModel()
 }
@@ -185,11 +227,18 @@ func (c Catalogue) Takes(model, effort string) bool {
 }
 
 func (c Catalogue) RunEffort(model, chosen string, investigates bool) string {
-	if c.Takes(model, chosen) {
+	e, ok := c.entry(model)
+	if !ok {
+		if c.Empty() {
+			return ""
+		}
+		e = c.entries[0]
+	}
+	if slices.Contains(e.Efforts, chosen) {
 		return chosen
 	}
 	if investigates {
-		return c.questionEffort
+		return e.questionEffort
 	}
-	return c.effort
+	return e.effort
 }

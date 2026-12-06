@@ -137,7 +137,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		return 0, fmt.Errorf("chat owner: %w", err)
 	}
 	originKind, _ := origin.From(ctx).Columns()
-	choice, err := s.checkChoice(in.Model, in.Effort)
+	choice, err := s.ResolveChoice(ctx, in.Model, in.Effort)
 	if err != nil {
 		return 0, err
 	}
@@ -356,7 +356,11 @@ func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) e
 	case err != nil:
 		return s.queuedTurnFailed(ctx, turn, chat, fmt.Errorf("load chat owner: %w", err))
 	}
-	_, err = s.Start(queuedTurnContext(ctx, requester, turn), requester, s.queuedStartRequest(turn, chat))
+	start, err := s.queuedStartRequest(ctx, turn, chat)
+	if err != nil {
+		return s.queuedTurnFailed(ctx, turn, chat, err)
+	}
+	_, err = s.Start(queuedTurnContext(ctx, requester, turn), requester, start)
 	if err == nil {
 		if _, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID}); err != nil {
 			return fmt.Errorf("delete started queued chat turn: %w", err)
@@ -375,14 +379,18 @@ func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsql
 	return datasource.WithAccess(ctx, datasource.Access{By: requester})
 }
 
-func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
+func (s *Service) queuedStartRequest(ctx context.Context, turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) (StartRequest, error) {
 	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
 	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID, Context: decodeContext(turn.Context)}
-	model := s.catalogue.RunModel(turn.Model.String)
+	models, err := s.catalogue.For(ctx)
+	if err != nil {
+		return StartRequest{}, fmt.Errorf("read the model catalogue: %w", err)
+	}
+	model := models.RunModel(turn.Model.String)
 	if turn.Model.Valid && model != "" {
 		req.Model = &model
 	}
-	if turn.Effort.Valid && s.catalogue.Takes(model, turn.Effort.String) {
+	if turn.Effort.Valid && models.Takes(model, turn.Effort.String) {
 		req.Effort = &turn.Effort.String
 	}
 	if chat.DashboardID.Valid {
@@ -393,7 +401,7 @@ func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.Get
 		observation := chat.ObservationID.String()
 		req.ObservationID = &observation
 	}
-	return req
+	return req, nil
 }
 
 var (

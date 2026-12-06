@@ -1,0 +1,170 @@
+model-providers-list:
+  get:
+    operationId: listModelProviders
+    x-audit: { none: "list read; lists are not recorded" }
+    x-surfaces:
+      cli: [observe models providers list]
+    summary: List the server's own model provider and the workspace's model providers.
+    description: >-
+      Only Admins can call this endpoint, signed in or with an Admin service-account key.
+      `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured.
+      `providers` are the providers an Admin added to this workspace, oldest first.
+      A response never carries a provider's key; `key_set` says whether one is stored.
+    responses:
+      "200":
+        description: The providers.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ModelProviderList"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: createModelProvider
+    x-audit: { action: model_provider.create, target: { kind: model_provider } }
+    x-surfaces:
+      cli: [observe models providers add]
+    summary: Add a model provider to the workspace.
+    description: >-
+      Only Admins can call this endpoint.
+      The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them.
+      The key is stored encrypted with the workspace's data key, is never returned and never logged.
+      A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it.
+      The address is checked again each time a run starts on the provider.
+      A model with no price in `SLASHOBSERVE_LLM_PRICES_FILE` stays usable by people and is refused for triggers and saved-agent runs that need a cost limit.
+      At most 20 providers can be added.
+      It is refused with 409 `no_environment_provider` while the server has no provider of its own, because the agent is off then.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/CreateModelProviderRequest"
+    responses:
+      "201":
+        description: The provider is added.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ModelProvider"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        description: The role is too low (`forbidden_role`), or the base URL's host is not allowed to be called (`outbound_domain_not_allowed`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "409":
+        description: The server has no provider of its own (`no_environment_provider`), the label is taken (`label_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: A field is not valid (`invalid_model_provider`, with the fields to fix), 20 providers already exist (`too_many_model_providers`), or the outbound allowlist is full (`too_many_domains`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/InvalidModelProviderError"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+model-providers-id:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  patch:
+    operationId: updateModelProvider
+    x-audit: { action: model_provider.update, target: { kind: model_provider, id: path.id } }
+    x-surfaces:
+      cli: [observe models providers edit]
+    summary: Change a model provider's label, base URL, key, models or default effort.
+    description: >-
+      Only Admins can call this endpoint.
+      The kind never changes.
+      Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows.
+      Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`.
+      The base URL is checked as when adding.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/UpdateModelProviderRequest"
+    responses:
+      "200":
+        description: The changed provider.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ModelProvider"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        description: The role is too low (`forbidden_role`), or the new base URL's host is not allowed to be called (`outbound_domain_not_allowed`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: A field is not valid (`invalid_model_provider`, with the fields to fix), or the outbound allowlist is full (`too_many_domains`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/InvalidModelProviderError"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: deleteModelProvider
+    x-audit: { action: model_provider.delete, target: { kind: model_provider, id: path.id } }
+    x-surfaces:
+      cli: [observe models providers remove]
+    summary: Remove a model provider.
+    description: >-
+      Only Admins can call this endpoint.
+      A provider that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`; change those to another model first.
+      Runs that already finished keep showing the model they ran on.
+      Its host leaves the outbound allowlist when nothing else uses it and the allowlist is not locked by configuration.
+    responses:
+      "204":
+        description: The provider is removed.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: A saved agent, a queued run or a queued chat turn names it (`provider_in_use`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

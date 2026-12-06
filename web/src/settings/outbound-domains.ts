@@ -78,6 +78,7 @@ const userKindText: Record<OutboundDomain["used_by"][number]["kind"], string> =
     grafana_connection: "Grafana connection",
     datasource: "Datasource",
     mcp_source: "MCP source",
+    model_provider: "Model provider",
   }
 
 function userText(user: OutboundDomain["used_by"][number]): string {

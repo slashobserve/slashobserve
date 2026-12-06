@@ -63,7 +63,7 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if again, err = s.rerunChoice(again, p); err != nil {
+	if again, err = s.rerunChoice(ctx, again, p); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
 	assignee := assigneeOf(row)
@@ -76,13 +76,17 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 	return s.resubmit(ctx, again, by, assignee, pgtype.UUID{}, continuation{})
 }
 
-func (s *Service) rerunChoice(again dbsqlc.AgentRequest, p RerunParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) rerunChoice(ctx context.Context, again dbsqlc.AgentRequest, p RerunParams) (dbsqlc.AgentRequest, error) {
 	model := p.Model
 	if model == nil && p.Effort != nil && again.Model.Valid && s.Available() {
-		kept := s.catalogue.RunModel(again.Model.String)
+		models, err := s.catalogue.For(ctx)
+		if err != nil {
+			return again, err
+		}
+		kept := models.RunModel(again.Model.String)
 		model = &kept
 	}
-	choice, err := s.checkChoice(model, p.Effort)
+	choice, err := s.ResolveChoice(ctx, model, p.Effort)
 	if err != nil {
 		return again, err
 	}

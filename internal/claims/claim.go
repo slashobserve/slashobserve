@@ -2,6 +2,7 @@ package claims
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -115,22 +116,36 @@ func (s *Service) tryClaim(ctx context.Context, c Claimer) (Offer, bool, error) 
 	if err != nil || !found {
 		return Offer{}, false, err
 	}
-	offer, err := s.offer(ctx, c, claimed)
-	return offer, err == nil, err
+	return s.offer(ctx, c, claimed)
 }
 
-func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claimed) (Offer, error) {
+func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claimed) (Offer, bool, error) {
 	workspace, err := s.workspaceSettings(ctx)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "read the workspace settings; releasing the run", logattrs.Failure("workspace_settings_failed", err, slog.String("agent_request_id", claimed.Row.ID.String()), slog.Int("attempt", int(claimed.Row.Attempts)))...)
 		_ = s.runs.Release(ctx, claimed.Row)
-		return Offer{}, err
+		return Offer{}, false, err
+	}
+	model, err := s.modelFor(ctx, c, claimed.Request)
+	var unavailable *UnavailableError
+	switch {
+	case errors.As(err, &unavailable):
+		s.logger.WarnContext(ctx, "the model provider of a run is unavailable; failing the run", slog.String("agent_request_id", claimed.Row.ID.String()), slog.String("reason", unavailable.Reason))
+		if _, endErr := s.runs.End(ctx, claimed.Row, revisions.Ending{Failure: revisions.FailureProviderError, Message: unavailable.Reason}); endErr != nil {
+			_ = s.runs.Release(ctx, claimed.Row)
+			return Offer{}, false, endErr
+		}
+		return Offer{}, false, nil
+	case err != nil:
+		s.logger.ErrorContext(ctx, "resolve the model of a run; releasing the run", logattrs.Failure("run_model_failed", err, slog.String("agent_request_id", claimed.Row.ID.String()), slog.Int("attempt", int(claimed.Row.Attempts)))...)
+		_ = s.runs.Release(ctx, claimed.Row)
+		return Offer{}, false, err
 	}
 	session, err := s.openSession(ctx, c, claimed.Row, workspace.AgentRunTimeout)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "open run session; releasing the run", logattrs.Failure("run_session_failed", err, slog.String("agent_request_id", claimed.Row.ID.String()), slog.Int("attempt", int(claimed.Row.Attempts)))...)
 		_ = s.runs.Release(ctx, claimed.Row)
-		return Offer{}, err
+		return Offer{}, false, err
 	}
 	run := offeredRun(claimed.Request)
 	return Offer{
@@ -138,9 +153,9 @@ func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claime
 		Session:      &session,
 		LeaseSeconds: int(revisions.LeaseTTL / time.Second),
 		SystemPrompt: &PromptRef{Name: observePrompt, Arguments: map[string]string{"kind": run.Kind}},
-		Model:        s.modelFor(c, claimed.Request),
+		Model:        model,
 		Agent:        s.agentFor(c, workspace),
-	}, nil
+	}, true, nil
 }
 
 func (s *Service) openSession(ctx context.Context, c Claimer, row dbsqlc.AgentRequest, runTimeout time.Duration) (RunSession, error) {
