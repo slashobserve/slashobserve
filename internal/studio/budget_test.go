@@ -3,6 +3,7 @@ package studio
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -85,16 +86,35 @@ func (e *env) at(now time.Time) {
 	e.service.Now = func() time.Time { return now }
 }
 
+type runSpec struct {
+	status, usage, live string
+	created, finished   time.Time
+	cap                 float64
+}
+
+func (e *env) run(agent Agent, r runSpec) {
+	e.t.Helper()
+	scope := fmt.Sprintf(`{"agent":{"id":%q,"name":"x","tools":[],"cost_cap_usd":%v}}`, agent.ID, r.cap)
+	var finished any
+	if !r.finished.IsZero() {
+		finished = r.finished
+	}
+	e.d.Exec(e.t, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope, run_usage, created_at, finished_at)
+		VALUES ('p', 'ask', 'user', $1, 'Ed', $2, $2, $3::jsonb, NULLIF($4, '')::jsonb, $5, $6)`, e.people["Ed"].ID, r.status, scope, r.usage, r.created, finished)
+	if r.live != "" {
+		e.d.Exec(e.t, `INSERT INTO run_sessions (agent_request_id, attempt, state)
+			SELECT id, GREATEST(attempts, 1), $1::jsonb FROM agent_requests WHERE created_at = $2`, r.live, r.created)
+		e.d.Exec(e.t, `UPDATE agent_requests SET attempts = GREATEST(attempts, 1) WHERE created_at = $1`, r.created)
+	}
+}
+
 func (e *env) spend(agent Agent, status, usage, live string, created time.Time) {
 	e.t.Helper()
-	scope := fmt.Sprintf(`{"agent":{"id":%q,"name":"x","tools":[],"cost_cap_usd":1}}`, agent.ID)
-	e.d.Exec(e.t, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope, run_usage, created_at)
-		VALUES ('p', 'ask', 'user', $1, 'Ed', $2, $2, $3::jsonb, NULLIF($4, '')::jsonb, $5)`, e.people["Ed"].ID, status, scope, usage, created)
-	if live != "" {
-		e.d.Exec(e.t, `INSERT INTO run_sessions (agent_request_id, attempt, state)
-			SELECT id, GREATEST(attempts, 1), $1::jsonb FROM agent_requests WHERE created_at = $2`, live, created)
-		e.d.Exec(e.t, `UPDATE agent_requests SET attempts = GREATEST(attempts, 1) WHERE created_at = $1`, created)
+	spec := runSpec{status: status, usage: usage, live: live, created: created, cap: 1}
+	if usage != "" {
+		spec.finished = created
 	}
+	e.run(agent, spec)
 }
 
 var june = time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
@@ -102,7 +122,7 @@ var june = time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
 func TestSpentThisMonthCountsFinishedAndRunningRunsAndNeverAnUnpricedOneAsZero(t *testing.T) {
 	e := newEnv(t)
 	e.at(june)
-	agent := e.create("Ed", basic("Checkout"))
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", CostCapUSD: ptr(2.0), MonthlyCapUSD: ptr(50.0)})
 	other := e.create("Ed", basic("Other"))
 	e.spend(agent, "succeeded", `{"cost_usd":0.4,"model_calls":3}`, "", june.Add(-time.Hour))
 	e.spend(agent, "succeeded", `{"cost_usd":null,"model_calls":2}`, "", june.Add(-2*time.Hour))
@@ -115,9 +135,9 @@ func TestSpentThisMonthCountsFinishedAndRunningRunsAndNeverAnUnpricedOneAsZero(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := 0.4 + DefaultCostCapUSD + 0.25
+	want := 0.4 + 1 + 0.25
 	if got.SpentUSD < want-1e-9 || got.SpentUSD > want+1e-9 {
-		t.Errorf("spent %v, want %v: a priced run at its cost, an unpriced run at its cap, a running run at its live cost, nothing from another month or agent", got.SpentUSD, want)
+		t.Errorf("spent %v, want %v: a priced run at its cost, an unpriced run at the cap its run was given, a running run at its live cost, nothing from another month or agent", got.SpentUSD, want)
 	}
 	if got.MonthlyCapUSD != DefaultMonthlyCapUSD {
 		t.Errorf("monthly cap %v, want the default %v", got.MonthlyCapUSD, DefaultMonthlyCapUSD)
@@ -343,5 +363,197 @@ func TestPauseAllAndResumeAllAreForAdminsAndAudited(t *testing.T) {
 		if len(events) != 1 || events[0].Data["count"] != count {
 			t.Errorf("%s audit %+v, want one event counting %v", action, events, count)
 		}
+	}
+}
+
+func (e *env) spent(agent Agent) float64 {
+	e.t.Helper()
+	got, err := e.service.Get(e.t.Context(), e.people["Ed"], e.id(agent))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got.SpentUSD
+}
+
+func TestEditingTheRunCapDoesNotRewriteWhatAnUnpricedRunCost(t *testing.T) {
+	e := newEnv(t)
+	e.at(june)
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", CostCapUSD: ptr(1.0)})
+	e.spend(agent, "succeeded", `{"cost_usd":null,"model_calls":2}`, "", june.Add(-time.Hour))
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], e.id(agent), Patch{CostCapUSD: ptr(9.0)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.spent(agent); got != 1 {
+		t.Errorf("spent %v after raising the run cap to 9, want the 1 the run was capped at", got)
+	}
+}
+
+func TestAMonthsSpendCountsRunsByWhenTheyFinishAndRunningRunsWhateverTheirStart(t *testing.T) {
+	e := newEnv(t)
+	now := time.Date(2026, time.June, 1, 0, 0, 30, 0, time.UTC)
+	e.at(now)
+	agent := e.create("Ed", basic("Checkout"))
+	may := time.Date(2026, time.May, 31, 23, 0, 0, 0, time.UTC)
+	e.run(agent, runSpec{status: "succeeded", usage: `{"cost_usd":3,"model_calls":3}`, created: may.Add(50 * time.Minute), finished: now.Add(-20 * time.Second), cap: 5})
+	e.run(agent, runSpec{status: "running", live: `{"live":{"cost_usd":2,"model_calls":1}}`, created: may, cap: 5})
+	e.run(agent, runSpec{status: "succeeded", usage: `{"cost_usd":7,"model_calls":3}`, created: may.Add(-time.Hour), finished: may.Add(59 * time.Minute), cap: 5})
+	if got := e.spent(agent); got != 5 {
+		t.Errorf("spent %v on the first minute of June, want 5: the run that finished in June and the one still running, not the one that finished in May", got)
+	}
+}
+
+func TestQueuedAndStartingRunsHoldTheirCapUntilTheyHaveACost(t *testing.T) {
+	e := newEnv(t)
+	e.at(june)
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", CostCapUSD: ptr(3.0), MonthlyCapUSD: ptr(50.0)})
+	e.run(agent, runSpec{status: "queued", created: june.Add(-time.Minute), cap: 3})
+	e.run(agent, runSpec{status: "running", created: june.Add(-2 * time.Minute), cap: 4})
+	e.run(agent, runSpec{status: "running", live: `{"live":{"cost_usd":0.5,"model_calls":1}}`, created: june.Add(-3 * time.Minute), cap: 4})
+	e.run(agent, runSpec{status: "failed", usage: `{"cost_usd":null,"model_calls":0}`, created: june.Add(-4 * time.Minute), finished: june.Add(-4 * time.Minute), cap: 4})
+
+	if got := e.spent(agent); got != 0.5 {
+		t.Errorf("spent %v, want only the 0.5 live", got)
+	}
+	row, err := e.service.store.get(t.Context(), e.id(agent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.service.remainingOf(t.Context(), row); err != nil || got != 50-0.5-3-4 {
+		t.Errorf("remaining %v %v, want 42.5: the caps of the queued and the still silent run held, the live cost spent, the failed run free", got, err)
+	}
+}
+
+func (e *env) holdEachStartedRun() {
+	var mu sync.Mutex
+	e.runs.onStart = func(scope revisions.AgentScope) {
+		mu.Lock()
+		defer mu.Unlock()
+		agent := Agent{ID: scope.ID}
+		e.run(agent, runSpec{status: "queued", created: time.Now().UTC(), cap: scope.CostCapUSD})
+	}
+}
+
+func TestQuickRunsCannotSpendMoreThanTheMonthHolds(t *testing.T) {
+	e := newEnv(t)
+	e.holdEachStartedRun()
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", MonthlyCapUSD: ptr(50.0)})
+	e.spend(agent, "succeeded", `{"cost_usd":49,"model_calls":3}`, "", time.Now().UTC().Add(-time.Hour))
+
+	var refused int
+	for range 5 {
+		if _, err := e.service.RunNow(t.Context(), e.people["Ed"], e.id(agent)); err != nil {
+			wantInvalid(t, err, CodeBudgetSpent)
+			refused++
+		}
+	}
+	if len(e.runs.started) != 1 || refused != 4 {
+		t.Errorf("%d runs started and %d refused, want 1 and 4: the first holds the $1 left", len(e.runs.started), refused)
+	}
+}
+
+func TestSimultaneousRunsCannotBothTakeTheSameRemainder(t *testing.T) {
+	e := newEnv(t)
+	e.holdEachStartedRun()
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", MonthlyCapUSD: ptr(50.0)})
+	e.spend(agent, "succeeded", `{"cost_usd":49,"model_calls":3}`, "", time.Now().UTC().Add(-time.Hour))
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { _, _ = e.service.RunNow(t.Context(), e.people["Ed"], e.id(agent)) })
+	}
+	wg.Wait()
+	if n := e.runs.count(); n != 1 {
+		t.Errorf("%d runs started at once with $1 left, want 1", n)
+	}
+}
+
+func TestARunIsAdmittedOnWhatWasSpentNotOnWhatQueuedRunsHold(t *testing.T) {
+	e := newEnv(t)
+	e.at(june)
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", MonthlyCapUSD: ptr(2.0)})
+	e.spend(agent, "succeeded", `{"cost_usd":1,"model_calls":3}`, "", june.Add(-time.Hour))
+	e.run(agent, runSpec{status: "queued", created: june.Add(-time.Minute), cap: 1})
+
+	if err := e.service.Admit(t.Context(), agent.ID); err != nil {
+		t.Errorf("a run holding the last dollar was refused for its own hold: %v", err)
+	}
+	if got, _ := e.service.Get(t.Context(), e.people["Ed"], e.id(agent)); got.State != StateActive || got.SpentUSD != 1 {
+		t.Errorf("state %v spent %v, want active and 1: a hold is not spend", got.State, got.SpentUSD)
+	}
+	if err := e.service.EnforceBudgets(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.service.Get(t.Context(), e.people["Ed"], e.id(agent)); got.State != StateActive {
+		t.Errorf("state %v after the budget job, want active: a hold does not pause an agent", got.State)
+	}
+}
+
+func TestAnAgentThatLostAccessIsStoppedFromEveryStateAndNothingRevivesIt(t *testing.T) {
+	for _, state := range []State{StateActive, StatePaused, StatePausedBudget, StatePausedAdmin} {
+		t.Run(string(state), func(t *testing.T) {
+			e := newEnv(t)
+			e.at(june)
+			agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", MonthlyCapUSD: ptr(2.0)})
+			id := e.id(agent)
+			e.d.Exec(t, `UPDATE agents SET state = $2 WHERE id = $1`, id, string(state))
+			row, err := e.service.store.get(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantInvalid(t, e.service.stop(t.Context(), row, "it lost a folder", nil), CodeStopped)
+			if got, _ := e.service.Get(t.Context(), e.people["Ed"], id); got.State != StateStoppedLostAccess {
+				t.Fatalf("state %v after losing access from %s, want stopped_lost_access", got.State, state)
+			}
+			if _, err := e.service.ResumeAll(t.Context(), e.people["Ada"]); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.service.EnforceBudgets(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			e.at(time.Date(2026, time.July, 2, 0, 0, 0, 0, time.UTC))
+			if err := e.service.EnforceBudgets(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := e.service.Get(t.Context(), e.people["Ed"], id); got.State != StateStoppedLostAccess {
+				t.Errorf("state %v after resume all and the month turning, want it still stopped", got.State)
+			}
+		})
+	}
+}
+
+func TestAFailedSettleAfterASavedChangeDoesNotFailTheChange(t *testing.T) {
+	e := newEnv(t)
+	e.at(june)
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", MonthlyCapUSD: ptr(10.0)})
+	e.spend(agent, "succeeded", `{"cost_usd":4,"model_calls":3}`, "", june.Add(-time.Hour))
+	e.d.Exec(t, `CREATE FUNCTION refuse_budget_pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF NEW.state = 'paused_budget' THEN RAISE EXCEPTION 'pause refused'; END IF; RETURN NEW; END $$`)
+	e.d.Exec(t, `CREATE TRIGGER refuse_budget_pause BEFORE UPDATE ON agents FOR EACH ROW EXECUTE FUNCTION refuse_budget_pause()`)
+
+	got, err := e.service.Update(t.Context(), e.people["Ed"], e.id(agent), Patch{MonthlyCapUSD: ptr(3.0), CostCapUSD: ptr(1.0)})
+	if err != nil {
+		t.Fatalf("a saved change failed because the budget move after it did: %v", err)
+	}
+	if got.MonthlyCapUSD != 3 || got.State != StateActive {
+		t.Errorf("agent %+v, want the new cap saved and the state left for the minute job", got)
+	}
+}
+
+func TestAStaleReadingCannotPauseAnAgentWhoseBudgetWasRaisedMeanwhile(t *testing.T) {
+	e := newEnv(t)
+	e.at(june)
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", MonthlyCapUSD: ptr(2.0)})
+	stale, err := e.service.store.get(t.Context(), e.id(agent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Exec(t, `UPDATE agents SET monthly_cap_usd = 10 WHERE id = $1`, e.id(agent))
+
+	moved, err := e.service.settle(t.Context(), stale, 5)
+	if err != nil || moved.State != string(StateActive) {
+		t.Fatalf("settle: %v %v, want the agent left active", moved.State, err)
+	}
+	if events := e.d.AuditEvents(t, "saved_agent.pause_budget"); len(events) != 0 {
+		t.Errorf("%d pause events, want none", len(events))
 	}
 }

@@ -156,7 +156,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	for _, t := range teamRows {
 		teams[t.ID] = t.Name
 	}
-	spend, err := s.spendOf(ctx, rows)
+	spends, err := s.spendOf(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			Activation:     row.Activation,
 			CostCapUSD:     row.CostCapUsd,
 			MonthlyCapUSD:  row.MonthlyCapUsd,
-			SpentUSD:       spend[row.ID],
+			SpentUSD:       spends[row.ID].spent,
 			State:          State(row.State),
 			StateChangedAt: row.StateChangedAt.Time,
 			ObservationID:  row.ObservationID.String(),

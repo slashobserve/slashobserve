@@ -75,7 +75,7 @@ var Machine = lifecycle.Machine[State, Action]{
 		{Action: ActionPause, From: []State{StateActive}, To: []State{StatePaused}, Who: ownerOrAdmin},
 		{Action: ActionResume, From: []State{StatePaused, StateStoppedLostAccess}, To: []State{StateActive}, Event: string(auditResume), Who: ownerOrAdmin},
 		{Action: ActionRun, From: []State{StateActive, StatePausedAdmin}, Event: string(auditRun), Who: ownerOrAdmin},
-		{Action: ActionStop, From: []State{StateActive, StatePaused}, To: []State{StateStoppedLostAccess}, Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionStop, From: []State{StateActive, StatePaused, StatePausedBudget, StatePausedAdmin}, To: []State{StateStoppedLostAccess}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionPauseAll, From: []State{StateActive, StatePausedBudget}, To: []State{StatePausedAdmin}, Who: []lifecycle.Who{lifecycle.Admin}},
 		{Action: ActionResumeAll, From: []State{StatePausedAdmin}, To: []State{StateActive}, Event: string(auditResumeAll), Who: []lifecycle.Who{lifecycle.Admin}},
 		{Action: ActionBudgetPause, From: []State{StateActive}, To: []State{StatePausedBudget}, Who: []lifecycle.Who{lifecycle.System}},

@@ -14,7 +14,10 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-var errStateMoved = errors.New("saved agent changed state before the move")
+var (
+	errStateMoved = errors.New("saved agent changed state before the move")
+	errOverBudget = errors.New("saved agent has no budget left to start a run")
+)
 
 func (s *Service) now() time.Time {
 	if s.Now != nil {
@@ -28,21 +31,27 @@ func monthStart(now time.Time) time.Time {
 	return time.Date(utc.Year(), utc.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
-func (s *Service) spendOf(ctx context.Context, rows []dbsqlc.Agent) (map[pgtype.UUID]float64, error) {
+const longestRun = 7 * 24 * time.Hour
+
+type spend struct{ spent, held float64 }
+
+func (s *Service) spendOf(ctx context.Context, rows []dbsqlc.Agent) (map[pgtype.UUID]spend, error) {
 	ids := make([]pgtype.UUID, len(rows))
 	for i, row := range rows {
 		ids[i] = row.ID
 	}
+	since := monthStart(s.now())
 	found, err := s.store.db.Queries().SavedAgentSpendSince(ctx, dbsqlc.SavedAgentSpendSinceParams{
-		AgentIds: ids,
-		Since:    pgtype.Timestamptz{Time: monthStart(s.now()), Valid: true},
+		AgentIds:     ids,
+		Since:        pgtype.Timestamptz{Time: since, Valid: true},
+		CreatedSince: pgtype.Timestamptz{Time: since.Add(-longestRun), Valid: true},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("sum the month's spend of saved agents: %w", err)
 	}
-	out := make(map[pgtype.UUID]float64, len(found))
+	out := make(map[pgtype.UUID]spend, len(found))
 	for _, f := range found {
-		out[f.AgentID] = f.CostUsd
+		out[f.AgentID] = spend{spent: f.CostUsd, held: f.HeldUsd}
 	}
 	return out, nil
 }
@@ -69,7 +78,7 @@ func (s *Service) settle(ctx context.Context, row dbsqlc.Agent, spent float64) (
 		return row, nil
 	}
 	verify := func(current dbsqlc.Agent) error {
-		if _, ok := Machine.Find(State(current.State), mv.action); !ok {
+		if still, due := budgetMoveOf(State(current.State), spent, current.MonthlyCapUsd); !due || still.action != mv.action {
 			return errStateMoved
 		}
 		return nil
@@ -91,11 +100,11 @@ func (s *Service) resettle(ctx context.Context, row dbsqlc.Agent, changed []stri
 	if !slices.Contains(changed, "monthly_cap_usd") {
 		return row, nil
 	}
-	spend, err := s.spendOf(ctx, []dbsqlc.Agent{row})
+	found, err := s.spendOf(ctx, []dbsqlc.Agent{row})
 	if err != nil {
 		return row, err
 	}
-	return s.settle(ctx, row, spend[row.ID])
+	return s.settle(ctx, row, found[row.ID].spent)
 }
 
 func (s *Service) EnforceBudgets(ctx context.Context) error {
@@ -106,34 +115,46 @@ func (s *Service) EnforceBudgets(ctx context.Context) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	spend, err := s.spendOf(ctx, rows)
+	found, err := s.spendOf(ctx, rows)
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, row := range rows {
-		if _, err := s.settle(ctx, row, spend[row.ID]); err != nil {
+		if _, err := s.settle(ctx, row, found[row.ID].spent); err != nil {
 			errs = append(errs, fmt.Errorf("saved agent %s: %w", row.ID, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Service) withinBudget(ctx context.Context, row dbsqlc.Agent) (float64, bool, error) {
-	spend, err := s.spendOf(ctx, []dbsqlc.Agent{row})
+func (s *Service) remainingOf(ctx context.Context, row dbsqlc.Agent) (remaining float64, err error) {
+	found, err := s.spendOf(ctx, []dbsqlc.Agent{row})
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
-	spent := spend[row.ID]
+	return row.MonthlyCapUsd - found[row.ID].spent - found[row.ID].held, nil
+}
+
+func (s *Service) withinBudget(ctx context.Context, row dbsqlc.Agent) (bool, error) {
+	found, err := s.spendOf(ctx, []dbsqlc.Agent{row})
+	if err != nil {
+		return false, err
+	}
+	spent := found[row.ID].spent
 	if spent < row.MonthlyCapUsd {
-		return row.MonthlyCapUsd - spent, true, nil
+		return true, nil
 	}
 	if _, err := s.settle(ctx, row, spent); err != nil {
-		return 0, false, err
+		return false, err
 	}
-	return 0, false, nil
+	return false, nil
 }
 
 func budgetSpentMessage(row dbsqlc.Agent) string {
 	return fmt.Sprintf("%s has used its monthly budget of $%.2f; it runs again when the month turns (UTC) or its budget is raised", row.Name, row.MonthlyCapUsd)
+}
+
+func budgetHeldMessage(row dbsqlc.Agent) string {
+	return fmt.Sprintf("what is left of the monthly budget of $%.2f is held by runs of %s that are still going; try again when they finish", row.MonthlyCapUsd, row.Name)
 }

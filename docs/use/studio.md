@@ -35,6 +35,7 @@ Its findings land there, and it follows the rules of every [observation](observa
   The server's own limit per run still applies, and the lower of the two ends the run.
 - **Budget per month**: the most the agent's runs may cost in a calendar month (UTC), 50 US dollars by default and at most 100000.
   The budget per run may not be above it.
+  Agents saved before monthly budgets existed start at 50 US dollars, or at their budget per run when that is higher.
   See [Budgets](#budgets).
 - **Activation**: `manual`, the only kind for now.
 
@@ -56,9 +57,11 @@ The [states reference](../reference/states.md) lists every move.
 ## Budgets
 
 The cost of a run is the `cost_usd` the server records for it, and that is the only cost source.
-The agent's spend this month is the sum over its runs started since the month began in UTC, with a run still going counted at its cost so far.
-A run whose model had no price is counted at the agent's budget per run, never as zero.
-A run is capped at the smaller of the agent's budget per run and what is left of its monthly budget, so the month's budget is the most the agent's runs can add up to, apart from runs in flight together, which each keep to their own cap.
+The agent's spend this month is the sum of the runs that finished since the month began in UTC, plus the cost so far of every run still going, whenever it started.
+A run whose model had no price is counted at the budget per run it was given, never as zero, so editing the agent's budget later does not change what past runs cost.
+A run that is queued or has not made a model call yet holds its budget per run until it has a cost, and Run now counts those holds against what is left of the month.
+A run is capped at the smaller of the agent's budget per run and what is left of its monthly budget, so the month's budget is the most the agent's runs can add up to, even when several are started at once.
+Run now says when what is left is held by runs still going, and works again when they finish.
 
 When the spend reaches the monthly budget the agent moves to `paused_budget`.
 A job checks every minute, and Run now and a worker claiming a queued run check too, so a run over the budget starts nothing and says so: Run now answers 409 `saved_agent_budget_spent`, and a queued run ends as failed with `saved_agent_refused`.

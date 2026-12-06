@@ -150,7 +150,7 @@ A saved agent is a named set of instructions, scope, tools, model and budget tha
 | `pause` | `active` | `paused` | `saved_agent.pause` | requester, admin |
 | `resume` | `paused`, `stopped_lost_access` | `active` | `saved_agent.resume` | requester, admin |
 | `run` | `active`, `paused_admin` | - | `saved_agent.run` | requester, admin |
-| `stop` | `active`, `paused` | `stopped_lost_access` | `saved_agent.stop` | server |
+| `stop` | `active`, `paused`, `paused_budget`, `paused_admin` | `stopped_lost_access` | `saved_agent.stop` | server |
 | `pause_all` | `active`, `paused_budget` | `paused_admin` | `saved_agent.pause_all` | admin |
 | `resume_all` | `paused_admin` | `active` | `saved_agent.resume_all` | admin |
 | `budget_pause` | `active` | `paused_budget` | `saved_agent.pause_budget` | server |
