@@ -150,6 +150,8 @@ var catalog = map[Action]Spec{
 	"audit.search":     access(CategoryAccess, readKeys, searchKeys),
 	"audit.export":     access(CategoryAccess, readKeys, exportKeys),
 
+	"audit.install_search": access(CategoryAccess, readKeys, searchKeys),
+
 	"dashboard.create":           change(CategoryContent, versionKeys),
 	"dashboard.update":           change(CategoryContent, versionKeys),
 	"dashboard.restore":          change(CategoryContent, versionKeys),
@@ -338,6 +340,8 @@ var installActions = []Action{
 	"auth.cli_authorize", "auth.cli_approve", "auth.cli_login", "auth.cli_logout",
 	"workspace.create", "workspace.update", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.purge",
 	"member.add", "member.set_role", "member.remove", "install_admin.grant", "install_admin.revoke",
+	"audit.install_search",
+	"user.sign_out_everywhere", "user.deactivate", "user.reactivate", "user.remove",
 }
 
 func InstallLevel(a Action) bool {

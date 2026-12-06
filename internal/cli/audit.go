@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -39,6 +40,7 @@ type auditOptions struct {
 	format  string
 	file    string
 	follow  bool
+	install bool
 }
 
 type auditEvent struct {
@@ -125,8 +127,9 @@ func (a *app) auditCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "audit",
 		Short: "Search the audit trail",
-		Long:  "audit reads the audit trail: every sign-in, read, change, agent tool call and refusal, with who did it, through what, to what and how it ended.\n--query takes KQL by default, Lucene after a lucene: prefix, or a Query DSL JSON body that starts with {; observe audit fields lists the fields.\n--from and --to take an RFC 3339 time, epoch milliseconds or a relative time such as now-7d; the window is the last 24 hours by default and at most 366 days.\nEvery verb needs an Admin key, and every read is itself recorded in the trail.",
+		Long:  "audit reads the audit trail: every sign-in, read, change, agent tool call and refusal, with who did it, through what, to what and how it ended.\n--query takes KQL by default, Lucene after a lucene: prefix, or a Query DSL JSON body that starts with {; observe audit fields lists the fields.\n--from and --to take an RFC 3339 time, epoch milliseconds or a relative time such as now-7d; the window is the last 24 hours by default and at most 366 days.\nEvery verb needs an Admin key, and every read is itself recorded in the trail.\nWith --install, search and show read the install's own trail instead: sign-ins, refused credentials, workspace and member changes and install Admin grants." + installAdminLong,
 		Example: "  observe audit search --query 'outcome:denied and origin:mcp' --from now-7d\n" +
+			"  observe audit search --install --query 'action:workspace.*'\n" +
 			"  observe audit facets actor_name --query 'action:dashboard.*'\n" +
 			"  observe audit export --from 2026-11-01T00:00:00Z --to 2026-11-08T00:00:00Z --format csv --file audit.csv",
 		Args: groupArgs,
@@ -155,7 +158,7 @@ func (o auditOptions) window() url.Values {
 
 func (a *app) auditSearchCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "search [--query <filter>] [--from <time>] [--to <time>] [--limit N] [--cursor C | --all | --follow]",
+		Use:   "search [--query <filter>] [--from <time>] [--to <time>] [--limit N] [--cursor C | --all | --follow] [--install]",
 		Short: "List the matching audit events, newest first",
 		Long:  "search prints one line per event: when, who, through what, the action, how it ended and its target.\nPages never repeat or skip an event, even while new ones are recorded; --cursor keeps the window of the first page.\nWith --follow it prints the matching events recorded from now on, in the order they committed, until Ctrl-C; with --json each is one JSON line.\nWhen the connection drops it reconnects from the last event it printed and prints every matching event committed since then whose time is at most 10 minutes before that event; it stops with an error when that event is more than 24 hours old, so read the gap with search --from.",
 		Args:  noArgs,
@@ -164,7 +167,23 @@ func (a *app) auditSearchCommand() *cobra.Command {
 	a.auditWindowFlags(cmd)
 	addPageFlags(cmd, &a.audit.page, maxAuditPage)
 	cmd.Flags().BoolVar(&a.audit.follow, "follow", false, "print new matching events until Ctrl-C")
+	a.auditInstallFlag(cmd)
 	return cmd
+}
+
+func (a *app) auditInstallFlag(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&a.audit.install, "install", false, "read the install's own trail; needs an install Admin signed in with observe login --browser")
+}
+
+func (a *app) auditRead(ctx context.Context, path string, read func(context.Context, *client, string) ([]byte, error)) ([]byte, error) {
+	if a.audit.install {
+		return a.personCall(ctx, func(ctx context.Context, c *client) ([]byte, error) { return read(ctx, c, "install/"+path) })
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return nil, err
+	}
+	return read(ctx, c, path)
 }
 
 func (a *app) followAudit(cmd *cobra.Command) error {
@@ -218,6 +237,9 @@ func auditFrames(out *output, asJSON bool) func(sseFrame) (string, error) {
 }
 
 func (a *app) runAuditSearch(cmd *cobra.Command, _ []string) error {
+	if a.audit.follow && a.audit.install {
+		return usagef("--follow reads a workspace's trail, so it cannot be combined with --install")
+	}
 	if a.audit.follow {
 		return a.followAudit(cmd)
 	}
@@ -228,11 +250,9 @@ func (a *app) runAuditSearch(cmd *cobra.Command, _ []string) error {
 	for key, values := range a.audit.page.query() {
 		query[key] = values
 	}
-	c, err := a.newClient()
-	if err != nil {
-		return err
-	}
-	data, err := c.getPages(cmd.Context(), "audit/events", query, a.audit.page.all)
+	data, err := a.auditRead(cmd.Context(), "audit/events", func(ctx context.Context, c *client, path string) ([]byte, error) {
+		return c.getPages(ctx, path, query, a.audit.page.all)
+	})
 	if err != nil {
 		return a.underlined(err)
 	}
@@ -307,12 +327,14 @@ func auditTarget(e auditEvent) string {
 }
 
 func (a *app) auditShowCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "show <event id>",
+	cmd := &cobra.Command{
+		Use:   "show <event id> [--install]",
 		Short: "Print one audit event and the other events of its request and agent run",
 		Args:  exactArgs(1, "an audit event id"),
 		RunE:  a.runAuditShow,
 	}
+	a.auditInstallFlag(cmd)
+	return cmd
 }
 
 func (a *app) runAuditShow(cmd *cobra.Command, args []string) error {
@@ -320,7 +342,9 @@ func (a *app) runAuditShow(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	data, err := a.fetch(cmd.Context(), "audit/events/"+id, nil)
+	data, err := a.auditRead(cmd.Context(), "audit/events/"+id, func(ctx context.Context, c *client, path string) ([]byte, error) {
+		return c.get(ctx, path, nil)
+	})
 	if err != nil {
 		return err
 	}

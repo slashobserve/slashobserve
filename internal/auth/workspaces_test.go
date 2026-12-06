@@ -396,11 +396,21 @@ func TestAPersonTokenUnderAWorkspaceReachesOnlyItsMembershipsAndItsScope(t *test
 	}
 	first := workspace.Name{Slug: "default", Workspace: workspace.Default()}
 	payments := workspace.Name{Slug: "payments", Workspace: w.payments}
+	seen := func() string {
+		return w.one(`SELECT (last_seen_at > now() - interval '1 hour')::text FROM users WHERE email = 'pat@example.com'`)
+	}
+	w.d.Exec(t, `UPDATE users SET last_seen_at = now() - interval '1 day' WHERE email = 'pat@example.com'`)
 	if got := under(first, "/api/v1/me"); got.Code != http.StatusNotFound || decode(t, got)["code"] != "not_found" {
 		t.Errorf("a person token under a workspace its person is not in = %d %s, want 404", got.Code, got.Body)
 	}
+	if got := seen(); got != "false" {
+		t.Errorf("a refused person token marked its person seen: %s", got)
+	}
 	if got := under(payments, "/api/v1/me"); got.Code != http.StatusOK || decode(t, got)["role"] != string(RoleViewer) {
 		t.Errorf("a person token under its person's workspace reads /me as %d %s", got.Code, got.Body)
+	}
+	if got := seen(); got != "true" {
+		t.Errorf("an admitted person token left its person unseen: %s", got)
 	}
 	if got := under(payments, "/api/v1/probe"); got.Code != http.StatusForbidden || decode(t, got)["code"] != CodePersonTokenScope {
 		t.Errorf("a person token under its person's workspace reaches a Viewer route: %d %s", got.Code, got.Body)

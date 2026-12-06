@@ -75,21 +75,20 @@ func refuseOutsideScope(c *gin.Context) {
 	abortError(c, http.StatusForbidden, CodePersonTokenScope, personTokenScopeMessage)
 }
 
-func (s *Service) cliPrincipal(ctx context.Context, token string) (Principal, bool, error) {
+func (s *Service) cliPrincipal(ctx context.Context, token string) (Principal, func(), bool, error) {
 	if !s.signInOn() {
-		return Principal{}, false, nil
+		return Principal{}, nil, false, nil
 	}
 	row, err := s.queries.GetSessionUser(ctx, dbsqlc.GetSessionUserParams{TokenHash: opaquetoken.Hash(token), Kind: sessionCLI})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Principal{}, false, nil
+		return Principal{}, nil, false, nil
 	}
 	if err != nil {
-		return Principal{}, false, err
+		return Principal{}, nil, false, err
 	}
-	s.touchSeen(ctx, row)
 	p := s.sessionPrincipalOf(ctx, row, audit.AuthCLISession)
 	p.CLISession = row.SessionID.String()
-	return p, true, nil
+	return p, func() { s.touchSeen(ctx, row) }, true, nil
 }
 
 func loopbackCallback(raw string) (string, bool) {

@@ -120,7 +120,7 @@ The key stays valid on the server until someone revokes it.
 ### Sign in as a person
 
 A service-account key never manages workspaces or install Admins.
-To run `observe workspaces`, `observe members` and `observe install-admins`, an install Admin signs the CLI in as themselves:
+To run `observe workspaces`, `observe members`, `observe install-admins` and `observe audit --install`, an install Admin signs the CLI in as themselves:
 
 ```sh
 observe login --browser
@@ -135,7 +135,7 @@ Allow only a sign-in you just started yourself: any program on your computer can
 **Cancel** ends it, and the CLI says `the sign-in was cancelled in the browser`.
 
 The result is a person token, saved in `cli.json` under `person` with the server it belongs to.
-It works only for the workspaces, members and install-admins commands; every other command keeps using your key, and a request outside that scope answers `person_token_scope`.
+It works only for the workspaces, members and install-admins commands and `audit search --install` and `audit show --install`; every other command keeps using your key, and a request outside that scope answers `person_token_scope`.
 It lasts 12 hours by default, as the server's `SLASHOBSERVE_CLI_SESSION_TTL` sets, and is not renewed: run `observe login --browser` again when it expires.
 
 - `observe login --browser` keeps a saved key for the same server, and drops it and its workspace when it signs in to another server.
@@ -1814,6 +1814,7 @@ Every other key gets 403 `forbidden_role`.
 observe audit search --query 'outcome:denied and origin:mcp' --from now-7d
 observe audit search --follow --query 'outcome:denied'
 observe audit show <event-id>
+observe audit search --install --query 'action:workspace.*'
 observe audit facets actor_name --query 'action:dashboard.*'
 observe audit histogram --query outcome:failed --buckets 48
 observe audit aggregate --query '{"aggs":{"by":{"terms":{"field":"origin"}}}}'
@@ -1835,6 +1836,8 @@ The subcommands are these:
   It prints 50 a page by default and at most 1,000, and pages with `--cursor` or `--all`.
   With no match it prints `No audit events match in the window.` on standard error.
 - `show <event-id>` prints one event and the other events of its request and its agent run.
+- `search --install` and `show --install` read the install's own trail instead, with sign-ins, refused credentials, workspace and member changes and install Admin grants, when the server runs with `SLASHOBSERVE_WORKSPACES=multi`.
+  They need an install Admin signed in with `observe login --browser` (see [Sign in as a person](#sign-in-as-a-person)), and `--install` cannot be combined with `--follow`.
 - `facets <field>` prints the most frequent values of a field, and `--limit` takes 1 to 100, 10 by default.
 - `histogram` prints the counts over time, and `--buckets` takes 1 to 200, 60 by default.
   It adds `N events, one bucket per <step>.` on standard error.

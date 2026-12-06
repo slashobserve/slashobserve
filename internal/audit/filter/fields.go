@@ -41,7 +41,6 @@ const (
 )
 
 const (
-	tableName      = "audit_events"
 	durationField  = "duration_ms"
 	occurredField  = "occurred_at"
 	targetFieldKey = "target"

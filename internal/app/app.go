@@ -238,11 +238,11 @@ func registerPurge(jobs *scheduler.Scheduler, mode config.WorkspacesMode, servic
 	}
 }
 
-func installAdminAPI(mode config.WorkspacesMode, handler *workspaces.Handler) []server.Registrar {
+func installAdminAPI(mode config.WorkspacesMode, handlers ...server.Registrar) []server.Registrar {
 	if mode != config.WorkspacesMulti {
 		return nil
 	}
-	return []server.Registrar{handler}
+	return handlers
 }
 
 func watchWorkspaces(ctx context.Context, mode config.WorkspacesMode, watcher *workspaces.Watcher, logger *slog.Logger) func() {
@@ -845,7 +845,9 @@ func Run(ctx context.Context, set extension.Set) error {
 			signals.NewHandler(signalsService, logger),
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
-		}, installAdminAPI(cfg.Workspaces, workspaces.NewHandler(workspacesService, authService, database, logger))),
+		}, installAdminAPI(cfg.Workspaces,
+			workspaces.NewHandler(workspacesService, authService, database, logger),
+			trail.NewInstallHandler(trail.NewInstallReader(database, logger), logger))),
 		Public:          []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
 		PublicWorkspace: publicLinksHandler.InLinkWorkspace,
 		Mounts: slices.Concat([]server.Mount{{

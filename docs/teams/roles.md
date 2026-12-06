@@ -129,6 +129,20 @@ After upgrading, check the People page for Admins whose role comes from the list
 
 The list holds up to 100 entries, and each splits on its last `=`.
 The role is `admin`, `editor`, `commenter` or `viewer`.
+
+With `SLASHOBSERVE_WORKSPACES=multi`, an entry can name a workspace by its slug, as `group=slug:role`:
+
+```text
+SLASHOBSERVE_OIDC_GROUP_ROLES=platform-admins=admin,payments-oncall=payments:editor,payments-leads=payments:admin
+```
+
+- `group=slug:role` gives the group's members that role in the workspace with that slug, and makes them members of it.
+- `group=role` applies to the first workspace only.
+- In each workspace the highest role mapped wins.
+- A slug no workspace has maps nobody.
+- When a person leaves a group, the membership it gave falls back to the role an install Admin chose, or ends; in the first workspace it falls back to Editor.
+
+See [Details of `SLASHOBSERVE_OIDC_GROUP_ROLES`](../reference/configuration.md#details-of-slashobserve_oidc_group_roles) and [Run several workspaces](../operate/workspaces.md#give-people-a-membership).
 A group name is 1 to 256 bytes without control characters, and cannot contain a comma.
 
 Groups come from the `groups` claim of the ID token, a JSON array of strings.
