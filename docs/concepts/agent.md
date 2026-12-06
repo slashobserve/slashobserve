@@ -668,6 +668,7 @@ Every request records `trigger`, what started it: `person` when the requester as
 | `run_timeout` | The whole run ran out of time. |
 | `call_timeout` | One model call did not answer in time. |
 | `rate_limited` | The provider answered 429 after its retries. |
+| `provider_auth` | The provider answered 401 or 403, or named an authentication or permission error, so it refused the server's API key. The agent does not retry it. |
 | `provider_error` | Any other provider or network failure. |
 | `output_limit` | The model ran out of output tokens. |
 | `no_tool_call` | The model finished without saving. |

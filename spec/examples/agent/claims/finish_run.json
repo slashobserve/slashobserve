@@ -31,7 +31,7 @@
     },
     "failure_code": {
       "type": "string",
-      "description": "Model-side failure: call_timeout, rate_limited, provider_error, output_limit, no_tool_call, no_finding, refused, no_fixture, internal or model_call_limit; or a guard of your own: validation_exhausted, no_progress, restricted_answer or call_ceiling, with message."
+      "description": "Model-side failure: call_timeout, rate_limited, provider_auth, provider_error, output_limit, no_tool_call, no_finding, refused, no_fixture, internal or model_call_limit; or a guard of your own: validation_exhausted, no_progress, restricted_answer or call_ceiling, with message."
     },
     "commit": {
       "type": "boolean",

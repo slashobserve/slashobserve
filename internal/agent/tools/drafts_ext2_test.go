@@ -125,6 +125,7 @@ func TestDraftQueryAnswersEveryWayTheModelCanEnd(t *testing.T) {
 		{"an unknown field", []scriptedTurn{submitted(map[string]any{"query": "vector(1)", "explanation": "x", "extra": 1})}, "cannot_translate", "broke a rule"},
 		{"a missing fixture", []scriptedTurn{{err: &tools.DraftModelError{Failure: tools.DraftFailureNoFixture}}}, "cannot_translate", "No replay fixture matches this question."},
 		{"a rate limit", []scriptedTurn{{err: &tools.DraftModelError{Failure: tools.DraftFailureRateLimited}}}, "provider_error", "rate limited"},
+		{"a refused key", []scriptedTurn{{err: &tools.DraftModelError{Failure: tools.DraftFailureProviderAuth}}}, "provider_auth", "refused the server's API key"},
 		{"a provider failure", []scriptedTurn{{err: &tools.DraftModelError{Failure: tools.DraftFailureCallTimeout}}}, "provider_error", "the model provider failed"},
 		{"a stopped agent", []scriptedTurn{{err: tools.ErrDraftStopped}}, "agent_unavailable", "stopped before it answered"},
 		{"a provider failure on the correction", []scriptedTurn{submitted(map[string]any{"query": "vector(", "explanation": "x"}), {err: &tools.DraftModelError{Failure: tools.DraftFailureProviderError}}}, "provider_error", ""},

@@ -238,6 +238,7 @@ describe("a draft", () => {
     [new NoFixtureError(), "no_fixture"],
     [new CallError("openai", "call_timeout"), "call_timeout"],
     [new CallError("openai", "provider_error", 500), "provider_error"],
+    [new CallError("openai", "provider_auth", 401), "provider_auth"],
     [new Error("x"), "error"],
   ])("names the failure of %p as %s", (error, failure) => {
     expect<string>(draftFailure(error)).toBe(failure)

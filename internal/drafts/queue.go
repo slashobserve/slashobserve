@@ -228,7 +228,7 @@ func (q *Queue) record(report tools.DraftReport) {
 	case report.Turn != nil:
 		u := report.Turn.Usage
 		usage = metrics.Tokens{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens}
-	case report.Failure == tools.DraftFailureCallTimeout, report.Failure == tools.DraftFailureRateLimited, report.Failure == tools.DraftFailureProviderError:
+	case report.Failure == tools.DraftFailureCallTimeout, report.Failure == tools.DraftFailureRateLimited, report.Failure == tools.DraftFailureProviderAuth, report.Failure == tools.DraftFailureProviderError:
 		outcome = report.Failure
 	default:
 		outcome = "error"

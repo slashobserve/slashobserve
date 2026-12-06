@@ -11,6 +11,7 @@ export const defaultSessionRenewBytes = 256 << 10
 export const loopFailureCodes = [
   "call_timeout",
   "rate_limited",
+  "provider_auth",
   "provider_error",
   "output_limit",
   "no_tool_call",
@@ -446,6 +447,7 @@ export type ClaimDraftAnswer = z.infer<typeof claimDraftAnswer>
 export const draftFailures = [
   "call_timeout",
   "rate_limited",
+  "provider_auth",
   "provider_error",
   "no_fixture",
   "error",

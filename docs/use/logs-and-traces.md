@@ -1343,6 +1343,7 @@ A ClickHouse datasource needs `"signal":"logs"` or `"signal":"traces"`.
 | 429 | `too_many_requests` | The caller has 3 questions in flight, or has used the 60 of the hour. |
 | 429 | `agent_busy` | The server is answering 10 questions already. |
 | 504 | `draft_timeout` | The question did not finish within 60 seconds. |
+| 502 | `provider_auth` | The model provider refused the server's API key. An Admin replaces it. |
 | 502 | `provider_error` | The model provider failed. |
 | 400 | `invalid_request` | The request is malformed, or the question is over 2,000 characters. |
 | 404 | `not_found` | The datasource does not exist. |

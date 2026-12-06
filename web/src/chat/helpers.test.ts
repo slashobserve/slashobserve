@@ -798,6 +798,29 @@ describe("failure texts", () => {
     expect(failureAdminLink("crashed", true)).toBeNull()
   })
 
+  it("links an admin to Models only when the refused key is in Settings", () => {
+    expect(
+      failureAdminLink("provider_auth", true, "prov-k3m2x7qa/gpt-5")
+    ).toEqual({ label: "Open settings", to: "/settings", hash: "models" })
+    expect(
+      failureAdminLink("provider_auth", false, "prov-k3m2x7qa/gpt-5")
+    ).toBeNull()
+    expect(
+      failureAdminLink("provider_auth", true, "claude-sonnet-5-5")
+    ).toBeNull()
+    expect(failureAdminLink("provider_auth", true, "meta/llama-3")).toBeNull()
+    expect(
+      failureAdminLink("provider_auth", true, "prov-k3m2/gpt-5")
+    ).toBeNull()
+  })
+
+  it("links an admin to Models when the run's model is unknown", () => {
+    const models = { label: "Open settings", to: "/settings", hash: "models" }
+    expect(failureAdminLink("provider_auth", true, null)).toEqual(models)
+    expect(failureAdminLink("provider_auth", true)).toEqual(models)
+    expect(failureAdminLink("provider_auth", false, null)).toBeNull()
+  })
+
   it("words a failure with or without a build to keep", () => {
     expect(failureText(null)).toBeNull()
     expect(failureText("nope")).toBeNull()
@@ -864,6 +887,64 @@ describe("failure texts", () => {
         where:
           "The model returned an error at step 2 (the provider answered with an error).",
         next: "Evidence so far is kept.",
+      },
+    ],
+    [
+      {
+        code: "provider_auth",
+        steps: 2,
+        lastStepFailed: true,
+        model: "claude-sonnet-5-5",
+      },
+      {
+        where:
+          "The model provider refused the server's API key; it may have expired or been revoked.",
+        next: "Ask an admin to replace the key in the server's SLASHOBSERVE_LLM_* environment, then try again.",
+      },
+    ],
+    [
+      { code: "provider_auth", admin: true, model: null },
+      {
+        where:
+          "The model provider refused the server's API key; it may have expired or been revoked.",
+        next: "Replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_* environment, then try again.",
+      },
+    ],
+    [
+      { code: "provider_auth" },
+      {
+        where:
+          "The model provider refused the server's API key; it may have expired or been revoked.",
+        next: "Ask an admin to replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_* environment, then try again.",
+      },
+    ],
+    [
+      { code: "provider_auth", admin: true, model: "claude-sonnet-5-5" },
+      {
+        where:
+          "The model provider refused the server's API key; it may have expired or been revoked.",
+        next: "Replace the key in the server's SLASHOBSERVE_LLM_* environment, then try again.",
+      },
+    ],
+    [
+      {
+        code: "provider_auth",
+        admin: true,
+        keepsEvidence: true,
+        model: "prov-k3m2x7qa/gpt-5",
+      },
+      {
+        where:
+          "The model provider refused the server's API key; it may have expired or been revoked.",
+        next: "Replace the key in Settings > Models, then try again.",
+      },
+    ],
+    [
+      { code: "provider_auth", model: "prov-k3m2x7qa/gpt-5" },
+      {
+        where:
+          "The model provider refused the server's API key; it may have expired or been revoked.",
+        next: "Ask an admin to replace the key in Settings > Models, then try again.",
       },
     ],
     [
