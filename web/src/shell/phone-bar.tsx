@@ -34,6 +34,12 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
   const ownHeader = useRouteHasPhoneHeader()
   const workspaceName = useWorkspaceSubtitle()
   if (ownHeader) return null
+  const workspaceSubtitle =
+    workspaceName === null ? null : (
+      <span className="max-w-full truncate text-xs leading-4 text-muted-foreground">
+        {workspaceName}
+      </span>
+    )
   return (
     <header className="sticky top-0 z-10 hidden h-14 flex-none items-center gap-0.5 border-b bg-background px-1 narrow:flex">
       <button
@@ -54,13 +60,16 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
       />
       <div className="flex min-w-0 flex-1 items-center px-1">
         {title.kind === "wordmark" ? (
-          <Link
-            to="/"
-            aria-label="/observe home"
-            className="flex h-11 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Wordmark size={17} />
-          </Link>
+          <div className="flex min-w-0 flex-col items-start">
+            <Link
+              to="/"
+              aria-label="/observe home"
+              className="flex items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Wordmark size={17} />
+            </Link>
+            {workspaceSubtitle}
+          </div>
         ) : source ? (
           <PhoneSourceTitle
             kind={exploreKind}
@@ -72,11 +81,7 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
             <span className="truncate text-base leading-5 font-semibold">
               {title.label}
             </span>
-            {workspaceName === null ? null : (
-              <span className="truncate text-xs leading-4 text-muted-foreground">
-                {workspaceName}
-              </span>
-            )}
+            {workspaceSubtitle}
           </div>
         )}
       </div>

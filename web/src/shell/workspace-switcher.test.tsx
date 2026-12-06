@@ -95,30 +95,14 @@ describe("the workspace switcher", () => {
       "/w/payments/",
       "/w/search/",
       "/w/support/",
-      "/workspaces",
     ])
     expect(rows.map((row) => row.textContent)).toEqual([
       "PPaymentsAdmin",
       "SSearchViewer",
       "SSupportEditorSuspended",
-      "Manage workspaces",
     ])
     expect(rows[0]).toHaveAttribute("aria-current", "true")
     expect(rows[1]).not.toHaveAttribute("aria-current")
-  })
-
-  it("offers Manage workspaces only to an install Admin", async () => {
-    screenWidth(1400)
-    const { user } = await inPayments()
-    const nav = await mainNav()
-    await user.click(
-      await within(nav).findByRole("button", { name: "Workspace: Payments" })
-    )
-    const menu = await screen.findByRole("menu", { name: "Workspaces" })
-    expect(within(menu).getAllByRole("menuitem")).toHaveLength(3)
-    expect(
-      within(menu).queryByRole("menuitem", { name: "Manage workspaces" })
-    ).not.toBeInTheDocument()
   })
 
   it("shows the workspace mark in the rail and opens the list beside it", async () => {
@@ -126,9 +110,9 @@ describe("the workspace switcher", () => {
     const { user } = await inPayments()
     const nav = await mainNav()
     await user.click(
-      await within(nav).findByRole("button", { name: "Payments" })
+      await within(nav).findByRole("button", { name: "Workspace: Payments" })
     )
-    const menu = await screen.findByRole("menu", { name: "Payments" })
+    const menu = await screen.findByRole("menu", { name: "Workspaces" })
     expect(
       within(menu).getByRole("menuitem", { name: /Search/ })
     ).toHaveAttribute("href", "/w/search/")
@@ -144,5 +128,14 @@ describe("the workspace switcher", () => {
     const sheet = await screen.findByRole("dialog", { name: "Menu" })
     const buttons = await within(sheet).findAllByRole("button")
     expect(buttons[0]).toHaveAccessibleName("Workspace: Payments")
+  })
+
+  it("names the workspace under the wordmark on the phone Home", async () => {
+    screenWidth(390)
+    await inPayments({ url: "/" })
+    const menuButton = await screen.findByRole("button", { name: "Menu" })
+    const bar = within(menuButton.closest("header") ?? document.body)
+    expect(bar.getByRole("link", { name: "/observe home" })).toBeVisible()
+    expect(await bar.findByText("Payments")).toBeVisible()
   })
 })

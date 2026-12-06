@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query"
-import { useRouteContext } from "@tanstack/react-router"
 import { ChevronsUpDownIcon } from "lucide-react"
 
 import { instanceQuery } from "@/api/instance"
@@ -23,7 +22,6 @@ type Switch =
       kind: "multi"
       current: MemberWorkspace | undefined
       workspaces: readonly MemberWorkspace[]
-      manage: boolean
     }
 
 function slugOf(workspaceBase: string): string | null {
@@ -31,7 +29,6 @@ function slugOf(workspaceBase: string): string | null {
 }
 
 function useWorkspaceSwitch(workspaceBase: string): Switch {
-  const { principal } = useRouteContext({ from: "/_authed" })
   const mode = useQuery({
     ...instanceQuery(),
     select: (instance) => instance.workspace_mode,
@@ -53,7 +50,6 @@ function useWorkspaceSwitch(workspaceBase: string): Switch {
     kind: "multi",
     current: workspaces.find((workspace) => workspace.slug === slug),
     workspaces,
-    manage: principal.install_admin === true,
   }
 }
 
@@ -109,7 +105,6 @@ export function WorkspaceSwitcher({
         <WorkspaceList
           workspaces={shown.workspaces}
           currentSlug={shown.current?.slug ?? null}
-          manage={shown.manage}
         />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -125,14 +120,14 @@ export function RailWorkspaceSwitcher({
   if (shown.kind !== "multi" || shown.current === undefined) return null
   return (
     <RailFlyout
-      label={shown.current.name}
+      label={`Workspace: ${shown.current.name}`}
+      menuLabel="Workspaces"
       icon={<WorkspaceMark name={shown.current.name} />}
       active={false}
     >
       <WorkspaceList
         workspaces={shown.workspaces}
         currentSlug={shown.current.slug}
-        manage={shown.manage}
       />
     </RailFlyout>
   )
