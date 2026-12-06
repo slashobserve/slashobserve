@@ -106,7 +106,7 @@ const texts: Record<string, FailureText> = {
   },
   daily_spend_unread: {
     meaning:
-      "The server could not read today's agent spend, so the run did not start.",
+      "The server could not check today's agent limits, so the run did not start.",
     next: "Try again in a minute, and ask an admin to check the server if it keeps failing.",
   },
   too_many_requests: {

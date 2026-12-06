@@ -29,7 +29,7 @@ var failureMessages = map[FailureCode]string{
 	FailureBudgetExhausted:  "the run reached the server's cost limit",
 	FailureModelCallLimit:   "the run reached its limit of model calls",
 	FailureDailySpendLimit:  "the agent reached the server's daily spend limit, so the run did not start; it starts again after midnight UTC",
-	FailureDailySpendUnread: "the server could not read today's agent spend, so the run did not start; try again",
+	FailureDailySpendUnread: "the server could not check today's agent limits, so the run did not start; try again",
 	FailureDailyRunLimit:    "the workspace reached its limit of agent runs for the day, so the run did not start; ask again after midnight UTC",
 	FailureRestrictedAnswer: "the run read data only Admins can read, so what it saved cannot go where people who are not Admins read",
 	FailureCallCeiling:      "the investigation used every model call of its budget without saving a finding",

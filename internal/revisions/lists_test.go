@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -276,6 +277,29 @@ type runLimit int
 
 func (r runLimit) For(context.Context) (config.WorkspaceSettings, error) {
 	return config.WorkspaceSettings{Limits: config.WorkspaceLimits{AgentRunsPerDay: int(r)}}, nil
+}
+
+type readsOnce struct {
+	calls *atomic.Int32
+}
+
+func (r readsOnce) For(context.Context) (config.WorkspaceSettings, error) {
+	if r.calls.Add(1) > 1 {
+		return config.WorkspaceSettings{}, errors.New("unread")
+	}
+	return config.WorkspaceSettings{Limits: config.WorkspaceLimits{AgentRunsPerDay: 5}}, nil
+}
+
+func TestARunFailsWhenTheDailyRunLimitCannotBeCheckedInsteadOfSlippingPastIt(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithSettings(readsOnce{calls: &atomic.Int32{}}), WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleViewer)
+	id := w.ask(ada, "Why is search slow?")
+	w.noClaim(builtin)
+	got := w.get(ada, id)
+	if got["state"] != "failed" || got["failure_code"] != string(FailureDailySpendUnread) || len(got["steps"].([]any)) != 0 {
+		t.Errorf("a run whose run limit could not be checked = %v", got)
+	}
 }
 
 func TestTheDailyRunLimitStopsTheRunPastItWithAPlainReason(t *testing.T) {
