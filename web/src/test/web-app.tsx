@@ -32,6 +32,7 @@ export type Principal = components["schemas"]["Principal"]
 
 export type Sent = {
   method: string
+  base: string
   path: string
   search: URLSearchParams
   body: unknown
@@ -71,9 +72,11 @@ export function serve(routes: Routes, principal: Principal | null = ada) {
       } catch {
         body = text
       }
+      const scoped = /^(\/w\/[^/]+)?\/api\/v1/.exec(url.pathname)
       const call: Sent = {
         method: request.method,
-        path: url.pathname.replace(/^(\/w\/[^/]+)?\/api\/v1/, ""),
+        base: scoped?.[1] ?? "",
+        path: url.pathname.slice(scoped?.[0].length ?? 0),
         search: url.searchParams,
         body,
       }

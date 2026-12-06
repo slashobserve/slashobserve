@@ -6,6 +6,13 @@ import { LoadProblem } from "@/components/load-problem"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { roleLabels } from "@/lib/roles"
 
@@ -19,8 +26,11 @@ import {
 import {
   useAnswerConnection,
   useConnectionRequest,
+  useMyWorkspaces,
+  useWorkspaceMode,
   type Answer,
   type ConnectionRequest,
+  type MemberWorkspace,
 } from "./queries"
 
 const unopenableText =
@@ -34,43 +44,77 @@ function isOtherBrowser(error: unknown): boolean {
   return error instanceof ApiError && error.code === "browser_mismatch"
 }
 
+function activeOf(workspaces: MemberWorkspace[] | undefined) {
+  return (workspaces ?? []).filter((each) => each.state === "active")
+}
+
 export function ConsentPage({ requestId }: { requestId: string }) {
-  const request = useConnectionRequest(requestId)
+  const asked = useConnectionRequest(requestId)
+  const mode = useWorkspaceMode()
+  const named = asked.data?.workspace ?? null
+  const picks = mode.data === "multi" && asked.isSuccess && named === null
+  const workspaces = useMyWorkspaces(mode.data === "multi")
+  const choices = activeOf(workspaces.data)
+  const [picked, setPicked] = useState<string | null>(null)
+  const only = choices.length === 1 ? (choices[0]?.slug ?? null) : null
+  const chosen = named ?? (picks ? (picked ?? only) : null)
+  const request = useConnectionRequest(requestId, chosen)
   const answer = useAnswerConnection(requestId)
   const [unopenable, setUnopenable] = useState(false)
+  const loads = [asked, mode, request, ...(picks ? [workspaces] : [])]
+  const failed = loads.find((each) => each.isError)
+  const shown = request.data ?? asked.data
 
   function respond(choice: Answer) {
     setUnopenable(false)
-    answer.mutate(choice, {
-      onSuccess: (redirectTo) => {
-        const target = returnUrl(redirectTo)
-        if (target === null) setUnopenable(true)
-        else window.location.assign(target)
-      },
-    })
+    answer.mutate(
+      { answer: choice, slug: chosen },
+      {
+        onSuccess: (redirectTo) => {
+          const target = returnUrl(redirectTo)
+          if (target === null) setUnopenable(true)
+          else window.location.assign(target)
+        },
+      }
+    )
   }
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center p-6">
       <div className="w-full max-w-[480px] rounded-card border bg-background p-6">
-        {isOtherBrowser(request.error) || isOtherBrowser(answer.error) ? (
+        {isOtherBrowser(failed?.error) || isOtherBrowser(answer.error) ? (
           <OtherBrowser />
-        ) : isGone(request.error) || isGone(answer.error) ? (
+        ) : isGone(failed?.error) || isGone(answer.error) ? (
           <Gone />
-        ) : request.isError ? (
+        ) : failed ? (
           <LoadProblem
             title="Could not load this request"
-            detail={loadProblemText(request.error)}
-            retrying={request.isFetching}
-            onRetry={() => void request.refetch()}
+            detail={loadProblemText(failed.error)}
+            retrying={failed.isFetching}
+            onRetry={() => void failed.refetch()}
           />
-        ) : request.isPending ? (
+        ) : shown === undefined ||
+          mode.isPending ||
+          (picks && workspaces.isPending) ? (
           <Pending />
         ) : (
           <Consent
-            request={request.data}
+            request={shown}
+            workspace={
+              picks
+                ? { choices, chosen, onPick: setPicked }
+                : named === null
+                  ? null
+                  : {
+                      named:
+                        choices.find((each) => each.slug === named)?.name ??
+                        named,
+                    }
+            }
             busy={answer.isPending || answer.isSuccess}
-            answered={answer.isSuccess && !unopenable ? answer.variables : null}
+            answered={
+              answer.isSuccess && !unopenable ? answer.variables.answer : null
+            }
             problem={unopenable ? unopenableText : null}
             error={answer.error}
             onAnswer={respond}
@@ -124,8 +168,18 @@ function Pending() {
   )
 }
 
+type WorkspaceChoice =
+  | { named: string }
+  | {
+      choices: MemberWorkspace[]
+      chosen: string | null
+      onPick: (slug: string) => void
+    }
+  | null
+
 type ConsentProps = {
   request: ConnectionRequest
+  workspace: WorkspaceChoice
   busy: boolean
   answered: Answer | null
   problem: string | null
@@ -135,6 +189,7 @@ type ConsentProps = {
 
 function Consent({
   request,
+  workspace,
   busy,
   answered,
   problem,
@@ -151,6 +206,7 @@ function Consent({
         </h1>
         {client.local ? null : <Badge variant="destructive">Unverified</Badge>}
       </div>
+      <WorkspaceLine workspace={workspace} />
       <div className="flex flex-col gap-2 text-sm wrap-anywhere">
         <p>
           {`${start} will act as you, ${person.name} (${person.email}), with ${person.role ? `your role (${roleLabels[person.role]}) and ` : ""}your folder access. It can read and change everything you can, and what it changes shows as "${labelText(person.name, client.name)}".`}
@@ -189,7 +245,10 @@ function Consent({
         >
           Deny
         </Button>
-        <Button disabled={busy} onClick={() => onAnswer("approve")}>
+        <Button
+          disabled={busy || unpicked(workspace)}
+          onClick={() => onAnswer("approve")}
+        >
           Approve
         </Button>
       </div>
@@ -198,6 +257,57 @@ function Consent({
           {`${answered === "approve" ? "Approved" : "Denied"}. Returning to ${client.redirect_host}.`}
         </p>
       )}
+    </div>
+  )
+}
+
+function unpicked(workspace: WorkspaceChoice): boolean {
+  return (
+    workspace !== null && "choices" in workspace && workspace.chosen === null
+  )
+}
+
+function WorkspaceLine({ workspace }: { workspace: WorkspaceChoice }) {
+  if (workspace === null) return null
+  if ("named" in workspace) {
+    return (
+      <p className="text-sm wrap-anywhere">{`Workspace: ${workspace.named}`}</p>
+    )
+  }
+  if (workspace.choices.length === 0) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>
+          You are not a member of any active workspace, so you cannot approve
+          this connection.
+        </AlertDescription>
+      </Alert>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <p>Choose the workspace this agent connects to.</p>
+      <Select
+        items={workspace.choices.map((each) => ({
+          value: each.slug,
+          label: each.name,
+        }))}
+        value={workspace.chosen}
+        onValueChange={(next: string | null) => {
+          if (next !== null) workspace.onPick(next)
+        }}
+      >
+        <SelectTrigger aria-label="Workspace" className="w-full">
+          <SelectValue placeholder="Choose a workspace" />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start">
+          {workspace.choices.map((each) => (
+            <SelectItem key={each.slug} value={each.slug}>
+              {each.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   )
 }

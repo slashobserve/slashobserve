@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ada, problem, renderApp, type Routes } from "@/test/web-app"
+import { ada, problem, renderApp, type Routes, type Sent } from "@/test/web-app"
 
 import {
   clientText,
@@ -29,6 +29,45 @@ const request = {
   workspace: null,
   replaces_grant: false,
   expires_at: "2026-12-04T01:00:00Z",
+}
+
+function member(slug: string, name: string, state = "active") {
+  return {
+    slug,
+    name,
+    role: "editor",
+    state,
+    url: `http://localhost/w/${slug}`,
+  }
+}
+
+function inWorkspaces(routes: Routes = {}) {
+  return consent({
+    "GET /instance": { workspace_mode: "multi" },
+    "GET /me/workspaces": {
+      workspaces: [
+        member("acme", "Acme"),
+        member("payments", "Payments"),
+        member("old", "Old", "suspended"),
+      ],
+    },
+    "GET /oauth/requests/r1": (sent: Sent) => ({
+      ...request,
+      person: {
+        ...request.person,
+        role: sent.base === "" ? null : "viewer",
+      },
+    }),
+    "POST /oauth/requests/r1/approve": () =>
+      Response.json({
+        redirect_to: "http://localhost:33418/callback?code=abc",
+      }),
+    "POST /oauth/requests/r1/deny": () =>
+      Response.json({
+        redirect_to: "http://localhost:33418/callback?error=access_denied",
+      }),
+    ...routes,
+  })
 }
 
 function consent(routes: Routes = {}) {
@@ -155,8 +194,11 @@ describe("Consent page", () => {
     expect(assign).toHaveBeenCalledWith(
       "http://localhost:33418/callback?code=abc"
     )
-    expect(calls("POST", "/oauth/requests/r1/approve")).toHaveLength(1)
+    expect(
+      calls("POST", "/oauth/requests/r1/approve").map((sent) => sent.base)
+    ).toEqual([""])
     expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled()
+    expect(calls("GET", "/me/workspaces")).toHaveLength(0)
   })
 
   it("leaves the role out for a person without one in the request's workspace", async () => {
@@ -172,6 +214,85 @@ describe("Consent page", () => {
       )
     ).toBeInTheDocument()
     expect(screen.queryByText(/with your role/)).not.toBeInTheDocument()
+  })
+
+  it("approves a connection that names a workspace through that workspace", async () => {
+    const { user, calls } = inWorkspaces({
+      "GET /oauth/requests/r1": (sent: Sent) => ({
+        ...request,
+        workspace: "payments",
+        person: {
+          ...request.person,
+          role: sent.base === "/w/payments" ? "viewer" : null,
+        },
+      }),
+    })
+    expect(await screen.findByText("Workspace: Payments")).toBeInTheDocument()
+    expect(
+      await screen.findByText(/with your role \(Viewer\)/)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("combobox", { name: "Workspace" })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Approve" }))
+    await screen.findByText("Approved. Returning to localhost:33418.")
+    expect(
+      calls("POST", "/oauth/requests/r1/approve").map((sent) => sent.base)
+    ).toEqual(["/w/payments"])
+  })
+
+  it("picks the workspace of a bare connection before approving", async () => {
+    const { user, calls } = inWorkspaces()
+    const picker = await screen.findByRole("combobox", { name: "Workspace" })
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled()
+    await user.click(picker)
+    await user.click(await screen.findByRole("option", { name: "Acme" }))
+    expect(
+      screen.queryByRole("option", { name: "Old" })
+    ).not.toBeInTheDocument()
+    expect(
+      await screen.findByText(/with your role \(Viewer\)/)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Approve" }))
+    await screen.findByText("Approved. Returning to localhost:33418.")
+    expect(
+      calls("POST", "/oauth/requests/r1/approve").map((sent) => sent.base)
+    ).toEqual(["/w/acme"])
+  })
+
+  it("picks the one active workspace a person belongs to", async () => {
+    const { user, calls } = inWorkspaces({
+      "GET /me/workspaces": {
+        workspaces: [member("acme", "Acme"), member("old", "Old", "suspended")],
+      },
+    })
+    expect(
+      await screen.findByText(/with your role \(Viewer\)/)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Approve" }))
+    await screen.findByText("Approved. Returning to localhost:33418.")
+    expect(
+      calls("POST", "/oauth/requests/r1/approve").map((sent) => sent.base)
+    ).toEqual(["/w/acme"])
+  })
+
+  it("cannot approve for a person in no active workspace", async () => {
+    inWorkspaces({ "GET /me/workspaces": { workspaces: [] } })
+    expect(
+      await screen.findByText(/not a member of any active workspace/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled()
+  })
+
+  it("denies at the root for a connection that names a workspace", async () => {
+    const { user, calls } = inWorkspaces({
+      "GET /oauth/requests/r1": { ...request, workspace: "acme" },
+    })
+    await user.click(await screen.findByRole("button", { name: "Deny" }))
+    await screen.findByText("Denied. Returning to localhost:33418.")
+    expect(
+      calls("POST", "/oauth/requests/r1/deny").map((sent) => sent.base)
+    ).toEqual([""])
   })
 
   it("warns about an unverified remote client and denies it", async () => {
