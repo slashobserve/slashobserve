@@ -172,6 +172,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- The model menu chooses the effort on a stepped slider, with one stop per level, a note for each level and a **Use default** reset, and a Claude model with no label shows by family and version, such as Haiku 5.5, instead of its id.
 - The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
   `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` and `SLASHOBSERVE_ACTIVITY_RETENTION` still win and set the first workspace's values at every start, so servers that share a database must share these values.
   The configuration reference marks every setting as a process or a workspace setting.
