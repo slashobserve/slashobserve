@@ -190,7 +190,7 @@ func TestDashboardsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, 26); err != nil {
+	if err := db.MigrateTo(t.Context(), d, 30); err != nil {
 		t.Fatal(err)
 	}
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
@@ -266,7 +266,7 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 		t.Fatal(err)
 	}
 
-	if err := db.MigrateDownTo(t.Context(), raw.DB, 26); err != nil {
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 30); err != nil {
 		t.Fatal(err)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards`); n != 1 {
