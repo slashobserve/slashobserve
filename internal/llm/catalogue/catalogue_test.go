@@ -209,3 +209,100 @@ func TestAModelIsPricedWhenItsEntryHasAFullPriceAndTheDefaultIsUsedWhenNoneIsGiv
 		t.Error("a server with no model has nothing to price")
 	}
 }
+
+func record(provider, label string, models ...string) Catalogue {
+	return New(Input{Provider: provider, ProviderLabel: label, Record: true, Models: models, Efforts: []string{"low", "high"}, Effort: "low", QuestionEffort: "high"})
+}
+
+func merged() Catalogue {
+	return Merge(anthropic(), record("prov-aaaaaaaa", "vLLM", "llama", "shared"), record("prov-bbbbbbbb", "OpenAI", "gpt-5", "shared"))
+}
+
+func TestMergingPutsTheEnvironmentFirstAndSourcesReturnTheCatalogueAsIs(t *testing.T) {
+	t.Parallel()
+	c := merged()
+	var ids []string
+	for _, e := range c.View().Models {
+		ids = append(ids, e.ID)
+	}
+	want := "anthropic/claude-sonnet-5-5 anthropic/claude-haiku-5-5 anthropic/claude-unpriced prov-aaaaaaaa/llama prov-aaaaaaaa/shared prov-bbbbbbbb/gpt-5 prov-bbbbbbbb/shared"
+	if strings.Join(ids, " ") != want {
+		t.Errorf("ids = %v", ids)
+	}
+	view := c.View()
+	if !view.Models[0].Environment || view.Models[3].Environment || view.Models[3].ProviderLabel != "vLLM" {
+		t.Errorf("entries = %+v %+v", view.Models[0], view.Models[3])
+	}
+	got, err := c.For(t.Context())
+	if err != nil || len(got.View().Models) != len(view.Models) {
+		t.Errorf("For = %v %v", got.View(), err)
+	}
+	if !Merge().Empty() {
+		t.Error("merging nothing is not empty")
+	}
+}
+
+func TestARecordModelIsStoredWithItsProviderAndAnEnvironmentModelBare(t *testing.T) {
+	t.Parallel()
+	c := merged()
+	if got := c.Models(); got[0] != "claude-sonnet-5-5" || got[3] != "prov-aaaaaaaa/llama" {
+		t.Errorf("models = %v", got)
+	}
+	for name, tc := range map[string]struct{ ask, want string }{
+		"an environment name":          {"claude-haiku-5-5", "claude-haiku-5-5"},
+		"a record id":                  {"prov-bbbbbbbb/gpt-5", "prov-bbbbbbbb/gpt-5"},
+		"a bare name only one has":     {"llama", "prov-aaaaaaaa/llama"},
+		"a bare name two records have": {"shared", "claude-sonnet-5-5"},
+	} {
+		if got := c.RunModel(tc.ask); got != tc.want {
+			t.Errorf("%s: RunModel(%q) = %q, want %q", name, tc.ask, got, tc.want)
+		}
+	}
+	if _, err := c.Resolve(text("shared"), nil); !errors.Is(err, ErrModelNotAllowed) {
+		t.Errorf("an ambiguous bare name = %v", err)
+	}
+	if choice, err := c.Resolve(text("gpt-5"), text("HIGH")); err != nil || choice.Model != "prov-bbbbbbbb/gpt-5" || choice.Effort != "high" {
+		t.Errorf("a record model = %+v %v", choice, err)
+	}
+	if _, err := c.Resolve(text("gpt-5"), text("max")); !errors.Is(err, ErrEffortNotAllowed) {
+		t.Errorf("an effort the record does not take = %v", err)
+	}
+}
+
+func TestARunOnARecordTakesTheRecordsEffortDefaults(t *testing.T) {
+	t.Parallel()
+	c := merged()
+	if got := c.RunEffort("prov-aaaaaaaa/llama", "", false); got != "low" {
+		t.Errorf("run effort = %q", got)
+	}
+	if got := c.RunEffort("prov-aaaaaaaa/llama", "", true); got != "high" {
+		t.Errorf("question effort = %q", got)
+	}
+	if got := c.RunEffort("prov-aaaaaaaa/llama", "high", false); got != "high" {
+		t.Errorf("chosen effort = %q", got)
+	}
+	if got := c.RunEffort("gone", "", false); got != "medium" {
+		t.Errorf("a model no longer listed falls back to the default's effort: %q", got)
+	}
+	if got := (Catalogue{}).RunEffort("gone", "low", false); got != "" {
+		t.Errorf("an empty catalogue = %q", got)
+	}
+}
+
+func TestOnlyAModelOfAProviderThatIsGoneIsLost(t *testing.T) {
+	t.Parallel()
+	c := merged()
+	for ask, want := range map[string]bool{
+		"prov-aaaaaaaa/llama":   false,
+		"claude-haiku-5-5":      false,
+		"llama":                 false,
+		"prov-zzzzzzzz/llama":   true,
+		"prov-aaaaaaaa/missing": true,
+		"unknown-bare-name":     false,
+		"":                      false,
+	} {
+		if got := c.Lost(ask); got != want {
+			t.Errorf("Lost(%q) = %v, want %v", ask, got, want)
+		}
+	}
+}

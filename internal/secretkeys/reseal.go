@@ -15,6 +15,7 @@ type Resealed struct {
 	MCPSources         int `json:"mcp_sources"`
 	GrafanaConnections int `json:"grafana_connections"`
 	Webhooks           int `json:"webhooks"`
+	ModelProviders     int `json:"model_providers"`
 	Unreadable         int `json:"unreadable"`
 }
 
@@ -94,6 +95,21 @@ var columns = []column{
 		},
 		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
 			return q.ResealWebhookSecret(ctx, dbsqlc.ResealWebhookSecretParams{ID: id, SecretCiphertext: value})
+		},
+	},
+	{
+		purpose: sealed.PurposeModelProviderKey,
+		count:   func(r *Resealed) *int { return &r.ModelProviders },
+		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
+			rows, err := q.ListSealedModelProviderKeys(ctx)
+			out := make([]stored, len(rows))
+			for i, r := range rows {
+				out[i] = stored{r.ID, r.KeyCiphertext}
+			}
+			return out, err
+		},
+		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
+			return q.ResealModelProviderKey(ctx, dbsqlc.ResealModelProviderKeyParams{ID: id, KeyCiphertext: value})
 		},
 	},
 }

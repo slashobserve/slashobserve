@@ -8,6 +8,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
 const (
@@ -22,11 +23,21 @@ var (
 
 type choiceKey struct{}
 
-func WithCatalogue(c catalogue.Catalogue) Option {
+type chosen struct {
+	choice catalogue.Choice
+	models *catalogue.Catalogue
+}
+
+func WithCatalogue(c catalogue.Source) Option {
 	return func(s *Service) { s.catalogue = c }
 }
 
-func (s *Service) Catalogue() catalogue.Catalogue { return s.catalogue }
+func (s *Service) CatalogueFor(ctx context.Context) (catalogue.Catalogue, error) {
+	if picked, ok := ctx.Value(choiceKey{}).(chosen); ok && picked.models != nil {
+		return *picked.models, nil
+	}
+	return s.catalogue.For(ctx)
+}
 
 func ChoiceCode(err error) (string, bool) {
 	switch {
@@ -38,52 +49,68 @@ func ChoiceCode(err error) (string, bool) {
 	return "", false
 }
 
-func (s *Service) checkChoice(model, effort *string) (catalogue.Choice, error) {
+func (s *Service) ResolveChoice(ctx context.Context, model, effort *string) (catalogue.Choice, error) {
 	if (model == nil && effort == nil) || !s.Available() {
 		return catalogue.Choice{}, nil
 	}
-	return s.catalogue.Resolve(model, effort)
+	models, err := s.catalogue.For(ctx)
+	if err != nil {
+		return catalogue.Choice{}, err
+	}
+	return models.Resolve(model, effort)
 }
 
 func (s *Service) WithRequestedChoice(ctx context.Context, model, effort *string) (context.Context, error) {
-	choice, err := s.checkChoice(model, effort)
+	if !s.Available() {
+		return withChoice(ctx, catalogue.Choice{}, nil), nil
+	}
+	models, err := s.catalogue.For(ctx)
 	if err != nil {
 		return ctx, err
 	}
-	return withChoice(ctx, choice), nil
+	if model == nil && effort == nil {
+		return withChoice(ctx, catalogue.Choice{}, &models), nil
+	}
+	choice, err := models.Resolve(model, effort)
+	if err != nil {
+		return ctx, err
+	}
+	return withChoice(ctx, choice, &models), nil
 }
 
-func withChoice(ctx context.Context, choice catalogue.Choice) context.Context {
-	return context.WithValue(ctx, choiceKey{}, choice)
+func withChoice(ctx context.Context, choice catalogue.Choice, models *catalogue.Catalogue) context.Context {
+	return context.WithValue(ctx, choiceKey{}, chosen{choice: choice, models: models})
 }
 
 func choiceOf(ctx context.Context) catalogue.Choice {
-	choice, _ := ctx.Value(choiceKey{}).(catalogue.Choice)
-	return choice
+	picked, _ := ctx.Value(choiceKey{}).(chosen)
+	return picked.choice
 }
 
-func (s *Service) modelColumn(ctx context.Context, assignee Assignee) pgtype.Text {
+func (s *Service) runColumns(ctx context.Context, assignee Assignee) (model, effort pgtype.Text, err error) {
 	if !assignee.builtin() || !s.Available() {
-		return pgtype.Text{}
+		return pgtype.Text{}, pgtype.Text{}, nil
 	}
-	model := s.catalogue.RunModel(choiceOf(ctx).Model)
-	return pgtype.Text{String: model, Valid: model != ""}
+	models, err := s.CatalogueFor(ctx)
+	if err != nil {
+		return pgtype.Text{}, pgtype.Text{}, err
+	}
+	picked := models.RunModel(choiceOf(ctx).Model)
+	chosenEffort := choiceOf(ctx).Effort
+	return pgtype.Text{String: picked, Valid: picked != ""}, pgtype.Text{String: chosenEffort, Valid: chosenEffort != ""}, nil
 }
 
-func (s *Service) effortColumn(ctx context.Context, assignee Assignee) pgtype.Text {
-	chosen := choiceOf(ctx).Effort
-	if !assignee.builtin() || !s.Available() {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: chosen, Valid: chosen != ""}
-}
-
-func (s *Service) effortOf(row dbsqlc.AgentRequest, usage *Usage) string {
+func (s *Service) effortOf(ctx context.Context, row dbsqlc.AgentRequest, usage *Usage) string {
 	if usage != nil && usage.Effort != "" {
 		return usage.Effort
 	}
 	if row.Effort.Valid || !row.Model.Valid || !s.Available() {
 		return row.Effort.String
 	}
-	return s.catalogue.RunEffort(s.catalogue.RunModel(row.Model.String), "", RequestOf(row).Investigates())
+	models, err := s.CatalogueFor(ctx)
+	if err != nil {
+		s.logger.WarnContext(ctx, "read the model catalogue to show a run's effort", logattrs.Failure("run_effort_catalogue_failed", err, logAttrs(row)...)...)
+		return ""
+	}
+	return models.RunEffort(models.RunModel(row.Model.String), "", RequestOf(row).Investigates())
 }

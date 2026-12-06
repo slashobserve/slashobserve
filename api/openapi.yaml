@@ -240,6 +240,10 @@ paths:
     $ref: "./paths/observe.yaml#/agent"
   /models:
     $ref: "./paths/models.yaml#/models"
+  /model-providers:
+    $ref: "./paths/model-providers.yaml#/model-providers-list"
+  /model-providers/{id}:
+    $ref: "./paths/model-providers.yaml#/model-providers-id"
   /observe:
     $ref: "./paths/observe.yaml#/observe"
   /chats:
@@ -1415,7 +1419,7 @@ components:
             properties:
               kind:
                 type: string
-                enum: [webhook, grafana_connection, datasource, mcp_source]
+                enum: [webhook, grafana_connection, datasource, mcp_source, model_provider]
               name:
                 type: string
         added_at:
@@ -5339,13 +5343,19 @@ components:
     ModelEntry:
       type: object
       additionalProperties: false
-      required: [id, provider, model, label, efforts, default_effort, priced]
+      required: [id, provider, provider_label, environment, model, label, efforts, default_effort, priced]
       properties:
         id:
           type: string
-          description: The model in `provider/model` form, as `model` takes it.
+          description: The model in `provider/model` form, as `model` takes it. For a provider an Admin added, `provider` is that provider's `uid`.
         provider:
           type: string
+        provider_label:
+          type: string
+          description: The label of the provider an Admin added; empty for the server's own provider.
+        environment:
+          type: boolean
+          description: Whether the model belongs to the provider the server is configured with through `SLASHOBSERVE_LLM_*`, which a bare model name means.
         model:
           type: string
           description: The model name the provider is called with.
@@ -5364,6 +5374,158 @@ components:
         priced:
           type: boolean
           description: Whether the server can compute a run's cost on this model.
+    ModelProvider:
+      type: object
+      additionalProperties: false
+      required: [id, uid, kind, label, base_url, key_set, models, default_effort, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        uid:
+          type: string
+          description: The provider's short name in `provider/model` ids, such as `prov-k3f9a2x7`.
+        kind:
+          type: string
+          enum: [anthropic, openai, openai_compatible]
+          description: "`openai_compatible` is a base URL that speaks the OpenAI API, such as vLLM, Ollama or a gateway."
+        label:
+          type: string
+          minLength: 1
+          maxLength: 60
+        base_url:
+          type: string
+          nullable: true
+          maxLength: 2000
+          description: The address the provider is called at; null for the provider's own default address.
+        key_set:
+          type: boolean
+          description: Whether a key is stored. The key is never returned.
+        models:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+        default_effort:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    EnvironmentModelProvider:
+      type: object
+      additionalProperties: false
+      required: [provider, host, models]
+      description: The provider the server is configured with through `SLASHOBSERVE_LLM_*`. It is set by the server's environment, is not stored and cannot be changed here.
+      properties:
+        provider:
+          type: string
+        host:
+          type: string
+          nullable: true
+          description: The host of `SLASHOBSERVE_LLM_BASE_URL`, null when the provider's own address is used.
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelEntry"
+    ModelProviderList:
+      type: object
+      additionalProperties: false
+      required: [environment, providers]
+      properties:
+        environment:
+          allOf:
+            - $ref: "#/components/schemas/EnvironmentModelProvider"
+          nullable: true
+        providers:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ModelProvider"
+    CreateModelProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, label, models]
+      properties:
+        kind:
+          type: string
+          enum: [anthropic, openai, openai_compatible]
+        label:
+          type: string
+          minLength: 1
+          maxLength: 60
+        base_url:
+          type: string
+          maxLength: 2000
+          description: Required for `openai_compatible`; optional otherwise, for a gateway in front of the provider.
+        api_key:
+          type: string
+          maxLength: 4096
+          writeOnly: true
+          description: Required for `anthropic` and `openai`; optional for `openai_compatible`.
+        models:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        default_effort:
+          type: string
+          description: One of the efforts the kind takes; empty or omitted lets the provider pick.
+    UpdateModelProviderRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 60
+        base_url:
+          type: string
+          maxLength: 2000
+        api_key:
+          type: string
+          maxLength: 4096
+          writeOnly: true
+          description: Replaces the stored key; an empty string clears it, which only `openai_compatible` allows.
+        models:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        default_effort:
+          type: string
+    InvalidModelProviderError:
+      type: object
+      additionalProperties: false
+      required: [error, code, fields]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          enum: [invalid_model_provider]
+        fields:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
     AgentInfo:
       type: object
       additionalProperties: false
@@ -9634,7 +9796,7 @@ components:
         resealed:
           type: object
           additionalProperties: false
-          required: [datasources, mcp_sources, grafana_connections, webhooks, unreadable]
+          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, unreadable]
           properties:
             datasources:
               type: integer
@@ -9646,6 +9808,9 @@ components:
               type: integer
               minimum: 0
             webhooks:
+              type: integer
+              minimum: 0
+            model_providers:
               type: integer
               minimum: 0
             unreadable:

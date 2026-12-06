@@ -250,11 +250,11 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
 		},
-		Choice: func(ctx context.Context, model, effort *string) error {
-			_, err := runs.WithRequestedChoice(ctx, model, effort)
-			return err
+		Choice: func(ctx context.Context, model, effort *string) (string, error) {
+			choice, err := runs.ResolveChoice(ctx, model, effort)
+			return choice.Model, err
 		},
-		Priced:   func(*string) bool { return true },
+		Priced:   func(context.Context, *string) (bool, error) { return true, nil },
 		Activity: activity.NewStore(d.DB, access),
 		Logger:   logger,
 	})

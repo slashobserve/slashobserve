@@ -20,7 +20,7 @@ type modelCatalogue struct {
 }
 
 func (a *app) modelsCommand() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "models",
 		Short: "List the models a run may use and the efforts each takes",
 		Long: "models lists the models the built-in agent may run on, the default first, with the efforts each takes and whether the server can price its runs.\n" +
@@ -29,6 +29,8 @@ func (a *app) modelsCommand() *cobra.Command {
 		Args:    noArgs,
 		RunE:    a.runModels,
 	}
+	cmd.AddCommand(a.modelProvidersCommand())
+	return cmd
 }
 
 func (a *app) runModels(cmd *cobra.Command, _ []string) error {

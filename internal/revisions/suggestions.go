@@ -36,6 +36,10 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 		return dbsqlc.AgentRequest{}, err
 	}
 	originKind, originClient := origin.From(ctx).Columns()
+	modelColumn, effortColumn, err := s.runColumns(ctx, Assignee{})
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
 	var row dbsqlc.AgentRequest
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := q.LockSuggestRequests(ctx, workspace.LockKey(ctx, "agent_requests:suggest")); err != nil {
@@ -67,8 +71,8 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 			RequestedByEmail: pgtype.Text{String: by.Email, Valid: by.Email != ""},
 			Origin:           originKind,
 			OriginClient:     originClient,
-			Model:            s.modelColumn(ctx, Assignee{}),
-			Effort:           s.effortColumn(ctx, Assignee{}),
+			Model:            modelColumn,
+			Effort:           effortColumn,
 		})
 		if err != nil {
 			return fmt.Errorf("enqueue suggest request: %w", err)

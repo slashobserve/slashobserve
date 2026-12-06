@@ -101,6 +101,12 @@ The Breaking changes below affect how revisions and investigations end, panel se
   `GET /api/v1/models`, the MCP tool `list_models` and `observe models` list the models the built-in agent may run on, each with its `provider/model` id, label, the efforts it takes, its default effort and whether the server can price it, and `model` also takes that id.
   A run picks its reasoning effort with `effort` wherever it picks `model`, and with `effort` on `rerun_run`, `--effort` on `observe` prompts, `observe investigate` and `observe run`, and `--model` and `--effort` on `observe rerun`; an effort the model does not take answers `400 effort_not_allowed` and starts nothing.
   A request records its `effort` only when one was picked, `usage.effort` records the effort the run was configured with, and a re-run keeps the model and effort of the question unless it sends new ones.
+- Model providers per workspace.
+  An Admin adds Anthropic, OpenAI or OpenAI-compatible providers (vLLM, Ollama, a gateway) in Settings > Models, with `/api/v1/model-providers` or with `observe models providers list|add|edit|remove`, and their models are listed as `<provider>/<model>` after the server's own; migration 00044 adds `model_providers`.
+  The `SLASHOBSERVE_LLM_*` provider stays the default of every workspace, shown read only, and a bare model name still means it; `GET /api/v1/models` entries carry `provider_label` and `environment`, and the composer groups models by provider.
+  A provider's key is sealed with the workspace's data key, is write-only, and is sealed again by `observe workspace rotate-secret-key`.
+  Removing a provider, or one of its models, is refused with `409 provider_in_use` while a saved agent, a trigger or a queued run or chat turn names it, and a run whose provider was removed meanwhile fails rather than moving to another provider.
+  Models of an OpenAI-compatible provider are unpriced, so triggers refuse them.
 - Spend and call limits for the built-in agent (#458, #465, #469).
   `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` (unset or `0` is no limit, at most 1000000) caps what built-in runs spend in a UTC day, finished and running together; past it a new request fails `daily_spend_limit` with no steps, and a sum the server cannot read fails it `daily_spend_unread`.
   `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000, unset is no limit) stops an attempt at that many model calls, failed ones included, and fails the request `model_call_limit` with its build kept.
@@ -233,6 +239,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Agent-written Markdown never makes the server fetch an image (#446).
 - Each workspace seals its stored credentials with a data key of its own, which `SLASHOBSERVE_SECRET_KEY` seals in turn; a value the install key cannot open is left as it is and counted in the log.
   An Admin rotates a workspace's key with `POST /api/v1/workspace/secret-key/rotate` or `observe workspace rotate-secret-key`, which seals every credential again, returns no key material and is audited as `workspace.secret_key_rotate`.
+- A model provider's base URL is checked like a datasource address (no link-local or cloud metadata addresses), a domain in it joins the outbound allowlist, and it is checked again when a run claims it.
+  There is no check when the harness dials it and no DNS-rebinding guard, so an Admin who adds a provider can point the harness's model calls at any host the harness reaches; `docs/operate/security-model.md` says so.
 
 ## [0.1.6] - 2026-11-28
 

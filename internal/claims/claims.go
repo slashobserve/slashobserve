@@ -47,6 +47,7 @@ type Config struct {
 	InternalURL *url.URL
 	InstanceID  string
 	Model       func(question bool) *ModelSettings
+	Providers   ModelProviders
 	Agent       *AgentSettings
 	Settings    Settings
 	Logger      *slog.Logger
@@ -65,6 +66,7 @@ type Service struct {
 	internalURL *url.URL
 	instanceID  string
 	model       func(question bool) *ModelSettings
+	providers   ModelProviders
 	agent       *AgentSettings
 	settings    Settings
 	logger      *slog.Logger
@@ -87,6 +89,7 @@ func New(c Config) *Service {
 		internalURL: c.InternalURL,
 		instanceID:  c.InstanceID,
 		model:       c.Model,
+		providers:   c.Providers,
 		agent:       c.Agent,
 		settings:    c.Settings,
 		logger:      c.Logger,

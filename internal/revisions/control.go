@@ -594,7 +594,7 @@ func (s *Service) againScope(ctx context.Context, by auth.Principal, row dbsqlc.
 	ctx = WithAsOf(ctx, row.AsOf.Time)
 	ctx = WithBuildNew(ctx, row.BuildNew)
 	ctx = withRerunOf(ctx, row.RerunOf)
-	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String})
+	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String}, nil)
 	refs, _, err := s.checkContext(withRowSubject(ctx, row), by, decodeContext(row.Context), true)
 	if err != nil {
 		return ctx, err

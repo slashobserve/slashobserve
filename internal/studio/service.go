@@ -77,8 +77,8 @@ type Config struct {
 	Principals         Principals
 	Runs               Runs
 	DatasourceReadable revisions.DatasourceReadable
-	Choice             func(ctx context.Context, model, effort *string) error
-	Priced             func(model *string) bool
+	Choice             func(ctx context.Context, model, effort *string) (string, error)
+	Priced             func(ctx context.Context, model *string) (bool, error)
 	Activity           ActivitySource
 	Rules              RuleReader
 	Now                func() time.Time
@@ -185,7 +185,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agen
 	if err != nil {
 		return Agent{}, err
 	}
-	if err := s.checkAll(ctx, by, checked, true, true, true); err != nil {
+	if err := s.checkAll(ctx, by, &checked, true, true, true); err != nil {
 		return Agent{}, err
 	}
 	if err := s.checkTell(ctx, nil, nil, checked); err != nil {
@@ -267,7 +267,7 @@ func (s *Service) insertTriggers(ctx context.Context, q *dbsqlc.Queries, agent d
 	return nil
 }
 
-func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in checked, scope, tools, choice bool) error {
+func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in *checked, scope, tools, choice bool) error {
 	if scope {
 		if err := s.checkScope(ctx, owner, in.datasources, in.folders); err != nil {
 			return err
@@ -281,26 +281,33 @@ func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in checked
 	if !choice {
 		return nil
 	}
-	if err := s.checkChoice(ctx, in.model, in.effort); err != nil {
+	if err := s.checkChoice(ctx, in); err != nil {
 		return err
 	}
-	return s.checkPriced(in.model)
+	return s.checkPriced(ctx, in.model)
 }
 
-func (s *Service) checkPriced(model *string) error {
-	if s.Priced(model) {
+func (s *Service) checkPriced(ctx context.Context, model *string) error {
+	priced, err := s.Priced(ctx, model)
+	if err != nil {
+		return err
+	}
+	if priced {
 		return nil
 	}
 	return &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
 }
 
-func (s *Service) checkChoice(ctx context.Context, model, effort *string) error {
-	if model == nil && effort == nil {
+func (s *Service) checkChoice(ctx context.Context, in *checked) error {
+	if in.model == nil && in.effort == nil {
 		return nil
 	}
-	err := s.Choice(ctx, model, effort)
+	stored, err := s.Choice(ctx, in.model, in.effort)
 	if code, ok := revisions.ChoiceCode(err); ok {
 		return &InvalidInputError{Code: code, Message: err.Error(), Cause: err}
+	}
+	if err == nil && in.model != nil && stored != "" {
+		in.model = &stored
 	}
 	return err
 }
@@ -438,7 +445,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if len(changed) == 0 {
 		return s.one(ctx, by, row)
 	}
-	if err := s.recheck(ctx, by, row, checked, changed); err != nil {
+	if err := s.recheck(ctx, by, row, &checked, changed); err != nil {
 		return Agent{}, err
 	}
 	updated, err := s.store.update(ctx, id, change{in: checked, changed: changed}, func(current dbsqlc.Agent) error {
@@ -460,7 +467,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	return s.one(ctx, by, updated)
 }
 
-func (s *Service) recheck(ctx context.Context, by auth.Principal, row dbsqlc.Agent, in checked, changed []string) error {
+func (s *Service) recheck(ctx context.Context, by auth.Principal, row dbsqlc.Agent, in *checked, changed []string) error {
 	scope := slices.Contains(changed, "datasource_uids") || slices.Contains(changed, "folder_ids")
 	tools := slices.Contains(changed, "tools")
 	choice := slices.Contains(changed, "model") || slices.Contains(changed, "effort")
@@ -473,7 +480,7 @@ func (s *Service) recheck(ctx context.Context, by auth.Principal, row dbsqlc.Age
 			return errNameTaken(in.name)
 		}
 	}
-	if err := s.checkTell(ctx, row.TellUserIds, row.TellTeamIds, in); err != nil {
+	if err := s.checkTell(ctx, row.TellUserIds, row.TellTeamIds, *in); err != nil {
 		return err
 	}
 	if !scope && !tools && !choice {

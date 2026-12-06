@@ -1,0 +1,769 @@
+package modelproviders
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
+	"github.com/slashobserve/slashobserve/internal/egress/domains"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/llm/pricing"
+	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+	os.Exit(dbtest.Main(m))
+}
+
+const (
+	leakyKey = "sk-leak-7f3a9c21d4b8"
+	vllm     = "http://vllm.internal.example.com:8000/v1"
+)
+
+var (
+	installKey = sealed.Key("0123456789abcdef0123456789abcdef")
+	otherKey   = sealed.Key("fedcba9876543210fedcba9876543210")
+	serverWS   = workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+)
+
+type env struct {
+	t       *testing.T
+	d       *dbtest.Database
+	svc     *Service
+	logs    *logtest.Capture
+	logger  *slog.Logger
+	admin   auth.Principal
+	editor  auth.Principal
+	caller  auth.Principal
+	ws      workspace.Workspace
+	seen    []string
+	domains *allowlist.Store
+}
+
+func envCatalogue() catalogue.Catalogue {
+	return catalogue.New(catalogue.Input{
+		Provider: "anthropic", Models: []string{"claude-sonnet-5-5", "claude-haiku-5-5"},
+		Efforts: config.LLMEfforts("anthropic"), Effort: "medium", QuestionEffort: "low",
+	})
+}
+
+type options struct {
+	env    catalogue.Catalogue
+	lock   allowlist.Lock
+	key    sealed.Sealer
+	prices pricing.Table
+}
+
+func newEnv(t *testing.T, edit ...func(*options)) *env {
+	t.Helper()
+	opts := options{env: envCatalogue(), key: installKey}
+	for _, e := range edit {
+		e(&opts)
+	}
+	d := dbtest.New(t)
+	captured, logs := logtest.New()
+	logger := slog.New(workspace.LogHandler(captured.Handler()))
+	store := allowlist.New(d.DB, opts.lock, logger)
+	e := &env{t: t, d: d, logs: logs, logger: logger, domains: store, ws: serverWS}
+	e.svc = New(Deps{
+		DB: d.DB, Key: opts.key, Domains: store, OutboundLocked: opts.lock.Locked, Env: opts.env,
+		EnvHost: "", Prices: opts.prices, Logger: logger,
+	})
+	e.admin = e.user("Ada", auth.RoleAdmin)
+	e.editor = e.user("Eve", auth.RoleEditor)
+	e.caller = e.admin
+	return e
+}
+
+func (e *env) user(name string, role auth.Role) auth.Principal {
+	e.t.Helper()
+	var id string
+	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id`, name, string(role)).Scan(&id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
+}
+
+func (e *env) ctx() context.Context { return workspace.With(e.t.Context(), e.ws) }
+
+func (e *env) inWorkspace(id uuid.UUID, slug string) context.Context {
+	e.t.Helper()
+	e.d.Exec(e.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $2)`, id, slug)
+	return workspace.With(e.t.Context(), workspace.Workspace{ID: id})
+}
+
+type reply struct {
+	status int
+	raw    string
+	body   map[string]any
+}
+
+func (e *env) do(method, path, body string) reply {
+	e.t.Helper()
+	r := gin.New()
+	g := r.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.caller))
+	})
+	NewHandler(e.svc, e.logger).Register(auth.NewRoutes(g))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(e.ctx(), method, "/api/v1/model-providers"+path, strings.NewReader(body)))
+	out := reply{status: w.Code, raw: w.Body.String()}
+	_ = json.Unmarshal(w.Body.Bytes(), &out.body)
+	e.seen = append(e.seen, out.raw)
+	return out
+}
+
+func (e *env) add(body string) string {
+	e.t.Helper()
+	r := e.do(http.MethodPost, "", body)
+	if r.status != http.StatusCreated {
+		e.t.Fatalf("add = %d %s", r.status, r.raw)
+	}
+	return r.body["id"].(string)
+}
+
+func (e *env) problem(r reply, status int, code string) {
+	e.t.Helper()
+	if r.status != status || r.body["code"] != code {
+		e.t.Errorf("got %d %s, want %d %s", r.status, r.raw, status, code)
+	}
+}
+
+func openAICompatible(label string) string {
+	return `{"kind":"openai_compatible","label":"` + label + `","base_url":"` + vllm + `","api_key":"` + leakyKey + `","models":["llama","qwen"],"default_effort":"low"}`
+}
+
+func uidOf(e *env, id string) string {
+	e.t.Helper()
+	list, err := e.svc.List(e.ctx())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, p := range list {
+		if p.ID == id {
+			return p.UID
+		}
+	}
+	e.t.Fatalf("no provider %s", id)
+	return ""
+}
+
+func TestAnAdminAddsChangesAndRemovesAProvider(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+
+	list := e.do(http.MethodGet, "", "")
+	providers := list.body["providers"].([]any)
+	if list.status != http.StatusOK || len(providers) != 1 {
+		t.Fatalf("list = %d %s", list.status, list.raw)
+	}
+	got := providers[0].(map[string]any)
+	if got["label"] != "vLLM" || got["kind"] != "openai_compatible" || got["base_url"] != vllm || got["key_set"] != true || got["default_effort"] != "low" {
+		t.Errorf("provider = %v", got)
+	}
+	if _, has := got["api_key"]; has {
+		t.Errorf("the response carries a key field: %v", got)
+	}
+	environment := list.body["environment"].(map[string]any)
+	if environment["provider"] != "anthropic" || len(environment["models"].([]any)) != 2 {
+		t.Errorf("environment = %v", environment)
+	}
+
+	changed := e.do(http.MethodPatch, "/"+id, `{"label":"Local vLLM","models":["llama"],"api_key":""}`)
+	if changed.status != http.StatusOK || changed.body["label"] != "Local vLLM" || changed.body["key_set"] != false {
+		t.Errorf("edit = %d %s", changed.status, changed.raw)
+	}
+	kept := e.do(http.MethodPatch, "/"+id, `{"default_effort":"high"}`)
+	if kept.status != http.StatusOK || kept.body["label"] != "Local vLLM" || kept.body["base_url"] != vllm {
+		t.Errorf("edit that names one field = %d %s", kept.status, kept.raw)
+	}
+
+	if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNoContent {
+		t.Errorf("remove = %d %s", r.status, r.raw)
+	}
+	if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNotFound {
+		t.Errorf("remove again = %d %s", r.status, r.raw)
+	}
+	if r := e.do(http.MethodPatch, "/"+id, `{"label":"x"}`); r.status != http.StatusNotFound {
+		t.Errorf("edit after removal = %d %s", r.status, r.raw)
+	}
+	for _, action := range []string{"model_provider.create", "model_provider.update", "model_provider.delete"} {
+		if events := e.d.AuditEvents(t, action); len(events) == 0 {
+			t.Errorf("no %s audit event", action)
+		}
+	}
+}
+
+func TestOnlyAnAdminReachesTheProviders(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.caller = e.editor
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "", ""}, {http.MethodPost, "", openAICompatible("x")},
+		{http.MethodPatch, "/" + uuid.NewString(), `{"label":"x"}`}, {http.MethodDelete, "/" + uuid.NewString(), ""},
+	} {
+		if r := e.do(c.method, c.path, c.body); r.status != http.StatusForbidden {
+			t.Errorf("%s as an Editor = %d %s", c.method, r.status, r.raw)
+		}
+	}
+}
+
+func TestAProviderKeyNeverLeavesTheServer(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	e.do(http.MethodGet, "", "")
+	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-rotated","label":"vLLM 2"}`)
+	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-again","base_url":"http://169.254.169.254/v1"}`)
+	e.do(http.MethodPost, "", `{"kind":"openai","label":"bad","api_key":"`+leakyKey+`-bad","models":[" "]}`)
+	e.do(http.MethodDelete, "/"+id, "")
+
+	rotated, again := leakyKey+"-rotated", leakyKey+"-again"
+	var audited strings.Builder
+	for _, action := range []string{"model_provider.create", "model_provider.update", "model_provider.delete"} {
+		for _, ev := range e.d.AuditEvents(t, action) {
+			raw, _ := json.Marshal(ev)
+			audited.Write(raw)
+		}
+	}
+	surfaces := map[string]string{"responses": strings.Join(e.seen, "\n"), "logs": e.logs.String(), "audit": audited.String()}
+	for name, text := range surfaces {
+		for _, secret := range []string{leakyKey, rotated, again, "-bad"} {
+			if strings.Contains(text, secret) {
+				t.Errorf("%s contain %q", name, secret)
+			}
+		}
+	}
+	if surfaces["audit"] == "" || surfaces["logs"] == "" {
+		t.Error("the leak check read nothing")
+	}
+}
+
+func TestTheStoredKeyIsSealedWithTheWorkspaceKey(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	var stored []byte
+	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT key_ciphertext FROM model_providers WHERE id = $1`, id).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) == 0 || strings.Contains(string(stored), leakyKey) {
+		t.Errorf("stored key = %q", stored)
+	}
+	settings, named, err := e.svc.ProviderSettings(e.ctx(), claims.ModelSettings{Provider: "anthropic", Model: "claude-sonnet-5-5"}, StoredModel(uidOf(e, id), "llama"))
+	if err != nil || !named || settings.APIKey != leakyKey {
+		t.Errorf("settings = %+v %v %v", settings, named, err)
+	}
+}
+
+func TestAProviderIsCheckedBeforeItIsStored(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	cases := []struct{ name, body, field string }{
+		{"an unknown kind", `{"kind":"gemini","label":"x","api_key":"k","models":["m"]}`, "kind"},
+		{"an empty label", `{"kind":"openai","label":" ","api_key":"k","models":["m"]}`, "label"},
+		{"no models", `{"kind":"openai","label":"x","api_key":"k","models":[]}`, "models"},
+		{"a model twice", `{"kind":"openai","label":"x","api_key":"k","models":["m","m"]}`, "models"},
+		{"a model with a space", `{"kind":"openai","label":"x","api_key":"k","models":["a b"]}`, "models"},
+		{"an effort the kind does not take", `{"kind":"openai","label":"x","api_key":"k","models":["m"],"default_effort":"max"}`, "default_effort"},
+		{"a compatible provider without an address", `{"kind":"openai_compatible","label":"x","models":["m"]}`, "base_url"},
+		{"a missing key", `{"kind":"anthropic","label":"x","models":["m"]}`, "api_key"},
+		{"an address that is not http", `{"kind":"openai_compatible","label":"x","base_url":"ftp://h.example.com","models":["m"]}`, "base_url"},
+		{"an address with a login", `{"kind":"openai_compatible","label":"x","base_url":"http://u:p@h.example.com","models":["m"]}`, "base_url"},
+		{"an address with a query", `{"kind":"openai_compatible","label":"x","base_url":"http://h.example.com/?a=b","models":["m"]}`, "base_url"},
+		{"the cloud metadata address", `{"kind":"openai_compatible","label":"x","base_url":"http://169.254.169.254/latest","models":["m"]}`, "base_url"},
+		{"an IPv6 link-local address", `{"kind":"openai_compatible","label":"x","base_url":"http://[fe80::1]/v1","models":["m"]}`, "base_url"},
+		{"the unspecified address", `{"kind":"openai_compatible","label":"x","base_url":"http://0.0.0.0:8000","models":["m"]}`, "base_url"},
+		{"a multicast address", `{"kind":"openai_compatible","label":"x","base_url":"http://224.0.0.1","models":["m"]}`, "base_url"},
+	}
+	for _, c := range cases {
+		r := e.do(http.MethodPost, "", c.body)
+		e.problem(r, http.StatusUnprocessableEntity, "invalid_model_provider")
+		fields, _ := r.body["fields"].([]any)
+		named := false
+		for _, f := range fields {
+			named = named || f.(map[string]any)["field"] == c.field
+		}
+		if !named {
+			t.Errorf("%s: fields = %s, want %s named", c.name, r.raw, c.field)
+		}
+	}
+	if list, _ := e.svc.List(e.ctx()); len(list) != 0 {
+		t.Errorf("%d providers were stored", len(list))
+	}
+	if r := e.do(http.MethodPost, "", `{"kind":"openai"}`); r.status != http.StatusBadRequest {
+		t.Errorf("missing fields = %d %s", r.status, r.raw)
+	}
+	id := e.add(openAICompatible("vLLM"))
+	e.problem(e.do(http.MethodPatch, "/"+id, `{"base_url":"http://169.254.169.254/v1"}`), http.StatusUnprocessableEntity, "invalid_model_provider")
+	e.problem(e.do(http.MethodPatch, "/"+id, `{"default_effort":"nonsense"}`), http.StatusUnprocessableEntity, "invalid_model_provider")
+	if r := e.do(http.MethodPatch, "/"+id, `{}`); r.status != http.StatusBadRequest {
+		t.Errorf("empty edit = %d %s", r.status, r.raw)
+	}
+	anthropic := e.add(`{"kind":"anthropic","label":"Claude","api_key":"k","models":["claude-opus-5-5"]}`)
+	e.problem(e.do(http.MethodPatch, "/"+anthropic, `{"api_key":""}`), http.StatusUnprocessableEntity, "invalid_model_provider")
+}
+
+func TestTheBaseURLFollowsTheOutboundAllowlist(t *testing.T) {
+	t.Parallel()
+	t.Run("an open allowlist takes the host and gives it back", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		id := e.add(openAICompatible("vLLM"))
+		allowed, _ := e.domains.Allowed(e.ctx())
+		if !allowed.Allows("vllm.internal.example.com") {
+			t.Fatalf("the host was not allowed: %v", allowed)
+		}
+		if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNoContent {
+			t.Fatalf("remove = %d %s", r.status, r.raw)
+		}
+		allowed, _ = e.domains.Allowed(e.ctx())
+		if allowed.Allows("vllm.internal.example.com") {
+			t.Errorf("the host stayed allowed: %v", allowed)
+		}
+	})
+	t.Run("a locked allowlist refuses a host that is not on it", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true} })
+		e.problem(e.do(http.MethodPost, "", openAICompatible("vLLM")), http.StatusForbidden, "outbound_domain_not_allowed")
+		if list, _ := e.svc.List(e.ctx()); len(list) != 0 {
+			t.Errorf("%d providers were stored", len(list))
+		}
+	})
+	t.Run("a locked allowlist refuses an address with no domain name", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true} })
+		body := `{"kind":"openai_compatible","label":"x","base_url":"http://10.0.0.5:8000/v1","models":["m"]}`
+		e.problem(e.do(http.MethodPost, "", body), http.StatusForbidden, "outbound_domain_not_allowed")
+	})
+	t.Run("a locked allowlist takes a host that is on it", func(t *testing.T) {
+		t.Parallel()
+		pattern, err := domains.ParsePattern("*.internal.example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true, Domains: domains.List{pattern}} })
+		e.add(openAICompatible("vLLM"))
+	})
+	t.Run("an address with no domain name needs no entry on an open allowlist", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		e.add(`{"kind":"openai_compatible","label":"x","base_url":"http://10.0.0.5:8000/v1","models":["m"]}`)
+		if allowed, _ := e.domains.Allowed(e.ctx()); len(allowed) != 0 {
+			t.Errorf("allowed = %v", allowed)
+		}
+	})
+	t.Run("two providers on one host keep it until both are gone", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		first := e.add(openAICompatible("one"))
+		second := e.add(openAICompatible("two"))
+		e.do(http.MethodDelete, "/"+first, "")
+		if allowed, _ := e.domains.Allowed(e.ctx()); !allowed.Allows("vllm.internal.example.com") {
+			t.Error("the host was released while another provider uses it")
+		}
+		e.do(http.MethodDelete, "/"+second, "")
+		if allowed, _ := e.domains.Allowed(e.ctx()); allowed.Allows("vllm.internal.example.com") {
+			t.Error("the host stayed after the last provider went")
+		}
+	})
+}
+
+func TestProvidersNeedAnEnvironmentProviderAndAKey(t *testing.T) {
+	t.Parallel()
+	t.Run("without SLASHOBSERVE_LLM_PROVIDER", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t, func(o *options) { o.env = catalogue.Catalogue{} })
+		e.problem(e.do(http.MethodPost, "", openAICompatible("vLLM")), http.StatusConflict, "no_environment_provider")
+		list := e.do(http.MethodGet, "", "")
+		if list.status != http.StatusOK || list.body["environment"] != nil {
+			t.Errorf("list = %d %s", list.status, list.raw)
+		}
+	})
+	t.Run("without SLASHOBSERVE_SECRET_KEY", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t, func(o *options) { o.key = sealed.Key(nil) })
+		e.problem(e.do(http.MethodPost, "", openAICompatible("vLLM")), http.StatusConflict, "secret_key_missing")
+	})
+}
+
+func TestLabelsAreUniqueAndProvidersAreCapped(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.add(openAICompatible("vLLM"))
+	e.problem(e.do(http.MethodPost, "", openAICompatible("VLLM")), http.StatusConflict, "label_taken")
+	second := e.add(openAICompatible("Other"))
+	e.problem(e.do(http.MethodPatch, "/"+second, `{"label":"vllm"}`), http.StatusConflict, "label_taken")
+	for i := 2; i < MaxProviders; i++ {
+		e.add(`{"kind":"openai_compatible","label":"p` + strings.Repeat("x", i) + `","base_url":"` + vllm + `","models":["m"]}`)
+	}
+	e.problem(e.do(http.MethodPost, "", `{"kind":"openai_compatible","label":"one too many","base_url":"`+vllm+`","models":["m"]}`), http.StatusUnprocessableEntity, "too_many_model_providers")
+}
+
+func TestAProviderOfOneWorkspaceIsInvisibleInAnother(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+	other := e.inWorkspace(uuid.New(), "b")
+
+	if list, err := e.svc.List(other); err != nil || len(list) != 0 {
+		t.Errorf("workspace B lists %v %v", list, err)
+	}
+	cat, err := e.svc.For(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range cat.Models() {
+		if strings.HasPrefix(m, uid) {
+			t.Errorf("workspace B's catalogue holds %s", m)
+		}
+	}
+	_, named, err := e.svc.ProviderSettings(other, claims.ModelSettings{Provider: "anthropic"}, StoredModel(uid, "llama"))
+	var gone *claims.UnavailableError
+	if !named || !errors.As(err, &gone) {
+		t.Errorf("workspace B resolves A's provider: %v %v", named, err)
+	}
+	if _, err := e.svc.Update(other, e.admin, uuidOf(t, id), Patch{Label: ptr("stolen")}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("workspace B edits A's provider: %v", err)
+	}
+	if err := e.svc.Delete(other, e.admin, uuidOf(t, id)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("workspace B removes A's provider: %v", err)
+	}
+	if _, err := e.svc.Create(other, e.admin, Input{Kind: KindOpenAICompatible, Label: "vLLM", BaseURL: vllm, Models: []string{"m"}}); err != nil {
+		t.Errorf("workspace B cannot reuse A's label: %v", err)
+	}
+	if list, _ := e.svc.List(e.ctx()); len(list) != 1 {
+		t.Errorf("workspace A lists %d providers", len(list))
+	}
+}
+
+func TestTheCatalogueListsTheEnvironmentFirstThenEachRecord(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	first := e.add(openAICompatible("vLLM"))
+	second := e.add(`{"kind":"openai","label":"OpenAI","api_key":"k","models":["gpt-5"]}`)
+	one, two := uidOf(e, first), uidOf(e, second)
+
+	cat, err := e.svc.For(e.ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range cat.View().Models {
+		ids = append(ids, m.ID)
+	}
+	want := []string{"anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5", one + "/llama", one + "/qwen", two + "/gpt-5"}
+	if strings.Join(ids, " ") != strings.Join(want, " ") {
+		t.Errorf("catalogue = %v, want %v", ids, want)
+	}
+	if def := cat.DefaultModel(); def != "claude-sonnet-5-5" {
+		t.Errorf("default model = %q", def)
+	}
+
+	pick := func(model, effort string) (catalogue.Choice, error) {
+		var m, f *string
+		if model != "" {
+			m = &model
+		}
+		if effort != "" {
+			f = &effort
+		}
+		return cat.Resolve(m, f)
+	}
+	for name, c := range map[string]struct{ model, effort, wantModel string }{
+		"a bare environment name":    {"claude-haiku-5-5", "low", "claude-haiku-5-5"},
+		"a record model by its id":   {one + "/llama", "low", one + "/llama"},
+		"a unique bare record model": {"gpt-5", "", two + "/gpt-5"},
+		"the environment by its id":  {"anthropic/claude-haiku-5-5", "", "claude-haiku-5-5"},
+	} {
+		got, err := pick(c.model, c.effort)
+		if err != nil || got.Model != c.wantModel {
+			t.Errorf("%s: %+v %v, want %s", name, got, err, c.wantModel)
+		}
+	}
+	if _, err := pick("claude-opus-9", ""); !errors.Is(err, catalogue.ErrModelNotAllowed) || !strings.Contains(err.Error(), one+"/llama") {
+		t.Errorf("an unknown model = %v", err)
+	}
+	if _, err := pick(two+"/gpt-5", "xhigh-plus"); !errors.Is(err, catalogue.ErrEffortNotAllowed) {
+		t.Errorf("an effort the model does not take = %v", err)
+	}
+	if got, err := pick(one+"/llama", "low"); err != nil || got.Effort != "low" {
+		t.Errorf("an effort the model takes = %+v %v", got, err)
+	}
+}
+
+func TestAnEnvironmentOnlyInstallSeesOnlyItsOwnCatalogue(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	cat, err := e.svc.For(e.ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cat.View(), envCatalogue().View(); !jsonEqual(got, want) {
+		t.Errorf("catalogue = %+v, want %+v", got, want)
+	}
+	base := claims.ModelSettings{Provider: "anthropic", Model: "claude-sonnet-5-5", APIKey: "env-key", Effort: "medium"}
+	for _, stored := range []string{"", "claude-sonnet-5-5", "anthropic/claude-sonnet-5-5"} {
+		got, named, err := e.svc.ProviderSettings(e.ctx(), base, stored)
+		if err != nil || named || got != base {
+			t.Errorf("%q = %+v %v %v, want the environment's settings", stored, got, named, err)
+		}
+	}
+	empty := newEnv(t, func(o *options) { o.env = catalogue.Catalogue{} })
+	if cat, err := empty.svc.For(empty.ctx()); err != nil || !cat.Empty() {
+		t.Errorf("an install with no provider = %v %v", cat.View(), err)
+	}
+}
+
+func TestARunOnARecordGetsThatProvidersSettings(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	vllmID := e.add(openAICompatible("vLLM"))
+	claudeID := e.add(`{"kind":"anthropic","label":"Claude","base_url":"https://gateway.example.com","api_key":"` + leakyKey + `-claude","models":["claude-opus-5-5"]}`)
+	base := claims.ModelSettings{Provider: "anthropic", Model: "claude-sonnet-5-5", APIKey: "env-key", BaseURL: "", Effort: "medium", MaxTokens: 9, ReplayDir: "/replay"}
+
+	got, named, err := e.svc.ProviderSettings(e.ctx(), base, StoredModel(uidOf(e, vllmID), "qwen"))
+	want := base
+	want.Provider, want.Model, want.APIKey, want.BaseURL, want.Effort = "openai", "qwen", leakyKey, vllm, "low"
+	if err != nil || !named || got != want {
+		t.Errorf("vLLM run = %+v %v %v\nwant %+v", got, named, err, want)
+	}
+	got, named, err = e.svc.ProviderSettings(e.ctx(), base, StoredModel(uidOf(e, claudeID), "claude-opus-5-5"))
+	want = base
+	want.Provider, want.Model, want.APIKey, want.BaseURL, want.Effort = "anthropic", "claude-opus-5-5", leakyKey+"-claude", "https://gateway.example.com", ""
+	if err != nil || !named || got != want {
+		t.Errorf("Claude run = %+v %v %v\nwant %+v", got, named, err, want)
+	}
+	if base.APIKey != "env-key" {
+		t.Error("the environment's settings were changed")
+	}
+}
+
+func TestAReplayInstallKeepsReplayForRecordModels(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(o *options) {
+		o.env = catalogue.New(catalogue.Input{Provider: "replay", Models: []string{"replay"}})
+	})
+	id := e.add(openAICompatible("vLLM"))
+	base := claims.ModelSettings{Provider: "replay", Model: "replay", ReplayDir: "/replay"}
+	got, named, err := e.svc.ProviderSettings(e.ctx(), base, StoredModel(uidOf(e, id), "llama"))
+	if err != nil || !named || got.Provider != "replay" || got.ReplayDir != "/replay" || got.Model != "llama" || got.Effort != "low" || got.APIKey != "" || got.BaseURL != "" {
+		t.Errorf("settings = %+v %v %v", got, named, err)
+	}
+}
+
+func TestARunIsRefusedWhenItsProviderCannotBeReached(t *testing.T) {
+	t.Parallel()
+	base := claims.ModelSettings{Provider: "anthropic", Model: "claude-sonnet-5-5"}
+	unavailable := func(t *testing.T, e *env, stored, wantReason string) {
+		t.Helper()
+		_, named, err := e.svc.ProviderSettings(e.ctx(), base, stored)
+		var gone *claims.UnavailableError
+		if !named || !errors.As(err, &gone) || !strings.Contains(gone.Reason, wantReason) {
+			t.Errorf("got named=%v err=%v, want unavailable with %q", named, err, wantReason)
+		}
+		if gone != nil && strings.Contains(gone.Reason, leakyKey) {
+			t.Errorf("the reason carries the key: %s", gone.Reason)
+		}
+	}
+	t.Run("a provider that was removed", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		unavailable(t, e, "prov-aaaaaaaa/llama", "no longer exists")
+	})
+	t.Run("a key the install key cannot open", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		id := e.add(openAICompatible("vLLM"))
+		e.svc.key = otherKey
+		unavailable(t, e, StoredModel(uidOf(e, id), "llama"), "enter it again")
+	})
+	t.Run("no install key", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		id := e.add(openAICompatible("vLLM"))
+		e.svc.key = sealed.Key(nil)
+		unavailable(t, e, StoredModel(uidOf(e, id), "llama"), "SLASHOBSERVE_SECRET_KEY is not set")
+	})
+	t.Run("a host that left the allowlist after the save", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		id := e.add(openAICompatible("vLLM"))
+		e.d.Exec(t, `DELETE FROM outbound_domains`)
+		unavailable(t, e, StoredModel(uidOf(e, id), "llama"), "is not on the outbound allowlist")
+	})
+	t.Run("an address that is refused now", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		id := e.add(openAICompatible("vLLM"))
+		e.d.Exec(t, `UPDATE model_providers SET base_url = 'http://169.254.169.254/v1'`)
+		unavailable(t, e, StoredModel(uidOf(e, id), "llama"), "is refused")
+	})
+	t.Run("a numeric address under a locked allowlist", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true} })
+		id := insertRow(t, e, "http://10.0.0.5:8000/v1")
+		unavailable(t, e, StoredModel(uidOf(e, id), "llama"), "set by configuration")
+	})
+}
+
+func insertRow(t *testing.T, e *env, baseURL string) string {
+	t.Helper()
+	var id string
+	err := e.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO model_providers (id, workspace_id, uid, kind, label, base_url, models) VALUES (gen_random_uuid(), $1, 'prov-bbbbbbbb', 'openai_compatible', 'raw', $2, ARRAY['llama']) RETURNING id`, serverWS.ID, baseURL).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestAProviderInUseCannotBeRemovedOrLoseTheModel(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	uid := uidOf(e, id)
+	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name, model) VALUES ($1, $2, 'why', 'ask', 'Ada', $3)`, serverWS.ID, chat, StoredModel(uid, "qwen"))
+
+	e.problem(e.do(http.MethodDelete, "/"+id, ""), http.StatusConflict, "provider_in_use")
+	e.problem(e.do(http.MethodPatch, "/"+id, `{"models":["llama"]}`), http.StatusConflict, "provider_in_use")
+	if r := e.do(http.MethodPatch, "/"+id, `{"models":["qwen","extra"]}`); r.status != http.StatusOK {
+		t.Errorf("keeping the model in use = %d %s", r.status, r.raw)
+	}
+	e.d.Exec(t, `DELETE FROM chat_queued_turns`)
+	if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNoContent {
+		t.Errorf("remove once nothing names it = %d %s", r.status, r.raw)
+	}
+}
+
+func (e *env) oneID(sql string, args ...any) string {
+	e.t.Helper()
+	var out string
+	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), sql, args...).Scan(&out); err != nil {
+		e.t.Fatalf("%s: %v", sql, err)
+	}
+	return out
+}
+
+func TestAModelWithNoPriceStaysListedAsUnpriced(t *testing.T) {
+	t.Parallel()
+	prices, err := pricing.Parse([]byte("models:\n  gpt-5:\n    input: 1\n    output: 2\n    cache_read: 0.1\n    cache_write: 1\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, func(o *options) { o.prices = prices })
+	e.add(`{"kind":"openai","label":"OpenAI","api_key":"k","models":["gpt-5","gpt-5-mini"]}`)
+	e.add(`{"kind":"openai_compatible","label":"Gateway","base_url":"http://gw.example.com/v1","models":["gpt-5"]}`)
+	cat, err := e.svc.For(e.ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	priced := map[string]bool{}
+	for _, m := range cat.View().Models {
+		priced[m.ID] = m.Priced
+	}
+	uidOfLabel := func(label string) string {
+		return uidOf(e, e.oneID(`SELECT id FROM model_providers WHERE label = $1`, label))
+	}
+	openai, gateway := uidOfLabel("OpenAI"), uidOfLabel("Gateway")
+	if !priced[StoredModel(openai, "gpt-5")] || priced[StoredModel(openai, "gpt-5-mini")] || priced[StoredModel(gateway, "gpt-5")] {
+		t.Errorf("priced = %v", priced)
+	}
+}
+
+func uuidOf(t *testing.T, id string) pgtype.UUID {
+	t.Helper()
+	parsed, err := db.ParseUUID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func jsonEqual(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
+}
+
+func TestEditingOtherFieldsNeedsNoAddressCheckWhenTheBaseURLIsUntouched(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true} })
+	id := insertRow(t, e, "http://10.0.0.5:8000/v1")
+	if r := e.do(http.MethodPatch, "/"+id, `{"label":"renamed"}`); r.status != http.StatusOK {
+		t.Errorf("rename = %d %s", r.status, r.raw)
+	}
+	if r := e.do(http.MethodPatch, "/"+id, `{"base_url":"http://10.0.0.5:8000/v1","default_effort":"low"}`); r.status != http.StatusOK {
+		t.Errorf("edit that repeats the address = %d %s", r.status, r.raw)
+	}
+	e.problem(e.do(http.MethodPatch, "/"+id, `{"base_url":"http://10.0.0.6:8000/v1"}`), http.StatusForbidden, "outbound_domain_not_allowed")
+}
+
+func TestAnEditKeepsTheFieldsAConcurrentEditChanged(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	pgID := uuidOf(t, id)
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	holder := make(chan error, 1)
+	go func() {
+		holder <- e.d.InTx(e.ctx(), func(q *dbsqlc.Queries) error {
+			if _, err := q.GetModelProviderForUpdate(e.ctx(), pgID); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			_, err := q.UpdateModelProvider(e.ctx(), dbsqlc.UpdateModelProviderParams{
+				ID: pgID, Label: "vLLM", BaseUrl: pgtype.Text{String: vllm, Valid: true}, Models: []string{"mistral"},
+				DefaultEffort: pgtype.Text{String: "low", Valid: true},
+			})
+			return err
+		})
+	}()
+	<-locked
+	edited := make(chan reply, 1)
+	go func() { edited <- e.do(http.MethodPatch, "/"+id, `{"label":"Renamed"}`) }()
+	for waiting := 0; waiting == 0; {
+		_ = e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`).Scan(&waiting)
+	}
+	close(release)
+	if err := <-holder; err != nil {
+		t.Fatal(err)
+	}
+	if r := <-edited; r.status != http.StatusOK {
+		t.Fatalf("edit = %d %s", r.status, r.raw)
+	}
+	list, err := e.svc.List(e.ctx())
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %v %v", list, err)
+	}
+	if got := list[0]; got.Label != "Renamed" || len(got.Models) != 1 || got.Models[0] != "mistral" {
+		t.Errorf("provider = %+v", got)
+	}
+}

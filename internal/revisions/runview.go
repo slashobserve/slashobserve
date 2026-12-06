@@ -439,7 +439,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		hideStepHypotheses(out.Steps)
 	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
-	out.Effort = httpapi.OptionalString(r.service.effortOf(row, out.Usage))
+	out.Effort = httpapi.OptionalString(r.service.effortOf(ctx, row, out.Usage))
 	out.LiveText = r.liveText(ctx, row)
 	out.DailySpendLimitUSD = r.service.spendLimitShownTo(ctx, row, caller)
 	return out

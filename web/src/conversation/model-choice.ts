@@ -4,7 +4,7 @@ import * as z from "zod/mini"
 import type { components } from "@/api/schema.gen"
 import { parseJson } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
-import { effortName } from "@/settings/format"
+import { effortName, providerName } from "@/settings/format"
 import { useModelCatalogue } from "@/observe/queries"
 
 type ModelCatalogue = components["schemas"]["ModelCatalogue"]
@@ -114,12 +114,19 @@ export function choiceAfterEffort(
 
 export function providerGroups(
   models: readonly ModelEntry[]
-): { provider: string; models: ModelEntry[] }[] {
-  const groups: { provider: string; models: ModelEntry[] }[] = []
+): { provider: string; label: string; models: ModelEntry[] }[] {
+  const groups: { provider: string; label: string; models: ModelEntry[] }[] = []
   for (const entry of models) {
     const group = groups.find((one) => one.provider === entry.provider)
     if (group === undefined) {
-      groups.push({ provider: entry.provider, models: [entry] })
+      groups.push({
+        provider: entry.provider,
+        label:
+          entry.provider_label === ""
+            ? providerName(entry.provider)
+            : entry.provider_label,
+        models: [entry],
+      })
     } else {
       group.models.push(entry)
     }

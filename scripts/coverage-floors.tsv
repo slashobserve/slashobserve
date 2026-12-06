@@ -21,7 +21,7 @@ internal/audit/filter	97.7
 internal/audit/trail	93.9
 internal/auditfolder	84.3
 internal/auth	85.2
-internal/claims	87.2
+internal/claims	88.3
 internal/cli	98.7
 internal/clientgone	100
 internal/config	99.7
@@ -73,6 +73,7 @@ internal/logpatterns	100
 internal/logvolume	100
 internal/mcpauth	89.1
 internal/metrics	100
+internal/modelproviders	89.0
 internal/news	100
 internal/observations	87.7
 internal/opaquetoken	100
@@ -82,7 +83,7 @@ internal/placement	90.8
 internal/presence	100
 internal/prompts	97.7
 internal/proposals	85.5
-internal/provision	83.6
+internal/provision	84.1
 internal/public	86.5
 internal/queryproxy	98.6
 internal/queryproxy/expr	99.2

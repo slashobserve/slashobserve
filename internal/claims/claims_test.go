@@ -36,7 +36,16 @@ type world struct {
 	logs *logtest.Capture
 }
 
+func baseCatalogue() catalogue.Catalogue {
+	return catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})
+}
+
 func newWorld(t *testing.T, edit func(*Config)) *world {
+	t.Helper()
+	return newWorldWith(t, baseCatalogue(), edit)
+}
+
+func newWorldWith(t *testing.T, models catalogue.Source, edit func(*Config)) *world {
 	t.Helper()
 	d := dbtest.New(t)
 	logger, logs := logtest.New()
@@ -44,7 +53,7 @@ func newWorld(t *testing.T, edit func(*Config)) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})))
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(models))
 	c := Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger}
 	if edit != nil {
 		edit(&c)
@@ -758,5 +767,119 @@ func TestTheCapOnWaitingPollsCountsEveryWorkspaceTogether(t *testing.T) {
 	mine.release("claimer-0")
 	if !theirs.acquire("other") {
 		t.Fatal("a freed slot was not available to the other workspace")
+	}
+}
+
+type fakeProviders struct {
+	asked  []string
+	reply  func(base ModelSettings, stored string) (ModelSettings, bool, error)
+	called int
+}
+
+func (f *fakeProviders) ProviderSettings(_ context.Context, base ModelSettings, stored string) (ModelSettings, bool, error) {
+	f.called++
+	f.asked = append(f.asked, stored)
+	return f.reply(base, stored)
+}
+
+func withRecord() catalogue.Catalogue {
+	return catalogue.Merge(baseCatalogue(), catalogue.New(catalogue.Input{Provider: "prov-aaaaaaaa", ProviderLabel: "vLLM", Record: true, Models: []string{"llama"}, Efforts: []string{"low", "high"}, Effort: "low", QuestionEffort: "high"}))
+}
+
+func TestARunOnAProviderRecordIsOfferedThatProvidersSettings(t *testing.T) {
+	t.Parallel()
+	fake := &fakeProviders{reply: func(base ModelSettings, stored string) (ModelSettings, bool, error) {
+		base.Provider, base.Model, base.BaseURL, base.APIKey, base.Effort = "openai", "llama", "http://vllm:8000/v1", "sk-record", "low"
+		return base, true, nil
+	}}
+	w := newWorldWith(t, withRecord(), func(c *Config) {
+		c.Providers = fake
+		c.Model = func(bool) *ModelSettings {
+			return &ModelSettings{Provider: "anthropic", Model: "claude", APIKey: "sk-env"}
+		}
+	})
+	record, high := "prov-aaaaaaaa/llama", "high"
+	req := prompt("Why is checkout slow?")
+	req.Model, req.Effort = &record, &high
+	w.ask(w.user("Ada"), req)
+
+	offer := w.offer(w.svc.BuiltIn())
+	want := ModelSettings{Provider: "openai", Model: "llama", BaseURL: "http://vllm:8000/v1", APIKey: "sk-record", Effort: "high"}
+	if offer.Model == nil || *offer.Model != want || fmt.Sprint(fake.asked) != "[prov-aaaaaaaa/llama]" {
+		t.Errorf("model = %+v, asked %v", offer.Model, fake.asked)
+	}
+	w.logs.AssertAbsent(t, "sk-record")
+}
+
+func TestARunOnAnEnvironmentModelKeepsTheProcessSettings(t *testing.T) {
+	t.Parallel()
+	fake := &fakeProviders{reply: func(base ModelSettings, _ string) (ModelSettings, bool, error) { return base, false, nil }}
+	w := newWorldWith(t, withRecord(), func(c *Config) {
+		c.Providers = fake
+		c.Model = func(bool) *ModelSettings {
+			return &ModelSettings{Provider: "anthropic", Model: "claude", APIKey: "sk-env"}
+		}
+	})
+	haiku := "haiku"
+	req := prompt("Why is checkout slow?")
+	req.Model = &haiku
+	w.ask(w.user("Ada"), req)
+	offer := w.offer(w.svc.BuiltIn())
+	if offer.Model == nil || offer.Model.Model != "haiku" || offer.Model.APIKey != "sk-env" || offer.Model.Provider != "anthropic" {
+		t.Errorf("model = %+v", offer.Model)
+	}
+}
+
+func TestARunWhoseProviderIsUnavailableFailsWithThePlainReason(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, withRecord(), func(c *Config) {
+		c.Providers = &fakeProviders{reply: func(base ModelSettings, _ string) (ModelSettings, bool, error) {
+			return base, true, &UnavailableError{Reason: "vllm.example.com is not on the outbound allowlist"}
+		}}
+		c.Model = func(bool) *ModelSettings { return &ModelSettings{Provider: "anthropic", Model: "claude"} }
+	})
+	record := "prov-aaaaaaaa/llama"
+	req := prompt("Why is checkout slow?")
+	req.Model = &record
+	row := w.ask(w.user("Ada"), req)
+
+	offer, err := w.svc.Claim(t.Context(), w.svc.BuiltIn(), 0)
+	if err != nil || offer.Run != nil {
+		t.Fatalf("claim = %+v %v, want an empty offer", offer, err)
+	}
+	var state, failure, message string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state, coalesce(failure_code, ''), coalesce(error, '') FROM agent_requests WHERE id = $1`, row.ID).Scan(&state, &failure, &message); err != nil {
+		t.Fatal(err)
+	}
+	if state != "failed" || failure != string(revisions.FailureProviderError) || message != "vllm.example.com is not on the outbound allowlist" {
+		t.Errorf("run = %s %s %q", state, failure, message)
+	}
+}
+
+func TestARunIsReleasedWhenTheProviderLookupFailsForAnotherReason(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, withRecord(), func(c *Config) {
+		c.Providers = &fakeProviders{reply: func(base ModelSettings, _ string) (ModelSettings, bool, error) {
+			return base, true, errors.New("pool timeout")
+		}}
+		c.Model = func(bool) *ModelSettings { return &ModelSettings{Provider: "anthropic", Model: "claude"} }
+	})
+	record := "prov-aaaaaaaa/llama"
+	req := prompt("Why is checkout slow?")
+	req.Model = &record
+	row := w.ask(w.user("Ada"), req)
+	if _, err := w.svc.Claim(t.Context(), w.svc.BuiltIn(), 0); err == nil {
+		t.Fatal("claim succeeded")
+	}
+	var state string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM agent_requests WHERE id = $1`, row.ID).Scan(&state); err != nil || state != "queued" {
+		t.Errorf("run = %s %v, want queued again", state, err)
+	}
+}
+
+func TestAnUnavailableErrorReadsAsItsReason(t *testing.T) {
+	t.Parallel()
+	if got := (&UnavailableError{Reason: "gone"}).Error(); got != "gone" {
+		t.Errorf("Error = %q", got)
 	}
 }

@@ -9,6 +9,7 @@ export type SettingsSectionId =
   | "sign-in"
   | "outbound-access"
   | "agent-access"
+  | "models"
   | "grafana"
   | "webhooks"
 
@@ -21,6 +22,7 @@ export type SettingsGroup = {
 
 export type SettingsPanel =
   | { kind: "grafana-add" }
+  | { kind: "model-provider-add" }
   | { kind: "webhook-add" }
   | { kind: "webhook-edit"; webhookId: string }
 
@@ -65,6 +67,7 @@ const adminGroups: readonly SettingsGroup[] = [
       ...memberWorkspaceSections,
       outboundAccessSection,
       { id: "agent-access", label: "Agent access" },
+      { id: "models", label: "Models" },
     ],
   },
   {
@@ -129,6 +132,9 @@ export function settingsPanel(
 ): SettingsPanel | null {
   if (section === "grafana" && search.panel === "grafana-add") {
     return { kind: "grafana-add" }
+  }
+  if (section === "models" && search.panel === "model-provider-add") {
+    return { kind: "model-provider-add" }
   }
   if (section !== "webhooks") return null
   if (search.panel === "webhook-add") return { kind: "webhook-add" }

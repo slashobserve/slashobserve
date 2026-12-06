@@ -294,12 +294,13 @@ The server checks it at startup and never logs it.
 
 ### Details of `SLASHOBSERVE_SECRET_KEY`
 
-The key seals each workspace's own data key, and that data key encrypts four kinds of stored secret, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes:
+The key seals each workspace's own data key, and that data key encrypts five kinds of stored secret, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes:
 
 - the credentials of [datasources added in the app](../connect/datasources-in-the-app.md);
 - the headers of [MCP sources](../operate/mcp-sources.md);
 - the tokens of the [Grafana connection](../use/switch-from-grafana.md);
-- the signing secrets of [webhooks](../use/webhooks.md).
+- the signing secrets of [webhooks](../use/webhooks.md);
+- the keys of [model providers](../operate/models-and-providers.md) an Admin added.
 
 Saving one of these without the key answers `409 secret_key_missing`.
 
@@ -316,6 +317,9 @@ Every webhook is disabled with the reason `secret_unreadable` until you rotate i
 All LLM settings are optional.
 Unset `SLASHOBSERVE_LLM_PROVIDER` turns the built-in agent off.
 See [LLM providers](../connect/llm-providers.md) for how the settings combine.
+The provider these variables define is the default provider of every workspace and is not stored; the Settings page shows it read only as "Set by the server's environment".
+An Admin adds more providers to a workspace in **Settings**, **Models**, and their models are listed as `provider/model` after the ones from `SLASHOBSERVE_LLM_MODELS`; see [Models and providers](../operate/models-and-providers.md).
+A model name without a provider always means the provider these variables define.
 
 | Variable | Default | What it does |
 | --- | --- | --- |

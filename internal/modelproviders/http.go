@@ -1,0 +1,189 @@
+package modelproviders
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/clientgone"
+	"github.com/slashobserve/slashobserve/internal/egress"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
+)
+
+const maxBodyBytes = 64 << 10
+
+type Handler struct {
+	svc    *Service
+	logger *slog.Logger
+}
+
+func NewHandler(svc *Service, logger *slog.Logger) *Handler {
+	return &Handler{svc: svc, logger: logger}
+}
+
+func (h *Handler) Register(api auth.Routes) {
+	g := api.Group("/model-providers")
+	g.GET("", auth.RoleAdmin, h.list)
+	g.POST("", auth.RoleAdmin, h.create)
+	g.PATCH("/:id", auth.RoleAdmin, h.update)
+	g.DELETE("/:id", auth.RoleAdmin, h.remove)
+}
+
+type providerJSON struct {
+	ID            string   `json:"id"`
+	UID           string   `json:"uid"`
+	Kind          string   `json:"kind"`
+	Label         string   `json:"label"`
+	BaseURL       *string  `json:"base_url"`
+	KeySet        bool     `json:"key_set"`
+	Models        []string `json:"models"`
+	DefaultEffort *string  `json:"default_effort"`
+	CreatedAt     string   `json:"created_at"`
+	UpdatedAt     string   `json:"updated_at"`
+}
+
+type environmentJSON struct {
+	Provider string            `json:"provider"`
+	Host     *string           `json:"host"`
+	Models   []catalogue.Entry `json:"models"`
+}
+
+func newProviderJSON(p Provider) providerJSON {
+	return providerJSON{
+		ID: p.ID, UID: p.UID, Kind: p.Kind, Label: p.Label, BaseURL: httpapi.OptionalString(p.BaseURL), KeySet: p.KeySet,
+		Models: p.Models, DefaultEffort: httpapi.OptionalString(p.DefaultEffort),
+		CreatedAt: httpapi.FormatTime(p.CreatedAt), UpdatedAt: httpapi.FormatTime(p.UpdatedAt),
+	}
+}
+
+func (h *Handler) list(c *gin.Context) {
+	list, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		h.fail(c, "list model providers", err)
+		return
+	}
+	out := make([]providerJSON, len(list))
+	for i, p := range list {
+		out[i] = newProviderJSON(p)
+	}
+	body := gin.H{"environment": nil, "providers": out}
+	if env := h.svc.Environment(); env.Configured {
+		body["environment"] = environmentJSON{Provider: env.Provider, Host: httpapi.OptionalString(env.Host), Models: env.Models}
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+func (h *Handler) create(c *gin.Context) {
+	var body struct {
+		Kind          *string   `json:"kind"`
+		Label         *string   `json:"label"`
+		BaseURL       *string   `json:"base_url"`
+		APIKey        *string   `json:"api_key"`
+		Models        *[]string `json:"models"`
+		DefaultEffort *string   `json:"default_effort"`
+	}
+	if !httpapi.DecodeBody(c, &body, maxBodyBytes) {
+		return
+	}
+	if body.Kind == nil || body.Label == nil || body.Models == nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind, label and models are required")
+		return
+	}
+	created, err := h.svc.Create(c.Request.Context(), httpapi.Caller(c), Input{
+		Kind: *body.Kind, Label: *body.Label, BaseURL: deref(body.BaseURL), APIKey: deref(body.APIKey), Models: *body.Models, DefaultEffort: deref(body.DefaultEffort),
+	})
+	if err != nil {
+		h.fail(c, "add model provider", err)
+		return
+	}
+	c.JSON(http.StatusCreated, newProviderJSON(created))
+}
+
+func (h *Handler) update(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var body struct {
+		Label         *string   `json:"label"`
+		BaseURL       *string   `json:"base_url"`
+		APIKey        *string   `json:"api_key"`
+		Models        *[]string `json:"models"`
+		DefaultEffort *string   `json:"default_effort"`
+	}
+	if !httpapi.DecodeBody(c, &body, maxBodyBytes) {
+		return
+	}
+	if body.Label == nil && body.BaseURL == nil && body.APIKey == nil && body.Models == nil && body.DefaultEffort == nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "send at least one field to change")
+		return
+	}
+	updated, err := h.svc.Update(c.Request.Context(), httpapi.Caller(c), id, Patch{Label: body.Label, BaseURL: body.BaseURL, APIKey: body.APIKey, Models: body.Models, DefaultEffort: body.DefaultEffort})
+	if err != nil {
+		h.fail(c, "change model provider", err)
+		return
+	}
+	c.JSON(http.StatusOK, newProviderJSON(updated))
+}
+
+func (h *Handler) remove(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Delete(c.Request.Context(), httpapi.Caller(c), id); err != nil {
+		h.fail(c, "remove model provider", err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func (h *Handler) fail(c *gin.Context, action string, err error) {
+	var invalid *InvalidError
+	var inUse *InUseError
+	if clientgone.Handle(c, h.logger, action, err) {
+		return
+	}
+	switch {
+	case errors.As(err, &invalid):
+		c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{"error": invalid.Error(), "code": "invalid_model_provider", "fields": invalid.Fields})
+	case errors.Is(err, ErrNotFound):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, ErrNoEnvironmentProvider):
+		httpapi.AbortError(c, http.StatusConflict, "no_environment_provider", err.Error())
+	case errors.Is(err, ErrNoSecretKey):
+		httpapi.AbortError(c, http.StatusConflict, "secret_key_missing", err.Error())
+	case errors.Is(err, ErrLabelTaken):
+		httpapi.AbortError(c, http.StatusConflict, "label_taken", err.Error())
+	case errors.As(err, &inUse):
+		httpapi.AbortError(c, http.StatusConflict, "provider_in_use", inUse.Error())
+	case errors.Is(err, ErrTooMany):
+		httpapi.AbortError(c, http.StatusUnprocessableEntity, "too_many_model_providers", "at most 20 model providers can be added")
+	case errors.Is(err, ErrAllowlistFull):
+		httpapi.AbortError(c, http.StatusUnprocessableEntity, "too_many_domains", "at most 100 outbound domains can be allowed")
+	case errors.Is(err, ErrAddressRefused):
+		httpapi.AbortError(c, http.StatusForbidden, "outbound_domain_not_allowed", err.Error())
+	case errors.Is(err, egress.ErrNotAllowed):
+		var hostErr *egress.HostError
+		message := "the address is not on the outbound allowlist"
+		if errors.As(err, &hostErr) {
+			message = hostErr.Host + " is not on the outbound allowlist."
+		}
+		httpapi.AbortError(c, http.StatusForbidden, "outbound_domain_not_allowed", message)
+	default:
+		h.logger.ErrorContext(c.Request.Context(), action, logattrs.Failure("internal", err, slog.String("actor_id", httpapi.Caller(c).ID))...)
+		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
+	}
+}

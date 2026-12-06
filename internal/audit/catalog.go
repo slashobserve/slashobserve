@@ -46,57 +46,58 @@ const (
 )
 
 var (
-	titleKeys    = []string{"title"}
-	movedKeys    = []string{"title", "from_folder_id", "to_folder_id"}
-	versionKeys  = []string{"version", "parent_version", "restored_from", "title", "summary"}
-	annotKeys    = []string{"title", "panel_id", "tags", "time_from", "time_to"}
-	agentKeys    = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count", "trigger_id", "trigger_kind", "firing_id", "reason", "hop", "build_new"}
-	savedKeys    = []string{"title", "kind", "changed", "from_folder_id", "to_folder_id"}
-	obsKeys      = []string{"title", "from_title", "from_folder_id", "to_folder_id", "revision"}
-	blockKeys    = []string{"title", "block_id", "block_kind", "state"}
-	proposalKeys = []string{"title", "revision", "base_version", "version"}
-	threadKeys   = []string{"object", "title", "version", "panel_id", "message_id", "resolved_by_version", "mentioned"}
-	runKeys      = []string{"intent", "continues_id", "attempt", "result_version", "failure_code", "cost_usd", "dashboard_title", "panels_repaired", "result"}
-	messageKeys  = []string{"anchor_kind", "body_length"}
-	arrangeKeys  = []string{"title", "changed"}
-	promptKeys   = []string{"changed", "from_name", "owner_id"}
-	testKeys     = []string{"type", "host", "healthy"}
-	connTestKeys = []string{"host", "healthy"}
-	fetchKeys    = []string{"host"}
-	usageKeys    = []string{"model", "input_tokens", "output_tokens"}
-	linkKeys     = []string{"object", "title", "prefix", "expires_at"}
-	accessKeys   = []string{"object", "title", "general", "requested_by"}
-	dsAccessKeys = []string{"uid", "name", "requested_by"}
-	accountKeys  = []string{"name", "role", "takes_runs", "key_id", "key_name", "expires_at"}
-	personKeys   = []string{"name", "email", "role", "from_role", "to_role", "manual", "source", "sessions", "grants"}
-	webhookKeys  = []string{"name", "host", "event_types", "changes", "url_changed"}
-	grantKeys    = []string{"client", "person_id", "person_name", "mode", "reason"}
-	domainKeys   = []string{"domain"}
-	settingsKeys = []string{"changed", "reset", "limits_changed"}
-	renameKeys   = []string{"name"}
-	grafanaKeys  = []string{"name", "host", "changes", "token_changed"}
-	sourceKeys   = []string{"uid", "type", "name", "host", "changes", "address_changed", "settings_changed", "credentials_changed"}
-	audienceKeys = []string{"uid", "type", "name", "host", "from", "to"}
-	contextKeys  = []string{"name", "host", "private", "audience", "changes", "url_changed", "credential_changed"}
-	probeKeys    = []string{"host", "private", "found", "new", "changed", "gone", "ignored"}
-	toolKeys     = []string{"host", "private", "tool", "hash", "provisioned"}
-	callKeys     = []string{"host", "private", "tool", "arguments", "truncated"}
-	sharingKeys  = []string{"admins_only", "admins_only_before"}
-	gapKeys      = []string{"lost"}
-	pruneKeys    = []string{"partitions", "before"}
-	readKeys     = []string{"form", "since", "until", "query", "row_count"}
-	searchKeys   = []string{"view", "field"}
-	exportKeys   = []string{"format", "truncated"}
-	jobKeys      = []string{"trigger", "duration_ms"}
-	importKeys   = []string{"connection_id"}
-	countKeys    = []string{"count"}
-	providerKeys = []string{"provider_error"}
-	overflowKeys = []string{"overflow"}
-	streamKeys   = []string{"stream"}
-	windowKeys   = []string{"from", "to"}
-	queryKeys    = []string{"query", "row_count"}
-	tokenKeys    = []string{"grant_type"}
-	deliverKeys  = []string{"event_type"}
+	titleKeys         = []string{"title"}
+	movedKeys         = []string{"title", "from_folder_id", "to_folder_id"}
+	versionKeys       = []string{"version", "parent_version", "restored_from", "title", "summary"}
+	annotKeys         = []string{"title", "panel_id", "tags", "time_from", "time_to"}
+	agentKeys         = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count", "trigger_id", "trigger_kind", "firing_id", "reason", "hop", "build_new"}
+	savedKeys         = []string{"title", "kind", "changed", "from_folder_id", "to_folder_id"}
+	obsKeys           = []string{"title", "from_title", "from_folder_id", "to_folder_id", "revision"}
+	blockKeys         = []string{"title", "block_id", "block_kind", "state"}
+	proposalKeys      = []string{"title", "revision", "base_version", "version"}
+	threadKeys        = []string{"object", "title", "version", "panel_id", "message_id", "resolved_by_version", "mentioned"}
+	runKeys           = []string{"intent", "continues_id", "attempt", "result_version", "failure_code", "cost_usd", "dashboard_title", "panels_repaired", "result"}
+	messageKeys       = []string{"anchor_kind", "body_length"}
+	arrangeKeys       = []string{"title", "changed"}
+	promptKeys        = []string{"changed", "from_name", "owner_id"}
+	testKeys          = []string{"type", "host", "healthy"}
+	connTestKeys      = []string{"host", "healthy"}
+	fetchKeys         = []string{"host"}
+	usageKeys         = []string{"model", "input_tokens", "output_tokens"}
+	linkKeys          = []string{"object", "title", "prefix", "expires_at"}
+	accessKeys        = []string{"object", "title", "general", "requested_by"}
+	dsAccessKeys      = []string{"uid", "name", "requested_by"}
+	accountKeys       = []string{"name", "role", "takes_runs", "key_id", "key_name", "expires_at"}
+	personKeys        = []string{"name", "email", "role", "from_role", "to_role", "manual", "source", "sessions", "grants"}
+	webhookKeys       = []string{"name", "host", "event_types", "changes", "url_changed"}
+	grantKeys         = []string{"client", "person_id", "person_name", "mode", "reason"}
+	domainKeys        = []string{"domain"}
+	settingsKeys      = []string{"changed", "reset", "limits_changed"}
+	renameKeys        = []string{"name"}
+	modelProviderKeys = []string{"uid", "kind", "label", "host", "models", "changes", "key_changed"}
+	grafanaKeys       = []string{"name", "host", "changes", "token_changed"}
+	sourceKeys        = []string{"uid", "type", "name", "host", "changes", "address_changed", "settings_changed", "credentials_changed"}
+	audienceKeys      = []string{"uid", "type", "name", "host", "from", "to"}
+	contextKeys       = []string{"name", "host", "private", "audience", "changes", "url_changed", "credential_changed"}
+	probeKeys         = []string{"host", "private", "found", "new", "changed", "gone", "ignored"}
+	toolKeys          = []string{"host", "private", "tool", "hash", "provisioned"}
+	callKeys          = []string{"host", "private", "tool", "arguments", "truncated"}
+	sharingKeys       = []string{"admins_only", "admins_only_before"}
+	gapKeys           = []string{"lost"}
+	pruneKeys         = []string{"partitions", "before"}
+	readKeys          = []string{"form", "since", "until", "query", "row_count"}
+	searchKeys        = []string{"view", "field"}
+	exportKeys        = []string{"format", "truncated"}
+	jobKeys           = []string{"trigger", "duration_ms"}
+	importKeys        = []string{"connection_id"}
+	countKeys         = []string{"count"}
+	providerKeys      = []string{"provider_error"}
+	overflowKeys      = []string{"overflow"}
+	streamKeys        = []string{"stream"}
+	windowKeys        = []string{"from", "to"}
+	queryKeys         = []string{"query", "row_count"}
+	tokenKeys         = []string{"grant_type"}
+	deliverKeys       = []string{"event_type"}
 
 	renamedKeys    = []string{"from_title", "title"}
 	permissionKeys = []string{"added", "removed", "changed", "count_before", "count_after", "truncated"}
@@ -259,6 +260,9 @@ var catalog = map[Action]Spec{
 	"webhook.delete":                     change(CategoryAdmin, webhookKeys),
 	"webhook.skip":                       change(CategoryAdmin),
 	"workspace.secret_key_rotate":        change(CategoryAdmin),
+	"model_provider.create":              change(CategoryAdmin, modelProviderKeys),
+	"model_provider.update":              change(CategoryAdmin, modelProviderKeys),
+	"model_provider.delete":              change(CategoryAdmin, modelProviderKeys),
 	"workspace.settings_update":          change(CategoryAdmin, settingsKeys),
 	"workspace.rename":                   change(CategoryAdmin, renameKeys),
 	"webhook.test":                       change(CategoryAdmin),

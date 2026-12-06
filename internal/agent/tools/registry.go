@@ -208,7 +208,7 @@ type Deps struct {
 	DraftQueue     DraftQueue
 	DraftBudget    DraftBudget
 	MCPSources     MCPSources
-	Models         catalogue.Catalogue
+	Models         catalogue.Source
 	PublicLinks    *public.Service
 	PublicURL      *url.URL
 	Logger         *slog.Logger

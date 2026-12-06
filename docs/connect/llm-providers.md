@@ -45,6 +45,7 @@ People pick the model and effort of one run from the models you list in `SLASHOB
 Every listed model is offered every effort its provider allows, and a model that rejects an effort fails its run.
 A server with only the `SLASHOBSERVE_LLM_*` variables above runs every request on `SLASHOBSERVE_LLM_MODEL` with `SLASHOBSERVE_LLM_EFFORT`, as before.
 [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models) has the rules.
+To offer the models of a second provider, or of a server of your own, without touching the environment, an Admin adds it in **Settings**, **Models**; see [Models and providers](../operate/models-and-providers.md).
 
 To send `anthropic` calls through a gateway, set `SLASHOBSERVE_LLM_BASE_URL` to its root without `/v1`, because the agent adds that path itself.
 
@@ -99,7 +100,8 @@ These behave differently without a provider:
 
 The model calls come from `slashobserve-harness`, the process the server starts whenever a provider is configured, not from the server itself.
 It calls `api.anthropic.com` for `anthropic` and `api.openai.com` for `openai`, over HTTPS, unless `SLASHOBSERVE_LLM_BASE_URL` names another server.
-The [outbound allowlist](../operate/outbound-access.md) does not cover these calls, so a firewall that restricts egress must allow the host.
+The [outbound allowlist](../operate/outbound-access.md) does not cover the server's own provider, so a firewall that restricts egress must allow the host.
+A provider an Admin added does go through it; see [Models and providers](../operate/models-and-providers.md#what-protects-the-key-and-the-address).
 
 That includes the model calls of query drafts.
 The server hands the process the provider settings, including the key, when it claims a run or a query draft, so the process needs no settings of its own.

@@ -11,7 +11,10 @@ These calls are not part of the list:
 
 - Datasources defined in the datasources file.
 - The identity provider.
-- The model provider.
+- The model provider the server is configured with.
+
+A provider an Admin adds in **Settings**, **Models** is held to the list: its domain joins the list when it is saved, and it is checked again when a run claims it.
+See [Models and providers](models-and-providers.md).
 
 A datasource an Admin adds in the app is held to the list in a narrower way, described in [Add datasources in the app](../connect/datasources-in-the-app.md#addresses).
 
