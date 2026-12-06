@@ -18,12 +18,13 @@ type Set interface {
 type Served struct {
 	mu      sync.RWMutex
 	slugs   map[uuid.UUID]string
+	ids     map[string]uuid.UUID
 	rank    map[uuid.UUID]int
 	changed chan struct{}
 }
 
 func NewServed(ws ...Workspace) *Served {
-	s := &Served{slugs: make(map[uuid.UUID]string, len(ws)), changed: make(chan struct{})}
+	s := &Served{slugs: make(map[uuid.UUID]string, len(ws)), ids: map[string]uuid.UUID{}, changed: make(chan struct{})}
 	for _, w := range ws {
 		s.slugs[w.ID] = ""
 	}
@@ -33,21 +34,34 @@ func NewServed(ws ...Workspace) *Served {
 func (s *Served) Serve(w Workspace, slug string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if old, ok := s.slugs[w.ID]; ok && old == slug {
+	old, ok := s.slugs[w.ID]
+	if ok && old == slug {
 		return
 	}
+	s.forgetSlugLocked(w, old)
 	s.slugs[w.ID] = slug
+	if slug != "" {
+		s.ids[slug] = w.ID
+	}
 	s.announceLocked()
 }
 
 func (s *Served) Retire(w Workspace) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.slugs[w.ID]; !ok {
+	old, ok := s.slugs[w.ID]
+	if !ok {
 		return
 	}
+	s.forgetSlugLocked(w, old)
 	delete(s.slugs, w.ID)
 	s.announceLocked()
+}
+
+func (s *Served) forgetSlugLocked(w Workspace, slug string) {
+	if s.ids[slug] == w.ID {
+		delete(s.ids, slug)
+	}
 }
 
 func (s *Served) announceLocked() {
@@ -77,12 +91,8 @@ func (s *Served) Slug(w Workspace) string {
 func (s *Served) BySlug(slug string) (Workspace, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for id, known := range s.slugs {
-		if known != "" && known == slug {
-			return Workspace{ID: id}, true
-		}
-	}
-	return Workspace{}, false
+	id, ok := s.ids[slug]
+	return Workspace{ID: id}, ok
 }
 
 func (s *Served) Order(ws []Workspace) {
