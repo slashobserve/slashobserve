@@ -1,7 +1,7 @@
-import { screen } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { problem, renderApp, type Routes } from "@/test/web-app"
+import { ada, problem, renderApp, type Routes } from "@/test/web-app"
 
 import { computerText, loopbackUrl } from "./loopback"
 
@@ -46,6 +46,31 @@ describe("loopback address", () => {
 })
 
 describe("CLI sign-in page", () => {
+  it("opens for a person signed in at the root without a workspace role", async () => {
+    signIn({
+      "GET /auth/session": {
+        authenticated: true,
+        principal: { ...ada, role: "" },
+      },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Sign in the observe CLI" })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", {
+        name: "You are not a member of any workspace",
+      })
+    ).toBeNull()
+  })
+
+  it("sends a signed-out visitor to sign in and back", async () => {
+    const { router } = renderApp("/cli-login/r1", { principal: null })
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"))
+    expect(router.state.location.search).toEqual({
+      return_to: "/cli-login/r1",
+    })
+  })
+
   it("asks to allow the CLI and returns to it", async () => {
     const { user, assign, calls } = signIn({
       "POST /auth/cli/requests/r1/approve": Response.json({

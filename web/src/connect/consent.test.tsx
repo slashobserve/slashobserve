@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { problem, renderApp, type Routes } from "@/test/web-app"
+import { ada, problem, renderApp, type Routes } from "@/test/web-app"
 
 import {
   clientText,
@@ -82,6 +82,31 @@ describe("consent text", () => {
 })
 
 describe("Consent page", () => {
+  it("opens for a person signed in at the root without a workspace role", async () => {
+    consent({
+      "GET /auth/session": {
+        authenticated: true,
+        principal: { ...ada, role: "" },
+      },
+    })
+    expect(
+      await screen.findByRole("heading", {
+        name: "Connect Claude Code to SlashObserve",
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", {
+        name: "You are not a member of any workspace",
+      })
+    ).toBeNull()
+  })
+
+  it("sends a signed-out visitor to sign in and back", async () => {
+    const { router } = renderApp("/connect/r1", { principal: null })
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"))
+    expect(router.state.location.search).toEqual({ return_to: "/connect/r1" })
+  })
+
   it("explains what a local client may do and approves it", async () => {
     const { user, assign, calls } = consent({
       "POST /oauth/requests/r1/approve": Response.json({

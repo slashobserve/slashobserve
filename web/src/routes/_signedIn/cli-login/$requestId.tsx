@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { CLILoginPage } from "@/cli-login/page"
 import { useDocumentTitle } from "@/lib/document-title"
 
-export const Route = createFileRoute("/_authed/cli-login/$requestId")({
+export const Route = createFileRoute("/_signedIn/cli-login/$requestId")({
   component: CLILoginRoute,
 })
 
