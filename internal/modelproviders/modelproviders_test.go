@@ -704,3 +704,16 @@ func jsonEqual(a, b any) bool {
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
 }
+
+func TestEditingOtherFieldsNeedsNoAddressCheckWhenTheBaseURLIsUntouched(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(o *options) { o.lock = allowlist.Lock{Locked: true} })
+	id := insertRow(t, e, "http://10.0.0.5:8000/v1")
+	if r := e.do(http.MethodPatch, "/"+id, `{"label":"renamed"}`); r.status != http.StatusOK {
+		t.Errorf("rename = %d %s", r.status, r.raw)
+	}
+	if r := e.do(http.MethodPatch, "/"+id, `{"base_url":"http://10.0.0.5:8000/v1","default_effort":"low"}`); r.status != http.StatusOK {
+		t.Errorf("edit that repeats the address = %d %s", r.status, r.raw)
+	}
+	e.problem(e.do(http.MethodPatch, "/"+id, `{"base_url":"http://10.0.0.6:8000/v1"}`), http.StatusForbidden, "outbound_domain_not_allowed")
+}

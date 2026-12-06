@@ -192,10 +192,14 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if err != nil {
 		return Provider{}, err
 	}
-	if err := s.mayConnect(ctx, clean.host); err != nil {
+	host := clean.host
+	if patch.BaseURL == nil || clean.baseURL == current.BaseUrl.String {
+		host = nil
+	}
+	if err := s.mayConnect(ctx, host); err != nil {
 		return Provider{}, err
 	}
-	err = s.saveOnAllowedHost(ctx, by, clean.host, func(q *dbsqlc.Queries) error {
+	err = s.saveOnAllowedHost(ctx, by, host, func(q *dbsqlc.Queries) error {
 		locked, err := q.GetModelProviderForUpdate(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
