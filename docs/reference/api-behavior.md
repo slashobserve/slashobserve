@@ -22,7 +22,7 @@ A service-account key belongs to one workspace, so it answers `401` under anothe
 A server in single mode answers at the root as before, and also under the first workspace's base.
 
 In multi mode every address the server returns carries the workspace's base: dashboard, observation, chat and explore links in API and MCP answers, public links (`/w/<slug>/p/<token>` and `/w/<slug>/rca/<token>`), and an agent run's session URL (`/w/<slug>/mcp`).
-An invite's sign-in link is `/login?return_to=/w/<slug>/`, so the invited person lands in the workspace that invited them.
+An invite's sign-in link is `/api/v1/auth/login?return_to=/w/<slug>/`, so the person always passes through the identity provider, which accepts the invite, and lands in the workspace that invited them.
 In single mode these addresses have no base, as before.
 
 ## Catch a misspelt parameter

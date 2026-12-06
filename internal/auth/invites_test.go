@@ -21,7 +21,7 @@ func TestAnInviteInMultiModeSignsInToTheInvitingWorkspace(t *testing.T) {
 		want  string
 	}{
 		{false, "https://so.test/login"},
-		{true, "https://so.test/login?return_to=%2Fw%2Fpayments%2F"},
+		{true, "https://so.test/api/v1/auth/login?return_to=%2Fw%2Fpayments%2F"},
 	} {
 		s, err := New(Config{PublicURL: &url.URL{Scheme: "https", Host: "so.test"}, IssuerURL: "https://idp.test", Multi: c.multi, Served: served}, nil, nil)
 		if err != nil {
