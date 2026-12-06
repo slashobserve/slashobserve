@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, useRouteContext } from "@tanstack/react-router"
+import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
 
 import { loadProblemText, problemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
@@ -13,6 +13,8 @@ import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
+import { DescribePanel } from "./describe-panel"
+import { useDraftHandoff } from "./draft-handoff"
 import {
   savedAgentProblems,
   savedAgentsQuery,
@@ -21,6 +23,7 @@ import {
   type SavedAgent,
 } from "./queries"
 import { RunNowButton } from "./run-now-button"
+import { useDescribe } from "./use-describe"
 import {
   budgetText,
   mayDo,
@@ -157,7 +160,31 @@ export function NewAgentLink() {
   )
 }
 
+function FirstAgent() {
+  const session = useDescribe()
+  const navigate = useNavigate()
+  return (
+    <div className="flex flex-col gap-4 rounded-card border p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-[13px] font-medium">No saved agents yet</h2>
+        <p className="text-[13px] text-muted-foreground">
+          Describe the first one. You get a draft and a backtest before it runs.
+        </p>
+      </div>
+      <DescribePanel
+        session={session}
+        examples
+        onEdit={(draft) => {
+          useDraftHandoff.getState().offer(draft)
+          void navigate({ to: "/agents/new" })
+        }}
+      />
+    </div>
+  )
+}
+
 export function SavedAgentsTab() {
+  const { principal } = useRouteContext({ from: "/_authed" })
   const query = useQuery(savedAgentsQuery())
   const agents = query.data
   if (agents === undefined) {
@@ -174,6 +201,7 @@ export function SavedAgentsTab() {
     return <Skeleton aria-busy="true" className="h-28 rounded-card" />
   }
   if (agents.length === 0) {
+    if (roleAtLeast(principal.role, "editor")) return <FirstAgent />
     return (
       <div className="rounded-card border">
         <EmptyState title="No saved agents yet" action={<NewAgentLink />}>

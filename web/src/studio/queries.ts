@@ -15,6 +15,11 @@ export type SavedAgentRun = components["schemas"]["SavedAgentRun"]
 export type SavedAgentState = SavedAgent["state"]
 export type CreateSavedAgent = components["schemas"]["CreateSavedAgentRequest"]
 export type UpdateSavedAgent = components["schemas"]["UpdateSavedAgentRequest"]
+export type SavedAgentDraft = components["schemas"]["SavedAgentDraft"]
+export type ExistingSavedAgent = components["schemas"]["ExistingSavedAgent"]
+export type DraftSavedAgent = components["schemas"]["DraftSavedAgentRequest"]
+export type DraftBacktestRequest =
+  components["schemas"]["BacktestDraftSavedAgentTriggerRequest"]
 
 const pageSize = 100
 const maxPages = 10
@@ -94,6 +99,23 @@ export function useUpdateSavedAgent(id: string) {
         .PATCH("/saved-agents/{id}", { params: { path: { id } }, body })
         .then(unwrap),
     onSettled: refresh,
+  })
+}
+
+export function useDraftSavedAgent() {
+  return useMutation({
+    mutationFn: (body: DraftSavedAgent) =>
+      api.POST("/saved-agents/draft", { body }).then(unwrap),
+  })
+}
+
+export function draftBacktestQuery(body: DraftBacktestRequest) {
+  return queryOptions({
+    queryKey: savedAgentKeys.draftBacktest(body),
+    queryFn: ({ signal }) =>
+      api.POST("/saved-agents/backtest", { body, signal }).then(unwrap),
+    staleTime: 60_000,
+    retry: false,
   })
 }
 

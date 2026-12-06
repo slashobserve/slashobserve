@@ -39,6 +39,8 @@ import {
   useUpdateSavedAgent,
   type SavedAgent,
 } from "./queries"
+import { cooldownText, triggerSentence } from "./trigger-text"
+import type { CreateTrigger } from "./triggers"
 
 type Choice = { id: string; label: string; note?: string }
 
@@ -194,9 +196,19 @@ function ModelFields({
   )
 }
 
-type Props = { agent?: SavedAgent; initial: FormState }
+type Props = {
+  agent?: SavedAgent
+  initial: FormState
+  triggers?: readonly CreateTrigger[]
+  toggle?: ReactNode
+}
 
-export function SavedAgentForm({ agent, initial }: Props) {
+export function SavedAgentForm({
+  agent,
+  initial,
+  triggers = [],
+  toggle,
+}: Props) {
   const nameId = useId()
   const instructionsId = useId()
   const budgetId = useId()
@@ -214,6 +226,9 @@ export function SavedAgentForm({ agent, initial }: Props) {
   const users = useQuery(usersQuery()).data
   const teams = useQuery(teamsQuery()).data
 
+  const folderTitle = (id: string) =>
+    folders?.find((f) => f.id === id)?.title ?? id
+
   function change(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }))
     setShown(null)
@@ -230,7 +245,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
     const failed = (error: unknown) =>
       setShown(problemText(error, savedAgentProblems))
     if (agent === undefined) {
-      create.mutate(createBody(form), {
+      create.mutate(createBody(form, triggers), {
         onSuccess: (saved) =>
           void navigate({
             to: "/agents/saved/$savedAgentId",
@@ -256,6 +271,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
         title={agent === undefined ? "New agent" : `Edit ${agent.name}`}
         description="Nothing runs until you press Run now."
       />
+      {toggle}
       <form onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={nameId} className="text-sm font-semibold">
@@ -362,6 +378,25 @@ export function SavedAgentForm({ agent, initial }: Props) {
             kept={agent?.tell.teams ?? []}
           />
         </Group>
+        {triggers.length === 0 ? null : (
+          <Group
+            title="Wakes on"
+            hint="From your draft. They are saved with the agent, and you change them on its page."
+          >
+            <ul className="flex flex-col gap-1 text-[13px]">
+              {triggers.map((trigger, index) => (
+                <li key={index} className="flex flex-col">
+                  <span>{triggerSentence(trigger, folderTitle)}</span>
+                  {trigger.cooldown_seconds === undefined ? null : (
+                    <span className="text-xs text-muted-foreground">
+                      {cooldownText(trigger.cooldown_seconds)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Group>
+        )}
         <Group title="Model and effort">
           <ModelFields form={form} change={change} />
         </Group>
