@@ -21,7 +21,7 @@ INSERT INTO folders (workspace_id, title, general) VALUES (@workspace_id, 'Gener
 
 -- name: CopyFirstWorkspaceSettings :exec
 INSERT INTO workspace_settings (workspace_id, key, value, source)
-SELECT @workspace_id, key, value, 'workspace' FROM workspace_settings
+SELECT @workspace_id, key, value, source FROM workspace_settings
 WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid;
 
 -- name: LockWorkspace :one

@@ -26,6 +26,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 func writeWorkspaceFile(t *testing.T, dir, name, body string) {
@@ -191,7 +192,8 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 	a := admission{
 		db: d.DB, cfg: cfg, lookup: func(string) (string, bool) { return "", false }, auth: authService, keyring: ring,
 		registry: registry, slots: queryproxy.NewSlots(nil, func(total int) int { return total }), provisioner: provisioner,
-		mcpSources: inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: ring}), providers: providersOf(d, ring), logger: logger,
+		mcpSources: inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: ring}), providers: providersOf(d, ring),
+		settings: workspacesettings.New(d.DB, logger, map[string]string{"run_limit": "5"}), logger: logger,
 	}
 	for range 2 {
 		if err := a.admit(t.Context(), acme, "acme"); err != nil {
@@ -200,6 +202,9 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 	}
 	if got := namesIn(t, d, `SELECT name FROM service_accounts WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"acme-ci"}) {
 		t.Errorf("acme service accounts = %v", got)
+	}
+	if got := namesIn(t, d, `SELECT key || '=' || value || ':' || source FROM workspace_settings WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"run_limit=5:environment"}) {
+		t.Errorf("acme settings = %v, want the environment's", got)
 	}
 	if got := namesIn(t, d, `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`, acme.ID); !slices.Equal(got, []string{"acme-main"}) {
 		t.Errorf("acme model providers = %v", got)

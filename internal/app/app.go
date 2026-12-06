@@ -753,7 +753,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	stopWorkspaceWatch := watchWorkspaces(ctx, cfg.Workspaces, workspaces.NewWatcher(database, served, kept, admission{
 		db: database, cfg: cfg, lookup: os.LookupEnv, auth: authService, keyring: keyring, registry: registry,
-		slots: slots, provisioner: provisioner, mcpSources: mcpSourcesService, providers: providers, logger: logger,
+		slots: slots, provisioner: provisioner, mcpSources: mcpSourcesService, providers: providers, settings: workspaceSettings, logger: logger,
 	}.admit, logger), logger)
 	defer stopWorkspaceWatch()
 

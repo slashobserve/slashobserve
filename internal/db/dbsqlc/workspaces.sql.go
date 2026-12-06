@@ -22,7 +22,7 @@ func (q *Queries) AnnounceWorkspaces(ctx context.Context) error {
 
 const copyFirstWorkspaceSettings = `-- name: CopyFirstWorkspaceSettings :exec
 INSERT INTO workspace_settings (workspace_id, key, value, source)
-SELECT $1, key, value, 'workspace' FROM workspace_settings
+SELECT $1, key, value, source FROM workspace_settings
 WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid
 `
 

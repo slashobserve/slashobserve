@@ -86,8 +86,8 @@ func TestANewWorkspaceStartsWithWhatAFreshFirstWorkspaceHasAndItsSettings(t *tes
 	if got := e.one(`SELECT slug || ':' || name || ':' || state FROM workspaces WHERE id = $1`, w.ID); got != "payments:Payments:active" {
 		t.Errorf("workspace = %s", got)
 	}
-	if got := e.one(`SELECT string_agg(key || '=' || value || ':' || source, ' ' ORDER BY key) FROM workspace_settings WHERE workspace_id = $1`, w.ID); got != "run_limit=5:workspace theme=dark:workspace" {
-		t.Errorf("settings = %s, want the first workspace's rows stored as the workspace's own", got)
+	if got := e.one(`SELECT string_agg(key || '=' || value || ':' || source, ' ' ORDER BY key) FROM workspace_settings WHERE workspace_id = $1`, w.ID); got != "run_limit=5:environment theme=dark:workspace" {
+		t.Errorf("settings = %s, want the first workspace's rows with their sources", got)
 	}
 	created := e.counts(w.ID)
 	for table, n := range fresh {

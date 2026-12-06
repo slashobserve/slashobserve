@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 type workspaceFiles struct {
@@ -137,11 +138,16 @@ type admission struct {
 	provisioner *dashprovision.Set
 	mcpSources  *inboundmcp.Service
 	providers   *modelproviders.Service
+	settings    *workspacesettings.Store
 	logger      *slog.Logger
 }
 
 func (a admission) admit(ctx context.Context, w workspace.Workspace, slug string) error {
-	if err := a.keyring.Ensure(workspace.With(ctx, w)); err != nil {
+	wctx := workspace.With(ctx, w)
+	if err := a.settings.SeedFromEnvironment(wctx); err != nil {
+		return err
+	}
+	if err := a.keyring.Ensure(wctx); err != nil {
 		return err
 	}
 	files, err := config.LoadWorkspaceFiles(a.lookup, a.cfg.ProvisionDir, slug)
