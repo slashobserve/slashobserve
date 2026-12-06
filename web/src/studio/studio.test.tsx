@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react"
+import type userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
@@ -292,6 +293,10 @@ describe("Saved agent page", () => {
   })
 })
 
+async function openManual(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Manual" }))
+}
+
 describe("Saved agent form", () => {
   it("saves a new agent with its scope, tools and budget", async () => {
     const { user, calls, router } = app("/agents/new", {
@@ -307,6 +312,7 @@ describe("Saved agent form", () => {
       "POST /saved-agents": savedAgent(),
       [`GET /saved-agents/${agentId}`]: savedAgent(),
     })
+    await openManual(user)
     await user.type(await screen.findByLabelText("Name"), "Checkout watcher")
     await user.type(
       screen.getByLabelText("What to watch and when to report"),
@@ -347,6 +353,7 @@ describe("Saved agent form", () => {
 
   it("refuses a run budget above the month's", async () => {
     const { user, calls } = app("/agents/new")
+    await openManual(user)
     await user.type(await screen.findByLabelText("Name"), "Checkout watcher")
     await user.type(
       screen.getByLabelText("What to watch and when to report"),
@@ -366,6 +373,7 @@ describe("Saved agent form", () => {
 
   it("asks for a name and instructions before saving", async () => {
     const { user, calls } = app("/agents/new")
+    await openManual(user)
     await user.click(await screen.findByRole("button", { name: "Save agent" }))
     expect(
       await screen.findByText("Give the agent a name.")
@@ -381,6 +389,7 @@ describe("Saved agent form", () => {
         "Name taken"
       ),
     })
+    await openManual(user)
     await user.type(await screen.findByLabelText("Name"), "Dup")
     await user.type(
       screen.getByLabelText("What to watch and when to report"),

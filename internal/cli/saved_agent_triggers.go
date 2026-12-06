@@ -10,22 +10,24 @@ import (
 const maxWakePage = 100
 
 type triggerFlags struct {
-	kind         string
-	eventTypes   []string
-	dashboard    string
-	folder       string
-	observation  string
-	datasource   string
-	signal       string
-	service      string
-	comparison   string
-	threshold    float64
-	hold         int
-	interval     int
-	cooldown     int
-	state        string
-	pageOptions  pageOptions
-	wakesTrigger string
+	kind             string
+	agentDatasources []string
+	budget           float64
+	eventTypes       []string
+	dashboard        string
+	folder           string
+	observation      string
+	datasource       string
+	signal           string
+	service          string
+	comparison       string
+	threshold        float64
+	hold             int
+	interval         int
+	cooldown         int
+	state            string
+	pageOptions      pageOptions
+	wakesTrigger     string
 }
 
 type triggerRow struct {
@@ -250,13 +252,26 @@ func (a *app) triggersWriteCommand(verb string) *cobra.Command {
 		long = "backtest takes the same flags as create and saves nothing.\nIt prints how many times the trigger would have woken the agent and the model spend that would have cost, as an estimate from the agent's past runs and as an upper bound from its per-run budget."
 		example = "  observe agents triggers backtest <id> --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5"
 	}
+	if verb == "backtest" {
+		args = rangeArgs(0, 1, "one saved agent id, or none for an agent that is not saved yet")
+		use = "backtest [saved-agent-id] --kind event|rule|schedule [flags]"
+		long += "\nWithout an id it tests a trigger for an agent that is not saved yet, as you: give the datasources that agent would read with --agent-datasource and its per-run budget with --budget.\nThat form has no estimate, since the agent has no runs, only the upper bound."
+		example += "\n  observe agents triggers backtest --agent-datasource prom --budget 2 --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5"
+	}
 	cmd := &cobra.Command{Use: use, Short: short, Long: long, Example: example, Args: args}
 	addTriggerFlags(cmd, &a.triggerFlags, verb != "update")
+	if verb == "backtest" {
+		cmd.Flags().StringSliceVar(&a.triggerFlags.agentDatasources, "agent-datasource", nil, "without an id: a datasource uid the unsaved agent would read, comma separated or repeated")
+		cmd.Flags().Float64Var(&a.triggerFlags.budget, "budget", 0, "without an id: the unsaved agent's budget per run in US dollars, default 1")
+	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error { return a.runTriggersWrite(cmd, args, verb) }
 	return cmd
 }
 
 func (a *app) runTriggersWrite(cmd *cobra.Command, args []string, verb string) error {
+	if verb == "backtest" && len(args) == 0 {
+		return a.runDraftBacktest(cmd)
+	}
 	id, err := parseID(args[0])
 	if err != nil {
 		return err
@@ -277,15 +292,7 @@ func (a *app) runTriggersWrite(cmd *cobra.Command, args []string, verb string) e
 		if err != nil {
 			return err
 		}
-		return render(out, data, func(b backtestBody) error {
-			if b.NoData {
-				out.line("the datasource holds no span metrics for this rule")
-				return nil
-			}
-			out.line("matched %d, would have woken the agent %d times in 7 days%s", b.Matching, b.WouldWake, truncatedNote(b.Truncated))
-			out.line("estimated model spend: %s  upper bound: $%.2f", money(b.EstimatedUSD), b.UpperBoundUSD)
-			return nil
-		})
+		return render(out, data, printBacktest(out))
 	case "update":
 		if len(payload) == 0 {
 			return usagef("give at least one thing to change, such as --state, --cooldown or a filter flag")
@@ -403,4 +410,39 @@ func (a *app) runAgentsWakes(cmd *cobra.Command, args []string) error {
 		pageFooter(out, len(page.Wakes), nil, page.NextCursor)
 		return nil
 	})
+}
+
+func printBacktest(out *output) func(backtestBody) error {
+	return func(b backtestBody) error {
+		if b.NoData {
+			out.line("the datasource holds no span metrics for this rule")
+			return nil
+		}
+		out.line("matched %d, would have woken the agent %d times in 7 days%s", b.Matching, b.WouldWake, truncatedNote(b.Truncated))
+		out.line("estimated model spend: %s  upper bound: $%.2f", money(b.EstimatedUSD), b.UpperBoundUSD)
+		return nil
+	}
+}
+
+func (a *app) runDraftBacktest(cmd *cobra.Command) error {
+	if a.triggerFlags.kind == "" {
+		return usagef("--kind event, rule or schedule is required")
+	}
+	body := map[string]any{"trigger": a.triggerFlags.payload(cmd, true)}
+	if a.triggerFlags.agentDatasources != nil {
+		body["datasource_uids"] = a.triggerFlags.agentDatasources
+	}
+	if cmd.Flags().Changed("budget") {
+		body["cost_cap_usd"] = a.triggerFlags.budget
+	}
+	c, err := a.newClient()
+	if err != nil {
+		return err
+	}
+	data, err := c.post(cmd.Context(), "saved-agents/backtest", body)
+	if err != nil {
+		return err
+	}
+	out := a.output()
+	return render(out, data, printBacktest(out))
 }

@@ -83,6 +83,14 @@ func TestSavedAgentTriggers(t *testing.T) {
 			out:   "matched 4, would have woken the agent 3 times in 7 days\nestimated model spend: $0.60  upper bound: $4.50\n",
 		},
 		{
+			name:  "backtest without an id tests a draft for an agent that is not saved",
+			args:  []string{"agents", "triggers", "backtest", "--kind", "rule", "--agent-datasource", "prom", "--budget", "2", "--datasource", "prom", "--signal", "error_rate", "--service", "checkout", "--comparison", "above", "--threshold", "5"},
+			calls: []call{{req: "POST saved-agents/backtest", body: `{"cost_cap_usd":2,"datasource_uids":["prom"],"trigger":{"kind":"rule","rule":{"comparison":"above","datasource_uid":"prom","hold_seconds":0,"service":"checkout","signal":"error_rate","threshold":5}}}`, reply: backtest("")}},
+			out:   "matched 4, would have woken the agent 3 times in 7 days\nestimated model spend: $0.60  upper bound: $4.50\n",
+		},
+		{name: "backtest without an id reports a refusal", args: []string{"agents", "triggers", "backtest", "--kind", "schedule", "--interval", "60"}, calls: []call{{req: "POST saved-agents/backtest", body: `{"trigger":{"kind":"schedule","schedule":{"interval_seconds":60}}}`, status: 403, reply: `{"error":"no","code":"forbidden"}`}}, code: 1, err: "no (forbidden)\n"},
+		{name: "backtest without an id needs a kind", args: []string{"agents", "triggers", "backtest", "--interval", "60"}, code: 2, err: "--kind event, rule or schedule is required\n"},
+		{
 			name:  "backtest says when there is no data",
 			args:  []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60"},
 			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers/backtest", body: `{"kind":"schedule","schedule":{"interval_seconds":60}}`, reply: `{"kind":"rule","from":"` + at1 + `","to":"` + at1 + `","matching":0,"would_wake":0,"truncated":true,"no_data":true,"series":[],"threshold":null,"estimated_spend_usd":null,"upper_bound_spend_usd":0}`}},

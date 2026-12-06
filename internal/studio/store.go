@@ -112,7 +112,7 @@ func (s *store) insertParams(owner auth.Principal, in checked) (dbsqlc.InsertSav
 	return params, nil
 }
 
-func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertSavedAgentParams, observation pgtype.UUID) (dbsqlc.Agent, error) {
+func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertSavedAgentParams, observation pgtype.UUID, buildNew bool) (dbsqlc.Agent, error) {
 	params.ObservationID = observation
 	row, err := q.InsertSavedAgent(ctx, params)
 	switch {
@@ -121,7 +121,11 @@ func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.I
 	case err != nil:
 		return dbsqlc.Agent{}, fmt.Errorf("insert saved agent: %w", err)
 	}
-	if err := record(ctx, q, auditCreate, row, map[string]any{}); err != nil {
+	data := map[string]any{}
+	if buildNew {
+		data["build_new"] = true
+	}
+	if err := record(ctx, q, auditCreate, row, data); err != nil {
 		return dbsqlc.Agent{}, err
 	}
 	return row, nil
