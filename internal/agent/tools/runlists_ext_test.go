@@ -45,7 +45,7 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	wantIn(t, revise, `"intent":"apply"`, id)
 	withContext := w.ok(w.editor, "start_run", map[string]any{"prompt": "why is cart slow", "context": []map[string]any{{"kind": "dashboard", "id": id}, {"kind": "service", "id": "cart"}}})
 	wantIn(t, withContext, `"kind":"dashboard"`, `"name":"Shop"`, `"id":"cart"`)
-	wantCode(t, w.call(w.editor, "start_run", map[string]any{"prompt": "x", "context": []map[string]any{{"kind": "dashboard", "id": unknownID}}}), "invalid_request")
+	wantIn(t, w.ok(w.editor, "start_run", map[string]any{"prompt": "x", "context": []map[string]any{{"kind": "dashboard", "id": unknownID}}}), `"context":[]`, `"context_dropped":1`)
 	wantCode(t, w.call(w.editor, "start_run", map[string]any{"prompt": "x", "context": []map[string]any{{"kind": "person", "id": "x"}}}), "invalid_request")
 	for _, tc := range []struct {
 		name  string
