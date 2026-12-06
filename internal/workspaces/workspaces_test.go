@@ -2,6 +2,7 @@ package workspaces
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"testing"
@@ -30,6 +31,7 @@ func (k *keys) Destroy(ctx context.Context) error {
 type env struct {
 	t    *testing.T
 	d    *dbtest.Database
+	raw  *sql.DB
 	keys *keys
 	svc  *Service
 	logs *logtest.Capture
@@ -42,13 +44,13 @@ func newEnv(t *testing.T) env {
 	d := dbtest.New(t)
 	k := &keys{}
 	logger, logs := logtest.New()
-	return env{t: t, d: d, keys: k, svc: New(d.DB, k, logger), logs: logs}
+	return env{t: t, d: d, raw: d.SQLDB(t), keys: k, svc: New(d.DB, k, logger), logs: logs}
 }
 
 func (e env) one(sql string, args ...any) string {
 	e.t.Helper()
 	var out string
-	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), sql, args...).Scan(&out); err != nil {
+	if err := e.raw.QueryRowContext(e.t.Context(), sql, args...).Scan(&out); err != nil {
 		e.t.Fatalf("%s: %v", sql, err)
 	}
 	return out
