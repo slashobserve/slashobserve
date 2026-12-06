@@ -54,7 +54,7 @@ The box sits at the bottom of the page, and its placeholder names the scope, suc
 Under the heading, **Suggested for this scope** lists [Suggested questions](#suggested-questions) built from the services and signals the scope found, one per row with its kind (Ask, Investigate or Revise), such as "Investigate Why did payments errors rise at 20:41?".
 On a phone the list is headed "Start from what is happening".
 Choosing an ask or an investigation starts it at once with the scope; choosing a Revise opens the box with the text, **Revise** picked and a "Dashboard: `<title>`" chip, so you check it and press Enter.
-Until the server has suggestions, or when it has none, the rows show the [example prompts](#footer-chips-and-examples) instead.
+Until the server has suggestions, or when it has none, the rows show the [example prompts](#controls-chips-and-examples) instead.
 
 On a wide window a side panel beside the page has two tabs.
 **Changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments errors per minute, up 6x", under a line such as "The biggest moves in the last 1h, against the hour before. Read from prom and ch every 5 minutes."

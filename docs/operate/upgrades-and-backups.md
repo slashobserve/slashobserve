@@ -82,7 +82,7 @@ Each table is sealed again in one transaction, and a second server starting at t
 A server from 0.1.6 cannot open a value sealed again, so it is one more reason to stop every 0.1.6 server first, and a restore of a dump taken after the first start needs the same `SLASHOBSERVE_SECRET_KEY` as before.
 A value the install key cannot open is left as it is and counted in the log, so a wrong key never destroys a credential.
 
-## Check which releases are supported
+## Supported releases
 
 Before 1.0 only the latest release is supported: fixes go into the next release, never into an older one.
 A release can change the dashboard format, the HTTP API and the settings, and its notes in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md) say what breaks.
