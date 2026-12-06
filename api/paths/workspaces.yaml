@@ -49,7 +49,7 @@ workspaces:
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
       "409":
-        description: Another workspace, purged ones included, has this slug (`slug_taken`).
+        description: Another workspace, a deleting one included, has this slug (`slug_taken`); a purged workspace frees its slug.
         content:
           application/json:
             schema:

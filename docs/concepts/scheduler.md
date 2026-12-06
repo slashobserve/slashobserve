@@ -114,6 +114,7 @@ A scheduled run that succeeds records none, and neither does a job stopped by a 
 | `query_terms_backfill` | 1 minute | Indexes the metrics, services and tables of up to 200 dashboards and 200 observations that have no index yet, so [agents find them](agent.md) before building something new. |
 | `audit_partitions` | 24 hours | Keeps the audit table's partitions. |
 | `audit_export` | 10 minutes | Posts audit events to a receiver, when configured. |
+| `workspace_purge` | 1 minute | Deletes the data of [deleted workspaces](../operate/workspaces.md#suspend-delete-and-purge-a-workspace). |
 
 Details of `scheduler_heartbeat`:
 
@@ -161,6 +162,13 @@ Details of `audit_export`:
 
 - It exists only when `SLASHOBSERVE_AUDIT_OTLP_ENDPOINT` is set.
 - It keeps one server posting audit events to the receiver for the whole lease, and the next run starts as that one ends; see [Audit export](../operate/audit-export.md).
+
+Details of `workspace_purge`:
+
+- It exists only when `SLASHOBSERVE_WORKSPACES` is `multi`.
+- It takes each workspace that has been `deleting` for at least 30 seconds, so every server has stopped serving it.
+- It deletes the workspace's rows in batches of 1,000, then its secret keys and the workspace, and records `workspace.purge` with the row counts.
+- A workspace that fails is logged and tried again on the next run, and does not hold up the others.
 
 ### Metrics
 

@@ -72,7 +72,7 @@ The image sets `SLASHOBSERVE_HTTP_ADDR=:8080`.
 | `SLASHOBSERVE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to standard error. |
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
 | `SLASHOBSERVE_METRICS` | `true` | `true` serves `/metrics` without sign-in; `false` removes the route. |
-| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace. |
+| `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace and mounts the install Admin routes; see [Run several workspaces](../operate/workspaces.md). |
 
 `SLASHOBSERVE_LOG_LEVEL` and `SLASHOBSERVE_LOG_FORMAT` ignore case, but `SLASHOBSERVE_METRICS` and the other true-or-false settings accept only lowercase `true` or `false`.
 Requests to `/healthz`, `/readyz` and `/metrics` are logged at `debug` only.
@@ -172,6 +172,8 @@ See [Roles](../teams/roles.md).
 Each entry maps an identity-provider group to a role, as `group=role`.
 The role is `admin`, `editor`, `commenter` or `viewer`.
 The group name is 1 to 256 bytes without control characters, and the server splits the entry at its last `=`.
+With `SLASHOBSERVE_WORKSPACES=multi`, `group=slug:role` gives the group's members that role in the workspace with that slug, and `group=role` applies to the first workspace only.
+A slug no workspace has maps nobody; see [Run several workspaces](../operate/workspaces.md#give-people-a-membership).
 See [Roles](../teams/roles.md).
 
 ## Datasources
