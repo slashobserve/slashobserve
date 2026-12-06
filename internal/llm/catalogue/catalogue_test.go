@@ -30,6 +30,7 @@ func TestDisplayNameTurnsAClaudeIdIntoItsFamilyAndVersionAndLeavesOthersAlone(t 
 		"claude-opus-5-5":            "Opus 5.5",
 		"claude-fable-5-2":           "Fable 5.2",
 		"claude-sonnet-4-5-20250929": "claude-sonnet-4-5-20250929",
+		"claude-sonnet-4-20250514":   "claude-sonnet-4-20250514",
 		"claude-unpriced":            "claude-unpriced",
 		"gpt-5":                      "gpt-5",
 		"":                           "",

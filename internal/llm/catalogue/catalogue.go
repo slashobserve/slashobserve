@@ -23,7 +23,7 @@ const (
 
 var recordModel = regexp.MustCompile(`^(` + UIDPrefix + `[a-z2-7]{` + fmt.Sprint(UIDLetters) + `})/(.+)$`)
 
-var claudeModel = regexp.MustCompile(`^claude-([a-z]+)-(\d+)-(\d+)$`)
+var claudeModel = regexp.MustCompile(`^claude-([a-z]+)-(\d+)-(\d{1,2})$`)
 
 func DisplayName(model string) string {
 	m := claudeModel.FindStringSubmatch(model)
