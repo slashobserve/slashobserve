@@ -80,9 +80,9 @@ func TestTheRegistryRefusesCallsItMustNotRun(t *testing.T) {
 		{"an alias that disagrees with its field", person(auth.RoleViewer), nil, "get_panels", `{"ids":["a"],"panel_ids":["b"]}`, codeInvalidRequest,
 			`"ids" and "panel_ids" name the same field with different values; send only "ids"`, ""},
 		{"an unknown field", person(auth.RoleViewer), nil, "get_spec_guide", `{"type":"prometheus"}`, codeInvalidRequest,
-			`unknown field "type"; get_spec_guide takes no fields`, "The get_spec_guide call was sent back for a fix: it used an option the tool does not take"},
+			`unknown field "type"; get_spec_guide takes no fields`, "The get_spec_guide call was sent back for a fix: it used an option the tool does not take (unknown field \"type\"; get_spec_guide takes no fields)"},
 		{"a ledger that is not valid", person(auth.RoleViewer), investigate, "note_hypotheses", `{"hypotheses":[]}`, codeInvalidRequest,
-			"send 1 to 6 hypotheses, the whole ledger each time", "The note_hypotheses call was sent back for a fix"},
+			"send 1 to 6 hypotheses, the whole ledger each time", "The note_hypotheses call was sent back for a fix: send 1 to 6 hypotheses, the whole ledger each time"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -757,7 +757,7 @@ func errorStep(tool, code string) string {
 
 func callErrorStep(tool string, eb errorBody) string {
 	if eb.Code == codeInvalidRequest {
-		return SentBackStep(tool, rejectionReason(eb))
+		return SentBackStep(tool, sentBackDetail(eb))
 	}
 	return errorStep(tool, eb.Code)
 }
@@ -836,9 +836,77 @@ func decodeInput(input json.RawMessage, dst any) (Result, bool) {
 	strict := json.NewDecoder(&body)
 	strict.DisallowUnknownFields()
 	if err := strict.Decode(dst); err != nil {
+		if message, ok := nestedUnknownField(raw, reflect.TypeOf(dst).Elem()); ok {
+			return invalid("%s", message), false
+		}
 		return invalid("%s", inputMessage(err)), false
 	}
 	return Result{}, true
+}
+
+type unknownField struct {
+	parent string
+	key    string
+	known  []string
+}
+
+func nestedUnknownField(raw json.RawMessage, t reflect.Type) (string, bool) {
+	found, ok := findUnknownField(raw, t, "")
+	if !ok {
+		return "", false
+	}
+	return fmt.Sprintf("unknown field %q; %s takes %s", joinPath(found.parent, found.key), found.parent, fieldList(found.known)), true
+}
+
+func findUnknownField(raw json.RawMessage, t reflect.Type, at string) (unknownField, bool) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			return unknownField{}, false
+		}
+		allowed := jsonFields(t)
+		for _, key := range slices.Sorted(maps.Keys(fields)) {
+			typ, known := allowed[key]
+			if !known {
+				return unknownField{parent: at, key: clip(key, maxStepNameBytes), known: slices.Sorted(maps.Keys(allowed))}, true
+			}
+			if found, ok := findUnknownField(fields[key], typ, joinPath(at, key)); ok {
+				return found, true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return unknownField{}, false
+		}
+		for i, item := range items {
+			if found, ok := findUnknownField(item, t.Elem(), fmt.Sprintf("%s[%d]", at, i)); ok {
+				return found, true
+			}
+		}
+	case reflect.Map:
+		var entries map[string]json.RawMessage
+		if json.Unmarshal(raw, &entries) != nil {
+			return unknownField{}, false
+		}
+		for _, key := range slices.Sorted(maps.Keys(entries)) {
+			if found, ok := findUnknownField(entries[key], t.Elem(), joinPath(at, clip(key, maxStepNameBytes))); ok {
+				return found, true
+			}
+		}
+	}
+	return unknownField{}, false
+}
+
+func joinPath(parent, key string) string {
+	if parent == "" {
+		return key
+	}
+	return parent + "." + key
 }
 
 func jsonFields(t reflect.Type) map[string]reflect.Type {

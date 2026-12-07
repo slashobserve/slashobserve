@@ -307,14 +307,14 @@ func (r *Registry) runAdhoc(ctx context.Context, panelType spec.PanelType, in in
 }
 
 func resolveRunRange(ctx context.Context, from, to string) (datasource.TimeRange, Result, bool) {
-	rng, res, ok := resolveRange(from, to, Now(ctx))
+	rng, res, ok := resolveRange("", from, to, Now(ctx))
 	if ok {
 		noteRange(ctx, rng)
 	}
 	return rng, res, ok
 }
 
-func resolveRange(from, to string, now time.Time) (datasource.TimeRange, Result, bool) {
+func resolveRange(at, from, to string, now time.Time) (datasource.TimeRange, Result, bool) {
 	if from == "" {
 		from = defaultFrom
 	}
@@ -323,24 +323,31 @@ func resolveRange(from, to string, now time.Time) (datasource.TimeRange, Result,
 	}
 	for field, value := range map[string]string{"from": from, "to": to} {
 		if len(value) > maxTimeExprBytes {
-			return datasource.TimeRange{}, invalid("%s must be at most %d bytes", field, maxTimeExprBytes), false
+			return datasource.TimeRange{}, invalid("%s%s must be at most %d bytes", at, field, maxTimeExprBytes), false
 		}
 	}
 	start, err := spec.ResolveTime(from, now, false, spec.TimeOptions{})
 	if err != nil {
-		return datasource.TimeRange{}, invalid("from: %s", err), false
+		return datasource.TimeRange{}, invalid("%sfrom: %s", at, err), false
 	}
 	end, err := spec.ResolveTime(to, now, true, spec.TimeOptions{})
 	if err != nil {
-		return datasource.TimeRange{}, invalid("to: %s", err), false
+		return datasource.TimeRange{}, invalid("%sto: %s", at, err), false
 	}
 	switch {
 	case !start.Before(end):
-		return datasource.TimeRange{}, invalid("from must be before to"), false
+		return datasource.TimeRange{}, invalid("%sfrom must be before %sto", at, at), false
 	case end.Sub(start) > maxQueryDays*24*time.Hour:
-		return datasource.TimeRange{}, invalid("the time range must be at most %d days", maxQueryDays), false
+		return datasource.TimeRange{}, invalid("%s must be at most %d days", rangeName(at), maxQueryDays), false
 	}
 	return datasource.TimeRange{From: start, To: end}, Result{}, true
+}
+
+func rangeName(at string) string {
+	if at == "" {
+		return "the time range"
+	}
+	return "the time range of " + strings.TrimSuffix(at, ".")
 }
 
 func adhocDashboard(inst datasource.Instance, panelType spec.PanelType, in instantInput, format string) (*spec.Dashboard, map[string]queryproxy.Selection, Result, bool) {

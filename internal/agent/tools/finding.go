@@ -539,7 +539,7 @@ func findingWindow(in findingInput, defaultFrom, defaultTo, now time.Time) (time
 	case in.From == "":
 		return defaultFrom, defaultTo, Result{}, true
 	}
-	window, res, ok := resolveRange(in.From, in.To, now)
+	window, res, ok := resolveRange("", in.From, in.To, now)
 	return window.From, window.To, res, ok
 }
 
@@ -571,7 +571,7 @@ func evidenceWindows(evidence []json.RawMessage, from, to, now time.Time) ([]jso
 		if own.From == "" {
 			continue
 		}
-		window, res, ok := resolveRange(own.From, own.To, now)
+		window, res, ok := resolveRange(fmt.Sprintf("evidence[%d].", i), own.From, own.To, now)
 		if !ok {
 			return nil, nil, res, false
 		}

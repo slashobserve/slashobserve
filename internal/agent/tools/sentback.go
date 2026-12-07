@@ -16,12 +16,25 @@ var rejectionReasons = []struct {
 	{regexp.MustCompile(`^this run `), "that is not available in this kind of run"},
 }
 
+const maxStepMessageBytes = 200
+
 func SentBackStep(tool, reason string) string {
 	step := "The " + tool + " call was sent back for a fix"
 	if reason == "" {
 		return step
 	}
 	return step + ": " + reason
+}
+
+func sentBackDetail(eb errorBody) string {
+	reason, message := rejectionReason(eb), clip(eb.Message, maxStepMessageBytes)
+	switch {
+	case reason == "":
+		return message
+	case message == "":
+		return reason
+	}
+	return reason + " (" + message + ")"
 }
 
 func rejectionReason(eb errorBody) string {
