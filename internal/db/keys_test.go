@@ -8,26 +8,38 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
-const versionKey = "the key names a dashboard version by (dashboard_id, version), and the dashboard id already fixes the workspace"
+const pinnedKey = "the key names a row by its uuid and the same table also holds a composite key on (workspace_id, that uuid), so the row cannot name a parent of another workspace"
 
-const rowIDKey = "the key names one row by its uuid, which already fixes the workspace"
+const openKey = "not yet composite: a row can name another workspace's parent"
 
-var plainKeys = map[string]string{
-	"agent_requests_committed_version_fkey": versionKey,
-	"evidence_pins_dashboard_version_fkey":  versionKey,
-	"imports_version_fkey":                  versionKey,
-	"threads_dashboard_version_fkey":        versionKey,
-	"threads_resolved_by_version_fkey":      versionKey,
-	"agent_trigger_firings_agent_id_fkey":   rowIDKey,
-	"agent_trigger_firings_trigger_id_fkey": rowIDKey,
-	"agent_triggers_agent_id_fkey":          rowIDKey,
+var pinnedKeys = map[string]string{
+	"imports_version_fkey":             pinnedKey,
+	"threads_dashboard_version_fkey":   pinnedKey,
+	"threads_resolved_by_version_fkey": pinnedKey,
+}
+
+var openKeys = map[string]string{
+	"agent_requests_committed_version_fkey": openKey,
+	"evidence_pins_dashboard_version_fkey":  openKey,
+	"agent_trigger_firings_agent_id_fkey":   openKey,
+	"agent_trigger_firings_trigger_id_fkey": openKey,
+	"agent_triggers_agent_id_fkey":          openKey,
+}
+
+type keyFacts struct {
+	plain  bool
+	pinned bool
 }
 
 func TestEveryKeyBetweenTablesInAWorkspaceNamesTheWorkspaceOrIsListed(t *testing.T) {
 	d := dbtest.New(t)
 	rows, err := d.SQLDB(t).QueryContext(t.Context(), `
 		SELECT k.conname,
-		       NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attname = 'workspace_id' AND a.attnum = ANY (k.conkey))
+		       NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attname = 'workspace_id' AND a.attnum = ANY (k.conkey)),
+		       EXISTS (SELECT 1 FROM pg_constraint c
+		               JOIN pg_attribute w ON w.attrelid = c.conrelid AND w.attname = 'workspace_id' AND NOT w.attisdropped
+		               WHERE c.conrelid = k.conrelid AND c.contype = 'f' AND c.oid <> k.oid
+		                 AND w.attnum = ANY (c.conkey) AND k.conkey[1] = ANY (c.conkey))
 		FROM pg_constraint k
 		WHERE k.contype = 'f' AND k.connamespace = 'public'::regnamespace
 		  AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attname = 'workspace_id' AND NOT a.attisdropped)
@@ -37,26 +49,37 @@ func TestEveryKeyBetweenTablesInAWorkspaceNamesTheWorkspaceOrIsListed(t *testing
 		t.Fatal(err)
 	}
 	defer func() { _ = rows.Close() }()
-	plain := map[string]bool{}
+	keys := map[string]keyFacts{}
 	for rows.Next() {
 		var name string
-		var leavesWorkspaceOut bool
-		if err := rows.Scan(&name, &leavesWorkspaceOut); err != nil {
+		var facts keyFacts
+		if err := rows.Scan(&name, &facts.plain, &facts.pinned); err != nil {
 			t.Fatal(err)
 		}
-		plain[name] = leavesWorkspaceOut
+		keys[name] = facts
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range slices.Sorted(maps.Keys(plain)) {
-		if _, listed := plainKeys[name]; plain[name] && !listed {
+	for _, name := range slices.Sorted(maps.Keys(keys)) {
+		_, pinnedListed := pinnedKeys[name]
+		_, openListed := openKeys[name]
+		if keys[name].plain && !pinnedListed && !openListed {
 			t.Errorf("%s is a key between two tables in a workspace without workspace_id; make it composite on (workspace_id, id) or list it with its reason", name)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(plainKeys)) {
-		if leavesOut, found := plain[name]; !found || !leavesOut {
+	for _, name := range slices.Sorted(maps.Keys(pinnedKeys)) {
+		facts, found := keys[name]
+		switch {
+		case !found || !facts.plain:
 			t.Errorf("%s is listed as a plain key but is no longer one; take it off the list", name)
+		case !facts.pinned:
+			t.Errorf("%s is listed as pinned, but its table holds no composite key on (workspace_id, the key's first column), so a row can name another workspace's parent", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(openKeys)) {
+		if facts, found := keys[name]; !found || !facts.plain {
+			t.Errorf("%s is listed as an open key but is no longer plain; take it off the list", name)
 		}
 	}
 }
