@@ -12,7 +12,7 @@
 
 ## Queries outside a saved Spec
 
-The proxy accepts no query text (403 `query_not_in_spec`) except these nine, all under `DraftLimits`; no test lists the nine, so a tenth route needs its own `query_not_in_spec` case in `proxyhttp/drafts_test.go` and a line here, in the root guide and in `internal/CLAUDE.md`.
+The proxy accepts no query text (403 `query_not_in_spec`) except these nine, all under `DraftLimits`; no test lists the nine, so a tenth route needs its own `query_not_in_spec` case in `proxyhttp/drafts_test.go` and a line here and in the root guide.
 
 1. `POST /datasources/{uid}/preview` (and `observations/{id}/blocks/preview`, `observation.go`): a draft panel patched into a saved version, from a signed-in user with Comment; never cached or coalesced; a bearer key gets 403 `user_session_required`.
 2. `GET /observe/{id}/build/...` (`build.go`): the requester's stored build, or an Admin's read through `ViewBuild`; never cached; refuses a bearer key.
