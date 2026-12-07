@@ -126,7 +126,8 @@ The default is 30 minutes, and none for a schedule.
 
 ### What a wake does
 
-A wake starts an ordinary run as the owner, the same as **Run now**, with the trigger named on the run.
+A wake starts an ordinary run as the owner, the same as **Run now**.
+The run's `trigger` reads `person`, as it does for **Run now**, and the trigger's wake history names the run.
 The server checks the following, in order:
 
 1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
@@ -149,6 +150,7 @@ The next check then wakes the agent once it can run, if the rule is still past i
 Editing a rule or resuming a paused one ends its open episode, so a breach that carries on wakes the agent again.
 
 A rule wake also adds one section to the agent's observation, headed with the agent and what fired, and closes the section with when the rule came back to `ok`.
+If you resume the trigger or edit its rule while the rule is still firing, the section closes with that reason instead.
 The agent's finding follows in the same observation.
 When the agent's owner has lost access, the agent starts nothing: the server refuses the wake and moves the agent to `stopped_lost_access`.
 
@@ -194,6 +196,7 @@ A run over the budget starts nothing and says so.
 Once the agent is `paused_budget`, **Run now** returns 409 `invalid_transition` with the state and the reason.
 If the agent is still `active` when its spend reaches the cap, **Run now** returns 409 `saved_agent_budget_spent`.
 A queued run ends as failed with `saved_agent_refused`.
+
 The agent runs again when the month turns, or at once when its owner or an Admin raises its monthly budget above the spend.
 Resume doesn't lift a `paused_budget` agent: only more budget or a new month does.
 The workspace's own daily and per-run limits still apply on top of every agent's budgets.
