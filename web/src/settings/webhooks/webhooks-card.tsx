@@ -204,7 +204,7 @@ export function WebhooksCard({
     {
       id: "name",
       header: "Name",
-      minWidth: 150,
+      minWidth: 130,
       autoHeight: true,
       cell: (webhook) => (
         <div className="py-2 font-medium wrap-anywhere">
@@ -218,7 +218,7 @@ export function WebhooksCard({
     {
       id: "address",
       header: "Address",
-      minWidth: 200,
+      minWidth: 150,
       flex: 1.5,
       autoHeight: true,
       cell: (webhook) => (
@@ -235,7 +235,7 @@ export function WebhooksCard({
     {
       id: "events",
       header: "Events",
-      minWidth: 140,
+      minWidth: 110,
       autoHeight: true,
       cell: (webhook) => (
         <span className="py-2 wrap-break-word">
@@ -246,7 +246,7 @@ export function WebhooksCard({
     {
       id: "status",
       header: "Status",
-      minWidth: 160,
+      minWidth: 120,
       autoHeight: true,
       cell: (webhook) => {
         const status = webhookStatus(webhook)
@@ -277,7 +277,7 @@ export function WebhooksCard({
       header: "Actions",
       action: true,
       align: "right",
-      width: 250,
+      width: 200,
       cell: (webhook) => {
         const testing = test.isPending && test.variables === webhook.id
         const open = viewing === webhook.id
