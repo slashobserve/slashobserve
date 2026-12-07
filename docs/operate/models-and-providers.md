@@ -128,7 +128,8 @@ The fetched lists follow these rules:
 A model of an added provider has the ID `PROVIDER_UID/MODEL`, for example `prov-k3m2x7qa/gpt-5`, and each entry names its provider by label.
 `observe models providers list` prints each provider's `ID`, which `edit` and `remove` take, and its `UID`, which starts the model IDs.
 
-A model ID without a provider UID means the server's own provider, so a saved agent, a trigger, or a stored run that names `claude-sonnet-5-5` keeps running on it.
+The server's own models have the ID `KIND/MODEL`, for example `anthropic/claude-sonnet-5-5`.
+A bare model ID with no prefix also means the server's own provider, so a saved agent, a trigger, or a stored run that names `claude-sonnet-5-5` keeps running on it.
 The model picker in the chat box groups the models by provider.
 
 A model that isn't listed fails with `model_not_allowed`, and an effort that the model's kind doesn't take fails with `effort_not_allowed`.

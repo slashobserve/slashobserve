@@ -190,7 +190,10 @@ A run is capped at the smaller of the agent's budget per run and what is left of
 
 When the spend reaches the monthly budget, the agent moves to `paused_budget`.
 A job checks every minute, and **Run now** and a worker that claims a queued run check too.
-A run over the budget starts nothing and says so: **Run now** returns 409 `saved_agent_budget_spent`, and a queued run ends as failed with `saved_agent_refused`.
+A run over the budget starts nothing and says so.
+Once the agent is `paused_budget`, **Run now** returns 409 `invalid_transition` with the state and the reason.
+If the agent is still `active` when its spend reaches the cap, **Run now** returns 409 `saved_agent_budget_spent`.
+A queued run ends as failed with `saved_agent_refused`.
 The agent runs again when the month turns, or at once when its owner or an Admin raises its monthly budget above the spend.
 Resume doesn't lift a `paused_budget` agent: only more budget or a new month does.
 The workspace's own daily and per-run limits still apply on top of every agent's budgets.
