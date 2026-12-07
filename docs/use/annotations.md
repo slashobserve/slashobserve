@@ -214,7 +214,7 @@ Only the person or key that added the annotation, or an Admin, can delete it, an
 ## Use annotations from an MCP client
 
 An MCP client such as Claude Code lists annotations with `list_annotations`, adds an annotation with `create_annotation`, and changes the text or tags of an annotation that it added with `update_annotation`.
-The agent that just deployed can then post and correct the marker itself.
+The agent that made the deploy can then post and correct the marker itself.
 No tool deletes an annotation.
 For more information, see [MCP](mcp.md).
 The three tools work as follows:
