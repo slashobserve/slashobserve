@@ -63,6 +63,8 @@ The image sets `SLASHOBSERVE_HTTP_ADDR=:8080`.
 
 ## Server and logging
 
+These variables set the listen address, the database, logging and the workspace mode.
+
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `SLASHOBSERVE_HTTP_ADDR` | `:8080` | Listen address as `host:port`. |
@@ -114,6 +116,8 @@ The rate limits per client address on browser sign-in and on the OAuth endpoints
 - A proxy that writes `ip:port` into `X-Forwarded-For` always records its own address.
 
 ## Sign-in
+
+These variables set browser sign-in, session lifetimes and the roles people get.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -180,6 +184,8 @@ See [Roles](../teams/roles.md).
 
 ## Datasources
 
+This variable points the server at a file of datasources.
+
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `SLASHOBSERVE_DATASOURCES_FILE` | unset | Path to the [datasources file](datasources-file.md). |
@@ -188,6 +194,8 @@ Unset means no datasources from a file.
 An Admin can still [add them in the app](../connect/datasources-in-the-app.md).
 
 ## MCP sources
+
+This variable points the server at a file of MCP sources.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -209,6 +217,8 @@ mcpSources:
     secretEnv: SLASHOBSERVE_DOCS_TOKEN
 ```
 
+Each entry has these fields:
+
 | Field | Rule |
 | --- | --- |
 | `uid` | Required. Starts with a letter or digit and has at most 40 letters, digits, `_` and `-`. |
@@ -220,6 +230,8 @@ mcpSources:
 | `secretEnv`, `secretFile` | One of them holds the secret. `secretEnv` names a variable that starts with `SLASHOBSERVE_`. |
 
 ## Model providers
+
+This variable points the server at a file of model providers.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -240,6 +252,8 @@ modelProviders:
     secretEnv: SLASHOBSERVE_VLLM_KEY
 ```
 
+Each entry has these fields:
+
 | Field | Rule |
 | --- | --- |
 | `uid` | Required. Starts with a letter or digit and has at most 40 letters, digits, `_` and `-`. |
@@ -251,6 +265,8 @@ modelProviders:
 | `secretEnv`, `secretFile` | One of them holds the key. `secretEnv` names a variable that starts with `SLASHOBSERVE_`. |
 
 ## Service accounts
+
+This variable points the server at a file of service accounts.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -264,6 +280,8 @@ See [Service-account keys](../operate/service-account-keys.md#declare-service-ac
 
 ## Activity
 
+This variable sets how long the server keeps activity events.
+
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `SLASHOBSERVE_ACTIVITY_RETENTION` | `4320h` | Workspace setting. How long to keep events, a Go duration from `24h` to `87600h`. |
@@ -272,6 +290,8 @@ See [Service-account keys](../operate/service-account-keys.md#declare-service-ac
 The hourly `activity_prune` job deletes [activity](../use/activity.md) events older than this.
 
 ## Audit
+
+These variables set audit retention and export.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -294,10 +314,12 @@ See [Audit export](../operate/audit-export.md).
 ### Details of `SLASHOBSERVE_AUDIT_OTLP_HEADERS_FILE`
 
 Each line is `Name: value`, and blank lines are skipped.
-A header name may appear once, a value must not be empty or hold a control character, and the file needs at least one header.
+A header name can appear once, a value must not be empty or hold a control character, and the file needs at least one header.
 Setting the file without the endpoint stops the server at startup.
 
 ## Dashboard provisioning
+
+This variable points the server at a directory of dashboards.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -309,6 +331,8 @@ See [Provisioning](../operate/provisioning.md).
 
 ## Outbound access
 
+This variable locks the allowed outbound domains.
+
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `SLASHOBSERVE_OUTBOUND_DOMAINS` | unset | Workspace setting. Locks the allowed domains: `none` or a comma-separated list. |
@@ -318,6 +342,8 @@ Unset, Admins manage the allowed domains in Settings.
 See [Outbound access](../operate/outbound-access.md).
 
 ## Stored secrets
+
+This variable sets the key that encrypts the secrets the server stores.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -356,6 +382,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 The provider these variables define is the default provider of every workspace and is not stored; the Settings page shows it read only as "Set by the server's environment".
 An Admin adds more providers to a workspace in **Settings**, **Models**, and their models are listed as `provider/model` after the server's own; see [Models and providers](../operate/models-and-providers.md).
 A model name without a provider always means the provider these variables define.
+These variables set the provider, its limits and the agent's budgets:
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -371,14 +398,14 @@ A model name without a provider always means the provider these variables define
 | `SLASHOBSERVE_LLM_IDLE_TIMEOUT` | `180s` | Silence limit while a call streams, `10s` to `60m`, or `0` for none. |
 | `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | `0` | Workspace setting. Cap on one agent run. `0` is no limit. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | `0` | Workspace setting. Cost cap of a run in US dollars. `0` is no limit. |
-| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | unset | Workspace setting. What the built-in agent may spend in one UTC day in US dollars. Unset or `0` is no limit. |
-| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Workspace setting. Model calls one attempt of a built-in agent's run may make, `20` to `2000`. Unset is no limit. |
+| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | unset | Workspace setting. What the built-in agent can spend in one UTC day in US dollars. Unset or `0` is no limit. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Workspace setting. Model calls one attempt of a built-in agent's run can make, `20` to `2000`. Unset is no limit. |
 | `SLASHOBSERVE_AGENT_WORKERS` | `8` | Agent requests this server runs at once, `1` to `64`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | unset: by task type, `12` to `30` | Model calls an investigation makes, `6` to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | `true` | Gives investigations of the built-in agent a hypothesis ledger, stages, and a call limit that grows with progress. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` | `40`, or `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is higher | The most model calls a growing investigation limit can reach, from `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` (or `6`) to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF` | `on` | Sweeps the datasources before an investigation's first model call and gives the agent the result as a starting point: `on` or `off`. |
-| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and has the built-in agent check its finding against what the run read: `off` or `enforce`; any other value stops the server at start-up. |
+| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and has the built-in agent check its finding against what the run read: `off` or `enforce`; any other value stops the server at startup. |
 | `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` | `256` | Session size that triggers shortening, `32` to `4096` KiB. |
 | `SLASHOBSERVE_AGENT_CODE_MODE` | `false` | Gives the built-in agent's investigations and chat questions `run_code`, which runs a short TypeScript program over the run's read tools: `true` or `false`. |
 | `SLASHOBSERVE_LLM_PRICES_FILE` | the built-in table | YAML file of model prices. |
@@ -402,30 +429,30 @@ A model name without a provider always means the provider these variables define
 - Each name is trimmed, must not be empty, holds only printable ASCII with no space, and is at most 200 bytes; a repeated name counts once.
 - At most 19 models besides the default.
 - The list needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`; every model uses the same provider, credential, base URL, effort and limits.
-- Unset, every run that picks nothing uses the default, and the catalogue holds the default and the models the provider lists.
-- The catalogue is the models the built-in agent fetched from the provider with `GET /v1/models`, minus the ones an Admin hid, plus the typed ones, which come first and are never hidden; see [Models and providers](../operate/models-and-providers.md#fetched-model-lists).
+- Unset, every run that picks nothing uses the default, and the catalog holds the default and the models the provider lists.
+- The catalog is the models the built-in agent fetched from the provider with `GET /v1/models`, minus the ones an Admin hid, plus the typed ones, which come first and are never hidden; see [Models and providers](../operate/models-and-providers.md#fetched-model-lists).
   Only the typed models and the default are checked against the price table at start.
-- The models, with the efforts each takes and whether it has a price, make the model catalogue, which `GET /models` and the `list_models` tool answer and `observe models` prints.
+- The models, with the efforts each takes and whether it has a price, make the model catalog, which `GET /models` and the `list_models` tool answer and `observe models` prints.
   Each entry's `id` is `provider/model`, such as `anthropic/claude-sonnet-5-5`, and the default model comes first.
   With `replay` and no model, the one entry is `replay/replay`.
-- A run picks its model with `model` on `POST /observe`, by `id` or by the bare model name, and a model outside the catalogue answers 400 `model_not_allowed`, naming the ones it lists.
+- A run picks its model with `model` on `POST /observe`, by `id` or by the bare model name, and a model outside the catalog answers 400 `model_not_allowed`, naming the ones it lists.
   `GET /agent` lists the allowed model names, the default first, and each request records the model it runs on as `model`.
 - A run picks its reasoning effort with `effort`, one of the efforts of its model, and any other answers 400 `effort_not_allowed`, naming the ones the model takes.
   The efforts a model takes come from its provider: `low`, `medium`, `high`, `xhigh` and `max` on `anthropic` and `replay`, and `none`, `minimal`, `low`, `medium`, `high` and `xhigh` on `openai`.
   Without `effort` a run uses `SLASHOBSERVE_LLM_EFFORT`, and on `anthropic` an investigation and a question about a dashboard or an observation use `high` when it is unset; a request records its `effort` only when one was picked, so a run with none uses the default in force when it is claimed, and the request shows the effort it ran with.
-  The harness reports the effort the run was configured with in `usage.effort`; it may step an individual planning call up from it.
+  The harness reports the effort the run was configured with in `usage.effort`; it can step an individual planning call up from it.
 - A retry, continue or resume runs on the model and effort of the request it repeats, and a re-run keeps them unless it sends `model` or `effort`.
-  A model that is no longer in the catalogue, or an effort its model no longer takes, falls back to the default when the run starts.
-- A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalogue answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
+  A model that is no longer in the catalog, or an effort its model no longer takes, falls back to the default when the run starts.
+- A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalog answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
 - A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and `effort` and runs on them when it starts, or on the defaults when they are no longer allowed by then.
-- With only the `SLASHOBSERVE_LLM_*` variables set, a run that picks nothing behaves as before and uses the default model with the configured effort, while the catalogue also holds the models the provider lists.
+- With only the `SLASHOBSERVE_LLM_*` variables set, a run that picks nothing behaves as before and uses the default model with the configured effort, while the catalog also holds the models the provider lists.
 - Each run's cost comes from the price of the model it ran on.
   With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every typed model needs a full price, or the server refuses to start, and a fetched model without a full price is not offered.
 
 ### Details of `SLASHOBSERVE_LLM_BASE_URL`
 
 The value is an absolute `http` or `https` URL.
-It may have a path, but no query, fragment or user info.
+It can have a path, but no query, fragment or user info.
 For `anthropic`, give the root without `/v1`, which the agent adds.
 For `openai`, the URL is used as written.
 
@@ -434,7 +461,7 @@ For `openai`, the URL is used as written.
 - For `anthropic`: `low`, `medium`, `high`, `xhigh` or `max`.
   Unset means `high` for an investigation and a question asked about a dashboard or an observation, and `medium` for every other run.
 - For `openai`: `none`, `minimal`, `low`, `medium`, `high` or `xhigh`.
-  Unset sends nothing to the provider, for every run, because an OpenAI-compatible server may not take a reasoning effort.
+  Unset sends nothing to the provider, for every run, because an OpenAI-compatible server might not take a reasoning effort.
 - A value that is set applies to every run.
 - `replay` ignores the value.
 - The first call of a new build runs one step higher: `low` becomes `medium`, `medium` becomes `high`, and anything else stays.
@@ -535,9 +562,9 @@ The cost cap `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` and the run timeout still end
 
 ### Details of `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`
 
-With `on`, the server reads every datasource the run may read before an investigation's first model call, with no model, in at most 40 reads and 20 seconds, and puts the service map, the per-service rates on a 1 hour, 6 hour and 24 hour ladder, the onsets, error origins, changed log patterns and change events into the agent's first message as numbered candidates.
+With `on`, the server reads every datasource the run can read before an investigation's first model call, with no model, in at most 40 reads and 20 seconds, and puts the service map, the per-service rates on a 1 hour, 6 hour and 24 hour ladder, the onsets, error origins, changed log patterns and change events into the agent's first message as numbered candidates.
 The sweep runs once per investigation and is kept with the run session.
-A plain question, a chat question and dashboard builds do not sweep, and any other value than `on` or `off` stops the server at start-up.
+A plain question, a chat question and dashboard builds do not sweep, and any other value than `on` or `off` stops the server at startup.
 See [The preflight brief](../concepts/investigate.md#the-preflight-brief).
 
 ### Details of `SLASHOBSERVE_AGENT_CODE_MODE`
@@ -546,14 +573,24 @@ With `true`, the built-in agent gets one more tool, `run_code`, in investigation
 It runs a short TypeScript program that calls the run's read tools as functions, and only what the program prints goes back to the model.
 Every call the program makes passes the same guards, grounding record, server step and query limits as a call the model makes, and saves and writes are never callable from a program.
 A connected agent never gets the tool, and the server's tool list does not change.
-It is off by default, any value other than `true` or `false` stops the server at start-up, and changing it needs a server restart.
+It is off by default, any value other than `true` or `false` stops the server at startup, and changing it needs a server restart.
 See [Code Mode](../concepts/investigate.md#code-mode).
 
 ### Details of `SLASHOBSERVE_AGENT_FINDING_GROUNDING`
 
 With `enforce`, the built-in agent keeps a bounded record of what an investigation read, and checks the finding against it before it saves.
 The record holds up to 2,000 numbers, rounded to 3 significant figures and kept per read, the names the run saw, the time ranges it queried and the times its results showed.
-A cited fact always passes, a typed figure within 1% of a fact passes and one further from it than 1% but within the tolerance below does not, a trace or span id passes only whole and read, and figures that are not measurements, such as a number from the question, a version, a port, an HTTP status, a window or step duration or a year, are not checked; otherwise a figure in the Markdown or the impact passes when it is within 2% of a number the run read, or within the precision it was written with but never more than 10% away, or when it is the difference, sum, ratio or percentage change of two numbers from the same read; a percentage is compared as a fraction.
+The check compares each figure in the finding with the record:
+
+- A cited fact always passes.
+- A typed figure within 1% of a fact passes.
+  A typed figure further than 1% from a fact, but within the tolerance below, does not.
+- A trace or span id passes only whole and only when the run read it.
+- The check skips figures that are not measurements, such as a number from the question, a version, a port, an HTTP status, a window or step duration, or a year.
+- Otherwise, a figure in the Markdown or the impact passes in either of two cases.
+  It is within 2% of a number the run read, or within the precision it was written with but never more than 10% away.
+  Or it is the difference, sum, ratio or percentage change of two numbers from the same read.
+  The check compares a percentage as a fraction.
 Times, dates, whole numbers of 10 or less with no unit, code spans and links are not checked, a small number with a unit such as `3 s` is, and `ms` and `s` and `K` and `M` are read as units.
 `root_cause.component` passes when it matches a name the run discovered or saw as a label value or a trace's service, as a whole or by whole words, and `onset` passes when it falls inside a time range the run queried or next to a time a result showed, give or take a minute.
 Each entry of `causes` is checked the same way: its component name, its trigger key, its onset, each fact id of its evidence, which must be one the run's results gave, and each trace id, which must be one it read.
@@ -567,7 +604,7 @@ The measurement and trace reads also number their values as facts (`"facts":{"va
 - `enforce` is the default.
 - `enforce` sends the finding back once, listing each item with how to fix it, such as "read it, correct it, or remove it"; the second save is accepted, and the items that still did not pass are stored with it.
 
-A send-back is not a rejected save: it does not count toward the 3 rejected saves in a row, and the call that answers it may read past the call limit.
+A send-back is not a rejected save: it does not count toward the 3 rejected saves in a row, and the call that answers it can read past the call limit.
 The check never fails a run.
 It covers every built-in agent run that can save a finding, an investigation, a question asked on Home and a revision, and a run keeps the mode it started with across a restart; a connected agent's findings are not checked; `save_finding` also takes `answers`, one fact per quantity the question asks for, and two facts for one quantity are an item of the check.
 The items are returned as `unverified` on the finding and on the observation's `findings`, and the observation shows one line under its header.
