@@ -161,7 +161,7 @@ func seriesQuery(m spanMetrics, signal, service string) (string, error) {
 	top := "topk(" + strconv.Itoa(MaxReadServices) + ", "
 	switch signal {
 	case SignalRequestRate:
-		return top + calls + " * 60)", nil
+		return top + calls + ")", nil
 	case SignalErrorRate:
 		errs := by + " (rate(" + m.calls + "{" + matchers + "," + errorSpans + "}[" + window + "]))"
 		return top + "100 * (" + errs + " or (0 * " + calls + ")) / " + calls + ")", nil
