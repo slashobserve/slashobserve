@@ -238,6 +238,7 @@ These `make` targets manage the demo:
 | `make demo` | Pulls the published image and starts the stack. |
 | `make demo-build` | Starts the stack with the server built from your checkout. |
 | `make demo-search` | Builds from your checkout and adds Elasticsearch and OpenSearch. |
+| `make demo-code` | Builds from your checkout and adds a read-only code server over the shop's source as the MCP source `shop-code`. |
 | `make demo-check` | Checks each datasource's health and reads one row of the shop's data from each. |
 | `make demo-fault` | Lists the shop's flags, or sets one with `FLAG` and `VARIANT`. |
 | `make demo-fault-reset` | Sets every flag back to its upstream variant. |
