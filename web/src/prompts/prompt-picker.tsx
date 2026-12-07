@@ -1,8 +1,9 @@
-import { useEffect } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LockIcon, UsersIcon } from "lucide-react"
 
 import { useCoarsePointer } from "@/lib/coarse-pointer"
+import { cn } from "@/lib/utils"
 
 import { promptsQuery } from "./queries"
 import { scopeOf } from "./scope"
@@ -22,6 +23,22 @@ function emptyText(
   return hasPrompts ? "No saved prompts match." : "No saved prompts yet."
 }
 
+const popupGap = 6
+
+function usePopupAbove(shape: string) {
+  const popup = useRef<HTMLDivElement>(null)
+  const [above, setAbove] = useState(false)
+  useLayoutEffect(() => {
+    const host = popup.current?.parentElement
+    if (popup.current === null || !host) return
+    const rect = host.getBoundingClientRect()
+    const below = window.innerHeight - rect.bottom
+    const needed = popup.current.offsetHeight + popupGap
+    setAbove(below < needed && rect.top > below)
+  }, [shape])
+  return { popup, above }
+}
+
 export function PromptPicker({ picker, principalId }: Props) {
   const coarse = useCoarsePointer()
   const { activeIndex, optionId, matches, status, total } = picker
@@ -31,6 +48,7 @@ export function PromptPicker({ picker, principalId }: Props) {
     select: (data) => data.prompts.length,
   })
   const message = emptyText(status, (promptCount ?? 0) > 0)
+  const { popup, above } = usePopupAbove(`${status}:${matches.length}:${total}`)
 
   useEffect(() => {
     if (activeIndex < 0) return
@@ -40,7 +58,13 @@ export function PromptPicker({ picker, principalId }: Props) {
   }, [activeIndex, optionId])
 
   return (
-    <div className="absolute inset-x-0 top-[calc(100%+6px)] z-20 flex flex-col overflow-hidden rounded-card border bg-background">
+    <div
+      ref={popup}
+      className={cn(
+        "absolute inset-x-0 z-20 flex flex-col overflow-hidden rounded-card border bg-background",
+        above ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
+      )}
+    >
       <div
         aria-hidden="true"
         className="flex justify-between px-3 pt-[9px] pb-1.5 text-xs text-muted-foreground"
