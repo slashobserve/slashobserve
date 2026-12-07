@@ -15,20 +15,22 @@ This quickstart guides you through:
 - [Part 2: Sign in and open the dashboard](#part-2-sign-in-and-open-the-dashboard)
 - [Part 3: Send a prompt](#part-3-send-a-prompt)
 
-It is intended for someone who wants to see SlashObserve work before installing it.
-It assumes you can run commands in a terminal and know what Docker Compose is.
+This quickstart is for someone who wants to see SlashObserve work before installing it.
+It assumes that you can run commands in a terminal and know what Docker Compose is.
 [What is SlashObserve](what-is-slashobserve.md) explains what the product does.
 
 ## Before you start
+
+You need the following:
 
 - Docker with Compose v2.24.4 or newer.
 - `git`, `curl`, `jq` and `openssl`.
 - About 4 GiB of free memory and 12 GB of disk for the images.
 - An Anthropic API key, so the agent can answer prompts.
-  Without one the demo still starts, and you can look around; see [Run without a model](#run-without-a-model).
+  Without a key, the demo still starts, and you can look around; see [Run without a model](#run-without-a-model).
 
-You do not need Go or Bun, because the stack pulls the published SlashObserve image instead of building it.
-The demo runs about thirty containers; [The demo](../operate/demo.md) has the measurements.
+You don't need Go or Bun, because the stack pulls the published SlashObserve image instead of building it.
+The demo runs about 30 containers; [The demo](../operate/demo.md) has the measurements.
 
 ## Part 1: Start the demo
 
@@ -39,12 +41,14 @@ The demo runs about thirty containers; [The demo](../operate/demo.md) has the me
    ```
 
 2. Give the server your Anthropic key.
-   The demo reads it from your shell:
+   The demo reads the key from your shell:
 
    ```sh
    export SLASHOBSERVE_LLM_PROVIDER=anthropic
-   export SLASHOBSERVE_LLM_API_KEY=<your Anthropic API key>
+   export SLASHOBSERVE_LLM_API_KEY=ANTHROPIC_API_KEY
    ```
+
+   Replace `ANTHROPIC_API_KEY` with your Anthropic API key.
 
 3. Start the stack:
 
@@ -63,13 +67,13 @@ The demo runs about thirty containers; [The demo](../operate/demo.md) has the me
    The service-account key is in /path/to/slashobserve/deploy/astronomy/.state/keys/astronomy.key
    ```
 
-   The command exits with an error when the stack is not healthy after 15 minutes.
+   The command exits with an error when the stack isn't healthy after 15 minutes.
 
 ## Part 2: Sign in and open the dashboard
 
 1. Open http://localhost:8080.
 2. Sign in as `admin@example.com` with the password `password`.
-3. Wait a few minutes after the start, then open **Astronomy Shop overview** in the folder Demo.
+3. Wait a few minutes after the start, then open **Astronomy Shop overview** in the **Demo** folder.
    The shop's load generator sends traffic from the first minute, and the dashboard shows traffic, errors and latency by service, orders and payments, the shop's database, its logs and traces.
 
 Until the dashboard appears, the stores are still filling; [The demo](../operate/demo.md#the-dashboard) says why.
@@ -83,54 +87,60 @@ To give a role before the first sign-in, [invite](../teams/people.md#invite-peop
 
 ## Part 3: Send a prompt
 
-1. Sign-in opens [Home](../use/home.md).
-2. Type a prompt such as `checkout health by service, last hour` into the box at the bottom of the page.
-3. Press Enter.
+1. After you sign in, the app opens [Home](../use/home.md).
+   In the box at the bottom of the page, enter a prompt such as `checkout health by service, last hour`.
+2. Press **Enter**.
 
 The page switches to a conversation where you watch the agent build the dashboard.
 [Your first dashboard](first-dashboard.md) walks through what you see and how to change the result.
 
 Once a dashboard exists, you can also ask the agent about it from the dashboard itself.
-Use its **Chat** tab, a comment thread, or **Ask** on a spot of a panel; see [Ask and comment on a dashboard](../use/ask-and-comment.md).
+Use the **Chat** tab, a comment thread, or **Ask** on a spot of a panel; see [Ask and comment on a dashboard](../use/ask-and-comment.md).
 
 ## Run without a model
 
 Leave the Anthropic settings unset and run `make demo`.
-The stack starts, but a prompt answers `503 agent_unavailable`.
-The box on Home then says no model is connected and offers **Import from Grafana**, so you can look around before you add a key.
+The stack starts, but the server answers a prompt with `503 agent_unavailable`.
+The box on **Home** then says that no model is connected and offers **Import from Grafana**, so you can look around before you add a key.
 
 To add a key later, export the settings and run `make demo` again, because the server reads them only when its container starts.
 
 ## Run with a local model
 
-The agent also runs on a model served on your own machine through any OpenAI-compatible server, such as Ollama.
-Set these before `make demo`:
+The agent also runs on a model that you serve on your own machine through any OpenAI-compatible server, such as Ollama.
+Before you run `make demo`, set these variables:
 
 ```sh
 export SLASHOBSERVE_LLM_PROVIDER=openai
-export SLASHOBSERVE_LLM_BASE_URL=<address of your model server>
-export SLASHOBSERVE_LLM_MODEL=<model name>
+export SLASHOBSERVE_LLM_BASE_URL=MODEL_SERVER_URL
+export SLASHOBSERVE_LLM_MODEL=MODEL_NAME
 ```
 
-[Local models](../connect/local-models.md) gives the address the demo's server container uses to reach it, the need for tool calling, and what to expect from a small model.
+Replace the placeholders:
+
+- `MODEL_SERVER_URL`: the address of your model server.
+- `MODEL_NAME`: the name of the model.
+
+[Local models](../connect/local-models.md) gives the address that the demo's server container uses to reach the model server, explains why the model needs tool calling, and describes what to expect from a small model.
 
 ## Inject a fault
 
-To see the dashboards react to a failure, switch on one of the shop's feature flags and undo it afterwards:
+To see the dashboards react to a failure, switch on one of the shop's feature flags, and reset the flags afterward:
 
 ```sh
 make demo-fault FLAG=paymentFailure VARIANT=50%
 make demo-fault-reset
 ```
 
-`make demo-fault` with no flag lists every flag and its variants.
+Run `make demo-fault` with no flag to list every flag and its variants.
 [The demo](../operate/demo.md#faults) explains what each flag does to the shop.
 [Investigate a fault in the demo](tutorial-investigate-a-fault.md) shows how to find the cause with the agent.
 
 ## Use the demo from the CLI or the API
 
 The first start creates a service-account key with the Editor role for scripts, the CLI and MCP clients.
-`scripts/astronomy.sh key` prints the path of the file that holds it.
+`scripts/astronomy.sh key` prints the path of the file that holds the key.
+To list the demo's dashboards with the CLI, run these commands:
 
 ```sh
 export OBSERVE_SERVER=http://localhost:8080
@@ -138,25 +148,27 @@ export OBSERVE_TOKEN=$(cat "$(scripts/astronomy.sh key)")
 observe dashboards list
 ```
 
-You see the dashboard **Astronomy Shop overview** in the folder Demo.
+The list includes the dashboard **Astronomy Shop overview** in the **Demo** folder.
 [CLI](../use/cli.md#install) shows how to install `observe`.
 
 ## Add Elasticsearch and OpenSearch
 
 To see the shop's logs in Elasticsearch and OpenSearch too, run `make demo-search` instead of `make demo`.
-It builds the server image from your checkout, as `make demo-build` does.
-It also adds Elasticsearch 8 and OpenSearch 2, which the shop's collector feeds its logs, and the `es` and `os` datasources then answer.
-Without them those two datasources report that they are not answering, and nothing else depends on them.
+The command builds the server image from your checkout, as `make demo-build` does.
+It also adds Elasticsearch 8 and OpenSearch 2, which receive the shop collector's logs, and the `es` and `os` datasources then answer.
+Without the two stores, those datasources report that they aren't answering, and nothing else depends on them.
 
-Each store is capped at 1 GiB of memory and the two images take about 3.5 GB on disk, so use this only when you want to look at them.
-`make demo-build` removes the two stores again, and `make demo-down` and `make demo-reset` remove them with the rest.
+Each store is capped at 1 GiB of memory and the two images take about 3.5 GB on disk, so use this command only when you want to look at the two stores.
+`make demo-build` removes the two stores again, and `make demo-down` and `make demo-reset` remove them with the rest of the stack.
 
 ## Build the server from your checkout
 
-`make demo-build` starts the same stack with the server image built from your working tree, for people changing the code.
-The image is stamped with `git describe`, so Settings shows that version instead of `dev`.
+`make demo-build` starts the same stack with the server image built from your working tree, for people who change the code.
+The image is stamped with `git describe`, so **Settings** shows that version instead of `dev`.
 
 ## Stop or reset the demo
+
+To stop the demo or reset it, run one of these commands:
 
 ```sh
 make demo-down
@@ -173,7 +185,7 @@ Now that you have the demo running, try these to learn more:
 - [Your first dashboard](first-dashboard.md) walks through the agent's build, a change and the time range.
 - [Investigate a fault in the demo](tutorial-investigate-a-fault.md) switches on a fault and finds its cause.
 - [The demo](../operate/demo.md) lists the shop's addresses, its faults and what the stack runs.
-- [Troubleshooting](../operate/troubleshooting.md#clickhouse-stays-unhealthy-after-an-upgrade) explains ClickHouse staying unhealthy after an upgrade.
+- [Troubleshooting](../operate/troubleshooting.md#clickhouse-stays-unhealthy-after-an-upgrade) explains what to do when ClickHouse stays unhealthy after an upgrade.
 - [Known limitations](known-limitations.md) lists what to check before you adopt SlashObserve.
 - [Run your own deployment](install.md) installs it against your own Postgres and identity provider.
 
@@ -182,8 +194,9 @@ Now that you have the demo running, try these to learn more:
 ### What make demo runs
 
 `make demo` pulls the published SlashObserve image and starts it with the OpenTelemetry Astronomy Shop, Postgres, Dex, Prometheus, ClickHouse, Loki, Tempo and Jaeger.
-It then waits until they are healthy.
-The shop's addresses, the stores it feeds and the datasources the server reads are on [The demo](../operate/demo.md).
+The command then waits until they are healthy.
+[The demo](../operate/demo.md) lists the shop's addresses, the stores it feeds, and the datasources the server reads.
+The demo publishes these addresses:
 
 | Address | What it is |
 | --- | --- |
@@ -205,17 +218,20 @@ The stack passes these settings from your shell to the server container:
 - `SLASHOBSERVE_LLM_BASE_URL`
 - `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS`
 
-The other LLM settings are not forwarded.
-You can also put them in `deploy/astronomy/.env`, which Git ignores.
-Run `make demo` again after changing them.
+The stack doesn't forward the other LLM settings.
+You can also put these settings in `deploy/astronomy/.env`, which Git ignores.
+Run `make demo` again after you change them.
 
 ### Limits of the demo
 
-Its Postgres password, Dex logins and OIDC client secret are fixed development values that anyone can read in this repository.
-Every port it publishes binds to 127.0.0.1, so keep it that way.
-Do not expose the demo on a cloud VM or any shared network.
+The demo's Postgres password, Dex logins and OIDC client secret are fixed development values that anyone can read in this repository.
+Every port that the demo publishes binds to 127.0.0.1, so keep it that way.
+
+**Warning:** Don't expose the demo on a cloud VM or any shared network.
 
 ### Commands
+
+These `make` targets manage the demo:
 
 | Command | What it does |
 | --- | --- |
