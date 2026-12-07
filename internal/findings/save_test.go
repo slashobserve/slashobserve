@@ -32,6 +32,9 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND kept_at IS NOT NULL`, f.ID); n != 1 {
 		t.Errorf("kept findings = %d, want 1", n)
 	}
+	if n := w.count(t, `SELECT count(*) FROM findings WHERE folder_id IS NOT NULL`); n != 0 {
+		t.Errorf("findings with their own folder = %d, want 0", n)
+	}
 	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.ID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
 	}

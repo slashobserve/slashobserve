@@ -6,7 +6,7 @@ A finding is an adapter over an observation (see the root guide's product rules)
 - A save in a run without one is a chat-only answer: `observation_id` is NULL, and no observation or `finding.created` event exists.
 - `SaveAsObservation` is the only way such an answer becomes an observation; it locks the row, is idempotent, and only the requester may call it.
 - `kept_at` says the answer is saved in its observation; `HideFrom` on a withdraw unsets only an observation that is not kept.
-- Never write `findings.folder_id`; placement and access come from the observation (`observations.Service.Placement`).
+- The insert never writes `findings.folder_id` (`TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation` checks); placement and access come from the observation (`observations.Service.Placement`).
 - An unsaved answer on a dashboard is read only while the reader can still view that dashboard (the `ViewBuild` rule).
 - Every evidence id a claim, a cause's `panels` or a hypothesis cites is checked against the saved panels (`SaveInput.CheckEvidenceRefs`), and each cause's `reads` is counted once at save (`SettleReads`); `strength` is read from the root cause, never stored.
 - Datasource names in `checked_datasources` and `datasource_name` come only from `NameDatasourcesWith` as the reader can read them, on every read, never stored; a datasource the reader cannot read stays a uid.

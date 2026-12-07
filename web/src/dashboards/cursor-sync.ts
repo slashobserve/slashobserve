@@ -2,8 +2,7 @@ import { useEffect, useRef } from "react"
 
 import type { CursorSync } from "@/panels/shared-cursor"
 import { isEditableTarget, isModChord, type ChordEvent } from "@/lib/shortcuts"
-import { dashboardDefaults } from "@/spec/defaults"
-import type { Dashboard } from "@/spec"
+import { dashboardDefaults, type Dashboard } from "@/spec"
 
 export const cursorSyncOptions: readonly {
   value: CursorSync
