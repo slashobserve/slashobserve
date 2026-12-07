@@ -1,35 +1,41 @@
 ---
 title: Troubleshooting
-description: Symptoms you can meet when you install, sign in, connect datasources, run the agent and operate SlashObserve, each with its cause, its solution and a link to the full answer.
+description: Symptoms you can meet when you install, sign in, connect datasources, run the agent, and operate SlashObserve, each with its cause, its solution, and a link to the full answer.
 ---
 
 This page collects the common problems across SlashObserve, grouped by area.
-Each entry gives the symptom, its cause and the solution in short, then links to the page that has the full answer.
-When your problem is not here, [Get help](../get-started/get-help.md) says how to report it.
+Each entry gives the symptom, its cause, and a short solution, then links to the page that has the full answer.
+If your problem isn't here, [Get help](../get-started/get-help.md) says how to report it.
 
 ## Check the setup first
 
-### Something fails and you do not know where
+### Something fails and you don't know where
 
-**Symptom:** A prompt, a command or a dashboard fails and the message does not say why.
+**Symptom:** A prompt, a command, or a dashboard fails and the message doesn't say why.
 
-**Cause:** One of the server, the key, the role, the version, a datasource or the model is not as expected.
+**Cause:** One of the server, the key, the role, the version, a datasource, or the model isn't as expected.
 
-**Solution:** Run `observe doctor`, which prints one row per check and exits 1 when a check fails.
-When the `server` or `key` check is not `ok`, every later check is skipped, so fix that one first.
+**Solution:** Run `observe doctor`, which prints one row per check and exits with status 1 when a check fails.
+When the `server` or `key` check isn't `ok`, the command skips every later check, so fix that check first.
 
 **More:** [Check that your setup works](../use/cli.md#check-that-your-setup-works).
 
 ## Install and start
 
-### The server does not start
+### The server doesn't start
 
 **Symptom:** The container exits, and the log has `server exiting` with an `error_code`.
 
-**Cause:** The code names the failure: `database_unavailable` (Postgres cannot be reached), `invalid_database_url` (the URL cannot be parsed), `migration_failed` (a migration did not apply) or `datasources_failed` (a datasource could not be built).
-An invalid setting, such as `SLASHOBSERVE_SESSION_TTL: must be between 5m and 720h`, is reported in one message with the others.
+**Cause:** The code names the failure:
 
-**Solution:** Read the line's added fields, such as `db_host`, `db_port`, `errno`, `sqlstate` or `datasource_uid`.
+- `database_unavailable`: Postgres can't be reached.
+- `invalid_database_url`: the URL can't be parsed.
+- `migration_failed`: a migration didn't apply.
+- `datasources_failed`: a datasource couldn't be built.
+
+The server reports an invalid setting, such as `SLASHOBSERVE_SESSION_TTL: must be between 5m and 720h`, in one message with the other invalid settings.
+
+**Solution:** Read the line's added fields, such as `db_host`, `db_port`, `errno`, `sqlstate`, or `datasource_uid`.
 To test the connection yourself, run `psql "$SLASHOBSERVE_DATABASE_URL"`.
 
 **More:** [Find out why the server did not start](logging.md#find-out-why-the-server-did-not-start).
@@ -38,19 +44,20 @@ To test the connection yourself, run `psql "$SLASHOBSERVE_DATABASE_URL"`.
 
 **Symptom:** The server exits with `migration_failed` and the message "this database is from a release before this one and cannot be upgraded; start this release on a new database".
 
-**Cause:** The database is from 0.1.5 or an earlier release, whose migration history was replaced by one baseline migration, and nothing converts it.
+**Cause:** The database is from 0.1.5 or an earlier release.
+One baseline migration replaced the migration history of those releases, and nothing converts the database.
 
 **Solution:** Start the server on a new, empty database.
 
 **More:** [Databases from older releases](upgrades-and-backups.md#databases-from-older-releases).
 
-### Saving a credential answers 409 secret_key_missing
+### Saving a credential returns 409 secret_key_missing
 
-**Symptom:** Saving the credentials of a datasource added in the app, a Grafana connection token or a webhook signing secret answers `409 secret_key_missing`.
+**Symptom:** Saving the credentials of a datasource added in the app, a Grafana connection token, or a webhook signing secret returns `409 secret_key_missing`.
 
-**Cause:** `SLASHOBSERVE_SECRET_KEY` is not set, so the server cannot encrypt what it stores.
+**Cause:** `SLASHOBSERVE_SECRET_KEY` isn't set, so the server can't encrypt what it stores.
 
-**Solution:** Set the key, for example the output of `openssl rand -hex 32`, and keep it with your backups, because a restore cannot read those values without it.
+**Solution:** Set the key, for example the output of `openssl rand -hex 32`, and keep it with your backups, because a restore can't read those values without it.
 
 **More:** [Secret key](../get-started/install.md#secret-key).
 
@@ -58,20 +65,20 @@ To test the connection yourself, run `psql "$SLASHOBSERVE_DATABASE_URL"`.
 
 **Symptom:** In the demo, ClickHouse stays unhealthy after you upgrade.
 
-**Cause:** An old demo volume predates the `slashobserve_ro` user or holds another password for it.
+**Cause:** An old demo volume predates the `slashobserve_ro` user or holds a different password for it.
 
 **Solution:** Run `make demo-reset` to recreate the volumes.
 
 **More:** [Quick start](../get-started/quick-start.md#stop-or-reset-the-demo).
 
-### A demo datasource does not answer
+### A demo datasource doesn't answer
 
-**Symptom:** A datasource of the demo reports that it is not answering.
+**Symptom:** A datasource of the demo reports that it isn't answering.
 
-**Cause:** The `es` and `os` datasources answer only on a stack started with `make demo-search`.
+**Cause:** The `es` and `os` datasources answer only on a stack that you started with `make demo-search`.
 
-**Solution:** Run `make demo-check`, which waits up to three minutes for each read and prints `FAIL` with the reason for one that does not answer.
-Use `make demo-search` when you want `es` and `os`.
+**Solution:** Run `make demo-check`, which waits up to three minutes for each read and prints `FAIL` with the reason for a datasource that doesn't answer.
+To get `es` and `os`, run `make demo-search`.
 
 **More:** [Check that every datasource answers](demo.md#check-that-every-datasource-answers).
 
@@ -81,19 +88,19 @@ Use `make demo-search` when you want `es` and `os`.
 
 **Symptom:** The sign-in page shows "The identity provider is unavailable. Try again shortly." and the log has `oidc discovery failed` with `error_code` `oidc_unavailable`.
 
-**Cause:** The server fetches `<issuer>/.well-known/openid-configuration` on the first sign-in attempt, and that call failed or timed out after 10 seconds.
-The issuer setting may also differ from the one the provider reports.
+**Cause:** The server fetches `ISSUER/.well-known/openid-configuration` on the first sign-in attempt, and that call failed or timed out after 10 seconds.
+The issuer setting might also differ from the issuer that the provider reports.
 
 **Solution:** Check that the provider is up and reachable from the server.
-Set `SLASHOBSERVE_OIDC_ISSUER_URL` to the issuer exactly as the provider reports it in its discovery document, because the server compares it exactly.
+Set `SLASHOBSERVE_OIDC_ISSUER_URL` to the issuer exactly as the provider reports it in its discovery document, because the server compares the two values exactly.
 
 **More:** [Check why sign-in fails](../connect/oidc.md#check-why-sign-in-fails).
 
 ## The agent and models
 
-### Prompts answer 503 agent_unavailable
+### Prompts return 503 agent_unavailable
 
-**Symptom:** A prompt answers `503 agent_unavailable`, and the chat shows "No model is connected to this server."
+**Symptom:** A prompt returns `503 agent_unavailable`, and the chat shows "No model is connected to this server."
 
 **Cause:** No model provider is configured, so the built-in agent is off.
 
@@ -106,22 +113,23 @@ In the demo, export the settings and run `make demo` again.
 
 **Symptom:** With a local model, a request fails with `no_tool_call` or `no_progress`.
 
-**Cause:** The agent works only through tools, and the model answered in text instead of calling one.
+**Cause:** The agent works only through tools, and the model answered in text instead of calling a tool.
 
 **Solution:** Check that your model server lists the model as tool-capable.
-Start the server with tool calling turned on when it has such a switch, or try a model that is better at tool calls.
+If the model server has a switch for tool calling, turn it on, or try a model that is better at tool calls.
 
 **More:** [Fix a run that fails with no_tool_call](../connect/local-models.md#fix-a-run-that-fails-with-no_tool_call).
 
 ### A run fails with a provider code
 
-**Symptom:** A turn reads "The dashboard could not be built" or names a failure code such as `provider_auth`, `rate_limited`, `run_timeout` or `budget_exhausted`.
+**Symptom:** A turn reads "The dashboard could not be built" or names a failure code such as `provider_auth`, `rate_limited`, `run_timeout`, or `budget_exhausted`.
 
-**Cause:** The code says where the run stopped; for example `provider_auth` means the model provider refused the server's API key, and `rate_limited` means the provider is limiting requests.
+**Cause:** The code says where the run stopped.
+For example, `provider_auth` means that the model provider refused the server's API key, and `rate_limited` means that the provider is limiting requests.
 
-**Solution:** For `provider_auth`, an Admin replaces the key in **Settings**, **Models**, or in the server's `SLASHOBSERVE_LLM_*` environment, then you try again.
+**Solution:** For `provider_auth`, an Admin replaces the key in **Settings**, **Models**, or in the server's `SLASHOBSERVE_LLM_*` environment, and then you try again.
 For `rate_limited`, wait a minute and try again.
-For `budget_exhausted` and `model_call_limit`, save what was built or continue it, or ask an Admin about the limit.
+For `budget_exhausted` and `model_call_limit`, save what the run built or continue it, or ask an Admin about the limit.
 
 **More:** [When a run fails](../use/chat.md#when-a-run-fails) lists every code with what to do.
 
@@ -131,17 +139,18 @@ For `budget_exhausted` and `model_call_limit`, save what was built or continue i
 
 **Cause:** The agent ended the run without saving a finding, even after one reminder to save it.
 
-**Solution:** Ask a narrower question that names the service and the time range, or retry with `observe retry` or `POST /api/v1/observe/{id}/retry`, which starts over with a fresh run.
+**Solution:** Ask a narrower question that names the service and the time range, or retry with `observe retry` or `POST /api/v1/observe/{id}/retry`, which starts a fresh run.
 
 **More:** [When there is no finding](../use/investigate.md#when-there-is-no-finding) and [When an investigation fails](../concepts/investigate.md#when-an-investigation-fails).
 
 ### An investigation stops at its limit or on a provider error
 
-**Symptom:** An investigation fails with `call_ceiling`, `model_call_limit`, `budget_exhausted`, `rate_limited`, `provider_error` or `call_timeout`.
+**Symptom:** An investigation fails with `call_ceiling`, `model_call_limit`, `budget_exhausted`, `rate_limited`, `provider_error`, or `call_timeout`.
 
 **Cause:** The run reached its call or cost limit, or the model provider failed it.
 
-**Solution:** After a limit, the requester can continue with more calls (`observe continue <request-id>`) or conclude with what the run has (`observe conclude <request-id>`).
+**Solution:** After a limit, the requester can continue with more calls (`observe continue REQUEST_ID`) or conclude with what the run has (`observe conclude REQUEST_ID`).
+Replace `REQUEST_ID` with the ID of the request.
 After a provider failure other than `provider_auth`, the requester can resume where the run stopped.
 
 **More:** [Continue with more calls](../concepts/investigate.md#continue-with-more-calls) and [Resume](../concepts/investigate.md#resume).
@@ -150,11 +159,12 @@ After a provider failure other than `provider_auth`, the requester can resume wh
 
 **Symptom:** A request or an agent run failed, and you want the cause from the server's log.
 
-**Cause:** The server logs a fixed `error_code` and the ids that locate a failure, and never a message from a driver or library.
+**Cause:** The server logs a fixed `error_code` and the IDs that locate a failure, and never a message from a driver or library.
 
-**Solution:** Find the line, read its `error_code` and ids, then look up an agent request with `observe status <id>`.
+**Solution:** Find the line, read its `error_code` and IDs, and then look up an agent request with `observe status ID`.
+Replace `ID` with the ID of the request.
 For an HTTP request, match the `request_id` to the response's `X-Request-Id` header and to the audit event.
-For a failed model call, read the `llm call finished` line, and set `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS=true` only while debugging.
+For a failed model call, read the `llm call finished` line, and set `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS=true` only while you debug.
 
 **More:** [Find out why a request failed](logging.md#find-out-why-a-request-failed) and [Find out why an agent run failed](logging.md#find-out-why-an-agent-run-failed).
 
@@ -166,10 +176,10 @@ For a failed model call, read the `llm call finished` line, and set `SLASHOBSERV
 
 **Cause:** The secret key is missing or changed, a stored row no longer validates, or the address's domain is no longer on the outbound allowlist.
 
-**Solution:** Set `SLASHOBSERVE_SECRET_KEY` back to the key that sealed the credentials, or edit the datasource and enter them again.
+**Solution:** Set `SLASHOBSERVE_SECRET_KEY` back to the key that sealed the credentials, or edit the datasource and enter the credentials again.
 For a row that no longer validates, edit the datasource.
 For the allowlist, allow the domain again or change the address.
-Then choose **Recheck**.
+Then select **Recheck**.
 
 **More:** [Fix a datasource that shows Unavailable](../connect/datasources-in-the-app.md#fix-a-datasource-that-shows-unavailable).
 
@@ -177,18 +187,18 @@ Then choose **Recheck**.
 
 **Symptom:** A ClickHouse datasource shows as unhealthy, or its message says "The ClickHouse user holds a grant that reaches outside systems; revoke it".
 
-**Cause:** The user is not `readonly = 2`, or it holds a grant that reaches outside systems, such as `CREATE TEMPORARY TABLE` or a grant on `FILE`, `URL`, `REMOTE`, `S3` or `MYSQL`.
+**Cause:** The user isn't `readonly = 2`, or it holds a grant that reaches outside systems, such as `CREATE TEMPORARY TABLE` or a grant on `FILE`, `URL`, `REMOTE`, `S3`, or `MYSQL`.
 
-**Solution:** Use `readonly = 2` rather than `1`, because the server sets per-query limits and a user with `readonly = 1` is refused.
+**Solution:** Use `readonly = 2` rather than `1`, because the server sets per-query limits and refuses a user with `readonly = 1`.
 Revoke the grant, whether it was given directly, through a role, or through `SOURCES` or `ALL`.
 
 **More:** [Fix an unhealthy ClickHouse datasource](../connect/clickhouse.md#fix-an-unhealthy-clickhouse-datasource).
 
 ### A metrics query fails on a limit
 
-**Symptom:** A query fails with a message that names a limit it hit, or with `query_timeout`, or the table stops at the server's row limit.
+**Symptom:** A query fails with a message that names a limit that it hit, or with `query_timeout`, or the table stops at the server's row limit.
 
-**Cause:** The server caps every query by time, series and points, and a datasource may set lower caps.
+**Cause:** The server caps every query by time, series, and points, and a datasource can set lower caps.
 
 **Solution:** Add label matchers, aggregate with `sum by (label)`, or narrow the time range.
 
@@ -196,33 +206,34 @@ Revoke the grant, whether it was given directly, through a role, or through `SOU
 
 ### An audit query is refused
 
-**Symptom:** An audit search answers 422 `query_invalid`.
+**Symptom:** An audit search returns 422 `query_invalid`.
 
-**Cause:** The query cannot be read, and the answer carries `start` and `end`, the byte offsets of the problem.
+**Cause:** The server can't read the query, and the response carries `start` and `end`, the byte offsets of the problem.
 
-**Solution:** Fix the span the offsets point to.
-A word the server takes for a misspelled operator, such as `andd`, is searched as text and listed in `warnings`, so correct it when it was meant as an operator.
+**Solution:** Fix the span that the offsets point to.
+The server searches a word that it takes for a misspelled operator, such as `andd`, as text and lists it in `warnings`, so correct the word when you meant it as an operator.
 
 **More:** [Fix a query that is refused](../reference/audit-queries.md#fix-a-query-that-is-refused).
 
 ## Dashboards and observations
 
-### A provisioned file does not become a dashboard
+### A provisioned file doesn't become a dashboard
 
 **Symptom:** The log has `provisioning a file failed` with a file `path` and an `error_code`, or the API lists the file under `errors`.
 
-**Cause:** The file cannot be read, does not parse, or has a query that fails; a file whose dashboard exists keeps its last saved version and shows the message as `last_error`.
+**Cause:** The server can't read the file, the file doesn't parse, or the file has a query that fails.
+A file whose dashboard exists keeps its last saved version and shows the message as `last_error`.
 
 **Solution:** Read the message, fix the file, and wait.
-The server tries a failing file again every 30 seconds, clears the error when the file is fixed, and one failing file never stops the others.
+The server tries a failing file again every 30 seconds and clears the error when you fix the file, and one failing file never stops the others.
 
 **More:** [Fix a file that fails](provisioning.md#fix-a-file-that-fails) and its [error codes](provisioning.md#error-codes).
 
 ### dashboards apply refuses a file
 
-**Symptom:** `observe dashboards apply` fails with a code such as `invalid_spec`, `ambiguous`, `provisioned` or `version_conflict`.
+**Symptom:** `observe dashboards apply` fails with a code such as `invalid_spec`, `ambiguous`, `provisioned`, or `version_conflict`.
 
-**Cause:** Each code names a cause: the Spec fails its checks, the folder holds more than one dashboard with the title, the dashboard comes from the provisioning directory, or a newer version was saved during the apply.
+**Cause:** Each code names a cause: the Spec fails its checks, the folder holds more than one dashboard with the title, the dashboard comes from the provisioning directory, or someone saved a newer version during the apply.
 
 **Solution:** Fix the Spec, rename one of the dashboards, change the provisioning file instead, or apply again.
 
@@ -232,9 +243,9 @@ The server tries a failing file again every 30 seconds, clears the error when th
 
 **Symptom:** **Edit** is missing from the panel menu, or the editor is read-only.
 
-**Cause:** You do not have Edit on the dashboard's folder, you are on a pinned older version, or the panel is a row or a placeholder.
+**Cause:** You don't have Edit on the dashboard's folder, you are on a pinned older version, or the panel is a row or a placeholder.
 
-**Solution:** Ask for Edit on the folder, choose **Open latest version**, or edit a data panel instead.
+**Solution:** Ask for Edit on the folder, select **Open latest version**, or edit a data panel instead.
 
 **More:** [When Edit is missing](../use/edit-panel.md#when-edit-is-missing).
 
@@ -242,17 +253,18 @@ The server tries a failing file again every 30 seconds, clears the error when th
 
 **Symptom:** Saving a panel lists "This panel was rejected:" with each query and its problem, or says "The panel could not be checked right now."
 
-**Cause:** A query is invalid or returns no data, or the check itself failed because a datasource did not answer.
+**Cause:** A query is invalid or returns no data, or the check itself failed because a datasource didn't answer.
 
-**Solution:** Fix the query, or choose **Try again** when a datasource did not answer; your draft stays in place after any refusal.
+**Solution:** Fix the query, or select **Try again** when a datasource didn't answer.
+Your draft stays in place after any refusal.
 
 **More:** [A refused save](../use/edit-panel.md#a-refused-save).
 
 ### The server refuses text you wrote
 
-**Symptom:** A write answers with its usual error code and a `reason`, and the `error` message names the field, such as `title must be at most 200 characters; shorten it`.
+**Symptom:** A write returns its usual error code and a `reason`, and the `error` message names the field, such as `title must be at most 200 characters; shorten it`.
 
-**Cause:** The text breaks a rule on length, characters or content.
+**Cause:** The text breaks a rule on length, characters, or content.
 
 **Solution:** Read the `error` message, find the `reason` in the reason table to see what to remove or shorten, and send the text again.
 
@@ -260,11 +272,11 @@ The server tries a failing file again every 30 seconds, clears the error when th
 
 ### Publishing an observation is refused
 
-**Symptom:** Publishing answers `panel_failed`, `observation_changed`, `rca_limit`, `rca_unchanged`, `snapshot_too_large` or `personal_folder`.
+**Symptom:** Publishing returns `panel_failed`, `observation_changed`, `rca_limit`, `rca_unchanged`, `snapshot_too_large`, or `personal_folder`.
 
-**Cause:** Each code names a cause, such as a panel that could not be frozen, a page that changed while it was frozen, an observation that already has 50 revisions, or one that sits in My Dashboards.
+**Cause:** Each code names a cause, such as a panel that couldn't be frozen, a page that changed while the server froze it, an observation that already has 50 revisions, or an observation that sits in My Dashboards.
 
-**Solution:** Publish again for a changed page, fix or remove the block the answer names, or move the observation to a shared folder.
+**Solution:** Publish again for a changed page, fix or remove the block that the response names, or move the observation to a shared folder.
 
 **More:** [When a publish is refused](../use/observations.md#when-a-publish-is-refused).
 
@@ -272,13 +284,13 @@ The server tries a failing file again every 30 seconds, clears the error when th
 
 ### A webhook stopped sending
 
-**Symptom:** A webhook sends nothing, and its `disabled_reason` is `manual`, `gone`, `failing`, `owner` or `secret_unreadable`.
+**Symptom:** A webhook sends nothing, and its `disabled_reason` is `manual`, `gone`, `failing`, `owner`, or `secret_unreadable`.
 
-**Cause:** An Admin disabled it, the receiver answered `410 Gone`, 50 attempts in a row failed, its owner was deleted or stopped being an Admin, or `SLASHOBSERVE_SECRET_KEY` changed.
+**Cause:** An Admin disabled the webhook, the receiver answered `410 Gone`, 50 attempts in a row failed, its owner was deleted or stopped being an Admin, or `SLASHOBSERVE_SECRET_KEY` changed.
 
-**Solution:** Fix the cause, then enable it with `PATCH` and `enabled: true`.
+**Solution:** Fix the cause, and then enable the webhook with `PATCH` and `enabled: true`.
 After a key change, rotate the secret first.
-It continues from the event it stopped at, and `GET /api/v1/activity` with `since` shows what you may have missed.
+The webhook continues from the event that it stopped at, and `GET /api/v1/activity` with `since` shows what you might have missed.
 
 **More:** [Fix a disabled webhook](../use/webhooks.md#fix-a-disabled-webhook).
 
@@ -288,7 +300,8 @@ It continues from the event it stopped at, and `GET /api/v1/activity` with `sinc
 
 **Cause:** The receiver keeps refusing one event, and a webhook delivers in order.
 
-**Solution:** Skip the oldest event with **Skip stuck event**, `observe webhooks skip <id>` or `POST /api/v1/webhooks/{id}/skip`.
-The call answers `409 nothing_to_skip` when the webhook is not retrying or is disabled, and `409 webhook_busy` while a server is delivering for it, so retry after a few seconds.
+**Solution:** Skip the oldest event with **Skip stuck event**, `observe webhooks skip WEBHOOK_ID`, or `POST /api/v1/webhooks/{id}/skip`.
+Replace `WEBHOOK_ID` with the ID of the webhook.
+The call returns `409 nothing_to_skip` when the webhook isn't retrying or is disabled, and `409 webhook_busy` while a server is delivering for it, so retry after a few seconds.
 
 **More:** [Skip a stuck event](../use/webhooks.md#skip-a-stuck-event).
