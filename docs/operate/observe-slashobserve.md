@@ -13,7 +13,7 @@ The dashboard is an ordinary provisioned dashboard titled **SlashObserve interna
 Make sure you have:
 
 - A datasource with uid `prom` that is a Prometheus scraping the server's `/metrics`.
-  [Scrape it](metrics.md#scrape-it) shows the scrape job.
+  [Scrape the metrics](metrics.md#scrape-the-metrics) shows the scrape job.
 - A [provisioning directory](provisioning.md) on the server, unless you run the Helm chart, which provisions the dashboard by default.
 
 ## Add the dashboard to your server
