@@ -12,12 +12,16 @@ This page helps anyone who can open the app search logs, read a trace and keep a
 
 ## Before you start
 
+Before you start, check the following:
+
 - Every signed-in role from Viewer can use the logs page and the trace view.
 - An Admin has connected a log or trace datasource; see [Connect Loki](../connect/loki.md), [Connect Tempo](../connect/tempo.md), [Connect Jaeger](../connect/jaeger.md) or [Connect ClickHouse](../connect/clickhouse.md).
 - To ask in plain language, the server needs a model; see [LLM providers](../connect/llm-providers.md).
 - To add a search to a dashboard, you need Edit on it.
 
 ## Search logs
+
+To search logs, follow these steps:
 
 1. Choose **Logs** in the sidebar, then a log source.
    A log source is an Elasticsearch, OpenSearch, Loki or ClickHouse datasource.
@@ -32,11 +36,11 @@ This page helps anyone who can open the app search logs, read a trace and keep a
    ```
 
    You see one page of lines, newest first, with a volume chart above them and the fields of the source on the left.
-4. Click a value under **Fields**, or choose **Add filter**, to narrow the search without retyping it.
-5. Click a line to open it, then choose **Show context** to read the lines around it, or **Open trace** to follow it to its trace.
+4. Select a value under **Fields**, or choose **Add filter**, to narrow the search without retyping it.
+5. Select a line to open it, then choose **Show context** to read the lines around it, or **Open trace** to follow it to its trace.
 6. Choose **Copy link** to share the search, **Save search** to keep it, or **Add to dashboard** to turn it into a panel.
 
-If you would rather describe what you want, switch the mode switch to **Write a query**, as [Ask in plain language](#ask-in-plain-language) describes.
+To describe what you want instead, switch the mode switch to **Write a query**, as [Ask in plain language](#ask-in-plain-language) describes.
 Outside a text field, `/` focuses the query and `?` lists the keys of the page, which [Keyboard shortcuts](keyboard-shortcuts.md#logs-page-keys) describes.
 
 ### Choose a source
@@ -46,7 +50,7 @@ Under them it lists the saved logs searches you can view, most recently changed 
 A source or a search opens on its own page.
 
 Each source in the list also shows the services it has seen in the last hour.
-The list shows the first three names and then "+N more", and a click on "+N more" shows the rest, with **Show fewer** to fold them again.
+The list shows the first three names and then "+N more", and selecting "+N more" shows the rest, with **Show fewer** to fold them again.
 A service name opens that source with the service filter applied.
 On logs that is a pill on the field that holds the service, such as `service_name` on Loki, and for traces it is the service filter.
 The box above the list filters the sources by the text in a source name or in a service name, so typing `checkout` leaves the sources that hold a checkout service.
@@ -80,8 +84,8 @@ The mode switch at the top left of the query card has up to three segments.
 
 ClickHouse has no Builder segment, because its query is SQL.
 On Loki the Builder segment is the label browser.
-It lists the labels of the datasource and their values, and a click on a value puts that matcher into the stream selector the query already holds, replacing the value of the same label, so the rest of the query stays as it is.
-On ClickHouse, or when the query has no selector yet, the click inserts the matcher at the cursor.
+It lists the labels of the datasource and their values, and selecting a value puts that matcher into the stream selector the query already holds, replacing the value of the same label, so the rest of the query stays as it is.
+On ClickHouse, or when the query has no selector yet, the selection inserts the matcher at the cursor.
 
 On Elasticsearch and OpenSearch the Builder is a row of chips with an **Add a filter** button.
 A filter picks a field from the index mapping, an operator and a value.
@@ -90,7 +94,7 @@ The page suggests values from the newest lines of the time range.
 Choosing a filter or removing a chip rewrites the query and runs it.
 
 The Builder shows only a flat list of clauses joined by `and`, with `not` in front of a single field match.
-A query with an `or` at the top, a group, a form prefix or text that does not parse greys the segment, which says "The builder cannot show this query. Edit it as KQL."
+A query with an `or` at the top, a group, a form prefix or text that does not parse grays out the segment, which says "The builder cannot show this query. Edit it as KQL."
 **Edit as KQL** in the Builder switches to the text without changing it.
 The page opens in the language segment when the address carries a query.
 
@@ -150,7 +154,7 @@ The editor highlights JSON as soon as the text starts with `{`.
 #### KQL on Elasticsearch and OpenSearch
 
 The server parses a strict subset of Kibana KQL and refuses the rest with a message at the offset of the construct.
-A query that Kibana accepts may therefore not paste.
+A query that Kibana accepts might therefore not paste.
 
 The query box shows the same check as you type.
 It puts a caret under the offending character, says the problem in plain words and, when one edit makes the query valid, shows a button that applies it.
@@ -176,7 +180,7 @@ These constructs are refused:
 Details of what the parser accepts:
 
 - Inside a quoted value, `\n`, `\t` and `\r` stand for a newline, a tab and a carriage return, `\"` for a quote and `\\` for a backslash.
-- A query may hold 200 terms, and the values of one `field:(a or b or ...)` list count separately, up to 5,000, so a large multi-value selection still parses.
+- A query can hold 200 terms, and the values of one `field:(a or b or ...)` list count separately, up to 5,000, so a large multi-value selection still parses.
 - Date math in a range value, such as `@timestamp >= now-15m`, is passed to the cluster as written, so the server cannot lint it.
 - A field the mapping does not have is reported as a warning in lint, and the query still runs.
 
@@ -258,9 +262,9 @@ The volume strip above the lines counts every line the query matches over the wh
 Hover a bar, or focus the strip and walk it with the arrow keys, to see the time and the count for each level in that bucket.
 
 The level chips above the bars show a count for each level.
-A click on a chip shows only that level in the bars and in the lines of the page you are on, with a note "Showing only Error lines" beside **Sort**, and the other chips dim.
-Click the chip again, or **All**, to show every level.
-Shift-click, Cmd-click or Ctrl-click a chip to add that level to the set or take it out, so you can show Error and Warning together or hide only Info.
+Selecting a chip shows only that level in the bars and in the lines of the page you are on, with a note "Showing only Error lines" beside **Sort**, and the other chips dim.
+Select the chip again, or **All**, to show every level.
+Hold Shift, Cmd or Ctrl and select a chip to add that level to the set or take it out, so you can show Error and Warning together or hide only Info.
 The selection is the `levels` parameter of the address, so a copied link keeps it.
 The count of the chips and the query do not change.
 The chips filter the lines already loaded, not the query, so another page can hold lines of the hidden level.
@@ -269,6 +273,8 @@ To search for a level, add a filter.
 Levels such as `err`, `fatal` and `critical` count as errors, `warn` as warnings, `info` and `notice` as info, and anything else, or no level, as other.
 
 ### Zoom to a time
+
+To zoom to a time, follow these steps:
 
 1. Drag across the strip to select a time.
 2. Choose **Zoom to selection** to narrow the time range to it, or **Clear** to drop the selection.
@@ -323,7 +329,7 @@ When the count times out, the column says so with **Retry** and suggests a short
 
 ### Keep or drop the lines that have a value
 
-Click a value to keep only the lines that have it, or its exclude button to drop them.
+Select a value to keep only the lines that have it, or its exclude button to drop them.
 The page rewrites the query and runs it, so **Back** returns to the previous one.
 
 - On Elasticsearch and OpenSearch the page adds a KQL clause.
@@ -386,7 +392,7 @@ Live tail replaces the lines and hides the bar.
 
 ## Open a line
 
-Click a line, or focus it and press Enter, to open its details.
+Select a line, or focus it and press Enter, to open its details.
 Press `j` and `k` in the list to move to the next and previous line, and press `j` with nothing focused to land on the first line.
 Only one line is a Tab stop, the one you last had focus on, so Tab crosses the list in one press.
 Press Escape to close the details and return to the line.
@@ -445,6 +451,8 @@ The MCP tool `log_context` does the same for an agent.
 
 **Live tail** shows new lines as they arrive, without rerunning the query by hand.
 
+To follow new lines, follow these steps:
+
 1. Run a query.
 2. Choose **Live tail** in the top bar.
 3. Watch the lines arrive.
@@ -457,7 +465,7 @@ The page keeps the newest 1,000 lines of the last 5 minutes and drops older ones
 
 Scrolling up with the wheel, a touch, the keyboard or the scrollbar pauses the list, so it stops moving under the pointer.
 The list growing as lines arrive never pauses it, and a button counts what arrived meanwhile.
-**Jump to newest**, **Resume** or scrolling back to the bottom resumes it.
+The button, which reads like "3 new lines, jump to newest", or scrolling back to the bottom resumes it.
 A "New since" divider then marks where the lines that arrived during the pause begin, and a screen reader reads each of them as "new".
 
 A tail stops when you press **Stop live tail**, when the query, a filter or the time range changes, or when the server cannot run the query.
@@ -470,7 +478,7 @@ The page reads `GET /api/v1/datasources/{uid}/tail?query=...` on a Loki, ClickHo
 The stream sends Server-Sent Events, polls the datasource every second and ends after 30 minutes.
 [Live tail over HTTP](#live-tail-over-http) lists what a script can read from the same stream.
 
-- You may hold 5 tails at a time.
+- You can hold 5 tails at a time.
 - A tail reconnects by itself after a dropped connection or at the server's 30 minute limit, from the newest line it already holds, so no line is lost or repeated.
   The status line reads "Reconnecting" until the stream is back.
 - A tail closes its stream once the page has been hidden for 15 seconds, so a tab in the background does not hold one of your 5 tails, and opens it again from the newest line when you return.
@@ -565,6 +573,8 @@ Without one, the Write a query segment is disabled and says "Add a model key to 
 
 ### Ask on the logs page
 
+To ask on the logs page, follow these steps:
+
 1. Switch the mode switch at the top left of the query card to **Write a query**.
 2. Write a question and press Enter or **Write query**.
    Shift+Enter adds a line, and Esc cancels a question that is still running.
@@ -586,6 +596,8 @@ This browser keeps the recent questions, apart from the chat's.
 
 With a model configured, the trace search has the same toggle at the top left of the query card, with the question field beside it.
 The toggle reads **TraceQL** and **Write a query** on Tempo, **Search** and **Write a query** on Jaeger, and on ClickHouse **Search**, **SQL** and **Write a query**.
+
+To ask on the trace search, follow these steps:
 
 1. Switch to **Write a query**, or press Ctrl+I or Cmd+I.
 2. Write a question and press Enter.
@@ -611,6 +623,8 @@ Switching to another source drops the question, because it was answered for the 
 Without a model, the page stays in Query, and the Ask side of the toggle is disabled.
 
 ### What Ask writes
+
+The query language depends on the datasource:
 
 - On Loki it writes LogQL.
 - On ClickHouse logs it writes ClickHouse SQL.
@@ -644,6 +658,8 @@ When the model cannot write a query for the question, or the fixed query still f
 
 ### Limits on questions
 
+These limits apply to questions:
+
 - Each person can have 3 questions in flight and ask 60 questions per clock hour.
 - After the 60th question the answer says to wait, with the minutes left in the hour.
 - A service-account key counts the same way.
@@ -658,10 +674,12 @@ When the model cannot write a query for the question, or the fixed query still f
 A trace opens at `/t/<trace id>?ds=<datasource uid>`.
 Use it to see where a request spent its time, which span failed, and what the service logged while it ran.
 
+To read a trace, follow these steps:
+
 1. Open a trace from a row of the [trace search](#trace-search), from **Open trace** on a log line, or from a traces panel.
 2. Read the summary under the title.
    It gives the duration, the number of spans, services and errors, the start time, and the slowest service on the critical path with the time it spent there.
-3. Click a span in the waterfall to read its details in the side panel.
+3. Select a span in the waterfall to read its details in the side panel.
 4. Choose **Logs for this trace** in the top bar to read what the services logged.
 
 The title in the top bar reads **Traces / <source> / <root service> <root span>**, such as **Traces / Tempo / frontend POST /checkout**.
@@ -690,17 +708,17 @@ The controls above and beside the waterfall:
   The chain starts at the span that finishes last and includes a span that outlives its parent or starts after the parent ended, such as work the parent started and did not wait for.
 - **Errors only** dims every span that neither failed nor contains a failed span.
 - **Collapse all** folds every span with children, and **Expand all** opens them again.
-- The services legend lists each service with its colour and span count.
-  Click a service to dim its spans, and click it again to show them.
+- The services legend lists each service with its color and span count.
+  Select a service to dim its spans, and select it again to show them.
 - The overview strip above the ruler draws the whole trace in one line per span, on the same time columns as the ruler, so a span has the same x in both.
   Drag on it, or on the ruler, to zoom the time axis to that window, and **Reset zoom** shows the whole trace again.
 
 The ruler steps by 1, 2, 2.5 or 5 times a power of ten, so its labels are round numbers, also after you zoom, when the first label is then not at the left edge.
-A very short window shows three round labels, or two or one on a narrow ruler, rather than its two edges.
+A very short window shows three round labels, or two or one on a narrow ruler, instead of its two edges.
 
 ### Span details
 
-A click on a span shows its details in the side panel on the right, or inline under the span on a screen narrower than 900 pixels.
+Selecting a span shows its details in the side panel on the right, or inline under the span on a screen narrower than 900 pixels.
 The details list these, in order:
 
 - the service and the span's kind (server, client, producer, consumer or internal);
@@ -754,7 +772,7 @@ The row carries their count, their total and slowest durations and how many fail
 
 A trace over 20,000 spans opens with its earliest 20,000 spans by start time.
 A banner says how many the trace holds and that the rest are not loaded, and **Critical path** is off for it, because the path needs every span.
-When Tempo did not search every block, a banner says that some spans may be missing.
+When Tempo did not search every block, a banner says that some spans might be missing.
 
 ### Export and share
 
@@ -774,13 +792,15 @@ A trace opened without a known source shows **Search traces** in the top bar ins
 The trace search finds traces by service, span name, minimum and maximum duration, and errors only.
 Use it to find the slow or failing requests of a service, then open one in the trace view.
 
+To search for traces, follow these steps:
+
 1. Open **Traces** in the sidebar, then a trace source: a Tempo, Jaeger or ClickHouse datasource.
    The server decides which datasources the page and `observe traces` can search, and reports it as `trace_search` in `GET /api/v1/datasources`.
 2. Fill in **Service**, **Span name**, a duration or **Errors only**, or leave them empty.
 3. Press **Search traces**, or Ctrl+Enter or Cmd+Enter.
    The search also runs as soon as the page opens, with the fields the address carries, or with none.
 4. Read the table, slowest first.
-   Click the **Started** time of a trace, or its dot in the scatter, to open it.
+   Select the **Started** time of a trace, or its dot in the scatter, to open it.
 
 Each trace source has its own page at `/traces/<datasource uid>`.
 The title names the source and its language.
@@ -804,7 +824,7 @@ A trace matches when a span that also fits the service and span name is that lon
 A span name with a minimum of `1s` therefore finds nothing when that span runs for 100 ms, even if a later span makes the whole trace slower.
 
 On ClickHouse and Jaeger the **Service** field is a box with the services in `otel_traces` or in Jaeger.
-Open it for the list, type to narrow it, or type a name that is not listed.
+Open it for the list, enter text to narrow it, or enter a name that is not listed.
 Once it holds a service, the clear button at its end empties it.
 Press **Search traces**, or Enter in Service, Span name or a duration field, to run it.
 
@@ -888,7 +908,7 @@ Its query is SQL with `format: "table"` that returns these columns:
 
 A count line above the results says how many traces are on the page.
 A scatter above the table plots each trace's duration over time on a log scale, red for traces with errors, with the p95 as a dashed line.
-A dot opens its trace on click, and hovering a dot highlights its row.
+A dot opens its trace when you select it, and hovering a dot highlights its row.
 The dots are not keyboard stops, so Tab goes straight to the table, where each trace has one link.
 
 That p95 is of every trace the search matches in the range, not only the listed ones, so a service filter changes it.
@@ -925,6 +945,8 @@ That panel holds the TraceQL on Tempo, or on ClickHouse a query for the spans of
 
 #### What each source puts in a row
 
+Each source fills a row differently:
+
 - ClickHouse lists each trace that has a matching span as a whole: the root span's service and name, the number of spans in the whole trace, and the full length of the trace from its first start to its last end, so a row agrees with the trace it opens.
   With a filter set, a smaller "N matching" under the span count says how many of those spans matched.
 - Jaeger shows the root span of each trace with the span and error span counts of the whole trace, from the summary Jaeger keeps for it.
@@ -935,7 +957,7 @@ That panel holds the TraceQL on Tempo, or on ClickHouse a query for the spans of
 
 Whenever a page of traces is full and more matches wait on the next pages, ClickHouse, Jaeger and Tempo show the same **Partial** note above the chart, naming the order of the list: newest first on Tempo and Jaeger, and the table's sort on ClickHouse, slowest first by default.
 The chart then spans the times of the traces shown instead of the whole range.
-The line above the table says what a click on a column sorts: all matching traces on ClickHouse, which sorts on the server, and only the page on the other sources.
+The line above the table says what selecting a column sorts: all matching traces on ClickHouse, which sorts on the server, and only the page on the other sources.
 
 #### Partial results on Tempo
 
@@ -945,15 +967,15 @@ There are two causes.
 - The page filled up.
   The note says "This page shows 50 traces, newest first", because the server asks Tempo for the most recent matches first, and a reload shows the same traces.
   It adds `with (most_recent=true)` unless the TraceQL carries its own `with` hints.
-- Tempo stopped at its time limit, so some matching traces may be missing.
+- Tempo stopped at its time limit, so some matching traces might be missing.
 
 On a long range the server searches Tempo newest first in growing windows, the last hour, then the two hours before it, then four, and so on.
 It stops once the page is full, so a broad search costs about as much as the newest window that fills it.
 
 When the 15 second query limit comes before the range is covered, the server returns the traces it found as a partial result instead of a timeout.
 The note says these are the newest matches it found and **Next** searches further back.
-When it found none, the page says Tempo stopped at its time limit before it found a trace, rather than that nothing matched.
-The explore query and `query_instant` return the same result with `meta.partial` set and the note that some matches may be missing, which `observe traces --ask` prints under the table.
+When it found none, the page says Tempo stopped at its time limit before it found a trace, instead of saying that nothing matched.
+The explore query and `query_instant` return the same result with `meta.partial` set and the note that some matches might be missing, which `observe traces --ask` prints under the table.
 The scatter then plots only the times the found traces cover, so a full page that sits in a few seconds is not squeezed against the edge of the range.
 
 #### Count spans over time
@@ -983,6 +1005,7 @@ The page and size are in the address as `page` and `size`, and sorting a column 
 ### Compare selected traces
 
 Use a selection to find what the slow or failing traces have in common.
+To compare selected traces, follow these steps:
 
 1. Drag across the duration scatter to select traces by time and duration.
    The dots outside the selection fade, and the selection's start, end and duration floor are handles that the arrow keys move.
@@ -1016,10 +1039,12 @@ It stores these:
 
 A range written like that stays relative, so the search opens on the latest hour and not on the hour it was saved in.
 
+To save a search, follow these steps:
+
 1. Run the search on the logs page, the trace search or the metrics page.
 2. Choose **Save search** in the top bar.
 3. Enter a title and choose a folder.
-   The title starts as the query with all of it selected, so typing a name replaces it.
+   The title starts as the query with all of it selected, so entering a name replaces it.
 4. Save it.
    To open it again, choose **Saved searches** next to it, or open it from the Logs, Traces or Metrics list or from a folder.
 
@@ -1048,7 +1073,7 @@ The folder list offers only the folders where you can create, and a refused save
 On the trace search, **Save search** is disabled and says why when you cannot create in any folder.
 Without a folder a search goes to your My Dashboards, and a service account saves it in General.
 
-- Everyone who can view the folder can open the search, and the folder's permissions decide who may change it, as [Folders](../teams/folders.md) describes.
+- Everyone who can view the folder can open the search, and the folder's permissions decide who can change it, as [Folders](../teams/folders.md) describes.
 - Renaming, moving, changing what it searches and deleting a saved search need Edit on it, and a move needs Edit on the target folder too.
 - A search cannot move into a personal folder, because that would make it private without asking.
   Save it there instead.
@@ -1074,12 +1099,14 @@ The server answers 422 `invalid_saved_search` with the rule in `error` when a sa
 | Field | Rule |
 | --- | --- |
 | `title` | At most 120 characters. |
-| `query` | Not blank, at most 8,000 characters, no NUL character. It may span lines. |
+| `query` | Not blank, at most 8,000 characters, no NUL character. It can span lines. |
 | `columns` | At most 20 names of a logs search, each 1 to 256 characters with no comma or control character. |
 | Trace filters | Only `service`, `span`, `min`, `max` and `errors`. `service` and `span` are at most 200 characters with no control character, and `min` and `max` are durations such as `250ms` or `2s`. |
 | `from`, `to` | At most 64 characters. |
 
 ### Saved searches over HTTP
+
+These routes manage saved searches:
 
 - `POST /api/v1/saved-searches` saves a search.
 - `GET /api/v1/saved-searches` lists the ones in the folders you can view.
@@ -1129,6 +1156,8 @@ The same list and filter box apply, and a service opens the trace search on that
 
 ### Limits and roles
 
+These limits and roles apply:
+
 - Every signed-in role from Viewer can use the logs page, the trace view, the trace search and Ask.
 - Each query stops after 15 seconds and returns at most 1,000 rows.
 - The queries run on the server, so datasource credentials never reach the browser.
@@ -1171,12 +1200,12 @@ Each field says whether its counts are exact or come from a sample of the newest
 
 The counting differs by datasource.
 
-- On Loki the index labels of the matched streams are counted exactly from the index volume API, in bytes rather than lines, so those fields carry `unit: bytes`.
+- On Loki the index labels of the matched streams are counted exactly from the index volume API, in bytes, not lines, so those fields carry `unit: bytes`.
   Parsed fields (`kind: field`) and structured-metadata fields (`kind: metadata`, the detected fields that no parser produced) are counted from the newest 1,000 lines by default, up to 5,000.
 - Those Loki lines are read from the newest five minutes first and then from windows twice as wide further back, until the sample is full.
   Loki's detected fields are asked for over only the time the sample covers, so a week does not have to be read whole.
   When time runs short, the fields are counted over the lines read so far, and `lines_sampled` and the note under each field say how many.
-- The Loki sample starts at once, beside the index label counts rather than after them.
+- The Loki sample starts at once, beside the index label counts instead of after them.
   An index label whose count does not finish in time is counted over the sample instead, with `exact: false` and no unit, and its note says "Counted over the newest N lines".
   A slow index still leaves every field with counts.
 - On ClickHouse every field is counted exactly with one `GROUP BY` per field.
@@ -1241,12 +1270,13 @@ Each page has an HTTP route, and most have a CLI command and an MCP tool.
 Scripts run the same queries as the page with `POST /api/v1/datasources/{uid}/query` and a service-account key:
 
 ```sh
-curl -fsS -X POST "$OBSERVE_SERVER/api/v1/datasources/<datasource uid>/query" \
+curl -fsS -X POST "$OBSERVE_SERVER/api/v1/datasources/DATASOURCE_UID/query" \
   -H "Authorization: Bearer $OBSERVE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"query":"{service_name=\"checkout\"}","kind":"instant","from":"now-15m","to":"now","limit":100}'
 ```
 
+In this command, `OBSERVE_SERVER` is the address of your server, `OBSERVE_TOKEN` is a service-account key, and `DATASOURCE_UID` is the uid of the datasource.
 The request takes these fields.
 
 | Field | Meaning |
@@ -1276,10 +1306,11 @@ A cursor sent without it, or with another, is refused with a message naming the 
 `GET /api/v1/datasources/{uid}/services` lists the services a Loki, Tempo, Jaeger, ClickHouse, Elasticsearch, OpenSearch or Prometheus datasource has seen over a recent window, with the label, column or attribute that holds them:
 
 ```sh
-curl -fsS "$OBSERVE_SERVER/api/v1/datasources/<datasource uid>/services?signal=logs&window=1h" \
+curl -fsS "$OBSERVE_SERVER/api/v1/datasources/DATASOURCE_UID/services?signal=logs&window=1h" \
   -H "Authorization: Bearer $OBSERVE_TOKEN"
 ```
 
+In this command, `DATASOURCE_UID` is the uid of the datasource.
 The answer has `datasource`, `signal`, `field`, `window_seconds`, `services` and `truncated`.
 
 - `field` is the one the server reads as the service.
@@ -1326,7 +1357,7 @@ It takes `query`, `from` (the last 10 seconds by default), `limit` (1 to 1,000, 
 - A `: ping` comment arrives every 15 seconds.
 - It sends `event: error` with a `code` and an `error` when it cannot continue.
 - It ends after 30 minutes.
-- A person or key may hold 5 tails, and the server 200.
+- A person or key can hold 5 tails, and the server 200.
   Beyond that the answer is 429 or 503 `too_many_streams`.
 
 #### Ask over HTTP
@@ -1334,12 +1365,13 @@ It takes `query`, `from` (the last 10 seconds by default), `limit` (1 to 1,000, 
 Scripts ask a question with `POST /api/v1/datasources/{uid}/draft-query`:
 
 ```sh
-curl -fsS -X POST "$OBSERVE_SERVER/api/v1/datasources/<datasource uid>/draft-query" \
+curl -fsS -X POST "$OBSERVE_SERVER/api/v1/datasources/DATASOURCE_UID/draft-query" \
   -H "Authorization: Bearer $OBSERVE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"question":"checkout errors","from":"now-1h","to":"now"}'
 ```
 
+In this command, `DATASOURCE_UID` is the uid of the datasource.
 The answer has `query`, `language` (`logql`, `clickhouse_sql`, `traceql` or `filters`), `trace_filters`, `explanation` and `warnings`.
 A ClickHouse datasource needs `"signal":"logs"` or `"signal":"traces"`.
 
@@ -1356,6 +1388,8 @@ A ClickHouse datasource needs `"signal":"logs"` or `"signal":"traces"`.
 | 404 | `not_found` | The datasource does not exist. |
 
 ## See also
+
+These pages relate to this one:
 
 - [Metrics](metrics.md) is the same page for PromQL.
 - [Keyboard shortcuts](keyboard-shortcuts.md#logs-page-keys) lists the keys of the logs page, the trace search and the trace view.
