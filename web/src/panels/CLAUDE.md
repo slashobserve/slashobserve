@@ -1,8 +1,7 @@
 # Panels
 
-- `PanelBody` prepares frames (`prepareFrames`), resolves field config, merges display defaults and lazy-loads the renderer.
 - Each type has `src/panels/<type>/manifest.ts` and is switched on only there; `src/panels/index.test.ts` checks the manifests against the schema.
-- Panel states are `data-state` on the panel `article` and threshold states `data-threshold`; tests read both.
+- Panel states are `data-state` (`dashboards/panel-chrome.tsx`) and threshold states `data-threshold`; tests read both.
 - One source per decision, never a second copy:
   - field features: `createFieldResolver`, `displayValue` and `effectiveColorMode` (`field-config/`);
   - display defaults: `displayWithDefaults` and the accessors in `src/spec/defaults.ts`, never a renderer's own fallback;
@@ -13,7 +12,7 @@
 - Every drawn time goes through `zonedDateTime`, `zonedDateTimeMs`, `zonedTimeValue`, `timeLabel` or `timeTicks` with the `zone` from `displayZone`; the zone changes only what is drawn, never the data request.
 - A display key whose absent value must keep the old look has no entry in `spec/schema/defaults.json`.
 - Gradients are always drawn flat; `pkg/grafana` relies on this to treat `gradientMode` and `fillGradient` as cosmetic.
-- Transforms are pure, never mutate their input frames and never throw; each is one file under `transforms/`, one `case` in `applyTransform` and one `transformSpecs` entry in `pkg/grafana/transforms.go`.
+- Transforms are pure, never mutate their input frames (`transforms.test.ts`) and never throw; a new one adds a `case` in `applyTransform` and a `transformSpecs` entry in `pkg/grafana/transforms.go`.
 - `prepareFrames` stays synchronous; `useGazetteers` loads what lookups need first.
 - `shapeNulls` (`timeseries/gaps.ts`) runs before the chart, so tooltip rows stay indexed like the plotted x values.
 - A threshold color always comes with an icon and a word, and a stat's `colorMode: value` never colors the digits or the word (WCAG 1.4.3).
