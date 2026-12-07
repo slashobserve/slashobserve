@@ -89,6 +89,21 @@ describe("run record", () => {
     [{ intent: "ask", base_version: 3, result_kind: "answer" }, "Ask"],
     [{ intent: "ask", base_version: null, result_kind: "none" }, "Ask"],
     [{ intent: "ask", base_version: 3, result_kind: "none" }, "Ask"],
+    [
+      {
+        intent: "ask",
+        base_version: null,
+        result_kind: "none",
+        build: {
+          saves: 1,
+          panels: 1,
+          planned_panels: 3,
+          title: "Checkout",
+          updated_at: "2026-11-25T14:00:30Z",
+        },
+      },
+      "Build",
+    ],
     [{ intent: "apply", base_version: 3, result_kind: "proposal" }, "Revise"],
     [{ intent: "apply", base_version: 3, result_kind: "none" }, "Revise"],
     [

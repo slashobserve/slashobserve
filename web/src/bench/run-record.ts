@@ -15,6 +15,7 @@ export function runKindOf(
   request: Pick<AgentRequest, "result_kind" | "intent" | "base_version"> & {
     kind?: AgentRequest["kind"] | undefined
     proposal_id?: string | null | undefined
+    build?: AgentRequest["build"] | undefined
   }
 ): RunKind {
   if (request.kind === "investigate") return "Investigate"
@@ -23,6 +24,7 @@ export function runKindOf(
   if (request.proposal_id != null || request.result_kind === "proposal")
     return "Revise"
   if (
+    request.build != null ||
     request.result_kind === "version" ||
     request.result_kind === "partial_version"
   )
