@@ -47,6 +47,8 @@ func (s *Set) Add(t Target) {
 	p := s.open(t.Dir)
 	if t.Workspace.ID == workspace.Default().ID {
 		p.skip = s.skip
+	} else {
+		p.ownFolder = true
 	}
 	s.by[t.Workspace.ID] = p
 }
