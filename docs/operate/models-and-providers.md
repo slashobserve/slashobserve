@@ -120,7 +120,7 @@ The fetched lists follow these rules:
 - While a run cost limit or a daily cost limit is set, in the environment or in the workspace settings, the server doesn't offer a fetched model that has no price in the [price table](../connect/llm-providers.md#price-a-model-that-is-not-in-the-table), and refuses it.
   This holds for the server's provider and for added providers.
   Without a limit, the model stays usable.
-  A server whose price table must cover every listed model, because a cost limit is set, only has to price the models that you enter: the server doesn't check fetched ones at start, and leaves them out of the catalogue.
+  A server whose price table must cover every listed model, because a cost limit is set, only has to price the models that you enter: the server doesn't check fetched ones at start, and leaves them out of the catalog.
 
 ## Pick a model
 
@@ -175,7 +175,7 @@ A run that claims a provider that was removed meanwhile, or whose key can't be r
 ## Replay a provider in tests
 
 With `SLASHOBSERVE_LLM_PROVIDER=replay`, the server records a run on an added provider's model with that provider's model and effort, and replays the same script.
-Tests can then exercise the picker and the catalogue without calling a real provider.
+Tests can then exercise the picker and the catalog without calling a real provider.
 
 ## See also
 
