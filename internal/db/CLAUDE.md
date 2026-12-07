@@ -35,10 +35,8 @@
   The default workspace keeps the key servers before workspaces used (`workspace.Qualify`), so a rolling upgrade's old and new servers still exclude each other (`TestLockKeysOfTwoWorkspacesNeverMeet`).
 - `Config.TestWorkspace` is set only by `dbtest`, so a test may pass `t.Context()`; `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every production `context.Background` and `context.TODO` with its reason, since tests cannot catch one.
 - `dbtest.New` runs the app role step, so a test that creates a table afterwards grants it to `d.AppRole()` (or runs `EnsureAppRole` again) before using it through the pool; `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser.
-- `workspace_members` holds each person's role per workspace, and a person with no membership has no role there and no principal (`GetUserPrincipal` joins it); the `workspace_members_personal_folder` trigger makes their personal folder in the membership's workspace.
+- `workspace_members` holds each person's role per workspace, and a person with no membership has no role there and no principal (`GetUserPrincipal` joins it).
   `users.role*` stay only as a copy of the first workspace's membership (`MirrorFirstWorkspaceMembership`, called by `auth.Service.writeRole`); read the membership, never them.
-- `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the statement's workspace's General (the first workspace's on the owner path), so a workspace needs its General folder made with it.
-- Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together.
 
 ## Spec-derived SQL functions
 
