@@ -104,7 +104,10 @@ export function DashboardTopRow({
         <h1
           aria-current="page"
           title={title}
-          className="max-w-[40ch] min-w-[8ch] truncate text-[13px] font-medium"
+          className={cn(
+            "max-w-[40ch] min-w-[8ch] truncate text-[13px] font-medium",
+            narrow && "sr-only"
+          )}
         >
           {title}
         </h1>
