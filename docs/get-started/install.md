@@ -72,7 +72,7 @@ Before you deploy with Docker, make sure that you have the following:
 2. Pull the image:
 
    ```sh
-   docker pull ghcr.io/slashobserve/slashobserve:0.1.6
+   docker pull ghcr.io/slashobserve/slashobserve:0.1.7
    ```
 
 3. Write the settings to an env file such as `slashobserve.env`.
@@ -113,7 +113,7 @@ Before you deploy with Docker, make sure that you have the following:
      -p 127.0.0.1:8080:8080 \
      --env-file slashobserve.env \
      -v "$PWD/datasources.yaml:/etc/slashobserve/datasources.yaml:ro" \
-     ghcr.io/slashobserve/slashobserve:0.1.6
+     ghcr.io/slashobserve/slashobserve:0.1.7
    ```
 
 ## Verify installation

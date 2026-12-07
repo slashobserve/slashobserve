@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can change between minor releases.
 
-## [Unreleased]
+## [0.1.7] - 2026-12-07
 
 This release has breaking changes.
 A 0.1.6 database upgrades in place: migrations 00006 to 00054 run on the first start.
@@ -1136,6 +1136,7 @@ First public release.
   `make demo` and `docker compose -f deploy/compose/compose.yaml up -d --wait` start a local demo stack with Dex, Prometheus, ClickHouse, a demo shop and sample history from the published images.
   The demo is for local use only, with fixed logins and published ports bound to 127.0.0.1.
 
+[0.1.7]: https://github.com/slashobserve/slashobserve/releases/tag/v0.1.7
 [0.1.6]: https://github.com/slashobserve/slashobserve/releases/tag/v0.1.6
 [0.1.5]: https://github.com/slashobserve/slashobserve/releases/tag/v0.1.5
 [0.1.4]: https://github.com/slashobserve/slashobserve/releases/tag/v0.1.4
