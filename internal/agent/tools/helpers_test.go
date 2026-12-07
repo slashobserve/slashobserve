@@ -35,7 +35,17 @@ type decodeProbe struct {
 	Nested struct {
 		A string `json:"a"`
 	} `json:"nested"`
-	Skipped string `json:"-"`
+	Items []struct {
+		Text string `json:"text"`
+		Deep *struct {
+			N int `json:"n"`
+		} `json:"deep"`
+	} `json:"items"`
+	ByName map[string]struct {
+		V string `json:"v"`
+	} `json:"by_name"`
+	Raw     json.RawMessage `json:"raw"`
+	Skipped string          `json:"-"`
 	Plain   string
 	hidden  string
 	embeddedProbe
@@ -68,7 +78,11 @@ func TestDecodeInputNamesWhatIsWrongWithTheInput(t *testing.T) {
 		{`{"on":[]}`, `field "on" must be a boolean, not an array`, false},
 		{`{"ratio":true}`, `field "ratio" must be a number, not a boolean`, false},
 		{`{"nested":"x"}`, `field "nested" must be an object, not a string`, false},
-		{`{"nested":{"b":1}}`, `unknown field "b"`, false},
+		{`{"nested":{"b":1}}`, `unknown field "nested.b"; nested takes a`, false},
+		{`{"items":[{"text":"x"},{"txt":"y"}]}`, `unknown field "items[1].txt"; items[1] takes deep and text`, false},
+		{`{"items":[{"deep":{"m":1}}]}`, `unknown field "items[0].deep.m"; items[0].deep takes n`, false},
+		{`{"by_name":{"k":{"w":"x"}}}`, `unknown field "by_name.k.w"; by_name.k takes v`, false},
+		{`{"raw":{"anything":1},"items":[]}`, "", false},
 	} {
 		var dst decodeProbe
 		res, ok := decodeInput(json.RawMessage(tc.input), &dst)
@@ -146,6 +160,23 @@ func TestSentBackStepsSayWhyACallWasSentBack(t *testing.T) {
 	}
 	if got := errorStep("get_run", codeInvalidRequest); got != "The get_run call was sent back for a fix" {
 		t.Errorf("step = %q", got)
+	}
+	for _, tc := range []struct {
+		message string
+		want    string
+	}{
+		{"markdown must be at most 4000 characters", "The save_finding call was sent back for a fix: a value was too long (markdown must be at most 4000 characters)"},
+		{`unknown field "claims[0].foo"; claims[0] takes text`, `The save_finding call was sent back for a fix: it used an option the tool does not take (unknown field "claims[0].foo"; claims[0] takes text)`},
+		{"something else", "The save_finding call was sent back for a fix: something else"},
+		{"", "The save_finding call was sent back for a fix"},
+	} {
+		if got := callErrorStep("save_finding", errorBody{Code: codeInvalidRequest, Message: tc.message}); got != tc.want {
+			t.Errorf("step for %.50q = %q, want %q", tc.message, got, tc.want)
+		}
+	}
+	long := callErrorStep("save_finding", errorBody{Code: codeInvalidRequest, Message: strings.Repeat("x", 1000)})
+	if len(long) > len("The save_finding call was sent back for a fix: ")+maxStepMessageBytes+len("...") {
+		t.Errorf("a long message makes a step of %d bytes", len(long))
 	}
 }
 

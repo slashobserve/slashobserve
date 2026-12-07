@@ -49,7 +49,7 @@ func TestADraftWarnsAboutQueriesThatReadEverything(t *testing.T) {
 func TestAReadTimeRangeIsBoundedAndOrdered(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
-	rng, _, ok := resolveRange("", "", now)
+	rng, _, ok := resolveRange("", "", "", now)
 	if !ok || !rng.From.Equal(now.Add(-time.Hour)) || !rng.To.Equal(now) {
 		t.Errorf("default range = %+v", rng)
 	}
@@ -60,7 +60,7 @@ func TestAReadTimeRangeIsBoundedAndOrdered(t *testing.T) {
 		{"now", "now-1h", "from must be before to"},
 		{"now-40d", "now", "the time range must be at most 31 days"},
 	} {
-		_, res, ok := resolveRange(tc.from, tc.to, now)
+		_, res, ok := resolveRange("", tc.from, tc.to, now)
 		if ok || !strings.HasPrefix(errorOf(t, res).Message, tc.want) {
 			t.Errorf("%s..%s: %+v", tc.from, tc.to, res)
 		}
