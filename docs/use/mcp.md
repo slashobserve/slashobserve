@@ -38,7 +38,7 @@ The **Connect an agent** button on the [Agent Studio](agents.md) shows the Claud
    Claude Code opens your browser.
 3. Sign in through your identity provider, as for the web app.
    The consent page names the client, shows your name, email and role, shows the host the browser returns to, and asks you to approve or deny.
-   When the client runs on your own computer, the page warns that any program on this computer can ask under any name, so approve only a connection you just started.
+   When the client runs on your own computer, the page warns that any program on this computer can ask under any name, so approve only a connection you started yourself.
    When the browser would return to another host, the page marks the client **Unverified** and names that host, because any service can register under any name, "Claude Code" included.
    Only the browser your agent opened can approve the connection.
    A consent link opened in any other browser, such as one someone sent you, says "This connection was started in another browser" and offers no Approve.
@@ -96,7 +96,7 @@ A connection approved on `<public url>/mcp` before the server had several worksp
 After you approve, the client acts with your role and your folder access, re-read on every call, so a role change takes effect at once.
 Everything it writes shows as `<your name> (via <client>)`.
 The client chooses its own name and SlashObserve cannot verify it.
-The name is a label and never changes what the client may do.
+The name is a label and never changes what the client can do.
 
 The connection has these limits:
 
@@ -156,14 +156,16 @@ A call with a field the tool does not take is refused with `invalid_request` and
 ## Connect a bot with a service-account key
 
 A service-account key suits a headless bot that has no person to approve it.
-Its writes show as the service account, and its role decides what it may do.
+Its writes show as the service account, and its role decides what it can do.
 Create the key as [Service-account keys](../operate/service-account-keys.md) describes.
 
 Export the key in the shell that starts your client, so the key never lands in a config file:
 
 ```sh
-export OBSERVE_TOKEN=<your service-account key>
+export OBSERVE_TOKEN=SERVICE_ACCOUNT_KEY
 ```
+
+Replace `SERVICE_ACCOUNT_KEY` with the key you created.
 
 ### Claude Code with a key
 
@@ -265,17 +267,19 @@ On `initialize`, the server sends instructions with the order of work, and a cli
    `list_folders` gives a `folder_id` to put it in.
 
 To change a dashboard, read it with `get_dashboard`, or only the panels you need with `get_panels`.
-Then send just the change with `update_panels`, passing the `parent_version` you read.
+Then send only the change with `update_panels`, passing the `parent_version` you read.
 This call changes only the default time range:
 
 ```json
 {
-  "dashboard_id": "<dashboard id>",
+  "dashboard_id": "DASHBOARD_ID",
   "parent_version": 3,
   "dashboard": { "time": { "from": "now-6h", "to": "now" } },
   "summary": "Default to the last 6 hours"
 }
 ```
+
+Replace `DASHBOARD_ID` with the id of the dashboard, and set `parent_version` to the version you read.
 
 `update_dashboard` rewrites the whole document instead, so use it only when most of the dashboard changes.
 
@@ -371,7 +375,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
 `cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
-`list_models` lists the models a run may use and the efforts each takes.
+`list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
 ## Take runs as an agent
@@ -398,7 +402,7 @@ The loop of an agent that takes runs:
 
 1. Call `claim_run`, which waits up to `wait_seconds` (0 to 30, 30 by default) and answers `run: null` when nothing is waiting.
    Call it again.
-   An agent may keep 2 waiting `claim_run` calls at a time.
+   An agent can keep 2 waiting `claim_run` calls at a time.
    Past that, and when `wait_seconds` is 0, the answer is `run: null` with `retry_after_seconds` of 5, so wait that long before the next call.
 2. Read the claim answer.
    Next to `run` it has these top-level fields:
@@ -438,7 +442,7 @@ A claim tool called with a run that is not yours at that attempt answers `not_yo
 `claim_epoch` is optional on `report_run`, `finish_run`, `release_run` and `get_run_brief`; send it, because with it a call from a claim that was handed back and taken again also answers `not_your_run`.
 
 The session lists the tools SlashObserve's own agent has for that kind of run, with the same text, and none above the requester's role.
-It lists none of the 25 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
+The session leaves out the 48 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
 It acts for the person who asked and records every call in the run's steps.
 Its prompt list is empty, because the `observe` prompt is read on the first connection.
 
@@ -456,8 +460,8 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 - Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
 - The finding: in a run of SlashObserve's own agent, `save_finding` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
   In a run that builds a new dashboard or creates an observation, `save_finding` also takes `existing`, up to 5 `{kind, id}` items that the run's `find_existing` listed; an item it did not list is refused with `invalid_request`, and the answer returns each one as it is now to readers who can view it.
-  Both kinds of agent may send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
-  Both may send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
+  Both kinds of agent can send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
+  Both can send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
 - Task types: SlashObserve's own agent sorts an investigation into a [task type](../concepts/investigate.md#task-types) and sends it once as `report_run`'s `task`; the run then lists only that type's tools, and a call to another tool answers `unknown_tool` with a line naming the run's tools; `list_more_tools`, offered only in such a run, offers every investigation tool for the rest of the run, so list the tools again after it.
 - The cost limit: when `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` is set and `report_run` or `finish_run` reports `usage` whose cost reaches it, the answer has `stop: true` and the run ends as `budget_exhausted`.
   Without `usage` the server cannot know the cost and never stops a run for it.
@@ -466,9 +470,9 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 - Overlapping saves: two build saves of one run that run at the same time never lose a panel, because each applies its change to the build as it finds it, reading the build again up to three times; when the build kept changing, the save answers the tool error `build_changed`, and reading the build with `get_panels` and sending the change again saves it.
   A save that answered success is always in the saved version: a commit that finds a newer save reads the build again first, and a save that arrives after the commit fails and ends the attempt.
 
-Every call may carry `_meta["slashobserve.com/turn"]` with `{"id", "calls", "saves", "usage"}`, where `usage` is the same cumulative object as `report_run`, counting the model call that made the turn, so a run the server ends on the result of that call stores the usage including it.
+Every call can carry `_meta["slashobserve.com/turn"]` with `{"id", "calls", "saves", "usage"}`, where `usage` is the same cumulative object as `report_run`, counting the model call that made the turn, so a run the server ends on the result of that call stores the usage including it.
 The cost limit is checked only on `report_run` and `finish_run`.
-A call of SlashObserve's own agent may also carry `_meta["slashobserve.com/call"]` with `{"sweep", "step"}`: `sweep: true` marks a read of its preflight sweep, which records no step and does not count toward the run's tool calls, and `step` replaces the text of the step the call records; a call of any other agent ignores the key.
+A call of SlashObserve's own agent can also carry `_meta["slashobserve.com/call"]` with `{"sweep", "step"}`: `sweep: true` marks a read of its preflight sweep, which records no step and does not count toward the run's tool calls, and `step` replaces the text of the step the call records; a call of any other agent ignores the key.
 
 Every result of a run session carries `_meta["slashobserve.com/run"]` with `{"settled", "build"}`.
 `settled` is `saved`, `proposed`, `finding`, `suggested`, `restarted`, `ended` or `null`:
@@ -502,7 +506,7 @@ Some results also carry a note after the content, which an agent reads like any 
   `zone` is the `label` (such as `CET`, or `UTC-03:00` where the zone has no abbreviation) and `offset_seconds` east of UTC of `time_zone` at `as_of`, or at the time of the call without one, and `null` when `time_zone` is unset or not a known zone.
 - `current`: the dashboard version the run works on, with `dashboard_id`, `number`, `spec`, `unverified` and `conversion` (the import notes of that version), or `null`; for a suggest run it is the base version with the draft panel in it.
 - `build`: the saved build, with `base_version`, `spec`, `unverified` and `progress`, or `null`.
-- `datasources`: each datasource the run may read, with its health as `list_datasources` gives it and `everyone`, true when everyone may read it (never the audit datasource or an Admins-only one).
+- `datasources`: each datasource the run can read, with its health as `list_datasources` gives it and `everyone`, true when everyone can read it (never the audit datasource or an Admins-only one).
 - `withheld`: true when the run must leave out data only Admins can read.
 - `guide`: `text`, the authoring guide with the sections of the configured datasource types, and `schema`, the ObserveSpec JSON Schema.
 - `draft`: the draft panel of a suggest run, or `null`.
@@ -510,7 +514,7 @@ Some results also carry a note after the content, which an agent reads like any 
 `agent_state` is what the agent last sent in `report_run`'s `agent_state`, or `null`.
 The first attempt of an investigation that continues or resumes another gets that run's last `agent_state` with `continued: true`, and the run's stored ledger starts as that run's, so the agent goes on from where it stopped; the flag is gone once the agent reports its own state.
 Calling it pins the parent version the run's saves are checked against.
-The server may replace `reason`, with `conflict` after a rebase and with the resume reason when the run has a build.
+The server can replace `reason` with `conflict` after a rebase and with the resume reason when the run has a build.
 An agent that never calls it works from the claim answer and the `observe` prompt.
 It answers `run_ended` for a run that has ended.
 A request on the run's token after the run ended is answered with HTTP 409 and `run_ended`, not a server error.
@@ -519,8 +523,8 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 
 - `text`, at most 4,000 characters: the end of what the model is writing, shown on the run as live text while the run is running and never stored.
 - `usage`: the agent's model use so far, cumulative, with `provider`, `model`, `effort`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `model_calls`, `failed_calls`, `retries`, `compactions`, `renewals`, `model_ms` and `max_save_output_tokens`.
-  An agent that keeps guards of its own may add their counts: `nudges`, `save_now_refusals`, `stalled_turns`, `one_panel_refusals` and `repair_rounds`, `hypotheses` (its ledger, as `note_hypotheses` takes it, at most 6 and 4 KiB), `call_limit` and `stage_at_save` (`orient`, `hypothesize`, `test` or `conclude`).
-  An investigation may also send `call_ceiling` (the most its call limit can grow to), `calls_used` (model calls counted against the limit), `stage` (the stage it is in now) and `focus` (the id of the hypothesis it is testing now, at most 16 characters).
+  An agent that keeps guards of its own can add their counts: `nudges`, `save_now_refusals`, `stalled_turns`, `one_panel_refusals` and `repair_rounds`, `hypotheses` (its ledger, as `note_hypotheses` takes it, at most 6 and 4 KiB), `call_limit` and `stage_at_save` (`orient`, `hypothesize`, `test` or `conclude`).
+  An investigation can also send `call_ceiling` (the most its call limit can grow to), `calls_used` (model calls counted against the limit), `stage` (the stage it is in now) and `focus` (the id of the hypothesis it is testing now, at most 16 characters).
   The run stores the larger of each count and the server's own, the latest `stage`, `focus` and `calls_used`, and the server's ledger and stage when it has them.
   While the run is running, `GET /api/v1/observe/{id}` shows this usage as it stands after each report, with its cost, to the requester and Admins with the ledger and `focus`, and to other readers without them.
 - `agent_state`: `{"session", "carry"}`, any JSON of the agent's own, at most 1 MiB in all, which replaces the state sent before.
@@ -528,7 +532,7 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
   `session` is for this attempt; `carry` is also copied to the next attempt of the run, so a retry starts with it.
   A `null` part is left out.
 - `steps`: at most 20 steps of the agent's own, each with `phase` (`discover`, `lint`, `query`, `save`, `write`, `ledger`, `repair` or `stage`), an optional `tool` (at most 64 characters, `agent` when left out), `status` (`ok` or `error`) and `message` (at most 500 characters), recorded in the run's steps like the server's own.
-  A step that records a raised call limit may add `budget`: `from` and `to` (the limit before and after), `ceiling` (the most the limit may grow to, at most 1000), and `hypotheses`, at most 6 ids of at most 16 characters of the hypotheses that moved; a `budget` that does not raise the limit within its ceiling is dropped and the step kept.
+  A step that records a raised call limit can add `budget`: `from` and `to` (the limit before and after), `ceiling` (the most the limit can grow to, at most 1000), and `hypotheses`, at most 6 ids of at most 16 characters of the hypotheses that moved; a `budget` that does not raise the limit within its ceiling is dropped and the step kept.
 - `task`: SlashObserve's own agent only, in an investigate run: `measure`, `logs`, `traces`, `incident`, `inventory` or `explain`, kept from the first report that sends one (above); any other claimer's `task` is ignored.
 
 Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` progress and `server_time`, the server's clock when it renewed the lease.
@@ -537,7 +541,7 @@ Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` pro
 
 `finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
-An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
+An agent that keeps guards of its own can also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.
 `usage` takes the fields above, and the run shows it as the agent reports it.
 The answer has `restarted`, true when the commit found a newer version and the run restarted from it: the run stays claimed, so call `get_run_brief` and go on.
@@ -553,7 +557,7 @@ Send `claim_epoch`, so a late or repeated `release_run` of a claim you already h
 
 The answer has the run's `state`: `queued`, `canceled` when its requester had canceled it, or the state it had already ended in.
 An error other than `not_your_run` means the server could not release the run.
-You still hold it until its lease ends, its session token may already be revoked, and you can call `release_run` again.
+You still hold it until its lease ends, its session token might already be revoked, and you can call `release_run` again.
 A run released again and again is claimed again and again, so wait before the next `claim_run` after you release one for a fault of your own, and wait longer each time.
 Without `release_run` a run you stop working returns to the queue only when its lease ends, up to 60 seconds later.
 
@@ -751,7 +755,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `update_saved_search` | Viewer |
 
 The lowest role is the one the web app needs for the same work, and folder access decides the rest, as in the web app.
-A person's client can create and change dashboards in their own My Dashboards, comment where they may comment, and query every datasource, whatever their role.
+A person's client can create and change dashboards in their own My Dashboards, comment where they can comment, and query every datasource, whatever their role.
 A key has no My Dashboards and is never on a folder's list, so below Editor it can read and query but not save directly.
 A save from a Commenter becomes a [proposal](../concepts/proposals.md).
 
@@ -1067,7 +1071,7 @@ A connection in propose mode gets `proposal_required`.
 
 Copies a dashboard.
 It takes `dashboard_id`, a `title` and an optional `folder_id`.
-The copy goes to `folder_id`, by default the dashboard's own folder when you may create there, else your My Dashboards or General, as the web dialog does.
+The copy goes to `folder_id`, by default the dashboard's own folder when you can create there, else your My Dashboards or General, as the web dialog does.
 
 #### `import_grafana_dashboard`
 
@@ -1078,18 +1082,18 @@ See [Import Grafana dashboards](import-grafana.md).
   It also takes an optional `folder` title and a `mapping` from Grafana datasource keys to your datasource uids, for datasources the result says could not be matched.
 - Panels whose queries fail are saved as unverified and listed in the result, so the client can fix them with `update_dashboard`.
 - The tool refuses JSON that converts to an HTML text panel, a placeholder panel or a panel action with `import_content_not_allowed`.
-  This is the same content `update_dashboard` and `create_dashboard` refuse.
+  `update_dashboard` and `create_dashboard` refuse the same content.
   The message names the panels and asks the agent to remove them or to have a person import the JSON in the web app, where a person can also use `observe import`.
 - The result names the folder the dashboard went to in `folder`, and `folder_note` says why when it is not the one requested.
 - A file whose Grafana uid an earlier import already holds, in a dashboard you can see, is not imported twice.
   The call fails with `already_imported`, and `existing` names that dashboard with its `dashboard_id`, `title`, `version`, `url` and `can_update`.
-  - Pass its `dashboard_id` as the tool's `update_dashboard` argument, which is not the `update_dashboard` tool, to save the JSON as its next version.
-    That needs Edit, keeps the folder, and answers `updated: true`, with the `warning` of a save when a file writes the dashboard.
+  - Pass its `dashboard_id` in the tool's own `update_dashboard` argument, which is not the `update_dashboard` tool, to save the JSON as its next version.
+    This needs Edit, keeps the folder, and answers `updated: true`, with the `warning` of a save when a file writes the dashboard.
   - Or set `import_as_new` to make another dashboard on purpose.
 - An update with a file that has another Grafana uid than the dashboard was imported from fails with `grafana_uid_mismatch` and changes nothing.
 - A retried call of the same agent request still answers with the dashboard it made.
 - The built-in agent in a run that creates a dashboard imports as before and is not refused, because the person asked it to import that JSON.
-  It may not use `update_dashboard` on this tool, because that run may not save a version of an existing dashboard.
+  It can't use the `update_dashboard` argument of this tool, because that run can't save a version of an existing dashboard.
 
 #### `list_dashboard_viewers`
 
@@ -1466,7 +1470,7 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
 - The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
   Its fields, `build_new` included, are those of `create_saved_agent`, so save it by passing them as they are.
 - It picks only datasources, folders and tools the caller can use.
-  A pick the caller cannot use is dropped and named in `left_out`, and the server checks the rest the way `create_saved_agent` will.
+  A pick the caller cannot use is dropped and named in `left_out`, and the server checks the rest the way `create_saved_agent` does.
   Every draft has both budgets.
 - Send `previous`, the draft returned before, with the request as a change: the next draft has the next number and `changed` names what moved.
 - When a saved agent the caller can view already has the same rule on the same datasources, the answer holds `existing` and `draft` is null.
@@ -1538,7 +1542,7 @@ Saves a proposal as a new version.
 
 Closes a proposal.
 It takes the `proposal_id` and an optional `reason` of up to 500 characters that the proposal shows.
-Its author or someone who may merge it can discard it.
+Its author or someone who can merge it can discard it.
 A caller without the access gets `forbidden_role`, and an unknown proposal or one on a dashboard the caller cannot see gets `not_found`.
 In propose mode it works only on a proposal the agent itself opened.
 
@@ -1612,7 +1616,7 @@ It takes a `target` and an optional `query`.
 #### `apply_suggested_change`
 
 Applies the change that an answer on a dashboard suggests.
-An answer may carry `suggested_change`, one sentence on the change the person asked for or the nearest safe one.
+An answer can carry `suggested_change`, one sentence on the change the person asked for or the nearest safe one.
 
 - It takes `comment_id` and the answer's `finding_id` from `get_run`.
 - It posts "Revise the dashboard: <suggested change>" in that thread as you, and starts a run that makes the change.
@@ -1630,14 +1634,14 @@ It takes `object_kind` (`dashboard` or `observation`), `object_id` and an option
 - It changes no access, and its answer never names who received the request.
 - It answers what `POST /api/v1/access-requests` answers, including `already_can_comment` and `not_found`.
   It also answers `request_open` with `requested_at`, also named in its message, while a request is open.
-- A service-account key may call it, and the built-in agent has it only in a chat, because it changes the requester's own requests.
+- A service-account key can call it, and the built-in agent has it only in a chat, because it changes the requester's own requests.
 
 #### `list_access_requests`
 
 Lists the open requests on the folders the caller manages, as `GET /api/v1/access-requests` does, with each request's `folder`.
 When `folder.general` is true, the object is in General, which takes no folder entry.
 Only a role change or moving the object to another folder first grants it.
-A service-account key may call it, and the built-in agent has it too.
+A service-account key can call it, and the built-in agent has it too.
 
 ### Observation tools
 
@@ -1712,7 +1716,7 @@ Sets the order and size of the page's blocks in one call.
 
 Decide a block that someone who can only comment added.
 Such a block arrives as `requested` and says so in `note`.
-A person who can edit keeps it with `keep_block` or discards it with `discard_block`, and the one who asked for it may discard it too.
+A person who can edit keeps it with `keep_block` or discards it with `discard_block`, and the one who asked for it can discard it too.
 
 #### Block versions and states
 
@@ -1784,7 +1788,7 @@ The built-in agent has the reads, and renames, pins, unpins and archives only ru
 
 #### `list_models`
 
-Lists the models the built-in agent may run on, the default first.
+Lists the models the built-in agent can run on, the default first.
 
 - It takes no arguments and changes nothing.
 - Each model has its `id` in `provider/model` form, which `model` of `start_run` and `rerun_run` takes, its `provider`, `model` and `label`, the `efforts` it takes, its `default_effort` (null when the provider picks), and `priced`, whether the server can compute a run's cost on it.
@@ -1804,7 +1808,7 @@ Follow it with `get_run`.
   - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_comments` shows it.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
-  - `datasource_uids`, the only datasources the run may read, and `services`, the services it is told to focus on, at most 20 each.
+  - `datasource_uids`, the only datasources the run can read, and `services`, the services it is told to focus on, at most 20 each.
   - `from` and `to`, the window an `ask` about no dashboard or observation reads, relative like `now-6h` or epoch milliseconds; any other run refuses them with `invalid_request`.
   - `context`, at most 20 typed references the question is about: `dashboard`, `panel` (`id` the panel, `parent_id` its dashboard), `observation`, `saved_search`, `datasource`, `service` (`id` the name, optional `parent_id` the datasource uid), `time_range` (`from` and `to`, at most one), `person` (`id` the user id, kept only with a `dashboard_id` or `observation_id` the person can also view) or `agent` (`id` `observe`, one of your connections or a service account that takes runs).
     One you cannot read, or that no longer exists, is left out and the answer's `context_dropped` counts them, a malformed one answers `invalid_request`, and a repeat is merged; the run records them and `get_run_brief` returns them as `request.context`.
@@ -1819,7 +1823,7 @@ Follow it with `get_run`.
   `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.
 - An `ask` with one of `dashboard_id` or `observation_id` is a [private ask](../concepts/agent.md#private-asks): it only answers, changes nothing, and is read only by you and Admins.
 - `kind: investigate` is refused, because an investigation is a person's decision.
-- An Admin may pass `as_of`, an RFC 3339 time or epoch milliseconds in the past, to run as of that time.
+- An Admin can pass `as_of`, an RFC 3339 time or epoch milliseconds in the past, to run as of that time.
   It works for an `ask` about a dashboard or an observation and not for `revise`.
   Every relative time in the run, such as `now-1h`, resolves to it, and `get_run` and the finding give it back as `as_of`.
   See [Investigate a past incident](investigate.md#investigate-a-past-incident).
@@ -1864,7 +1868,7 @@ No `ask_on` means the finding names none or several.
 To make that change, use `update_panels` on that dashboard yourself, or ask the built-in agent with one of these:
 
 - `start_run` with `kind` `revise`, the finding's `ask_on.dashboard_id` as `dashboard_id` and the run's prompt.
-- `observe --revise --dashboard <id>`.
+- `observe --revise --dashboard DASHBOARD_ID`, with the dashboard's id.
 - `POST /api/v1/observe` with `kind` `revise` and `dashboard_id`.
 
 #### `get_run_build`
@@ -1893,7 +1897,7 @@ Asks a finished question of yours again over another window, at another `as_of`,
 - It takes the run's `id` and at least one of `from` and `to` (together), `as_of`, `time_zone`, `model` and `effort`; a call that changes none of them answers `invalid_request`.
 - `model` and `effort` follow the rules of `start_run` (`model_not_allowed`, `effort_not_allowed`).
 - A part it leaves out keeps the original's, the model and effort included, and the datasources and services always stay.
-- `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (`forbidden_role`), and so is keeping one.
+- `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin can do (`forbidden_role`), and so is keeping one.
 - It works on your own ask from Home or a chat that `succeeded`, `failed` or was `canceled`; anything else answers `invalid_transition` with the `allowed_actions` you have.
 - The new run names the question's first run as `rerun_of`, and `get_run` lists every re-run as `versions`.
 - It is not safe to repeat: each call queues another run, and the original stays retryable.
@@ -1921,7 +1925,7 @@ Asks a running investigation you started to stop exploring and save its finding 
 - A run that is not a running investigation answers `not_concludable` with its `state`, the `allowed_actions` you have and a `reason`.
 - Concluding an investigation that already stopped at its call budget starts a new run, and an investigation is a person's decision, so it answers `investigation_person_only` for one.
   A person concludes it with `observe conclude` or in the web app.
-- Only the person or key that started the run may: anyone else gets `forbidden` on a run they can see on a dashboard and `not_found` on any other.
+- Only the person or key that started the run can conclude it: anyone else gets `forbidden` on a run they can see on a dashboard and `not_found` on any other.
 
 #### `list_chats`
 
@@ -1951,7 +1955,7 @@ Replaces the scope of one of your chats, as `PUT /api/v1/chats/{id}/scope` does:
 - Runs already queued or finished keep the scope they started with.
 - A field left out is unset, and `{}` with only the `id` clears the scope.
 - `as_of` needs an Admin (`forbidden_role`); a datasource you cannot read, or a name that breaks a [text rule](../reference/text-rules.md), answers `invalid_request`.
-- Only the chat's owner may: an Admin who can read it gets `chat_read_only`, and anyone else `not_found`.
+- Only the chat's owner can do so: an Admin who can read it gets `chat_read_only`, and anyone else `not_found`.
 - It answers the chat with its new `scope`, and is advertised destructive because it replaces the scope.
 
 #### `list_runs`
@@ -1966,7 +1970,7 @@ These are the runs the web app lists as chats, with the same rules as `GET /api/
 - Each run also has `result_kind`, dashboard, observation, `anchor` and `block_id` (the spot your own question points at), `pinned_at`, `created_at` and `allowed_actions`.
   It does not carry the prompt, which `get_run` returns.
 - Filters:
-  - `state` (a list), `dashboard_id`, `pinned` and `q`, a word of the title, the prompt or an answer the caller may read.
+  - `state` (a list), `dashboard_id`, `pinned` and `q`, a word of the title, the prompt or an answer the caller can read.
   - `scope`: `all` lists everyone's runs and needs the Admin role.
   - `observation_id` keeps the runs asked about that observation and the runs that wrote into it.
   - `anchored: true` keeps the runs that point at a spot.
@@ -2049,7 +2053,7 @@ The built-in agent also has it, so a request that names a folder can place the d
 
 Creates a folder.
 It takes a `title` (1 to 100 characters, unique without regard to case).
-A Viewer is refused by the folder rules, an Editor or Admin may create, and the caller manages the folder they create.
+A Viewer is refused by the folder rules, an Editor or Admin can create, and the caller manages the folder they create.
 It answers `folder_exists` for a taken title.
 
 #### `rename_folder`
@@ -2057,7 +2061,7 @@ It answers `folder_exists` for a taken title.
 Renames a folder.
 It takes a `folder_id` and a `title`, and needs the Manage permission on the folder.
 It answers `folder_exists` for a taken title and `general_folder` for the General folder.
-No tool deletes a folder or changes who may see one, because people do that in the web app or with `observe folders`.
+No tool deletes a folder or changes who can see one, because people do that in the web app or with `observe folders`.
 
 #### `search_workspace`
 
@@ -2066,7 +2070,7 @@ Runs the [search](search.md) of the workspace.
 - Pass `q`, and optionally `kinds` (`dashboard`, `annotation`, `observation`, `comment`, `saved_search`), `limit` (20 by default, at most 50) and `cursor`.
 - Each result has its `kind`, `id`, `title`, a plain-text `snippet`, the `url`, the `folder` and `updated_at`.
   For a comment it also has the `target` it is on and its `thread_id`.
-- It finds only what the key may read, and the built-in agent has it too.
+- It finds only what the key can read, and the built-in agent has it too.
 
 #### `find_existing`
 
@@ -2077,7 +2081,7 @@ Checks what already exists before you build a dashboard or an observation.
 - It answers a `verdict` of `same`, `related` or `none`, and up to 5 `matches`, each with its `kind`, `id`, `title`, `url`, `folder`, `owner`, `changed_at`, `changed_by`, `grade` and the `why` signals that matched.
   An observation is graded `same` only when it holds at least one panel block that reads data.
 - `checked` counts the dashboards and observations compared, and `not_indexed` those that could not be compared yet.
-- It finds only what the key may read, and the built-in agent has it in every run.
+- It finds only what the key can read, and the built-in agent has it in every run.
 - A run that builds a new dashboard or creates an observation must call it first, or its create answers `check_existing_first` and nothing is created; see [The build](../concepts/agent.md#the-build).
   The refusal holds only inside such a run, so a call outside a run, a revision and an investigation are not held to it.
 
@@ -2101,7 +2105,7 @@ Inside a run it needs the `dashboard_id` of the dashboard the run is about or bu
 #### `update_annotation`
 
 Changes the `text`, the `tags` or both of an annotation by `id`.
-Only the caller who added it, or an Admin, may, and inside a run only an annotation that run added.
+Only the caller who added it, or an Admin, can change it, and inside a run only an annotation that run added.
 Its time and dashboard never change.
 No tool deletes an annotation: people do that in the web app or through the HTTP API.
 
@@ -2112,7 +2116,7 @@ It covers dashboard saves, restores, moves and deletes, annotations, findings an
 
 - Narrow it with `dashboard_id`, `folder_id`, `observation_id`, `actor_id`, `types`, `since` and `until` (RFC 3339).
 - A page has 50 by default and at most 100, and pages with `next_cursor`.
-- It lists only the events of folders the key may see, plus the [admin changes](activity.md#admin-changes) when the key is an Admin's.
+- It lists only the events of folders the key can see, plus the [admin changes](activity.md#admin-changes) when the key is an Admin's.
 - The built-in agent has it too.
 
 #### `list_inbox`
@@ -2179,12 +2183,12 @@ All three need the Viewer role, and a run offers them in an investigation or a q
 
 #### `list_mcp_sources`
 
-Lists the MCP sources the caller may use, each with the approved tools it may call.
+Lists the MCP sources the caller can use, each with the approved tools it can call.
 
 - A source shows its `source` (the id to pass to `call_mcp_tool`), `name`, an `about` line, a `status` when its last check failed, and its `tool_count`.
   The line is the description an Admin gave the source, or "<name>, an MCP server at <host>" when it has none.
-- While the caller may use 20 approved tools or fewer in all, each tool also shows its `name`, a one-line `description`, its `arguments`, such as `query (string, required), limit (integer)`, and `read_only`.
-  `read_only` is true when the source's server marks the tool as only reading, and false for a tool an Admin approved by name although the server does not mark it so; calling such a tool may change the system it reaches.
+- While the caller can use 20 approved tools or fewer in all, each tool also shows its `name`, a one-line `description`, its `arguments`, such as `query (string, required), limit (integer)`, and `read_only`.
+  `read_only` is true when the source's server marks the tool as only reading, and false for a tool an Admin approved by name although the server does not mark it so; calling such a tool might change the system it reaches.
   Above that the list gives only the count for each source and a `find` line that points to `find_mcp_tools`, so the answer stays short however many tools there are.
 - A source set to Admins only is listed for an Admin and left out for anyone else.
 - A source whose last check failed is still listed, with a `status` that says so, and a call to it is still tried: it either works or answers `source_unavailable`.
@@ -2202,8 +2206,8 @@ Finds the approved tools that fit what the caller needs, for when a source has t
 - The answer holds at most 8 `matches`, each with `source`, `source_name`, `tool`, `description`, `arguments`, `read_only` and the pinned `input_schema`, ready to pass to `call_mcp_tool`.
   A schema over 3 KiB is left out with `schema_omitted: true`, and `arguments` still names the parameters.
   `more_matches` counts the matches that are not shown, and a `hint` says what to try when none matched.
-- Only approved tools of sources the caller may use are looked at.
-  A `source` that does not exist answers `source_not_found`, and one set to Admins only that the caller may not use answers `admins_only_datasource`.
+- Only approved tools of sources the caller can use are looked at.
+  A `source` that does not exist answers `source_not_found`, and one set to Admins only that the caller can't use answers `admins_only_datasource`.
 - Like the other two, it needs the Viewer role and is offered in an investigation or a question only.
 
 #### `call_mcp_tool`
