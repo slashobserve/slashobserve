@@ -6,10 +6,12 @@
 - A shared folder with no permission rows is open at each person's role level; a folder with rows is invisible to anyone without a row who did not create it, and hides its dashboards everywhere.
 - A grant lifts a Viewer or Commenter and never lowers anyone: the level is the higher of role and grant.
 - Service accounts match no grant; a key sees a restricted folder only as an Admin or its creator.
-- Each workspace has its own General folder, and a person's personal folder is made when they join a workspace.
+- Each workspace has its own General folder, which `general_folder_id()` reads for the `folder_id` default of a statement's workspace, so a new workspace needs its General made with it.
+- The `workspace_members_personal_folder` trigger makes a person's personal folder in the workspace of the membership row, when they join it.
 - General is never restricted, renamed or deleted.
 - `WithScope` narrows `Levels` to the listed folders, as a saved agent's run does, and never widens them.
 - `KindOf` is the one place a folder's `kind` is decided, and `AllowedActions` the one list of what a caller may do with a folder.
+- Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together, since no test compares them.
 - `Restricted` is the one place that turns `listed` and `admins_only` into `restricted`.
 
 ## Personal folders
