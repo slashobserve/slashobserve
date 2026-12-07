@@ -6,7 +6,7 @@
 ## Registry
 
 - A tool file registers its entries with `registerEntries` in its own `init` and keeps its `name`, `desc`, `prop` and `schema` constants in that file; `schemas.go` holds only the names and `prop*` constants several files share.
-- Wording that differs between MCP and the agent is a `variants` entry in `wording.go` that names its tools and fills a `{placeholder}` in their description or schema; an MCP save that sends a build-only field is refused as an unknown field.
+- Wording that differs between MCP and the agent is a `variants` entry in `wording.go` that names its tools and fills a `{placeholder}` in their description or schema; an MCP save that sends a build-only field (`finish`, `planned_panels`) is refused as an unknown field (`TestDashboardSavesAreRefusedWithTheirReasons`).
 - `TestSurfacesDifferOnlyByNamedVariants` fails on any other difference, on a placeholder no tool uses, and on a description of 2000 bytes or more, in every run shape.
 - A new tool left out of runs updates `leftOutOfRuns` (`runtools.go`, with its reason), `TestToolsLeftOutOfRuns` and the counts in `docs/concepts/agent.md` (`TestAgentDocsStateTheToolCountsOfTheRegistry`); `TestRunsOfferEveryToolNotLeftOut` fails on a tool neither offered in a run nor left out.
 - `docs/use/mcp.md` has one row per tool with its lowest role.
