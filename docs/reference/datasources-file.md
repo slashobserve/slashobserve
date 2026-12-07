@@ -12,6 +12,8 @@ The tables below list its fields, secret rules, limits and audiences, and the sh
 
 ## Fields common to every entry
 
+Every entry has these fields:
+
 | Field | Notes |
 | --- | --- |
 | `uid` | Required, unique. Dashboards refer to a datasource by it. |
@@ -34,7 +36,7 @@ Details of the common fields:
 - `grafanaUids` holds up to 20 entries, each 1 to 100 bytes after trimming, and each listed by one datasource only.
   Matching is exact and case-sensitive.
   Entries are trimmed, and control and invisible characters are refused.
-  An entry may not be another datasource's `uid`.
+  An entry can't be another datasource's `uid`.
   A value that looks like a number, such as `"0123"` or `"1.50"`, must be quoted.
   The `grafanaUids` and `audience` values must not carry a YAML tag either.
 
@@ -42,8 +44,8 @@ Details of the common fields:
 
 - An environment variable name must start with `SLASHOBSERVE_`, must be set and non-empty, and must not be one of the server's own settings (such as `SLASHOBSERVE_DATABASE_URL`).
 - A file's content is used with trailing newlines removed, and an empty file is an error.
-- Set only one of the env and file forms for the same secret.
-- A header name may appear in only one of `headers`, `headersFromEnv` and `headersFromFile`.
+- Set only one of the environment variable and file forms for the same secret.
+- A header name can appear in only one of `headers`, `headersFromEnv` and `headersFromFile`.
   Prometheus, Loki, Tempo, Jaeger, Elasticsearch and OpenSearch reject an `Authorization` header there.
   Use `basicAuth`, a bearer token or, on Elasticsearch and OpenSearch, an API key instead.
 
@@ -61,7 +63,7 @@ A panel waits for a slot until its deadline.
 The logs page, traces, label lists and the agent's tools wait up to 5 seconds and then answer 429 `too_many_requests`.
 
 The agent's and MCP's ad-hoc queries, the draft preview in the panel editor on dashboards and observations, the logs page, the trace view and `POST /api/v1/datasources/{uid}/query` use tighter limits still.
-Those are 15 seconds, 200 series, 100,000 points and 1,000 rows, or the datasource's limits when those are lower.
+Those limits are 15 seconds, 200 series, 100,000 points and 1,000 rows, or the datasource's limits when those are lower.
 
 How a result counts against the limits:
 
@@ -71,13 +73,14 @@ How a result counts against the limits:
 - A Tempo or Jaeger query returns at most the row limit of spans or traces.
 
 Separate from these limits, the server refuses a Prometheus, Loki, Tempo, Jaeger, Elasticsearch or OpenSearch response over 64 MiB and a ClickHouse result over 32 MiB.
+
 ## Who can query a datasource
 
 Every entry is open to every signed-in person from Viewer up and to every service-account key.
 They reach it through the explore query and the panel editor, under the entry's limits.
 Set `audience: admins` on an entry to restrict it.
 
-An `admins` entry is read only by Admins and Admin keys:
+Only Admins and Admin keys can read an `admins` entry:
 
 - Every other role, key and public link gets the same answer as for a datasource that does not exist.
 - The agent and MCP clients of other roles do not see it.
@@ -102,7 +105,7 @@ To make an entry `admins`:
 The startup error `datasource_audience_refused` names the datasource and how many items read it.
 It lists up to 20 of the items outside people's My Dashboards with their kind, id, title and folder, and counts the rest.
 It says the two ways out: move them into a folder only Admins can read while the entry is still `everyone`, or keep `audience: everyone` in the file.
-Items in someone's My Dashboards are only counted, never named, because nobody but their owner may see them.
+Items in someone's My Dashboards are only counted, never named, because only their owner can see them.
 
 ## Write a datasources file
 
@@ -186,7 +189,7 @@ Use `passwordFile: /run/secrets/clickhouse` to read a file instead.
 
 ## Set a query limit
 
-Add a `limits` block to cap what one query may take, or how many may run at once:
+Add a `limits` block to cap what one query can take, or how many can run at once:
 
 ```yaml
 limits:

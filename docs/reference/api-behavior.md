@@ -2,12 +2,15 @@
 title: API behavior
 description: How the HTTP API treats workspace addresses, list queries, unknown query parameters, rejected panels, caching and compression, for scripts, agents and proxies.
 ---
+
 This page is a reference for how `/api/v1` treats workspace addresses, query parameters, paging, caching, non-finite numbers and compression.
 It is for people who write scripts, agents and proxies that call the API.
 Read it before you write a client that lists items, filters them or caches reads.
 The task sections after the tables show how to call a workspace's API, catch a misspelt parameter and read every page of a list.
 
 ## Workspace addresses
+
+This table shows how the server answers each kind of request that names a workspace in its path:
 
 | Request | Answer |
 | --- | --- |
@@ -43,6 +46,8 @@ Keys, connected agents and public link tokens keep working under the new slug.
 
 ## Paging
 
+A list route pages with these rules:
+
 | Item | Rule |
 | --- | --- |
 | `limit` | An integer from 1 up to a maximum the route documents. |
@@ -53,10 +58,11 @@ Keys, connected agents and public link tokens keep working under the new slug.
 
 ## Caching
 
-Every `/api/v1` response is `Cache-Control: no-store` unless this table says otherwise.
+Every `/api/v1` response is `Cache-Control: no-store` unless the following table says otherwise.
+These routes set their own headers:
 
 | Route | Header |
-|---|---|
+| --- | --- |
 | `GET /api/v1/folders` | `private, no-cache`, `ETag`, `Vary: Authorization, Cookie` |
 | `GET /api/v1/dashboards/{id}/versions/{version}` | `private, no-cache`, `ETag`, `Vary: Authorization, Cookie` |
 | `GET /api/v1/assets/image` | `private, max-age=3600` |
@@ -65,7 +71,7 @@ Every `/api/v1` response is `Cache-Control: no-store` unless this table says oth
 ### Details of `no-cache` and `ETag`
 
 `no-cache` means a browser or proxy keeps a copy but asks the server before every use.
-The server still checks who is asking and what they may see.
+The server still checks who is asking and what they can see.
 It answers `304 Not Modified` without a body when the `ETag` sent in `If-None-Match` is still current.
 The tag is a weak hash of the body, so it changes when the dashboard, a folder or the caller's permissions on it change.
 
@@ -84,8 +90,11 @@ An expression keeps infinity and writes NaN as a gap, because it reads a gap as 
 
 ## Compression
 
+The server compresses responses by these rules:
+
 - A `GET` or `HEAD` response of 1024 bytes or more is gzip-compressed when the client sends `Accept-Encoding: gzip`.
 - Event streams and responses to other methods are never compressed.
+
 ## Call a workspace's API
 
 A server started with `SLASHOBSERVE_WORKSPACES=multi` gives each workspace a base, `/w/<slug>`.
@@ -95,6 +104,7 @@ Put the base in front of every path you call:
 curl -H "Authorization: Bearer $OBSERVE_TOKEN" https://observe.example.com/w/payments/api/v1/dashboards
 ```
 
+In this command, `OBSERVE_TOKEN` holds a service-account key of the `payments` workspace.
 The workspace's MCP server is at `/w/<slug>/mcp`, and its pages are under `/w/<slug>/`.
 A service-account key belongs to one workspace, so it answers `401` under another workspace's base.
 `GET /api/v1/me/workspaces`, called at the root, lists the workspaces you belong to with each one's base in `url`.
@@ -117,6 +127,8 @@ It refuses a query parameter it does not document, so a misspelt filter never re
    curl -sS -H "Authorization: Bearer $OBSERVE_TOKEN" \
      "$OBSERVE_SERVER/api/v1/dashboards?health=duplicate_title"
    ```
+
+   `OBSERVE_SERVER` is the address of your server, such as `https://observe.example.com`.
 
 2. Read the `400` answer.
    It has the code `invalid_request` and names the parameters the route does take:
@@ -160,8 +172,8 @@ The `observe` command line follows cursors with `--all`; see [the command line](
 
 ## Save a panel as a service account
 
-A person's session may save a panel block that returns no data, after the web app warns.
-A service-account key may not.
+A person's session can save a panel block that returns no data, after the web app warns.
+A service-account key can't.
 When a key adds or changes a panel block of an observation, the server runs the same panel check as the `add_block` and `update_block` MCP tools.
 A rejected panel answers `422 invalid_spec` with `issues` that name the failing paths.
 
