@@ -2,13 +2,14 @@
 title: Text rules
 description: What the server accepts in a title, a name, a comment, a prompt or a note, how it trims text and counts its length, and the reason code it returns when text is refused.
 ---
+
 This page is a reference for what the server accepts in a title, a name, a comment, a prompt or a note, how it trims text and counts its length, and the reason code it returns when text is refused.
 Titles, names, comments, prompts and notes follow one text rule.
-The server applies it on the web, over the API, through the CLI and over MCP, and the web app applies the same rule before it sends, so a form shows a problem as you type.
+The server applies it on the web, through the API, through the CLI and through MCP, and the web app applies the same rule before it sends, so a form shows a problem as you type.
 
 ## What is checked
 
-The server checks the characters of a field in this order and reports the first failure.
+The server checks the characters of a field in this order and reports the first failure:
 
 1. It must be valid UTF-8.
 2. Spaces and zero-width characters at its start and end are removed.
@@ -22,7 +23,7 @@ The server checks the characters of a field in this order and reports the first 
 
 ### Details of the characters
 
-- A comment, a prompt and an observation text block may hold line breaks and tabs.
+- A comment, a prompt and an observation text block can hold line breaks and tabs.
   A title, name or note is one line.
 - A zero-width joiner (U+200D) and a zero-width non-joiner (U+200C) are allowed inside text, because emoji sequences and some scripts need them.
 - A multi-line field allows other zero-width characters inside it.
@@ -47,6 +48,8 @@ A block saved earlier with control characters can still be moved or resized.
 
 ## Where it applies
 
+The limit depends on the kind of text:
+
 | Text | Limit | One line |
 | --- | --- | --- |
 | Dashboard title and panel titles | 200 | yes |
@@ -62,13 +65,15 @@ A block saved earlier with control characters can still be moved or resized.
 | Annotation text | 2000 | no |
 
 The limits count characters.
-A public link label may be empty, and the other fields need at least one visible character.
+A public link label can be empty, and the other fields need at least one visible character.
 A refused public link label answers `label must be at most 80 characters without control characters` and no `reason`.
 
 A saved prompt's name, a comment access request's note, a service account's name and a team name follow their own rules, described with them.
 See [Saved prompts](../teams/saved-prompts.md), [Folders and access](../teams/folders.md#ask-for-comment-access), [People](../teams/people.md#teams) and [Service-account keys](../operate/service-account-keys.md).
 
 ## Reason codes
+
+When the server refuses text, it returns one of these reasons:
 
 | Reason | What to change |
 | --- | --- |
@@ -79,6 +84,7 @@ See [Saved prompts](../teams/saved-prompts.md), [Folders and access](../teams/fo
 | `text_bidi_override` | Remove the bidirectional override characters. |
 | `text_too_long` | Shorten the text to the limit. |
 | `text_invalid_utf8` | Send valid UTF-8. |
+
 ## Fix text the server refused
 
 A refused write answers with the endpoint's usual error code and, where the endpoint reports one, a `reason` from the [reason table](#reason-codes).

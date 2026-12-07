@@ -8,6 +8,8 @@ Each definition links to the page that covers the term in full.
 
 ## Terms
 
+The following table lists the terms:
+
 | Term | Definition |
 | --- | --- |
 | Activity log | The list of everything that changed in a workspace, in the order it happened, such as dashboard saves, comments and agent runs. See [Activity](../use/activity.md). |
@@ -16,12 +18,12 @@ Each definition links to the page that covers the term in full.
 | Astronomy Shop | The OpenTelemetry project's demo shop, which the SlashObserve demo runs so there is live telemetry to read. See [The demo](../operate/demo.md). |
 | Audit trail | The server's record of who did what, through what, to what and how it ended. See [Audit trail](../operate/audit.md). |
 | Chat | The conversation on Home or the Ask page that turns a sentence into a saved dashboard or a written answer. See [Chat and follow-ups](../use/chat.md). |
-| Commenter | The instance role that may view dashboards, comment and send requests to the agent. See [Roles](../teams/roles.md). |
+| Commenter | The instance role that can view dashboards, comment and send requests to the agent. See [Roles](../teams/roles.md). |
 | Connected agent | An MCP client, such as Claude Code, that you approved to act as you. See [Agents](../use/agents.md). |
 | Dashboard health | A check, run about once a day on every dashboard, for panels that stopped working. See [Dashboard health](../use/dashboard-health.md). |
 | Datasource | A configured connection to a backend such as Prometheus or Loki, which a dashboard names by `uid`. See [Datasources and variables](../concepts/datasources-and-variables.md). |
 | Dex | The development-only identity provider that the demo uses for browser sign-in. See [The demo](../operate/demo.md). |
-| Editor | The instance role that may build and change dashboards, create folders, comment and ask the agent. See [Roles](../teams/roles.md). |
+| Editor | The instance role that can build and change dashboards, create folders, comment and ask the agent. See [Roles](../teams/roles.md). |
 | Finding | The answer an investigation ends with: a short written conclusion with evidence panels. See [Investigate](../use/investigate.md). |
 | Folder | A group of dashboards, observations and saved searches that decides who can see or change them. See [Folders and access](../teams/folders.md). |
 | Harness | `slashobserve-harness`, the built-in agent's process, which the server starts and supervises whenever a model provider is configured. See [What is SlashObserve](../get-started/what-is-slashobserve.md#what-you-run). |
@@ -38,13 +40,13 @@ Each definition links to the page that covers the term in full.
 | Observe Agent | The built-in agent, which builds dashboards and answers questions by calling tools against your datasources and needs a model on the server. See [How the agent builds a dashboard](../concepts/agent.md). |
 | ObserveSpec | The JSON format of a SlashObserve dashboard, where every saved version is one document. See [ObserveSpec](../concepts/observespec.md). |
 | OIDC | OpenID Connect, the protocol people use to sign in through your identity provider, since there are no local passwords. See [Sign-in with OIDC](../connect/oidc.md). |
-| Outbound allowlist | The list of domains the server may fetch from or call, such as feeds in news panels. See [Outbound access](../operate/outbound-access.md). |
+| Outbound allowlist | The list of domains the server can fetch from or call, such as feeds in news panels. See [Outbound access](../operate/outbound-access.md). |
 | Panel | One chart, table or other visual on a dashboard, whose data comes from a query on a datasource. See [ObserveSpec](../concepts/observespec.md). |
 | Proposal | A change to a dashboard saved for review, which changes nothing until a person who can edit merges it as the next version. See [Proposals](../concepts/proposals.md). |
 | Provisioning | The server turning a directory of ObserveSpec files into dashboards at startup and whenever a file changes. See [Provisioning](../operate/provisioning.md). |
 | Public link | A revocable link that opens one dashboard read-only for anyone who has it, with no sign-in. See [Public links and TV mode](../use/public-links.md). |
 | RCA | A root cause analysis, an observation published as a revision that never changes and that can be shared read-only. See [Observations](../use/observations.md). |
-| Role | One of the four instance roles, Admin, Editor, Commenter and Viewer, that says what someone may do across the server. See [Roles](../teams/roles.md). |
+| Role | One of the four instance roles, Admin, Editor, Commenter and Viewer, that says what someone can do across the server. See [Roles](../teams/roles.md). |
 | Run | One agent request, started by a prompt, a comment, an investigation or a suggestion, that moves through the states `queued`, `running` and a final one. See [States](states.md#run). |
 | Saved agent | A standing set of instructions for the Observe Agent, with a scope, a tool list and budgets, that you run when you want. See [Agent Studio](../use/studio.md). |
 | Saved prompt | A name and the text of a request to the agent, kept so you can run it again. See [Saved prompts](../teams/saved-prompts.md). |
@@ -54,6 +56,6 @@ Each definition links to the page that covers the term in full.
 | Team | A named group of people that works like an identity provider group in a folder's access list. See [Teams](../teams/people.md#teams). |
 | Variable | A selector that lets a viewer change what a dashboard's queries use. See [Datasources and variables](../concepts/datasources-and-variables.md). |
 | Version | One save of a dashboard, numbered from 1 in a single line, that nothing edits after it is written. See [Versions](../concepts/versions.md). |
-| Viewer | The instance role that may view dashboards and versions and ask for comment access. See [Roles](../teams/roles.md). |
+| Viewer | The instance role that can view dashboards and versions and ask for comment access. See [Roles](../teams/roles.md). |
 | Webhook | An address that receives the events of the activity log as signed HTTPS requests. See [Webhooks](../use/webhooks.md). |
 | Workspace | The unit that holds its own dashboards, folders, datasources, agents, keys, settings and activity, with its own members and roles. See [Run several workspaces](../operate/workspaces.md). |

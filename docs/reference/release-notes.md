@@ -29,12 +29,15 @@ See [Supported releases](../operate/upgrades-and-backups.md#supported-releases).
 
 ## What a release publishes
 
+A release publishes these artifacts:
+
 | Artifact | What it is |
 | --- | --- |
 | Container image | `ghcr.io/slashobserve/slashobserve`, built for `linux/amd64` and `linux/arm64`, signed with cosign, with an SPDX software bill of materials and a build provenance attestation. |
-| `observe` archives | The CLI for macOS, Linux and Windows on `amd64` and `arm64`, named `observe_<version>_<os>_<arch>`, with a `checksums.txt` that is signed and an SBOM per archive. |
+| `observe` archives | The CLI for macOS, Linux and Windows on `amd64` and `arm64`, as `.tar.gz` archives and `.zip` on Windows, named `observe_VERSION_OS_ARCH`, with a signed `checksums.txt` and an SBOM per archive. |
 | GitHub release | The release page, with the notes taken from the changelog. A tag with a prerelease suffix is marked a prerelease. |
 
+In the archive name, `VERSION` is the release version without the leading `v`.
 The image gets these tags:
 
 | Release | Image tags |
