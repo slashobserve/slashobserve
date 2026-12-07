@@ -155,7 +155,7 @@ The CLI and MCP offer the same actions as the page:
 - The MCP tool `draft_query` answers a question with PromQL.
 
 In the `--ask` flag, replace `QUESTION` with your question.
-For more information, see [Metrics](cli.md#metrics) and [Discovering what a datasource holds](cli.md#discovering-what-a-datasource-holds) in the CLI reference, and [MCP](mcp.md).
+For more information, see [Metrics](cli.md#metrics) and [Find what a datasource holds](cli.md#find-what-a-datasource-holds) in the CLI reference, and [MCP](mcp.md).
 
 ## Reference
 

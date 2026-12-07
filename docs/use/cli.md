@@ -997,7 +997,7 @@ Running the loop again reports each file an earlier import already made as faile
 These commands run the same queries as the Logs, Traces and Metrics pages.
 These commands are the way for a script or an agent with only a shell to read your data.
 Each takes `--datasource <uid>`, and `--json` prints the response body.
-[Discovering what a datasource holds](#discovering-what-a-datasource-holds) shows how to find the uid and what to query.
+[Find what a datasource holds](#find-what-a-datasource-holds) shows how to find the uid and what to query.
 
 ### Logs
 
@@ -1209,7 +1209,7 @@ So does a query that hits a server limit on time, series or points, and the mess
 `observe metrics` alone prints help.
 The [Metrics](metrics.md) page runs the same queries in the web app.
 
-### Discovering what a datasource holds
+### Find what a datasource holds
 
 A script or an agent with only a shell finds what to query with `observe datasources`.
 `list` prints each datasource's uid, and the uid is what `--datasource` takes:
@@ -2094,7 +2094,7 @@ It exits 1 while the datasource is unhealthy.
 Any role can list and recheck, and neither takes flags.
 `--json` prints the API response.
 
-For finding what a datasource holds, see [Discovering what a datasource holds](#discovering-what-a-datasource-holds).
+To find what a datasource holds, see [Find what a datasource holds](#find-what-a-datasource-holds).
 
 #### Add and change datasources
 

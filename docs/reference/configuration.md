@@ -34,7 +34,7 @@ These are the workspace settings:
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. | Spend a run |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. | Spend a day |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. | Model calls |
-| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The first workspace's allowed domains, locked. Each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). | Outbound access |
+| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | Locks the allowed domains of every workspace to this list. Unset, each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). | Outbound access |
 
 A setting you give in the environment shows on the page as read-only with `Set by the server's environment`, and the API refuses to change it.
 An Admin changes the others on the [Workspace settings](../operate/workspace-settings.md) page, and the workspace's name, which has no variable, is changed there as well.
@@ -335,7 +335,7 @@ This variable locks the allowed outbound domains.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SLASHOBSERVE_OUTBOUND_DOMAINS` | unset | Workspace setting. Locks the allowed domains: `none` or a comma-separated list. |
+| `SLASHOBSERVE_OUTBOUND_DOMAINS` | unset | Workspace setting. Locks every workspace's allowed domains: `none` or a comma-separated list. |
 
 Unset, Admins manage the allowed domains in Settings.
 `none` (any case) or a list locks the setting, and a list holds at most 100 domains, duplicates ignored.
