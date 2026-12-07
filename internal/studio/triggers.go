@@ -564,9 +564,16 @@ func (s *Service) UpdateTrigger(ctx context.Context, by auth.Principal, agentID,
 		return Trigger{}, err
 	}
 	if current.RuleFiringID.Valid && !updated.RuleFiringID.Valid {
-		s.Resolve(ctx, row, current.RuleFiringID)
+		s.Resolve(ctx, row, current.RuleFiringID, closingCause(resumed))
 	}
 	return triggerOf(updated), nil
+}
+
+func closingCause(resumed bool) string {
+	if resumed {
+		return resumedWhileFiring
+	}
+	return editedWhileFiring
 }
 
 func (s *Service) saveTriggerUpdate(ctx context.Context, params dbsqlc.UpdateAgentTriggerParams, action audit.Action, parkCursor bool, kind string) (dbsqlc.AgentTrigger, error) {

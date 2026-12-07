@@ -276,7 +276,7 @@ func (s *Service) checkRule(ctx context.Context, t *tick, trigger dbsqlc.AgentTr
 		}
 	}
 	if step.resolve && firingID.Valid {
-		s.Resolve(ctx, row, firingID)
+		s.Resolve(ctx, row, firingID, "")
 	}
 	if step.resolve {
 		firingID = pgtype.UUID{}

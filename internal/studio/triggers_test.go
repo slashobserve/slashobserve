@@ -1299,6 +1299,10 @@ func TestEditingOrResumingARuleDuringAnEpisodeClosesItAndWakesOnTheNextBreach(t 
 			if got := e.wakes(agent); len(got) != 1 || got[0].ResolvedAt == nil {
 				t.Errorf("wakes %+v, want the first episode resolved", got)
 			}
+			text := e.scalar(`SELECT body->>'markdown' FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID)
+			if strings.Contains(text, "Back to ok") || !strings.Contains(text, "was still firing") {
+				t.Errorf("episode section %q, want it closed without claiming the rule recovered", text)
+			}
 
 			e.after(5 * time.Minute)
 			e.evaluate()

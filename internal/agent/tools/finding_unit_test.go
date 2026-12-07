@@ -119,6 +119,30 @@ func TestAFindingsTextAndWindowsAreCheckedBeforeItIsSaved(t *testing.T) {
 	}
 }
 
+func TestAnEvidencePanelsWindowErrorNamesThePanel(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		evidence string
+		prefix   string
+	}{
+		{`[{"id":"a","from":"later","to":"now"}]`, "evidence[0].from: "},
+		{`[{"id":"a"},{"id":"b","from":"now-1h","to":"later"}]`, "evidence[1].to: "},
+		{`[{"id":"a","from":"now","to":"now-1h"}]`, "evidence[0].from must be before evidence[0].to"},
+		{`[{"id":"a"},{"id":"b","from":"now-40d","to":"now"}]`, "the time range of evidence[1] must be at most 31 days"},
+		{`[{"id":"a","from":"` + strings.Repeat("x", maxTimeExprBytes+1) + `","to":"now"}]`, "evidence[0].from must be at most 64 bytes"},
+	} {
+		var evidence []json.RawMessage
+		if err := json.Unmarshal([]byte(tc.evidence), &evidence); err != nil {
+			t.Fatal(err)
+		}
+		_, _, res, ok := evidenceWindows(evidence, now.Add(-time.Hour), now, now)
+		if ok || !strings.HasPrefix(messageOf(res), tc.prefix) {
+			t.Errorf("evidenceWindows(%.60s) = %q, want %q", tc.evidence, messageOf(res), tc.prefix)
+		}
+	}
+}
+
 func TestABuiltInFindingKeepsOnlyTheFieldsItMayGive(t *testing.T) {
 	t.Parallel()
 	refused, score := -3, 0.8
