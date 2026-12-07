@@ -10,11 +10,22 @@ Every panel is kept: what cannot render yet becomes a placeholder, and the impor
 You can import from the web page, from the CLI with `observe import`, over MCP with the `import_grafana_dashboard` tool, or over HTTP.
 The JSON can be the classic dashboard model, an export that shares a dashboard externally, or the response of Grafana's dashboard API.
 To bring over every dashboard of a running Grafana in one run, with its folders, see [Switch from Grafana](switch-from-grafana.md).
+This page helps anyone who has a Grafana dashboard's JSON, or an Admin who has its link, move that one dashboard over and read what did not convert.
+
+## Before you start
+
+Before you start, check the following:
+
+- Have the dashboard's JSON from Grafana, as the classic model, an export that shares a dashboard externally, or the response of Grafana's dashboard API.
+- Every person can create in their own My Dashboards, so an import always has a place to go.
+  A service-account key needs a folder grant that lets it create.
+- To import from a link, you need the Admin role and a Grafana [connection](switch-from-grafana.md#connect) in Settings.
+- To import from a terminal, install the [CLI](cli.md) and sign in.
+- Datasources of the types the dashboard uses should already be connected, so the import can match them; [Match datasources](#match-datasources) says how.
 
 ## Import a dashboard in the web app
 
-Every person can create in their own My Dashboards, so an import always has a place to go.
-A service-account key needs a folder grant that lets it create.
+To import a dashboard in the web app, follow these steps:
 
 1. Choose **Import from Grafana** in the box's bottom row on Home or the Ask page, or open `/import`.
    On the **Import from Grafana** page, choose **Choose file**, drop a file anywhere on the page, or choose **Paste JSON** and paste the dashboard JSON.
@@ -22,7 +33,7 @@ A service-account key needs a folder grant that lets it create.
    While an import is saving, the page ignores a new file or pasted JSON, so its result always shows.
 2. Under **Datasources**, match each Grafana datasource to one of yours.
    SlashObserve matches the ones it can; [Match datasources](#match-datasources) says how.
-   A row that is not matched has a **Choose a datasource** menu, and the import stays off until you pick one.
+   A row that is not matched has a **Choose a datasource** menu, and the import stays off until you choose one.
 3. Read the panel list.
    The tabs **All**, **Needs a look**, **Partial** and **Placeholders** show which panels did not convert whole, each with a count.
    The report opens on **Needs a look** when it has panels, else on **All**.
@@ -75,6 +86,8 @@ curl -fsS -X POST "$OBSERVE_SERVER/api/v1/imports/preview" \
   -d "$(jq -n --rawfile json checkout.json '{json: $json}')"
 ```
 
+In this command, `OBSERVE_SERVER` is the address of your server and `OBSERVE_TOKEN` is a service-account key.
+
 `POST /api/v1/imports/preview` saves nothing, and `POST /api/v1/imports` saves the dashboard.
 The web page and `observe import` call these two routes.
 Both take `json`, `mapping` (Grafana datasource key to your datasource uid), `folder`, `update_dashboard` and `refuse_existing`.
@@ -112,6 +125,7 @@ Over MCP, and in the built-in agent, such a dashboard is refused with `import_co
 
 An Admin can paste a dashboard link instead of the JSON, such as `https://grafana.example.com/d/abc123/checkout?orgId=1`.
 The Grafana needs a [connection](switch-from-grafana.md#connect) in Settings.
+To import from a link, follow these steps:
 
 1. On the **Import from Grafana** page, choose **Paste JSON or a link**, which an Admin sees in place of **Paste JSON**.
 2. Paste the link and choose **Preview**.
@@ -141,8 +155,8 @@ The fetch never adds the connection's domain to the [outbound allowlist](../oper
 
 A dashboard exported with **Export spec JSON** is an ObserveSpec, not a Grafana dashboard.
 Drop or paste it on the import page.
-The page recognises it when the text starts with `{` and has a string `specVersion` and a `panels` array, skips the Grafana conversion and the datasource matching, and shows **Create dashboard** instead of **Import as new dashboard**.
-It creates the dashboard from the Spec as it is, in the folder you pick, as version 1.
+The page recognizes it when the text starts with `{` and has a string `specVersion` and a `panels` array, skips the Grafana conversion and the datasource matching, and shows **Create dashboard** instead of **Import as new dashboard**.
+It creates the dashboard from the Spec as it is, in the folder you choose, as version 1.
 
 The server validates the Spec and runs every query as it does for [`observe dashboards apply`](cli.md), and it reports a Spec it refuses with the first problem.
 No import report is made, because nothing was converted.
@@ -152,7 +166,7 @@ No import report is made, because nothing was converted.
 The dashboard goes into a folder, chosen in this order:
 
 1. The request's `folder` title: `--folder` for `observe import`, `folder` for the API and the MCP tool.
-   The web page sends the folder you pick in its **Folder** card, and sends none when the choice is **Automatic**.
+   The web page sends the folder you choose in its **Folder** card, and sends none when the choice is **Automatic**.
 2. The `meta.folderTitle` of an export taken from Grafana's dashboard API, which names the folder the dashboard had in Grafana.
 3. Your default folder: your My Dashboards, or General for a key.
 
@@ -164,12 +178,12 @@ When no folder has the title, an Editor or Admin creates it, and a Viewer's dash
 When a folder has the title but you cannot create dashboards in it, the dashboard also goes to your default folder.
 Either way the response carries a `folder_note` saying so, and `observe import` prints it on standard error, even with `-q`.
 
-On the web page, the **Folder** card lists the folders where you may create dashboards, except General.
+On the web page, the **Folder** card lists the folders where you can create dashboards, except General.
 General is left out because a title of `General` means your default folder, which **Automatic** already gives you.
 The page starts on the shared folder you last imported into in this browser, as long as you can still create in it.
 Creating a dashboard from a Spec also counts.
 General and My Dashboards are never remembered.
-Pick **Automatic** to use the export's folder or your My Dashboards instead.
+Choose **Automatic** to use the export's folder or your My Dashboards instead.
 After an import the page shows the `folder_note` when the dashboard did not go where the request or the export asked.
 
 The server chooses the folder before it saves the dashboard, so an import that then fails can leave a new, empty folder behind.
@@ -264,10 +278,12 @@ The API never returns it, and the agent never sees it.
 
 ### Limits and errors
 
+These limits and errors apply to an import:
+
 | Limit or error | Value |
 | --- | --- |
 | Request body | 8 MiB, the JSON as a string plus the mapping; larger answers `413 too_large` |
-| JSON that does not parse | `422 invalid_json` with the line and column, or a note that the file ends early and may be cut off |
+| JSON that does not parse | `422 invalid_json` with the line and column, or a note that the file ends early and might be cut off |
 | JSON that is not a dashboard, a format it does not know, or too many panels | `422 not_a_dashboard`, `422 unsupported_format` or `422 too_many_panels` |
 | A mapping that names a datasource the dashboard does not use, one that is not supported, or one that is not a configured datasource of that type | `422 invalid_mapping` |
 | Too many imports or previews at once | `429 too_many_imports` |
@@ -289,7 +305,7 @@ A dashboard's time settings, links and editability import as follows.
 | --- | --- | --- |
 | Time zone, week start and fiscal year start month | The [dashboard fields](../concepts/observespec.md#the-dashboard) `timezone`, `weekStart` and `fiscalYearStartMonth` | |
 | The time picker's now delay | The `nowDelay` dashboard field | |
-| Time range | The same range | It may use `now/fy` and `now/fQ`. A range written in epoch milliseconds becomes the same moment as an absolute time. |
+| Time range | The same range | It can use `now/fy` and `now/fQ`. A range written in epoch milliseconds becomes the same moment as an absolute time. |
 | The time picker's hidden flag, refresh intervals (in seconds, minutes, hours or days) and quick ranges, and the dashboard's live now switch | Carried over | A refresh interval of `500ms` is left out and reported. |
 | Links to other dashboards by tag | Links that list the matching dashboards | |
 | Links to an address | Links that keep their keep-time and include-variables options | |
@@ -334,6 +350,8 @@ A text box imports its saved value as its default, else its default text.
 
 #### Query variables
 
+A `query` variable imports as follows:
+
 - A `query` variable's sort imports as `alpha`, `num`, `alphaCaseInsensitive` or `natural`, each in its two directions.
 - `allowCustomValue` imports as written, with Grafana's own default of true when it is missing.
 - Static options import as `staticOptions`, with Grafana's placement as `staticOrder`.
@@ -355,6 +373,8 @@ A variable that Grafana hides in the controls menu (`hide` 3) imports shown and 
 So is a datasource variable's `multi`, `includeAll` or `allowCustomValue: false`, because a datasource variable selects one datasource from the ones it lists.
 
 #### Ad hoc variables
+
+An ad hoc variable imports as follows:
 
 - A saved ad hoc filter list imports as the variable's `default`, and its base filters as `baseFilters`.
   Each filter keeps its key label and first value label.
@@ -396,6 +416,8 @@ A custom All value that matches an empty value, such as `.*`, is kept as written
 ### Queries
 
 #### Prometheus
+
+A Prometheus query imports as follows:
 
 - A min step of `$__interval` or `$__rate_interval` imports as no minimum, and a resolution factor from 2 to 10 is kept as `intervalFactor`.
 - A query that Grafana runs as both an instant and a range query (`instant` and `range` both on) imports as two queries.
@@ -598,7 +620,7 @@ The matchers are:
 - query ref, and value.
 
 A list of types becomes one override per type.
-A value matcher may reduce with `allIsNull` or `allIsZero`, which is how many dashboards hide series that are empty.
+A value matcher can reduce with `allIsNull` or `allIsZero`, which is how many dashboards hide series that are empty.
 
 On time series and trend panels, and on the extra series of a candlestick, the series properties import too:
 
@@ -616,8 +638,8 @@ A group on a series whose stacking is `none` has no effect.
 A data link's `oneClick` imports on stat, gauge, bar gauge and table panels.
 On every other type it is reported, and the link stays a panel link.
 
-A panel link to another dashboard, named by its title, imports as a link that opens that dashboard when it is clicked.
-Imported dashboards get new ids, so the title is looked up at click time.
+A panel link to another dashboard, named by its title, imports as a link that opens that dashboard when you select it.
+Imported dashboards get new ids, so the server looks up the title when you select the link.
 When several dashboards you can see share the title, or none does, the link opens the dashboards list filtered by the title instead.
 The link carries the time range when Grafana's keep-time option was on and the variable selections when include-variables was on.
 A panel link to an address keeps both options the same way, as the link tokens `${__url_time_range}` and `${__all_variables}`.
@@ -893,7 +915,7 @@ The view covers every named region, the zoom limits, the fit padding, fitting to
 A tile address over http is changed to https and reported.
 An address with a variable in the host, a `maplibre` basemap and its access token are reported and never imported.
 The mouse wheel zoom is imported as on, because Grafana's default is on.
-The map draws tiles only when the server may fetch the basemap's host, so allow it under [Images and GeoJSON](../operate/outbound-access.md#images-and-geojson).
+The map draws tiles only when the server can fetch the basemap's host, so allow it under [Images and GeoJSON](../operate/outbound-access.md#images-and-geojson).
 Until then the map shows country outlines.
 
 A geomap imports its first 10 layers, each with its opacity, tooltip and the query that feeds it.
@@ -1064,6 +1086,8 @@ Some Grafana options are reported and not imported by decision, because SlashObs
 
 #### Grafana services and links
 
+The importer reports these options:
+
 - Grafana scopes on Prometheus queries, and images served by a Grafana server.
 - The Infinity datasource (canvas actions and field actions), Explore links, editing data from a panel, and CSS taken from a field.
 - Recently viewed dashboards and Grafana folder filters (`folderUID` and `folderId`) in dashboard lists.
@@ -1072,20 +1096,28 @@ Some Grafana options are reported and not imported by decision, because SlashObs
 
 #### Altinity queries and ClickHouse
 
+The importer reports these options:
+
 - Grafana Live streaming on Altinity queries, and the log context window of Altinity queries.
 - Hidden log labels in Altinity logs settings, and the Altinity ad hoc values query.
 - A group-by variable on ClickHouse.
 
 #### Logs panels
 
+The importer reports these options:
+
 - The log context toggle, infinite log scrolling and the log field selector.
 
 #### Axes and scales
+
+The importer reports these options:
 
 - Vertical value axes placed at the top or bottom, and ordinal value scales, on time series, trend, candlestick, histogram, bar chart and XY chart panels.
 - The time comparison and horizontal orientation of time series.
 
 #### Gauges, heatmaps and tables
+
+The importer reports these options:
 
 - Bar gauge legends (turning one off imports without a note).
 - The horizontal and vertical orientation of a gauge (a bar gauge imports its orientation).
@@ -1095,24 +1127,34 @@ Some Grafana options are reported and not imported by decision, because SlashObs
 
 #### Canvas
 
+The importer reports these options:
+
 - Server element animation (blink rate and bulb color).
 - Canvas connection widths that follow a rule and connection directions that follow a field, canvas zoom to content, the one-click canvas tooltip and the canvas background image mapping mode.
 
 #### Geomap
 
+The importer reports these options:
+
 - MapLibre basemaps, dynamic GeoJSON layers, the last-point tracker and photo frames.
 
 #### Loki
+
+The importer reports these options:
 
 - Grafana Live streaming, and the line limit of Loki queries (a logs panel shows up to the datasource's row limit).
 - Reading Loki lines oldest first.
 
 #### Tempo
 
+The importer reports these options:
+
 - The search builder, the service graph, uploaded trace files and TraceQL metrics queries.
 - The trace limit, span-set limit and span tables of Tempo queries (a search lists one row per trace).
 
 #### Elasticsearch and OpenSearch
+
+The importer reports these options:
 
 - PPL queries (rewrite them in KQL or Query DSL).
 - `geohash_grid` and `nested` bucket aggregations, and trimmed histogram edges.
@@ -1120,6 +1162,8 @@ Some Grafana options are reported and not imported by decision, because SlashObs
 - Field-name variables (`{"find": "fields"}`), which have no equivalent.
 
 #### Transformation options
+
+The importer reports these options:
 
 - The `convertFrameType` conversions to annotations, time regions and exemplars.
 - Transformations of annotations (`topic: annotations`).
@@ -1142,3 +1186,12 @@ These imports carry no report line:
 
 A query with no text is dropped without a note, because Grafana sends no request for it and the panel shows the same data without it.
 A panel left with no query becomes a placeholder.
+
+## See also
+
+These pages relate to this one:
+
+- [Switch from Grafana](switch-from-grafana.md) imports every dashboard of a running Grafana in one run.
+- [Dashboard health](dashboard-health.md) finds the panels that still return no data.
+- [Edit a panel](edit-panel.md) fixes a placeholder or an unverified panel by hand.
+- [Datasources in the app](../connect/datasources-in-the-app.md) connects the datasources the import matches.

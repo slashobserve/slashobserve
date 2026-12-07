@@ -10,10 +10,24 @@ You can then publish it as a root cause analysis (RCA) that never changes, and s
 The page has a title, a time range, a folder and an ordered list of blocks.
 Every change is a recorded [activity](activity.md) event, so the log shows who wrote what.
 
+This page helps a team work one question together on a page, and helps an Editor resolve it, publish it as an RCA and share it.
+
+## Before you start
+
+To work with observations, check the following:
+
+- You need to be able to view the observation's folder to read it, Comment to add requested blocks and join the discussion, and Edit to add blocks, resolve and publish; [Who can do what](#who-can-do-what) has the rules.
+- To create one, pick a folder you can edit; an observation in My Dashboards is private to its owner and cannot be published.
+- To ask the agent from the discussion or have it start the investigation, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+- To share a revision with a public link, you need Manage on the folder.
+- To work from a terminal, install the [CLI](cli.md) and sign in.
+
 ## Work a question on a page
 
+To work a question on a page from the web app, follow these steps:
+
 1. Choose **Observations** in the sidebar, then **New observation**.
-2. Type a **Title** and pick a shared **Folder** that you can edit, then choose **Create**.
+2. Enter a **Title** and pick a shared **Folder** that you can edit, then choose **Create**.
    An observation in My Dashboards cannot be published, so pick a shared folder if you want an RCA.
    The page opens at `/o/<id>`.
 3. Choose **Add a block**, then **Text**, write what you know in Markdown, and choose **Add**.
@@ -21,22 +35,27 @@ Every change is a recorded [activity](activity.md) event, so the log shows who w
    The block is a live copy of the panel on the page's time range.
 5. Write in the **Discussion** pane on the right.
    Mention `@observe` to ask the agent a question about the page.
-6. Choose **Resolve** and type a one-line summary.
+6. Choose **Resolve** and enter a one-line summary.
 7. Choose **Publish as RCA**, then **Publish revision 1**, to freeze the page.
 
 The same work from a terminal:
 
 ```sh
-observe o new "Checkout errors rose at 09:12" --folder <folder-id>
-observe o add <observation-id> --text "Errors started right after the 09:10 deploy."
-observe o resolve <observation-id> --summary "A bad deploy; rolled back at 09:40."
-observe o publish <observation-id>
+observe o new "Checkout errors rose at 09:12" --folder FOLDER_ID
+observe o add OBSERVATION_ID --text "Errors started right after the 09:10 deploy."
+observe o resolve OBSERVATION_ID --summary "A bad deploy; rolled back at 09:40."
+observe o publish OBSERVATION_ID
 ```
 
-`observe o new` prints `Created <title> <url>`, and the `<observation-id>` in the next commands is the last segment of that address.
-`observe o publish` prints `Published revision 1 of <title>`.
+Replace the placeholders as follows:
+
+- `FOLDER_ID`: the ID of a shared folder you can edit.
+- `OBSERVATION_ID`: the last segment of the address that `observe o new` prints.
+
+`observe o new` prints `Created TITLE URL`.
+`observe o publish` prints `Published revision 1 of TITLE`.
 [MCP](mcp.md) tools and the HTTP API do the same; see [Work on one from MCP and the CLI](#work-on-one-from-mcp-and-the-cli).
-Who may do each step depends on the folder; see [Who can do what](#who-can-do-what).
+Who can do each step depends on the folder; see [Who can do what](#who-can-do-what).
 
 ## Open an observation
 
@@ -53,9 +72,9 @@ It has one row for each observation with its title, folder, state, who opened it
 The tab, search, filter, sort, page and page size are in the address, so a link reopens the same view.
 The checkbox on a row selects it, and the one in the header selects every row on the page.
 With rows selected, **Resolve** closes them all with one summary and **Delete** removes them.
-Each counts only the rows you may resolve or delete.
+Each counts only the rows you can resolve or delete.
 
-The **...** menu on a row offers **Resolve**, **Reopen** and **Delete** for that row when you may do them.
+The **...** menu on a row offers **Resolve**, **Reopen** and **Delete** for that row when you can do them.
 Under **Observations** in the sidebar, up to five open observations are listed, indented.
 Each has a green dot and bold text while it has unread inbox items, and **All observations** follows when more are open.
 On the icon rail, a dot on **Observations** shows that some are open.
@@ -69,7 +88,7 @@ For a read-only link for everyone else, see [Share a revision](#share-a-revision
 
 **New observation** on the list opens a panel with a **Title** of 1 to 200 characters and a **Folder**.
 The folder choices are the folders you can edit.
-With none chosen, the observation goes in My Dashboards when you may create there, and otherwise in General.
+With none chosen, the observation goes in My Dashboards when you can create there, and otherwise in General.
 The folder box names that default before you pick one.
 **Create** opens the new page.
 
@@ -86,7 +105,7 @@ The row offers six ways:
 
 - **Text** opens a box for Markdown.
   **Add** or **Suggest** saves it, and `⌘Enter` or `Ctrl+Enter` does the same.
-  `Esc` closes the box and keeps what you typed for when you open it again, and **Cancel** closes it and throws the text away.
+  `Esc` closes the box and keeps what you entered for when you open it again, and **Cancel** closes it and throws the text away.
   A word with no break in it, such as a hash or a long address, wraps inside the block instead of widening the page.
 - **Panel** offers **From a dashboard** and **New query**.
   **From a dashboard** opens a side panel where you search for a dashboard, then choose one of its data panels.
@@ -115,7 +134,7 @@ Both show to an editor, and only **Discard** shows to the person who asked for t
 When the block above a suggestion is a live panel block, the row also says that keeping it adds this block next to the one above and replaces nothing.
 
 Resolving does not close the page.
-A resolved observation still takes blocks from editors and suggestions from commenters, and the row says "This observation is resolved" so nobody is surprised.
+A resolved observation still takes blocks from editors and suggestions from commenters, and the row says "This observation is resolved".
 An editor who does not want more reopens it or discards the suggestion.
 
 ### What a panel block shows
@@ -162,7 +181,7 @@ The `--version` is required: it is the block's version from `observe o show`.
 Hover a block, or focus it, to show its **Block actions** menu.
 It offers:
 
-- **Move up** and **Move down**, which swap the block with its neighbour.
+- **Move up** and **Move down**, which swap the block with its neighbor.
 - A **Make ... width** item for each other width.
 - **Reset height** on a panel or snapshot block with its own height.
 - **Freeze as snapshot** on a live panel block.
@@ -180,7 +199,7 @@ The block's `agent_text` field in the API says which way it renders.
 
 **Edit** on a text block opens its Markdown, and **Save** or `⌘Enter` keeps the change.
 If someone changed the block first, the editor says so and **Use their version** replaces your text with theirs.
-Text that is empty is refused; delete the block instead.
+The server refuses empty text; delete the block instead.
 
 Editing, moving, resizing and deleting need edit access to the folder.
 An agent changes one block with `update_block` and its `position`, `width` or `height`, and arranges the whole page with `arrange_blocks`, which needs no version.
@@ -230,7 +249,7 @@ On the CLI, `observe o edit --from <time> --to <time>` or `--clear-range` sets t
 
 ## Rename, resolve, reopen and move
 
-A person who can edit changes the title by choosing it, typing, and pressing `Enter`, or `Esc` to leave it as it was.
+A person who can edit changes the title by selecting it, entering a new title, and pressing `Enter`, or pressing `Esc` to leave it as it was.
 An observation that is the one observation made from a chat with no dashboard shares its title with that chat, so renaming one renames the other; see [Chat](chat.md#one-title-for-a-chat-and-its-observation).
 
 **Resolve** closes the question with a one-line summary of at most 500 characters that says what was found.
@@ -254,12 +273,12 @@ The state line also shows who started the observation and when, and links to its
 **More actions** has **Pin to dashboard** when the observation came from a run about a dashboard and you have edit access to that dashboard.
 It adds an annotation at the end of the observation's range with the title and a link back.
 Once it is pinned the item reads **Pinned to dashboard**, and pinning again over the API or MCP returns the same annotation.
-Over the API the observation's `can_pin` says whether you may, and a pin to a dashboard you cannot open answers 404 "dashboard not found".
+Over the API the observation's `can_pin` says whether you can pin, and a pin to a dashboard you cannot open answers 404 "dashboard not found".
 
 **Make a dashboard**, in **More actions** and in the actions of a live panel block, saves the live panel blocks, or that one block, as a new dashboard in My Dashboards and opens it.
-Suggested blocks, text blocks and snapshots are left out.
+The dashboard leaves out suggested blocks, text blocks and snapshots.
 The dashboard keeps the variables each block carries and uses the observation's range, or the first panel's when it has none.
-Every query is run again first.
+The server runs every query again first.
 
 Making it again from the same observation or block opens the one you made first, unless you can no longer see that dashboard, and then a new one is made.
 Over the API, `new: true` makes another.
@@ -309,7 +328,7 @@ The reply then shows the quoted message above its text and reads "replied to" an
 
 Each message also has **Add to page** for an editor, or **Suggest for page** for a commenter, which puts the message's text on the page as a text block.
 On an agent's answer the action sits in the answer card, next to **Open chat**, and puts the finding there, its title and text as a text block followed by its evidence panels; a reply of the built-in agent that carries no answer has no such action.
-Only your click adds anything to the page; no agent adds to it this way.
+Only your choice adds anything to the page; no agent adds to it this way.
 The message stays in the discussion as well.
 
 Typing `@` opens the picker of people and agents, as in [Edit a comment and mention people](review.md#edit-a-comment-and-mention-people).
@@ -350,15 +369,15 @@ Editing a message changes neither.
 ## Comment and ask on the blocks
 
 For a person who can comment on the observation, the page has the same tool bar at the bottom of the screen as a dashboard, with **Select**, **Comment** and **Ask**.
-It is hidden on a phone, and **Ask** shows only when a model is connected.
+The tool bar is hidden on a phone, and **Ask** shows only when a model is connected.
 
 On a live panel block, Comment mode and Ask mode work as on a dashboard panel.
-A click names the spot under the pointer, a drag across a time series names the range, and pins mark the threads and your own questions.
+Selecting names the spot under the pointer, dragging across a time series names the range, and pins mark the threads and your own questions.
 See [Comment pins](ask-and-comment.md#comment-pins) and [Ask mode](ask-and-comment.md#ask-mode).
-On a snapshot or a run block, a click in either mode comments on or asks about the whole block.
+On a snapshot or a run block, selecting in either mode comments on or asks about the whole block.
 
 `c` or `a` with the pointer over a block, or with a block focused, opens the composer or the ask box on the whole block.
-Tab reaches text, snapshot and run blocks.
+Press Tab to reach text, snapshot and run blocks.
 A panel block's menu and the **Comment** and **Ask** buttons in its header do the same.
 A comment on the whole block goes into the discussion as a message on that block.
 A panel block that shows no data, such as a text panel, takes comments but no questions, as on a dashboard.
@@ -382,7 +401,7 @@ The questions you ask during one visit to the page are turns of one chat, which 
 While you move or resize blocks, the pins stay but nothing takes a click or a selection, and an open composer is hidden.
 It comes back with your text when the change is saved, as it does after you edit the block it is on.
 If the block goes away while you are writing, your text moves to a box in the corner of the page with **Copy text** and **Discard**, and the rest of the page takes comments again.
-Once you have typed, `Esc`, **Select** or another tool first asks "Discard your draft?".
+Once you have entered text, `Esc`, **Select** or another tool first asks "Discard your draft?".
 
 A requested block takes no comments or questions until it is kept.
 Over the API, MCP and the CLI, a question names a whole block with `block_id` and no anchor, as in [`observe investigate`](cli.md) with `--block` and `--observation`.
@@ -401,7 +420,7 @@ The item shows for every data panel while you have no unsaved layout changes.
 
 If the new observation was created but the panel could not be added, the message says so, and **Add** tries again on the same observation.
 The block takes the time range in the dashboard's address as absolute times, and without one it follows the observation's range, or the last hour.
-A panel's `repeat` setting is dropped.
+The block drops a panel's `repeat` setting.
 
 ### Variables in the copied panel
 
@@ -426,17 +445,18 @@ These do not count as variables:
 
 Deleting removes the observation for everyone, with its blocks, snapshots, discussion and RCA revisions, and the public links of those revisions stop working.
 It cannot be undone.
-The person who started the observation and can edit it may delete it, and so may anyone who manages its folder.
+The person who started the observation and can edit it can delete it, and so can anyone who manages its folder.
+You can delete an observation in these ways:
 
 - In the web app, choose **More actions**, then **Delete observation**, on the page, or **Delete** on the list.
   It asks you to confirm first.
 - Over HTTP, call `DELETE /api/v1/observations/{id}`, which answers 204.
 - In the CLI, run `observe o delete <observation-id> --yes`.
 
-A pin of the observation on a dashboard is taken off too, when you started that pin or are an Admin.
+The server removes a pin of the observation on a dashboard too, when you started that pin or are an Admin.
 Otherwise the marker stays and its link shows "Observation not found".
-While an investigation on the observation is queued or running, the delete is refused with `run_in_progress`.
-Delete it once the run ends or has been stopped.
+While an investigation on the observation is queued or running, the server refuses the delete with `run_in_progress`.
+Delete the observation after the run ends or someone stops it.
 The [activity](activity.md) log keeps an `observation.deleted` event with the title.
 
 ## Publish as RCA
@@ -449,6 +469,8 @@ An agent can publish with `publish_rca` and a person with `observe o publish <ob
 Publishing needs edit access to the observation's folder.
 
 ### Publish in the web app
+
+To publish a revision, follow these steps:
 
 1. Choose **Publish as RCA** in the top row of the page.
    A panel opens, and its address carries `?rca=1` so you can link to it.
@@ -466,6 +488,8 @@ An observation in My Dashboards must be moved to a shared folder first, as a das
 Such an observation does not list `publish` in its `allowed_actions`, and the web page offers **Publish as RCA** with a **Move to folder** button instead of a publish button.
 
 ### What a revision freezes
+
+A revision freezes the following:
 
 - The title, summary, state and time range of the observation when it was published.
 - The `live` text blocks, as Markdown, in page order.
@@ -537,6 +561,8 @@ From a terminal, `observe o rca-links create`, `list` and `revoke` do the same; 
 
 ### Share a revision in the web app
 
+To share a revision with a public link, follow these steps:
+
 1. Choose **Publish as RCA**, then choose a revision.
    You see **Public links, revision N**.
 2. Pick **Expires**: No expiry, 1 day, 7 days, 30 days or On a date.
@@ -594,8 +620,8 @@ A person who finds a link to a superseded revision can revoke it, or withdraw th
 An [investigation](investigate.md) that names an observation writes into it, and its run shows there as a `run` block while the agent works.
 `POST /api/v1/observe` takes that observation as `observation_id` with `kind` `investigate`, and `observe investigate` takes it as `--observation`.
 Without one, an investigation from a chat is private: it opens no observation, and its finding stays on the run until its requester saves it with **Create observation** or `POST /api/v1/observe/{id}/observation`.
-It must be an observation you can see, or the answer is 404 `not_found`.
-It must also be one you may comment on, or the answer is 403 `forbidden_role`.
+The observation must be one you can see, or the answer is 404 `not_found`.
+It must also be one you can comment on, or the answer is 403 `forbidden_role`.
 An investigation that names an observation with 100 blocks already gets no run block and no `observation_id`, because the page has no room.
 
 ### The observation a run creates
@@ -605,18 +631,18 @@ When a retry of an investigation cannot write into the original's observation, s
 - Its title is the first non-empty line of the prompt without `@observe`, cut at a word to about 60 characters with "...", or "Investigation" when no line is left or the first line has fewer than 3 characters.
 - Its range is the window of the investigation, and it has none when the investigation was given no `from` and `to`.
 - It goes in the folder of the dashboard the investigation is about when you can edit that folder.
-  Otherwise it goes in your My Dashboards when you may create there, and otherwise in General when you may create there.
+  Otherwise it goes in your My Dashboards when you can create there, and otherwise in General when you can create there.
 - When no such folder exists, the investigation still runs, writes no observation, and its `observation_id` is null.
 
 ### What a saved finding writes
 
-When the agent saves its finding, the finding and its conclusion are written in one transaction, and a failure leaves neither.
+When the agent saves its finding, the server writes the finding and its conclusion in one transaction, and a failure leaves neither.
 The conclusion becomes a text block that starts with `## <title>` and goes on with the finding's Markdown, cut to the 8,000 characters the server accepts in a text block.
 One panel block follows for each panel of its evidence, showing the finding's own window.
 
 The run block then cites these blocks, and a run adds them once, so saving the finding again adds nothing.
 The page names each cited block by the finding's heading or the panel's title.
-An evidence panel that is not valid, or that does not fit in the page's limits, is left out, and the text block is still written.
+The server leaves out an evidence panel that is not valid or does not fit in the page's limits, and still writes the text block.
 A finding saved by a run that has an observation takes its own id.
 One saved with no run observation takes the id of the observation it creates.
 Its `observation_id` names the observation either way.
@@ -640,7 +666,7 @@ The same rule holds when the agent writes its answer over MCP, when you save an 
 ### How a run block looks
 
 A run block that finished normally shows the outcome and **View the run** on one line, and **Run details** unfolds the steps and the blocks it cites.
-A run that failed or was stopped stays unfolded, so its error and the retry control show without a click.
+A run that failed or was stopped stays unfolded, so its error and the retry control show without unfolding it.
 A text block written by a run that is longer than 600 characters shows its heading and first paragraph, and **The rest of the answer** shows or hides the remainder.
 Folding is only how the page is drawn, so the stored block, a published revision and a snapshot always hold the whole text.
 
@@ -648,7 +674,7 @@ Folding is only how the page is drawn, so the stored block, a published revision
 
 `observation_id` on a run is the observation it writes into, and `GET /api/v1/observe/{id}` and `observe investigate --json` carry it.
 `observe investigate --observation <id>` names the observation to write into, and without it the investigation is private until you run `observe save-answer`.
-Starting an investigation again, with `POST /api/v1/observe/{id}/retry` or `observe retry`, writes into the observation of the run when you may comment on it, and otherwise the rules for a new observation apply to you.
+Starting an investigation again, with `POST /api/v1/observe/{id}/retry` or `observe retry`, writes into the observation of the run when you can comment on it, and otherwise the rules for a new observation apply to you.
 A private investigation retried stays private.
 
 ## Work on one from MCP and the CLI
@@ -712,6 +738,8 @@ A block added without one is `full`.
 
 ### Limits and codes
 
+The server enforces these limits:
+
 | What | Limit | Refused with |
 | --- | --- | --- |
 | Title | 1 to 200 characters | `invalid_title` |
@@ -749,6 +777,7 @@ An agent or MCP client never writes HTML into a text block, as everywhere else.
 ### Who can do what
 
 An observation lives in one folder and follows that folder's access, as a dashboard does; see [Folders](../teams/folders.md).
+The roles work as follows:
 
 - A person who can view the folder can read the observation.
 - A person who can comment adds blocks that are `requested`, and takes part in the observation's one discussion, a single comment thread for the whole page.
@@ -760,8 +789,18 @@ A requested block is not part of the page's settled content until someone who ca
 Until then only its author, editors and admins see it.
 Viewers and other commenters read the page without it, in the app, over the API, in MCP and in the CLI.
 The data of a requested snapshot block follows the same rule, and anyone else reading it by id gets 404 `not_found`.
-An editor keeps a requested block or discards it, and the one who asked for it may discard it too.
+An editor keeps a requested block or discards it, and the one who asked for it can discard it too.
 
 An observation in My Dashboards is private to its owner.
-Over the API and MCP, an observation and each of its blocks carry `allowed_actions`, the actions the caller may take now; [States](../reference/states.md#observation) lists them.
+Over the API and MCP, an observation and each of its blocks carry `allowed_actions`, the actions the caller can take now; [States](../reference/states.md#observation) lists them.
 A block someone requested also shows in the inbox of the person who created the observation, as a "Suggested block" that waits to be kept or discarded; see [Inbox](inbox.md).
+
+## See also
+
+These pages cover related tasks:
+
+- [Investigate](investigate.md) asks the agent a question and files the finding here.
+- [Public links](public-links.md) shares a dashboard the way an RCA is shared.
+- [Inbox](inbox.md) lists the blocks waiting for you to keep or discard.
+- [Ask and comment on a dashboard](ask-and-comment.md) has the same modes as the blocks.
+- [CLI](cli.md#observations) and [MCP](mcp.md) list the observation commands and tools.

@@ -4,17 +4,27 @@ description: Change a panel's queries, settings or JSON in the panel editor and 
 ---
 
 The panel editor changes one panel by hand and saves the dashboard as a new version.
-Use it when you know the change you want, or when the agent's panel is close but not right.
+This page helps an Editor change one panel by hand, when they know the change they want or the agent's panel is close but not right.
 For a broader change, ask the agent as described in [Chat and follow-ups](chat.md).
 
 What you edit is a draft, and nothing changes for anyone until you save.
 
+## Before you start
+
+Before you edit a panel, check the following:
+
+- You need Edit on the dashboard's folder; [Who can edit](#who-can-edit) has the rules, and a Commenter can suggest an edit instead.
+- To preview a query, the dashboard's datasource must be connected; see [Datasources in the app](../connect/datasources-in-the-app.md).
+- To ask the agent for a query, the server needs a model; see [LLM providers](../connect/llm-providers.md).
+
 ## Change a panel
+
+To change a panel and save the result, follow these steps:
 
 1. Open the panel's menu ("Panel menu: `<title>`") and choose **Edit**.
    The **Activity** card turns into the editor, headed "Edit `<panel title>`" with the line "A draft. Nothing changes until you save."
 2. Change the query, the title or a setting.
-   The preview above the query runs your draft on the real datasource as you type.
+   The preview above the query runs your draft on the real datasource as you edit.
 3. Check the footer, which states what you changed, such as "2 changes: query, title".
 4. Choose **Save as version N**.
    You see the toast "Saved version N" and return to the timeline.
@@ -22,8 +32,19 @@ What you edit is a draft, and nothing changes for anyone until you save.
 Editing a panel needs Edit on the dashboard's folder; see [Who can edit](#who-can-edit).
 A Commenter can open the editor too and send the change as a proposal.
 
-From a terminal or an agent, `observe dashboards panels <dashboard-id> --summary <text> --file <patch.json>` and the `update_panels` MCP tool save the same kind of change, and the HTTP route is `POST /api/v1/dashboards/{id}/panels`.
-[CLI](cli.md) describes the patch file.
+From a terminal, save the same kind of change with this command:
+
+```
+observe dashboards panels DASHBOARD_ID --summary SUMMARY --file PATCH_FILE
+```
+
+Replace the placeholders as follows:
+
+- `DASHBOARD_ID`: the ID of the dashboard.
+- `SUMMARY`: the version summary, in quotes when it has several words.
+- `PATCH_FILE`: the path of the JSON patch file; [CLI](cli.md) describes the file.
+
+An agent uses the `update_panels` MCP tool, and the HTTP route is `POST /api/v1/dashboards/{id}/panels`.
 
 ## Open the editor
 
@@ -34,13 +55,13 @@ When the dashboard and the editor do not fit side by side, the editor opens as a
 On a phone the preview is shorter so the query has room.
 
 The **Editor view** switch at the top changes between **Editor** and **JSON**.
-Data panels, text panels, dashboard lists and news panels can be edited.
+You can edit data panels, text panels, dashboard lists and news panels.
 
 ### When Edit is missing
 
 **Edit** is missing from the menu, or the editor is read-only, when:
 
-- you do not have Edit on the dashboard's folder;
+- you don't have Edit on the dashboard's folder;
 - you are on a pinned older version, where the editor says "Open the latest version to edit this panel." with an **Open latest version** button;
 - the panel is a row or a placeholder, which says "This panel cannot be edited."
 
@@ -56,6 +77,8 @@ Nothing is kept when you close the editor in any other way, and nothing reaches 
 
 ## Add a panel
 
+To add a panel, follow these steps:
+
 1. On a dashboard, open **More** and choose **Add panel**.
    The editor opens headed "Add a panel" with the line "A new panel. Nothing changes until you save."
    It holds a time series panel titled "New panel" below the last panel, using the datasource of the dashboard's first data panel, or the first configured datasource when it has none.
@@ -64,12 +87,12 @@ Nothing is kept when you close the editor in any other way, and nothing reaches 
    The summary is `Add "<title>"` unless you add a note.
 
 **Add panel** needs Edit on the dashboard.
-It is missing when no datasource is configured, and disabled while you are on a pinned older version or have unsaved layout moves.
+The item is missing when no datasource is configured, and disabled while you are on a pinned older version or have unsaved layout moves.
 
 ## Start from a blank dashboard
 
 On the Dashboards page, **Create dashboard** offers **Ask the agent** and **Blank dashboard**.
-**Ask the agent** opens the chat, and is marked "needs a model" when the server has no model provider.
+**Ask the agent** opens the chat, and the menu marks it "needs a model" when the server has no model provider.
 **Blank dashboard** asks for a title and a folder, starting in My Dashboards, and creates a dashboard holding one text panel that says how to add panels.
 Remove that note from its panel menu once you have added your own panels.
 
@@ -82,22 +105,22 @@ It lists your configured datasources and any datasource variable the dashboard d
 Each query row can use another datasource through its own menu.
 
 A row is "Query A", "Query B" and so on, up to 26.
-Type the query in the editor.
+Enter the query in the editor.
 **Legend** sets the name of each series, **Add query** adds a row, and **Remove query A** appears when the panel has more than one query.
 Rows carry a "New" or "Changed" marker against the saved version.
 A query is at most 20000 characters, and a legend at most 200.
 
 A Prometheus range query also has an **Exemplars** checkbox.
-When it is on, a time series or a heatmap marks the exemplars Prometheus stored for the query as diamonds on the chart.
+When the checkbox is on, a time series or a heatmap marks the exemplars Prometheus stored for the query as diamonds on the chart.
 Hovering one lists its labels, a trace id first, in the tooltip.
 
 ### Read the lint
 
-The server lints the query, and each problem shows once, under the line that has it, with a marker in the gutter.
+The server lints the query, and the editor shows each problem once, under the line that has it, with a marker in the gutter.
 A screen reader hears it as "Error: `<message>` (line 2, column 14)", or "Warning: ..." for a lesser one.
 A clean query shows "Syntax is valid."
-That check covers only how the query is written, and the preview is what runs it.
-"Lint is unavailable right now." means the check did not run, not that the query is wrong.
+The lint checks only how you write the query, and the preview is what runs it.
+"Lint is unavailable right now." means the lint didn't run, not that the query is wrong.
 
 ### Expressions and reused panels
 
@@ -107,24 +130,25 @@ Edit it in the JSON view, or remove it with **Remove expression B**.
 See [Expressions](../concepts/observespec.md#expressions) for what an expression does.
 
 A panel that reuses the results of another panel shows "Reused panel A" with "Results of `<title>`", or "Results of `<title>`, after its transforms".
-That row is read-only, and **Add query** is disabled on such a panel.
+The editor shows that row read-only and disables **Add query** on such a panel.
 
 ### Find a metric or a label
 
 **Metrics and labels** opens a browser for the datasource of the active query.
+To insert a name from the browser, follow these steps:
 
 1. Search a metric, or on ClickHouse a table.
 2. Select it to see its labels, then a label to see its values.
 3. Choose **Insert metric** or **Insert table** to put the name in the query, or choose a value to insert a matcher at the cursor.
 
-It lists the first 100 names, and "Showing the first 100. Type to narrow." tells you to search.
-If the names cannot be loaded, it says "Could not load names." with **Retry**.
+The browser lists the first 100 names, and "Showing the first 100. Type to narrow." tells you to search.
+If the browser can't load the names, it says "Could not load names." with **Retry**.
 
 ### Live preview
 
 The preview runs the draft on the real datasource shortly after you stop typing.
-It uses the time range and variable selections the dashboard page has right now, and draws the panel in the type you chose.
-It reports its state:
+The preview uses the time range and variable selections the dashboard page has now, and draws the panel in the type you chose.
+The preview reports its state:
 
 - "The draft is not valid yet." while a query has an error.
 - "Waiting for variables." until the variables the queries use have values.
@@ -135,14 +159,14 @@ It reports its state:
 
 When the draft's queries or datasource differ from the saved panel, a dotted line labelled "Saved in v3" shows the saved panel's data next to yours.
 
-A preview is limited like the agent's draft queries: 15 seconds, 200 series, 100,000 points and 1,000 rows, and it is never cached.
-It runs for a signed-in person who can comment on the dashboard, so a Commenter sees it too while suggesting an edit.
-It does not run for service-account keys.
+The server limits a preview like the agent's draft queries, to 15 seconds, 200 series, 100,000 points and 1,000 rows, and never caches it.
+The preview runs for a signed-in person who can comment on the dashboard, so a Commenter sees it too while suggesting an edit.
+The preview doesn't run for service-account keys.
 
 If the datasource is slow or busy, the preview says so and the draft stays as it is.
-It can say "The datasource is not answering.", "Too many requests right now. The preview runs again in a moment.", or "Query A failed: it took too long to run."
+The preview can say "The datasource is not answering.", "Too many requests right now. The preview runs again in a moment.", or "Query A failed: it took too long to run."
 When the draft itself is at fault, such as a query that does not parse, the footer reads "Fix the query to save." and the save button is disabled until the preview runs again.
-A slow or unreachable datasource does not disable it.
+A slow or unreachable datasource doesn't disable the button.
 
 ### Ask the agent for a query
 
@@ -155,35 +179,35 @@ The agent reads the panel and proposes a change, shown as "Proposed change" with
 
 A suggestion never saves anything.
 **Suggest** starts one suggestion at a time and stays disabled until it is ready or has failed.
-When the suggestion can no longer be read, for example because it was removed, the box says why and **Suggest** works again.
+When the suggestion can no longer be read, for example because someone removed it, the box says why and **Suggest** works again.
 The box is hidden when the server has no model, and unavailable on an older version or while a save is running.
 
 ## Change panel settings
 
-The settings column has:
+The settings column has these controls:
 
 - **Panel type**.
   Switching type keeps the queries, redraws the preview and drops display options the new type does not have.
   [Panel types](#panel-types) lists them.
 - **Unit**, from the groups it lists, or custom text: a prefix, a suffix, a date format, an SI symbol, a count text or a currency symbol.
-- **Thresholds**, up to 10 rows, each with a colour and the value it starts from.
-  The colour is OK, Info, Warning, Critical, Text for the theme's text colour, or a custom hex colour.
+- **Thresholds**, up to 10 rows, each with a color and the value it starts from.
+  The color is OK, Info, Warning, Critical, Text for the theme's text color, or a custom hex color.
   The first row can leave the value empty ("Base").
 - **Title**, up to 200 characters.
 - The display options that belong to the chosen type; see [Display options by panel type](#display-options-by-panel-type).
 - The field and panel options that the chosen type draws, in groups you can open and close; see [Field and panel options](#field-and-panel-options).
 
-Value mappings, links, actions, cell types, dash patterns, gap and null handling, overrides and transformations are edited in the JSON view.
+You edit value mappings, links, actions, cell types, dash patterns, gap and null handling, overrides and transformations in the JSON view.
 **Edit in JSON** under the groups opens it.
 
 ## Edit text and dashboard list panels
 
 A text panel has a **Content** box instead of queries.
-It takes Markdown up to 20000 characters, which may contain HTML.
-The box notes that HTML is cleaned: scripts, styles, forms and embeds are removed.
+The box takes Markdown up to 20000 characters, which can contain HTML.
+The box notes that the server cleans HTML: it removes scripts, styles, forms and embeds.
 A text panel scrolls inside its box, and a **More** button at its bottom edge shows while content is cut off.
 
-The panel's `mode` is set in the JSON view; see [Panels and layout](../concepts/observespec.md#panels-and-layout).
+You set the panel's `mode` in the JSON view; see [Panels and layout](../concepts/observespec.md#panels-and-layout).
 `markdown` is the default, `html` reads the content as HTML only, and `code` shows it as code with a `code.language` and optional line numbers.
 
 Only people and Grafana imports can write HTML.
@@ -192,19 +216,19 @@ The agent writes text panels in Markdown, bold, lists and tables included, and w
 
 A dashboard list panel has the title, **Search**, **Tags** (up to 10), **Limit** (1 to 100), **Keep the time range** and **Include variable values**.
 A news panel has the title and **Feed URL**.
-Canvas elements, connections and background images are edited in the JSON view.
+You edit canvas elements, connections and background images in the JSON view.
 
 ## Edit as JSON
 
-Choose **JSON** in **Editor view** to see "Panel JSON": the whole panel object, position included, exactly as it will be saved in the ObserveSpec.
+Choose **JSON** in **Editor view** to see "Panel JSON": the whole panel object, position included, exactly as the editor saves it in the ObserveSpec.
 Edits there update the editor at once when they are valid, and the editor's changes show up in the JSON.
 
 An edit that is not valid never reaches the draft.
-The problems are listed with the line or the path they are about, and "and 2 more" when there are many.
+The editor lists the problems with the line or the path they are about, and "and 2 more" when there are many.
 While any remain the summary reads "Fix the JSON to save." and the save button is disabled.
 Leaving the view with errors asks "Discard the JSON edits?" with **Keep editing** and **Discard JSON edits**.
 
-Some edits are refused whatever the JSON says:
+The editor refuses some edits whatever the JSON says:
 
 - The `id` must stay the same ("The panel id must stay "`<id>`"").
 - A panel cannot become a row or a placeholder, or move between data, text, dashboard list and news kinds.
@@ -213,8 +237,8 @@ Some edits are refused whatever the JSON says:
 
 ## Save as a new version
 
-The footer states what you changed: "No changes", "2 changes: query, title", "Fix the JSON to save." or "Fix the query to save."
-While you type a title, the editor heading and the panel on the dashboard show it.
+The footer states what you changed, for example "No changes", "2 changes: query, title", "Fix the JSON to save." or "Fix the query to save."
+While you edit the title, the editor heading and the panel on the dashboard show it.
 The dashboard goes back to the saved title when you close the editor without saving.
 
 **Add a note** opens "Note for the timeline", up to 500 characters, which becomes the version's summary.
@@ -228,18 +252,18 @@ On success the toast reads "Saved version 4" and you return to the timeline.
 
 ### A panel with no data
 
-A panel whose queries run but return no data for the dashboard's time range is refused too, with a notice that says so and **Save anyway**.
+The server refuses a panel whose queries run but return no data for the dashboard's time range too, with a notice that says so and **Save anyway**.
 **Save anyway** keeps the panel and marks it "Unverified" with the empty result as the reason.
 That suits a query that is empty while things are healthy.
 
 Only a signed-in person can do this.
 The agent, MCP clients, the CLI and service-account keys still get the refusal, and a request that sets `accept_empty` with a key answers 403 `user_session_required`.
-A panel that was already unverified and still fails is kept, marked "Unverified" with the reason it failed when it was saved.
+The server keeps a panel that was already unverified and still fails, marked "Unverified" with the reason it failed when it was saved.
 
 ### A refused save
 
-A refused save lists "This panel was rejected:" with each query and its problem, and "Other problems in this dashboard:" for panels you did not touch.
-A panel you did not touch that only times out is not refused: it is saved as "Unverified" with the timeout as its reason, and so is one that returns no data after the default time range grew.
+A refused save shows "This panel was rejected:" with each query and its problem, and "Other problems in this dashboard:" for panels you did not touch.
+The server doesn't refuse a panel you did not touch that only times out: it saves the panel as "Unverified" with the timeout as its reason, and does the same for one that returns no data after the default time range grew.
 Your draft stays in place after any refusal.
 
 When the check cannot finish, the editor says "The panel could not be checked right now."
@@ -257,17 +281,17 @@ Saving keeps your values for those and version 4's for everything else.
 When nothing overlaps, the notice says so.
 
 The button saves at once.
-It applies your change to that version's copy of the panel.
+The save applies your change to that version's copy of the panel.
 If the panel no longer exists there it says "This panel no longer exists in the latest version.", and if your change does not fit it says "Your changes do not fit version 4."
 
 ### Saving on an older version
 
-A save made on an older version is merged by the server when the newer versions changed other panels, variables or settings than you did.
+The server merges a save made on an older version when the newer versions changed other panels, variables or settings than you did.
 The toast then reads "Saved version 5, merged with changes made since version 3".
 Moving one panel to a different place than a newer version moved it to counts as the same thing.
 A move of a different field of the panel, such as its width, merges.
 
-When the newer versions changed the same things, nothing is saved.
+When the newer versions changed the same things, the server saves nothing.
 The editor lists them under "Version 4 changed the same things", each as the panel title, "Variable `<name>`" or "Dashboard settings" with what clashed.
 **Reload version 4** replaces your draft with that version's panel.
 
@@ -291,7 +315,7 @@ Without Edit you can still open the dashboard, and a Commenter can [comment on a
 
 ### Suggest an edit as a Commenter
 
-A Commenter can open a panel's editor with **Suggest an edit** in the panel menu.
+A Commenter can open a panel's editor by choosing **Suggest an edit** in the panel menu.
 The save button reads "Propose change" and the footer says "An editor merges your change".
 Saving creates a [proposal](../concepts/proposals.md) instead of a version.
 The toast reads "Proposed for an editor to merge" with **View proposal**, and saving again while it is open reads "Added to your open proposal (revision 2)".
@@ -301,7 +325,7 @@ The dashboard's top row shows "1 proposal" while one is open, listing each with 
 
 ### Panel types
 
-**Panel type** can be Time series, Stat, Gauge, Bar gauge, Table, Pie chart, Heatmap, Histogram, State timeline, Logs, Bar chart, Status history, Trend, XY chart, Candlestick, Node graph, Traces, Flame graph, Geomap, Canvas or Alert list.
+**Panel type** offers these types: Time series, Stat, Gauge, Bar gauge, Table, Pie chart, Heatmap, Histogram, State timeline, Logs, Bar chart, Status history, Trend, XY chart, Candlestick, Node graph, Traces, Flame graph, Geomap, Canvas or Alert list.
 
 ### Display options by panel type
 
@@ -317,7 +341,7 @@ For Time series and Trend panels the legend options are:
 - **Legend width**, in pixels, 40 to 2000, for a legend on the right.
 - **Hide series that are all zero** and **Hide series with no values**.
 
-A series hidden from the legend is still drawn.
+A series that you hide from the legend is still drawn.
 
 Time series, Trend and Candlestick panels also have these tooltip and axis options:
 
@@ -361,8 +385,8 @@ A Stat panel also has:
 - **Show percent change**, with **Percent change size** (pixels from 1 to 200) and **Percent change color** (Standard, Inverted or Same as value, applied to the arrow only).
 - **Wide layout**, which puts the name beside the value on wide tiles.
 
-Without a **Value size**, a long value such as a state name is drawn smaller, down to 12 pixels, to fit its tile.
-Tiles that would not fit the panel at full height are made shorter before the panel scrolls.
+Without a **Value size**, the panel draws a long value such as a state name smaller, down to 12 pixels, to fit its tile.
+The panel shortens tiles that would not fit at full height before it scrolls.
 
 #### Pie chart
 
@@ -383,7 +407,7 @@ Their legend options are:
 
 A pie chart's tooltip has **Tooltip** (Single series, All series or Hidden), **Tooltip sort**, **Hide zero values in the tooltip**, **Tooltip max width** and **Tooltip max height**.
 The sort and zero options apply to a tooltip that lists all series.
-Clicking an entry in a pie chart's legend hides its slice, and the rest share the circle.
+Selecting an entry in a pie chart's legend hides its slice, and the rest share the circle.
 
 #### Bar chart
 
@@ -401,7 +425,7 @@ Bar chart panels add:
 - **X label spacing**, the minimum pixels between labels, 0 to 500, 0 for automatic.
 - **X label max length**, 1 to 200 characters before an ellipsis.
 
-They sit next to the legend and tooltip options.
+These options sit next to the legend and tooltip options.
 
 #### Histogram
 
@@ -413,10 +437,10 @@ Histogram panels add:
 - **Stacking**: Stacked, Percent or Overlaid.
 - **Combine all series**.
 
-They sit next to the legend and tooltip options.
+These options sit next to the legend and tooltip options.
 A bar chart or histogram tooltip shows the hovered series or all series, in the order of **Tooltip sort**.
 **Hide zero values in the tooltip** is on by default for a histogram.
-Clicking an entry in a bar chart or histogram legend hides its series, and the rest are redrawn.
+Selecting an entry in a bar chart or histogram legend hides its series, and the panel redraws the rest.
 
 #### XY chart
 
@@ -427,11 +451,11 @@ XY chart panels add:
 - **Point size**, 1 to 40.
 - **Smallest point size** and **Largest point size**, 1 to 100, which a series with a size field scales between.
 
-They have the same legend and tooltip options as a histogram.
+XY chart panels have the same legend and tooltip options as a histogram.
 The series mapping, meaning the x, y, size and color fields and the name of each series, is edited in the JSON view.
 
 An XY chart draws a point in the color of its color field when the series has one.
-Clicking a legend entry hides the series, and the tooltip lists the size and color values of the hovered point.
+Selecting a legend entry hides the series, and the tooltip lists the size and color values of the hovered point.
 
 #### Gauge and bar gauge
 
@@ -462,7 +486,7 @@ Traces panels add:
 - **Show matching spans only**.
 - **Show the critical path only**.
 
-Without the matching switch, the spans that do not match are dimmed.
+Without the matching switch, the panel dims the spans that don't match.
 
 #### Logs
 
@@ -502,8 +526,7 @@ The cell type is edited in the JSON view.
 #### Heatmap
 
 Heatmap panels have these groups of options.
-
-Buckets:
+The buckets group has these options:
 
 - **Calculate buckets**, which turns raw samples into cells.
 - **Time buckets** and **Value buckets**, each with a mode (Automatic, Size or Count) and a value.
@@ -514,7 +537,7 @@ Buckets:
 - **Pre-bucketed rows**: Upper bounds when labeled le, Upper bounds, Lower bounds or One row per series.
 - **Pre-bucketed value field**, for data that is already bucketed.
 
-Color:
+The color group has these options:
 
 - **Color mode**: Opacity or Scheme.
 - **Color scheme**, one of 17 ramps such as Blues, Viridis or Magma.
@@ -525,14 +548,14 @@ Color:
 - **Reverse colors**.
 - **Color legend**: Shown or Hidden.
 
-Cells:
+The cells group has these options:
 
 - **Cell gap**, 0 to 25 pixels, and **Cell radius**, 0 to 10 pixels.
 - **Show values**: Auto, Always or Never.
 - **Cell value unit** and **Cell value decimals**, 0 to 10.
 - **Hide cells at or below** and **Hide cells at or above**.
 
-Axis and tooltip:
+The axis and tooltip group has these options:
 
 - **Y axis**: Left, Right or Hidden, with **Y axis label**, **Y axis width** (0 to 400), **Y axis unit**, **Y axis decimals**, **Y axis minimum**, **Y axis maximum** and **Reverse Y axis**.
 - **Tooltip**: Hovered cell, Every row of the column or Hidden.
@@ -557,8 +580,8 @@ A legend of State timeline and Status history panels lists the first 12 states a
 #### Trend
 
 A Trend panel has an **X field**, a field name that is empty for the first number field.
-It needs a numeric x field and at least one more numeric field.
-Without them it shows the table with a note that says so.
+A Trend panel needs a numeric x field and at least one more numeric field.
+Without them, the panel shows the table with a note that says so.
 Its legend, tooltip and **X axis** options are the ones listed for time series.
 
 #### Candlestick
@@ -620,9 +643,11 @@ Each group shows how many of its options are set, and only **Standard options** 
 An empty field shows the Spec default, or "Auto" when there is none.
 A choice list starts on "Default", naming the default value when the Spec has one.
 Choosing the default value removes the option from the panel, so the saved JSON holds only what you changed.
-A number or text that the Spec would refuse is marked with what it accepts, such as "A whole number from 0 to 10.", and is not applied until it fits.
+The editor marks a number or text that the Spec would refuse with what it accepts, such as "A whole number from 0 to 10.", and is not applied until it fits.
 
 #### Details of the groups
+
+Each group has these options:
 
 - **Standard options.**
   **Decimals**, **Min**, **Max**, **Display name**, **No value text**, **Color mode**, **Color scheme**, **Color** and **Threshold mode**, for every type that draws field values.
@@ -653,6 +678,8 @@ A number or text that the Spec would refuse is marked with what it accepts, such
 
 ### Limits
 
+The editor enforces these limits:
+
 | What | Limit |
 | --- | --- |
 | Query rows on a panel | 26 |
@@ -664,3 +691,12 @@ A number or text that the Spec would refuse is marked with what it accepts, such
 | Text panel content | 20000 characters |
 | Dashboard list tags | 10 |
 | Preview run | 15 seconds, 200 series, 100,000 points, 1,000 rows |
+
+## See also
+
+These pages cover related tasks:
+
+- [Chat and follow-ups](chat.md) asks the agent for a broader change.
+- [Comments, agent requests and versions](review.md) compares and restores the versions you save.
+- [ObserveSpec](../concepts/observespec.md) describes the document the JSON editor changes.
+- [Proposals](../concepts/proposals.md) explains what a Commenter's suggestion becomes.

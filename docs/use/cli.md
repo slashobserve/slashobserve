@@ -8,10 +8,23 @@ Use it to send a prompt to the agent and get back a dashboard address, to query 
 
 It calls the server's HTTP API with a service-account key, so it can do what that key's role allows.
 Most commands accept `--json`, which prints the API response unchanged, so a script or an agent can read it.
-This page starts with your first ten minutes: install, sign in and a first prompt.
+This page starts with your first 10 minutes: install, sign in and a first prompt.
 Later sections group the commands by what you do with them, and [Reference](#reference) lists every command and flag.
+This page helps an engineer or an agent work with a SlashObserve server from a terminal or a script.
+
+## Before you start
+
+Before you use the CLI, make sure you have the following:
+
+- You need a running server and its address; for a first try, see the [Quick start](../get-started/quick-start.md).
+- You need a service-account key, which an Admin creates on the API keys page; see [Service-account keys](../operate/service-account-keys.md).
+  What a command can do depends on the key's role.
+- The installer needs macOS or Linux on amd64 or arm64, and `curl` or `wget`.
+- To ask the agent for a dashboard, the server needs a model; see [LLM providers](../connect/llm-providers.md).
 
 ## Install
+
+On macOS or Linux, the installer script is the fastest way to get `observe`.
 
 1. Install the latest `observe` on macOS or Linux (amd64 or arm64) with one line:
 
@@ -67,9 +80,11 @@ Download it next to `checksums.txt` and check it with cosign 3 or newer before y
 ```sh
 cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v<version> \
+  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/vVERSION \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+Replace `VERSION` with the release version without the leading `v`.
 
 Each archive has an SPDX software bill of materials next to it on the releases page, named after the archive with `.sbom.json` added, and `checksums.txt` lists those files too.
 [Verify the image](../get-started/install.md#verify-the-image) checks the server image.
@@ -88,8 +103,8 @@ An Admin creates keys on the API keys page of the server; see [Service-account k
    observe login --server https://observe.example.com
    ```
 
-2. Paste the key when it asks.
-   The terminal does not echo it.
+2. When the CLI prompts for the key, paste it.
+   The terminal doesn't echo it.
    You see `Signed in to https://observe.example.com as <key name>`.
 
 `login` checks the key with the server and then saves the server and key to `~/.config/slashobserve/cli.json`.
@@ -110,8 +125,8 @@ A key must be printable ASCII without spaces and at most 4096 bytes.
 A wrong key answers `the server did not accept that key`.
 
 The server must be an `https` address, or an `http` address on `localhost`, `127.0.0.1` or `::1`.
-Any other `http` address is refused with `refusing plain http to <host>: use https, or a loopback address for local stacks`.
-An address with credentials, a query or a fragment in it is refused too.
+The CLI refuses any other `http` address with `refusing plain http to <host>: use https, or a loopback address for local stacks`.
+It refuses an address with credentials, a query or a fragment in it too.
 The CLI drops the default ports `:443` and `:80` and a trailing `/`, and it keeps a path prefix.
 
 `observe logout` removes the saved key, its workspace and the person sign-in below, and keeps the saved server.
@@ -131,7 +146,7 @@ Sign in there if you are not already, check that the page names your computer, a
 You see `Signed in to <server> as <name> until <time>`.
 
 The CLI waits on `127.0.0.1` for the browser to come back, for up to 10 minutes, and uses PKCE, so only this CLI can use the answer.
-Allow only a sign-in you just started yourself: any program on your computer can start one under any name.
+Allow only a sign-in that you started yourself: any program on your computer can start one under any name.
 **Cancel** ends it, and the CLI says `the sign-in was cancelled in the browser`.
 
 The result is a person token, saved in `cli.json` under `person` with the server it belongs to.
@@ -165,7 +180,7 @@ observe login --server https://observe.example.com/w/payments
 ```
 
 `login` then checks the key under that workspace.
-When the key is valid on the server but belongs to another workspace, it says `that key belongs to another workspace than <slug>`.
+When the key is valid on the server but belongs to another workspace, it says `that key belongs to another workspace than <slug>; run observe login without --workspace to sign in to the key's own workspace`.
 When the key is not valid anywhere, it says `the server did not accept that key`, and for a slug the server does not serve, `the server serves no workspace <slug>; check the slug`.
 A server address and `--workspace` that name two different workspaces exit 2.
 
@@ -175,14 +190,16 @@ To work in a second workspace from one shell, give that shell the second workspa
 ```sh
 export OBSERVE_SERVER=https://observe.example.com
 export OBSERVE_WORKSPACE=payments
-export OBSERVE_TOKEN=<a key of the payments workspace>
+export OBSERVE_TOKEN=PAYMENTS_KEY
 ```
+
+Replace `PAYMENTS_KEY` with a service-account key of the payments workspace.
 
 The saved workspace goes only with the saved key.
 A key from `--token` or `OBSERVE_TOKEN` uses the workspace from `--workspace`, `OBSERVE_WORKSPACE` or the server address, or none.
 Naming another workspace than the saved key's fails with `the saved key belongs to workspace <slug>; pass --token, or run observe login --workspace <other>`.
 
-A `cli.json` from an older CLI whose server is a workspace's address, with a key and no workspace, is read as the server and that workspace, so the key keeps going to its workspace.
+A `cli.json` from an older CLI whose server is a workspace's address, with a key and no workspace, still works: the CLI reads it as the server and that workspace, so the key keeps going to its workspace.
 
 The links the CLI prints, `observe open` and `observe doctor` use the workspace's address, the saved key's workspace included.
 
@@ -216,7 +233,7 @@ The agent runs on the server's model, so each prompt costs model usage.
    ```
 
 The number after `of` is how many panels the agent planned.
-It is left out when the agent gave no estimate or built more than it planned.
+The CLI leaves that number out when the agent gave no estimate or built more than it planned.
 A follow-up prints only the panels it adds, and their numbers continue after the panels the dashboard already has.
 The address is described in [Addresses in the web app](web.md).
 
@@ -229,7 +246,7 @@ In a terminal, the progress goes to standard output.
 The latest step shows on one status line that rewrites in place, the panel lines stay, and the status line clears before the last line.
 
 When standard output is not a terminal, it holds only the address.
-That is the case in `url=$(observe "checkout p99 latency")` or a pipe.
+Standard output is not a terminal in `url=$(observe "checkout p99 latency")` or a pipe.
 The steps, the panel lines and `Saved version N` go to standard error, one per line.
 
 These flags change what prints:
@@ -243,7 +260,7 @@ It opens only `http` and `https` addresses.
 When the opener is missing or fails, the CLI prints a warning and still exits 0.
 `status --wait`, `continue`, `retry`, `run` and `import` accept `--open` too.
 
-Colour shows only in a terminal, and setting `NO_COLOR` to any non-empty value turns it off.
+Color shows only in a terminal, and setting `NO_COLOR` to any non-empty value turns it off.
 The CLI sends no time zone, so the agent writes the times in its answer in UTC, where the web app uses the zone of your browser.
 
 ### Ask a question in a prompt
@@ -259,7 +276,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
+The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -271,7 +288,7 @@ The refusal applies in two cases:
   The first word needs at least 4 characters, and it is close when it differs from a command name by one letter, or by two when it is longer than 6 characters.
   Quote the words as one argument to send them anyway.
 
-A prompt sent with `--dashboard <dashboard-id>` is never refused, because a command name does not take that flag.
+The CLI never refuses a prompt sent with `--dashboard <dashboard-id>`, because a command name does not take that flag.
 So `observe --dashboard <id> faster` works.
 
 ## Check that your setup works
@@ -281,6 +298,8 @@ So `observe --dashboard <id> faster` works.
 ```sh
 observe doctor
 ```
+
+The output has one row per check:
 
 ```text
 CHECK       STATUS  DETAIL
@@ -297,7 +316,7 @@ model       ok      anthropic claude-haiku-5-5, effort low
 The `server` check fails with `this instance is stopping` when `/readyz` says the instance is shutting down; `doctor` does not wait for it, so run it again once the instance has restarted.
 It takes no flags.
 `--json` prints `{"ok": <bool>, "checks": [{"check", "status", "detail"}]}` instead of the table.
-Colour marks `ok`, `warn` and `fail` only in a terminal and when `NO_COLOR` is not set.
+Color marks `ok`, `warn` and `fail` only in a terminal and when `NO_COLOR` is not set.
 
 Details of the checks:
 
@@ -320,9 +339,11 @@ Details of the checks:
 
 ```sh
 observe open
-observe open <dashboard-id>
+observe open DASHBOARD_ID
 observe open checkout-overview
 ```
+
+Replace `DASHBOARD_ID` with the ID of the dashboard.
 
 With no argument it opens the server itself.
 A dashboard id opens that dashboard, and so does the uid of a dashboard imported from Grafana, which the server resolves to the imported one.
@@ -344,9 +365,11 @@ This section covers follow-ups, waiting, stopping and finding your earlier reque
 Use `--dashboard <dashboard-id>` to ask about a dashboard you already have:
 
 ```sh
-observe --dashboard <dashboard-id> "why is the p99 panel flat after 10:00?"
-observe --revise --dashboard <dashboard-id> "add a panel for errors by pod"
+observe --dashboard DASHBOARD_ID "why is the p99 panel flat after 10:00?"
+observe --revise --dashboard DASHBOARD_ID "add a panel for errors by pod"
 ```
+
+Replace `DASHBOARD_ID` with the ID of the dashboard.
 
 Without `--revise`, `--dashboard` asks about that dashboard privately, as `observe investigate --private` does.
 With `--revise`, the prompt is a follow-up that changes that dashboard, as [Chat and follow-ups](chat.md) describes.
@@ -359,14 +382,14 @@ When you can only comment, it prints `Waiting for` and the editor it waits for i
 
 Three flags scope any prompt:
 
-- `--datasource <uid>` limits the datasources the run may read, from `observe datasources list`; repeat it for more, at most 20.
+- `--datasource <uid>` limits the datasources the run can read, from `observe datasources list`; repeat it for more, at most 20.
   Without it the run reads the chat's datasources, else every one you can read.
 - `--service <name>` names a service the run focuses on; repeat it for more, at most 20.
 - `--from` and `--to`, together, set the window of a question about no dashboard, such as `--from now-6h --to now`.
   They exit 2 with `--dashboard`, or one without the other.
 
 `--context <kind>:<reference>` attaches a typed reference the question is about, and repeats for more, at most 20: `dashboard:<id>`, `panel:<dashboard id>/<panel id>`, `observation:<id>`, `saved_search:<id>`, `datasource:<uid>`, `service:<name>` or `service:<datasource uid>/<name>`, one `time_range:<from>..<to>`, `person:<user id>` and `agent:<observe, connection id or service account id>`.
-A person is kept only with a dashboard or observation they can view.
+The server keeps a person only with a dashboard or observation they can view.
 The server leaves out a reference you cannot read or that no longer exists and says how many in `context_dropped`, and `observe status` lists the references a run carries.
 
 `--model <name>` runs the prompt on another model of the built-in agent, its `ID` from `observe models` or the bare model name; without it the run uses the server's default.
@@ -374,7 +397,7 @@ The server leaves out a reference you cannot read or that no longer exists and s
 A model outside the list fails with the server's `model_not_allowed` message, and an effort the model does not take with `effort_not_allowed`, each naming what is allowed.
 `observe status` prints the model and effort a request runs on.
 
-### List the models a run may use
+### List the models a run can use
 
 `observe models` lists the models of the built-in agent, the default first, with each one's `ID` in `provider/model` form, its label, the efforts it takes, its default effort, whether the server can price its runs, and which one is the default.
 
@@ -392,25 +415,27 @@ A model of a provider an Admin added has the id `<provider UID>/<model>`; a bare
 ### Add model providers
 
 An Admin adds model providers to the workspace with `observe models providers`, beside the one the server is configured with; see [Models and providers](../operate/models-and-providers.md).
-Every verb needs an Admin key, and the provider's key is write-only: it is read from a file or from standard input and never printed.
+Every verb needs an Admin key, and the provider's key is write-only: the CLI reads it from a file or from standard input and never prints it.
 
 ```sh
 printf '%s' "$OPENAI_KEY" | observe models providers add --kind openai --label OpenAI --model gpt-5 --key-file -
 observe models providers add --kind openai_compatible --label vLLM --base-url http://vllm.internal:8000/v1 --model llama-3.3-70b
 observe models providers list
 observe models providers refresh
-observe models providers edit <provider ID> --model llama-3.3-70b --model qwen3-32b --default-effort low
-observe models providers edit <provider ID> --clear-key
-observe models providers remove <provider ID>
+observe models providers edit PROVIDER_ID --model llama-3.3-70b --model qwen3-32b --default-effort low
+observe models providers edit PROVIDER_ID --clear-key
+observe models providers remove PROVIDER_ID
 ```
+
+Replace `PROVIDER_ID` with the ID of the model provider.
 
 - `list` prints the provider the server is configured with as "Set by the server's environment", then each added provider's `ID`, `UID`, label, kind, base URL, whether a key is set, models and default effort, and `LISTED`: how many models the built-in agent last fetched from the provider and when, how many are hidden, or why the last fetch failed.
 - `refresh` makes the agent fetch every provider's model list now and prints the providers as `list` does; it answers `agent_unavailable` while the built-in agent is not running.
-  The lists are also fetched after a provider is saved, at start and every 6 hours.
+  The agent also fetches the lists after you save a provider, at start and every 6 hours.
 - `add` needs `--kind` and `--label`, and `--base-url` for `openai_compatible`; `--model` is optional, because the provider's own list is fetched after the save.
 - `edit` changes only the flags you pass, and `--model` replaces the whole list.
   `--clear-key` removes the key and only an `openai_compatible` provider allows it.
-- `remove` deletes the provider and its key, and is refused while a saved agent, a trigger or a queued run or chat turn names its models.
+- `remove` deletes the provider and its key, and the server refuses it while a saved agent, a trigger or a queued run or chat turn names its models.
 
 The calls are `GET`, `POST`, `PATCH` and `DELETE` on `/api/v1/model-providers`, `POST /api/v1/model-providers/refresh` and `PUT /api/v1/model-providers/{id}/hidden-models`, audited as `model_provider.create`, `model_provider.update` and `model_provider.delete`.
 Hiding a fetched model is done in **Settings**, **Models**, and there is no command for it.
@@ -421,7 +446,7 @@ Four more flags shape a follow-up:
 
 - `--apply <finding-id>`, with `--revise` and `--dashboard` and no prompt, revises the dashboard with the suggested change of that answer instead of a prompt you write.
 - `--chat <chat-id>` sends the prompt as the next turn of that chat of yours, from `observe chats list`.
-  You may combine it with `--dashboard` when the chat is about that dashboard.
+  You can combine it with `--dashboard` when the chat is about that dashboard.
 - `--new-chat` starts a new chat even when `--revise` would join your latest chat on that dashboard.
   It exits 2 with `--chat`.
 - `--at '<anchor>'` points the prompt at one spot on the `--dashboard` dashboard.
@@ -438,8 +463,8 @@ The anchor is a JSON object, for example `--at '{"kind":"position","pos":{"x":0.
 | `pos:0.4,0.3` | A position on the panel, as x and y. |
 
 Every `--at` of the CLI takes these forms, except `annotate --at`, which takes a time.
-A time of day such as `23:50Z` means its latest occurrence not after now, and it may carry seconds, as in `23:56:10Z`.
-A range given as times of day must end in the past, so `range:10:00Z..09:00Z` asked at noon is refused.
+A time of day such as `23:50Z` means its latest occurrence not after now, and it can carry seconds, as in `23:56:10Z`.
+A range given as times of day must end in the past, so a `range:10:00Z..09:00Z` asked at noon fails.
 A short form that names no position points at the middle of the panel.
 A label value in a short form cannot contain a comma, because the comma separates labels.
 The JSON form takes any value.
@@ -456,9 +481,11 @@ These flags change the waiting:
 To see a request, or to wait for it again, use `status`:
 
 ```sh
-observe status <request-id>
-observe status <request-id> --wait
+observe status REQUEST_ID
+observe status REQUEST_ID --wait
 ```
+
+Replace `REQUEST_ID` with the ID of the agent request.
 
 `status` without `--wait` exits 0 even when the request failed.
 With `--wait` it exits 1 when the request failed, was canceled or the waiting stopped at `--timeout`.
@@ -470,9 +497,9 @@ When polling fails 3 times in a row, the CLI exits 1 and says `the request may s
 An Admin can show anyone's request with `observe status`, read only.
 
 While a request waits for a worker, `status` prints `Queued, position N`, its place among the queued requests.
-The order can shift, because a request is skipped while another revision of its dashboard is running.
+The order can shift, because the server skips a request while another revision of its dashboard is running.
 While a request runs, `status` prints a `Live text` section with what the agent is writing, the same text the Working row shows in the browser.
-The text is not kept and is gone once the run ends, and `--json` carries it as `live_text`.
+The server doesn't keep the text, so it is gone once the run ends, and `--json` carries it as `live_text`.
 
 Details of what `observe status` prints.
 The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `Cost`, `Dashboard`, `Version`, `Proposal`, `URL`, `Error`, `Title` and `Prompt`, then the steps, with these rules:
@@ -491,12 +518,12 @@ The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `C
 - `About observation <id>` shows for an ask about an observation, also after its answer is saved into another observation.
 - `Finding` and `Finding URL` show the finding of an investigation, and `Shared in thread` the thread an answer was shared in.
 - `Cost` shows once the request has finished.
-  It is the server's estimate in US dollars, such as `about $0.12`, `under $0.01` or `$0.00`, and `-` when the model has no price or no usage was recorded.
+  `Cost` is the server's estimate in US dollars, such as `about $0.12`, `under $0.01` or `$0.00`, and `-` when the model has no price or no usage was recorded.
 - Note lines follow the fields.
   A queued request prints `Queued, position N`, a request that was continued prints `Continued by <request-id>`, and one that was retried prints `Retried by <request-id>`.
 - A hint line then says what to do next, taken from the moves the server allows you in `allowed_actions`.
-  A stopped request whose build you may save or continue prints `Save it in the browser, or continue it: observe continue <request-id>`, and one you may only continue prints `Continue it: observe continue <request-id>`.
-  A failed or canceled request you may only retry prints `Run it again: observe retry <request-id>`.
+  A stopped request whose build you can save or continue prints `Save it in the browser, or continue it: observe continue <request-id>`, and one you can only continue prints `Continue it: observe continue <request-id>`.
+  A failed or canceled request you can only retry prints `Run it again: observe retry <request-id>`.
 
 ### Cancel, continue or retry a request
 
@@ -506,24 +533,24 @@ Anyone else gets `only the requester can cancel or continue <request-id> (forbid
 `observe cancel <request-id>` cancels a queued or running request and prints it.
 A queued request stops at once, and a running one within a few seconds, once the call it is in returns.
 A running request shows the state `canceling` until its worker stops, and one whose worker is gone ends at once.
-The request ends `failed` with the code `canceled`, and what it built so far is kept.
+The request ends `failed` with the code `canceled`, and the server keeps what it built so far.
 Canceling a request that is already canceled or canceling succeeds and prints it, and canceling a finished request fails with a one-line message naming it.
 
 `observe continue <request-id>` starts a new request that takes over the kept build of a stopped one.
 It waits the way a prompt does and prints the dashboard address.
 It accepts `--no-wait`, `--timeout` and `--open` like a prompt, and `--note <text>` gives the continued run an instruction.
 The note follows the same rule as a prompt: 1 to 4000 characters and no control characters, see [Text rules](../reference/text-rules.md).
-The server's `400` message is printed as it is.
+The CLI prints the server's `400` message as it is.
 Continuing a request that was saved, was already continued or has no build fails with a one-line message naming it.
 Continuing a revision whose dashboard has a newer version than the build started from carries the build onto that version.
 
 An investigation that stopped at its model-call budget continues into the same observation with `--extra-calls <n>` more calls, 1 to 20, and 20 when you leave it out.
 Any other number exits 2.
-An investigation that stopped for another reason is refused with a message that points to `observe resume`.
+The server refuses an investigation that stopped for another reason, with a message that points to `observe resume`.
 
 `observe retry <request-id>` starts a finished request again as a new request with the same prompt.
 It waits the way a prompt does and prints the result, and it accepts `--no-wait`, `--open` and `--timeout`.
-Anyone who can see the request and may start that kind of request can retry it, and the new request is theirs and counts against their limits.
+Anyone who can see the request and is allowed to start that kind of request can retry it, and the new request is theirs and counts against their limits.
 A request that has not finished or was already retried fails with `request <request-id> is <state> and cannot be retried`.
 A comment or suggestion request cannot be retried.
 
@@ -538,10 +565,12 @@ Details of how retry counts:
 `observe rerun <request-id>` asks a finished question of yours again in the same chat, so you can compare the answers:
 
 ```sh
-observe rerun <request-id> --from now-24h --to now
-observe rerun <request-id> --time-zone Asia/Kolkata
-observe rerun <request-id> --live
+observe rerun REQUEST_ID --from now-24h --to now
+observe rerun REQUEST_ID --time-zone Asia/Kolkata
+observe rerun REQUEST_ID --live
 ```
+
+Replace `REQUEST_ID` with the ID of the agent request.
 
 - It works on your own ask from Home or a chat, and on your own investigation, once it has finished.
 - `--from` and `--to`, together, set another window, and `--time-zone` another time zone.
@@ -552,24 +581,24 @@ observe rerun <request-id> --live
 - A re-run is not a retry: the original stays retryable, and you can re-run a question any number of times.
 
 It exits 2 when it changes nothing, for `--live` with `--as-of`, and for one of `--from` and `--to` alone.
-A revision, a suggestion, a comment or an ask in a thread is refused with `cannot be re-run`.
+A revision, a suggestion, a comment or an ask in a thread fails with `cannot be re-run`.
 
 `observe conclude <request-id>` asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.
 It prints the request, which keeps running and usually ends within seconds, and `observe status <request-id> --wait` follows it to its finding.
 Nothing is canceled and nothing it read is lost.
 An investigation that failed at its call budget (`call_ceiling`, `model_call_limit` or `budget_exhausted`) concludes in a new request instead: it keeps what the stopped one read, gets 5 more model calls to save its finding and reads nothing more, and `conclude` prints that new request.
-Any other request, or one that was already continued or retried, is refused with `cannot be asked to conclude`.
+Any other request, or one that was already continued or retried, fails with `cannot be asked to conclude`.
 
 `observe resume <request-id>` picks up an investigation of yours that failed on a model provider error (`rate_limited`, `provider_error` or `call_timeout`, not `provider_auth`, which fails the same way until an Admin replaces the server's API key).
 It also picks up a question of yours asked in a chat with no dashboard that left no build, read something, and failed on the provider or at a limit (`model_call_limit`, `budget_exhausted` or `run_timeout`).
 The new request keeps what the failed one read and its budget, and writes into the same observation.
 It waits like a prompt does, accepts `--no-wait` and `--timeout`, and `--note <text>` gives the resumed run an instruction.
-Any other request, or one that was already continued or retried, is refused with `cannot be resumed`.
+Any other request, or one that was already continued or retried, fails with `cannot be resumed`.
 
 ### Your requests
 
 `observe requests list` prints your agent requests, newest first with pinned ones on top, as a table of id, state, intent, dashboard, the spot it points at and title.
-Archived requests are left out.
+The list leaves out archived requests.
 A request that failed before it had a dashboard shows only here, and `observe status <request-id>` reads it.
 
 The state reads as in the web app: Queued, Running, Stopping, Done, Failed or Canceled.
@@ -594,11 +623,13 @@ The list pages like every list; see [Lists and paging](#lists-and-paging).
 Four commands change one of your own requests:
 
 ```sh
-observe requests pin <request-id>
-observe requests unpin <request-id>
-observe requests rename <request-id> "New title"
-observe requests archive <request-id>
+observe requests pin REQUEST_ID
+observe requests unpin REQUEST_ID
+observe requests rename REQUEST_ID "New title"
+observe requests archive REQUEST_ID
 ```
+
+Replace `REQUEST_ID` with the ID of the agent request.
 
 `requests rename` takes a title of 1 to 120 characters on one line, and `--clear` takes the title back to the start of the prompt.
 `requests rename` and `o edit --title` also rename the chat or observation that shares the title, as [Chat](chat.md#one-title-for-a-chat-and-its-observation) describes, and say so or say that the other title was left as it is.
@@ -607,10 +638,10 @@ An archived request stays readable with `observe status`.
 Archiving the last request of a chat archives the chat too.
 
 `requests archive <id> --delete-observation --yes` first deletes the observation the request saved, as `observe o delete` does and with the same permission.
-That is Manage on its folder, or Edit when you started the observation.
+The permission is Manage on its folder, or Edit when you started the observation.
 It archives the request only after that delete succeeds.
 The two differ: the request is only archived and still reads with `observe status`, while the observation is deleted for everyone, with its blocks, RCA revisions and discussion, and that cannot be undone.
-A request that saved no observation is refused and left as it was.
+The command refuses a request that saved no observation and leaves it as it was.
 
 ### Your chats
 
@@ -620,10 +651,12 @@ The table shows the id, whether it is pinned, the state of the last turn, the nu
 
 ```sh
 observe chats list --q checkout
-observe chats show <chat-id>
-observe chats pin <chat-id>
-observe chats archive <chat-id> --yes
+observe chats show CHAT_ID
+observe chats pin CHAT_ID
+observe chats archive CHAT_ID --yes
 ```
+
+Replace `CHAT_ID` with the ID of the chat.
 
 `chats list` takes `--q` (a word of the title or any prompt), `--pinned` or `--pinned=false`, `--dashboard <id>` and `--observation <id>`.
 It pages with `--limit` (at most 50), `--cursor` and `--all`.
@@ -633,26 +666,28 @@ It pages with `--limit` (at most 50), `--cursor` and `--all`.
 Each turn has its request id, state and the first line of its prompt.
 A `points at` line follows a turn that pointed at a spot, an `is about block` line follows one about a whole block, and `Request <id> is shared in thread <id>` names a shared answer.
 `observe status <request-id>` prints one turn in full.
-An Admin may show anyone's chat, read only.
+An Admin can show anyone's chat, read only.
 
-Every show is recorded in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
+The server records every show in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
 
 `chats pin <chat-id>` and `chats unpin <chat-id>` pin a chat of yours to the top of the list and take it back, as Pin and Unpin do on the Chats page.
 Pinning a pinned chat changes nothing, and only the chat's owner can do it.
 The id must be a chat id from `chats list`.
-The id of a later turn or of any other request is refused with `is not one of your chats`.
+The command refuses the id of a later turn or of any other request, with `is not one of your chats`.
 
 `chats archive <chat-id> --yes` archives the chat and every request in it, which stay readable with `observe status`.
-Dashboards and observations they made are kept.
+Archiving keeps the dashboards and observations they made.
 It needs `--yes` because nothing brings an archived chat back to the lists.
 Only the chat's owner can do it, and an Admin who can read the chat gets `chat_read_only`.
 
 `chats scope <chat-id>` sets the scope every later turn of the chat uses:
 
 ```sh
-observe chats scope <chat-id> --from now-6h --to now --datasource prometheus --service checkout
-observe chats scope <chat-id> --clear
+observe chats scope CHAT_ID --from now-6h --to now --datasource prometheus --service checkout
+observe chats scope CHAT_ID --clear
 ```
+
+Replace `CHAT_ID` with the ID of the chat.
 
 - It takes `--from` and `--to` together, `--time-zone`, `--as-of` (Admin keys only), and `--datasource` and `--service`, each repeated for more, at most 20.
 - The flags replace the whole scope, so a part you leave out is unset, and `--clear` unsets all of it.
@@ -666,19 +701,25 @@ observe chats scope <chat-id> --clear
 
 ```sh
 observe investigate why did checkout errors rise after 10:00
-observe investigate --dashboard <dashboard-id> --panel <panel-id> --from now-6h --to now what changed
-observe investigate --observation <observation-id> why did checkout errors rise
+observe investigate --dashboard DASHBOARD_ID --panel PANEL_ID --from now-6h --to now what changed
+observe investigate --observation OBSERVATION_ID why did checkout errors rise
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `PANEL_ID`: the ID of the panel
+- `OBSERVATION_ID`: the ID of the observation
 
 It shows the steps like a prompt, then prints the finding's title, its answer as plain text and its address.
 Without `--observation`, the investigation is private: it opens no observation, and its finding stays on the run, read only by you and Admins, until you run `observe save-answer <request-id>`.
 `--json` then prints the finished request, with `observation_id` null until you save it; see [Observations](observations.md#investigations-write-into-an-observation).
 With `--observation` the run and the conclusion go into that observation.
-It must be one you can see, or the server answers `not_found`, and one you may comment on, or it answers `forbidden_role`.
+The observation must be one you can see, or the server answers `not_found`, and one you can comment on, or the server answers `forbidden_role`.
 
 When the agent filled the structured fields, the command prints them between the title and the answer, such as `Root cause: <component> (<kind>) - <summary>`, `Onset`, `Impact`, `Confidence`, `Ruled out` and `Next steps`, or `No incident found.`.
 `observe observations show` prints the same lines for each answer in the observation, each group starting with `Answer of run <run-id>`.
-When no field is set, nothing extra is printed.
+When no field is set, the command prints nothing extra.
 
 When the answer has no saved address, the command prints `This answer is kept in the chat only. Save it as an observation: observe save-answer <id>`.
 When the answer suggests a change, it prints `Suggested change: ...` and an `observe --revise --dashboard <id> '<change>'` line.
@@ -734,8 +775,8 @@ A question asked on Home, about nothing, is shared only into an observation you 
 `--note <text>` posts one line of your own, at most 500 characters, before the question in the same comment.
 
 `--preview` shares nothing and prints what the same command would make readable: the question, the window, the thread it would join, the answer's title, its evidence with their datasources, what was checked and what stays private.
-When the run read data only Admins can query, it also says whether the share would be refused with `restricted_answer`.
-A preview of an answer that is already shared is refused with `already_shared`.
+When the run read data only Admins can query, it also says whether the server would refuse the share with `restricted_answer`.
+The server refuses a preview of an answer that you already shared, with `already_shared`.
 
 - Only the person who asked can share, and a run is shared once.
   Sharing again prints `Already shared in thread <id>`.
@@ -765,11 +806,13 @@ The most common commands are these:
 
 ```sh
 observe dashboards list
-observe dashboards show <dashboard-id>
-observe dashboards versions <dashboard-id>
-observe dashboards diff <dashboard-id> --from 2 --to 3
-observe dashboards restore <dashboard-id> --version 2
+observe dashboards show DASHBOARD_ID
+observe dashboards versions DASHBOARD_ID
+observe dashboards diff DASHBOARD_ID --from 2 --to 3
+observe dashboards restore DASHBOARD_ID --version 2
 ```
+
+Replace `DASHBOARD_ID` with the ID of the dashboard.
 
 The lists and the panel table print as columns aligned with spaces.
 `observe --help` shows the other commands, and `--json` prints the API response.
@@ -820,9 +863,14 @@ It answers `version_conflict` when someone saved since, so read the dashboard ag
 It runs only their queries and prints `Saved version <n> of <title>`.
 
 ```sh
-observe dashboards panels <dashboard-id> --summary "Add errors panel" --file patch.json
-observe dashboards panels <dashboard-id> --summary "Drop the old panel" --remove <panel-id>
+observe dashboards panels DASHBOARD_ID --summary "Add errors panel" --file patch.json
+observe dashboards panels DASHBOARD_ID --summary "Drop the old panel" --remove PANEL_ID
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `PANEL_ID`: the ID of the panel
 
 `--summary` is required.
 `--file` names a JSON patch of up to 4 MiB with the fields `upsert`, `delete`, `layout`, `variables` and `dashboard`, the same fields as the `update_panels` MCP tool.
@@ -832,10 +880,12 @@ To duplicate a panel, upsert a copy under a new id with a `gridPos` below the or
 
 ### Move, copy or delete a dashboard
 
+Three commands move, copy and delete a dashboard:
+
 - `observe dashboards move <dashboard-id> --folder <folder-id>` moves a dashboard to another folder without saving a version.
   It needs Edit on the dashboard and on the folder, and a personal folder takes no moves.
 - `observe dashboards duplicate <dashboard-id> --title <title> [--folder <folder-id>]` saves the latest version as version 1 of a new dashboard and prints `Duplicated as <id>`.
-  The copy goes to `--folder`, by default the dashboard's own folder when you may create there, else your default folder.
+  The copy goes to `--folder`, by default the dashboard's own folder when you can create there, else your default folder.
   Its queries are not run.
 - `observe dashboards delete <dashboard-id> --yes` deletes a dashboard with every version, comment and agent request, for everyone.
   It needs Edit on the dashboard, cannot be undone, and exits 2 without `--yes`.
@@ -850,17 +900,22 @@ Pin dashboards in the web app or over MCP.
 `observe dashboards public-links` creates, lists and revokes the addresses that open a dashboard read-only with no sign-in, as in [Public links](public-links.md).
 
 ```sh
-observe dashboards public-links create <dashboard-id> --label "Wall screen" --expires 30d
-observe dashboards public-links create <dashboard-id> --variables free --var env=prod
-observe dashboards public-links list <dashboard-id>
-observe dashboards public-links revoke <dashboard-id> <link-id> --yes
+observe dashboards public-links create DASHBOARD_ID --label "Wall screen" --expires 30d
+observe dashboards public-links create DASHBOARD_ID --variables free --var env=prod
+observe dashboards public-links list DASHBOARD_ID
+observe dashboards public-links revoke DASHBOARD_ID LINK_ID --yes
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `LINK_ID`: the ID of the public link
 
 Each command needs Manage on the dashboard's folder, which a key has only as an Admin service account or on a folder its service account created.
 A dashboard in My Dashboards answers `personal_folder`, and one in a folder only Admins can read answers `admins_only_folder`.
 
 - `create <dashboard-id>` prints `Created public link <id>, expires <time>` on stderr and the address on stdout.
-  The address is shown only now, so copy it.
+  The command shows the address only once, so copy it.
   `--variables` is `frozen` (the default) or `free`, `--var name=value` repeats to store selections, and `--label` names the link in up to 80 characters.
   `--expires` takes a span from now with `m`, `h` or `d`, such as `7d`, or an RFC 3339 time; without it the link never expires.
 - `list <dashboard-id>` prints `ID`, `PREFIX`, `LABEL`, `VARIABLES`, `EXPIRES`, `STATUS`, `LAST VIEWED` and `CREATED BY` columns, newest first, and never the addresses.
@@ -907,6 +962,8 @@ observe import dashboard.json --folder Platform
 observe import dashboard.json --map 'prometheus=prom'
 ```
 
+These flags change the import:
+
 - `--map '<grafana>=<uid>'` picks our datasource for a Grafana one, and repeats.
   A bad value or a repeated key exits 2.
   A datasource with no match answers 422 `datasources_unresolved`, with a table and a `--map` hint.
@@ -938,9 +995,9 @@ Running the loop again reports each file an earlier import already made as faile
 ## Query logs, traces and metrics
 
 These commands run the same queries as the Logs, Traces and Metrics pages.
-They are the way for a script or an agent with only a shell to read your data.
+These commands are the way for a script or an agent with only a shell to read your data.
 Each takes `--datasource <uid>`, and `--json` prints the response body.
-[Discovering what a datasource holds](#discovering-what-a-datasource-holds) shows how to find the uid and what to query.
+[Find what a datasource holds](#find-what-a-datasource-holds) shows how to find the uid and what to query.
 
 ### Logs
 
@@ -974,8 +1031,8 @@ Details by datasource:
 #### Follow new lines
 
 `--tail` keeps asking every 2 seconds and prints only the lines it has not printed, with every label, until Ctrl-C, which exits 0.
-Each poll asks from the newest line printed so far, so a line indexed late with an older time is not printed.
-When a poll returns `--limit` lines, the newer ones may have been skipped, and `--tail` says so on standard error; raise `--limit` or narrow the query.
+Each poll asks from the newest line printed so far, so the CLI doesn't print a line indexed late with an older time.
+When a poll returns `--limit` lines, the newer ones might have been skipped, and `--tail` says so on standard error; raise `--limit` or narrow the query.
 The command exits after 3 failed polls in a row.
 With `--json`, `--tail` prints one JSON object per line with `time`, `level`, `labels` and `line`.
 
@@ -1020,7 +1077,7 @@ observe logs --ask "checkout logs mentioning payment" --datasource clickhouse --
 ```
 
 It prints `Query: <query>`, the explanation and one `Warning: <warning>` line per warning on standard error.
-Then it runs the query as if you had typed it, `--tail` included.
+Then it runs the query as if you had entered it, `--tail` included.
 `--dry-run` prints them and runs nothing, and needs `--ask`.
 A question the server cannot turn into a query exits 1 with the reason, and so does a server with no model.
 
@@ -1054,13 +1111,13 @@ observe traces --ask "checkout requests with errors" --datasource clickhouse --s
 
 It prints the answer on standard error, as `Filters: service=checkout min=2s errors` or `Query: <TraceQL>`, with the explanation and any warnings.
 Then it runs the same search as the Traces page.
-That is TraceQL on Tempo and `key=value` pairs on Jaeger.
+The search is TraceQL on Tempo and `key=value` pairs on Jaeger.
 On ClickHouse it is a query over `otel_traces` grouped by trace, so each row is the whole trace with its root, its span count and its full length.
 
 Each row shows the trace's start, service, span, duration, span count and error count, and a column the datasource does not return stays blank.
 `--dry-run` prints the answer and searches nothing, and `--json` prints the search's response body.
 When the list is incomplete, a `Note:` line on standard error says why and how to get more.
-It may say the page is full and tell you to narrow `--from` and `--to` or the question, or that Tempo stopped before it searched everything.
+It might say the page is full and tell you to narrow `--from` and `--to` or the question, or that Tempo stopped before it searched everything.
 The same sentence is `meta.note` in the response body and `note` in the MCP query tools' result.
 
 `--sort start|service|span|duration|spans|errors` orders the traces, with a minus in front for descending, such as `-duration`.
@@ -1084,7 +1141,7 @@ A `Note:` line on standard error says when the list is incomplete.
 
 On ClickHouse it takes SQL over `otel_traces` and runs it as the SQL view of the Traces page does.
 It goes through the same checks as that view and the SQL of `observe logs`.
-That means one read-only `SELECT`, the range of `--from` and `--to` read through a macro such as `$__timeFilter(Timestamp)`, and the 15 second limit.
+The checks require one read-only `SELECT`, the range of `--from` and `--to` read through a macro such as `$__timeFilter(Timestamp)`, and the 15-second limit.
 A query that breaks one exits 1 with the server's sentence.
 
 - It prints the first 100 rows as a table with a column per selected column and times in RFC 3339 with nanoseconds.
@@ -1152,7 +1209,7 @@ So does a query that hits a server limit on time, series or points, and the mess
 `observe metrics` alone prints help.
 The [Metrics](metrics.md) page runs the same queries in the web app.
 
-### Discovering what a datasource holds
+### Find what a datasource holds
 
 A script or an agent with only a shell finds what to query with `observe datasources`.
 `list` prints each datasource's uid, and the uid is what `--datasource` takes:
@@ -1168,6 +1225,8 @@ The commands answer what the agent's own tools answer, such as `get_schema` and 
 Every command takes `--json`, which prints the server's answer unchanged.
 
 #### List names, labels and values
+
+Three commands list the names a datasource holds:
 
 - `metrics <uid>` lists metric names with `NAME`, `TYPE`, `UNIT`, `TABLE` and `HELP` columns, for a Prometheus datasource or, as OpenTelemetry metric names with their table, a ClickHouse one.
 - `labels <uid>` lists label names, and `label-values <uid> <label>` lists one label's values.
@@ -1186,7 +1245,7 @@ For each it shows the label, column or attribute that holds them.
 - `--window` takes a duration such as 15m, from 1 minute up to 6h, and the default is 1h.
 - `--signal` picks `logs`, `traces` or `metrics`.
 - `--service checkout` keeps only the sources that hold a service whose name contains the text, without regard to case.
-  That answers which source holds a service.
+  The filter answers which source holds a service.
 
 Without a uid it asks every such datasource and prints one row per source and signal.
 A source that cannot answer in time says so while the others still answer.
@@ -1205,6 +1264,8 @@ ClickHouse needs `--table`.
 On Loki, `--table` is a stream selector, and leaving it out reads every stream.
 
 #### Check a query and count what it matches
+
+Four commands check a query or count what it matches:
 
 - `lint <uid> <query>` checks a query without running it and prints each diagnostic with the byte range it covers.
   It exits 1 only when a diagnostic is an error.
@@ -1229,6 +1290,8 @@ observe search checkout latency
 observe search "connection reset" --kind comment --kind observation -- -staging
 ```
 
+A result prints like this:
+
 ```text
 dashboard  Checkout latency  General  https://observe.example.com/d/0b6c...
     Slow checkout requests by pod
@@ -1242,6 +1305,8 @@ You find only what the key can read.
 A line holds the kind, the title, the folder and the address of the page that opens the result, with `no folder` or `no page` when it has none.
 The snippet is indented on the line below, and a comment shows the title of what it is on.
 No match prints `No results.`
+
+These flags change the search:
 
 - `--kind` takes `dashboard`, `annotation`, `observation`, `comment` or `saved_search`, and repeats.
 - `--limit` prints 1 to 50 results, 20 by default.
@@ -1264,42 +1329,48 @@ observe saved-searches save --kind logs --title "Shop errors" --datasource loki 
 `save --kind logs|traces|metrics --title <title> --datasource <uid>` files a search in your My Dashboards, or in `--folder <id>`.
 The title is 1 to 120 characters.
 It prints the address that reopens the search, even with `-q`.
-The search's id is printed on standard error as `Saved search <id>`, which `-q` hides, and `--json` prints it too.
-`--from` and `--to` default to `now-1h` and `now` and are kept as written.
+The command prints the search's ID on standard error as `Saved search <id>`, which `-q` hides, and `--json` prints it too.
+`--from` and `--to` default to `now-1h` and `now`, and the server keeps them as written.
 
 A service-account key has no My Dashboards, so a search saved with a key lands in the folder General, which everyone who can see General can read.
 Pass `--folder` to file it elsewhere.
 For a service-account key, the server also lints the query.
-A query with a lint error is refused with `query_invalid` and nothing is saved.
+The server refuses a query with a lint error with `query_invalid` and saves nothing.
 It also finds a search you already saved with the same title, datasource, query, filters, range and folder.
 Then it prints `Search <id> was already saved` and its address instead of a second copy, and `--json` shows `replayed: true`.
 
 What a search needs depends on its kind:
 
-- A logs search needs `--query`, runs on a Loki, ClickHouse, Elasticsearch or OpenSearch datasource, and may set `--columns a,b`.
-- A trace search may set `--service`, `--span`, `--min`, `--max` and `--errors`.
-  It may also set `--query` on a Tempo datasource (TraceQL) or a ClickHouse datasource (SQL, which reopens the search in the SQL view).
-  The help text of the command names Tempo and ClickHouse for traces, and the code also accepts a Jaeger datasource with `key=value` pairs such as `service=checkout minDuration=1s`.
-- A metrics search needs `--query` on a Prometheus datasource and may set `--mode graph|table`.
+- A logs search needs `--query`, runs on a Loki, ClickHouse, Elasticsearch or OpenSearch datasource, and can set `--columns a,b`.
+- A trace search can set `--service`, `--span`, `--min`, `--max` and `--errors`.
+  It can also set `--query` on a Tempo datasource (TraceQL), a Jaeger datasource (`key=value` pairs such as `service=checkout minDuration=1s`) or a ClickHouse datasource (SQL, which reopens the search in the SQL view).
+- A metrics search needs `--query` on a Prometheus datasource and can set `--mode graph|table`.
 
 `--min` and `--max` are span durations: a trace matches when one span that also fits the service and span name is that long.
-A flag of another kind is refused with exit code 2 before any request is sent.
+The CLI refuses a flag of another kind with exit code 2 before it sends any request.
 
 ### Change a saved search
 
+The following commands change a saved search:
+
 ```sh
-observe saved-searches update <id> --query '{app="shop"} |= "timeout"'
-observe saved-searches rename <id> New title
-observe saved-searches move <id> --folder <folder-id>
-observe saved-searches delete <id>
+observe saved-searches update SAVED_SEARCH_ID --query '{app="shop"} |= "timeout"'
+observe saved-searches rename SAVED_SEARCH_ID New title
+observe saved-searches move SAVED_SEARCH_ID --folder FOLDER_ID
+observe saved-searches delete SAVED_SEARCH_ID
 ```
+
+Replace the following:
+
+- `SAVED_SEARCH_ID`: the ID of the saved search
+- `FOLDER_ID`: the ID of the folder
 
 `update <id>` changes what a saved search runs and keeps its kind, datasource, title and folder.
 `--query`, `--from` and `--to` replace one value each.
 Any filter flag (`--columns`, `--service`, `--span`, `--min`, `--max`, `--errors`, `--mode`) replaces all the filters, so repeat the ones to keep.
 `--clear-filters` removes them all, and `--query ""` removes the query of a trace search.
 Only the flags you give change, and a call with none exits 2.
-The result must pass the checks a save does, so a trace filter on a logs search is refused with the server's message and exit 1.
+The result must pass the checks a save does, so the server refuses a trace filter on a logs search, and the CLI prints its message and exits 1.
 
 `rename <id> <title...>` takes everything after the id as the new title, so flags such as `--json` or `-q` must come before the id.
 `move <id> --folder <folder-id>` files the search in another folder and shares it with that folder's readers.
@@ -1323,10 +1394,12 @@ The commands need the folder access the web app needs for the same work, and a r
 ```sh
 observe o new "Slow checkout" --text "Started after the 10:00 deploy."
 observe o list --state open
-observe o show <observation-id>
-observe o add <observation-id> --text "p99 doubled on checkout-1."
-observe o resolve <observation-id> --summary "Rolled back the deploy."
+observe o show OBSERVATION_ID
+observe o add OBSERVATION_ID --text "p99 doubled on checkout-1."
+observe o resolve OBSERVATION_ID --summary "Rolled back the deploy."
 ```
+
+Replace `OBSERVATION_ID` with the ID of the observation.
 
 #### Start and read an observation
 
@@ -1360,11 +1433,11 @@ These flags shape the block:
 - `--height <pixels>` from 120 to 960 sets the height of a panel or snapshot block.
 - `--position <n>` places it instead of appending it.
 - `--var name=value` sets a variable the panel's queries use, repeated for more values of the same name.
-  Without one the block is refused with `variable_missing` and the name of the variable.
+  Without one the server refuses the block with `variable_missing` and the name of the variable.
 
 The server runs the check the MCP `add_block` tool runs.
-A panel whose query is invalid, or returns nothing in its range, is refused with the failing paths below the error, exits 1 and adds no block.
-`o edit-block --panel-file` is checked the same way.
+The server refuses a panel whose query is invalid or returns nothing in its range, and the CLI prints the failing paths below the error, exits 1 and adds no block.
+The server checks `o edit-block --panel-file` the same way.
 
 `o edit-block <block-id> --version <n>` changes a live block and prints `Changed <kind> block <id>`.
 It needs the block's current version from `o show`, and a block that changed since answers `version_conflict`, so read it again and retry.
@@ -1383,10 +1456,10 @@ A snapshot block's body cannot change.
 A requested block is kept or discarded instead.
 
 `o arrange <observation-id> <block-id>[:<width>[:<height>]]...` sets the order of the blocks you name and prints `Arranged <n> block(s)`.
-After each id you may add a width and, for a panel or snapshot block, a height in pixels or `auto`.
+After each id you can add a width and, for a panel or snapshot block, a height in pixels or `auto`.
 An empty width keeps the width, as in `id::auto`.
 A block you leave out keeps its place after the block it followed.
-An id that is not a block of the observation is refused by name, and a bad height or more than three `:` parts exits 2.
+The server refuses an id that is not a block of the observation, by name, and a bad height or more than three `:` parts exits 2.
 It takes no `--version`, because a layout change never conflicts with a content edit.
 
 `o remove-block <block-id> --version <n>` deletes a live block and prints `Removed block <id>`.
@@ -1399,12 +1472,14 @@ Keeping needs Edit on the observation's folder, and discarding is open to an edi
 
 #### Resolve, reopen and change an observation
 
+These commands close, reopen, change and move an observation:
+
 - `o resolve <observation-id> --summary <line>` closes an observation and prints `Resolved <title>`.
 - `o reopen <observation-id>` reopens a resolved observation and prints `Reopened <title>`.
 - `o edit <observation-id>` changes the title with `--title <title>`, and the range its panels show with `--from <time> --to <time>`, RFC 3339 times that go together.
   `--clear-range` removes the range.
-  It prints `Updated <title>`, and the chat the observation came from may be named after it.
-  The message says either that it renamed that chat or that the chat keeps its title because only the person who started it may rename it.
+  It prints `Updated <title>`, and the server can rename the chat that the observation came from to match.
+  The message says either that it renamed that chat or that the chat keeps its title because only the person who started it can rename it.
   Giving nothing, one of `--from` and `--to` alone, or a range with `--clear-range` exits 2.
 - `o move <observation-id> --folder <folder-id>` files the observation in another folder and prints `Moved <title> to folder <id>`.
   It needs Edit on the observation and on the folder, and My Dashboards takes no moves.
@@ -1456,11 +1531,17 @@ A target is written `<kind>:<id>`, with kind `dashboard`, `annotation`, `observa
 An example is `dashboard:0a1b2c3d-0000-4000-8000-000000000001`.
 
 ```sh
-observe comments list <dashboard-id>
-observe comments add --on dashboard:<dashboard-id> --panel <panel-id> "The p99 line jumps at 10:00"
-observe comments reply <comment-id> "Rolled back at 10:20"
-observe comments resolve <comment-id>
+observe comments list DASHBOARD_ID
+observe comments add --on dashboard:DASHBOARD_ID --panel PANEL_ID "The p99 line jumps at 10:00"
+observe comments reply COMMENT_ID "Rolled back at 10:20"
+observe comments resolve COMMENT_ID
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `PANEL_ID`: the ID of the panel
+- `COMMENT_ID`: the ID of the comment
 
 Add `--json` to any of these to print the API response unchanged.
 Add `-q` to hide the confirmation of `edit`, `delete`, `withdraw`, `resolve` and `reopen`.
@@ -1513,6 +1594,8 @@ A comment is for everyone and asks no agent unless you add `--to agent`.
 
 #### Reply, edit and delete
 
+These commands reply to, edit and delete a comment:
+
 - `comments reply <comment-id> <text...>` adds a reply to a thread, and the id can be any comment of the thread.
   It prints `Replied to thread <id> as <id>`, even with `-q`.
   - Everything after the id is the reply text, so flags such as `--json`, `-q`, `--block`, `--reply-to` or `--to` must come before the id.
@@ -1522,10 +1605,10 @@ A comment is for everyone and asks no agent unless you add `--to agent`.
   Everyone else gets 403 `not_author`.
   It prints `Edited comment <id>`, and the flags go before the id, as for `add`.
 - `comments delete <comment-id>` deletes one comment and prints `Deleted comment <id>`.
-  - Its author may delete it while they can still comment, unless an agent run wrote it.
-  - Anyone who manages the target's folder may delete any comment, including an agent's reply.
+  - Its author can delete it while they can still comment, unless an agent run wrote it.
+  - Anyone who manages the target's folder can delete any comment, including an agent's reply.
   - Deleting the first comment of a thread deletes the whole thread.
-    Its author may do that only while nobody else has written in it, and everyone else gets 403 `not_author`.
+    Its author can do that only while nobody else has written in it, and everyone else gets 403 `not_author`.
 
 #### Resolve and reopen threads
 
@@ -1540,14 +1623,14 @@ When the thread was already resolved, `--version` is not applied and the command
 
 Mention a person in the text as `@[Name](user:<id>)`, and the built-in agent as `@observe`.
 Mention one of your own connected agents as `@[Name](grant:<id>)`, and a service account that takes runs as `@[Name](service_account:<id>)`.
-A comment may hold at most 20 mentions.
+A comment can hold at most 20 mentions.
 A mention shows in the [activity log](activity.md) and asks no agent unless you add `--to agent`.
 
 `comments people --on <kind>:<id>` lists up to 20 people, other than you, who can see the target, with the mention to paste into a comment.
 You need Comment on the target, or the server answers 403.
 `--search <text>` keeps those whose name or email contains the text, and `--limit` takes up to 20.
 A notice says when more people match.
-A person who cannot see the target is not listed, and mentioning one is refused with `invalid_mention`.
+A person who cannot see the target is not listed, and the server refuses a mention of one with `invalid_mention`.
 
 #### Take back an answer you shared
 
@@ -1558,7 +1641,7 @@ It deletes the thread when the share opened it, and otherwise only the shared qu
 - It works only for the person who asked, while every comment in the thread is theirs or their run's reply.
   When someone else wrote in it, the server answers 409 `others_wrote`.
   When nothing of yours is shared, it answers 404.
-- On an observation, the answer's text that was written onto the page stays there.
+- On an observation, the answer's text that the share wrote onto the page stays there.
   The run and its answer leave the observation's lists, and you can share the answer again later.
 
 #### Apply an answer's suggested change
@@ -1572,7 +1655,7 @@ Then it starts a run, yours and taken by the agent that answered.
 The run ends in a proposal, which you merge with `observe proposals merge` when you can edit the dashboard, and which waits for its editors when you can only comment.
 
 Applying the same answer again while that run is queued or running, or after it succeeded, starts nothing and prints `Already applied by run <id>`.
-An answer without a suggested change is refused with `no_suggested_change`.
+The server refuses an answer without a suggested change with `no_suggested_change`.
 
 ### Ask an agent from a comment
 
@@ -1581,18 +1664,18 @@ It picks the one agent the text mentions, else the thread's agent, else `@observ
 Without `--to agent`, the comment is for everyone, asks no agent and turns the thread's agent off.
 Then the web app's plain replies stop asking it until someone mentions an agent again.
 
-The agent's token is removed from the text to make the run's prompt.
+The server removes the agent's token from the text to make the run's prompt.
 The earlier messages of the thread, the last 20 and at most 8000 characters, go with it as context.
 An earlier answer of the agent appears as its finding, its title and text.
-What the run may do depends on the thread:
+What the run can do depends on the thread:
 
-- A dashboard thread starts a read-only ask, which a Commenter may start and which answers in the thread without changing the dashboard.
+- A dashboard thread starts a read-only ask, which a Commenter can start and which answers in the thread without changing the dashboard.
 - An observation thread starts a read-only ask, which needs Comment on the observation and answers in the thread without writing on the page.
 - An annotation or a proposal thread starts none.
 
-Mentioning more than one agent is refused with `too_many_agents` and nothing is written.
+The server refuses a comment that mentions more than one agent, with `too_many_agents`, and writes nothing.
 You can mention only people who can see the target, your own connected agents and service accounts that take runs.
-Anything else is refused with `invalid_mention`, and a service-account key can never mention a connected agent.
+The server refuses any other mention with `invalid_mention`, and a service-account key can never mention a connected agent.
 
 An observation has one discussion.
 So `comments add` on an observation that has one adds the comment to that discussion, unless `--at` points it at a spot of its own.
@@ -1615,7 +1698,7 @@ It never resolves the thread or reopens a resolved one.
 The reply reads `Observe Agent for <your name>` when the built-in agent took the run, `<your name> (via <client>)` when one of your connected agents did, and the service account's own name when a service account did.
 
 The reply is a status line the server writes, not the model's text.
-It is one of these:
+The reply is one of these:
 
 - `Saved version N of this dashboard.`, for a version saved directly, such as a kept build.
 - `Opened a proposal: <title>.`, or `Opened a proposal.` when it has no title, which is how every revision ends.
@@ -1625,7 +1708,7 @@ It is one of these:
 - `No agent picked this up within 10 minutes.`
 - `The run failed: <reason>.`
 - `The run was stopped before it finished.`
-- A line that says the answer read data only Admins can query, such as the audit trail, so it is not shown in the thread.
+- A line that says the answer read data only Admins can query, such as the audit trail, so the thread doesn't show it.
   Only whoever asked and Admins read it, in the run.
 
 The run's own page has the detail.
@@ -1640,11 +1723,16 @@ Nothing is posted in the thread.
 A proposal is a change waiting to be merged into a dashboard: every revise run ends in one, and so does a save by someone who cannot edit it or whose connection is in propose mode; see [Proposals](../concepts/proposals.md).
 
 ```sh
-observe proposals list <dashboard-id>
-observe proposals show <proposal-id>
-observe proposals merge <proposal-id> --revision 2
-observe proposals discard <proposal-id> --reason "Superseded"
+observe proposals list DASHBOARD_ID
+observe proposals show PROPOSAL_ID
+observe proposals merge PROPOSAL_ID --revision 2
+observe proposals discard PROPOSAL_ID --reason "Superseded"
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `PROPOSAL_ID`: the ID of the proposal
 
 `proposals list <dashboard-id>` prints the open proposals of a dashboard, newest first.
 The columns are `ID`, `STATE`, `REVISION`, `BEHIND` and `TITLE`, and `BEHIND` reads `behind main` when the dashboard has a newer version than the one the proposal builds on.
@@ -1655,28 +1743,30 @@ The default is 50 and the most is 100.
 While the proposal is open, the details include `Merges as version <n>` and `Waiting for`, the requester or an editor who is expected to act on it.
 `Panels` counts the panels it adds, changes, removes and moves.
 A panel's line adds its title and the fields that changed, such as `changed panel p2 "Errors" (queries, title)`, and a removed panel's line says how many of its comments stay on older versions.
-It then prints `Conflicts` with the units a merge onto the latest version would hit, and the actions you may take now.
+It then prints `Conflicts` with the units a merge onto the latest version would hit, and the actions you can take now.
 
 `proposals merge <proposal-id> --revision <n>` merges the proposal as the next version of its dashboard and prints `Merged as version <n>`.
 It prints `Already in the dashboard` when the dashboard already held its change.
-`--revision` is required and is the revision `show` printed, and a proposal that gained a newer one is refused with `proposal_changed`.
+`--revision` is required and is the revision `show` printed, and the server refuses a proposal that gained a newer one, with `proposal_changed`.
 Merging needs Edit on the dashboard and a connection that is not in propose mode, which otherwise gets 403 `propose_mode`.
 It runs the queries of the panels it changes like any save.
 
 For each conflict, `--take <kind>:<id>=ours|theirs` names the side that wins, and it repeats:
 
 ```sh
-observe proposals merge <proposal-id> --revision 2 --take panel:p1=theirs --take setting:title=ours
+observe proposals merge PROPOSAL_ID --revision 2 --take panel:p1=theirs --take setting:title=ours
 ```
+
+Replace `PROPOSAL_ID` with the ID of the proposal.
 
 `ours` keeps the dashboard's unit and `theirs` takes the proposal's.
 The kind is `panel`, `variable` or `setting`, and anything else exits 2.
-When a `--take` keeps the dashboard's side, the command also prints which units the proposal's change was dropped for.
+When a `--take` keeps the dashboard's side, the command also prints which units it dropped the proposal's change for.
 If nothing was saved, `Merged without a new version` replaces `Already in the dashboard`.
 
 `proposals discard <proposal-id> [--reason <text>]` closes the proposal without saving it and prints `Discarded`.
-`--reason` takes up to 500 characters, and it is shown on the proposal and printed by `proposals show`.
-Its author may discard it, and so may anyone who may merge it.
+`--reason` takes up to 500 characters, and the proposal shows it and `proposals show` prints it.
+Its author can discard it, and so can anyone who can merge it.
 
 `-q` hides the confirmation of `merge` and `discard`, and `--json` prints the API response unchanged.
 
@@ -1686,8 +1776,10 @@ Its author may discard it, and so may anyone who may merge it.
 
 ```sh
 observe annotate "Deploy checkout v1.4.2" --tags deploy,checkout
-observe annotate "Database failover" --dashboard <dashboard-id> --at now-15m
+observe annotate "Database failover" --dashboard DASHBOARD_ID --at now-15m
 ```
+
+Replace `DASHBOARD_ID` with the ID of the dashboard.
 
 It prints `Added annotation <id> at <time> on every dashboard`, which `-q` hides.
 A global annotation needs a key with the Editor role.
@@ -1703,10 +1795,15 @@ An `--at` more than a day in the future still saves the annotation and prints a 
 `observe annotations list` prints annotations newest first as `ID`, `TIME`, `DASHBOARD`, `TAGS` and `TEXT` columns, with the text cut at 60 characters:
 
 ```sh
-observe annotations list --dashboard <dashboard-id> --from 2026-11-01T00:00:00Z --tag deploy
-observe annotations update <annotation-id> --text "Deploy checkout v1.4.3" --tags deploy
-observe annotations delete <annotation-id>
+observe annotations list --dashboard DASHBOARD_ID --from 2026-11-01T00:00:00Z --tag deploy
+observe annotations update ANNOTATION_ID --text "Deploy checkout v1.4.3" --tags deploy
+observe annotations delete ANNOTATION_ID
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `ANNOTATION_ID`: the ID of the annotation
 
 Without `--dashboard` it lists only the global annotations, and with it that dashboard's annotations and the global ones.
 `--from` and `--to` are RFC 3339 times, and `--tag` repeats to match any of several tags.
@@ -1718,7 +1815,7 @@ Giving neither flag exits 2.
 The annotation keeps its time, dashboard and author.
 
 `annotations delete <annotation-id>` prints `Deleted annotation <id>`.
-Only an annotation's creator or an Admin may update or delete it.
+Only an annotation's creator or an Admin can update or delete it.
 
 ## Watch what changes and what is wrong
 
@@ -1729,10 +1826,17 @@ Comment threads are included:
 
 ```sh
 observe activity
-observe activity --dashboard <dashboard-id> --since 24h
+observe activity --dashboard DASHBOARD_ID --since 24h
 observe activity --follow --type run.failed --type run.canceled
-observe activity --actor <person-id> --since 168h
+observe activity --actor PERSON_ID --since 168h
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `PERSON_ID`: the ID of the person
+
+The output has one line per event:
 
 ```text
 2026-11-01T10:00:00Z  Observe Agent for Sam  run failed (no_progress)
@@ -1757,7 +1861,7 @@ The code also names people invites and deactivations, service accounts and their
 #### Follow events as they happen
 
 `--follow` prints that page and then keeps printing new events until you press Ctrl-C, which exits 0.
-It reads `GET /api/v1/activity/stream` from the newest event it printed, so no event is skipped or repeated.
+It reads `GET /api/v1/activity/stream` from the newest event it printed, so it skips and repeats no event.
 With `--json` it prints one event object per line, the first page included.
 `--follow` cannot be combined with `--all` or `--cursor`, and either exits 2.
 
@@ -1773,10 +1877,18 @@ Run `observe activity` again to read what happened in between.
 
 ```sh
 observe health
-observe health --kind no_data --folder <folder-id>
-observe health repair <dashboard-id> <dashboard-id>
+observe health --kind no_data --folder FOLDER_ID
+observe health repair DASHBOARD_ID_1 DASHBOARD_ID_2
 observe health run
 ```
+
+Replace the following:
+
+- `FOLDER_ID`: the ID of the folder
+- `DASHBOARD_ID_1`: the ID of the first dashboard
+- `DASHBOARD_ID_2`: the ID of the second dashboard
+
+The output has one row per problem:
 
 ```text
 ID                                    DASHBOARD  FOLDER  STATE    KIND             PANEL OR VARIABLE  CHECKED            REPAIR
@@ -1784,6 +1896,8 @@ ID                                    DASHBOARD  FOLDER  STATE    KIND          
 0a1b2c3d-0000-4000-8000-000000000001  Checkout   Shop    failing  variable_failed  $pod               2026-11-06T03:00Z  -
 Last check finished 2026-11-06T03:04Z: succeeded.
 ```
+
+These flags narrow the list:
 
 - `--kind` takes `no_data`, `query_failed`, `variable_failed`, `duplicate_title` or `unopened`.
 - `--folder` takes a folder id.
@@ -1794,13 +1908,13 @@ A variable shows as `$<name>`, and the last line says how the last daily check w
 A dashboard listed with no problem shows one row with `-` as its kind and target.
 When a listed dashboard is `outdated`, a line after the table says its problems belong to an earlier version and a recheck is pending.
 When no dashboard has a problem, it prints `No dashboard has a health problem.`, then the line about the last check.
-That line can also read `A health check is running now.`, `Last check started <time> and did not finish.` or `No health check has run yet.`
+The line about the last check can also read `A health check is running now.`, `Last check started <time> and did not finish.` or `No health check has run yet.`
 Listing exits 0 whatever it finds, and `--json` prints the response of `GET /api/v1/health`.
 
 #### Repair dashboards and run a check
 
 `health repair <dashboard-id>...` asks the agent to repair 1 to 50 dashboards.
-It prints one row per dashboard with `queued` and the request id, or the reason it was skipped.
+It prints one row per dashboard with `queued` and the request id, or the reason the server skipped it.
 The reasons are `active`, `nothing_to_repair`, `not_found`, `forbidden_role`, and `provisioned` (a starter dashboard, which only a release changes).
 It needs an Editor key and a model on the server, and exits 1 when it queued no repair.
 
@@ -1815,7 +1929,7 @@ Every other key gets 403 `forbidden_role`.
 ```sh
 observe audit search --query 'outcome:denied and origin:mcp' --from now-7d
 observe audit search --follow --query 'outcome:denied'
-observe audit show <event-id>
+observe audit show EVENT_ID
 observe audit search --install --query 'action:workspace.*'
 observe audit facets actor_name --query 'action:dashboard.*'
 observe audit histogram --query outcome:failed --buckets 48
@@ -1823,6 +1937,8 @@ observe audit aggregate --query '{"aggs":{"by":{"terms":{"field":"origin"}}}}'
 observe audit fields
 observe audit export --from now-30d --format csv --file audit.csv
 ```
+
+Replace `EVENT_ID` with the ID of the audit event.
 
 The subcommands that read a window of events share three flags:
 
@@ -1882,14 +1998,16 @@ Each says which.
 ```sh
 observe folders list
 observe folders create Team Payments
-observe folders rename <folder-id> Team Billing
-observe folders delete <folder-id>
-observe folders permissions show <folder-id>
-observe folders permissions grant <folder-id> --email ada@example.com --level edit
-observe folders permissions revoke <folder-id> --group payments
-observe folders permissions open <folder-id> --yes
-observe folders permissions admins-only <folder-id> --yes
+observe folders rename FOLDER_ID Team Billing
+observe folders delete FOLDER_ID
+observe folders permissions show FOLDER_ID
+observe folders permissions grant FOLDER_ID --email ada@example.com --level edit
+observe folders permissions revoke FOLDER_ID --group payments
+observe folders permissions open FOLDER_ID --yes
+observe folders permissions admins-only FOLDER_ID --yes
 ```
+
+Replace `FOLDER_ID` with the ID of the folder.
 
 `list` prints `ID`, `TITLE`, `DASHBOARDS` and `LEVEL` columns for the folders the key can see.
 It marks the General folder `(General)`, your My Dashboards `(yours)`, an Admins-only folder `(Admins only)` and the [Audit folder](activity.md#audit-folder) `(Audit folder)`.
@@ -1900,7 +2018,7 @@ A title that another folder uses answers `folder_exists`.
 The General folder answers `general_folder`.
 `delete` prints `Deleted folder <id>`.
 It works only on an empty folder, asks for no `--yes`, and answers `folder_not_empty` when anything is still filed in it.
-The General folder cannot be deleted either.
+You can't delete the General folder either.
 
 #### Set who can open a folder
 
@@ -1931,10 +2049,15 @@ It answers `admins_only_folder` when closing a folder that holds an unexpired pu
 `observe access` asks for [comment access](../teams/folders.md#ask-for-comment-access) to a dashboard or observation you can view, and lists the requests that wait for you:
 
 ```sh
-observe access request dashboard:<dashboard-id> --note "I am on call for checkout this week"
-observe access request observation:<observation-id>
+observe access request dashboard:DASHBOARD_ID --note "I am on call for checkout this week"
+observe access request observation:OBSERVATION_ID
 observe access requests
 ```
+
+Replace the following:
+
+- `DASHBOARD_ID`: the ID of the dashboard
+- `OBSERVATION_ID`: the ID of the observation
 
 `request` takes the object as `<kind>:<id>`, with `dashboard` or `observation` as the kind.
 The optional `--note` is one line of at most 200 characters, and a bad note answers `invalid_note`.
@@ -1948,7 +2071,7 @@ Three answers are possible when the request cannot open:
 - One you cannot see answers `not_found`.
 
 A request closes when Comment is granted, when a recipient marks it done, or after 30 days.
-A service-account key may ask too, and its request is granted by raising the service account's role.
+A service-account key can ask too, and its request is granted by raising the service account's role.
 
 `requests` prints `ASKED`, `WHO`, `WHO ID`, `OBJECT`, `TITLE`, `FOLDER` and `NOTE` columns for the open requests on the folders you manage.
 It lists the newest first and at most 100, or prints `No open access requests on folders you manage.`
@@ -1971,7 +2094,7 @@ It exits 1 while the datasource is unhealthy.
 Any role can list and recheck, and neither takes flags.
 `--json` prints the API response.
 
-For finding what a datasource holds, see [Discovering what a datasource holds](#discovering-what-a-datasource-holds).
+To find what a datasource holds, see [Find what a datasource holds](#find-what-a-datasource-holds).
 
 #### Add and change datasources
 
@@ -1985,7 +2108,7 @@ observe datasources test prom --saved
 observe datasources remove prom
 ```
 
-A datasource from the datasources file cannot be changed here.
+You can't change a datasource from the datasources file here.
 See [Add datasources in the app](../connect/datasources-in-the-app.md).
 
 - `get <uid>` prints the address, login and which credentials are set, never their values.
@@ -1995,10 +2118,10 @@ See [Add datasources in the app](../connect/datasources-in-the-app.md).
 - `edit <uid>` changes the settings you pass, and needs at least one.
 - `test <uid>` runs the health check on the definition you give and saves nothing.
   It takes `--saved` and every flag of `add`, and `--type` is optional.
-  With `--saved` it starts from the saved datasource, so its stored credentials are used.
+  With `--saved` it starts from the saved datasource, so the check uses its stored credentials.
   It prints `The datasource answered the health check` or `The check failed: <reason>`, and exits 1 while the datasource is unhealthy.
 - `remove <uid>` prints `Removed datasource <uid>`.
-  It is refused with the list of dashboards and saved searches that still use the datasource.
+  The server refuses it and lists the dashboards and saved searches that still use the datasource.
   The list says `and N more in folders you cannot see` when it is longer.
 
 `add` and `edit` print `Added datasource <uid>` or `Changed datasource <uid>`, then `Check it now: observe datasources recheck <uid>`.
@@ -2014,7 +2137,7 @@ Details of the `add` and `edit` flags:
 - `--scrape-interval` is for Prometheus, `--tenant-id` for Loki, and `--database` and `--tls` for ClickHouse.
 - `--index`, `--time-field`, `--query-language` (`kql` or `lucene`), `--field-level`, `--field-message`, `--field-service`, `--field-span-id` and `--field-trace-id` are for Elasticsearch and OpenSearch.
 - `--password-file`, `--bearer-token-file`, `--api-key-file` and `--header NAME=FILE` read a credential from a file, where `-` reads standard input once.
-  A credential must not be empty and may be at most 4096 bytes.
+  A credential can't be empty and can be at most 4096 bytes.
   A credential you do not pass keeps its stored value.
 - `edit --clear` removes a stored credential: `password`, `bearer_token`, `api_key` or `header:<name>`.
 
@@ -2029,10 +2152,12 @@ A person adds, changes, tests and removes the connection on the Grafana settings
 `observe grafana import <connection id>` imports dashboards from that Grafana, with `--folders` for some folders or `--all` for every one:
 
 ```sh
-observe grafana import <connection id>
-observe grafana import <connection id> --folders general,platform
-observe grafana import <connection id> --all
+observe grafana import CONNECTION_ID
+observe grafana import CONNECTION_ID --folders general,platform
+observe grafana import CONNECTION_ID --all
 ```
+
+Replace `CONNECTION_ID` with the ID of the Grafana connection.
 
 `--folders` takes comma-separated Grafana folder uids, each with its subfolders, and `general` stands for the dashboards outside any folder.
 `--folders` with `--all` exits 2.
@@ -2059,6 +2184,8 @@ observe mcp-sources approve docs --all-read-only
 observe mcp-sources revoke docs search
 ```
 
+The subcommands are these:
+
 - `list [uid]` prints every source with its state, audience and tool counts, or one source in full.
   It never prints a secret, only whether one is set and the header that carries it.
 - `add <uid> --url <address>` registers a source and asks the server nothing.
@@ -2069,15 +2196,39 @@ observe mcp-sources revoke docs search
   A new host needs `--secret-stdin` again, or `--clear-secret`.
 - `remove <uid>` deletes the source, its tools and its secret.
 - `discover <uid>` lists the server's tools and prints how many are new, changed, gone or ignored.
-  It exits 1 and prints the failure when the server could not be asked.
+  It exits 1 and prints the failure when the server doesn't answer.
 - `tools <uid>` prints each tool with its state, whether the server marks it read-only and its refusal.
 - `approve <uid> <tool>` approves one tool as it is listed now, and fails when the server changed it since.
-  It approves a tool the server does not mark read-only too, and then warns that the agent may call it and that it can change the system it reaches.
+  It approves a tool the server does not mark read-only too, and then warns that the agent can call it and that the tool can change the system it reaches.
   `approve <uid> --all-read-only` approves every tool still to review that the server marks read-only, and leaves the others to be approved by name.
   A refused tool cannot be approved.
 - `revoke <uid> <tool>` withdraws an approval.
 
 Every command takes `--json` to print the API response, and needs an Admin key.
+
+### Saved agents
+
+`observe agents` manages the saved agents of [Agent Studio](studio.md), which are standing instructions that the Observe Agent follows when someone runs them.
+The following commands draft an agent, save it, add a trigger and run it:
+
+```sh
+observe agents draft "watch checkout error rate"
+observe agents create --name "Checkout watcher" --instructions-file instructions.md
+observe agents triggers backtest SAVED_AGENT_ID --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5
+observe agents run SAVED_AGENT_ID
+```
+
+In these commands, replace `SAVED_AGENT_ID` with the ID of the saved agent.
+
+- `draft <request>` asks the server's model for an agent and saves nothing.
+  It needs an Editor key.
+- `list` and `get <saved-agent-id>` show saved agents, and `create`, `update`, `pause`, `resume`, `run` and `delete` change one.
+- `run <saved-agent-id>` starts an investigation as the agent's owner and prints the run's ID.
+  It needs the owner or an Admin, and the agent must be active.
+- `triggers backtest` shows how often a trigger would have woken the agent over the last 7 days, so run it before `triggers create`.
+- `pause-all` and `resume-all` need an Admin key, and no agent or MCP tool can run them.
+
+[Agent Studio](studio.md) describes the triggers, the budgets and the states of a saved agent.
 
 ### Webhooks
 
@@ -2087,8 +2238,10 @@ Every verb needs an Admin key.
 ```sh
 observe webhooks add --name "Failed runs" --url https://hooks.example.com/slashobserve --event run.failed
 observe webhooks list
-observe webhooks test <webhook id>
+observe webhooks test WEBHOOK_ID
 ```
+
+Replace `WEBHOOK_ID` with the ID of the webhook.
 
 A server holds at most 20 webhooks, and a 21st answers 422 `too_many_webhooks`.
 A server with no `SLASHOBSERVE_SECRET_KEY` answers 409 `secret_key_missing`, because it cannot store a signing secret.
@@ -2112,7 +2265,7 @@ A webhook whose secret the current key cannot read answers 409 `secret_unreadabl
 - `test <id>` sends a `webhook.test` event now and prints its outcome, the receiver's status, the duration and the error code.
   It exits 1 when the event was not delivered.
 - `skip <id>` passes a retrying webhook over the oldest event it is stuck on, so the events behind it go out.
-  The skipped event is never sent to that receiver and shows in `deliveries` as `skipped`.
+  The server never sends the skipped event to that receiver, and `deliveries` shows it as `skipped`.
   It exits 1 with `nothing_to_skip` when the webhook is not retrying, and with `webhook_busy` while a server is delivering for it.
 - `rotate-secret <id>` makes a new signing secret and prints it once.
   The old one stops working at once.
@@ -2134,8 +2287,10 @@ Every verb needs an Admin key.
 observe people list
 observe people invite new@example.com --role viewer
 observe people invites
-observe people uninvite <invite id>
+observe people uninvite INVITE_ID
 ```
+
+Replace `INVITE_ID` with the ID of the invite.
 
 No email is sent, so send the printed sign-in link yourself.
 The role applies only at the person's first sign-in through your identity provider with a verified email.
@@ -2160,9 +2315,14 @@ The verbs take no flags other than `--json` and `-q`.
 
 ```sh
 observe teams create sre
-observe teams add <team id> <person id>
+observe teams add TEAM_ID PERSON_ID
 observe teams list
 ```
+
+Replace the following:
+
+- `TEAM_ID`: the ID of the team
+- `PERSON_ID`: the ID of the person
 
 - `list` prints each team's id, name, number of members and their names.
 - `create <name>` creates a team with no members.
@@ -2186,7 +2346,7 @@ Without `SLASHOBSERVE_SECRET_KEY` the command fails with `secret_key_missing`.
 The same call is `POST /api/v1/workspace/secret-key/rotate`, and it is audited as `workspace.secret_key_rotate`.
 
 `observe workspace settings` shows the workspace's name and slug, its settings and the limits on it.
-A setting the server's environment gives shows `Set by the server's environment` with the variable, and cannot be changed.
+A setting the server's environment gives shows `Set by the server's environment` with the variable, and you can't change it.
 It needs an Admin key.
 
 ```sh
@@ -2196,6 +2356,8 @@ observe workspace settings reset agent_run_timeout
 observe workspace settings set limit.datasources 50
 observe workspace rename "Platform"
 ```
+
+The subcommands and their rules are these:
 
 - `settings set <key> <value>...` changes settings and limits together or not at all, and prints the result.
   Write a value as the environment does, such as `72h` or `2.5`.
@@ -2215,15 +2377,20 @@ Apart from `workspaces mine`, they need an install Admin signed in with `observe
 observe workspaces list
 observe workspaces create payments --name Payments
 observe install-admins list
-observe members set <workspace id> <person id> --role admin
+observe members set WORKSPACE_ID PERSON_ID --role admin
 ```
+
+Replace the following:
+
+- `WORKSPACE_ID`: the ID of the workspace
+- `PERSON_ID`: the ID of the person
 
 - `workspaces mine` lists the workspaces you belong to, with your key or, when there is none, your person sign-in, as [A second workspace](#a-second-workspace) describes.
 - `workspaces list` prints each workspace's id, slug, name, state, number of members and when it was created.
 - `workspaces create <slug> --name <name>` creates an empty workspace, and `workspaces rename <workspace id> <name>` changes its name.
 - `workspaces suspend <workspace id>` and `workspaces resume <workspace id>` stop and start serving it.
 - `workspaces delete <workspace id> --yes` deletes it with everything saved in it, and exits 2 without `--yes`.
-- `members list <workspace id>` prints the members, earliest first, with each role and where it comes from; a role marked `locked` cannot be changed here.
+- `members list <workspace id>` prints the members, earliest first, with each role and where it comes from, and you can't change a role marked `locked` here.
 - `members set <workspace id> <person id> --role <role>` adds a person who has signed in once, or changes their role, and `members remove <workspace id> <person id>` removes them.
 - `install-admins list` prints everyone who has signed in to the install, with their ids and where each install Admin grant comes from.
 - `install-admins grant <person id>` and `install-admins revoke <person id>` change the grant; only a `manual` one can be revoked.
@@ -2276,7 +2443,7 @@ The CLI reads its settings in this order: flags, the environment, then the saved
 
 Prefer `OBSERVE_TOKEN` to `--token`, since flags end up in shell history and the process list.
 The workspaces, members and install-admins commands take `--token` or `OBSERVE_TOKEN` first too, then the saved person token, and never the saved key.
-A saved key and a saved person token are each sent only to the server they were saved for.
+The CLI sends a saved key and a saved person token only to the server each was saved for.
 To use another server, pass `--token` or set `OBSERVE_TOKEN`.
 Otherwise the command fails with `the saved key belongs to <server>; pass --token or run observe login --server <current>`.
 
@@ -2285,7 +2452,7 @@ Details of the saved file:
 - The file is `$XDG_CONFIG_HOME/slashobserve/cli.json` when that variable is an absolute path, else `~/.config/slashobserve/cli.json`.
 - The file has mode 0600 and its directory 0700.
 - Two server addresses match when their scheme, host and path match, with the default ports dropped.
-- A server address ending in `/w/<slug>` is saved as the server and the workspace apart, so `server` never holds a workspace path.
+- The CLI saves a server address ending in `/w/<slug>` as the server and the workspace apart, so `server` never holds a workspace path.
 
 `observe version`, or `--version`, prints the CLI's version, which is `dev` for a binary built without a version.
 `--json` has no effect on local commands: `skill install`, `completion` and `version`.
@@ -2303,7 +2470,7 @@ These flags work on every command.
 | `-q`, `--quiet` | Hide progress and confirmations. Results and errors still print. |
 | `--help` | Print help for a command. |
 
-The prompt command `observe [flags] <prompt words...>` takes these flags.
+The prompt command `observe [flags] <prompt words...>` takes the flags in the following table.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -2313,6 +2480,12 @@ The prompt command `observe [flags] <prompt words...>` takes these flags.
 | `--chat` | none | Send the next turn of one of your chats. |
 | `--new-chat` | false | Start a new chat instead of joining the latest. |
 | `--at` | none | The spot on `--dashboard`, as JSON or a short form. |
+| `--from`, `--to` | none | The window of a question about no dashboard. Give both. |
+| `--datasource` | none | A datasource the run can read. Repeat it, at most 20 times. |
+| `--service` | none | A service the run focuses on. Repeat it, at most 20 times. |
+| `--context` | none | A typed reference the question is about. Repeat it, at most 20 times. |
+| `--model` | server default | The model of the built-in agent, from `observe models`. |
+| `--effort` | model default | The reasoning effort, one the model takes. |
 | `--no-wait` | false | Print the request id and return. |
 | `--timeout` | 2h | Stop waiting. The request keeps running. |
 | `--open` | false | Open the saved dashboard in the browser. |
@@ -2405,16 +2578,19 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | `chats list` | 50 | 50 |
 | `audit search` | 50 | 1000 |
 | `search` | 20 | 50 |
+| `agents list` | 50 | 100 |
+| `agents wakes` | 50 | 100 |
+| `members list`, `install-admins list` | 50 | 500 |
 | `activity`, `webhooks deliveries` | 20 | 100 |
 
 `--limit` outside its range exits 2 before anything is sent.
 `observe <command> --help` shows the range of one command.
 
 When more rows exist, the table is followed on standard error by `Showing 5 of 23. More: --cursor <cursor>, or --all for every page.`
-The total is printed where the server counts it, as `dashboards list` does, and otherwise the line says that more exist.
+The CLI prints the total where the server counts it, as `dashboards list` does, and otherwise the line says that more exist.
 
 `--cursor` continues from the `next_cursor` a page ended with, which `--json` shows too.
-A cursor the server does not recognise is refused with `invalid_request` and a hint to pass it exactly as printed.
+The server refuses a cursor it does not recognize, with `invalid_request` and a hint to pass it exactly as printed.
 
 `--all` follows the cursor to the last page and prints one list.
 With `--json` it is one object whose list holds every row, with `next_cursor` null and any `total_count` kept.
@@ -2459,16 +2635,21 @@ Every command also takes the global flags.
 
 #### Agent requests
 
+The following table lists the commands that send and manage agent requests.
+
 | Command | Flags |
 | --- | --- |
 | `observe <prompt...>` | The prompt flags above. |
 | `status <request-id>` | `--wait`, `--timeout` (2h), `--open` |
 | `cancel <request-id>` | None. |
-| `continue <request-id>` | `--note`, `--no-wait`, `--timeout` (2h), `--open` |
+| `continue <request-id>` | `--note`, `--extra-calls` (20), `--no-wait`, `--timeout` (2h), `--open` |
+| `rerun <request-id>` | `--from`, `--to`, `--time-zone`, `--as-of`, `--live`, `--model`, `--effort`, `--no-wait`, `--timeout` (2h), `--open` |
+| `conclude <request-id>` | None. |
+| `resume <request-id>` | `--note`, `--no-wait`, `--timeout` (2h) |
 | `retry <request-id>` | `--no-wait`, `--timeout` (2h), `--open` |
 | `save-answer <request-id>` | None. |
 | `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
-| `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--model`, `--effort`, `--open`, `--no-wait`, `--timeout` (2h) |
+| `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--datasource`, `--service`, `--model`, `--effort`, `--open`, `--no-wait`, `--timeout` (2h) |
 | `run [<name>]` | `--model`, `--effort`, `--no-wait`, `--timeout` (2h), `--open` |
 | `requests list` | `--scope` (mine), `--state`, `--q`, `--pinned`, `--dashboard`, `--observation`, `--anchored`, `--limit` (50), `--cursor`, `--all` |
 | `requests pin <id>`, `requests unpin <id>` | None. |
@@ -2477,14 +2658,26 @@ Every command also takes the global flags.
 | `chats list` | `--scope` (mine), `--q`, `--pinned`, `--dashboard`, `--observation`, `--limit` (50), `--cursor`, `--all` |
 | `chats show <chat-id>`, `chats pin <chat-id>`, `chats unpin <chat-id>` | None. |
 | `chats archive <chat-id>` | `--yes` |
+| `chats scope <chat-id>` | `--from`, `--to`, `--time-zone`, `--as-of`, `--datasource`, `--service`, `--clear` |
 
 #### Setup and sessions
 
+The following table lists the commands that set up the CLI, sign in and manage workspaces.
+
 | Command | Flags |
 | --- | --- |
-| `login` | `--with-token` |
+| `login` | `--with-token`, `--browser` |
 | `logout` | None. |
 | `workspaces mine` | None. |
+| `workspaces list`, `suspend <workspace-id>`, `resume <workspace-id>` | None. |
+| `workspaces create <slug>` | `--name` |
+| `workspaces rename <workspace-id> <name>` | None. |
+| `workspaces delete <workspace-id>` | `--yes` |
+| `members list <workspace-id>` | `--limit` (50), `--cursor`, `--all` |
+| `members set <workspace-id> <user-id>` | `--role` |
+| `members remove <workspace-id> <user-id>` | None. |
+| `install-admins list` | `--limit` (50), `--cursor`, `--all` |
+| `install-admins grant <user-id>`, `revoke <user-id>` | None. |
 | `version` | None. |
 | `open [<id or address>]` | None. |
 | `doctor` | None. |
@@ -2496,6 +2689,8 @@ Every command also takes the global flags.
 | `completion bash`, `zsh`, `fish` | None. |
 
 #### Dashboards
+
+The following table lists the commands that read and change dashboards.
 
 | Command | Flags |
 | --- | --- |
@@ -2520,6 +2715,8 @@ Every command also takes the global flags.
 | `import <file or ->` | `--map`, `--preview`, `--folder`, `--update`, `--as-new`, `--open` |
 
 #### Logs, traces, metrics and datasources
+
+The following table lists the commands that query and manage your data.
 
 | Command | Flags |
 | --- | --- |
@@ -2549,6 +2746,8 @@ Every command also takes the global flags.
 | `saved-searches delete <id>` | None. |
 
 #### Observations, comments and proposals
+
+The following table lists the commands that write up and discuss what you find.
 
 | Command | Flags |
 | --- | --- |
@@ -2595,20 +2794,25 @@ Every command also takes the global flags.
 
 #### Activity, health and audit
 
+The following table lists the commands that show what changes and what is wrong.
+
 | Command | Flags |
 | --- | --- |
 | `activity` | `--dashboard`, `--folder`, `--observation`, `--actor`, `--type`, `--since`, `--until`, `--limit` (20), `--cursor`, `--all`, `--follow` |
 | `health` | `--kind`, `--folder`, `--limit` (50), `--cursor`, `--all` |
 | `health repair <dashboard-id>...` | None. |
 | `health run` | None. |
-| `audit search` | `--query`, `--from`, `--to`, `--limit` (50), `--cursor`, `--all`, `--follow` |
-| `audit show <event-id>`, `audit fields` | None. |
+| `audit search` | `--query`, `--from`, `--to`, `--limit` (50), `--cursor`, `--all`, `--follow`, `--install` |
+| `audit show <event-id>` | `--install` |
+| `audit fields` | None. |
 | `audit facets <field>` | `--query`, `--from`, `--to`, `--limit` (10) |
 | `audit histogram` | `--query`, `--from`, `--to`, `--buckets` (60) |
 | `audit aggregate` | `--query`, `--from`, `--to` |
 | `audit export` | `--query`, `--from`, `--to`, `--format` (ndjson), `--file` |
 
 #### Workspace administration
+
+The following table lists the commands that manage folders, access, connections, people and saved agents.
 
 | Command | Flags |
 | --- | --- |
@@ -2621,6 +2825,17 @@ Every command also takes the global flags.
 | `access request <kind>:<id>` | `--note` |
 | `access requests` | None. |
 | `grafana import <connection id>` | `--folders`, `--all` |
+| `mcp-sources list [<uid>]`, `remove <uid>`, `discover <uid>`, `tools <uid>`, `revoke <uid> <tool>` | None. |
+| `mcp-sources add <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin` |
+| `mcp-sources edit <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin`, `--clear-secret` |
+| `mcp-sources approve <uid> [<tool>]` | `--all-read-only` |
+| `agents list` | `--state`, `--limit` (50), `--cursor`, `--all` |
+| `agents get <saved-agent-id>`, `pause <saved-agent-id>`, `resume <saved-agent-id>`, `run <saved-agent-id>`, `delete <saved-agent-id>`, `pause-all`, `resume-all` | None. |
+| `agents create`, `agents update <saved-agent-id>` | `--name`, `--instructions`, `--instructions-file`, `--datasource`, `--folder`, `--tool`, `--tell-user`, `--tell-team`, `--model`, `--effort`, `--budget`, `--monthly-budget`; `create` adds `--triggers-file` and `--build-new` |
+| `agents draft <request>` | `--previous-file`, `--build-new` |
+| `agents triggers list <saved-agent-id>`, `agents triggers delete <saved-agent-id> <trigger-id>` | None. |
+| `agents triggers create <saved-agent-id>`, `agents triggers update <saved-agent-id> <trigger-id>`, `agents triggers backtest [<saved-agent-id>]` | `--kind`, `--event-type`, `--dashboard`, `--folder`, `--observation`, `--datasource`, `--signal`, `--service`, `--comparison`, `--threshold`, `--hold`, `--interval`, `--cooldown`, `--state`; `backtest` adds `--agent-datasource` and `--budget`, and `update` takes no `--kind` |
+| `agents wakes <saved-agent-id>` | `--trigger`, `--limit` (50), `--cursor`, `--all` |
 | `webhooks add` | `--name`, `--url`, `--event`, `--format` (generic) |
 | `webhooks update <id>` | `--name`, `--url`, `--event`, `--format`, `--take-ownership` |
 | `webhooks list`, `enable <id>`, `disable <id>`, `test <id>`, `skip <id>`, `rotate-secret <id>`, `delete <id>` | None. |
@@ -2630,3 +2845,14 @@ Every command also takes the global flags.
 | `people uninvite <invite id>` | None. |
 | `teams list`, `create <name>`, `delete <id>`, `add <team> <person>`, `remove <team> <person>` | None. |
 | `workspace rotate-secret-key` | None. |
+| `workspace settings`, `workspace settings set <key> <value>...`, `workspace settings reset <key>...`, `workspace rename <name>` | None. |
+
+## See also
+
+These pages cover related tasks and background:
+
+- [Quick start](../get-started/quick-start.md) runs a server to point the CLI at.
+- [MCP](mcp.md) gives an agent the same tools without a shell.
+- [Dashboards as code](dashboards-as-code.md) keeps dashboards as files in Git.
+- [Service-account keys](../operate/service-account-keys.md) creates and revokes the keys the CLI signs in with.
+- [Chat and follow-ups](chat.md) covers what a prompt does.

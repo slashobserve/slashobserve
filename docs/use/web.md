@@ -3,14 +3,24 @@ title: Addresses and viewing tools in the web app
 description: The short addresses of Home, the inbox, dashboards, folders, chats, builds, observations, proposals, agents, logs and traces, their title slugs and old forms, the base a workspace adds to them, selecting a panel to act on it and arranging panels, the tools for viewing a dashboard at full size, in Inspect and on a phone, with the dashboards list and a dashboard's More menu, a pointer to TV mode, the sidebar, and the light and dark theme.
 ---
 
-This page covers how to find your way around the web app and how to view a dashboard.
+This page helps anyone who uses the web app find their way around it and view a dashboard.
 Every page that belongs to one dashboard, folder or agent request has a short address you can paste into an incident, a runbook or a chat.
 The sections below follow what you want to do, and the Reference at the end lists every address and key.
 
+## Before you start
+
+To use this page, you need the following:
+
+- Sign in as a person who can view the dashboards you work with.
+- A task that needs more, such as Edit on a dashboard or the Editor role, says so where it occurs.
+- To use the app on a phone, open the same address in the phone's browser; [Use the app on a phone or a narrow screen](#use-the-app-on-a-phone-or-a-narrow-screen) says what changes.
+
 ## Share the address of a page
 
+To share a page with your team, follow these steps:
+
 1. Open the page and copy the address from the browser.
-2. Paste it where your team will read it.
+2. Paste it where your team reads it.
    Anyone who can see the dashboard, folder or request opens the same page.
 
 A dashboard is `/d/<dashboard id>/<slug>`, a folder is `/f/<folder id>`, an observation is `/o/<observation id>` and an agent request is `/c/<request id>`.
@@ -31,7 +41,7 @@ An address with `?ds=<datasource uid>` redirects to the source's own page with t
 ### Slugs
 
 The slug is the dashboard title in lowercase, with every run of other characters turned into one dash, trimmed, and cut to 60 characters.
-Only the letters `a` to `z` and the digits `0` to `9` are kept, so `Checkout health (prod)` becomes `checkout-health-prod` and a title with no such characters has no slug.
+The slug keeps only the letters `a` to `z` and the digits `0` to `9`, so `Checkout health (prod)` becomes `checkout-health-prod` and a title with no such characters has no slug.
 The slug is only for people: `/d/<dashboard id>` opens the same dashboard, and so does any address with an old slug.
 When a dashboard opens, the address bar switches to the slug of its current title without adding a history entry, so a copied address always carries the title.
 A title whose slug would be `versions` gets no slug, because `/d/<dashboard id>/versions` is the history page.
@@ -68,13 +78,13 @@ A link that starts with `/` in a text panel, a comment, a finding or an annotati
 Opening the server's root address takes you to the workspace you last opened in this browser, or else to your first workspace.
 The workspace you are in shows at the top of the sidebar, under `/observe`.
 On a phone it shows under the page title, except on Logs, Metrics and Traces, where that line names the data source; the phone menu starts with it on every page.
-Click it to list your workspaces with your role in each, then pick one to open its Home; Cmd-click or Ctrl-click opens it in a new tab.
-A suspended workspace is marked **Suspended**.
+Select it to list your workspaces with your role in each, then pick one to open its Home; Cmd-click or Ctrl-click opens it in a new tab.
+The list marks a suspended workspace **Suspended**.
 Install Admins also see **Manage workspaces** at the end of the list.
 When the sidebar is folded to icons, the workspace's letter under the `/observe` mark opens the same list.
 
 Signing in from a page in a workspace brings you back to that page.
-Recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into are kept per workspace on this browser.
+This browser keeps your recent dashboards, recent observations, prompt history, the data sources you last used in Explore and for a trace's logs, and the folder you last imported into, separately for each workspace.
 
 A workspace that does not exist, or that you are not a member of, shows **Workspace not found**, with a link to your own workspace.
 A suspended workspace you belong to shows **<name> is suspended** instead, with links to your other workspaces; if it is your only one, the root address shows the same page and names install Admins who can resume it.
@@ -86,47 +96,49 @@ A server with one workspace keeps every address at the root, as listed here, and
 ### Public links
 
 A dashboard's Share pane can create a public link, whose `/p/<token>` address opens the dashboard read-only for anyone who has it, without signing in.
-The page reads only the time range, the refresh interval and, on a free link, the variables the viewer may choose from its address.
+The page reads only the time range, the refresh interval and, on a free link, the variables the viewer can choose from its address.
 [Public links](public-links.md) describes who can create one, what the view shows, and how to revoke one.
 
-## Find, organise and pin dashboards
+## Find, organize and pin dashboards
 
 ### The dashboards list
 
 `/dashboards` lists the dashboards you can see, folder by folder.
+The page has these controls:
 
 - **Create dashboard** is a menu with **Ask the agent**, which opens the chat at `/ask` where you describe the dashboard you want, and **Blank dashboard**; see [Start from a blank dashboard](edit-panel.md#start-from-a-blank-dashboard).
 - **New folder**, offered to an Editor or an Admin, asks for a name and creates a folder you own.
-  It appears in the list as soon as it is created.
+  The folder appears in the list as soon as you create it.
 - The box above the list filters by title, and the folder and tag menus narrow it further.
-- Each row has a **More** menu, offered where you may edit the dashboard or duplicate it.
+- Each row has a **More** menu, offered where you can edit or duplicate the dashboard.
   [Details of a row's More menu](#details-of-a-rows-more-menu) lists its items.
 
 ### Move several dashboards at once
 
-Where you may edit dashboards and there is a shared folder you can move into, every row you may move has a checkbox, and the checkbox in the header selects all of them on the page.
+Where you can edit dashboards and there is a shared folder you can move into, every row you can move has a checkbox, and the checkbox in the header selects all of them on the page.
+To move dashboards, follow these steps:
 
-1. Tick the rows, or tick the header checkbox.
+1. Select the checkboxes of the rows, or select the header checkbox.
    A bar above the list shows how many are selected, a **Move to folder** menu of the shared folders you can edit, **Move** and **Clear selection**.
 2. Pick a folder in **Move to folder**.
 3. Choose **Move**.
 
 **Move** moves each selected dashboard with one request, as a row's **Move to folder** does, and skips the ones already in that folder.
 It says how many moved and which failed and why, and the ones that failed stay selected.
-The selection is kept for the page and filters you are on and cleared when you change either.
+The selection stays while you keep the same page and filters, and clears when you change either.
 An agent does the same with one `move_dashboard` call for each dashboard.
 
 ### Sort the list
 
 The **Sort** menu on the list switches between **By folder**, **Last updated**, **Name** and **Most viewed**.
 Every order except by folder drops the folder headers and shows the folder as a column, because the order crosses folders.
-The choice is kept in the address as `sort=updated`, `sort=name` or `sort=views`, and the list asks the server for the same `order`.
+The address keeps the choice as `sort=updated`, `sort=name` or `sort=views`, and the list asks the server for the same `order`.
 
-### How often a dashboard is opened
+### Dashboard views
 
 The dashboards list has a **Views** column and the dashboard's header says how many views it had, such as **12 views in 30 days**.
 A view is one person opening the dashboard on one UTC day, so three people who each open it twice today make three views.
-The count covers the last 30 UTC days including today, and the daily records are kept for 90 days.
+The count covers the last 30 UTC days including today, and the server keeps the daily records for 90 days.
 Opening a dashboard writes once for the page, never for each panel, and a service-account key records nothing.
 
 `GET /api/v1/dashboards/<id>/views` returns the count as `view_count` with `window_days`, and each item of `GET /api/v1/dashboards` carries the same `view_count`.
@@ -149,7 +161,9 @@ Recently viewed dashboards stay in this browser's local storage for the person s
 
 ### Pin a dashboard to the sidebar
 
-1. Open the dashboard and choose the pin button in its header, labelled **Pin to sidebar**.
+To pin a dashboard, follow these steps:
+
+1. Open the dashboard and select the pin button in its header, labeled **Pin to sidebar**.
 2. The dashboard appears in the sidebar under **Dashboards**, indented, newest pin first.
 3. To unpin it, press the button again, which now reads **Unpin from sidebar**.
 
@@ -158,20 +172,21 @@ The sidebar lists ten pins and then **Show all pins**, which lists every pin in 
 The phone menu lists them too.
 On the icon rail, **Dashboards** opens a menu with a **Dashboards** link and your pins.
 
-Pins belong to you and are stored on the server, so they follow you to every browser.
+Pins belong to you, and the server stores them, so they follow you to every browser.
 `GET /api/v1/stars` lists them, because the API keeps its original `stars` name.
 Only people pin: a service-account key gets `403 user_session_required`.
 A pinned dashboard in a folder you can no longer see leaves the sidebar, and deleting a dashboard removes its pins.
 
 ### Home dashboard
 
-Choose **Open on sign-in** in a dashboard's **More** menu and that dashboard opens in place of Home when you sign in or open SlashObserve in a new tab.
+In a dashboard's **More** menu, select **Open on sign-in**, and that dashboard opens in place of Home when you sign in or open SlashObserve in a new tab.
+These rules apply:
 
-- Home opens as usual for a link that names a page, such as a shared dashboard link or `/?tab=observe`, and when you click **Home** in the sidebar.
+- Home opens as usual for a link that names a page, such as a shared dashboard link or `/?tab=observe`, and when you select **Home** in the sidebar.
 - Choosing another dashboard replaces the first.
 - The same menu item, now **Stop opening on sign-in**, clears the choice.
   So does **Clear** under **Settings**, **Home dashboard**.
-- If the dashboard was deleted or you can no longer view it, Home opens and says so with a **Clear it** button.
+- If someone deleted the dashboard or you can no longer view it, Home opens and says so with a **Clear it** button.
   The choice comes back to work if you can view the dashboard again.
 
 The choice belongs to you and follows you to every browser.
@@ -182,7 +197,7 @@ Only people have one, so a service-account key gets `403 user_session_required`,
 
 ## Use a dashboard's More menu
 
-The **More** button at the right of a dashboard's header opens the actions below.
+The **More** button at the right of a dashboard's header opens a menu of actions.
 [Details of the More menu](#details-of-the-more-menu) lists each item.
 While you have unsaved layout moves, the items that would change the dashboard say "finish the layout first".
 
@@ -192,9 +207,11 @@ While you have unsaved layout moves, the items that would change the dashboard s
 The page shows only the dashboard: no sidebar, toolbar or side panes.
 It has a header with the title, folder, version, time range, variables and the time of printing, and then the panels in one column in reading order.
 
+The sheet follows these rules:
+
 - Every panel loads before the dialog opens, including the ones far down the page.
-- A panel is moved whole to the next page instead of being cut when it does not fit.
-- Rows you collapsed are expanded on the sheet so that no panel is left out.
+- A panel that does not fit moves whole to the next page instead of being cut.
+- Rows you collapsed expand on the sheet, so no panel is left out.
 - The variables and time range you chose are the ones printed.
 - The sheet prints in the light theme whatever theme you use, so a dark theme does not print as a page of dark boxes.
   The image keeps your current theme.
@@ -202,12 +219,12 @@ It has a header with the title, folder, version, time range, variables and the t
 **Back to dashboard** at the top of the page, or closing the print dialog, returns to the dashboard.
 
 **Download as image** in the same menu opens the same sheet, draws it as one PNG named after the dashboard and its version, such as `checkout-service-health-v7.png`, and returns to the dashboard.
-The image is drawn in your browser from the rendered panels, with no server involved.
-It is drawn at twice the size unless the dashboard is so tall that the browser's canvas limit needs a smaller scale.
+Your browser draws the image from the rendered panels, with no server involved.
+The browser draws it at twice the size unless the dashboard is so tall that the canvas limit needs a smaller scale.
 If the browser cannot draw it, a message says so and suggests **Print or save as PDF**.
 
-Both items are off while you are rearranging the layout, and a single panel is still saved from its own menu.
-Neither needs a server feature, so there is no API operation, CLI command or MCP tool for them.
+Both items are off while you rearrange the layout, and you still save a single panel from its own menu.
+Neither uses the server, so there is no API operation, CLI command or MCP tool for them.
 An agent that needs the data reads the dashboard and its panel queries instead.
 
 ### Show a dashboard on a wall screen
@@ -226,13 +243,15 @@ A choice that differs from the dashboard's saved `cursorSync` goes into the addr
 
 A dashboard is a canvas: select a panel, then act on it.
 
-1. Click the panel's title bar, or Tab to its title and press Enter.
+To select a panel, follow these steps:
+
+1. Select the panel's title bar, or press Tab to focus its title and then press Enter.
    The panel gets a ring and a small toolbar above its top right corner.
 2. Choose a button on the toolbar.
 3. Press `Esc` to clear the selection.
 
 With the title focused, `↑`, `↓`, `Home` and `End` move the selection through the panels in reading order.
-The toolbar shows only what you may do:
+The toolbar shows only what you can do:
 
 - **Comment**, when you can comment, opens the composer on the whole panel, as `c`, the panel menu's **Comment** and the **Comment** button in the panel's header do.
   In the full-size view and TV mode it starts the comment in the activity pane instead.
@@ -244,17 +263,18 @@ The toolbar shows only what you may do:
 
 The toolbar moves below the panel's title bar when the panel is less than 48 pixels from the top of the dashboard area.
 The arrow keys move between the toolbar's buttons, and `Home` and `End` go to the first and last.
-While you have unsaved layout changes, Comment, Ask, Edit query and Add to observation are greyed.
+While you have unsaved layout changes, **Comment**, **Ask**, **Edit query** and **Add to observation** are grayed out.
 
 At the bottom of the screen a tool bar offers **Select**, **Comment** and **Ask**.
-It is hidden on a phone, in TV mode and when you cannot comment, as a Viewer cannot.
-**Comment** and **Ask** turn on the pointing modes, where a click or a drag names a spot on a panel and opens a box there to leave a comment or to ask the agent.
+The tool bar is hidden on a phone, in TV mode and when you can't comment, as a Viewer can't.
+**Comment** and **Ask** turn on the pointing modes, where selecting or dragging names a spot on a panel and opens a box there to leave a comment or to ask the agent.
 [Ask and comment on a dashboard](ask-and-comment.md) describes the modes, what a click can name, the pins and private asks.
 
 ### Arrange panels
 
 There is no edit mode.
 You can move a panel when you can edit the dashboard, are on its latest version and the dashboard area is at least 768 pixels wide.
+To move or resize a panel, follow these steps:
 
 1. Press a panel's title bar and drag.
    The pointer turns into a hand over every title bar, and a faint grip with the tip "Drag to move" appears at its left end.
@@ -269,7 +289,7 @@ You can move a panel when you can edit the dashboard, are on its latest version 
 
 With the grip focused, the arrow keys move the panel and `Shift` with an arrow resizes it.
 The panel's buttons, such as its menu and the information icon, never start a move.
-In Comment mode the hint, the grip and the handles are hidden and a click on a panel comments on that spot instead.
+In Comment mode the hint, the grip and the handles are hidden, and selecting a panel comments on that spot instead.
 While a panel is selected for arranging, the grid shows the saved layout, so a repeated panel shows once and a row cannot be collapsed until you clear the selection.
 
 When someone else saves a version, your moves stay on top of it, and a panel you did not touch takes the other version's size and place.
@@ -278,7 +298,7 @@ While you have unsaved moves, the actions that would change the dashboard in ano
 
 When the Activity or chat pane is open beside the grid, selecting a panel to arrange closes it first, so the saved layout gets the full width.
 The press that selects still drags the panel.
-The pane comes back as you left it once no panel is selected and no moves are unsaved, for example after you press `Esc` or click an empty part of the grid.
+The pane comes back as you left it once no panel is selected and no moves are unsaved, for example after you press `Esc` or select an empty part of the grid.
 **Activity** in the controls brings it back sooner, and it then stays open while you select other panels.
 A Viewer who cannot edit, or a press in Comment or Ask mode, leaves the pane open.
 While you have unsaved moves the pane stays closed.
@@ -286,7 +306,7 @@ While you have unsaved moves the pane stays closed.
 ### Look at one panel at full size
 
 **View** in a panel's menu, or `v` over a panel, shows that panel alone in the whole dashboard area.
-The address carries `viewPanel=<panel id>`, so the view can be shared.
+The address carries `viewPanel=<panel id>`, so you can share the view.
 **Back to dashboard**, `Esc` or `v` again returns to the grid.
 
 **View as table** in the menu of a chart panel replaces the chart with a table of its data in that panel until you choose **View as chart**.
@@ -297,37 +317,37 @@ Nothing is saved.
 **Inspect** in a panel's menu, or `i` over a panel, opens a pane in the place of the activity card.
 The address carries `inspect=<panel id>` and, for the second and third tab, `inspectTab=query` or `inspectTab=stats`.
 `Esc` or the close button closes it.
-`viewPanel` and `inspect` are dropped while you have unsaved layout changes or the panel editor is open.
+The address drops `viewPanel` and `inspect` while you have unsaved layout changes or the panel editor is open.
 
 The pane has three tabs:
 
 - **Data** shows the panel's results after its transforms as a table of up to 500 rows, with **Download CSV** and **Save as PNG**.
-  The CSV starts a text cell that begins with `=`, `+`, `-` or `@` with a single quote, so a spreadsheet does not run it as a formula; numbers are written as they are.
-  A NaN or infinite value is written `NaN`, `+Inf` or `-Inf`, and a cell that is exactly `+Inf` or `-Inf` gets no quote.
+  The CSV starts a text cell that begins with `=`, `+`, `-` or `@` with a single quote, so a spreadsheet doesn't run it as a formula; the CSV writes numbers as they are.
+  The CSV writes a NaN or infinite value as `NaN`, `+Inf` or `-Inf`, and a cell that is exactly `+Inf` or `-Inf` gets no quote.
 - **Query** shows the time range and step the server ran, and for each query its datasource, step, saved text, the text as run and the variables it uses with their selected values.
-  The text as run is the query after variables and macros are expanded.
+  The text as run is the query after the server expands variables and macros.
   It shows when it differs from the saved text and never on a public link.
 - **Stats** shows how long the request took, whether the server answered from its cache, when it ran, and the number of frames, series, points and rows with the first and last time.
   **Run again** runs the panel's queries again.
 
-**Download CSV** and **Save as PNG** are always in each panel's menu and are greyed until its data has loaded.
+**Download CSV** and **Save as PNG** are always in each panel's menu, and they stay grayed out until the panel's data loads.
 The CSV has every row, quoted as RFC 4180 describes, with times in RFC 3339 UTC.
 When every series of the panel has its own time column with no repeated times, the CSV joins them into one row per time, with one column per series.
 Otherwise each row starts with a `series` column naming the series it came from.
-The PNG is the panel's body at twice the screen's pixel density, on the page's background colour, named after the panel title.
+The PNG is the panel's body at twice the screen's pixel density, on the page's background color, named after the panel title.
 
 ### See which series a panel left out
 
 A time series or trend panel draws at most 50 series, across all of its queries.
-The 50 are shared evenly among the queries that returned series: a query with fewer series than its share keeps them all, and what it leaves goes to the others, with any remainder to the earlier queries.
+The panel shares the 50 evenly among the queries that returned series: a query with fewer series than its share keeps them all, and what it leaves goes to the others, with any remainder to the earlier queries.
 Within each query the server keeps the series with the largest absolute values, so a series that falls far below zero counts as much as one that rises as far above it.
 NaN and infinite values do not count toward a series' rank.
 On a tie the earlier series wins, and the kept series stay in their original order.
 The panel header says "Top 50 of 412 series" with the full sentence on hover.
-Narrow the query or add a filter to see the series that were left out.
+To see the series the panel left out, narrow the query or add a filter.
 
-In the data response `meta.series_shown` and `meta.series_total` carry the two numbers, `meta.partial` is true and `meta.note` says which series were kept.
-They are absent when nothing was dropped.
+In the data response, `meta.series_shown` and `meta.series_total` carry the two numbers, `meta.partial` is true and `meta.note` says which series the server kept.
+The response leaves them out when the server drops nothing.
 
 ### See NaN and infinite values
 
@@ -346,14 +366,14 @@ A logs panel opens Logs and a traces panel opens Traces, on any datasource that 
 A chart, stat or table on Tempo, Jaeger, ClickHouse, Elasticsearch or OpenSearch does not open, because its query is not a log or trace search the explorers can run.
 A query that uses variables opens as it ran, with the variables replaced by their values.
 A panel with several visible queries opens the first one, and the item says so.
-The item is greyed, with the reason after it, when the panel has no query of its own to open, has no datasource, the datasource list has not loaded, the datasource has no explorer, the panel has not loaded yet and its query uses variables, or it is a ClickHouse SQL trace search.
+The item is grayed out, with the reason after it, when the panel has no query of its own to open, has no datasource, the datasource list has not loaded, the datasource has no explorer, the panel has not loaded yet and its query uses variables, or it is a ClickHouse SQL trace search.
 
 ### Duplicate or remove a panel
 
 An Editor's panel menu has **Duplicate** and **Remove** on the latest version, while no layout change is unsaved.
 
 - **Duplicate** saves a new version with a copy titled "<title> copy" right under the panel, moving the panels below it down, and runs only the copy's queries.
-  A copy of a panel whose query returns no data, such as one you saved with **Save anyway**, is kept as it is and marked "Unverified" like the original.
+  A copy of a panel whose query returns no data, such as one you saved with **Save anyway**, stays as it is and carries the "Unverified" mark of the original.
 - **Remove** asks to confirm with the panel's title, then saves a new version without the panel and runs no query.
   Restoring the version before it from History brings a removed panel back.
 
@@ -363,7 +383,7 @@ Agents and scripts make the same changes with the `update_panels` MCP tool or `o
 
 **Add to observation** in a data panel's menu copies the panel into an [observation](observations.md), the open one you choose or a new one.
 A panel that uses dashboard variables is copied with them and the values you have selected, see [Add to an observation](observations.md#add-to-an-observation-from-a-panel-or-from-logs).
-The item is greyed in the toolbar and missing from the menu while you have unsaved layout changes.
+The item is grayed out in the toolbar and missing from the menu while you have unsaved layout changes.
 [Observations](observations.md#add-to-an-observation-from-a-panel-or-from-logs) describes the side panel and the range the block takes.
 
 ## Check a dashboard's health
@@ -384,8 +404,8 @@ A panel that failed the check, or returned no data, shows a badge in its title b
 Choose the badge to read the message of every problem in the panel.
 The badges show only while you look at the version that was checked.
 Another version, such as an older one or the latest one after a save, shows the header button but no badges.
-A panel that is also **Unverified** shows only its Unverified badge.
-**Not opened in 90 days** is never listed here, because you just opened the dashboard.
+A panel that is also **Unverified** shows only its **Unverified** badge.
+**Not opened in 90 days** is never listed here, because you are opening the dashboard now.
 
 ### Repair failing panels
 
@@ -394,22 +414,22 @@ It asks the agent to fix every failing panel and variable on the dashboard in on
 The header says **Repair all** when more than one problem can be repaired.
 
 Both places show the same states: **Repair queued**, **Repairing**, **Repaired** with **See changes**, and **Repair failed** with the reason and **Repair** again.
-While you have unsaved layout changes, **Repair** is greyed and says "finish the layout first".
-Without a configured agent it is greyed too.
+While you have unsaved layout changes, **Repair** is grayed out and says "finish the layout first".
+Without a configured agent, **Repair** is grayed out too.
 The problems come from the last health check; see [Dashboard health](dashboard-health.md).
 
 ## Search and move around
 
 ### Search
 
-Press `⌘K` or `Ctrl+K`, or choose **Search or jump to** in the sidebar (in the top bar on a phone), and type at least two characters.
+Press `⌘K` or `Ctrl+K`, or choose **Search or jump to** in the sidebar (in the top bar on a phone), and enter at least two characters.
 The command palette lists the pages, your dashboards and the log and trace sources that match.
 After a short pause it adds what the server finds in the workspace: dashboards, observations, comments, annotations and saved searches you can read, under their own headings with the matched words marked.
 
 - Typing a source's name or type, such as Loki, lists the source under Sources and jumps to its page.
-- Press Enter, or click, to open a result here, and hold `⌘` or `Ctrl` to open it in a new tab.
+- Press Enter or select a result to open it, and hold `⌘` or `Ctrl` to open it in a new tab.
 - **Keyboard shortcuts** in the palette opens the list of keys on any page.
-- A comment opens the page of what it is on, and an annotation that is on no dashboard is left out of the palette, because it has no page.
+- A comment opens the page of what it is on, and the palette leaves out an annotation that is on no dashboard, because it has no page.
 - Snippets show plain text, with Markdown links and emphasis flattened.
 - With nothing typed, the palette lists the observations you opened last under **Recent observations**.
 
@@ -427,21 +447,21 @@ The sidebar starts with **Home**, then Observations, Dashboards, Logs, Traces, M
 The [inbox](inbox.md) is not in the sidebar: the bell at the top right of every page opens it as a panel, with the unread count on the bell.
 A Workspace group follows with Datasources, API keys, People and Audit for Admins and Settings for everyone.
 The Workspace group stays at the bottom of the sidebar, above your account, while the items above it scroll, so Datasources, People and Settings never sit below the fold.
-Open observations are listed indented under **Observations** the same way.
+The sidebar lists open observations, indented, under **Observations** the same way.
 
 **Audit** lists its three pages indented under it, **Log**, **Dashboards** and **Observations**.
 On the audit datasource's page under Logs, which **Open in Logs** on the Audit log reaches, **Audit** is the parent that turns semibold and **Log** the highlighted page, not **Logs**.
-On the page of a listed observation, pinned dashboard, or log, trace or metrics source only that row is highlighted, and its parent item is not highlighted but shown in semibold.
+On the page of a listed observation, pinned dashboard, or log, trace or metrics source only that row is highlighted, and its parent item shows in semibold instead of highlighted.
 On any other page of the section, such as the list itself, the parent is highlighted as usual.
 
 To fold the sidebar to a rail of icons, choose **Collapse sidebar**, beside your account at the bottom.
 **Expand sidebar**, above your avatar, opens it again, and this browser remembers the choice.
 Under 1200 pixels wide, and on dashboard pages, the sidebar is always a rail, and **Expand sidebar** opens the full sidebar over the page.
-`⌘\` or `Ctrl+\` does the same as these buttons on every page that shows the sidebar, including while you type in a field, and does nothing on a phone.
+`⌘\` or `Ctrl+\` does the same as these buttons on every page that shows the sidebar, including while you enter text in a field, and does nothing on a phone.
 
 Hovering or focusing an icon on the rail shows its name.
 On the rail, Observations shows a teal dot while one of your open observations has something unread.
-Dashboards and Audit open a menu that Escape or a click outside closes.
+**Dashboards** and **Audit** open a menu that Escape or a click outside closes.
 With two or more sources, Logs, Traces and Metrics open a menu with a link to their list and the sources.
 A pinned dashboard, in the sidebar and in the Dashboards menu, shows its problem count from the last health check, such as "1 problem", and nothing while it has none.
 
@@ -483,6 +503,8 @@ An address whose section does not exist, or one that only Admins can open, shows
 The audit log is not a Settings section any more: `/settings#audit-log` redirects to the Audit page at `/audit`.
 On a phone the section list is a **Settings section** menu at the top of the page.
 
+To review and end connections, follow these steps:
+
 1. Open Settings and choose **Connected agents** in its section list.
    **Your connected agents** lists the MCP clients you approved, each with the name it registered under, the host your browser returned to when you approved it, when it connected and when it last made a request.
 2. To end a connection, choose **Disconnect** and confirm.
@@ -501,6 +523,8 @@ An Admin finds **Everyone's connected agents** under **Agent access**, with the 
 
 The app follows your system's light or dark setting until you choose one.
 
+To change the theme, follow these steps:
+
 1. Open Settings and choose **Appearance** in its section list.
 2. Pick **Light**, **Dark** or **Match the system** under **Theme**.
    The choice applies at once.
@@ -517,25 +541,29 @@ The zone a dashboard sets itself, and a zone you pick in that box (which goes in
 
 It is also the zone the **From** and **To** boxes of every time range picker read and show a typed time such as `2026-10-17 09:00` in.
 On a dashboard they follow the dashboard's own zone and use this one only when it sets none.
-It changes only how times are drawn and typed: a relative range such as `now/d` still resolves on the server in the dashboard's own zone, and the Logs and Traces pages keep showing times in your browser's zone.
+It changes only how the app draws and accepts times: a relative range such as `now/d` still resolves on the server in the dashboard's own zone, and the Logs and Traces pages keep showing times in your browser's zone.
 The choice stays in this browser's local storage and never reaches the server, like the theme, so it does not follow you to another browser.
 
 ## Pick a time range
 
 The time range button opens the quick ranges and the **From** and **To** boxes.
 
+To pick a range from the calendar, follow these steps:
+
 1. Choose **Pick dates** to show a calendar.
-2. Click a day for that whole day, then click a second day for the days between them.
+2. Select a day for that whole day, then select a second day for the days between them.
    The calendar fills **From** with the start of the first day and **To** with the end of the last, in the zone the boxes read.
 3. Choose **Apply**.
 
 A time or range the picker refuses is explained under the box it comes from, for example when the range is longer than 400 days.
-On a dashboard, someone who may edit it also sees **Save as default**, which applies the range and saves it as the dashboard's default range in a new version.
+On a dashboard, someone who can edit it also sees **Save as default**, which applies the range and saves it as the dashboard's default range in a new version.
 The button is missing on an older version and while a layout or panel is being edited, and it is disabled for a range that already is the default.
 
 ## Reference
 
 ### Addresses
+
+This table lists every address and what it opens:
 
 | Address | Opens |
 | --- | --- |
@@ -572,6 +600,8 @@ The button is missing on an older version and while a layout or panel is being e
 
 #### Details of query strings
 
+These pages read the following query strings:
+
 - `/`: `tab=observe` opens the **New observation** panel, and `tab=import` opens Import from Grafana at `/import`.
 - `/inbox`: `view` and `filter` open the Inbox panel on that view and filter, and `item` scrolls to that item and highlights it.
 - `/o/<observation id>`: `rca=1` opens the Publish as RCA panel, and `thread=<thread id>` opens the discussion with that thread marked.
@@ -584,6 +614,8 @@ The button is missing on an older version and while a layout or panel is being e
 - `/explore/metrics/<datasource uid>`: `q`, `from`, `to`, `mode` and `ask` reopen a query, and `saved` and `observation` name the saved search or observation it belongs to.
 
 ### Old address forms
+
+The server redirects these old forms:
 
 | Old address | Redirects to |
 | --- | --- |
@@ -598,14 +630,14 @@ It also sends `/explore/logs`, `/explore/logs/<uid>`, `/explore/traces` and `/ex
 
 ### Details of a row's More menu
 
-On the dashboards list, a row's **More** menu has:
+On the dashboards list, a row's **More** menu has these items:
 
-- **Duplicate...** asks for a title and a folder, from a list of the folders you may move it to with the current one marked, and **New folder** for an Editor or an Admin.
+- **Duplicate...** asks for a title and a folder, from a list of the folders you can move it to with the current one marked, and **New folder** for an Editor or an Admin.
 - **Delete dashboard...** asks for confirmation and needs Edit on the folder.
 
 ### Details of the More menu
 
-The **More** menu of a dashboard has:
+The **More** menu of a dashboard has these items:
 
 - **Edit details**, when you can edit the dashboard, changes the title, description and tags and saves them as a new version.
   It has a **Folder** menu of the shared folders you can edit.
@@ -618,8 +650,18 @@ The **More** menu of a dashboard has:
 - **Dashboards as code** opens [Dashboards as code](dashboards-as-code.md) in a new tab.
 - **Print or save as PDF** and **Download as image** lay the dashboard out for paper or draw it as one PNG; see [Print a dashboard or download it as an image](#print-a-dashboard-or-download-it-as-an-image).
 - **Duplicate...** copies the dashboard under a title and into a folder you choose.
-  The folder starts as the dashboard's own folder when you may create there, else your My Dashboards folder, else General.
+  The folder starts as the dashboard's own folder when you can create there, else your My Dashboards folder, else General.
 - **TV mode**, also `d` then `k`, starts [TV mode](public-links.md#show-it-on-a-wall).
-  **TV mode for this folder** cycles through the folder's dashboards and is left out in a personal folder.
+  **TV mode for this folder** cycles through the folder's dashboards and doesn't appear in a personal folder.
 - **Chart hover**, also Cmd/Ctrl+O, chooses how hovering one time chart shows on the others.
 - **Delete dashboard...**, when you can edit the dashboard, asks for confirmation.
+
+## See also
+
+These pages cover related tasks:
+
+- [Keyboard shortcuts](keyboard-shortcuts.md) lists every key.
+- [Public links and TV mode](public-links.md) shares a dashboard and shows it on a wall.
+- [Search](search.md) finds past work by its words.
+- [Dashboard health](dashboard-health.md) lists the dashboards with problems.
+- [Home](home.md) is the page the app opens on.

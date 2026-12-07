@@ -3,21 +3,30 @@ title: Activity
 description: Read and follow what changed in your workspace, from dashboard saves to agent runs, through the web app, the CLI, MCP and the HTTP API, with each person seeing only the folders they can view.
 ---
 
-The activity log lists everything that changed in your workspace, in the order it happened: dashboard saves, comments, agent runs and, for Admins, changes to people and access.
-Use it to see who changed what and when, to watch an agent run fail, or to send those events to another system.
+The activity log lists everything that changed in your workspace, in the order it happened: dashboard saves, comments, agent runs, and, for Admins, changes to people and access.
+Anyone in a workspace can use the log to see who changed what and when, watch an agent run fail, or send those events to another system, and an Admin can use it to read the audit trail.
 
-A change and its event are written in the same transaction, so the log never shows something that did not happen and never misses something that did.
-You see only the events of folders you can view; [Who sees an event](#who-sees-an-event) has the rules.
+The server writes a change and its event in the same transaction, so the log never shows something that didn't happen and never misses something that did.
+You see only the events of folders that you can view, as [Who sees an event](#who-sees-an-event) describes.
+
+## Before you start
+
+Before you read the log, check the following:
+
+- You have the Viewer role or higher.
+- To read the log from a terminal, you installed the CLI and signed in once with a service-account key, as [CLI](cli.md#sign-in) shows.
+- To read the audit trail, the audit folder, or the admin changes, you have the Admin role.
 
 ## See what changed
 
-In the web app, choose **Activity** at the top right of a dashboard to see its comments, agent requests and saved versions.
+In the web app, select **Activity** at the top right of a dashboard to see its comments, agent requests, and saved versions.
 [The activity timeline](review.md#the-activity-timeline) describes that tab.
-An Admin reads the audit trail under **Audit**; see [Audit log](#audit-log).
+An Admin reads the audit trail under **Audit**, as [Audit log](#audit-log) describes.
 
-To read the log itself, use the CLI, MCP or the HTTP API.
+To read the log itself, use the CLI, MCP, or the HTTP API.
 They need the Viewer role or higher.
 The HTTP API accepts a session or a service-account key, and the CLI and MCP accept a key.
+To read the log from a terminal, follow these steps:
 
 1. Sign in once with a service-account key, as [CLI](../use/cli.md#sign-in) shows.
 2. List the newest events:
@@ -26,14 +35,14 @@ The HTTP API accepts a session or a service-account key, and the CLI and MCP acc
    observe activity --since 24h
    ```
 
-   You see one line per event, oldest first, with the time, who did it and what happened:
+   The command prints one line per event, oldest first, with the time, who did it, and what happened:
 
    ```text
    2026-11-01T10:00:00Z  Observe Agent for Sam  run failed (no_progress)
    2026-11-01T10:05:09Z  Sam  saved version 12 of "Checkout"
    ```
 
-3. Narrow the list with a flag, for example `--dashboard <dashboard-id>`, `--type run.failed` or `--actor <person-id>`.
+3. Narrow the list with a flag, for example `--dashboard DASHBOARD_ID`, `--type run.failed`, or `--actor PERSON_ID`.
 4. For the raw JSON, call the HTTP API:
 
    ```sh
@@ -41,8 +50,10 @@ The HTTP API accepts a session or a service-account key, and the CLI and MCP acc
      "$OBSERVE_SERVER/api/v1/activity?limit=20&type=dashboard.version_created&since=2026-11-01T00:00:00Z"
    ```
 
-   The answer is `{"activity": [...], "next_cursor": ...}`, newest event first.
+   In the command, `OBSERVE_SERVER` is the address of your server and `OBSERVE_TOKEN` is a service-account key.
+   The response is `{"activity": [...], "next_cursor": ...}`, newest event first.
 
+In the flags, replace `DASHBOARD_ID` and `PERSON_ID` with the ID of a dashboard and the ID of a person.
 `observe activity --json` prints the same response unchanged.
 An empty log prints `No activity yet`.
 
@@ -50,12 +61,12 @@ An empty log prints `No activity yet`.
 
 The HTTP list is newest first, 50 events per page by default and at most 100.
 `next_cursor` is `null` on the last page.
-Pass a `next_cursor` back as `cursor` to read the next page.
+To read the next page, pass a `next_cursor` back as `cursor`.
 In the CLI, `--limit` takes 1 to 100 (20 by default), `--cursor` continues from a `next_cursor`, and `--all` reads every page as one list.
 
 ## Narrow the list
 
-The list takes these query parameters, and a value that does not parse answers 400:
+The list takes the query parameters in the following table, and a value that doesn't parse returns 400:
 
 | Parameter | Matches |
 | --- | --- |
@@ -67,16 +78,17 @@ The list takes these query parameters, and a value that does not parse answers 4
 | `since` | An RFC 3339 time. |
 | `until` | An RFC 3339 time. |
 
-`observation_id` returns the events recorded on that observation: its changes, its blocks, its RCA publications and the messages of its discussion.
-It narrows what you may see and never widens it, so an observation in a folder you cannot view returns nothing.
+`observation_id` returns the events recorded on that observation: its changes, its blocks, its RCA publications, and the messages of its discussion.
+The parameter narrows what you can see and never widens it, so an observation in a folder that you can't view returns nothing.
 
-In the CLI, `--dashboard`, `--folder`, `--observation` and `--actor` take ids, and `--type` repeats.
+In the CLI, `--dashboard`, `--folder`, `--observation`, and `--actor` take IDs, and `--type` repeats.
 `--since` and `--until` take a duration such as `24h` or an RFC 3339 time.
 
 ## Follow events as they happen
 
 `GET /api/v1/activity/stream` sends new events as Server-Sent Events, oldest first.
 It takes the same filters as the list.
+To follow events, follow these steps:
 
 1. Open the stream:
 
@@ -99,179 +111,183 @@ It takes the same filters as the list.
    The stream continues with the next event.
 
 From the CLI, `observe activity --follow --type run.failed` does the same.
-It prints the newest events first, then each new one until you press Ctrl-C.
+The command prints the newest events first, and then each new event until you press `Ctrl+C`.
 [CLI](../use/cli.md#activity) describes its reconnect behavior.
 
 ### What the stream sends
 
 A `: ping` comment arrives every 15 seconds.
-Without `Last-Event-ID` the stream sends only events appended after it opened, and `Last-Event-ID: 0` starts at the beginning of the log.
-`observe activity --follow` sends `0` until it has printed an event, so an event appended between its list and its stream is not missed.
+Without `Last-Event-ID`, the stream sends only events appended after it opened, and `Last-Event-ID: 0` starts at the beginning of the log.
+`observe activity --follow` sends `0` until it has printed an event, so an event appended between its list and its stream isn't missed.
 An event can arrive up to about a second after its change.
 
-If the server does not know the `Last-Event-ID`, for example because it was pruned, the stream sends `event: reset` after `ready`.
-It then continues from the newest event.
-A reset means some events may have been missed, so read the list again.
-A value that is not a non-negative integer answers 400.
+If the server doesn't know the `Last-Event-ID`, for example because the server pruned it, the stream sends `event: reset` after `ready`.
+The stream then continues from the newest event.
+A reset means that you might have missed some events, so read the list again.
+A value that isn't a non-negative integer returns 400.
 
 ### When the stream ends
 
-At every ping the server checks your credentials, role and folder access again.
-It ends the stream when the credential is gone.
-It also ends the stream after 30 minutes, so a client reconnects with `Last-Event-ID`.
+At every ping, the server checks your credentials, role, and folder access again.
+The server ends the stream when the credential is gone.
+The server also ends the stream after 30 minutes, so a client reconnects with `Last-Event-ID`.
 
-Before the server ends the stream it sends one last `event: closed` frame.
-Its data is `{"reason": "<reason>"}`:
+Before the server ends the stream, it sends one last `event: closed` frame.
+Its data is `{"reason": "REASON"}`, where `REASON` is one of the values in the following table.
 
 | Reason | The server ended the stream because | What a client does |
 | --- | --- | --- |
 | `lifetime` | The stream was open for 30 minutes. | Reconnects with `Last-Event-ID`. |
-| `access_lost` | The credential is gone or may no longer read the log. | Stops. |
-| `check_failed` | It could not check the credential or the access twice in a row. | Reconnects with `Last-Event-ID`. |
-| `read_failed` | It could not read the log. | Reconnects with `Last-Event-ID`. |
+| `access_lost` | The credential is gone or can no longer read the log. | Stops. |
+| `check_failed` | It couldn't check the credential or the access twice in a row. | Reconnects with `Last-Event-ID`. |
+| `read_failed` | It couldn't read the log. | Reconnects with `Last-Event-ID`. |
 | `stopping` | The server is stopping. | Reconnects with `Last-Event-ID`. |
 
-A client treats a reason it does not know like a dropped connection and reconnects.
+A client treats a reason that it doesn't know like a dropped connection and reconnects.
 The `closed` frame has no `id`, so the last `activity` frame stays the place to resume from.
 A stream that the client or the network ends has no `closed` frame.
 
-A person or key may hold 5 streams, and the server 500.
-The web app holds at most one activity stream per tab: the inbox badge, an open observation and the dashboards list share it.
-Beyond that the answer is 429 or 503 `too_many_streams`, and its `reason` says whose limit was reached.
+A person or key can hold 5 streams, and the server can hold 500.
+The web app holds at most one activity stream per tab: the inbox badge, an open observation, and the dashboards list share it.
+Beyond those limits, the response is 429 or 503 `too_many_streams`, and its `reason` says whose limit was reached.
 
 ## Read the log over MCP
 
 The `list_activity` tool of the [MCP server](mcp.md) reads the same list, newest first.
-It takes `dashboard_id`, `folder_id`, `observation_id`, `actor_id`, `types`, `since`, `until`, `limit` (1 to 100, 50 by default) and `cursor`.
-It needs a Viewer key, lists only what the key may see, and pages with `next_cursor`.
+The tool takes `dashboard_id`, `folder_id`, `observation_id`, `actor_id`, `types`, `since`, `until`, `limit` (1 to 100, 50 by default), and `cursor`.
+It needs a Viewer key, lists only what the key can see, and pages with `next_cursor`.
 An Admin key also gets the [admin changes](#admin-changes).
 
 The tool has no stream.
-An agent calls it again with `since` to see what changed.
+To see what changed, an agent calls the tool again with `since`.
 
 ## Send events to another system
 
 An Admin can have the server post events to an address of their choice as signed requests.
-See [Webhooks](webhooks.md).
+For more information, see [Webhooks](webhooks.md).
 
 ## Audit log
 
-The audit log is a separate trail from the activity log, and only an Admin reads it.
-In the web app, choose **Audit** in the sidebar's Workspace group.
-An Editor, Commenter or Viewer who opens one of its pages sees a note that only Admins can open the page.
+The audit log is a separate trail from the activity log, and only an Admin can read it.
+In the web app, select **Audit** in the sidebar's Workspace group.
+An Editor, Commenter, or Viewer who opens one of its pages sees a note that only Admins can open the page.
 
-**Audit** has three pages.
+**Audit** has three pages:
 
 - **Log**, at `/audit`, searches the trail.
 - **Dashboards**, at `/audit/dashboards`, lists what [the Audit folder](#audit-folder) holds, including its saved searches, and keeps the folder's settings button.
 - **Observations**, at `/audit/observations`, lists the observations in that folder.
 
 **Log** shows the trail that [Audit queries](../reference/audit-queries.md) describes, not this activity log.
-It holds every sign-in, read, change, agent tool call and refusal, admin changes among them.
+The trail holds every sign-in, read, change, agent tool call, and refusal, admin changes among them.
 
 ### Search the trail
 
-1. Choose **Audit**, then **Log**.
-2. Type a query in the query box, or leave it empty.
+To search the trail, follow these steps:
+
+1. Select **Audit**, and then **Log**.
+2. In the query box, enter a query, or leave the box empty.
    The box takes the same text as `GET /api/v1/audit/events`: KQL by default, Lucene after `lucene:`, and a Query DSL body that starts with `{`.
-   It names the form it reads and completes field names.
-3. Pick a time range.
-   It is the last 24 hours unless you pick another, and it spans at most 366 days.
-4. Choose **Search**, or press Ctrl+Enter (Cmd+Enter on a Mac).
-   A query the server cannot read is shown with the part it stopped at marked and the parser's message under it.
-5. Open a row to see every field of the event, the other events of the same request and everything the same agent run did.
+   The box names the form that it reads and completes field names.
+3. Select a time range.
+   The range is the last 24 hours unless you select another, and it spans at most 366 days.
+4. Select **Search**, or press `Ctrl+Enter` (`Cmd+Enter` on a Mac).
+   When the server can't read a query, the page shows the query with the part where the parser stopped marked, and the parser's message under it.
+5. Open a row to see every field of the event, the other events of the same request, and everything that the same agent run did.
 
 A chart counts the matching events over the range.
-The chips under it count the top actors, actions, outcomes, origins and initiators.
-Clicking a chip adds its value to a KQL query, or removes it when it is there, and the minus beside it leaves the value out.
-A Lucene or Query DSL query is edited only as text.
+The chips under the chart count the top actors, actions, outcomes, origins, and initiators.
+Selecting a chip adds its value to a KQL query, or removes it when it's there, and the minus beside it leaves the value out.
+You edit a Lucene or Query DSL query only as text.
 The table lists the matching events newest first, 100 at a time, with **Load older events** for more.
 
-The query, the time range and the open event are in the page's address, so a link opens the same view.
-`observe audit search` and the `search_audit_events` tool read the same trail; see [Audit queries](../reference/audit-queries.md#api-mcp-and-the-cli).
+The page's address holds the query, the time range, and the open event, so a link opens the same view.
+`observe audit search` and the `search_audit_events` tool read the same trail, as [Audit queries](../reference/audit-queries.md#api-mcp-and-the-cli) describes.
 
 ### Watch the trail live
 
-Turn on **Live**, while the range ends now, to add new matching events at the top as they are recorded.
-After a dropped connection it reconnects and continues from the last event it showed.
-When the server refuses that resume because the event is more than 24 hours old, Live starts over, reloads the list and says so.
-After 500 new events the page reloads the list up to now, so the newest of them are in the list and the older ones a click on Load older events away.
-Live turns itself off with a message when you are no longer an Admin, when you already hold 5 audit streams, or when the query is too slow to follow.
+While the range ends now, turn on **Live** to add new matching events at the top as the server records them.
+After a dropped connection, Live reconnects and continues from the last event that it showed.
+When the server refuses that resume because the event is more than 24 hours old, Live starts over, reloads the list, and says so.
+After 500 new events, the page reloads the list up to now, so the newest of them are in the list and the older ones are one click on **Load older events** away.
+Live turns itself off with a message when you're no longer an Admin, when you already hold 5 audit streams, or when the query is too slow to follow.
 
 ### Open the same events in Logs
 
 **Open in Logs** opens the same events in the log explorer, the [Logs page](logs-and-traces.md) on the audit datasource.
-It carries the page's current query and time range, so you can read the events there like any OpenSearch logs.
-A query longer than the Logs page accepts is left out, and Logs opens with the time range alone.
-That page is not part of **Audit**: its breadcrumb reads Audit, Log, Explorer, and while it is open **Log** is the highlighted page.
+The button carries the page's current query and time range, so you can read the events there like any OpenSearch logs.
+The button leaves out a query that is longer than the Logs page accepts, and Logs opens with the time range alone.
+That page isn't part of **Audit**: its breadcrumb reads Audit, Log, Explorer, and while it is open, **Log** is the highlighted page.
 
 ### Export the trail
 
 **Export** downloads the matching events as NDJSON or CSV through `GET /api/v1/audit/export`.
-The download records an `audit.export` event with the query, the window, the format and the row count.
+The download records an `audit.export` event with the query, the window, the format, and the row count.
 The browser shows the download's progress and can cancel it, so the page never holds the file in memory.
 An export stops at 1,000,000 events.
-When more match, the page says how many before the download starts, and a shorter range exports the rest.
+When more events match, the page says how many before the download starts, and a shorter range exports the rest.
 
-The app's other downloads, such as a dashboard's Spec JSON, a trace's JSON or a panel's CSV, are assembled in the browser from reads that are each recorded.
-They have no separate export event.
+The browser assembles the app's other downloads, such as a dashboard's Spec JSON, a trace's JSON, or a panel's CSV, from reads that the server records one by one.
+These downloads have no separate export event.
 
 The log used to live in Settings, under **Audit log**.
-`/settings#audit-log` now redirects to `/audit` and keeps its query, time range and open event.
+`/settings#audit-log` now redirects to `/audit` and keeps its query, time range, and open event.
 
 ## Audit folder
 
 The server creates a folder named Audit at its first start.
-Only Admins can read it.
-It holds four starter dashboards on the [audit datasource](../reference/audit-queries.md#the-audit-datasource): Audit overview, Sign-ins and access, Agent and MCP activity, and Data access.
+Only Admins can read the folder.
+The folder holds four starter dashboards on the [audit datasource](../reference/audit-queries.md#the-audit-datasource): Audit overview, Sign-ins and access, Agent and MCP activity, and Data access.
 
-To open the folder, choose **Audit**, then **Folder**.
-It opens as `/f/<id>` does, with its dashboards, then its observations and saved searches.
+To open the folder, select **Audit**, and then **Dashboards**.
+The folder opens as `/f/FOLDER_ID` does, where `FOLDER_ID` is the ID of the folder.
 
 ### Change a starter dashboard
 
-The starters are provisioned, so they are read-only in the app, the API, MCP and the CLI.
-Those refuse a change with 409 `provisioned`.
+The starters are provisioned, so they are read-only in the app, the API, MCP, and the CLI.
+These surfaces refuse a change with 409 `provisioned`.
+To change a starter, follow these steps:
 
 1. Open the starter.
-   The web app says why it is read-only.
-2. Choose **Duplicate** in the dashboard menu.
+   The web app says why it's read-only.
+2. In the dashboard menu, select **Duplicate**.
 3. Edit the copy.
-   It is an ordinary dashboard in the Audit folder.
+   The copy is an ordinary dashboard in the Audit folder.
 
-Comments, pins, annotations, views, Ask and deleting a starter work as on any dashboard.
-Deleting, annotating and pinning need Edit on the folder, as anywhere: a dashboard read answers `permissions.edit` false on a starter, so it also answers `can_delete` and `can_annotate`, which say what you may still do there, and the web app offers only those.
-The agent's changes to a starter are refused before anything is queued, a comment that requests a revision included.
+Comments, pins, annotations, views, Ask, and deleting a starter work as on any dashboard.
+Deleting, annotating, and pinning need Edit on the folder, as anywhere: a dashboard read returns `permissions.edit` false on a starter, so it also returns `can_delete` and `can_annotate`, which say what you can still do there, and the web app offers only those.
+The server refuses the agent's changes to a starter before it queues anything, a comment that requests a revision included.
 
 ### How starters stay current
 
-At every start the server compares each starter with the content its release ships.
+At every start, the server compares each starter with the content that its release ships.
 A starter that differs gets one new version with the summary `Updated to this release`.
-An unchanged starter gets nothing, and its threads, pins and view counts stay.
+An unchanged starter gets nothing, and its threads, pins, and view counts stay.
+The server handles special cases as follows:
 
-- A starter that someone changed before it became read-only is kept as a separate dashboard named `<title> (your copy)`, and the starter takes the shipped content.
-- A starter that was moved out of the Audit folder returns to it.
-  Its copy stays in the folder it had been moved to, or goes to the Audit folder when that folder may not hold its content.
-- A dashboard of your own that happens to carry a starter's title is never taken over, and the starter is added beside it.
-- A starter an Admin deletes comes back at the next start.
+- A starter that someone changed before it became read-only is kept as a separate dashboard named `TITLE (your copy)`, where `TITLE` is the starter's title, and the starter takes the shipped content.
+- A starter that someone moved out of the Audit folder returns to it.
+  Its copy stays in the folder that it had been moved to, or goes to the Audit folder when that folder can't hold its content.
+- A dashboard of your own that happens to carry a starter's title is never taken over, and the server adds the starter beside it.
+- A starter that an Admin deletes comes back at the next start.
 
 ### Rules for the folder
 
 The page finds the folder by the server's record of it, not by its title, so it keeps working after an Admin renames the folder.
 `GET /api/v1/folders` marks that folder with `audit: true`.
-When a folder named Audit already exists, the server fills it only if it is Admins only, and otherwise logs a warning and leaves it alone.
-After an Admin deletes the Audit folder, the server does not create it again.
-A dashboard, observation or saved search that reads the audit datasource can live only in a folder that only Admins can read.
+When a folder named Audit already exists, the server fills it only if it's Admins only, and otherwise logs a warning and leaves it alone.
+After an Admin deletes the Audit folder, the server doesn't create it again.
+A dashboard, observation, or saved search that reads the audit datasource can live only in a folder that only Admins can read.
 
 ## Reference
 
 ### Event fields
 
-Every event has these fields.
+Every event has the fields in the following table.
 
 | Field | Holds |
 | --- | --- |
-| `seq` | The event's id. |
+| `seq` | The event's ID. |
 | `type` | The event type. |
 | `target` | The `kind` and `id` of what changed. |
 | `dashboard_id` | The dashboard it belongs to, or null. |
@@ -280,11 +296,13 @@ Every event has these fields.
 | `data` | Details of the change. |
 | `created_at` | When it was recorded. |
 
-The `actor` is the same object the rest of the API uses.
+The `actor` is the same object that the rest of the API uses.
 Its `label` is the one text to show for who made the change.
 An event made through a key says which key, and an event made over MCP says which client.
 
 ### What is recorded
+
+The following table lists the event types and when the server writes each one.
 
 | Target | Event types | Written when |
 | --- | --- | --- |
@@ -318,6 +336,8 @@ An event made through a key says which key, and an event made over MCP says whic
 
 #### Details of some events
 
+The following list describes events whose data or timing needs more explanation.
+
 - **Annotation.**
   An annotation event holds only a `title`, the first 80 characters of the annotation's text on one line.
   A delete repeats the annotation's `panel_id`, `tags` and times, so a row still says which annotation went.
@@ -334,7 +354,7 @@ An event made through a key says which key, and an event made over MCP says whic
 - **Saved agent wake.**
   The event belongs to the agent's observation, so whoever can read that observation sees it.
   `data` holds the agent's `name`, the `trigger_id` and `trigger_kind`, the `firing_id`, the `hop`, a `reason` when the wake was refused, the `run_id` when it started a run, and a ready `text` such as `Woke Checkout watcher: error_rate for checkout above 5 (now 9)`.
-  A trigger that reads this log never sees a saved agent's own events or the events its own runs write, so an agent cannot wake itself.
+  A trigger that reads this log never sees a saved agent's own events or the events its own runs write, so an agent can't wake itself.
 - **Finding.**
   The answer's observation records its own `observation.created` and block events.
   A finding whose run is `restricted`, or whose answer is [kept for what it is about](chat.md#answers-that-read-admin-only-data), records `finding.created` on its observation instead of its dashboard.
@@ -360,9 +380,10 @@ An event made through a key says which key, and an event made over MCP says whic
 
 ### Admin changes
 
-These events record what an Admin changes about people, keys, integrations and access.
-Only an Admin can read them, in the list, in the stream, in a [webhook](webhooks.md) and in [the Audit log](#audit-log) in the web app.
+These events record what an Admin changes about people, keys, integrations, and access.
+Only an Admin can read them, in the list, in the stream, in a [webhook](webhooks.md), and in [the Audit log](#audit-log) in the web app.
 Each has an `actor`, the Admin, with the same `label` and origin as any other event.
+The following table lists the admin event types.
 
 | Target | Event types | Written when |
 | --- | --- | --- |
@@ -383,6 +404,8 @@ A key, a webhook secret or a Grafana token appears only as the fact that it was 
 
 #### Details of admin events
 
+The following list describes the data of each admin event.
+
 - **Role changed by an Admin.**
   An Admin sets or clears a person's role override, and the person's role changes as a result.
   `data` has the person's `name`, `from_role`, `to_role` and `manual`, which is false when the override was cleared.
@@ -391,13 +414,13 @@ A key, a webhook secret or a Grafana token appears only as the fact that it was 
   The policy changes a role at a person's login or when the server starts, because they joined or left an admin group, or the admin emails or group roles changed.
   The person is the actor and `manual` is false.
   `data` has `source`, one of `admin_emails`, `first_user`, `group` or `default`.
-  A person's first login is not a change.
+  A person's first login isn't a change.
 - **Signed out everywhere.**
   `data` has `name`, `sessions` and `grants`, how many sessions and connected agents ended.
 - **Invites.**
   `data` has the `email`, the invite has the `role`, and an update has `role` as `{from, to}`.
   The target id is the invite.
-  Inviting an email again with the role it already has records nothing, and a first sign-in that uses the invite is not a change.
+  Inviting an email again with the role it already has records nothing, and a first sign-in that uses the invite isn't a change.
 - **Deactivated, reactivated, removed.**
   `data` has the person's `name`, and a deactivation also has `sessions` and `grants`.
   Deactivating someone already deactivated, or reactivating someone active, records nothing.
@@ -429,14 +452,15 @@ A key, a webhook secret or a Grafana token appears only as the fact that it was 
   An update has `changes` with `{from, to}` for each of `name` and `host` that changed.
   It adds `address_changed`, `settings_changed` and `credentials_changed` when they did.
   An audience change has `from` and `to`, each `everyone` or `admins`, and a change of the audience and of anything else records both events.
-  A credential is never recorded, and datasources defined in the datasources file are not recorded.
+  A credential is never recorded, and datasources defined in the datasources file aren't recorded.
 
 ### What data holds
 
-`data` holds ids, numbers, enums, titles and the version summary.
+`data` holds IDs, numbers, enums, titles, and the version summary.
 A saved version reads `{"version": 12, "parent_version": 11, "title": "Checkout", "summary": "Add a latency panel"}`.
 It never holds a prompt, a comment, a finding's text, a query or Spec JSON.
 To see more of the change, read the object through its own endpoint, which checks your access again.
+The following list describes the `data` of each kind of event.
 
 - **Dashboard versions.**
   `dashboard.created`, `dashboard.version_created` and `dashboard.restored` have `version`, `title` and `summary`.
@@ -488,55 +512,64 @@ To see more of the change, read the object through its own endpoint, which check
 - **Health repairs.**
   The `run.succeeded` of a [health repair](dashboard-health.md) that saved a version also has `dashboard_title` and `panels_repaired`.
   `panels_repaired` counts the panels the repair named that the saved version changed and no longer lists as unverified.
-  Panels that were deleted, left unchanged or still fail are not counted.
+  Panels that were deleted, left unchanged or still fail aren't counted.
 
 ### Who sees an event
 
-You see an event when any of these holds:
+You see an event when any of the following holds:
 
 - It belongs to a folder you can view, as [Folders](../teams/folders.md) decides.
 - It belongs to no folder and you made the change.
 - It belongs to no folder and you are an Admin.
 
 An [admin change](#admin-changes) is the exception to the second rule.
-Only an Admin sees it, even the one who made it once they are no longer an Admin.
+Only an Admin sees it, even the person who made it once they're no longer an Admin.
 
 An event takes the folder of its dashboard.
 A global annotation takes General, which everyone with a role can view, so everyone who can read global annotations sees its events.
-An observation, a finding without a dashboard and a saved search belong to their folder.
+An observation, a finding without a dashboard, and a saved search belong to their folder.
 The discussion of a finding belongs to its observation.
-A run belongs to no folder when its dashboard does not exist yet, or when it answers a chat question that is not filed in an observation.
-An unfiled finding no longer exists: the upgrade filed each existing one in the folder of the observation it became.
+A run belongs to no folder when its dashboard doesn't exist yet, or when it answers a chat question that isn't filed in an observation.
+An unfiled finding no longer exists: the upgrade filed each existing one in the folder of the observation that it became.
 
 When a dashboard moves, its earlier events move with it, so only the viewers of the new folder see them.
-When a dashboard is deleted, its events stay in the folder it was in.
-Access is checked at every read, so a change to your role or to a folder's permissions applies to the next page or the next ping of a stream.
+When someone deletes a dashboard, its events stay in the folder that it was in.
+The server checks access at every read, so a change to your role or to a folder's permissions applies to the next page or the next ping of a stream.
 
 ### Order and resuming
 
-Events are ordered by their position in the log, which is not always the order of their `seq`.
-An event appears once its own transaction and every older one have committed.
-A reader therefore never gets a later event before an earlier one that is still being written, and a slow transaction can hold back newer events for a moment.
+Events are ordered by their position in the log, which isn't always the order of their `seq`.
+An event appears once its own transaction and every older transaction have committed.
+A reader therefore never gets a later event before an earlier one that the server is still writing, and a slow transaction can hold back newer events for a moment.
 
 ### Retention
 
 The server keeps events for 180 days.
 The hourly `activity_prune` job deletes older events in batches of 10,000.
-Set `SLASHOBSERVE_ACTIVITY_RETENTION` to a Go duration from `24h` to `87600h` to change the period; see [Configuration](../reference/configuration.md#activity).
+To change the period, set `SLASHOBSERVE_ACTIVITY_RETENTION` to a Go duration from `24h` to `87600h`, as [Configuration](../reference/configuration.md#activity) describes.
 A stream that resumes with the `Last-Event-ID` of a deleted event gets `reset`.
 
 ### Errors
 
+The following table lists the errors that the activity routes return.
+
 | Status | Code | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | A filter, `limit`, `cursor` or `Last-Event-ID` is not valid. |
-| 403 | `forbidden_role` | Your role does not allow reading the log. |
+| 400 | `invalid_request` | A filter, `limit`, `cursor` or `Last-Event-ID` isn't valid. |
+| 403 | `forbidden_role` | Your role doesn't allow reading the log. |
 | 429 | `too_many_streams` | You hold 5 streams already. The body's `reason` is `per_caller`. |
 | 503 | `too_many_streams` | The server holds 500 streams already. The body's `reason` is `server_capacity`. |
 | 503 | `shutting_down` | The server is stopping: its [phase](../reference/states.md#server-process) is `stopping`. |
 
 ### Not recorded
 
-Suggestions and the progress of an agent's build are not events.
+Suggestions and the progress of an agent's build aren't events.
 The dashboard stream behind the web app is a separate stream.
-It still carries comment and revision updates for the dashboard you have open.
+That stream still carries comment and revision updates for the dashboard that you have open.
+
+## See also
+
+- [Inbox](inbox.md) shows what asks something of you, read over this log.
+- [Webhooks](webhooks.md) sends these events to another system.
+- [Comments, agent requests and versions](review.md) describes the Activity tab of a dashboard.
+- [CLI](cli.md#activity) lists the `observe activity` and audit commands.
