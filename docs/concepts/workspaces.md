@@ -74,11 +74,11 @@ The following table shows which data belongs to one workspace and which data the
 | Kept per workspace | Shared by the whole server |
 | --- | --- |
 | Dashboards, folders, and their versions | People: their sign-in, name and email |
-| Datasources and MCP sources | Sessions, so one sign-in reaches every workspace the person belongs to |
+| Datasources added in the app or from a workspace's provisioning folder, and MCP sources | Sessions, so one sign-in reaches every workspace the person belongs to |
 | Connected agents, observations and findings | Install Admins |
 | Service-account keys | The install's audit trail of workspace, membership and person changes |
 | Teams, invites, and roles | The server's settings, such as sign-in and the role rules |
-| Settings, the activity feed, and the audit log | |
+| Settings, the activity feed, and the audit log | Datasources from the top-level datasources file, which every workspace sees |
 
 A service-account key belongs to one workspace, and it answers 401 under another workspace's base.
 
