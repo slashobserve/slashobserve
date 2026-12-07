@@ -4,7 +4,7 @@ import { GripVerticalIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { liveRegionText } from "@/lib/live-region"
 
-import { blockTitle, type DropTarget } from "./block-rows"
+import { blockTitle, hasHeight, type DropTarget } from "./block-rows"
 import type { Block } from "./queries"
 import { handleId, type Arrange } from "./use-arrange"
 
@@ -54,7 +54,7 @@ export function ResizeGrip({
   return (
     <div
       aria-hidden="true"
-      className={`absolute right-0 bottom-0 z-10 flex size-5 cursor-nwse-resize touch-none items-end justify-end p-1 text-muted-foreground ${revealOnHover}`}
+      className={`absolute right-0 ${hasHeight(block) ? "bottom-7" : "bottom-0"} z-10 flex size-5 cursor-nwse-resize touch-none items-end justify-end p-1 text-muted-foreground ${revealOnHover}`}
       onPointerDown={arrange.startResize(block)}
       onPointerMove={arrange.moveResize}
       onPointerUp={arrange.endResize}
