@@ -5,8 +5,7 @@ import {
   parseFilters,
   type AdhocFilter,
 } from "@/dashboards/variable-controls/adhoc"
-import type { Variable } from "@/spec"
-import { compileAnchoredPattern } from "@/spec/patterns"
+import { compileAnchoredPattern, type Variable } from "@/spec"
 
 import { rowCount, type PreparedField, type PreparedFrame } from "./names"
 
