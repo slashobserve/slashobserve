@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/signals"
 )
 
@@ -111,5 +113,32 @@ func TestRuleTextNamesTheSignalAndTheValue(t *testing.T) {
 	stopped := episodeText("A", "s", t0, &episodeEnd{at: resolved, cause: resumedWhileFiring})
 	if strings.Contains(stopped, "Back to ok") || !strings.Contains(stopped, "Closed at 2026-12-06 12:14 UTC, after 14m0s: the trigger was resumed while its rule was still firing.") {
 		t.Errorf("an episode closed by a resume says %q", stopped)
+	}
+}
+
+func TestACooldownRefusalSaysWhenTheTriggerLastWokeAndWhenItEnds(t *testing.T) {
+	trigger := func(wokeAgo time.Duration, cooldownSeconds int32) Cause {
+		c := Cause{}
+		c.Trigger.CooldownSeconds = cooldownSeconds
+		c.Trigger.LastWokeAt = pgtype.Timestamptz{Time: t0.Add(-wokeAgo), Valid: true}
+		return c
+	}
+	for _, tc := range []struct {
+		name  string
+		cause Cause
+		want  string
+	}{
+		{"twelve minutes into thirty", trigger(12*time.Minute, 1800), "the trigger woke the agent 12m ago and is cooling down until 12:18 UTC"},
+		{"over an hour", trigger(75*time.Minute, 7200), "the trigger woke the agent 1h15m ago and is cooling down until 12:45 UTC"},
+		{"whole hours", trigger(2*time.Hour, 10800), "the trigger woke the agent 2h ago and is cooling down until 13:00 UTC"},
+		{"seconds ago", trigger(20*time.Second, 1800), "the trigger woke the agent under a minute ago and is cooling down until 12:29 UTC"},
+		{"no wake on record", Cause{}, "the trigger is cooling down after its last wake"},
+	} {
+		if got := refusalText(ReasonCooldown, tc.cause, t0); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if got := refusalText(ReasonHopLimit, Cause{}, t0); got != ReasonText(ReasonHopLimit) {
+		t.Errorf("another reason: %q", got)
 	}
 }
