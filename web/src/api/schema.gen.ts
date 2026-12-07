@@ -4187,7 +4187,7 @@ export interface paths {
         };
         /**
          * List when triggers woke a saved agent, and when they were refused.
-         * @description Newest first. A `woke` entry names the run; a `refused` entry carries the `reason` code and its `reason_text`, such as the agent being paused, over budget or stopped, a cooldown, a duplicate, or the hop limit of 3. A refusal is recorded at most once for a trigger in its cooldown (at least ten minutes), so a flood of events leaves one entry. A rule's entry gets `resolved_at` when the rule is back to `ok`. Every entry is also in the activity log as `saved_agent.woke` or `saved_agent.wake_refused`.
+         * @description Newest first. A `woke` entry names the run; a `refused` entry carries the `reason` code and its `reason_text`, such as the agent being paused, over budget or stopped, a cooldown, a duplicate, or the hop limit of 3. A refusal is recorded at most once for a trigger in its cooldown (at least ten minutes), so a flood of events leaves one entry. A rule's entry gets `resolved_at` when the rule is back to `ok`, or when its trigger is resumed or its rule edited while it is still firing. Every entry is also in the activity log as `saved_agent.woke` or `saved_agent.wake_refused`.
          */
         get: operations["listSavedAgentWakes"];
         put?: never;
