@@ -55,6 +55,7 @@ type Provisioner struct {
 	store      store
 	dir        string
 	skip       func() []string
+	ownFolder  bool
 
 	mu      sync.Mutex
 	logged  map[string]string
@@ -208,7 +209,7 @@ func (p *Provisioner) Watch(ctx context.Context) {
 		stamp, err := fingerprint(p.dir, p.skipped())
 		switch {
 		case err != nil:
-			if !unreadable {
+			if !unreadable && !p.folderNotMadeYet(err) {
 				p.logger.ErrorContext(ctx, "the provisioning directory cannot be read", logattrs.Failure("provision_dir_unreadable", err, slog.String("dir", p.dir))...)
 			}
 			unreadable = true
@@ -378,6 +379,10 @@ func truncate(s string, limit int) string {
 		cut--
 	}
 	return s[:cut]
+}
+
+func (p *Provisioner) folderNotMadeYet(err error) bool {
+	return p.ownFolder && errors.Is(err, fs.ErrNotExist)
 }
 
 func fingerprint(dir string, skip []string) (string, error) {

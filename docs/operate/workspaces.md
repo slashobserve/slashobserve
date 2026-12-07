@@ -197,7 +197,7 @@ The following table lists the routes:
 | Route | What it does |
 | --- | --- |
 | `GET /api/v1/workspaces` | Lists the workspaces that are not purged, with `state`, `member_count` and `allowed_actions`. |
-| `POST /api/v1/workspaces` | Creates a workspace from `slug` and `name`. It starts active with no members. |
+| `POST /api/v1/workspaces` | Creates a workspace from `slug` and `name`. It starts active with no members, a General folder, and a copy of the first workspace's [settings](workspace-settings.md), such as its spend limits. |
 | `PATCH /api/v1/workspaces/{id}` | Renames (`name`), or suspends or resumes (`state`). |
 | `DELETE /api/v1/workspaces/{id}` | Deletes a workspace; the purge follows. |
 | `GET /api/v1/workspaces/{id}/members` | Lists members, earliest first, with `limit` and `cursor`. |
