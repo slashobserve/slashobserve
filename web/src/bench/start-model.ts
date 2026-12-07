@@ -216,8 +216,11 @@ export function benchKind(chat: {
   return chat.dashboard_id === null ? "ask" : "dashboard"
 }
 
-export function benchState(state: RunState): {
-  word: "Answered" | "Running" | "Stopped"
+export function benchState(
+  state: RunState,
+  kind: BenchKind
+): {
+  word: "Answered" | "Done" | "Running" | "Stopped"
   tone: "ok" | "running" | "warning"
 } {
   switch (state) {
@@ -226,7 +229,7 @@ export function benchState(state: RunState): {
     case "canceling":
       return { word: "Running", tone: "running" }
     case "succeeded":
-      return { word: "Answered", tone: "ok" }
+      return { word: kind === "dashboard" ? "Done" : "Answered", tone: "ok" }
     case "failed":
     case "canceled":
       return { word: "Stopped", tone: "warning" }

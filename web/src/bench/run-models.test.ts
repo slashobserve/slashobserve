@@ -80,31 +80,50 @@ describe("run record", () => {
     [
       {
         kind: "investigate",
-        dashboard_id: null,
+        intent: "ask",
+        base_version: null,
         result_kind: "none",
-        build: null,
       },
       "Investigate",
     ],
-    [{ dashboard_id: "d", result_kind: "answer", build: null }, "Ask"],
-    [{ dashboard_id: null, result_kind: "proposal", build: null }, "Revise"],
+    [{ intent: "ask", base_version: 3, result_kind: "answer" }, "Ask"],
+    [{ intent: "ask", base_version: null, result_kind: "none" }, "Ask"],
+    [{ intent: "ask", base_version: 3, result_kind: "none" }, "Ask"],
+    [{ intent: "apply", base_version: 3, result_kind: "proposal" }, "Revise"],
+    [{ intent: "apply", base_version: 3, result_kind: "none" }, "Revise"],
     [
       {
-        dashboard_id: null,
+        intent: "apply",
+        base_version: 3,
         result_kind: "none",
-        build: null,
         proposal_id: "p",
       },
       "Revise",
     ],
-    [{ dashboard_id: "d", result_kind: "none", build: null }, "Revise"],
+    [{ intent: "apply", base_version: null, result_kind: "none" }, "Build"],
+    [{ intent: "apply", base_version: null, result_kind: "version" }, "Build"],
     [
-      { dashboard_id: null, result_kind: "partial_version", build: null },
+      { intent: "apply", base_version: null, result_kind: "partial_version" },
       "Build",
     ],
-    [{ dashboard_id: null, result_kind: "none", build: null }, "Ask"],
+    [{ intent: "apply", base_version: null, result_kind: "answer" }, "Ask"],
   ] as const)("names the kind of run %j", (request, kind) => {
     expect(runKindOf(request)).toBe(kind)
+  })
+
+  it("names a build whose dashboard exists a build, not a revision", () => {
+    const request = fixture(componentSchemas.AgentRequest, {
+      kind: "build",
+      intent: "apply",
+      base_version: null,
+      dashboard_id: "7d3b1c2e-0000-4000-8000-000000000001",
+      result_kind: "version",
+      status: "succeeded",
+      state: "succeeded",
+    })
+    const kind = runKindOf(request)
+    expect(kind).toBe("Build")
+    expect(runStateOf(request, kind)).toEqual({ word: "Saved", tone: "ok" })
   })
 
   it.each([
