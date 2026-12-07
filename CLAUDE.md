@@ -43,6 +43,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
 - `spec/`: the schema, `defaults.json` and `examples/` (with `invalid/` fixtures), shared by Go, TS and e2e tests.
 - `api/`: OpenAPI for `/api/v1`; a feature adds `paths/<feature>.yaml` and one `$ref` in `openapi.yaml`.
 - `deploy/`: `compose/` (stores, Dex and server every stack extends), `astronomy/` (the demo), `helm/` (the chart, holding the one internals dashboard, and `kind/`).
+- `loadtest/`: standard library only (`TestOnlyTheStandardLibraryIsImported`); `target.go` refuses the demo stack.
 - `tools/<tool>/go.mod`: pinned dev tools; `tools/codeserver/` is the demo's read-only MCP server, in the root module.
 - `scripts/`: stack lifecycles, release scripts, and `redact.sh`, the one filter keeping secrets out of e2e and replicas failure output.
 
@@ -117,7 +118,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
 - Tools are defined once in `internal/agent/tools`; MCP and agent wording differ only by the named variants in `wording.go`.
   The one exception is the built-in agent's own `run_code` (Code Mode), a harness-only wrapper over a run's reads with no server tool behind it; see `harness/CLAUDE.md`.
 - A suggest run writes nothing, an investigation writes no Spec, and `get_spec_guide` returns only the JSON Schema in a run.
-- Only a person and the Studio trigger engine start runs: a person starts, retries, re-runs, continues, concludes or cancels one and sets its chat's scope, in the web app or through an MCP client acting for them (`TestToolsLeftOutOfRuns` keeps these tools out of runs), and the engine starts a saved agent's run as its owner through `studio.Wake`, which refuses a paused, over-budget or stopped agent and says why (`internal/studio/CLAUDE.md`).
+- No agent inside a run starts, retries, re-runs, continues, concludes or cancels a run or sets its chat's scope (`TestToolsLeftOutOfRuns` keeps these tools out of runs); runs start from a person in the web app, their service-account key (the `observe` CLI) or an MCP client acting for them, and from the Studio trigger engine, which starts a saved agent's run as its owner through `studio.Wake` and refuses a paused, over-budget or stopped agent and says why (`internal/studio/CLAUDE.md`).
 - A run token (`sot_`) session acts as the requester, lists only tools its mode and role reach, records a step per call and passes every call through `internal/runsession`, which has no guards: a connected agent brings its own.
 - No MCP tool deletes anything; a tool that can overwrite or discard saved work is advertised destructive (`TestEveryToolHintFollowsWhatItDoes`).
 - `internal/agent/prompts/skill/observe/SKILL.md` is the one `/observe` guide, also the MCP prompt `observe`; `internal/surface` fails when it names a missing tool or command.
