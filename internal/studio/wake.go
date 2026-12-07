@@ -208,11 +208,27 @@ func (s *Service) addEpisode(ctx context.Context, owner auth.Principal, row dbsq
 	params.BlockVersion = pgtype.Int4{Int32: httpapi.Int32(block.Version), Valid: true}
 }
 
-func episodeText(agent, summary string, firedAt time.Time, resolvedAt *time.Time) string {
+const (
+	resumedWhileFiring = "the trigger was resumed while its rule was still firing"
+	editedWhileFiring  = "the rule was edited while it was still firing"
+)
+
+type episodeEnd struct {
+	at    time.Time
+	cause string
+}
+
+func episodeText(agent, summary string, firedAt time.Time, end *episodeEnd) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s: %s\n\nFired at %s.", agent, summary, firedAt.UTC().Format("2006-01-02 15:04 UTC"))
-	if resolvedAt != nil {
-		fmt.Fprintf(&b, "\n\nBack to ok at %s, after %s.", resolvedAt.UTC().Format("2006-01-02 15:04 UTC"), resolvedAt.Sub(firedAt).Round(time.Minute))
+	if end == nil {
+		return b.String()
+	}
+	at, after := end.at.UTC().Format("2006-01-02 15:04 UTC"), end.at.Sub(firedAt).Round(time.Minute)
+	if end.cause == "" {
+		fmt.Fprintf(&b, "\n\nBack to ok at %s, after %s.", at, after)
+	} else {
+		fmt.Fprintf(&b, "\n\nClosed at %s, after %s: %s.", at, after, end.cause)
 	}
 	return b.String()
 }
@@ -310,7 +326,7 @@ func wakeData(row dbsqlc.Agent, c Cause, firing dbsqlc.AgentTriggerFiring, param
 	return d
 }
 
-func (s *Service) Resolve(ctx context.Context, row dbsqlc.Agent, firingID pgtype.UUID) {
+func (s *Service) Resolve(ctx context.Context, row dbsqlc.Agent, firingID pgtype.UUID, cause string) {
 	firing, err := s.store.db.Queries().GetAgentTriggerFiring(ctx, firingID)
 	if err != nil {
 		return
@@ -318,7 +334,7 @@ func (s *Service) Resolve(ctx context.Context, row dbsqlc.Agent, firingID pgtype
 	now := s.now()
 	version := firing.BlockVersion
 	if firing.BlockID.Valid && firing.BlockVersion.Valid {
-		version = s.closeEpisode(ctx, row, firing, now)
+		version = s.closeEpisode(ctx, row, firing, episodeEnd{at: now, cause: cause})
 	}
 	err = s.store.db.Queries().ResolveAgentTriggerFiring(ctx, dbsqlc.ResolveAgentTriggerFiringParams{
 		ID: firingID, ResolvedAt: pgtype.Timestamptz{Time: now, Valid: true}, BlockVersion: version,
@@ -328,12 +344,12 @@ func (s *Service) Resolve(ctx context.Context, row dbsqlc.Agent, firingID pgtype
 	}
 }
 
-func (s *Service) closeEpisode(ctx context.Context, row dbsqlc.Agent, firing dbsqlc.AgentTriggerFiring, now time.Time) pgtype.Int4 {
+func (s *Service) closeEpisode(ctx context.Context, row dbsqlc.Agent, firing dbsqlc.AgentTriggerFiring, end episodeEnd) pgtype.Int4 {
 	owner, err := s.ownerOf(ctx, auth.Principal{}, row)
 	if err != nil {
 		return firing.BlockVersion
 	}
-	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, firing.Summary, firing.FiredAt.Time, &now)})
+	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, firing.Summary, firing.FiredAt.Time, &end)})
 	if err != nil {
 		return firing.BlockVersion
 	}
