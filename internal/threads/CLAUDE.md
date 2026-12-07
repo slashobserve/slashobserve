@@ -5,10 +5,9 @@
 ## Writes
 
 - Message bodies never enter an event's `data`.
-- Every thread write locks the owning dashboard row `FOR KEY SHARE`, then the annotation, observation or proposal row, before it writes or appends, so a delete never deadlocks with it.
+- Every thread write locks the owning dashboard row `FOR KEY SHARE`, then the annotation, observation or proposal row, before it writes or appends, so a delete never deadlocks with it; the lock queries are in `internal/db/queries/threads.sql`, and no test pins their order.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
-- A `finding:<id>` target is refused.
 
 ## Asks
 

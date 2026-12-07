@@ -1,39 +1,41 @@
 # Agent tools and prompts
 
 `internal/agent` has no code of its own.
-`agent/tools` is the only place agent tools are defined, `agent/brief` builds `get_run_brief`'s brief, `agent/route` holds the investigation task types, `agent/prompts` the embedded prompts, and `agent/prompts/skill` the `/observe` skill (a leaf package so the CLI embeds it without the Spec).
+`agent/tools` is the only place agent tools are defined, `agent/brief` builds `get_run_brief`'s brief, `agent/route` holds the investigation task types, `agent/prompts` the prompts, and `agent/prompts/skill` the `/observe` skill (a leaf package so the CLI embeds it without the Spec).
 
 ## Registry
 
-- A tool file registers its entries with `registerEntries` in its own `init` and keeps its `name`, `desc`, `prop` and `schema` constants and its role assertion in that file; `schemas.go` holds only the shared `prop*` constants.
-- Tool text stays under the 2000-byte agent cap (`wording_test.go`).
-- `TestSurfacesDifferOnlyByNamedVariants` pins the MCP and agent wording to the variants in `wording.go`.
-- A new tool left out of runs updates `leftOutOfRuns` (`runtools.go`, with its reason), `TestToolsLeftOutOfRuns` and the counts in `docs/concepts/agent.md` (`TestAgentDocsStateTheToolCountsOfTheRegistry`).
-- `TestRunsOfferEveryToolNotLeftOut` fails on a tool neither offered in a run nor left out.
-- `docs/use/mcp.md` has one row per tool with its lowest role, checked by `docs_test.go`.
-- No MCP tool deletes anything; a tool that can overwrite or discard saved work is listed in `destructiveTools` (`hints.go`).
+- A tool file registers its entries with `registerEntries` in its own `init` and keeps its `name`, `desc`, `prop` and `schema` constants in that file; `schemas.go` holds only the names and `prop*` constants several files share.
+- Wording that differs between MCP and the agent is a `variants` entry in `wording.go` that names its tools and fills a `{placeholder}` in their description or schema; an MCP save that sends a build-only field (`finish`, `planned_panels`) is refused as an unknown field (`TestDashboardSavesAreRefusedWithTheirReasons`).
+- `TestSurfacesDifferOnlyByNamedVariants` fails on any other difference, on a placeholder no tool uses, and on a description of 2000 bytes or more, in every run shape.
+- A new tool left out of runs updates `leftOutOfRuns` (`runtools.go`, with its reason), `TestToolsLeftOutOfRuns` and the counts in `docs/concepts/agent.md` (`TestAgentDocsStateTheToolCountsOfTheRegistry`); `TestRunsOfferEveryToolNotLeftOut` fails on a tool neither offered in a run nor left out.
+- `docs/use/mcp.md` has one row per tool with its lowest role.
+- A tool that can overwrite or discard saved work is listed in `destructiveTools` (`hints.go`, `TestEveryToolHintFollowsWhatItDoes`).
 - A rule that lives only in a schema description belongs in the authoring guide, because `prompts.Schema()` strips annotations.
 
 ## Offering
 
 - `Tool.OfferedIn` keeps `MCPOnly` tools out of every run; reads go in every mode, writes and `Answers` tools in every mode but suggest, and investigate never gets the Spec writers.
 - `contextReads` (`list_mcp_sources`, `find_mcp_tools`, `call_mcp_tool`) are offered only in investigate runs and chat questions (`Run.Chat`), pinned by `TestToolsOfferedInInvestigationsAndChatQuestionsOnly`.
-- `Tool.OfferedInRun` is `OfferedInMode` narrowed by `Tool.InTask` (`tasktools.go`), so a task type only narrows (`TestATaskTypeNeverWidensWhatItsModeOffers`).
-  The transports are built from `OfferedInMode` and `listableRunTools` drops what the task leaves out, so the built-in and a connected agent list the same tools.
+- `Tool.OfferedInRun` is `OfferedInMode` narrowed by `Tool.InTask` (`tasktools.go`) and `Tool.OnAllowlist` (`agentscope.go`), so a task type or an allowlist only narrows (`TestATaskTypeNeverWidensWhatItsModeOffers`).
+  The MCP transports are built from `OfferedInMode`, and `listableRunTools` (`internal/server/mcp`) drops what the task or allowlist leaves out, so the built-in and a connected agent list the same tools.
 - A mode-offered tool outside the task type answers `unknown_tool` with the type's tool names.
 - The harness classifies an investigation and sends the type once as `report_run`'s `task`; a connected agent's run is never narrowed.
 - `list_more_tools` sets `Result.AllTools`, kept as `State.AllTools` for the rest of the run.
-- `TestEachTaskTypeOffersItsOwnTools` pins `spec/examples/agent/route/task-tools.json` (`-update` rewrites it), which the harness checks its narrowing against.
+- `TestEachTaskTypeOffersItsOwnTools` pins `spec/examples/agent/route/task-tools.json` (`-update` rewrites it), which the harness checks its narrowing and every tool a playbook names against.
+- A saved agent's run (`Run.SavedAgent`) calls only `Run.Tools` and `alwaysAllowed`, else `tool_not_allowed`; `CheckAllowlist` and `AllowableTools` judge a list against its owner's role, `PersonOnly` and open MCP sources.
+  Its `Run.Folders` narrow what it reads through `withFolderScope`, never widen it.
+  `agentscope_ext_test.go` holds all three.
 - `RunFor` (`runfor.go`) maps a run's `intent` to the agent's mode.
 
 ## Roles and write scope
 
 - A tool's `MinRole` is the lowest role the web app needs for the same work: Viewer for every tool except `save_finding` (Editor) and the audit reads and `run_dashboard_health` (Admin); `TestToolRoles` enforces it.
-- `MinRole` is checked on every call, inside runs too except for `Answers` tools, against the reloaded requester; the run transports hide tools above the requester's role.
+- `MinRole` is checked on every call, inside runs too except for `Answers` tools; the run transports hide tools above the requester's role.
 - Every offered write names its target in `writeTargets`, and `writeScopeViolation` refuses with `out_of_scope` a write outside the run's subject, its own creations, its committed build and its own chat's runs, or with an empty target id.
 - `personStateWrites` are offered only in a chat run, and a private ask writes nothing else; `Run.privateAsk` covers a private investigation (`Run.PrivateInvestigation`), which writes nothing shared either.
 - A run that read Admin-only data creates, renames or moves nothing into a folder others read: `placement.RunWrite` and the folder writes read the run from the actor or `actor.RunIn` and answer `ErrRestrictedAnswer`.
-- A comment write inside a run is refused with `invalid_request`; comment tools ask an agent only with `to: agent`, through `threads.Asks`.
+- A comment write inside a run is refused with `invalid_request` (`rejectAgentRun`); comment tools ask an agent only with `to: agent`, through `threads.Asks`.
 - An agent or MCP block write passes the same evidence checks as a finding's panels (`checkPanel`), and a snapshot or RCA never carries query text (`splitQueries` in `internal/observations`).
 - `internal/agent/tools/importonly.go` rejects the import-only edits named in the root guide.
 - A run's datasource scope (`Run.Datasources`) is checked only in `datasourceScopeRefusal` (`runscope.go`), reached from `Registry.instance` and `listNames`, and answers `out_of_scope_datasource`; `list_datasources`, `list_services` and `brief.Structured` list only the scope.
@@ -47,7 +49,6 @@
 - A build save adds or changes at most one non-row panel (`onePanelPerSave`).
 - The server owns every build position: body `x` and `y` are ignored, an unchanged panel keeps its `gridPos`, and `place` (`place.go`) places new, resized or re-rowed panels through a panel patch.
 - `chooseSize` (`sizes.go`) fills only a size the model left out; a sent size is never changed.
-- An MCP save that sends build-only fields is refused.
 - `import_grafana_dashboard` is a direct first save and is refused in a run that already has a build.
 
 ## Run-only fields
@@ -57,11 +58,10 @@
 - `save_finding` takes `claims` in every run on both surfaces; only each claim's `figures` is worded per surface (`{claim_figures_prop}`), because the harness fills the built-in agent's from the facts the claim cites.
 - `note_hypotheses` (`ledger.go`) is registered only when the investigation loop is on (`TestTheLedgerToolIsRegisteredOnlyWhenTheLoopIsOn`).
 - `read_series` (`readseries.go`) is investigate-only: at most 50 series within 120 KiB.
-- `brief.Structured` marks a datasource `everyone` through `Service.everyoneReads`; those are the sources of the preflight sweep.
+- `brief.Structured` marks a datasource `everyone` through `runsession.Service.everyoneReads`; those are the sources of the preflight sweep.
 - `brief.request.zone` comes from the server (`zoneAt`), so the server and harness never disagree on a zone label.
 
 ## Prompts
 
-- The run text files (`system.md`, `investigate.md`, `playbook/`, `scope.md`, `facts.md`, `ledger.md`, `code.md`) belong to the harness, which imports them at build time.
-- Go embeds only what the MCP prompt `observe` serves: `prompts.Build(types)` and `prompts.Investigate()`.
-- The tool tests read `investigate.md`, the playbooks and `ledger.md` from disk to check them against the tool sets and limits.
+- The run text files (`system.md`, `investigate.md`, `playbook/`, `scope.md`, `facts.md`, `ledger.md`, `code.md`) belong to the harness, which imports them at build time; Go embeds the first four, and the guides, only to serve the MCP prompt `observe` (`prompts.Build`, `prompts.Investigate`).
+- `harness/test/route.test.ts` checks every tool a playbook names against `task-tools.json`.

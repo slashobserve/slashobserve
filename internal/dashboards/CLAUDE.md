@@ -6,9 +6,8 @@
 - A `Partial` save runs only what `ChangedSince` finds changed against the stored parent, never what the caller claims, unless `needsFullCheck` sees a `time` change or a `$__dashboard` title change.
 - `Merge` merges a stale save with `spec.Merge3` onto the latest version, checks it with the latest as parent, and tries three times in all; HTTP enables it only for `"merge": "auto"`.
 - `freezeResized` (`responsive.go`) sets `responsive: false` on a panel whose `w` or `h` changed; creates, imports, duplicates and restores never freeze.
-- `CarryUnverified` (`unverified.go`) is the only rule for `dashboard_versions.unverified`, and `CarryUnchanged` is its partial-check sibling.
-  `panelUnchanged` and `variableUnchanged` define a change; a title or `gridPos` edit is not one.
-- An unchanged panel that started failing stays verified until a full save runs.
+- `CarryUnverified` (`unverified.go`) is the only rule for `dashboard_versions.unverified`, and `CarryUnchanged` is its partial-check sibling; `panelUnchanged` and `variableUnchanged` define a change, so a title or `gridPos` edit is not one.
+  An unchanged panel that started failing stays verified until a full save runs.
 - Each unverified item carries a `reason` (`unverified_reason.go`), and an item both carried and newly accepted keeps `carried`.
 - Restore and duplicate copy the source's `unverified` list and run no query.
 
@@ -41,4 +40,4 @@
 ## Deletes
 
 - A delete cascades versions, threads, agent requests and the import record.
-- The `delete_dashboard_findings` `BEFORE DELETE` trigger removes chat-only answers first, because the run cascade's `delete_unsaved_findings` would otherwise update a sibling run the same cascade is deleting.
+- The `delete_dashboard_findings` `BEFORE DELETE` trigger removes chat-only answers first, because the run cascade's `delete_unsaved_findings` would otherwise update a sibling run the same cascade is deleting; no test pins that order, so read both triggers in the baseline migration before changing either.

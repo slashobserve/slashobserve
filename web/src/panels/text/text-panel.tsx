@@ -3,8 +3,7 @@ import { ChevronDownIcon } from "lucide-react"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 
-import { textDefaults } from "@/spec/defaults"
-import type { TextPanel as TextPanelSpec } from "@/spec"
+import { textDefaults, type TextPanel as TextPanelSpec } from "@/spec"
 
 import type { StaticPanelRenderer } from "../types"
 import { components, markdownRehypePlugins, renderHtml } from "./html"
