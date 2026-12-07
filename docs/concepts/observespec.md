@@ -526,7 +526,7 @@ An action follows these rules:
 - A `url` is an `https` address with the host written out; `${name}` references can appear only after the host.
 - `headers` and `query` take `name` and `value` pairs.
   Credentials and transport headers (such as `Authorization`, `Cookie` or a name containing `token`, `secret`, or `password`) are refused with `action_header_not_allowed`, because the server adds what it needs.
-- The `url`, `body` and header and query values may reference declared variables, `__from`, `__to`, `__user.login`, `__user.email`, `__user.name`, `__user.id`, `__value.raw`, `__value.text`, `__value.numeric`, and `__data.fields.<field>`.
+- The `url`, `body` and header and query values can reference declared variables, `__from`, `__to`, `__user.login`, `__user.email`, `__user.name`, `__user.id`, `__value.raw`, `__value.text`, `__value.numeric`, and `__data.fields.<field>`.
   Any other name is refused with `unknown_variable`.
 - `oneClick` on an element (`action` or `link`) needs at least one action or link.
 - A person with Edit on the dashboard runs an action, and the server sends it on their behalf to an allowed domain; see [Actions](../operate/outbound-access.md#actions).
@@ -599,7 +599,7 @@ Filters combine left to right and `or` starts a new group, so `a, b, or c` means
 `baseFilters` are always applied, never shown and never in the URL, and form one more group that is ANDed with the selected filters as a whole, so a selection can't loosen them.
 Prometheus can only AND label matchers, so a Prometheus variable that uses `<`, `>`, or `or` makes its queries fail with an error that names it.
 
-An `adhoc` variable can set `keys` (up to 100 unique names), which the filter picker offers instead of asking the datasource, and `listedValuesOnly: true`, which makes the picker accept a filter only when its key and value are picked from the lists it shows (the value list comes from Prometheus label values); absent means any text may be typed.
+An `adhoc` variable can set `keys` (up to 100 unique names), which the filter picker offers instead of asking the datasource, and `listedValuesOnly: true`, which makes the picker accept a filter only when its key and value are picked from the lists it shows (the value list comes from Prometheus label values); absent means the viewer can enter any text.
 A `groupby` variable can set `keys` (up to 100 unique label names) in the same way for its label picker.
 
 ### Other variable options
@@ -792,7 +792,7 @@ Beside a stat, gauge or bar gauge value, a step colored `ok`, `info`, `warning`,
 
 ### Units
 
-A unit is one of the Grafana unit ids the schema lists (the agent's prompt lists only the common ids and `suffix:` and `prefix:`, but a Spec may use any of them), such as `reqps`, `s`, `bytes`, `percentunit`, or `radbq`, or custom text: `suffix:` or `prefix:` with 1 to 20 characters after it, or `time:`, `si:`, `count:`, or `currency:` with 1 to 40.
+A unit is one of the Grafana unit ids the schema lists (the agent's prompt lists only the common ids and `suffix:` and `prefix:`, but a Spec can use any of them), such as `reqps`, `s`, `bytes`, `percentunit`, or `radbq`, or custom text: `suffix:` or `prefix:` with 1 to 20 characters after it, or `time:`, `si:`, `count:`, or `currency:` with 1 to 40.
 The text after `time:` is a date format, `si:` a symbol that scales by 1000 with SI prefixes (`si:mF` starts at milli), `count:` text after a K, Mil or Bil scaled number, and `currency:` a symbol before a scaled number.
 
 ### Reducers
@@ -857,7 +857,7 @@ Eight more steps reshape frames by their labels and layout:
 
 Seven more steps group rows and compute new data:
 
-- `groupBy` (one row per distinct combination of the `by` fields, with `aggregate` entries of a `field` and its `reducers`, each giving a `<field> (<reducer>)` column; only those fields are kept; a reducer here may be any reducer, so `allIsNull` and `allIsZero` give a true or false column and `allValues` and `uniqueValues` a text column).
+- `groupBy` (one row per distinct combination of the `by` fields, with `aggregate` entries of a `field` and its `reducers`, each giving a `<field> (<reducer>)` column; only those fields are kept; a reducer here can be any reducer, so `allIsNull` and `allIsZero` give a true or false column and `allValues` and `uniqueValues` a text column).
 - `groupToNestedTable` (the same `by` and `aggregate`, with the rows of each group in a nested table that opens from the row and scrolls inside itself past ten rows, and `hideHeaders` to drop its header).
 - `groupingToMatrix` (a matrix of the `row` field by the `column` field holding the `value` field, the first three fields unless named, and `empty` of `empty`, `zero`, `true`, or `false` for cells without data).
 - `heatmap` (counts the samples of the time series into the cells of a time column and a value row, with `xBuckets` and `yBuckets` of a `mode` of `size` or `count` and a `value`, `yScale` of `linear`, `log`, `symlog`, or `ordinal` (each distinct value is its own row, in order of first appearance) with `yLogBase` of 2 or 10, `xScale` of `linear`, `log`, or `symlog` with `xLogBase` of 2 or 10, and one output row per non-empty cell with `xMin`, `yMin`, `yMax`, and `count`; `keepOriginalData` puts the original frames before it).

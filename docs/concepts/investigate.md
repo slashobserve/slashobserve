@@ -133,7 +133,7 @@ The sweep reads through the same tools, access checks, and limits as the agent, 
 The sweep reads these items:
 
 - The service map: on each store, the label or field that names a service and the services seen.
-- Request rate, error rate and p95 latency per service over the last 1 hour, 6 hours and 24 hours, each against the same length just before it, from span-metric or HTTP server metrics on Prometheus, otherwise span counts on Tempo or ClickHouse, otherwise error-level log lines on Loki; each line says which.
+- Request rate, error rate and p95 latency per service over the last 1 hour, 6 hours, and 24 hours, each against the same length immediately before it, from span-metric or HTTP server metrics on Prometheus, otherwise span counts on Tempo or ClickHouse, otherwise error-level log lines on Loki; each line says which.
 - The onset of each service whose errors or latency moved: the first step above twice the baseline's median error ratio and at least 1 point more, or 1.5 times its median p95 latency and at least 5 ms more, that stays there for 3 steps, read at 120 steps per window.
 - Failing requests counted at their deepest erroring span with `trace_error_origins`, with one example trace id per group.
 - Log patterns on Loki that are new or grew in the window, at every level, for up to 3 services that moved.
