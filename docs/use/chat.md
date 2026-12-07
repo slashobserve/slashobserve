@@ -15,6 +15,8 @@ This page helps anyone who wants a dashboard or an answer from the agent ask for
 
 ## Before you start
 
+Before you ask the agent, check the following:
+
 - The server needs a model; see [LLM providers](../connect/llm-providers.md).
 - Connect at least one datasource you can read; the agent does not answer from memory, and the box is disabled without one.
   See [Datasources in the app](../connect/datasources-in-the-app.md).
@@ -28,13 +30,13 @@ Every run in the chat uses it, so you set it once instead of writing it into eac
 
 - The window pill names the window and its times, with the date only when the window is not today.
   It opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
-- The datasources pill shows a dot per datasource in scope, coloured by its health, and how many of them are healthy, such as "3 of 5".
+- The datasources pill shows a dot per datasource in scope, colored by its health, and how many of them are healthy, such as "3 of 5".
   It opens the list with each one's health, such as "healthy", "slow" or "unreachable".
   "slow" means its last check took 2 seconds or more, and hovering a datasource shows how long that check took.
   Choose datasources from the list to limit the agent to them; none chosen means every datasource you can read.
   A datasource in scope that does not answer is also named in red after the pills, such as "loki unreachable".
 - **Services** lists the services your datasources saw in the window, read from [Signals for the scope](#signals-for-the-scope), and shows the choice briefly, such as "checkout +2".
-  The agent focuses on them and may still read others when the question needs them.
+  The agent focuses on them and can still read others when the question needs them.
 - For an Admin the window pill also holds **Replay as of a time**, which replays a past moment: enter a time and every run reads data up to it.
   The window pill then reads "As of 14 Nov 09:00 08:00 to 09:00 IST", an amber **As of** pill follows the others, and a banner under them reads "Replaying as of 14 Nov 09:00 IST. Every query reads data up to that moment; nothing after it exists for this chat." with **Back to now**.
   On the chat page the banner spans the whole width of the page.
@@ -71,8 +73,10 @@ While an Admin replays a past moment with **As of**, they read the data as of th
 
 ## Ask for a dashboard
 
+To ask for a dashboard, follow these steps:
+
 1. Open Home or `/ask`.
-2. Type in the box at the bottom of the page, which names the scope, and press Enter.
+2. In the box at the bottom of the page, which names the scope, enter a request and press Enter.
    For example: `checkout p99 latency, last 6h`.
    Shift+Enter adds a line.
 3. The chat opens at `/c/<request id>`.
@@ -89,7 +93,7 @@ If you cannot, or no folder has that name, the agent builds it in My Dashboards 
 Move it from the dashboards list; see [Roles](../teams/roles.md).
 
 A dashboard has 2 to 8 panels unless you ask for another number.
-The agent adds variables only when the request asks for a breakdown people will filter on.
+The agent adds variables only when the request asks for a breakdown people filter on.
 It uses the time range you state ("last 6h" becomes `now-6h` to `now`), and otherwise the last hour.
 
 ### When it already exists
@@ -109,7 +113,7 @@ With no model connected, the link sits under the "No model is connected to this 
 
 A message that is not a request for a dashboard gets an answer instead.
 The agent reads the data and saves a short written answer in the chat.
-These get an answer:
+The agent answers these messages:
 
 - a question about your data, such as "what logs are available?";
 - a request to explain a dashboard or a panel, and a why question;
@@ -117,7 +121,7 @@ These get an answer:
 - the meaning of an observability term, such as "what does p99 mean", which gets a definition of two or three lines tied to your data.
 
 A request the server cannot do, such as an alert, a notification or a schedule, gets an answer that says so and what to ask for instead.
-It builds nothing.
+The agent builds nothing.
 
 An answer stays in the chat, and no [observation](observations.md) is created, until you choose **Create observation** on it.
 An `/investigate` request in a chat about an observation writes into that observation.
@@ -142,13 +146,13 @@ An answer without claims shows the written answer as before.
 
 Under the claims the answer draws its lead chart: the panel its cause cites, else the first panel a claim cites.
 When the answer names when the problem started, a line marks that moment on the chart, such as "deploy 2.14.0 at 20:41".
-Drag across the chart to select a range, shaded in the accent colour, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
+Drag across the chart to select a range, shaded in the accent color, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
 
 Every answer then ends with one line on what it rests on, such as "✓ Checked prom, ch, tempo · ◎ Not checked loki (unreachable)":
 
 - **Checked** names the datasources the answer was read from.
 - **Not checked** names what it left out and why, such as "loki (unreachable)", "es-payments (no access)" or "per-request causality (holds nothing about this)".
-  When reads were refused at the call limit, a line says the counts may be partial.
+  When reads were refused at the call limit, a line says the counts might be partial.
 - **Strength**, on an investigation, says how many reads back its cause, such as "Confirmed by 3 reads".
 
 An investigation's finding reads as a table instead:
@@ -189,11 +193,11 @@ In your own chat, a panel you put on a dashboard or an observation is remembered
 
 **Copy answer** puts the answer's Markdown on the clipboard, and **Copy message** next to your own message copies the whole message, also when it is folded.
 **Ask again**, in the menu of the latest answer of your own chat, sends the same question once more, in the same chat or on the same dashboard.
-It is off while a run goes on.
+**Ask again** is off while a run goes on.
 While a run works you see its live text, but the answer is written in one piece when the agent saves it, so there is nothing to copy until then.
 
-**Create observation** is on every answer you may save, whether or not the agent judged it worth keeping.
-It files the answer in the folder of the dashboard the chat was about, or in your My Dashboards, and the chat then links to the observation.
+**Create observation** is on every answer you can save, whether or not the agent judged it worth keeping.
+**Create observation** files the answer in the folder of the dashboard the chat was about, or in your My Dashboards, and the chat then links to the observation.
 Saving twice files it once.
 The answer keeps its card afterwards: the chip still unfolds the evidence, and the link under it reads **Open the observation**, or sits in the row when there is no evidence.
 An investigation's answer shows as the observation's finding instead, with its evidence open.
@@ -222,7 +226,7 @@ The dashboard changes only when you choose **Revise the dashboard** on an answer
    When the dashboard changed since, in a way that needs a choice, **Apply** stays off and the card sends you to the proposal page.
 
 Once the change is asked for, or was already applied from that answer, the button reads **Revision asked for**, in the chat and in any thread the answer is in.
-It stays off until you reload the page.
+The button stays off until you reload the page.
 Asking again while that run is waiting or running, or after it succeeded, starts nothing more.
 When the server refuses the revision, the reason shows in red under the button and the button stays available, for example when the answer read Admin-only data and the dashboard is in a folder everyone reads.
 While no model is connected, the button is off with "No model is connected to this server, so the agent cannot make this change."
@@ -232,14 +236,14 @@ On an answer about a dashboard, the evidence chip and **Revise the dashboard** w
 You need Comment on the dashboard's folder, which Commenters, Editors and Admins have by default.
 With Comment but not Edit, the proposal waits for someone with Edit: the turn's state reads "Waiting for Priya" with a clock, naming the editor who saved the latest version, or "Waiting for an editor", and the proposal goes to their Inbox.
 The card says why, as in "You can comment on Payments but not edit it, so the proposal went to Priya, its editor, and to their Inbox.", with **Open proposal** and **Withdraw**.
-It does not need to have been your dashboard.
+The dashboard doesn't need to be yours.
 See [Roles](../teams/roles.md).
 
 A revise works on the latest version of that dashboard.
-It keeps panel ids, positions and everything else you did not ask to change.
-It does not delete panels marked unverified unless you ask.
-It saves only after the same checks as a new dashboard.
-If someone saves a version while it works, it restarts once from the newest one.
+A revise keeps panel ids, positions and everything else you did not ask to change.
+A revise doesn't delete panels marked unverified unless you ask.
+A revise saves only after the same checks as a new dashboard.
+If someone saves a version while it works, the revise restarts once from the newest one.
 
 With **Revise** picked in the box, which a chat about a dashboard offers, the box shows a "Dashboard: `<title>`" chip and reads "Describe another change to `<title>`".
 Your message is then the revision's prompt, and the turn ends in a proposal like the one above.
@@ -265,7 +269,7 @@ The **Answer actions** menu of your own answer has these choices:
 Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
 
 **Share** in the chat page's top bar does the same for your latest answer in the chat, to a question or an investigation.
-Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there will read.
+Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there read.
 **Share into** names the place, such as "Observation: Checkout errors after 20:41".
 **What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
 **Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
@@ -275,17 +279,17 @@ On a dashboard's chat pane, which has no side panel, the same preview opens unde
 
 Once you share the answer, the menu has **Shared in the thread**, which opens that thread on the dashboard, and **Withdraw**.
 **Withdraw** makes the answer private again: it removes your question and the answer from the thread.
-It deletes the thread only when sharing opened it, so a thread you shared into keeps its other messages.
+**Withdraw** deletes the thread only when sharing opened it, so a thread you shared into keeps its other messages.
 Withdraw works only while every message in the thread is yours or the agent's reply to you.
 Once someone else wrote in it, the answer stays shared.
 After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share** in the top bar opens the panel with **Share into** listing the open observations you can comment in, and shows what people there will read for the one you pick.
+In the web app, **Share** in the top bar opens the panel with **Share into** listing the open observations you can comment in, and shows what people there read for the one you pick.
 An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
 `GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
-It joins the thread only, and is never written onto the observation's page.
+The answer joins the thread only, and the server never writes it onto the observation's page.
 
 ### What a share shows
 
@@ -300,7 +304,7 @@ Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` o
 When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
 Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
 The panel lists that evidence under **Not shared**, and when the share would be refused it says so in red and keeps **Share answer** off.
-Leaving the restricted panels out does not lift the refusal, because the answer's text and claims may carry the figures those panels read.
+Leaving the restricted panels out does not lift the refusal, because the answer's text and claims might carry the figures those panels read.
 Keep the answer in your chat, or share it in a folder only Admins can read.
 
 In a chat about an observation the same menu shares into that observation's threads.
@@ -405,7 +409,7 @@ Every turn of the conversation keeps its card and buttons for as long as the bui
 
 While a request waits for the agent, its status line reads "Queued, position 3".
 The position counts the requests ahead of it in the order the agent picks them up.
-It can change if a request is skipped, because a dashboard runs one revision at a time and a request whose dashboard is busy waits for it.
+The position can change if a request is skipped, because a dashboard runs one revision at a time and a request whose dashboard is busy waits for it.
 The line is the same everywhere a queued request is shown: in the conversation, in the chat pane of its build page and in the dashboard's running entry.
 
 ### Cancel a run
@@ -421,10 +425,10 @@ The request ends as failed with the code `canceled` and keeps what was built, so
 If the agent had already saved the finished dashboard, the request counts as succeeded and the cancel changes nothing.
 
 A running investigation also shows **Conclude now** next to **Cancel run**, when the run offers it.
-It asks the agent to stop reading and save its finding from the evidence it already has, so you still get an answer; the button then reads "Concluding" until the run ends.
+**Conclude now** asks the agent to stop reading and save its finding from the evidence it already has, so you still get an answer; the button then reads "Concluding" until the run ends.
 See [Conclude now](../concepts/investigate.md#conclude-now).
 
-The chat shows a canceled run as a calm "You stopped this run" with what to do next, not as a failure.
+The chat shows a canceled run as "You stopped this run" with what to do next, not as a failure.
 The chat lists, History included, say "Stopped" with "Canceled before anything was built" or how far it got, instead of a red error.
 
 Other people's follow-ups on the same dashboard wait behind a run until it ends.
@@ -451,6 +455,8 @@ The button shows only on the newest turn of the chat, so once you have asked for
 ### Continue a stopped build
 
 **Continue** on a stopped build starts a new run that picks up from the panels already built.
+
+To continue a stopped build, follow these steps:
 
 1. Choose **Continue**.
    A form opens with an optional note for the agent, such as "skip the network rows" or "use the prod datasource".
@@ -487,14 +493,14 @@ A run you just read stays open until two newer runs follow it, and a failed run,
 Under the title, a read-only row of chips shows the references the message carried: each dashboard, panel, datasource, service, saved search, observation and time range, named as the server read it.
 A run with no references shows no row.
 
-While a run works, a row of ticks shows each step so far, green when it returned data, grey when it returned nothing, red when it failed, and teal for the step in progress, with a summary such as "4 done · 1 failed · testing H2 · 1 returned no rows".
+While a run works, a row of ticks shows each step so far, green when it returned data, gray when it returned nothing, red when it failed, and teal for the step in progress, with a summary such as "4 done · 1 failed · testing H2 · 1 returned no rows".
 Under it, the current step reads what the agent is doing now and how long it has been at it.
 An ask notes that the answer is written once the steps finish, so every claim can point at evidence, and how many pieces it has so far.
 
 Each step is one line, such as "query Prometheus · Errors per minute", with its datasource and how long it took in seconds, such as "0.4s".
 Choose a query's line to see the query itself with **Copy** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
 **Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.
-It is left out for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
+The step leaves out **Open in Explore** for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
 An empty result is a result, not an error.
 A query whose result became a piece of evidence in the answer says so, such as "became E1", and that link moves to the evidence.
 A step that failed says why in one sentence, with at most one thing to do about it:
@@ -530,13 +536,13 @@ Only the server's step messages and errors are shown, and the answer the agent s
 **Edit the request**, in the run's menu on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
 A revise that proposed a change offers it with the proposal instead.
 Change it and choose **Send as a new run**: the edited request runs as the chat's next turn, of the same kind (an ask, an investigation, or a revise of the same dashboard), and the run you edited stays as it was.
-It is off while another run of the chat is queued or running, and while no model is connected.
+**Edit the request** is off while another run of the chat is queued or running, and while no model is connected.
 
 Every request has an id, shown as "Request" and its first eight characters at the bottom of the conversation.
 Quote it when you report a problem.
 
 The page keeps polling the server, also while its browser tab is in the background, so a finished run leaves "Running" without a reload.
-It shows "Reconnecting..." after two failed polls, and "Progress stopped updating." with a **Retry** button when polling stalls.
+The page shows "Reconnecting..." after two failed polls, and "Progress stopped updating." with a **Retry** button when polling stalls.
 The run itself goes on server-side either way.
 
 ### When a run fails
@@ -554,7 +560,7 @@ A run you stopped shows "You stopped this run." instead.
 | `run_timeout` | The run reached the server's time limit. | Try again with a narrower prompt, or continue the build. |
 | `call_timeout` | A model call took too long to answer. | Try again. |
 | `rate_limited` | The model provider is limiting requests from this server. | Wait a minute, then try again. |
-| `provider_auth` | The model provider refused the server's API key; it may have expired or been revoked. | An Admin replaces the key in **Settings**, **Models** for a provider added there, or in the server's `SLASHOBSERVE_LLM_*` environment for the server's own provider; the card says which, and names both when the run has no recorded model; an Admin also gets **Open settings** unless the key is in the environment. Then try again. |
+| `provider_auth` | The model provider refused the server's API key; it might have expired or been revoked. | An Admin replaces the key in **Settings**, **Models** for a provider added there, or in the server's `SLASHOBSERVE_LLM_*` environment for the server's own provider; the card says which, and names both when the run has no recorded model; an Admin also gets **Open settings** unless the key is in the environment. Then try again. |
 | `provider_error` | The model provider answered with an error. | Try again, and ask an admin to check the provider if it keeps failing. |
 | `output_limit` | The model's answer was cut off at its output limit. | Try again and ask for fewer panels. |
 | `no_tool_call`, `no_progress` | The agent stopped making progress. | Try again and name the metric, service or table you want. |
@@ -596,7 +602,7 @@ The states a run moves through, and what each allows, are in [States](../referen
 
 **Try again** starts a new request with the same prompt.
 When the request already has a dashboard, an **Open dashboard** button is shown next to it.
-The button shows only while the run's `allowed_actions` include `retry`, because the server decides whether this run may be tried again (`POST /observe/{id}/retry`).
+The button shows only while the run's `allowed_actions` include `retry`, because the server decides whether you can try this run again (`POST /observe/{id}/retry`).
 The new run is yours, whoever started the one you retry.
 
 You can try your own failed or stopped run again once.
@@ -606,11 +612,11 @@ Every refused cancel, continue or retry carries the request's `state`, the `allo
 Someone else who retries your run starts a request of their own, which leaves your turn and your retry as they were.
 When the person who asked retries, the new request stays in the same chat, so the chat lists keep one row for it.
 
-Anyone who can see a finished request and may start that kind of request can run it again, over the API with `POST /observe/{id}/retry` or with `observe retry`.
+Anyone who can see a finished request and can start that kind of request can run it again, over the API with `POST /observe/{id}/retry` or with `observe retry`.
 The exception is a request they read `redacted`: its words stay the requester's, so it offers them no retry and the call answers 409 `invalid_transition`.
 A retry points at the same panel, spot or block as the request it retries.
 Someone else's retry of a private ask, and a retry of a thread question by someone who cannot comment in that thread, points at nothing.
-A retried investigation writes into the same observation when the person retrying may comment on it, and otherwise into a new one; see [Observations](observations.md#investigations-write-into-an-observation).
+A retried investigation writes into the same observation when the person retrying can comment on it, and otherwise into a new one; see [Observations](observations.md#investigations-write-into-an-observation).
 
 A run that a server shutdown interrupts goes back to the queue and starts again, and one that a crash interrupts gets one more attempt.
 
@@ -620,6 +626,8 @@ A run that a server shutdown interrupts goes back to the queue and starts again,
 A chat is one row however many turns it has, with its title, an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
 
 On the Chats page:
+
+To manage your chats, follow these steps:
 
 1. Open `/chats`.
    A table lists all your chats with the columns Chat, Dashboard, Turns and Last message.
@@ -636,8 +644,8 @@ One about a dashboard you cannot see reads "A dashboard you cannot see".
 That includes one in another person's My Dashboards in the Everyone list.
 
 Admins also get **Mine** and **Everyone**.
-Everyone lists every person's chats with who started each one, by their last message only.
-It opens someone else's chat read only, with no composer and no actions, and its rows have no menu.
+**Everyone** lists every person's chats with who started each one, by their last message only.
+A chat there opens read only, with no composer and no actions, and its rows have no menu.
 
 The actions apply to the whole chat:
 
@@ -659,10 +667,10 @@ The Delete dialog says what stays, depending on what the chat left:
 - "Nothing else is removed."
 
 A conversation of several messages says how many messages go and names what they saved, such as `What they saved stays: the dashboard "Checkout health" and the observation "Slowest routes".`.
-It says "Nothing else is removed." when they saved nothing.
+The dialog says "Nothing else is removed." when they saved nothing.
 
-The Delete dialog also shows an unchecked **Also delete the observation "`<title>`"** for each observation the chat saved that you may delete.
-That needs Manage on its folder, or Edit if you started the observation.
+The Delete dialog also shows an unchecked **Also delete the observation "`<title>`"** for each observation the chat saved that you can delete.
+Deleting the observation needs Manage on its folder, or Edit if you started the observation.
 Checked, the dialog says the observation is deleted for everyone, with its blocks, discussion and published RCA revisions, and **Delete chat and observation** deletes it first and then deletes the chat.
 The two differ: the chat only leaves your lists and still opens from its link, while the observation is gone for good and cannot be undone.
 If the observation cannot be deleted, the chat is kept and the dialog says why.
@@ -696,7 +704,7 @@ Send a prompt from a terminal with `observe`:
 observe "checkout p99 latency, last 6h"
 ```
 
-It prints a line for each panel the build adds, as `Panel 3 of 8: Checkout p99 (timeseries)`, and ends with `Saved version 1  https://observe.example.com/d/<dashboard id>/<slug>`.
+The command prints a line for each panel the build adds, as `Panel 3 of 8: Checkout p99 (timeseries)`, and ends with `Saved version 1  https://observe.example.com/d/<dashboard id>/<slug>`.
 When the output is not a terminal, `Saved version 1` goes to the error stream and only the address to the output.
 With `--quiet`, only the address is printed.
 [CLI](cli.md#send-a-prompt) has the flags, such as `--dashboard`, `--revise`, `--chat` and `--new-chat`.
@@ -736,7 +744,7 @@ See [CLI](cli.md#your-requests) and [MCP](mcp.md).
 
 ### Start a chat in detail
 
-Type into the box and press Enter.
+Enter text in the box and press Enter.
 Its visible hint is "Ask a question or describe a dashboard, like: checkout health by pod, last 6h", and its accessible name is "Message the agent".
 Shift+Enter adds a line, and on a touch device Enter adds a line and the arrow button sends.
 Screen readers hear the box described as "Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands."; on a touch device it is left out.
@@ -744,11 +752,13 @@ Pressing `/` outside a text field moves the cursor to the box.
 
 #### Prompt rules
 
+A prompt follows these rules:
+
 - A prompt is 1 to 4000 characters, at least one of them visible, and cannot contain control or bidirectional-text characters; see [Text rules](../reference/text-rules.md).
 - The box shows "Ask a question or describe a dashboard first." when it is empty and "Use at most 4000 characters." when it is too long.
 - From 3600 characters a counter such as "3650 of 4000" appears in the box's bottom row, and turns red with "too long" past 4000.
 - A long message of yours, over 600 characters or 6 lines, is shown cut to 6 lines in the conversation with a **Show the whole message** button.
-- The up arrow, with the cursor at the start of the box, recalls your earlier prompts, newest first, and the down arrow steps back toward what you were typing.
+- The up arrow, with the cursor at the start of the box, recalls your earlier prompts, newest first, and the down arrow steps back toward what you were writing.
   The last 20 prompts are kept in this browser only, never on the server.
 
 #### Links that fill the box
@@ -767,10 +777,10 @@ For a dashboard you cannot comment on, the box says "You cannot ask about `<titl
 
 The box holds its text over one row of controls: the **Run kind** chip, who reads the message, the model and effort menu and a round send button.
 The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**, and opens a menu of the three.
-A kind this box does not offer is greyed out in the menu, and hovering it or moving to it with the arrow keys shows the reason in a tooltip, such as "Starting an investigation here needs the Editor role." or "Revise changes a dashboard, so it needs a chat about one."
+A kind this box does not offer is grayed out in the menu, and hovering it or moving to it with the arrow keys shows the reason in a tooltip, such as "Starting an investigation here needs the Editor role." or "Revise changes a dashboard, so it needs a chat about one."
   A screen reader reads the reason as the item's description.
 
-- **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
+- **Ask** asks a question, or on the Ask page and in a chat about nothing can build a dashboard.
 - **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
   It is not offered where `/investigate` is not offered.
 - **Revise** revises the dashboard the chat is about and ends in a proposal; it is offered only in a chat or on the Ask page with a dashboard.
@@ -780,7 +790,7 @@ A kind this box does not offer is greyed out in the menu, and hovering it or mov
   A message that starts with a change word, such as "add a panel for errors" or "could you remove the cpu panel", picks **Revise** where it is offered; a question that only mentions a change, such as "explain the change in error rate", does not.
   Other words leave the kind the box started on.
   The chip's title says "Inferred from your words. Choose another kind."
-- A kind you pick from the menu stays for that message, whatever you type next, and its title says "The kind you chose for this message".
+- A kind you pick from the menu stays for that message, whatever you enter next, and its title says "The kind you chose for this message".
   After a send the box goes back to the kind it started on.
 - Where only one kind is allowed, and while the Import chip is on, the box shows no chip.
 - On a phone the row keeps the chip, the **Model** menu (when there is a model or an effort to choose) and the send button, and leaves out who reads the message.
@@ -789,14 +799,14 @@ A kind this box does not offer is greyed out in the menu, and hovering it or mov
 #### Slash commands
 
 A slash command at the start of the box changes what the send does.
-Type the command and a space, and it takes effect.
+Enter the command and a space, and the command takes effect.
 
 | Command | Shows as | What the send does |
 | --- | --- | --- |
 | `/investigate` | **Investigate** picked in the box | Asks a question and answers in an observation, see [Investigate](investigate.md). |
 | `/import` | An Import chip | Imports a Grafana dashboard from a link or its JSON. |
 
-- While you type a command, a line under the box lists the matching commands and says "Type a space after the command to use it."
+- While you enter a command, a line under the box lists the matching commands and says "Type a space after the command to use it."
 - Remove the Import chip with its button, or press Backspace in the empty box.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
@@ -806,11 +816,11 @@ Type the command and a space, and it takes effect.
 
 #### Name things in the box
 
-Type `#` to name a thing in the workspace, and `@` in a comment box to mention a person or an agent.
+Enter `#` to name a thing in the workspace, and `@` in a comment box to mention a person or an agent.
 
-- `#` opens a list above the box of the services, dashboards, panels, datasources and saved searches whose names hold what you type after it, at most eight.
+- `#` opens a list above the box of the services, dashboards, panels, datasources and saved searches whose names hold what you enter after it, at most eight.
   Services come from your Tempo and Jaeger datasources, dashboards and saved searches from the workspace search, and panels from the dashboard the chat is about.
-- Up and Down choose, Enter or Tab inserts the name, and Escape closes the list and keeps what you typed.
+- Up and Down choose, Enter or Tab inserts the name, and Escape closes the list and keeps what you entered.
   A screen reader hears how many match and which one is chosen.
 - An inserted name, or a mention, shows as a token: a tinted name that Backspace or Delete removes whole.
   Copying it copies its name.
@@ -832,7 +842,7 @@ A time phrase in the box sets the time of the question.
 
 - The box understands "last hour", "past 15 minutes", "last 6 hours", "since 13:40", "since 9am", "today", "yesterday" and "yesterday 9 to 11".
 - The first phrase gets a dotted underline and a chip, such as "Last 1 hour", that takes the place of the page's time chip.
-- Click the phrase, or the chip's name, for a menu that changes it to another time or keeps it as plain text.
+- Select the phrase, or the chip's name, for a menu that changes it to another time or keeps it as plain text.
   The chip's remove button also keeps it as plain text, and the page's time chip comes back.
 - The message still sends as text, and the run looks at the phrase's window in place of the page's: "last hour" sends `now-1h` to `now`, and a clock time is read in your time zone.
   On a chart point, the phrase also takes the place of the point's window.
@@ -842,11 +852,13 @@ The box's context, its chips and tokens together, is read to a screen reader aft
 
 #### Controls, chips and examples
 
+The box has these controls:
+
 - The row under the text reads "Observe Agent · Only you", and beside the send button a quiet control names the model and its effort, for example "Sonnet 5.5 · High".
   It is a menu labelled "Model" with the current model and effort in its name, such as "Model: Sonnet 5.5, effort High".
   The menu groups the models by provider and, under them, shows an **Effort** slider with one stop for each effort the chosen model takes, named as Settings names them, such as "Low", "Medium", "High", "Extra high" and "Max".
   The chosen effort is named at the top right of the slider, the lowest and highest efforts under its ends, and a line under it says what the chosen effort means, such as "Balanced speed and depth.".
-  Click a stop or the track, drag the handle, or press the arrow keys, Home or End on it; Tab moves to it from the model list.
+  Select a stop or the track, drag the handle, or press the arrow keys, Home or End on it; Tab moves to it from the model list.
   A model without a price shows "No price"; it can still be picked, and its runs show no cost.
   When the server sets no default effort for a model, the slider starts on **Default** with no stop chosen, which sends no effort and leaves the choice to the server; **Use default** next to the effort's name goes back to it after you pick an effort.
   A model that takes one effort and has no default shows no slider, only a **Use** button named for that effort, such as **Use High**.
@@ -858,7 +870,7 @@ The box's context, its chips and tokens together, is read to a screen reader aft
   The menu lists every model each provider's key can use, which the server fetches from the provider, besides the ones an Admin types in `SLASHOBSERVE_LLM_MODELS`; an Admin can hide models (see [Models and providers](../operate/models-and-providers.md#fetched-model-lists)).
   With one model that takes no effort the control is not shown.
 - The send button turns teal once the box has text.
-- While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", sits next to the send button, which stays off until you type, and cancels it; see [Cancel a run](#cancel-a-run).
+- While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", sits next to the send button, which stays off until you enter text, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
 - On Home and the Ask page the row also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
@@ -877,7 +889,7 @@ A dashboard you can only view is never offered.
 
 #### Limits on requests
 
-Each person may have 3 chat requests queued or running that are not about a dashboard or an observation, and the instance 20.
+Each person can have 3 chat requests queued or running that are not about a dashboard or an observation, and the instance 20.
 These are a new dashboard, a question, and a follow-up in a chat with no dashboard.
 Revisions and questions about a dashboard do not count.
 Past that the server answers `429` with `too_many_requests` or `agent_busy`; wait for a request to finish.
@@ -922,7 +934,7 @@ Either rejects a panel whose query is invalid or returns no data, except for ale
 A panel or variable whose queries the save did not change and that only times out, such as a heavy panel over a longer time range, is saved as "Unverified" with the timeout as the reason instead of blocking the save, and so are the panels that read a variable that timed out.
 An untouched panel that returns no data after you lengthen the default time range is saved as "Unverified" too.
 The rejection comes back to the agent with the problem for each panel, and the agent fixes the draft and saves again.
-The agent may repair after a rejection, but the third rejected save in a row stops the run and the request fails.
+The agent can repair after a rejection, but the third rejected save in a row stops the run and the request fails.
 A save that finishes the dashboard ends the run.
 
 The server writes the version summary from the finished build, not from the agent's last save:
@@ -935,7 +947,7 @@ The server writes the version summary from the finished build, not from the agen
 
 #### Limits on a run
 
-Queries the agent runs while drafting are capped at 15 seconds, 200 series, 100,000 points and 1,000 rows, so a heavy query may fail where the saved panel would work.
+Queries the agent runs while drafting are capped at 15 seconds, 200 series, 100,000 points and 1,000 rows, so a heavy query might fail where the saved panel would work.
 
 A run has no cap on model calls and no time limit by default.
 It stops after three rejected saves in a row, when it stops making progress, or when the person who asked cancels it.
@@ -943,9 +955,9 @@ Reading past the limit of model calls without a save, or repeating a save, are e
 An administrator can set a time limit, a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`) and a limit of model calls (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`), and a run stops when it reaches any of them.
 When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with one sentence saying where it stopped when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
 
-When the agent answers a question after its reads were refused at its limit of model calls, the answer ends with a line saying reading stopped early and the counts may be partial.
+When the agent answers a question after its reads were refused at its limit of model calls, the answer ends with a line saying reading stopped early and the counts might be partial.
 The limit is twelve calls for a message in a chat with no dashboard or observation until it saves its first panel, and for an investigation or a question about a dashboard or an observation it depends on the kind of question, from twelve to thirty, unless `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` (6 to 60) sets one number for all of those.
-It is six calls for a revision and for each panel once a chat message has started building a dashboard.
+The limit is six calls for a revision and for each panel once a chat message has started building a dashboard.
 
 When a read timed out, its datasource did not answer or the server was too busy to ask it, and no later read of the same kind on that datasource succeeded, the answer ends with a line naming each datasource it could not check and why.
 A timeout is never read as no data.
@@ -967,13 +979,15 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 
 #### Chat fields in the API
 
+These fields and routes control a chat in the API:
+
 - `POST /observe` takes `chat_id` to ask the next turn of one of your chats.
 - `kind` `revise` with `dashboard_id` changes that dashboard; an `ask`, the default, only answers about it.
 - Every request carries its `chat_id`, the id of the chat's first request.
 - Without `chat_id` a new chat starts, except a `revise` on a dashboard, which joins your latest chat on that dashboard unless `new_chat` is true.
   `new_chat` matters only for a `revise` on a dashboard, because a private ask already starts its own chat.
 - `context` lists the things the message is about, up to 20 references, each with a `kind` (`dashboard`, `panel`, `observation`, `saved_search`, `datasource`, `service`, `time_range`, `person` or `agent`) and an `id`.
-  A panel names its dashboard as `parent_id`, a service may name its datasource there, and a `time_range` carries `from` and `to` instead of an id.
+  A panel names its dashboard as `parent_id`, a service can name its datasource there, and a `time_range` carries `from` and `to` instead of an id.
   A `person` is a user id and an `agent` is `observe`, one of your connections or a service account that takes runs, as an `@` mention names them; both are only pointers, and a person is kept only on a dashboard or observation they can also view.
   The server merges repeats, takes one `time_range` at most, and leaves out a reference you cannot read or that does not exist, the same way for both, and says how many in `context_dropped`.
   A malformed reference, such as an unknown `kind`, an id that is not a UUID, a bad time or more than 20 references, still answers 400 `invalid_request`.
@@ -995,16 +1009,16 @@ These reads run no model and only read datasources you can query; a datasource o
 
 `GET /api/v1/signals/services` lists the services every datasource you can read has seen over a window (`window`, 1 minute to 6 hours, default 1 hour), merged by name.
 Each service names the signals it was seen in (`metrics`, `traces`, `logs`) and the datasources that hold it, and the services seen in the most signals come first.
-It asks each source the way `GET /datasources/{uid}/services` does and shares that route's cache of about a minute, so asking again within a minute reads nothing new.
+The route asks each source the way `GET /datasources/{uid}/services` does and shares that route's cache of about a minute, so asking again within a minute reads nothing new.
 A source that does not answer within 8 seconds, or fails, is listed under `unavailable` with a fixed `code` and `message`, and the other sources still answer.
 At most 500 services come back, and `truncated` says when there were more.
 `signal` reads only logs, traces or metrics.
-You may have 2 of these reads in flight at once; a third answers 429.
+You can have 2 of these reads in flight at once; a third answers 429.
 
 #### What changed
 
 `GET /api/v1/signals/changed` lists the biggest moves per service in a window (`window`, 5 minutes to 24 hours, default 1 hour) against the window of the same length before it, such as `payments`, errors per minute, `up 6x`.
-It reads OpenTelemetry server spans from every source that can count them:
+The route reads OpenTelemetry server spans from every source that can count them:
 
 - the Collector's span metrics in Prometheus (`traces_span_metrics_calls_total` and its duration histogram, with the `service_name`, `span_kind` and `status_code` labels),
 - the `otel_traces` table in ClickHouse,
@@ -1073,18 +1087,18 @@ Change it once and every later run in the chat uses it.
 - The window is a `from` and `to` pair, relative like `now-1h` or epoch milliseconds, at most 400 days long.
   It is kept as you gave it and resolved again when each run starts, so `now-1h` always means the hour before that run.
 - `time_zone` is the IANA zone the answers write times in, such as `Asia/Kolkata`.
-- `as_of` replays a past moment: every relative time resolves to it, and only Admins may set it, as for a single request.
+- `as_of` replays a past moment: every relative time resolves to it, and only Admins can set it, as for a single request.
 - `datasource_uids` limits the agent to those datasources.
   Each must be one you can read, and the agent's data tools refuse any other with `out_of_scope_datasource`.
   `list_datasources`, `list_services` and the run's brief list only these, so the agent never sees the others.
   Empty means every datasource you can read; datasources only Admins can query stay refused for everyone else as before.
 - `services` names the services the agent is told to focus on; the run's brief carries them, and the built-in agent reads their data first.
-  The agent may still read others when the question needs them, and says so.
+  The agent can still read others when the question needs them, and says so.
 
 A question on Home, or in a chat about nothing, takes the window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range.
 
 Set or clear the scope with `PUT /api/v1/chats/{id}/scope`; the body replaces the whole scope, and an empty object clears it.
-Only the chat's owner may change it.
+Only the chat's owner can change it.
 The first request of a new chat gives the chat that request's scope.
 A later request takes, for each part it does not send itself, the chat's value, except that a `revise` takes no window and no `as_of`.
 Each run records the scope it ran with as `scope`, so a reader sees what it was about even after the chat's scope changes, and the chat returns its own as `scope`.
@@ -1109,9 +1123,9 @@ When both runs kept an evidence chart with the same single query, Compare draws 
 The button shows only when the run offers `rerun`.
 
 Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `time_zone`; whatever you leave out keeps the original's value, and its datasources and services always stay.
-`as_of: null` runs the question on the live clock, and only Admins may set a replay time.
+`as_of: null` runs the question on the live clock, and only Admins can set a replay time.
 
-- Only the person who asked may re-run, once the run has finished, and only an ask from Home or a chat, or an investigation; a revise, a suggestion and an ask in a comment thread cannot be re-run.
+- Only the person who asked can re-run, once the run has finished, and only an ask from Home or a chat, or an investigation; a revise, a suggestion and an ask in a comment thread cannot be re-run.
   The run's `allowed_actions` lists `rerun` when it can.
 - The re-run is a new run in the same chat with the same prompt and kind, and it counts against the same limits as any other request.
 - Every re-run names the question's first run as `rerun_of`, so a question has one root however many times you re-run it or its re-runs.
@@ -1121,7 +1135,7 @@ Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `t
 ### In the dashboard's Chat tab
 
 A dashboard's side panel has a **Chat** tab next to **Activity**, which shows your own chats about that dashboard.
-It opens your latest chat about the dashboard and names it in the address as `tab=chat&chat=<chat id>`, so the chat stays open when a turn in another chat makes that one the latest.
+The tab opens your latest chat about the dashboard and names it in the address as `tab=chat&chat=<chat id>`, so the chat stays open when a turn in another chat makes that one the latest.
 
 - The select at its top lists up to 50 of your chats on this dashboard, newest first, each with the time of its last message and its number of turns.
 - **All your chats** opens the Chats page filtered to this dashboard.
@@ -1139,6 +1153,8 @@ They show when you can ask the agent and are not shown on the chat page.
 ### From the dashboard's activity pane
 
 You can also send a follow-up from the dashboard's activity pane.
+
+To send a follow-up from the activity pane, follow these steps:
 
 1. Write the change in "Comment or request".
 2. Either mention `@observe`, or choose the "To: everyone here" chip at the top of the box so it reads "To: Observe Agent".
@@ -1198,7 +1214,7 @@ Its page is read only: it offers nothing to copy, retry or ask again, and has no
 #### Audit events for reads
 
 Every read of a chat or a request, yours included, is recorded in the audit trail, in the web app, over MCP and with the CLI.
-It is recorded as `chat.view` or `run.view` with the owner's id as `owner_id`.
+The server records it as `chat.view` or `run.view` with the owner's id as `owner_id`.
 A list of chats or requests is recorded as one `chat.list` or `run.list` with `scope` (`mine` or `all`, and `dashboard` for the list of a dashboard's requests) in its data, never one event per row.
 Each is recorded once per reader and chat, request or list in 10 minutes, so a page that polls adds no events.
 A refused read is recorded every time.
@@ -1211,7 +1227,7 @@ Any other run, an Admin's included, is not offered those datasources, and a quer
 
 The same holds for what is stored in a folder only Admins can read.
 A run that writes where others read sees no such folder, so its dashboards, panels, annotations and observations answer `not_found`, and they are left out of its lists.
-A run that may read them is marked when a tool returns one: reading a dashboard, its panels or its annotations, or reading an observation.
+A run that can read them is marked when a tool returns one: reading a dashboard, its panels or its annotations, or reading an observation.
 
 `list_services` with no `datasource` leaves out the datasources only Admins can query, so it marks nothing.
 Naming one of them reads it and marks the run.
@@ -1259,8 +1275,8 @@ The same refusal reaches MCP tools and the CLI.
 #### Answers about Admin-only content
 
 An answer about a dashboard or observation that sits in a folder only Admins can read is kept the same way when the answer is placed, even when its run read nothing only Admins can query.
-It may go into that dashboard's or observation's own threads and page, or into a folder only Admins can read.
-It is refused with `409 restricted_answer` anywhere else, and saving it as an observation files it in that folder.
+The answer can go into that dashboard's or observation's own threads and page, or into a folder only Admins can read.
+The server refuses it with `409 restricted_answer` anywhere else, and saving it as an observation files it in that folder.
 The observation an ask's answer was saved into is not what the ask is about, so its folder keeps nothing.
 The observation an investigation opened for itself does keep its answer.
 
@@ -1300,7 +1316,7 @@ The observation is made by **Create observation** or by an investigation that op
 Renaming the chat renames the observation, and renaming the observation renames the chat.
 This holds in the web app, the API, the CLI and MCP alike, and both lists show the new title at once.
 
-- When you may not edit the observation, the chat is still renamed and a note says "The observation made from this chat keeps its title, because you cannot edit it."
+- When you can't edit the observation, the chat is still renamed and a note says "The observation made from this chat keeps its title, because you cannot edit it."
   An observation you cannot open is left alone and never named.
 - When someone other than the person who started the chat renames the observation, the chat keeps its title and the note says so.
 - Titles stay apart for a chat with two or more observations, a chat on a dashboard, a later turn's own title, and an observation not made from a chat.
@@ -1309,6 +1325,8 @@ Over MCP, `chat_rename` in the result of `update_observation` is `renamed`, or `
 `rename_run` on that chat's first run renames the observation and answers `observation_rename` the same way.
 
 ### What the agent cannot do
+
+The agent can't do the following:
 
 - **Use a datasource that is not configured or not healthy**, or names it did not discover.
 - **Change a dashboard you cannot edit.** It cannot reach folders you have no Edit access to.
@@ -1364,13 +1382,13 @@ Close the sheet with its close button, by swiping it down or with Escape.
 
 While the workspace has no datasource you can read, the scope bar on Home, the Ask page and in a chat reads "Datasources none yet", and a card reads "Nothing to observe yet": the agent answers only from your datasources, and connecting one fills in the scope bar.
 On Home and the Ask page the card sits under "What do you want to see?".
-The card offers each way in that you may take, side by side:
+The card offers each way in that you can take, side by side:
 
 - **Add a datasource**, the main button, opens Datasources, for an Admin; anyone else is told to ask an Admin.
 - **Import** opens [Import from Grafana](import-grafana.md), for Editors and Admins; the dashboard's datasources are matched by name once they are added.
 - **Connect an agent** opens Agents to connect Claude Code, Cursor or another MCP client, which acts as you.
 
-It also points to `make demo`, which starts the Astronomy Shop with every datasource wired (see [Demo](../operate/demo.md)).
+The card also points to `make demo`, which starts the Astronomy Shop with every datasource wired (see [Demo](../operate/demo.md)).
 Until then the Ask box is closed, with the placeholder "Add a datasource to ask. The agent will not answer from memory.", and the example prompts are hidden.
 The card goes away and the box opens as soon as one datasource is listed.
 
@@ -1394,9 +1412,11 @@ Pins are made in the web app only; over HTTP, `GET /api/v1/chats/{id}/pins` list
 
 **Ask about this chart** in a panel's **Evidence actions** opens a side panel where you write a question about that panel.
 **Ask** sends it as your next turn in this chat, starting with the panel's label, title, window and first query, so the agent knows which evidence you mean, such as `About evidence E1 "Checkout 5xx per minute" of your answer above`.
-It is offered in your own chat while no turn is running, and the answer arrives in the chat like any follow-up.
+**Ask about this chart** is offered in your own chat while no turn is running, and the answer arrives in the chat like any follow-up.
 
 ## See also
+
+These pages cover related tasks:
 
 - [Home](home.md) and [Ask and comment on a dashboard](ask-and-comment.md) start a chat from the app.
 - [Investigate](investigate.md) asks a question and keeps the finding.
