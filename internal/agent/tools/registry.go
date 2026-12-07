@@ -88,7 +88,7 @@ func FailureCode(err error) string {
 	return FailureToolFailed
 }
 
-var resultLimits = map[string]int{nameGetDashboard: MaxModelSpecBytes, nameGetSpecGuide: maxSpecGuideBytes, nameUpdateDashboard: maxSuggestResult, nameGetPanels: MaxModelSpecBytes, nameUpdatePanels: maxSuggestResult, nameGetRunBrief: maxBriefBytes, nameGetProposal: MaxModelSpecBytes, nameReadSeries: maxReadSeriesBytes + 8<<10}
+var resultLimits = map[string]int{nameGetDashboard: MaxModelSpecBytes, nameGetSpecGuide: maxSpecGuideBytes, nameUpdateDashboard: maxSuggestResult, nameGetPanels: MaxModelSpecBytes, nameUpdatePanels: maxSuggestResult, nameGetRunBrief: maxBriefBytes, nameGetProposal: MaxModelSpecBytes, nameReadSeries: maxReadSeriesBytes + 8<<10, nameClaimDraft: maxDraftJobBytes, nameFinishDraft: maxDraftJobBytes}
 
 const defaultNarrowing = "narrow the request"
 
@@ -602,10 +602,7 @@ func (r *Registry) capped(ctx context.Context, name string, res Result) (Result,
 	if err != nil {
 		return Result{}, fmt.Errorf("tool %s: %w: marshal result: %w", name, ErrInvariant, err)
 	}
-	limit := maxContentBytes
-	if l, ok := resultLimits[name]; ok {
-		limit = l
-	}
+	limit := resultLimit(name)
 	if len(body) <= limit {
 		return res, nil
 	}
@@ -615,6 +612,13 @@ func (r *Registry) capped(ctx context.Context, name string, res Result) (Result,
 	}
 	r.deps.Logger.ErrorContext(ctx, "agent tool result too large", slog.String("tool", name), slog.Int("bytes", len(body)))
 	return tooLarge(name, len(body), limit)
+}
+
+func resultLimit(name string) int {
+	if l, ok := resultLimits[name]; ok {
+		return l
+	}
+	return maxContentBytes
 }
 
 func trimmedSave(content any, limit int) (any, bool) {
