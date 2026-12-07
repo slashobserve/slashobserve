@@ -35,6 +35,7 @@ const (
 	MaxPreviousBytes     = 128 << 10
 	maxFactsLines        = 80
 	maxFactBytes         = 160
+	maxDraftJobBytes     = MaxPreviousBytes + 128<<10
 	lastDraftTurnNote    = "\nThis is your last turn: call submit_agent with a fixed draft, or cannot_draft_agent."
 	draftStillFails      = "The drafted agent still fails after one correction: "
 
