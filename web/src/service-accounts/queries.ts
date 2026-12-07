@@ -38,6 +38,8 @@ export function serviceAccountKeysQuery(accountId: string) {
         })
         .then(unwrap),
     select: (data) => data.items,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   })
 }
 
