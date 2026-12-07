@@ -2,6 +2,7 @@
 title: Audit queries
 description: How to search, count, export and follow the audit trail over the CLI, API and MCP, with the query forms, the event fields, the data of each event, the window and the limits.
 ---
+
 This page is a reference for searching, counting, exporting and following the audit trail over the CLI, the API and MCP.
 It lists the query forms, the event fields, the data of each event, the window and the limits.
 The audit trail records every sign-in, read, change, agent tool call and refusal, with who did it, through what, to what and how it ended.
@@ -79,6 +80,7 @@ Events also carry `seq` and `data`, which a query cannot name.
 An event's `data` holds fields that belong to its action and that a query cannot name.
 Read them from a result.
 The server keeps only the fields an action declares, and no event holds a message body, a prompt or an answer.
+This table lists the `data` fields of each action:
 
 | Action | Data | What it holds |
 | ------ | ---- | ------------- |
@@ -133,7 +135,7 @@ Who can see a run is recorded by the `run.share` and `run.withdraw` events inste
 
 ## How reads of the trail are recorded
 
-Searching, exporting and opening the stream are recorded as `audit.search` or `audit.export`.
+The server records searching, exporting and opening the stream as `audit.search` or `audit.export`.
 The event holds the query as sent, with known secrets masked, cut at 4 KiB and marked `[truncated]`.
 It also holds the query's form, the window and the row count.
 
@@ -203,6 +205,7 @@ Repeated refusals are folded so an attack cannot flood the trail.
 ## Window and limits
 
 Every read covers a window from `since`, inclusive, to `until`, exclusive.
+These rules and limits apply to every read:
 
 | Item | Rule |
 | --- | --- |
@@ -238,13 +241,13 @@ Each read runs in a read-only transaction.
 
 The aggregate endpoint runs `aggs` with these limits:
 
-- bucket aggregations are `date_histogram` and `terms`, up to three levels with one bucket aggregation per level;
-- metrics are `cardinality`, `value_count`, `min`, `max`, `avg`, `sum` and `percentiles`;
-- a body holds at most 50 aggregations;
-- a `terms` size is a whole number from 1 to 1000, 10 by default, and the sizes of nested levels multiply to at most 1000 groups;
-- `percentiles` takes 1 to 20 percents between 0 and 100;
-- a `date_histogram` interval is at most 366 days, and the window holds at most 11,000 of its buckets;
-- an aggregation whose buckets would make more than 100,000 rows is refused with the reason.
+- Bucket aggregations are `date_histogram` and `terms`, up to three levels with one bucket aggregation per level.
+- Metrics are `cardinality`, `value_count`, `min`, `max`, `avg`, `sum` and `percentiles`.
+- A body holds at most 50 aggregations.
+- A `terms` size is a whole number from 1 to 1000, 10 by default, and the sizes of nested levels multiply to at most 1000 groups.
+- `percentiles` takes 1 to 20 percents between 0 and 100.
+- A `date_histogram` interval is at most 366 days, and the window holds at most 11,000 of its buckets.
+- The server refuses an aggregation whose buckets would make more than 100,000 rows, and gives the reason.
 
 The `query` of a Query DSL body takes `bool` (`must`, `filter`, `should`, `must_not`), `term`, `terms`, `match`, `match_phrase`, `range`, `wildcard`, `exists`, `multi_match`, `query_string`, `match_all` and `match_none`.
 
@@ -265,13 +268,15 @@ The `query` of a Query DSL body takes `bool` (`must`, `filter`, `should`, `must_
   It ends the stream with a `forbidden` frame (`forbidden_role`) once they are not.
   It also ends the stream at shutdown and after 30 minutes, and a client reconnects from its last id.
   Before those ends it sends a last `closed` frame whose data is `{"reason": "<reason>"}`: `stopping` when the server stops, `lifetime`, `check_failed` when it could not check the caller twice in a row, or `read_failed` when it could not read the trail.
-- A caller may hold 5 audit streams and a server 20.
+- A caller can hold 5 audit streams and a server 20.
   One more answers 429 `too_many_streams`, and its `reason` is `per_caller` for a caller over its limit and `server_capacity` for a server over its limit.
 - Each stream reads the trail every 2 seconds, one read at a time, under a 5 second statement timeout.
   A stream whose read times out twice in a row ends with an `error` frame (`query_too_expensive`) saying the query is too expensive to follow.
   Narrow the query or search instead.
 
 ## API, MCP and the CLI
+
+Each read has a route in the API, a tool in MCP and a command in the CLI:
 
 | Read | API | MCP | CLI |
 | ---- | --- | --- | --- |
@@ -288,6 +293,7 @@ The filter is the `q` parameter of the API, the `query` argument of the MCP tool
 The window is `since` and `until` in the API and `--from` and `--to` in the CLI.
 Every route answers 403 `forbidden_role` to a caller below Admin.
 No route or tool changes or deletes an audit event.
+In a multi-workspace install, `observe audit search --install` and `observe audit show --install` read the install's own trail; see [Install events](../operate/audit.md#install-events).
 
 ## The audit datasource
 
@@ -358,6 +364,7 @@ client_ip:10.4.0.0/16 and initiator:agent
 
 Lucene, after a `lucene:` prefix, uses `AND`, `OR`, `NOT`, `+` and `-`, ranges in brackets and wildcards at the end of a word.
 Fuzzy and proximity searches are refused.
+These are examples of Lucene queries:
 
 ```text
 lucene: outcome:denied AND origin:(mcp OR cli)
@@ -366,6 +373,7 @@ lucene: occurred_at:[2026-11-01 TO 2026-11-08}
 ```
 
 The Query DSL is a JSON body that starts with `{`, with an optional `query`, `size` (the page size of a search) and `aggs`.
+This is an example of a Query DSL body:
 
 ```json
 {"query": {"bool": {"filter": [{"term": {"outcome": "denied"}}, {"range": {"status": {"gte": 400}}}]}}, "size": 50}
@@ -389,7 +397,7 @@ A query that names an unknown field says which valid fields are nearest to it.
 
 ## Search the trail
 
-In the web app, choose **Audit**, then **Log**; see [Audit log](../use/activity.md#audit-log).
+In the web app, select **Audit**, then **Log**; see [Audit log](../use/activity.md#audit-log).
 To search from a terminal or a script, use the CLI, the HTTP API or MCP.
 All three read through the same server code and need an Admin credential.
 
@@ -404,8 +412,10 @@ All three read through the same server code and need an Admin credential.
 3. Open one event with the other events of its request and run:
 
    ```sh
-   observe audit show <event id>
+   observe audit show EVENT_ID
    ```
+
+   Replace `EVENT_ID` with the `id` of an event from the search.
 
 4. For the raw JSON, call the HTTP API:
 
@@ -463,7 +473,7 @@ An agent pages the same events with `search_audit_events`.
 
 ## Follow new events
 
-`GET /api/v1/audit/stream?q=<query>` is a server-sent event stream.
+`GET /api/v1/audit/stream?q=QUERY` is a server-sent event stream, where `QUERY` is the query text.
 It takes the same query text as a search and no window.
 It sends each event that matches the query and is recorded after it opens, in the order the events committed.
 The CLI does the same:
