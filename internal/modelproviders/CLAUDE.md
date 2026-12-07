@@ -1,0 +1,11 @@
+# Model providers
+
+The one writer of `model_providers` and `model_provider_lists`: an Admin's extra model providers per workspace, and the model list fetched for each (for the environment provider under the key `environment`).
+The `SLASHOBSERVE_LLM_*` provider is never stored and stays every workspace's default.
+
+- Lists are fetched only through the `modellists` queue and the harness, never by the server.
+- A key is sealed with `sealed.PurposeModelProviderKey` and opened only by `ProviderSettings` at claim and by `requestOf` in `lists.go` for a list request; no response, log line or audit entry carries it, and `TestAProviderKeyNeverLeavesTheServer` greps for it.
+- A base URL is checked at save and again at claim; there is no dial-time or DNS-rebinding guard, because the harness dials the provider itself.
+- `Provision` keeps the rows with `provisioned` true in step with the model providers file at each start, in the workspace's own transaction.
+  It never touches a row added in the app, refuses a uid or label such a row holds or two entries share, checks each base URL as `Create` does, parks the label of a row it renames so labels may swap or chain, reseals a key only at start, and applies a dropped model even while something names it (one warning at start counts the saved agents and triggers).
+  `Update` and `Delete` answer 409 `provisioned` for its rows (`TestAProvisionedKeyNeverLeavesTheServer`).

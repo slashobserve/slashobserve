@@ -1,0 +1,9 @@
+# Workspace secret keys
+
+`Keyring` is the `Sealer` every caller gets: each workspace's data key, sealed by the install key in `workspace_secret_keys`, found from the context's workspace.
+Callers hold a `sealed.Sealer`, never a key.
+
+- `Ensure` makes and caches a workspace's active key and must run for every served workspace before anything seals, because `Seal` reads only the cache and never touches the database (callers seal inside their own transactions).
+- `Reseal` and `Rotate` re-seal stored secrets, reading the active key inside each table's locked transaction.
+- A lookup failure is `sealed.ErrKeyLookup`, never `ErrUnreadable`: callers retry or skip and never record it as lost credentials.
+- A new sealed column needs an entry in `columns` in `reseal.go` (`TestEverySealedPurposeIsResealed`).
