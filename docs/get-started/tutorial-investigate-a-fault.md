@@ -6,8 +6,8 @@ description: Switch on a payment fault in the demo shop, see it on the dashboard
 ## Overview
 
 In this tutorial, you break the demo shop on purpose and find out why with the built-in agent.
-It is intended for someone who has the demo running and a model connected, and who wants to see an investigation from the first symptom to a saved answer.
-It assumes you know what a dashboard is and have signed in to the demo once.
+This tutorial is for someone who has the demo running and a model connected, and who wants to see an investigation from the first symptom to a saved answer.
+It assumes that you know what a dashboard is and have signed in to the demo once.
 
 By the end of this tutorial, you can:
 
@@ -19,7 +19,7 @@ By the end of this tutorial, you can:
 ## Background
 
 The demo is the OpenTelemetry Astronomy Shop beside a SlashObserve server that reads its telemetry.
-A fault is a feature flag in the shop: switching on `paymentFailure` makes the `payment` service fail that share of the charges.
+A fault is a feature flag in the shop: when you switch on `paymentFailure`, the `payment` service fails that share of the charges.
 [The demo](../operate/demo.md#faults) lists every flag.
 
 An investigation asks the agent a question instead of asking it for a dashboard.
@@ -28,14 +28,16 @@ A finding asked from a chat stays private to you until you save it as an observa
 
 ## Before you start
 
+You need the following:
+
 - The demo running at http://localhost:8080, started with `make demo`; the [quick start](quick-start.md) shows how.
-- A model provider set before `make demo`, because the agent answers prompts only with one; see [Turn on the agent](../operate/demo.md#turn-on-the-agent).
+- A model provider set before `make demo`, because the agent answers prompts only with a model; see [Turn on the agent](../operate/demo.md#turn-on-the-agent).
 - A sign-in as `admin@example.com` with the password `password`.
-- The dashboard **Astronomy Shop overview** in the folder Demo, which appears a few minutes after the start.
+- The dashboard **Astronomy Shop overview** in the **Demo** folder, which appears a few minutes after the start.
 
 ## Look at the healthy shop
 
-1. Open **Astronomy Shop overview** in the folder Demo.
+1. Open **Astronomy Shop overview** in the **Demo** folder.
 2. Find three places that report on payments: the **Payment errors** stat, the **Error ratio by service** chart and the **Payment charges per minute by outcome** chart.
 3. Note what they show now, so you can compare after the fault.
 
@@ -59,16 +61,16 @@ To see every flag with its current variant, run `make demo-fault` with no flag.
 
 ## Ask the agent why
 
-1. Open Home at `/`.
-2. Type `/investigate`, a space, and your question, with the window you care about:
+1. Open **Home** at `/`.
+2. Enter `/investigate`, a space, and your question, with the window that you care about:
 
    ```text
    /investigate why are payments failing in the last 15 minutes
    ```
 
-   **Investigate** is picked in the box's bottom row.
-3. Press Enter.
-   The page opens a chat for the question, and the turn shows its steps like a build, with the status "Investigating" while it runs.
+   The box's bottom row selects **Investigate**.
+3. Press **Enter**.
+   The page opens a chat for the question, and the turn shows its steps like a build, with the status "Investigating" while the run lasts.
 
 The agent reads your datasources with its read tools, which in the demo are `prom`, `ch`, `loki`, `tempo` and `jaeger`.
 
@@ -80,8 +82,8 @@ When the run ends, the turn shows the answer: the conclusion, the evidence panel
    The agent's wording depends on the model, so judge it against the evidence panels, not by its text alone.
 2. Look at the evidence panels.
    They always show the finding's own window, not the dashboard's current range.
-3. Choose **Open in Explore** on a panel.
-   Its query opens on its datasource over that window in Metrics, Logs or Traces, so you can change it and check the answer yourself.
+3. On a panel, select **Open in Explore**.
+   The panel's query opens on its datasource over that window in Metrics, Logs or Traces, so you can change the query and check the answer yourself.
 
 If the agent ends without a finding, the turn says where the run stopped and offers **Try again**.
 A narrower question that names the service and the time range usually helps; [Troubleshooting](../operate/troubleshooting.md#an-investigation-ends-without-a-finding) lists the other causes.
@@ -90,8 +92,8 @@ A narrower question that names the service and the time range usually helps; [Tr
 
 The finding from a chat is private to you until you save it.
 
-1. Choose **Create observation** on the answer.
-   It saves the finding as an observation in your default folder, a page you can open at `/o/<id>`.
+1. On the answer, select **Create observation**.
+   The app saves the finding as an observation in your default folder, a page that you can open at `/o/<id>`.
 2. Open the observation to see the conclusion and the evidence panels as blocks, and the discussion pane beside them.
 
 From the observation you can add text and panels, ask the agent more in its discussion, and move it to a shared folder; see [Observations](../use/observations.md).
@@ -105,7 +107,7 @@ From the observation you can add text and panels, ask the agent more in its disc
    ```
 
 2. Wait a minute, then reload the dashboard.
-   The error spans fall back to none a minute after you switch the flag off.
+   The error spans stop a minute after you switch the flag off.
 
 To set every flag back to the variant of the upstream release, run `make demo-fault-reset`.
 

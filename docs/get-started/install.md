@@ -7,10 +7,12 @@ This installation guide shows how to run SlashObserve from its container image, 
 To try it on your own machine first, use the [quick start](quick-start.md) instead.
 
 SlashObserve is under active development, and releases before 1.0 can include breaking changes.
-A release that has any lists them under "Breaking changes" in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md).
-Read that part before you move to a newer version.
+A release with breaking changes lists them under "Breaking changes" in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md).
+Read that section before you move to a newer version.
 
 ## Installation types
+
+Choose the installation type that fits your environment:
 
 | Type | Description | More information |
 | --- | --- | --- |
@@ -21,6 +23,8 @@ Read that part before you move to a newer version.
 | `observe` CLI | The command line client, installed apart from the server. | [Install the CLI](#install-the-cli) |
 
 ## System requirements
+
+The requirements depend on the component.
 
 ### Server
 
@@ -45,7 +49,7 @@ Read that part before you move to a newer version.
 - Prometheus, ClickHouse, Loki, Tempo, Jaeger, Elasticsearch or OpenSearch servers to read.
   Elasticsearch needs 8.x or 9.x, OpenSearch 2.x or 3.x, and Jaeger 2.21 or later.
 - A model provider, such as an Anthropic key or an OpenAI-compatible server, for the built-in agent.
-  Without one the server runs with the agent off; see [Run without the built-in agent](#run-without-the-built-in-agent).
+  Without a provider, the server runs with the agent off; see [Run without the built-in agent](#run-without-the-built-in-agent).
 
 ### CLI
 
@@ -53,12 +57,12 @@ The `observe` releases are built for macOS, Linux and Windows on `amd64` and `ar
 
 ## Before you begin
 
-Before you deploy with Docker, have:
+Before you deploy with Docker, make sure that you have the following:
 
 - Docker.
 - A Postgres database and its connection string.
 - An OIDC client from your identity provider (its issuer URL, client ID and client secret).
-  Register `<public url>/api/v1/auth/callback` as the client's redirect URI; [Sign-in with OIDC](../connect/oidc.md) has the rest of the setup.
+  Register `PUBLIC_URL/api/v1/auth/callback` as the client's redirect URI, where `PUBLIC_URL` is the public address of the server; [Sign-in with OIDC](../connect/oidc.md) has the rest of the setup.
 - A public address for the server, served by a reverse proxy that terminates TLS; see [Put TLS in front](../operate/production.md#put-tls-in-front).
 
 ## Deploy with Docker
@@ -73,27 +77,36 @@ Before you deploy with Docker, have:
 
 3. Write the settings to an env file such as `slashobserve.env`.
    Docker's `--env-file` takes `NAME=value` lines with no quoting.
-   Replace each value in angle brackets with your own.
+   Replace each placeholder in uppercase with your own value.
 
    ```text
-   SLASHOBSERVE_DATABASE_URL=postgres://slashobserve:<password>@<postgres-host>:5432/slashobserve?sslmode=require
+   SLASHOBSERVE_DATABASE_URL=postgres://slashobserve:DATABASE_PASSWORD@POSTGRES_HOST:5432/slashobserve?sslmode=require
    SLASHOBSERVE_PUBLIC_URL=https://observe.example.com
    SLASHOBSERVE_OIDC_ISSUER_URL=https://idp.example.com
    SLASHOBSERVE_OIDC_CLIENT_ID=slashobserve
-   SLASHOBSERVE_OIDC_CLIENT_SECRET=<client secret>
+   SLASHOBSERVE_OIDC_CLIENT_SECRET=CLIENT_SECRET
    SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS=example.com
    SLASHOBSERVE_ADMIN_EMAILS=you@example.com
-   SLASHOBSERVE_SECRET_KEY=<output of openssl rand -hex 32>
+   SLASHOBSERVE_SECRET_KEY=SECRET_KEY
    SLASHOBSERVE_DATASOURCES_FILE=/etc/slashobserve/datasources.yaml
    SLASHOBSERVE_LLM_PROVIDER=anthropic
-   SLASHOBSERVE_LLM_API_KEY=<Anthropic API key>
+   SLASHOBSERVE_LLM_API_KEY=ANTHROPIC_API_KEY
    ```
+
+   The placeholders stand for these values:
+
+   - `DATABASE_PASSWORD`: the password of the Postgres user.
+   - `POSTGRES_HOST`: the host name of your Postgres server.
+   - `CLIENT_SECRET`: the client secret from your identity provider.
+   - `SECRET_KEY`: the output of `openssl rand -hex 32`.
+   - `ANTHROPIC_API_KEY`: your Anthropic API key.
 
    Only the database URL, the public URL, the three OIDC settings and the allowed domains are required.
    [Settings in the example](#settings-in-the-example) says what each one does.
 
-4. Optionally write a [datasources file](../reference/datasources-file.md), then start the container.
+4. Optional: write a [datasources file](../reference/datasources-file.md).
    An Admin can also add datasources in the app instead; see [Add datasources in the app](../connect/datasources-in-the-app.md).
+5. Start the container:
 
    ```sh
    docker run -d --name slashobserve --restart unless-stopped \
@@ -129,24 +142,25 @@ See [Upgrades and backups](../operate/upgrades-and-backups.md) before you do.
 
 Releases after 0.1.6 sign the image with [cosign](https://docs.sigstore.dev/cosign/) in keyless mode.
 The release workflow signs the image's digest with its GitHub identity, and the signature is recorded in the public Sigstore transparency log.
-Check a release tag before you deploy it, with cosign 3 or newer:
+Check a release tag before you deploy it, with cosign 3 or newer, by running this command:
 
 ```sh
-cosign verify ghcr.io/slashobserve/slashobserve:<version> \
-  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v<version> \
+cosign verify ghcr.io/slashobserve/slashobserve:VERSION \
+  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/vVERSION \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-A tag that was not signed by that workflow at that release fails the check.
-Deploy by the digest the check prints, `ghcr.io/slashobserve/slashobserve@sha256:<digest>`, so the image cannot change after you checked it.
+Replace `VERSION` with the release version.
+The check fails when that workflow didn't sign the tag at that release.
+Deploy by the digest that the check prints, `ghcr.io/slashobserve/slashobserve@sha256:DIGEST`, so the image can't change after you check it.
 
 The image also carries an SPDX software bill of materials and a build provenance attestation for each platform.
 The signature covers both, because they are part of the signed image index.
-Read them with Docker Buildx:
+Read them with Docker Buildx, using the same `VERSION`:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/slashobserve/slashobserve:<version> --format '{{ json .SBOM }}'
-docker buildx imagetools inspect ghcr.io/slashobserve/slashobserve:<version> --format '{{ json .Provenance }}'
+docker buildx imagetools inspect ghcr.io/slashobserve/slashobserve:VERSION --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/slashobserve/slashobserve:VERSION --format '{{ json .Provenance }}'
 ```
 
 To verify the `observe` CLI, see [Install by hand or build from source](../use/cli.md#install-by-hand-or-build-from-source).
@@ -159,8 +173,8 @@ To verify the `observe` CLI, see [Install by hand or build from source](../use/c
 ## Run with no browser sign-in
 
 A server that only scripts and benchmark harnesses use can leave out the OIDC settings and the allowed domains.
-Leave all three OIDC settings unset, because setting only some of them is refused at start.
-The settings that only browser sign-in reads are refused too, `SLASHOBSERVE_ADMIN_EMAILS` among them.
+Leave all three OIDC settings unset, because the server refuses to start when only some of them are set.
+The server also refuses the settings that only browser sign-in reads, `SLASHOBSERVE_ADMIN_EMAILS` among them.
 [Run with no browser sign-in](../operate/service-account-keys.md#run-with-no-browser-sign-in) has the details.
 
 ## Run without the built-in agent
@@ -172,7 +186,7 @@ To turn the agent on, see [LLM providers](../connect/llm-providers.md).
 ## Install the CLI
 
 The `observe` command line client installs separately, with one line on macOS and Linux.
-See [CLI](../use/cli.md#install).
+For the steps, see [CLI](../use/cli.md#install).
 
 ## Post installation
 
@@ -192,6 +206,8 @@ See [CLI](../use/cli.md#install).
 
 ### Settings in the example
 
+The env file in the example sets these values:
+
 | Setting | Required | What it does |
 | --- | --- | --- |
 | `SLASHOBSERVE_DATABASE_URL` | Yes | The Postgres connection string. |
@@ -199,7 +215,7 @@ See [CLI](../use/cli.md#install).
 | `SLASHOBSERVE_OIDC_ISSUER_URL` | Yes | Your identity provider's issuer URL. |
 | `SLASHOBSERVE_OIDC_CLIENT_ID` | Yes | The OIDC client ID. |
 | `SLASHOBSERVE_OIDC_CLIENT_SECRET` | Yes | The OIDC client secret. |
-| `SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS` | Yes | The email domains that may sign in. |
+| `SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS` | Yes | The email domains that can sign in. |
 | `SLASHOBSERVE_ADMIN_EMAILS` | No | Addresses that become Admin. |
 | `SLASHOBSERVE_SECRET_KEY` | No | Encrypts the secrets the server stores. |
 | `SLASHOBSERVE_DATASOURCES_FILE` | No | The path of the datasources file in the container. |
@@ -216,9 +232,9 @@ See [Sign-in with OIDC](../connect/oidc.md) and [Roles](../teams/roles.md).
 #### Secret key
 
 `SLASHOBSERVE_SECRET_KEY` encrypts three kinds of stored value.
-These are the credentials of datasources added in the app, the tokens of Grafana connections and the signing secrets of webhooks.
-Keep the key with your backups, because the server cannot read those values after a restore without it.
-Without the key, saving one of them answers `409 secret_key_missing`.
+The three kinds are the credentials of datasources added in the app, the tokens of Grafana connections, and the signing secrets of webhooks.
+Keep the key with your backups, because the server can't read those values after a restore without the key.
+Without the key, the server answers a request to save one of them with `409 secret_key_missing`.
 
 ### Database connections
 
@@ -232,13 +248,13 @@ Set `max_connections` in Postgres to allow the pool for each server process.
 ### Startup behavior
 
 The server applies database migrations when it starts, so an empty database is enough.
-If it cannot connect to Postgres within 30 seconds, or any setting is invalid, it logs the problem and exits.
-`--restart unless-stopped` then retries.
-The server reports every problem it finds in the settings in one message.
+If the server can't connect to Postgres within 30 seconds, or any setting is invalid, it logs the problem and exits.
+The `--restart unless-stopped` policy then starts the server again.
+The server reports every problem that it finds in the settings in one message.
 
 ### The container image
 
 The image runs as a non-root user and listens on `:8080`.
-Files you mount, such as the datasources file or a secret file, must be readable by that user.
+Files that you mount, such as the datasources file or a secret file, must be readable by that user.
 The image has a Docker health check that runs `slashobserve-server healthcheck`.
 That command requests `/readyz` on the configured `SLASHOBSERVE_HTTP_ADDR`.
