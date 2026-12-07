@@ -8,8 +8,8 @@ A change adds no new check unless the owner asks for one.
 
 - Specs hold only critical journeys through the real stack; a rendering, focus or state detail belongs in a web unit test.
 - Import `test` and `expect` from `web/e2e/fixtures.ts`, which fails a test whose page logs a console error.
-- The `setup` project signs in once and saves `web/e2e/.auth/user.json`; a spec that signs out uses an empty `storageState` and signs in itself.
-- Never send a real `DELETE /api/v1/users/{id}/sessions` for the shared e2e user; mock it.
+- The `setup` project signs in once and saves `web/e2e/.auth/user.json`; a spec that must be signed out sets an empty `storageState` (`public-link.spec.ts`).
+- Never revoke the shared e2e user's sessions (`DELETE /api/v1/users/{id}/sessions`), because every spec after it is signed out.
 
 ## The stack
 
@@ -23,7 +23,7 @@ A change adds no new check unless the owner asks for one.
 
 ## Replay model
 
-- E2E never calls a live model: it runs `SLASHOBSERVE_LLM_PROVIDER=replay` with fixtures in `e2e/fixtures/llm/`.
+- E2E never calls a live model: it runs `SLASHOBSERVE_LLM_PROVIDER=replay`, and the harness plays the fixtures in `e2e/fixtures/llm/` (`harness/src/session/replay/`, which reports a bad fixture by file and value path).
 - A fixture is one JSON file per prompt with `prompt` and `turns`; a tool error not declared in `expect` fails the run, and a prompt or comment with no fixture fails its revision.
 - A turn may carry `"fault": {"kind": "...", "delay_ms": N}` instead of `text` or `tool_calls`: `rate_limited`, `server_error` and `call_timeout` fail one call (429, 500, none) and the turn answers on the next; `max_tokens` and `refusal` end the turn with that stop reason; `delay` waits, then answers.
 - A session restarted mid-build resumes at `resumes."<k>"` (k saves), and a missing segment fails the revision.
