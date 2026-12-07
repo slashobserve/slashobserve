@@ -3,7 +3,7 @@
 - An HTTP datasource builds its client on `datasource.NewHTTPTransport`, never a clone of `http.DefaultTransport`, whose 2 idle connections per host exhaust ephemeral ports under bursts (`TestNewHTTPTransportKeepsConnectionsOfConcurrentCalls`).
 - Variable values reach queries only through `internal/datasource/macros`.
 - `spec.DatasourceVariableName` is the only parser of a `${name}` datasource reference; the query proxy, not `spec.Parse`, rejects a macro the type lacks (`unknown_macro`).
-- `GET /api/v1/datasources` never returns a URL, address, user or secret (`TestAStatusNamesNoAddressOrCredentialField`); only the Admin-only `GET /datasources/{uid}/config` returns address and login, and no route returns a stored credential.
+- `GET /api/v1/datasources` never returns a URL, address, user or secret (`TestTheDatasourceListNamesNoAddressOrCredentialField`); only the Admin-only `GET /datasources/{uid}/config` returns address and login, and no route returns a stored credential.
 - App datasources are sealed with `sealed.Key` and managed through `datasourceadmin`, HTTP and CLI only.
 - `Registry` holds app datasources, their health cache, generation and retired clients per workspace of the context; file and built-in instances belong to the server, are shared by every workspace and refuse a `Put` of their uid (`ErrServerOwned`), and `AddBuiltIn` refuses a uid any workspace holds (`TestAServerOwnedDatasourceIsOneInstanceInEveryWorkspaceAndNoWorkspaceReplacesIt`).
 
