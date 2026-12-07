@@ -14,6 +14,7 @@ import {
   SettingsRow,
 } from "./settings-card"
 import { SettingsSection } from "./settings-section"
+import { workspaceSettingsQuery } from "./workspace-settings"
 
 function Pending() {
   return <Skeleton className="h-4 w-32" />
@@ -84,6 +85,14 @@ function ThisServerCard() {
 
 function AgentCard() {
   const query = useAgentInfo()
+  const showsSpend =
+    query.data !== undefined && dailySpendText(query.data) !== null
+  const dailyLimit = useQuery({
+    ...workspaceSettingsQuery(),
+    enabled: showsSpend,
+    select: (data) =>
+      data.settings.find((entry) => entry.key === "agent_daily_max_cost_usd"),
+  }).data
   const hint = "The model that builds and revises dashboards."
 
   if (query.isError && query.data === undefined) {
@@ -101,6 +110,8 @@ function AgentCard() {
 
   const agent = query.data
   const spend = agent === undefined ? null : dailySpendText(agent)
+  const spendVariable =
+    dailyLimit?.source === "environment" ? dailyLimit.environment : null
   return (
     <SettingsCard title="Agent" hint={hint}>
       <SettingsRow
@@ -133,7 +144,11 @@ function AgentCard() {
       {spend === null ? null : (
         <SettingsRow
           label="Daily spend"
-          note={<EnvChip name="SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD" />}
+          note={
+            spendVariable === null ? undefined : (
+              <EnvChip name={spendVariable} />
+            )
+          }
         >
           {spend}
         </SettingsRow>

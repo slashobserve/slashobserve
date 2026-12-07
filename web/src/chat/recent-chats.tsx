@@ -20,10 +20,11 @@ const kindIcons = {
 }
 
 function BenchRow({ chat }: { chat: Chat }) {
-  const { Icon, label } = kindIcons[benchKind(chat)]
+  const kind = benchKind(chat)
+  const { Icon, label } = kindIcons[kind]
   const window = benchWindow(chat.scope)
   const state =
-    chat.last_turn === null ? null : benchState(chat.last_turn.state)
+    chat.last_turn === null ? null : benchState(chat.last_turn.state, kind)
   return (
     <Link
       to="/c/$requestId"

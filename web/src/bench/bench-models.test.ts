@@ -752,13 +752,15 @@ describe("start page", () => {
   })
 
   it.each([
-    ["queued", "Running"],
-    ["canceling", "Running"],
-    ["succeeded", "Answered"],
-    ["failed", "Stopped"],
-    ["canceled", "Stopped"],
-  ] as const)("words a %s run", (state, word) => {
-    expect(benchState(state).word).toBe(word)
+    ["queued", "ask", "Running"],
+    ["canceling", "ask", "Running"],
+    ["succeeded", "ask", "Answered"],
+    ["succeeded", "investigate", "Answered"],
+    ["succeeded", "dashboard", "Done"],
+    ["failed", "ask", "Stopped"],
+    ["canceled", "dashboard", "Stopped"],
+  ] as const)("words a %s run of a %s chat", (state, kind, word) => {
+    expect(benchState(state, kind).word).toBe(word)
   })
 
   it.each([

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { screen, waitFor } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
@@ -72,6 +72,49 @@ describe("the saved prompt picker", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       'Filled "Errors". Edit it or press Enter to send.'
     )
+  })
+
+  describe("placement", () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    function hostAt(top: number, bottom: number) {
+      vi.spyOn(window, "innerHeight", "get").mockReturnValue(900)
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+        300
+      )
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, top, 760, bottom - top)
+      )
+    }
+
+    async function open() {
+      fakeApi({ "GET /prompts": { prompts } })
+      const { user } = await renderSignedIn(<Box />)
+      await user.type(await screen.findByRole("textbox", { name: "Ask" }), "/")
+      await screen.findAllByRole("option")
+      return screen.getByRole("listbox").parentElement
+    }
+
+    it("opens above a composer docked at the bottom of the screen", async () => {
+      hostAt(756, 846)
+      expect(await open()).toHaveClass("bottom-[calc(100%+6px)]")
+    })
+
+    it("opens below a composer with room under it", async () => {
+      hostAt(100, 190)
+      expect(await open()).toHaveClass("top-[calc(100%+6px)]")
+    })
+
+    it("opens below when neither side fits and there is more room below", async () => {
+      hostAt(300, 520)
+      vi.spyOn(window, "innerHeight", "get").mockReturnValue(1000)
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+        500
+      )
+      expect(await open()).toHaveClass("top-[calc(100%+6px)]")
+    })
   })
 
   it("moves the active option with the arrows and wraps around", async () => {

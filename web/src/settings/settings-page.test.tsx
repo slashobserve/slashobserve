@@ -80,6 +80,51 @@ describe("Settings page", () => {
     )
   })
 
+  describe("the daily spend row", () => {
+    const workspace = (
+      source: "environment" | "workspace" | "default",
+      environment: string | null
+    ) =>
+      fixture(componentSchemas.WorkspaceSettings, {
+        settings: [
+          {
+            key: "agent_daily_max_cost_usd",
+            value: "20",
+            default: "0",
+            source,
+            environment,
+          },
+        ],
+      })
+
+    it("names the environment variable when it sets the limit", async () => {
+      settings("/settings", {
+        "GET /workspace/settings": workspace(
+          "environment",
+          "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
+        ),
+      })
+      expect(
+        await screen.findByText("SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD")
+      ).toBeInTheDocument()
+    })
+
+    it.each(["workspace", "default"] as const)(
+      "does not say the environment sets a limit with source %s",
+      async (source) => {
+        settings("/settings", {
+          "GET /workspace/settings": workspace(source, null),
+        })
+        await screen.findByText("$1.25 of $20.00 since midnight UTC")
+        await waitFor(() =>
+          expect(
+            screen.queryByText("SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD")
+          ).not.toBeInTheDocument()
+        )
+      }
+    )
+  })
+
   it("says when the agent has no provider", async () => {
     settings("/settings#server", {
       "GET /agent": {
