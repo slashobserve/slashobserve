@@ -35,10 +35,11 @@ func TestSeriesReadsOneServerBuiltQueryPerSignalUnderTheReadLimits(t *testing.T)
 	cases := []struct {
 		signal string
 		want   []string
+		absent []string
 	}{
-		{SignalErrorRate, []string{"topk(200,", "100 *", errorSpans, " or (0 * "}},
-		{SignalRequestRate, []string{"topk(200,", "* 60)"}},
-		{SignalP95, []string{"histogram_quantile(0.95", "traces_span_metrics_duration_seconds_bucket", "* 1000)"}},
+		{SignalErrorRate, []string{"topk(200,", "100 *", errorSpans, " or (0 * "}, nil},
+		{SignalRequestRate, []string{"topk(200,", "(rate("}, []string{"* 60"}},
+		{SignalP95, []string{"histogram_quantile(0.95", "traces_span_metrics_duration_seconds_bucket", "* 1000)"}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.signal, func(t *testing.T) {
@@ -56,6 +57,11 @@ func TestSeriesReadsOneServerBuiltQueryPerSignalUnderTheReadLimits(t *testing.T)
 			for _, part := range c.want {
 				if !strings.Contains(read, part) {
 					t.Errorf("query %q lacks %q", read, part)
+				}
+			}
+			for _, part := range c.absent {
+				if strings.Contains(read, part) {
+					t.Errorf("query %q holds %q", read, part)
 				}
 			}
 			if len(got.ByService["checkout"]) != 2 || got.ByService["checkout"][1].Value != 3.5 {

@@ -22,7 +22,7 @@ The draft:
 - tools: the tools from the list that the brief needs, such as the query tools for its datasources. The server adds save_finding itself.
 - triggers: real rules, never a description of one.
   - A rule trigger reads one signal of one service on a Prometheus datasource that holds span metrics: error_rate, p95_latency_ms or request_rate, compared above or below a threshold, held for hold_seconds, read every interval_seconds.
-  - Use the units of the signal: error_rate is a fraction between 0 and 1 (2% is 0.02), p95_latency_ms is milliseconds, request_rate is requests per second.
+  - Use the units of the signal: error_rate is a percent from 0 to 100 (2% is 2), p95_latency_ms is milliseconds, request_rate is requests per second.
   - An event trigger names event types from the context, optionally on one dashboard, folder or observation.
   - A schedule trigger runs every interval_seconds, at least 60.
   - Prefer a rule or an event over a schedule when the request names a condition.

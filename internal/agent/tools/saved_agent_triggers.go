@@ -32,7 +32,7 @@ const (
 		`"datasource_uid":{"type":"string","description":"A Prometheus datasource from list_datasources that holds span metrics, and one of the agent's datasources."},` +
 		`"signal":{"type":"string","enum":["error_rate","p95_latency_ms","request_rate"]},` +
 		`"service":{"type":"string","description":"One service name."},` +
-		`"comparison":{"type":"string","enum":["above","below"]},"threshold":{"type":"number"},` +
+		`"comparison":{"type":"string","enum":["above","below"]},"threshold":{"type":"number","description":"In the signal's unit: error_rate a percent (2 means 2%), p95_latency_ms milliseconds, request_rate requests per second."},` +
 		`"hold_seconds":{"type":"integer","minimum":0,"maximum":21600,"description":"How long the signal must stay past the threshold. Default 0."},` +
 		`"interval_seconds":{"type":"integer","minimum":60,"description":"How often it is read. Default 60."}},"required":["datasource_uid","signal","service","comparison","threshold"],"additionalProperties":false},` +
 		`"schedule":{"type":"object","properties":{"interval_seconds":{"type":"integer","minimum":60}},"required":["interval_seconds"],"additionalProperties":false},` +

@@ -115,6 +115,7 @@ There are three kinds of trigger:
   You can't choose administrative event types or any `saved_agent.` event, such as the wake records `saved_agent.woke` and `saved_agent.wake_refused`.
 - **Rule**: one signal of one service on a Prometheus datasource that holds span metrics.
   The signal is `error_rate`, `p95_latency_ms`, or `request_rate`, compared `above` or `below` a threshold, optionally for a hold time, and checked every minute or at the interval you set.
+  The threshold is in the signal's unit: `error_rate` is a percent, so `5` means 5%, `p95_latency_ms` is milliseconds, and `request_rate` is requests per second.
   The server builds every read itself, as the owner, over a short window, and rules on the same datasource and signal share one read.
   A rule is `ok`, `pending` (past the threshold, waiting out its hold), `firing`, `no_data`, or `error`.
   The states `no_data` and `error` never wake the agent.
