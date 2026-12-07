@@ -50,10 +50,7 @@ func IsolationRowProblems(t testing.TB, d *Database, extra ...Tables) []string {
 	}
 	own, other := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{own, other} {
-		d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $2)`, id, "isolation-"+id.String())
-		for _, seed := range runnable {
-			d.Exec(t, seed.SQL, id)
-		}
+		seedWorkspace(t, d, id, runnable)
 	}
 	db := d.SQLDB(t)
 	for _, table := range tables {
@@ -68,6 +65,21 @@ func IsolationRowProblems(t testing.TB, d *Database, extra ...Tables) []string {
 		problems = append(problems, tableRowProblems(t, c, own, other)...)
 	}
 	return problems
+}
+
+func SeedWorkspace(t testing.TB, d *Database) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	seedWorkspace(t, d, id, coreSeeds)
+	return id
+}
+
+func seedWorkspace(t testing.TB, d *Database, id uuid.UUID, seeds []Seed) {
+	t.Helper()
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $2)`, id, "isolation-"+id.String())
+	for _, seed := range seeds {
+		d.Exec(t, seed.SQL, id)
+	}
 }
 
 type rowCheck struct {

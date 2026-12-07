@@ -298,6 +298,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   An Admin rotates a workspace's key with `POST /api/v1/workspace/secret-key/rotate` or `observe workspace rotate-secret-key`, which seals every credential again, returns no key material and is audited as `workspace.secret_key_rotate`.
 - A model provider's base URL is checked like a datasource address (no link-local or cloud metadata addresses), a domain in it joins the outbound allowlist, and it is checked again when a run claims it.
   There is no check when the harness dials it and no DNS-rebinding guard, so an Admin who adds a provider can point the harness's model calls at any host the harness reaches; `docs/operate/security-model.md` says so.
+- A saved agent's triggers and firings, an evidence pin and a request's committed dashboard version can name their parent only in their own workspace: migrations 00053 and 00054 add `workspace_id` to those five foreign keys, adding each `NOT VALID` and validating it in the same migration, and build the new dashboard version index concurrently.
 
 ## [0.1.6] - 2026-11-28
 
