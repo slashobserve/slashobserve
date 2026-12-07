@@ -10,20 +10,10 @@ import (
 
 const pinnedKey = "the key names a row by its uuid and the same table also holds a composite key on (workspace_id, that uuid), so the row cannot name a parent of another workspace"
 
-const openKey = "not yet composite: a row can name another workspace's parent"
-
 var pinnedKeys = map[string]string{
 	"imports_version_fkey":             pinnedKey,
 	"threads_dashboard_version_fkey":   pinnedKey,
 	"threads_resolved_by_version_fkey": pinnedKey,
-}
-
-var openKeys = map[string]string{
-	"agent_requests_committed_version_fkey": openKey,
-	"evidence_pins_dashboard_version_fkey":  openKey,
-	"agent_trigger_firings_agent_id_fkey":   openKey,
-	"agent_trigger_firings_trigger_id_fkey": openKey,
-	"agent_triggers_agent_id_fkey":          openKey,
 }
 
 type keyFacts struct {
@@ -63,9 +53,8 @@ func TestEveryKeyBetweenTablesInAWorkspaceNamesTheWorkspaceOrIsListed(t *testing
 	}
 	for _, name := range slices.Sorted(maps.Keys(keys)) {
 		_, pinnedListed := pinnedKeys[name]
-		_, openListed := openKeys[name]
-		if keys[name].plain && !pinnedListed && !openListed {
-			t.Errorf("%s is a key between two tables in a workspace without workspace_id; make it composite on (workspace_id, id) or list it with its reason", name)
+		if keys[name].plain && !pinnedListed {
+			t.Errorf("%s is a key between two tables in a workspace without workspace_id; make it composite on (workspace_id, id) or pin it and list it in pinnedKeys", name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(pinnedKeys)) {
@@ -75,11 +64,6 @@ func TestEveryKeyBetweenTablesInAWorkspaceNamesTheWorkspaceOrIsListed(t *testing
 			t.Errorf("%s is listed as a plain key but is no longer one; take it off the list", name)
 		case !facts.pinned:
 			t.Errorf("%s is listed as pinned, but its table holds no composite key on (workspace_id, the key's first column), so a row can name another workspace's parent", name)
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(openKeys)) {
-		if facts, found := keys[name]; !found || !facts.plain {
-			t.Errorf("%s is listed as an open key but is no longer plain; take it off the list", name)
 		}
 	}
 }
