@@ -20,6 +20,7 @@ import {
   barHeight,
   bucketRange,
   eventCountText,
+  loadedText,
   stepText,
   tickAlign,
 } from "./histogram"
@@ -267,6 +268,13 @@ describe("histogram", () => {
     expect(
       bucketRange(times, 0, { since: window.until, until: window.since }, 0, 0)
     ).toBeNull()
+  })
+
+  it("says how many of all the events are loaded", () => {
+    expect(loadedText(100, 35_075)).toBe("Showing 100 of 35,075 events")
+    expect(loadedText(100, 100)).toBe("Showing 100 of 100 events")
+    expect(loadedText(101, 100)).toBe("Showing 101 of 101 events")
+    expect(loadedText(1_200, null)).toBe("1,200 loaded")
   })
 
   it("counts events and aligns ticks at the edges", () => {

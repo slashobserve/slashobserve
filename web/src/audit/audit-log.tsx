@@ -1,5 +1,9 @@
 import { useId, useMemo, useRef, useState } from "react"
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircleIcon, TextSearchIcon } from "lucide-react"
 
@@ -24,7 +28,8 @@ import { AuditFilterBar } from "./audit-filter-bar"
 import { AuditHistogram } from "./audit-histogram"
 import { AuditTable } from "./audit-table"
 import { auditInLogsLink } from "./open-in-logs"
-import { auditEventsQuery } from "./queries"
+import { loadedText } from "./histogram"
+import { auditEventsQuery, auditHistogramQuery } from "./queries"
 import {
   appliedKey,
   appliedOf,
@@ -158,6 +163,10 @@ export function AuditLog({
         ? previous
         : undefined
     },
+  })
+  const histogram = useQuery({
+    ...auditHistogramQuery(window ?? emptyWindow),
+    enabled: window !== null,
   })
   const loaded = useMemo(
     () => events.data?.pages.flatMap((page) => page.events) ?? [],
@@ -396,7 +405,7 @@ export function AuditLog({
               />
             ) : null}
             {events.hasNextPage ? (
-              <div>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
                   variant="outline"
                   className="narrow:h-11"
@@ -413,6 +422,14 @@ export function AuditLog({
                   ) : null}
                   Load older events
                 </Button>
+                <p role="status" className="text-xs text-muted-foreground">
+                  {loadedText(
+                    shown.length,
+                    histogram.data === undefined
+                      ? null
+                      : histogram.data.total + freshLive.length
+                  )}
+                </p>
               </div>
             ) : null}
           </div>
