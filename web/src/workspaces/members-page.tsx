@@ -25,6 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Combobox,
@@ -384,9 +385,7 @@ function memberColumns(
             {member.name}
           </span>
           {member.install_admin ? (
-            <span className="rounded-chip bg-primary-container px-1.5 text-xs whitespace-nowrap text-on-primary-container">
-              Install Admin
-            </span>
+            <Badge variant="accent">Install Admin</Badge>
           ) : null}
           {member.state === "deactivated" ? (
             <StatusLabel tone="none">Deactivated</StatusLabel>

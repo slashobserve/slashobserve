@@ -4,6 +4,7 @@ import { AsteriskIcon, FilterIcon, FilterXIcon } from "lucide-react"
 
 import { BreakableName } from "@/components/breakable-name"
 import { CopyButton } from "@/components/copy-button"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -94,9 +95,9 @@ function entryJson(
 
 function IdChip({ label, value }: { label: string; value: string }) {
   return (
-    <span className="rounded-chip bg-muted px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">
+    <Badge className="h-auto min-h-6 font-mono [overflow-wrap:anywhere]">
       {label} {value}
-    </span>
+    </Badge>
   )
 }
 

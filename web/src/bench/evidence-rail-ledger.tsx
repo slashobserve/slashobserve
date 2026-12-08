@@ -1,17 +1,18 @@
 import { CheckIcon, XIcon, type LucideIcon } from "lucide-react"
 
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 import { CiteChips } from "./claims"
 import type { EvidenceItem } from "./claims-model"
 import type { LedgerRow } from "./evidence-rail-model"
 
-const chipClasses: Record<LedgerRow["word"], string> = {
-  Testing: "bg-primary-container text-on-primary-container",
-  Open: "bg-muted text-foreground",
-  Supported: "bg-status-ok-container text-status-ok",
-  Confirmed: "bg-status-ok-container text-status-ok",
-  "Ruled out": "bg-muted text-muted-foreground",
+const chipVariants: Record<LedgerRow["word"], BadgeVariant> = {
+  Testing: "accent",
+  Open: "muted",
+  Supported: "ok",
+  Confirmed: "ok",
+  "Ruled out": "muted",
 }
 
 const chipIcons: Partial<Record<LedgerRow["word"], LucideIcon>> = {
@@ -23,17 +24,13 @@ const chipIcons: Partial<Record<LedgerRow["word"], LucideIcon>> = {
 function LedgerChip({ word }: { word: LedgerRow["word"] }) {
   const Icon = chipIcons[word]
   return (
-    <span
-      className={cn(
-        "inline-flex h-[22px] items-center gap-1 rounded-chip px-[7px] text-xs whitespace-nowrap",
-        chipClasses[word]
-      )}
+    <Badge
+      variant={chipVariants[word]}
+      className={word === "Open" ? "text-foreground" : undefined}
     >
-      {Icon === undefined ? null : (
-        <Icon aria-hidden="true" className="size-3" />
-      )}
+      {Icon === undefined ? null : <Icon aria-hidden="true" />}
       {word}
-    </span>
+    </Badge>
   )
 }
 

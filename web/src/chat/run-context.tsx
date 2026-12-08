@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema.gen"
+import { Badge } from "@/components/ui/badge"
 import { contextLabel } from "@/conversation/context-refs"
 
 export function RunContext({
@@ -18,9 +19,11 @@ export function RunContext({
           <li
             key={`${ref.kind}:${ref.id ?? ""}:${ref.parent_id ?? ""}:${label}`}
             title={title}
-            className="inline-flex h-6 max-w-full items-center rounded-chip bg-muted px-1.5 text-[13px] text-muted-foreground"
+            className="flex max-w-full"
           >
-            <span className="truncate">{label}</span>
+            <Badge className="min-w-0">
+              <span className="truncate">{label}</span>
+            </Badge>
           </li>
         )
       })}

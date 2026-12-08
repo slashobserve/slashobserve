@@ -17,6 +17,7 @@ import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel, type StatusTone } from "@/components/status-label"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -189,11 +190,7 @@ function workspaceColumns(
               /w/{workspace.slug}
             </span>
           </span>
-          {workspace.first ? (
-            <span className="rounded-chip bg-secondary px-1.5 text-xs whitespace-nowrap text-muted-foreground">
-              First workspace
-            </span>
-          ) : null}
+          {workspace.first ? <Badge>First workspace</Badge> : null}
         </span>
       ),
     },

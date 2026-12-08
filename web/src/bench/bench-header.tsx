@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
 import { ChevronLeftIcon, LockIcon, ShareIcon } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useChat } from "@/chat/chats-queries"
 import { useHistoryPanel } from "@/chat/history-store"
@@ -57,14 +58,11 @@ function BenchHeader({
       {narrow ? null : (
         <TopRowActions>
           <div className="order-last flex items-center gap-1.5">
-            <span
-              title={visibility.detail}
-              className="inline-flex h-[22px] items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground"
-            >
-              <LockIcon aria-hidden="true" className="size-3" />
+            <Badge title={visibility.detail}>
+              <LockIcon aria-hidden="true" />
               {visibility.text}
               <span className="sr-only">. {visibility.detail}</span>
-            </span>
+            </Badge>
             {!shareOnDesktop ? null : (
               <>
                 <Button

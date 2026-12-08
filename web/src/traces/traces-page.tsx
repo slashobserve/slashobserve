@@ -14,6 +14,7 @@ import { PageBar } from "@/components/page-bar"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
 import { StatusLabel } from "@/components/status-label"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -386,9 +387,10 @@ function TraceSearchWorkspace({
                     className="flex flex-wrap gap-1.5"
                   >
                     {chips.map((chip) => (
-                      <span
+                      <Badge
                         key={chip.key}
-                        className="inline-flex h-[22px] items-center gap-1.5 rounded-chip border bg-muted/50 px-1.5 text-xs whitespace-nowrap"
+                        variant="outline"
+                        className="gap-1.5 bg-muted/50"
                       >
                         <span className="text-muted-foreground">
                           {chip.label}
@@ -396,7 +398,7 @@ function TraceSearchWorkspace({
                         {chip.value !== "" ? (
                           <span className="font-mono">{chip.value}</span>
                         ) : null}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 ) : null}

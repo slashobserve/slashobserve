@@ -20,6 +20,7 @@ import {
 import { MentionButton } from "@/comments/mention-button"
 import { RunStarted } from "@/comments/run-started"
 import { SendHint } from "@/comments/send-hint"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
 import { liveRegionText } from "@/lib/live-region"
@@ -101,9 +102,9 @@ function DeliveryChip({
 }) {
   if (onTurn === null) {
     return (
-      <span className="inline-flex h-6 max-w-full items-center rounded-chip border px-2 text-xs text-muted-foreground">
+      <Badge variant="outline" className="max-w-full text-muted-foreground">
         {text}
-      </span>
+      </Badge>
     )
   }
   return (

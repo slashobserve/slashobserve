@@ -10,6 +10,7 @@ import { LoaderCircleIcon, LockIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { loadProblemText, problemText } from "@/api/errors"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   FieldError,
@@ -80,13 +81,13 @@ export function WorkspaceSection() {
 
 function EnvironmentNote({ name }: { name: string | null }) {
   return (
-    <span className="inline-flex min-h-[22px] max-w-full flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
-      <LockIcon aria-hidden="true" className="size-3 flex-none" />
+    <Badge className="h-auto min-h-6 max-w-full">
+      <LockIcon aria-hidden="true" className="flex-none" />
       <span>Set by the server&apos;s environment</span>
       {name === null ? null : (
         <span className="font-mono break-all">{name}</span>
       )}
-    </span>
+    </Badge>
   )
 }
 

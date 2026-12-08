@@ -1,11 +1,12 @@
 import { LockIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 
 export function SharedAskChip() {
   return (
-    <span className="inline-flex h-6 items-center gap-1 rounded-chip bg-muted px-1.5 text-[13px] whitespace-nowrap text-muted-foreground">
-      <LockIcon aria-hidden="true" className="size-3.5" />
+    <Badge>
+      <LockIcon aria-hidden="true" />
       Shared ask
-    </span>
+    </Badge>
   )
 }
 

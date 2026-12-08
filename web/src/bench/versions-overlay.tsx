@@ -3,6 +3,7 @@ import {
   useFindingPanelData,
   type Finding,
 } from "@/findings/queries"
+import { Badge } from "@/components/ui/badge"
 import { isDataPanel } from "@/spec"
 
 import { evidenceItems } from "./claims-model"
@@ -205,9 +206,9 @@ function Overlay({
     >
       <figcaption className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
         {item === undefined ? null : (
-          <span className="rounded-chip border bg-background px-1 font-mono text-xs font-medium">
+          <Badge variant="outline" className="bg-background font-mono">
             {item.label}
-          </span>
+          </Badge>
         )}
         <span className="min-w-0 font-medium wrap-anywhere">{title}</span>
         {item === undefined ? null : (

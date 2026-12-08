@@ -64,7 +64,7 @@ function versionColumns({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium tabular-nums">v{meta.version}</span>
           {meta.version === latestVersion ? (
-            <Badge variant="secondary">Latest</Badge>
+            <Badge variant="muted">Latest</Badge>
           ) : null}
           {meta.restored_from !== null ? (
             <Badge variant="outline">Restored from v{meta.restored_from}</Badge>

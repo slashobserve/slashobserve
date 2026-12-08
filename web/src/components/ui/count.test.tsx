@@ -16,6 +16,8 @@ describe("Count", () => {
     expect(chip.className).toContain("px-[5px]")
     expect(chip.className).toContain("rounded-full")
     expect(chip.className).toContain("text-[11px]")
+    expect(chip.className).toContain("leading-4")
+    expect(chip.className).toContain("items-center")
     expect(chip.className).toContain("font-semibold")
     expect(chip.className).toContain("tabular-nums")
     expect(chip.className).toContain("whitespace-nowrap")

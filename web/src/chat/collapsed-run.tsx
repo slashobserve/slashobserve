@@ -10,6 +10,7 @@ import {
 
 import { runKindOf, type RunKind } from "@/bench/run-record"
 import { useFoldsIntoNewer } from "@/bench/versions-strip"
+import { Badge } from "@/components/ui/badge"
 import { observeRequestQuery } from "@/observe/queries"
 import { privateChatText, runWords } from "@/observe/run-words"
 
@@ -48,10 +49,10 @@ export function CollapsedRun({
       aria-label={`Run: ${words}`}
       className="relative flex min-w-0 items-center gap-2.5 rounded-card border px-3.5 py-2.5 text-[13px] hover:bg-muted/40"
     >
-      <span className="inline-flex h-6 flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
-        <Icon aria-hidden="true" className="size-3" />
+      <Badge>
+        <Icon aria-hidden="true" />
         {kind}
-      </span>
+      </Badge>
       <span className="min-w-0 flex-1 truncate font-medium">{words}</span>
       {meta === "" ? null : (
         <span className="flex-none font-mono text-xs text-muted-foreground narrow:hidden">

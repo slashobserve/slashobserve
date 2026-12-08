@@ -1,10 +1,11 @@
 import type { InboxReason } from "./inbox-item"
 import { reasonLabel } from "./inbox-item"
+import { Badge } from "@/components/ui/badge"
 
 export function ReasonChip({ reason }: { reason: InboxReason }) {
   return (
-    <span className="inline-flex h-5 items-center rounded-chip bg-primary-container px-1.5 text-[11px] font-semibold text-on-primary-container">
+    <Badge variant="accent" className="h-5 text-[11px] leading-4 font-semibold">
       {reasonLabel(reason)}
-    </span>
+    </Badge>
   )
 }

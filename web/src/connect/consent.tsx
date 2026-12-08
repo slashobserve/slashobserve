@@ -204,7 +204,7 @@ function Consent({
         <h1 className="text-lg font-semibold tracking-tight wrap-anywhere">
           {`Connect ${clientText(client.name)} to SlashObserve`}
         </h1>
-        {client.local ? null : <Badge variant="destructive">Unverified</Badge>}
+        {client.local ? null : <Badge variant="critical">Unverified</Badge>}
       </div>
       <WorkspaceLine workspace={workspace} />
       <div className="flex flex-col gap-2 text-sm wrap-anywhere">

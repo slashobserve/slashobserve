@@ -10,6 +10,7 @@ import { sharePreviewKeys, type ShareTo } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { AuthorMark } from "@/components/author-mark"
 import { StatusLabel } from "@/components/status-label"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -203,10 +204,10 @@ function PreviewBody({ data }: { data: SharePreview }) {
       <Section title="What people there will see">
         <div className="flex flex-col gap-2 rounded-control bg-muted/60 p-3">
           <p className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex h-[22px] items-center gap-1 rounded-chip bg-muted px-1.5 text-muted-foreground">
-              <SearchIcon aria-hidden="true" className="size-3" />
+            <Badge>
+              <SearchIcon aria-hidden="true" />
               Ask
-            </span>
+            </Badge>
             <span className="font-mono text-muted-foreground">{window}</span>
           </p>
           <p className="font-medium wrap-anywhere">{data.question}</p>

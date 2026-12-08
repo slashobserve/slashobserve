@@ -3,6 +3,7 @@ import { LockIcon } from "lucide-react"
 
 import { CopyButton } from "@/components/copy-button"
 import { LoadProblem } from "@/components/load-problem"
+import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 export function SettingsCard({
@@ -43,10 +44,10 @@ export function SettingsCard({
 
 export function EnvChip({ name }: { name: string }) {
   return (
-    <span className="inline-flex min-h-[22px] max-w-full flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
-      <LockIcon aria-hidden="true" className="size-3 flex-none" />
+    <Badge className="h-auto min-h-6 max-w-full">
+      <LockIcon aria-hidden="true" className="flex-none" />
       Set by <span className="font-mono break-all">{name}</span>
-    </span>
+    </Badge>
   )
 }
 

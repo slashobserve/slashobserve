@@ -8,12 +8,12 @@ import { useHistoryPanel } from "@/chat/history-store"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDatasources } from "@/datasources/queries"
 import { useInboxPanelOpen } from "@/inbox/inbox-panel-store"
-import { cn } from "@/lib/utils"
 import { Sparkline } from "@/panels/stat/sparkline"
 import { sparklinePoints } from "@/panels/stat/sparkline-points"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
@@ -27,10 +27,10 @@ type SignalMove = components["schemas"]["SignalMove"]
 type Start = (kind: "ask" | "investigate", prompt: string) => void
 type RailTab = "changed" | "datasources"
 
-const toneClass: Record<MoveTone, string> = {
-  critical: "bg-status-critical-container text-status-critical",
-  warning: "bg-status-warning-container text-status-warning",
-  none: "bg-muted text-muted-foreground",
+const toneVariant: Record<MoveTone, BadgeVariant> = {
+  critical: "critical",
+  warning: "warning",
+  none: "muted",
 }
 
 const sparkColumns = 60
@@ -77,14 +77,7 @@ export function MoveCard({
           </span>{" "}
           {move.label}
         </span>
-        <span
-          className={cn(
-            "flex-none rounded-chip px-1.5 py-px text-xs",
-            toneClass[moveTone(move)]
-          )}
-        >
-          {move.change}
-        </span>
+        <Badge variant={toneVariant[moveTone(move)]}>{move.change}</Badge>
       </div>
       <MoveSparkline move={move} />
       <div className="flex gap-1.5">

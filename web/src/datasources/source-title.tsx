@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge"
 import { TopRowTitle } from "@/shell/top-row-title"
 
 import type { DatasourceStatus } from "./queries"
@@ -20,9 +21,7 @@ export function SourceTitle({
         <span aria-current="page" className="truncate font-medium">
           {source.name}
         </span>
-        <span className="rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
-          {language}
-        </span>
+        <Badge>{language}</Badge>
       </span>
     </TopRowTitle>
   )

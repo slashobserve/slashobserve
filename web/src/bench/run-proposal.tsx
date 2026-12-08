@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { loadProblemText, problemText } from "@/api/errors"
 import { AuthorMark } from "@/components/author-mark"
 import { StatusLabel } from "@/components/status-label"
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dashboardVersionQuery } from "@/dashboards/queries"
@@ -62,11 +63,11 @@ const tileTones: Record<NonNullable<PreviewTile["change"]>, string> = {
   moved: "",
 }
 
-const badgeTones: Record<NonNullable<PreviewTile["change"]>, string> = {
-  added: "bg-primary-container text-on-primary-container",
-  changed: "bg-status-warning-container text-status-warning",
-  removed: "bg-status-critical-container text-status-critical",
-  moved: "bg-muted text-muted-foreground",
+const badgeTones: Record<NonNullable<PreviewTile["change"]>, BadgeVariant> = {
+  added: "accent",
+  changed: "warning",
+  removed: "critical",
+  moved: "muted",
 }
 
 function DashboardStep({
@@ -125,14 +126,9 @@ function Tile({ tile }: { tile: PreviewTile }) {
           {tile.title}
         </span>
         {tile.change === null ? null : (
-          <span
-            className={cn(
-              "flex h-5 flex-none items-center rounded-chip px-1.5 text-xs",
-              badgeTones[tile.change]
-            )}
-          >
+          <Badge variant={badgeTones[tile.change]}>
             {changeWords[tile.change]}
-          </span>
+          </Badge>
         )}
       </div>
       {tile.note === null ? null : (
