@@ -78,6 +78,13 @@ describe("Settings page", () => {
       "aria-current",
       "page"
     )
+    const workspaceGroup = within(nav).getByRole("group", { name: "Workspace" })
+    expect(
+      within(workspaceGroup).getByRole("link", { name: "Server" })
+    ).toBeInTheDocument()
+    expect(
+      within(workspaceGroup).queryByRole("link", { name: "Appearance" })
+    ).not.toBeInTheDocument()
   })
 
   describe("the daily spend row", () => {
