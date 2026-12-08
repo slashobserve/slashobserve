@@ -5,3 +5,15 @@ export function lowerFirst(text: string): string {
 export function nameParts(name: string): string[] {
   return name.split(/(?<=[._])|(?<=[a-z0-9])(?=[A-Z])/)
 }
+
+export const overlayCountCap = 99
+
+export function countText(
+  value: number,
+  options: { cap?: number; more?: boolean } = {}
+): string {
+  const { cap, more = false } = options
+  if (cap !== undefined && value > cap) return `${cap}+`
+  const text = value.toLocaleString("en")
+  return more ? `${text}+` : text
+}

@@ -252,12 +252,20 @@ components:
   selection:
     backgroundColor: "{colors.primary-container}"
     textColor: "{colors.on-surface}"
+  count:
+    backgroundColor: "{colors.surface-muted}"
+    textColor: "{colors.on-surface-muted}"
+    typography: "{typography.label-xs}"
+    rounded: "{rounded.full}"
+    height: "18px"
+    padding: "0 5px"
   unread-badge:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
     typography: "{typography.label-xs}"
     rounded: "{rounded.full}"
     height: "18px"
+    padding: "0 5px"
   agent-builtin:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
@@ -416,12 +424,20 @@ components:
   selection-dark:
     backgroundColor: "{colors.primary-container-dark}"
     textColor: "{colors.on-surface-dark}"
+  count-dark:
+    backgroundColor: "{colors.surface-muted-dark}"
+    textColor: "{colors.on-surface-muted-dark}"
+    typography: "{typography.label-xs}"
+    rounded: "{rounded.full}"
+    height: "18px"
+    padding: "0 5px"
   unread-badge-dark:
     backgroundColor: "{colors.primary-dark}"
     textColor: "{colors.on-primary-dark}"
     typography: "{typography.label-xs}"
     rounded: "{rounded.full}"
     height: "18px"
+    padding: "0 5px"
   agent-builtin-dark:
     backgroundColor: "{colors.primary-dark}"
     textColor: "{colors.on-primary-dark}"
@@ -768,6 +784,13 @@ No shadows, no bounce.
 - **Cards and panels.** `card` for content, `card-inset` for code and diffs, `side-panel` for the discussion or an editor beside the page.
 - **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent.
 - **Unread.** An accent dot before the item and `unread-badge` for a count.
+- **Counts.** One component, `Count` (`src/components/ui/count.tsx`), for every count of things: tabs, filter chips, buttons, headings and facets. It is 18px high and at least 18px wide, round, `label-xs` with tabular figures, and never wraps.
+  - The tone `neutral` (`count`) is for totals: `surface-muted` fill and `on-surface-muted` text. Inside a selected tab, chip or toggle, whose own fill is also `surface-muted`, it takes the `surface` fill and a `border` edge so it keeps its shape.
+  - The tone `unread` (`unread-badge`) is for things waiting on the person.
+  - Inline, it follows its label with a 6px gap and is centred on the label's line.
+  - As an overlay on an icon button, its centre sits on the icon's top-right corner, not the button's, behind a 2px ring in the `surface` colour, and it caps at `99+`.
+  - Filter tabs show `0` so the set of filters never shifts. Unread and overlay counts hide at zero. A heading count hides at zero and the empty state speaks instead. One column never mixes `0` and `None`.
+  - A measurement stays text: "71,996" lines, "N views in 30 days", "6 of 8". Numbers over 999 take thousands separators through `countText`. Pins on a canvas mark an author and are not counts.
 - **Status.** `status-success`, `status-warning` and `status-error`, always with an icon and a word.
 - **Selects.** A select is never an empty box. `SelectValue` shows its `placeholder`, which names the choice ("Choose a datasource") and defaults to "Select an option", or the absent label when none is a valid answer. The trigger truncates a long label with an ellipsis, and a trigger that shares a row with another shrinks (`min-w-0`) while the other sizes to its content. The popup is at least as wide as the trigger and grows to its longest option, up to 32rem; an option that is still cut gets a title with its full text.
 - **Unit inputs.** A unit sits inside the field, in `UnitInput` (`src/components/ui/unit-input.tsx`): an input group with the unit as a no-wrap addon, `prefix` before the number and `suffix` after it. Never a loose span beside an input. The unit leaves the label: "For", not "For (minutes)".

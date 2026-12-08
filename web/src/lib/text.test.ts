@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { liveRegionText } from "./live-region"
-import { lowerFirst, nameParts } from "./text"
+import { countText, lowerFirst, nameParts } from "./text"
 import { withoutKeys } from "./without-keys"
 
 describe("lowerFirst", () => {
@@ -11,6 +11,19 @@ describe("lowerFirst", () => {
     ["a", "a"],
   ])("lowers the first letter of %j", (text, lowered) => {
     expect(lowerFirst(text)).toBe(lowered)
+  })
+})
+
+describe("countText", () => {
+  it.each([
+    [0, undefined, "0"],
+    [999, undefined, "999"],
+    [12345678, undefined, "12,345,678"],
+    [500, { more: true }, "500+"],
+    [99, { cap: 99 }, "99"],
+    [100, { cap: 99 }, "99+"],
+  ])("writes %s with %j as %s", (value, options, text) => {
+    expect(countText(value, options)).toBe(text)
   })
 })
 
