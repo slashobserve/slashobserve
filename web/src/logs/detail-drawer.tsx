@@ -277,7 +277,7 @@ function FieldRow({
     </RowAction>
   )
   return (
-    <div className="group grid min-h-7 grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-start gap-x-3">
+    <div className="group grid min-h-7 grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-start gap-x-3 py-0.5">
       <dt className="font-mono [overflow-wrap:anywhere] text-muted-foreground">
         <BreakableName name={name} />
       </dt>
@@ -482,7 +482,7 @@ export function DetailDrawer({
             ) : null}
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={blocker !== undefined}
               title={blocker}
@@ -495,7 +495,7 @@ export function DetailDrawer({
             <CopyButton
               text={entry.message}
               label="Copy line"
-              variant="ghost"
+              variant="outline"
               size="sm"
               icon={false}
             >
@@ -504,7 +504,7 @@ export function DetailDrawer({
             <CopyButton
               text={linePermalink(window.location.href, entry)}
               label="Copy link"
-              variant="ghost"
+              variant="outline"
               size="sm"
               icon={false}
             >
@@ -543,7 +543,7 @@ export function DetailDrawer({
             ))}
           </TabsContent>
           <TabsContent value="json">
-            <pre className="font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap">
+            <pre className="overflow-x-auto font-mono text-xs whitespace-pre">
               {JSON.stringify(entryJson(entry, fields), null, 2)}
             </pre>
           </TabsContent>
