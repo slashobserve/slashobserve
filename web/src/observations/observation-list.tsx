@@ -332,48 +332,49 @@ export function ObservationList({ view, creating, onChange }: Props) {
             ))}
           </SelectContent>
         </Select>
-        <span
-          role="status"
-          className="ml-auto text-xs text-muted-foreground tabular-nums"
-        >
-          {summary}
-        </span>
-      </FilterToolbar>
-      {chosen.length === 0 ? null : (
-        <div
-          role="group"
-          aria-label="Selected observations"
-          className="mb-3 flex flex-wrap items-center gap-2 rounded-card border bg-background px-3.5 py-2 text-[13px]"
-        >
-          <span className="font-medium tabular-nums">
-            {chosen.length} selected
+        {chosen.length === 0 ? (
+          <span
+            role="status"
+            className="ml-auto text-xs text-muted-foreground tabular-nums"
+          >
+            {summary}
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={resolvable.length === 0}
-            onClick={() => setResolving(resolvable)}
+        ) : (
+          <div
+            role="group"
+            aria-label="Selected observations"
+            className="ml-auto flex flex-wrap items-center gap-2 text-[13px]"
           >
-            Resolve {resolvable.length}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={deletable.length === 0}
-            onClick={() => setDeleting(deletable)}
-          >
-            <Trash2Icon aria-hidden="true" />
-            Delete {deletable.length}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSelected(new Set())}
-          >
-            Clear selection
-          </Button>
-        </div>
-      )}
+            <span className="font-medium tabular-nums">
+              {chosen.length} selected
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={resolvable.length === 0}
+              onClick={() => setResolving(resolvable)}
+            >
+              Resolve {resolvable.length}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={deletable.length === 0}
+              onClick={() => setDeleting(deletable)}
+            >
+              <Trash2Icon aria-hidden="true" />
+              Delete {deletable.length}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelected(new Set())}
+            >
+              Clear selection
+            </Button>
+          </div>
+        )}
+      </FilterToolbar>
       {list.isError && list.data === undefined ? (
         <LoadProblem
           title="Could not load observations"
