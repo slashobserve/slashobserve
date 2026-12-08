@@ -20,14 +20,14 @@ import {
 import type { ImportReport } from "./report"
 
 const toggleClass =
-  "flex w-full items-start gap-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  "flex w-full items-center gap-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 function Chevron({ open }: { open: boolean }) {
   return (
     <ChevronRightIcon
       aria-hidden
       className={cn(
-        "mt-0.5 size-3.5 flex-none text-muted-foreground motion-safe:transition-transform",
+        "size-3.5 flex-none text-muted-foreground motion-safe:transition-transform",
         open && "rotate-90"
       )}
     />
@@ -43,7 +43,7 @@ function OptionLines({ lines }: { lines: ImportOptionLine[] }) {
         return (
           <li
             key={`${line.path}:${index}`}
-            className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1"
+            className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1"
           >
             <span className="font-mono text-[11px] wrap-anywhere">
               {line.path}
@@ -194,13 +194,13 @@ function BlockItem({
       >
         <Chevron open={open} />
         {title}
-        {status ? (
-          <span className="text-xs">
-            <StatusLabel tone={status.tone}>{status.text}</StatusLabel>
-          </span>
-        ) : null}
         <span className="text-xs text-muted-foreground">
           {tallyText(blockTally(block))}
+        </span>
+        <span className="w-24 flex-none text-xs">
+          {status ? (
+            <StatusLabel tone={status.tone}>{status.text}</StatusLabel>
+          ) : null}
         </span>
       </button>
       {open ? <BlockBody block={block} report={report} id={id} /> : null}
