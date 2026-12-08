@@ -63,7 +63,7 @@ export function ReportCard({ report, imported, busy }: Props) {
           <TabsList
             activateOnFocus
             aria-label="Filter panels"
-            className="h-auto max-w-full justify-start gap-1 overflow-x-auto bg-transparent p-0"
+            className="max-w-full flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto"
           >
             {reportFilters.map((item) => (
               <TabsTrigger
@@ -130,7 +130,7 @@ export function ReportCard({ report, imported, busy }: Props) {
         </TabsContent>
       </Tabs>
       {hasBlocks ? (
-        <div className="border-b px-3.5 py-3">
+        <div className="border-b px-3.5 py-3 last:border-b-0">
           <button
             type="button"
             aria-expanded={showBlocks}
