@@ -4,6 +4,7 @@ import { CheckIcon, EyeIcon } from "lucide-react"
 import type { components } from "@/api/schema.gen"
 import { useQuery } from "@tanstack/react-query"
 
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { datasourcesQuery } from "@/datasources/queries"
 import { describeRange } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -244,15 +245,12 @@ function EvidenceCaption({
       <span className="shrink-0 rounded-chip bg-primary-container px-1 font-mono text-[11px] font-semibold text-on-primary-container">
         {item.label}
       </span>
-      <span
-        title={item.title}
-        className="min-w-0 flex-[1_1_0] truncate font-medium narrow:min-w-28"
-      >
+      <TruncatedText className="min-w-0 flex-[1_1_0] font-medium narrow:min-w-28">
         {item.title}
-      </span>
-      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+      </TruncatedText>
+      <TruncatedText className="max-w-[40%] min-w-0 font-mono text-xs text-muted-foreground">
         {meta}
-      </span>
+      </TruncatedText>
       {children}
     </figcaption>
   )
