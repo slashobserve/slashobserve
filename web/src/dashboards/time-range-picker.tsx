@@ -137,7 +137,9 @@ export function TimeRangeControl({
   }
 
   const rangeLabel = describeRange(value.from, value.to, quickRanges, typedZone)
-  const parsed = readDraft(draftFrom, draftTo, typedZone).range
+  const reading = readDraft(draftFrom, draftTo, typedZone)
+  const parsed = reading.range
+  const shownProblem = problem === null ? null : (reading.problem ?? null)
   const alreadyDefault =
     saveDefault !== undefined &&
     parsed !== undefined &&
@@ -145,7 +147,7 @@ export function TimeRangeControl({
     parsed.to === saveDefault.saved.to
 
   const fieldProblem = (field: DraftField) =>
-    problem?.field === field ? problem.message : null
+    shownProblem?.field === field ? shownProblem.message : null
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
