@@ -72,7 +72,7 @@ export function StatusLabel({ tone, children, title }: Props) {
     <span
       data-status={tone}
       title={title}
-      className="inline-flex items-center gap-1.5"
+      className="inline-flex max-w-full min-w-0 items-start gap-1.5 [&>svg]:mt-[3px]"
     >
       <StatusIcon tone={tone} />
       {children}
