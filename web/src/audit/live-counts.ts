@@ -2,6 +2,13 @@ import type { AuditEvent } from "./stream"
 
 export type FacetValue = { value: string; count: number }
 
+export function facetRemainder(
+  values: readonly FacetValue[],
+  total: number
+): number {
+  return Math.max(0, total - values.reduce((sum, v) => sum + v.count, 0))
+}
+
 export function liveFacetValues(
   values: readonly FacetValue[],
   live: readonly AuditEvent[],

@@ -23,7 +23,7 @@ import {
   stepText,
   tickAlign,
 } from "./histogram"
-import { liveFacetValues } from "./live-counts"
+import { facetRemainder, liveFacetValues } from "./live-counts"
 import { auditInLogsLink } from "./open-in-logs"
 import {
   AuditQueryError,
@@ -298,6 +298,23 @@ describe("liveFacetValues", () => {
       { value: "Bob", count: 3 },
     ])
     expect(liveFacetValues(values, [], "actor_name", 1)).toEqual(values)
+  })
+})
+
+describe("facetRemainder", () => {
+  const values = [
+    { value: "Ada", count: 3 },
+    { value: "Bob", count: 1 },
+  ]
+
+  it("counts the events the shown values leave out", () => {
+    expect(facetRemainder(values, 10)).toBe(6)
+    expect(facetRemainder(values, 4)).toBe(0)
+    expect(facetRemainder([], 7)).toBe(7)
+  })
+
+  it("never goes below zero", () => {
+    expect(facetRemainder(values, 2)).toBe(0)
   })
 })
 

@@ -6,10 +6,16 @@ import type { AuditWindowKey } from "@/api/keys"
 import { Button } from "@/components/ui/button"
 import { Count } from "@/components/ui/count"
 import { Skeleton } from "@/components/ui/skeleton"
+import { countText } from "@/lib/text"
 import { cn } from "@/lib/utils"
 
-import { liveFacetValues } from "./live-counts"
-import { auditFacetsQuery, auditFieldsQuery, facetValues } from "./queries"
+import { facetRemainder, liveFacetValues } from "./live-counts"
+import {
+  auditFacetsQuery,
+  auditFieldsQuery,
+  auditHistogramQuery,
+  facetValues,
+} from "./queries"
 import {
   canEditTerms,
   termState,
@@ -93,6 +99,7 @@ function FacetGroup({
   onQuery: (q: string) => void
 }) {
   const facets = useQuery(auditFacetsQuery(window, field.name))
+  const histogram = useQuery(auditHistogramQuery(window))
   if (facets.isError) return null
   const values = liveFacetValues(
     facets.data?.values ?? [],
@@ -100,6 +107,11 @@ function FacetGroup({
     field.name,
     facetValues
   )
+  const cutOff = values.length >= facetValues
+  const remainder =
+    histogram.data === undefined
+      ? 0
+      : facetRemainder(values, histogram.data.total + live.length)
 
   function toggle(value: string, exclude: boolean) {
     const next = toggleTermRemembering(
@@ -120,7 +132,10 @@ function FacetGroup({
       aria-label={`${label} values`}
       className="flex min-w-0 flex-col gap-1.5"
     >
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-xs text-muted-foreground">
+        {label}
+        {cutOff ? ` (top ${facetValues})` : null}
+      </span>
       {facets.data === undefined ? (
         <Skeleton className="h-6 w-32" />
       ) : values.length === 0 ? (
@@ -173,6 +188,20 @@ function FacetGroup({
               </li>
             )
           })}
+          {remainder === 0 ? null : (
+            <li
+              className="inline-flex h-6 items-center text-xs text-muted-foreground"
+              title={
+                cutOff
+                  ? `Events with another ${label.toLowerCase()}, or none`
+                  : `Events with no ${label.toLowerCase()}`
+              }
+            >
+              {cutOff
+                ? `+${countText(remainder)} more`
+                : `${countText(remainder)} with none`}
+            </li>
+          )}
         </ul>
       )}
     </div>

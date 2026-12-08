@@ -200,6 +200,30 @@ describe("audit log", () => {
     )
   })
 
+  it("says how many events a facet leaves out", async () => {
+    open("/audit", {
+      "GET /audit/facets": ({ search }: AppRequest) => ({
+        field: search.get("field"),
+        values:
+          search.get("field") === "actor_name"
+            ? [{ value: "Ada", count: 2 }]
+            : Array.from({ length: 8 }, (_, index) => ({
+                value: `action-${index}`,
+                count: index === 0 ? 1 : 0,
+              })),
+        form: "kql",
+        since: "",
+        until: "",
+        warnings: [],
+      }),
+    })
+    const actor = await screen.findByRole("group", { name: "Actor values" })
+    expect(await within(actor).findByText("1 with none")).toBeInTheDocument()
+    const action = screen.getByRole("group", { name: "Action values" })
+    expect(within(action).getByText("Action (top 8)")).toBeInTheDocument()
+    expect(within(action).getByText("+2 more")).toBeInTheDocument()
+  })
+
   it("loads older events on request", async () => {
     const app = open()
     const table = await rows()
