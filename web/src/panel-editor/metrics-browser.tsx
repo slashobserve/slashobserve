@@ -4,8 +4,9 @@ import { useState } from "react"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
 import type { components } from "@/api/schema.gen"
 import { Button } from "@/components/ui/button"
+import { insertPlan, type EditPlan } from "@/query-editor/edit-plan"
 
-import { matcherInsert, metricInsert } from "./insert-text"
+import { matcherPlan, metricInsert } from "./insert-text"
 import {
   ListState,
   listClass,
@@ -24,7 +25,7 @@ import {
 export type MetricsBrowserProps = {
   datasourceUid: string
   datasourceType: string | undefined
-  onInsert: (text: string) => void
+  onInsert: (plan: EditPlan) => void
 }
 
 type MetricName = components["schemas"]["MetricName"]
@@ -259,7 +260,7 @@ function BrowserBody({
                     onClick={() =>
                       label === null
                         ? openLabel(item)
-                        : onInsert(matcherInsert(datasourceType, label, item))
+                        : onInsert(matcherPlan(datasourceType, label, item))
                     }
                   />
                 ))}
@@ -277,7 +278,7 @@ function BrowserBody({
           disabled={selected === null}
           onClick={() => {
             if (selected !== null) {
-              onInsert(insertTextFor(datasourceType, selected))
+              onInsert(insertPlan(insertTextFor(datasourceType, selected)))
             }
           }}
         >

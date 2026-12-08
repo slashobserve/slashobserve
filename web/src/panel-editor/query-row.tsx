@@ -140,7 +140,7 @@ export function QueryRow({
     () => ({
       focusAt: (from) => editor.current?.focusAt(from),
       closeCompletions: () => editor.current?.closeCompletions(),
-      insertAtCursor: (text) => editor.current?.insertAtCursor(text),
+      editAtCursor: (plan) => editor.current?.editAtCursor(plan),
     }),
     []
   )

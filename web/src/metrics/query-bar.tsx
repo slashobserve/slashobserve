@@ -144,7 +144,7 @@ export function QueryBar() {
           <MetricsBrowser
             datasourceUid={datasource.uid}
             datasourceType={datasource.type}
-            onInsert={(text) => editorRef.current?.insertAtCursor(text)}
+            onInsert={(plan) => editorRef.current?.editAtCursor(plan)}
           />
         ) : null}
         {editorShown ? (

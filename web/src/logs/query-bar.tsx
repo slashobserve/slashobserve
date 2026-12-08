@@ -40,6 +40,7 @@ import { useAfterMainQuery } from "@/lib/use-after-main-query"
 import { cn } from "@/lib/utils"
 import { useAgentInfo } from "@/observe/queries"
 import { CodeEditor, type CodeEditorHandle } from "@/query-editor/code-editor"
+import { insertPlan } from "@/query-editor/edit-plan"
 import type { LintResult } from "@/query-editor/server-lint"
 
 import { BuilderBar } from "./builder-bar"
@@ -460,7 +461,7 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
         : null
     if (inSelector !== null) setDraft(inSelector)
     else if (editorRef.current === null) setDraft(draft + text)
-    else editorRef.current.insertAtCursor(text)
+    else editorRef.current.editAtCursor(insertPlan(text))
   }
 
   function askAgain() {

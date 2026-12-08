@@ -8,6 +8,7 @@ import { fakeServer, json, problem } from "@/test/fake-server"
 
 import { byteRangeToIndices } from "./byte-offsets"
 import { CodeEditor, type CodeEditorHandle } from "./code-editor"
+import { insertPlan } from "./edit-plan"
 import { lineAndColumn } from "./line-column"
 import { lintQuery, type LintResult } from "./server-lint"
 
@@ -85,7 +86,7 @@ describe("CodeEditor", () => {
   it("inserts at the cursor and moves the cursor", () => {
     const { handle, onChange } = editor()
     act(() => handle.current?.focusAt(6))
-    act(() => handle.current?.insertAtCursor(" 42,"))
+    act(() => handle.current?.editAtCursor(insertPlan(" 42,")))
     expect(onChange).toHaveBeenLastCalledWith("SELECT 42, 1")
     expect(viewOf("Query A").state.selection.main.anchor).toBe(10)
     act(() => handle.current?.closeCompletions())
