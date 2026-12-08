@@ -24,7 +24,7 @@ export function PageHeader({ title, description, actions, headingId }: Props) {
         inBar && !description && !actions && "narrow:sr-only"
       )}
     >
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-[1_1_24rem] flex-col">
         <h1
           id={headingId}
           className={cn(
