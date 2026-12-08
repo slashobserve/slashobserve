@@ -18,6 +18,7 @@ export function Breadcrumb({
         index === last && !pageTitle ? (
           <span
             key={crumb.label}
+            title={crumb.label}
             aria-current="page"
             className="min-w-0 truncate font-medium"
           >
@@ -28,14 +29,14 @@ export function Breadcrumb({
             {crumb.to ? (
               <Link
                 to={crumb.to}
-                className="rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="shrink-0 rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {crumb.label}
               </Link>
             ) : (
-              <span className="text-muted-foreground">{crumb.label}</span>
+              <span className="shrink-0 text-muted-foreground">{crumb.label}</span>
             )}
-            <span aria-hidden="true" className="text-muted-foreground">
+            <span aria-hidden="true" className="shrink-0 text-muted-foreground">
               /
             </span>
           </span>
