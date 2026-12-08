@@ -20,9 +20,15 @@ const hexDigit = /[0-9a-fA-F]/
 const literals = ["true", "false", "null"]
 const maxDepth = 512
 
+const shownEscapes = new Map([
+  ["\n", "\\n"],
+  ["\r", "\\r"],
+  ["\t", "\\t"],
+])
+
 function shown(char: string | undefined): string {
   if (char === undefined) return "the end of the text"
-  return `'${char.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")}'`
+  return `'${shownEscapes.get(char) ?? char}'`
 }
 
 class Scanner {
