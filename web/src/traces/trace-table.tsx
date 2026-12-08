@@ -239,7 +239,7 @@ function ColumnsMenu({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="font-normal narrow:h-11"
           />

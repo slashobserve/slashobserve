@@ -418,7 +418,7 @@ function LogsWorkspaceView({
                 <Button
                   ref={addTrigger}
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   className="narrow:h-11"
                   disabled={q === undefined}
