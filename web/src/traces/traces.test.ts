@@ -54,6 +54,7 @@ import {
   durationField,
   jaegerSearchFor,
   keepSelectionSearch,
+  minExceedsMax,
   parseDuration,
   traceForm,
   traceQLAttribute,
@@ -235,6 +236,17 @@ describe("trace queries", () => {
     ["10", null],
   ])("parses the duration %s", (text, ns) => {
     expect(parseDuration(text)).toBe(ns)
+  })
+
+  it.each([
+    ["2s", "250ms", true],
+    ["250ms", "2s", false],
+    ["1s", "1000ms", false],
+    ["", "1s", false],
+    ["2s", "", false],
+    ["2s", "x", false],
+  ])("compares the bounds %s and %s", (min, max, exceeds) => {
+    expect(minExceedsMax(min, max)).toBe(exceeds)
   })
 
   it.each([
