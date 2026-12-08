@@ -42,8 +42,7 @@ export function DockHeader({
         </h2>
         {description ? (
           <p
-            title={description}
-            className="truncate text-[13px] text-muted-foreground group-data-[peek]/dock:hidden"
+            className="text-[13px] text-muted-foreground group-data-[peek]/dock:hidden"
           >
             {description}
           </p>
