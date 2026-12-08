@@ -240,6 +240,16 @@ describe("the panel editor", () => {
     expect(screen.getByText(/1 change|changed/i)).toBeInTheDocument()
   })
 
+  it("says which query keeps the draft from being valid", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("button", { name: "Add query" }))
+    expect(
+      await screen.findByText("The draft is not valid yet: query B is empty.")
+    ).toBeInTheDocument()
+    expect(screen.getByText(/This query is empty\./)).toBeInTheDocument()
+  })
+
   it("shows the real default in the stat graph style select", async () => {
     const { user } = edit()
     await screen.findByRole("textbox", { name: "Query A" })

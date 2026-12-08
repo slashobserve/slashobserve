@@ -28,6 +28,9 @@ const maxLegendLength = 200
 const validText =
   "Syntax is valid. The preview runs the query. Errors show under the line that has them."
 
+const emptyText =
+  "This query is empty. The draft cannot be saved until it has one."
+
 function hasCoarsePointer() {
   return window.matchMedia("(pointer: coarse)").matches
 }
@@ -77,6 +80,8 @@ function Diagnostics({
   lint: LintResult | null
   query: string
 }) {
+  if (query.trim() === "")
+    return <p className="text-muted-foreground">{emptyText}</p>
   const current = currentLint(lint, query)
   if (current?.status === "unavailable") {
     return <p className="text-muted-foreground">{current.message}</p>
@@ -97,7 +102,6 @@ function Diagnostics({
       </ul>
     )
   }
-  if (query.trim() === "") return null
   return (
     <p className="flex items-center gap-1.5 text-muted-foreground">
       <CheckIcon

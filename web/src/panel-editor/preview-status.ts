@@ -4,7 +4,7 @@ import { lowerFirst } from "@/lib/text"
 import { formatShortRelative } from "@/lib/time"
 
 export type PreviewStatus =
-  | { kind: "invalid" }
+  | { kind: "invalid"; reason?: string | undefined }
   | { kind: "waiting" }
   | { kind: "running" }
   | { kind: "ok"; executedAt: string; series: number }
@@ -75,7 +75,9 @@ export function previewErrorText(error: unknown): string {
 export function previewStatusText(status: PreviewStatus, now: number): string {
   switch (status.kind) {
     case "invalid":
-      return "The draft is not valid yet."
+      return status.reason === undefined
+        ? "The draft is not valid yet."
+        : `The draft is not valid yet: ${status.reason}.`
     case "waiting":
       return "Waiting for variables."
     case "running":

@@ -241,6 +241,10 @@ describe("the preview status", () => {
 
   it.each([
     [{ kind: "invalid" }, "The draft is not valid yet."],
+    [
+      { kind: "invalid", reason: "query B is empty" },
+      "The draft is not valid yet: query B is empty.",
+    ],
     [{ kind: "waiting" }, "Waiting for variables."],
     [{ kind: "running" }, "Running the draft."],
     [{ kind: "error", text: "x" }, "The draft did not run."],
