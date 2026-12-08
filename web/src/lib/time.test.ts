@@ -141,6 +141,15 @@ describe("zonedDateTime", () => {
     expect(zonedTimeValue(String(now), "UTC")).toBe("2026-06-17 14:30:45")
     expect(zonedTimeValue("now-1h", "UTC")).toBe("now-1h")
   })
+
+  it("shows an ISO instant on the clock of the zone, never as ISO", () => {
+    expect(zonedTimeValue("2026-12-08T14:00:29.000Z", "Asia/Kolkata")).toBe(
+      "2026-12-08 19:30:29"
+    )
+    expect(zonedTimeValue("2026-12-08T14:00:29Z", "UTC")).toBe(
+      "2026-12-08 14:00:29"
+    )
+  })
 })
 
 describe("zones", () => {

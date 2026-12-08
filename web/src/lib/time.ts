@@ -123,7 +123,8 @@ export function zonedTimeValue(
   value: string,
   zone: string | undefined
 ): string {
-  return epochMillis.test(value) ? zonedDateTime(Number(value), zone) : value
+  if (epochMillis.test(value)) return zonedDateTime(Number(value), zone)
+  return rfc3339.test(value) ? zonedDateTime(value, zone) : value
 }
 
 export function formatDateTime(value: string | number | Date): string {
