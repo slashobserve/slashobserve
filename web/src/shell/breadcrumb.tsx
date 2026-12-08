@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router"
+import { useEffect, useRef } from "react"
 
+import { titleCutCrumb } from "./crumb-title"
 import { useCrumbs } from "./crumbs"
 
 export function Breadcrumb({
@@ -9,8 +11,24 @@ export function Breadcrumb({
 }) {
   const { crumbs, pageTitle } = useCrumbs()
   const last = crumbs.length - 1
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const element = nav.current
+    if (element === null) return
+    // Portaled titles bubble through the DOM, not React, so listen natively
+    const titleCut = (event: Event) => {
+      if (event.target !== null) titleCutCrumb(event.target, element)
+    }
+    element.addEventListener("pointerover", titleCut)
+    element.addEventListener("focusin", titleCut)
+    return () => {
+      element.removeEventListener("pointerover", titleCut)
+      element.removeEventListener("focusin", titleCut)
+    }
+  }, [])
   return (
     <nav
+      ref={nav}
       aria-label="Breadcrumb"
       className="flex min-w-0 items-center gap-2 text-[13px]"
     >
