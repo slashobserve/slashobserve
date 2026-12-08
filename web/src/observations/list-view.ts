@@ -113,8 +113,11 @@ export function searchOf(
   }
 }
 
-export function filtersApplied(view: ObservationListView): boolean {
-  return view.state !== "open" || view.q !== "" || view.mine
+export type EmptyReason = "search" | "resolved" | "none"
+
+export function emptyReason(view: ObservationListView): EmptyReason {
+  if (view.q !== "" || view.mine) return "search"
+  return view.state === "resolved" ? "resolved" : "none"
 }
 
 export function pageCountOf(total: number, size: number): number {

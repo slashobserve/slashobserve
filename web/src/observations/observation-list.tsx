@@ -43,7 +43,7 @@ import { observationLink } from "@/lib/links"
 import { DeleteObservationsDialog } from "./delete-dialog"
 import { ObservationsPagination } from "./list-pagination"
 import {
-  filtersApplied,
+  emptyReason,
   pageCountOf,
   pageRange,
   pageSizes,
@@ -160,7 +160,7 @@ export function ObservationList({ view, creating, onChange }: Props) {
     () => new Map((folderResult.data ?? []).map((f) => [f.id, f])),
     [folderResult.data]
   )
-  const filtered = filtersApplied(view)
+  const reason = emptyReason(view)
 
   const viewKey = JSON.stringify(view)
   const [selection, setSelection] = useState<{
@@ -384,38 +384,43 @@ export function ObservationList({ view, creating, onChange }: Props) {
       ) : list.data === undefined ? (
         <ObservationSkeleton />
       ) : items.length === 0 && clampTo === null ? (
-        <div className="rounded-card border bg-background">
-          {filtered ? (
-            <EmptyState
-              title="No observations match these filters."
-              action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    onChange(
-                      {
-                        ...view,
-                        state: "open",
-                        q: "",
-                        mine: false,
-                        page: 1,
-                      },
-                      creating
-                    )
-                  }
-                >
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState title="No observations yet" action={newObservation}>
-              An observation is a page of evidence and notes that people and
-              agents build together.
-            </EmptyState>
-          )}
-        </div>
+        reason === "search" ? (
+          <EmptyState
+            framed
+            title="No observations match these filters."
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onChange(
+                    {
+                      ...view,
+                      state: "open",
+                      q: "",
+                      mine: false,
+                      page: 1,
+                    },
+                    creating
+                  )
+                }
+              >
+                Clear filters
+              </Button>
+            }
+          />
+        ) : reason === "resolved" ? (
+          <EmptyState framed title="No resolved observations yet." />
+        ) : (
+          <EmptyState
+            framed
+            title="No observations yet"
+            action={newObservation}
+          >
+            An observation is a page of evidence and notes that people and
+            agents build together.
+          </EmptyState>
+        )
       ) : (
         <>
           {folderResult.isError ? (

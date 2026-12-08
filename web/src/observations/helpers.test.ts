@@ -58,7 +58,7 @@ import {
 } from "./errors"
 import {
   defaultView,
-  filtersApplied,
+  emptyReason,
   pageCountOf,
   pageRange,
   searchOf,
@@ -294,12 +294,14 @@ describe("the observations list address", () => {
   })
 
   it.each([
-    [defaultView, false],
-    [{ ...defaultView, state: "all" as const }, true],
-    [{ ...defaultView, q: "x" }, true],
-    [{ ...defaultView, mine: true }, true],
-  ])("knows when filters apply to %o", (view, applied) => {
-    expect(filtersApplied(view)).toBe(applied)
+    [defaultView, "none"],
+    [{ ...defaultView, state: "all" as const }, "none"],
+    [{ ...defaultView, state: "resolved" as const }, "resolved"],
+    [{ ...defaultView, q: "x" }, "search"],
+    [{ ...defaultView, mine: true }, "search"],
+    [{ ...defaultView, state: "resolved" as const, q: "x" }, "search"],
+  ])("names why %o is empty", (view, reason) => {
+    expect(emptyReason(view)).toBe(reason)
   })
 
   it("counts pages and the rows shown", () => {

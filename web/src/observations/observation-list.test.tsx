@@ -180,6 +180,15 @@ describe("ObservationList", () => {
     expect(onChange).toHaveBeenCalledWith(defaultView, false)
   })
 
+  it("says a resolved tab with nothing in it is empty without offering to clear filters", async () => {
+    fakeApi({ "GET /observations": list([]), "GET /folders": folders })
+    await renderSignedIn(render({ state: "resolved" }).ui)
+    expect(
+      await screen.findByText("No resolved observations yet.")
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+  })
+
   it("retries a list or folders that could not load", async () => {
     let calls = 0
     let folderCalls = 0
