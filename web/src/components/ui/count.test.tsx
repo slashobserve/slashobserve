@@ -39,15 +39,17 @@ describe("Count", () => {
     expect(counted().className).not.toContain("bg-background")
   })
 
-  it("sits after its label inline and on the icon corner as an overlay", () => {
+  it("sits after its label inline and above the icon corner as an overlay", () => {
     const { rerender } = render(<Count value={5} />)
     expect(counted().className).toContain("ml-1.5")
     expect(counted().className).not.toContain("absolute")
     expect(counted()).not.toHaveAttribute("aria-hidden")
     rerender(<Count value={5} placement="overlay" />)
     expect(counted().className).toContain("absolute")
-    expect(counted().className).toContain("translate-x-1/2")
-    expect(counted().className).toContain("-translate-y-1/2")
+    expect(counted().className).toContain("bottom-full")
+    expect(counted().className).toContain("left-full")
+    expect(counted().className).toContain("-translate-x-1")
+    expect(counted().className).toContain("translate-y-1")
     expect(counted().className).toContain("ring-2")
     expect(counted().className).toContain("ring-background")
     expect(counted()).toHaveAttribute("aria-hidden", "true")

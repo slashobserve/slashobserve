@@ -14,7 +14,7 @@ const countVariants = cva(
       placement: {
         inline: "ml-1.5 align-middle",
         overlay:
-          "absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 ring-2 ring-background",
+          "absolute bottom-full left-full -translate-x-1 translate-y-1 ring-2 ring-background",
       },
       selected: {
         true: "border-border bg-background",
