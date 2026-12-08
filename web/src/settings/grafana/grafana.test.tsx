@@ -187,6 +187,18 @@ describe("connection problems", () => {
     ).toBe("Grafana did not answer")
     expect(grafanaProblemText(new TypeError("Failed to fetch"))).not.toBe("")
   })
+
+  it("keeps the route out of an unreadable answer", () => {
+    const text = grafanaProblemText(
+      new ApiError(
+        502,
+        "unexpected_response",
+        "Unexpected response from GET /grafana"
+      )
+    )
+    expect(text).not.toContain("/grafana")
+    expect(text).toMatch(/does not understand/)
+  })
 })
 
 describe("datasource mapping", () => {
