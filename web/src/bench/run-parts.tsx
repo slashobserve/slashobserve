@@ -167,8 +167,10 @@ export function RunTitle({ prompt }: { prompt: string | null }) {
         <p
           id={bodyId}
           className={cn(
-            "min-w-0 flex-1 text-base font-semibold wrap-anywhere whitespace-pre-wrap",
-            long && !expanded && "line-clamp-4"
+            "min-w-0 flex-1 text-base font-semibold wrap-anywhere",
+            long && !expanded
+              ? "line-clamp-4 whitespace-normal"
+              : "whitespace-pre-wrap"
           )}
         >
           {prompt}
