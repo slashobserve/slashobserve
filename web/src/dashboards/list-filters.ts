@@ -7,6 +7,12 @@ import {
   type ProblemFilter,
 } from "@/health/health-labels"
 
+import {
+  searchPageSize,
+  validPageSize,
+  type SearchPageSize,
+} from "@/lib/paging"
+
 import { maxListPage } from "./list-pages"
 
 export const listSorts = ["updated", "name", "views"] as const
@@ -22,6 +28,7 @@ export type ListSearch = {
   kind?: ProblemFilter | undefined
   sort?: ListSort | undefined
   page?: number | undefined
+  page_size?: SearchPageSize | undefined
 }
 
 const uuid =
@@ -79,6 +86,7 @@ export function validateListSearch(raw: Record<string, unknown>): ListSearch {
     kind: undefined,
     sort: undefined,
     page: undefined,
+    page_size: undefined,
   }
   const q = firstString(raw.q)?.trim()
   if (
@@ -113,6 +121,7 @@ export function validateListSearch(raw: Record<string, unknown>): ListSearch {
     const n = Number(page)
     if (n >= 2 && n <= maxListPage) search.page = n
   }
+  search.page_size = searchPageSize(validPageSize(firstText(raw.page_size)))
   return search
 }
 

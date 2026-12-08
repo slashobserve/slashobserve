@@ -29,7 +29,8 @@ function ancestorsUpTo(element: HTMLElement, last: HTMLElement | null) {
 
 export function useFillHeight(
   ref: RefObject<HTMLElement | null>,
-  active: boolean
+  active: boolean,
+  footerHeight = 0
 ): number | undefined {
   const [height, setHeight] = useState<number>()
 
@@ -42,10 +43,11 @@ export function useFillHeight(
       const top = element.getBoundingClientRect().top
       setHeight(
         scroller === null
-          ? fillHeight(window.innerHeight, top + window.scrollY)
+          ? fillHeight(window.innerHeight, top + window.scrollY, footerHeight)
           : fillHeight(
               scroller.clientHeight,
-              top - scroller.getBoundingClientRect().top + scroller.scrollTop
+              top - scroller.getBoundingClientRect().top + scroller.scrollTop,
+              footerHeight
             )
       )
     }
@@ -60,7 +62,7 @@ export function useFillHeight(
       window.removeEventListener("resize", fit)
       observer?.disconnect()
     }
-  }, [ref, active])
+  }, [ref, active, footerHeight])
 
   return active ? height : undefined
 }

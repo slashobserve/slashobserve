@@ -38,7 +38,7 @@ describe("query keys", () => {
   it("nests narrower keys under the keys that invalidate them", () => {
     const under = (key: readonly unknown[], prefix: readonly unknown[]) =>
       expect(key.slice(0, prefix.length)).toEqual(prefix)
-    under(keys.dashboardKeys.filtered({}, 1), keys.dashboardKeys.list())
+    under(keys.dashboardKeys.filtered({}, 1, 50), keys.dashboardKeys.list())
     under(keys.dashboardKeys.inFolder("f1"), keys.dashboardKeys.list())
     under(keys.dashboardKeys.version("d1", 2), keys.dashboardKeys.one("d1"))
     under(keys.dashboardKeys.one("d1"), keys.dashboardKeys.all)

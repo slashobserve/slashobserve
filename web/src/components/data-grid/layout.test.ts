@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest"
 import { columnSizing, fillHeight, statusMinWidth } from "./layout"
 
 describe("columnSizing", () => {
+  it("leaves room for a footer", () => {
+    expect(fillHeight(1000, 100, 52)).toBe(800)
+  })
+
   it("pins an action column to the right at its width", () => {
     expect(columnSizing({ action: true, width: 110 })).toEqual({
       width: 110,
@@ -50,6 +54,10 @@ describe("columnSizing", () => {
 describe("fillHeight", () => {
   it("fills what is left under the content", () => {
     expect(fillHeight(1000, 100)).toBe(852)
+  })
+
+  it("leaves room for a footer", () => {
+    expect(fillHeight(1000, 100, 52)).toBe(800)
   })
 
   it("keeps at least 60% of the viewport when the content above is tall", () => {

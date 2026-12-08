@@ -33,9 +33,17 @@ export function pageItems(page: number, pageCount: number): PageItem[] {
   ]
 }
 
-export const pageSizes = [50, 100, 250, 500] as const
+export const pageSizes = [50, 100, 250] as const
 export type PageSize = (typeof pageSizes)[number]
 export const defaultPageSize: PageSize = 50
+
+export type SearchPageSize = Exclude<PageSize, 50>
+
+export function searchPageSize(
+  size: PageSize | undefined
+): SearchPageSize | undefined {
+  return size === 50 ? undefined : size
+}
 
 const maxPage = 100_000
 
@@ -122,10 +130,34 @@ export function pageStateOf(
   }
 }
 
+export function offsetPageState(page: {
+  page: number
+  pageSize: PageSize
+  total: number
+}): PageState {
+  const before = (page.page - 1) * page.pageSize
+  return {
+    page: page.page,
+    pageSize: page.pageSize,
+    rows: Math.max(0, Math.min(page.pageSize, page.total - before)),
+    total: page.total,
+    totalRelation: "eq",
+    hasNext: page.page * page.pageSize < page.total,
+    hasPrev: page.page > 1,
+    byOffset: true,
+  }
+}
+
 export function pageCountOf(state: PageState): number | null {
   if (!state.byOffset || state.total === undefined) return null
   const reachable = Math.min(state.total, state.window ?? state.total)
   return Math.max(1, Math.ceil(reachable / state.pageSize))
+}
+
+export function numberedPages(state: PageState): PageItem[] {
+  const count = pageCountOf(state)
+  if (!state.byOffset) return []
+  return count === null ? [state.page] : pageItems(state.page, count)
 }
 
 export function windowNote(state: PageState, storeName: string): string | null {
@@ -150,9 +182,14 @@ export function rangeText(
   const first = (state.page - 1) * state.pageSize + 1
   const last = first + state.rows - 1
   const span = `${first.toLocaleString("en")}-${last.toLocaleString("en")}`
-  if (state.total === undefined || state.totalRelation === "unknown") {
+  if (state.total === undefined) {
     return `${span} ${noun}${qualifier}`
   }
-  const of = state.totalRelation === "gte" ? "of at least" : "of"
+  const of =
+    state.totalRelation === "gte"
+      ? "of at least"
+      : state.totalRelation === "unknown"
+        ? "of about"
+        : "of"
   return `${span} ${of} ${state.total.toLocaleString("en")} ${noun}${qualifier}`
 }

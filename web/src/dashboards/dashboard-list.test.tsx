@@ -321,4 +321,23 @@ describe("the dashboard list", () => {
     await user.click(screen.getByRole("link", { name: "Next page" }))
     await waitFor(() => expect(lastList(server).get("offset")).toBe("50"))
   })
+
+  it("asks for the page size the address names", async () => {
+    const many = Array.from({ length: 3 }, (_, index) =>
+      item(`p${index}`, `Dash ${index}`, "f1")
+    )
+    const { server } = list(
+      {
+        "GET /dashboards": {
+          dashboards: many,
+          next_cursor: null,
+          total_count: 3,
+        },
+      },
+      "/dashboards?page_size=250"
+    )
+    await screen.findByText("Dash 0")
+    expect(lastList(server).get("limit")).toBe("250")
+    expect(screen.getByText("1-3 of 3 dashboards")).toBeInTheDocument()
+  })
 })

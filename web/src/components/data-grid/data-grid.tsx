@@ -27,6 +27,7 @@ import {
   useMemo,
   useImperativeHandle,
   useRef,
+  type ReactElement,
   type ReactNode,
   type Ref,
 } from "react"
@@ -42,7 +43,7 @@ import {
 } from "./cell-keys"
 import { DetailRenderContext, DetailRow, detailRowEstimate } from "./detail-row"
 import { drawnRows } from "./grid-dom"
-import { columnSizing, gridLayout } from "./layout"
+import { columnSizing, gridLayout, pagerHeight } from "./layout"
 import { gridLines, type GridLine } from "./lines"
 import {
   NarrowRow,
@@ -240,6 +241,7 @@ export function DataGrid<T>({
   fullWidthRow,
   busy = false,
   focusAfterRemoving = null,
+  pager,
   ref,
   className,
 }: {
@@ -263,6 +265,7 @@ export function DataGrid<T>({
   fullWidthRow?: FullWidthRows<T>
   busy?: boolean
   focusAfterRemoving?: DataGridRemoval | null
+  pager?: ReactElement
   ref?: Ref<HTMLDivElement | null>
   className?: string
 }) {
@@ -375,7 +378,11 @@ export function DataGrid<T>({
   const renderDetail = detail?.render as
     ((row: unknown) => ReactNode) | undefined
   const layout = gridLayout(rows.length)
-  const height = useFillHeight(containerRef, layout === "normal")
+  const height = useFillHeight(
+    containerRef,
+    layout === "normal",
+    pager === undefined ? 0 : pagerHeight
+  )
   const rowHeight = compact ? 32 : 40
   const headerHeight = compact ? 32 : 36
 
@@ -566,7 +573,7 @@ export function DataGrid<T>({
 
   if (showsEmpty) return <>{empty}</>
 
-  return (
+  const grid = (
     <div
       ref={containerRef}
       data-layout={narrow ? "narrow" : "wide"}
@@ -626,6 +633,14 @@ export function DataGrid<T>({
           />
         </NarrowRowsContext>
       </DetailRenderContext>
+    </div>
+  )
+
+  if (pager === undefined) return grid
+  return (
+    <div className="flex w-full flex-col">
+      {grid}
+      <div className="pt-2">{pager}</div>
     </div>
   )
 }

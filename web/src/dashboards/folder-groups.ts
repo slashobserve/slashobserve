@@ -2,7 +2,7 @@ import { levelLabels } from "@/folders/grants"
 import type { Folder } from "@/folders/queries"
 
 import type { DashboardSummary } from "./dashboard-columns"
-import { listPageSize, pageCountOf, pageRange } from "./list-pages"
+import { pageCountOf } from "./list-pages"
 
 export type FolderSection = {
   folder: Folder
@@ -27,16 +27,16 @@ function rowsByFolder(
 export function groupPage(
   folders: Folder[],
   rows: DashboardSummary[],
-  page: { offset: number; total: number; filtered: boolean }
+  page: { offset: number; pageSize: number; total: number; filtered: boolean }
 ): FolderSection[] {
-  const { offset, total, filtered } = page
+  const { offset, pageSize, total, filtered } = page
   const counted = folders.reduce(
     (sum, folder) => sum + folder.dashboard_count,
     0
   )
   const exact = !filtered && counted === total
   const wholeResultOnPage = filtered && offset === 0 && rows.length >= total
-  const pageEnd = offset + listPageSize
+  const pageEnd = offset + pageSize
   const byFolder = rowsByFolder(rows)
   const sections: FolderSection[] = []
   let start = 0
@@ -105,13 +105,10 @@ export function dashboardCountText(n: number): string {
 
 export function listSummary(
   total: number,
-  folderCount: number,
-  page: number
+  pageSize: number,
+  folderCount: number
 ): string {
-  const pageCount = pageCountOf(total)
-  if (pageCount === 1) {
-    return `${plural(total, "dashboard")} in ${plural(folderCount, "folder")}`
-  }
-  const { first, last } = pageRange(page, total)
-  return `Page ${page} of ${pageCount}, dashboards ${first}-${last} of ${total}`
+  return pageCountOf(total, pageSize) === 1
+    ? `${plural(total, "dashboard")} in ${plural(folderCount, "folder")}`
+    : dashboardCountText(total)
 }

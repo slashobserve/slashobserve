@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state"
 import { FilterToolbar } from "@/components/filter-toolbar"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
@@ -39,14 +40,13 @@ import { clampQuery } from "@/dashboards/list-filters"
 import { foldersQuery, type Folder } from "@/folders/queries"
 import { markOf } from "@/lib/author"
 import { observationLink } from "@/lib/links"
+import { offsetPageState } from "@/lib/paging"
 
 import { DeleteObservationsDialog } from "./delete-dialog"
-import { ObservationsPagination } from "./list-pagination"
 import {
   emptyReason,
   pageCountOf,
-  pageRange,
-  pageSizes,
+  searchOf,
   sortChoices,
   sortValue,
   type ObservationListView,
@@ -155,7 +155,6 @@ export function ObservationList({ view, creating, onChange }: Props) {
   const settled = list.data !== undefined && !list.isPlaceholderData
   const pageCount = pageCountOf(total, view.size)
   const clampTo = settled && view.page > pageCount ? pageCount : null
-  const range = pageRange(view.page, view.size, total)
   const folderOf = useMemo(
     () => new Map((folderResult.data ?? []).map((f) => [f.id, f])),
     [folderResult.data]
@@ -277,13 +276,6 @@ export function ObservationList({ view, creating, onChange }: Props) {
     </Button>
   )
 
-  const summary =
-    list.data === undefined || list.isPlaceholderData
-      ? undefined
-      : total === 0
-        ? undefined
-        : `${range.first}-${range.last} of ${total}`
-
   return (
     <>
       <PageHeader title="Observations" actions={newObservation} />
@@ -332,14 +324,7 @@ export function ObservationList({ view, creating, onChange }: Props) {
             ))}
           </SelectContent>
         </Select>
-        {chosen.length === 0 ? (
-          <span
-            role="status"
-            className="ml-auto text-xs text-muted-foreground tabular-nums"
-          >
-            {summary}
-          </span>
-        ) : (
+        {chosen.length === 0 ? null : (
           <div
             role="group"
             aria-label="Selected observations"
@@ -441,39 +426,24 @@ export function ObservationList({ view, creating, onChange }: Props) {
             columns={columns}
             rowId={rowId}
             selectedRowIds={selected}
+            pager={
+              <Pager
+                state={offsetPageState({
+                  page: view.page,
+                  pageSize: view.size,
+                  total,
+                })}
+                noun="observations"
+                qualifier=""
+                busy={list.isFetching}
+                navigation={{
+                  kind: "links",
+                  search: (page, size) =>
+                    searchOf({ ...view, page, size }, false),
+                }}
+              />
+            }
           />
-          {pageCount > 1 || total > pageSizes[0] ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                Per page
-                <Select
-                  items={pageSizes.map((n) => ({
-                    value: String(n),
-                    label: String(n),
-                  }))}
-                  value={String(view.size)}
-                  onValueChange={(next) => {
-                    const size = pageSizes.find((n) => String(n) === next)
-                    if (size !== undefined) change({ size })
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label="Observations per page">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false} align="start">
-                    {pageSizes.map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </span>
-              {pageCount > 1 ? (
-                <ObservationsPagination view={view} pageCount={pageCount} />
-              ) : null}
-            </div>
-          ) : null}
         </>
       )}
       {creating ? (
