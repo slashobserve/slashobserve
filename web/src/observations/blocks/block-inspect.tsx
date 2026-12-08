@@ -8,7 +8,11 @@ import {
 import { createPortal } from "react-dom"
 
 import type { InspectTab } from "@/dashboards/search"
-import { InspectPane, type InspectTarget } from "@/inspect/inspect-pane"
+import {
+  InspectPane,
+  wantsWideInspect,
+  type InspectTarget,
+} from "@/inspect/inspect-pane"
 import { displayZone } from "@/lib/time"
 import type { Block } from "@/observations/queries"
 import { PanelHostContext } from "@/shell/side-panel"
@@ -96,6 +100,7 @@ export function BlockInspectDock({
       onClose={onClose}
       onTabChange={onTabChange}
       inContainer
+      wide={isDataPanel(body.panel) && wantsWideInspect(body.panel)}
     />,
     host
   )

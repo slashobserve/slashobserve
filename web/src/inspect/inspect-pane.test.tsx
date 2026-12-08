@@ -9,7 +9,11 @@ import type { DataPanel, Variable } from "@/spec"
 import { fixture } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
-import { InspectPane, type InspectTarget } from "./inspect-pane"
+import {
+  InspectPane,
+  wantsWideInspect,
+  type InspectTarget,
+} from "./inspect-pane"
 
 const toBlob = vi.fn<() => Promise<Blob | null>>()
 vi.mock("html-to-image", () => ({ toBlob: () => toBlob() }))
@@ -297,5 +301,28 @@ describe("InspectPane", () => {
     expect(onTabChange).toHaveBeenCalledWith("stats", expect.anything())
     await user.click(screen.getByRole("button", { name: "Close panel" }))
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it("opens wider for the panels whose data is wide", () => {
+    expect(wantsWideInspect({ type: "table" })).toBe(true)
+    expect(wantsWideInspect({ type: "logs" })).toBe(true)
+    expect(wantsWideInspect({ type: "timeseries" })).toBe(false)
+    const dockWidth = () =>
+      screen.getByRole("complementary").style.getPropertyValue("--dock-w")
+    const view = mount("data")
+    const narrow = dockWidth()
+    view.unmount()
+    renderWithProviders(
+      <InspectPane
+        title="Requests"
+        tab="data"
+        target={target()}
+        variables={variables}
+        zone="UTC"
+        onClose={vi.fn()}
+        wide
+      />
+    )
+    expect(parseInt(dockWidth(), 10)).toBeGreaterThan(parseInt(narrow, 10))
   })
 })

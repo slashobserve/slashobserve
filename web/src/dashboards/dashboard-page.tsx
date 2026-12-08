@@ -26,6 +26,7 @@ import { DashboardHealthButton } from "@/health/dashboard-health-button"
 import { usePanelHealth } from "@/health/use-dashboard-health"
 import {
   InspectPane,
+  wantsWideInspect,
   inspectPaneId,
   type InspectTarget,
 } from "@/inspect/inspect-pane"
@@ -527,7 +528,9 @@ function DashboardView({
     }),
     [dashboardId, canvasGate, askChatId, selectAskChat]
   )
-  const inspectLayout = useActivityLayout(false)
+  const inspectWide =
+    inspectPanel !== undefined && wantsWideInspect(inspectPanel)
+  const inspectLayout = useActivityLayout(inspectWide)
   const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null)
   const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null)
   const setShortcutsOpen = useShortcutsStore((state) => state.setOpen)
@@ -1228,6 +1231,7 @@ function DashboardView({
                     variables={variables}
                     zone={displayZone(inspectPanel.timezone, viewZone)}
                     onClose={closeInspect}
+                    wide={inspectWide}
                   />
                 ) : null}
                 <div ref={setPanelHost} data-panel-host="" className="contents">
