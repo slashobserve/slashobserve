@@ -115,7 +115,7 @@ export function MoreMenu({
               canDuplicate: onDuplicate !== null,
               folderTv: onTvModeFolder !== null,
             })}
-            className="grid size-[30px] place-items-center rounded-control outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted"
+            className="grid size-8 place-items-center rounded-control outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted"
           />
         }
       >

@@ -715,7 +715,7 @@ A 4px base. The spacing scale is 4, 8, 12, 16, 24, 32.
 - **Gutters.** The page gutter is `gutter` (24px), and `gutter-phone` (16px) under 900px. The top bar, the page title and the content share that left edge. Inside cards and panels the gutter is `gutter-card` (16px).
 - **Widths.** App pages fill the content width, as the dashboards list does. Home and the chat pages centre a `container-reading` (720px) column. The side panel is always `side-panel` (384px).
 - **Shell.** A grey sidebar (`rail`, 248px) and a white page. The page has a top bar with the breadcrumb on the left and page actions on the right.
-- **Control heights.** 32px for page actions, 28px inside cards and panels, 24px for dense icon buttons, 44px for touch targets on phones. Controls that share a row share one height: the time range, zone and refresh pickers, the health button and Add annotation in a dashboard toolbar are all 32px.
+- **Control heights.** 32px for page actions, 28px inside cards and panels, 24px for dense icon buttons, 44px for touch targets on phones. Controls that share a row share one height: the time range, zone and refresh pickers, the health button, Add annotation, Pin, Share, Activity and More in a dashboard toolbar are all 32px, and their text sits on one line. A select inside a panel editor card, such as the datasource select of a query, is 28px.
 
 Breakpoints:
 

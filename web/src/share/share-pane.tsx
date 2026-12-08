@@ -228,7 +228,7 @@ export function ShareToggle({
         closeControls()
         onToggle()
       }}
-      className="flex h-[30px] items-center gap-1.5 rounded-control px-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
+      className="flex h-8 items-center gap-1.5 rounded-control px-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
     >
       <Share2Icon aria-hidden="true" className="size-4" />
       Share

@@ -25,7 +25,7 @@ function HealthyButton({ item }: { item: HealthItem }) {
     <HealthyPopover
       item={item}
       align="end"
-      trigger={<Button variant="ghost" size="sm" aria-haspopup="dialog" />}
+      trigger={<Button variant="ghost" aria-haspopup="dialog" />}
     />
   )
 }
@@ -44,7 +44,9 @@ export function DashboardHealthButton({
   const problems = dashboardProblems(item)
   const status = repairStatus(repairAction(item, agentAvailable))
   if (awaiting && problems.length === 0 && status === null) {
-    return <RecheckPending item={item} variant="ghost" size="sm" align="end" />
+    return (
+      <RecheckPending item={item} variant="ghost" size="default" align="end" />
+    )
   }
   if (isHealthy(item)) return <HealthyButton item={item} />
   if (problems.length === 0 && item.repair === null) return null
