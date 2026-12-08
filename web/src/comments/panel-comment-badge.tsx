@@ -3,6 +3,7 @@ import { MessageSquareIcon } from "lucide-react"
 import { withoutKeys } from "@/lib/without-keys"
 import { useActivityStore } from "@/activity/activity-store"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { useSetDashboardSearch } from "@/dashboards/search"
 
 type Props = {
@@ -18,7 +19,7 @@ export function PanelCommentBadge({ panelId, title, count, disabled }: Props) {
   return (
     <Button
       variant="ghost"
-      className="h-[26px] gap-1 rounded-control bg-muted px-[7px] text-xs"
+      className="h-[26px] gap-1.5 rounded-control px-[7px] text-xs"
       disabled={disabled}
       aria-label={`${count} open ${count === 1 ? "comment" : "comments"} on ${title}`}
       onClick={() => {
@@ -30,7 +31,7 @@ export function PanelCommentBadge({ panelId, title, count, disabled }: Props) {
       }}
     >
       <MessageSquareIcon aria-hidden="true" className="size-3" />
-      <span className="tabular-nums">{count}</span>
+      <Count value={count} className="ml-0" />
     </Button>
   )
 }

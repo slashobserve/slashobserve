@@ -4,6 +4,7 @@ import { MinusIcon } from "lucide-react"
 
 import type { AuditWindowKey } from "@/api/keys"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -152,9 +153,11 @@ function FacetGroup({
                   >
                     {value}
                   </span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {count.toLocaleString("en-US")}
-                  </span>
+                  <Count
+                    value={count}
+                    selected={state === "include"}
+                    className="ml-0"
+                  />
                 </button>
                 <Button
                   variant="ghost"

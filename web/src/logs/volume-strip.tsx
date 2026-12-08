@@ -8,6 +8,7 @@ import {
 import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
 import { zonedDateTime } from "@/lib/time"
@@ -52,15 +53,11 @@ const kindClasses: Record<LogLevelKind, string> = {
 }
 
 const chipClasses =
-  "border-transparent bg-transparent text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-[dimmed]:opacity-50"
+  "gap-1.5 border-transparent bg-transparent text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-[dimmed]:opacity-50"
 
 const cardClasses = "flex flex-col gap-2 rounded-card border bg-card px-4 py-3"
 
 const tickCount = 6
-
-function count(value: number): string {
-  return value.toLocaleString("en")
-}
 
 function KindSquare({ kind }: { kind: LogLevelKind }) {
   return (
@@ -361,7 +358,11 @@ function VolumeBars({
             onClick={clear}
           >
             All
-            <span className="tabular-nums">{count(total)}</span>
+            <Count
+              value={total}
+              selected={shownLevels === undefined}
+              className="ml-0"
+            />
           </Button>
           {present.map((kind) => (
             <Button
@@ -383,7 +384,11 @@ function VolumeBars({
             >
               <KindSquare kind={kind} />
               {volumeKindNames[kind]}
-              <span className="tabular-nums">{count(totals[kind])}</span>
+              <Count
+                value={totals[kind]}
+                selected={shownLevels?.includes(kind) ?? false}
+                className="ml-0"
+              />
             </Button>
           ))}
         </div>
