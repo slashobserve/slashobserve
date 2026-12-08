@@ -8,6 +8,7 @@ import {
   dataCell,
   type SkeletonRow,
 } from "@/components/data-grid/skeleton-cell"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { RelativeTime } from "@/components/relative-time"
 import type { FolderSection } from "./folder-groups"
 import { HealthCell } from "@/health/health-cell"
@@ -16,7 +17,7 @@ import { countText } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import { dashboardLink } from "@/lib/links"
 
-import { RowSelectBox, TitleHeader } from "./list-selection"
+import { RowSelectBox, RowTitle, TitleHeader } from "./list-selection"
 import { DashboardRowMenu } from "./row-menu"
 
 export type DashboardSummary =
@@ -36,8 +37,8 @@ export type DashboardRow =
 
 const widths = {
   title: 220,
-  health: 160,
-  madeBy: 240,
+  health: 220,
+  madeBy: 180,
   datasources: 144,
   openComments: 128,
   version: 80,
@@ -51,9 +52,9 @@ const widthSlack = 8
 const dropOrder = [
   "health",
   "madeBy",
+  "datasources",
   "version",
   "views",
-  "datasources",
   "openComments",
 ] as const
 
@@ -96,7 +97,7 @@ export const dashboardColumns: DataGridColumn<DashboardRow>[] = [
     flex: 1,
     autoHeight: true,
     cell: cell("h-5 w-48 max-w-full", (dashboard) => (
-      <div className="relative min-w-0 py-2.5 pl-[30px] narrow:pl-0">
+      <RowTitle>
         <RowSelectBox dashboard={dashboard} />
         <Link
           {...dashboardLink(dashboard.id, dashboard.title)}
@@ -127,7 +128,7 @@ export const dashboardColumns: DataGridColumn<DashboardRow>[] = [
             {dashboard.description}
           </div>
         ) : null}
-      </div>
+      </RowTitle>
     )),
   },
   {
@@ -232,7 +233,7 @@ export const folderColumn: DataGridColumn<DashboardRow> = {
   width: widths.folder,
   autoHeight: true,
   cell: cell("h-5 w-24", (dashboard) => (
-    <span className="wrap-anywhere">{dashboard.folder.title}</span>
+    <TruncatedText lines={2}>{dashboard.folder.title}</TruncatedText>
   )),
 }
 

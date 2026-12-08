@@ -13,10 +13,12 @@ export function KindSummary({ group }: { group: ProblemGroup }) {
     <>
       <StatusLabel tone={kindTones[group.kind]}>
         {kindLabels[group.kind]}
-        {summary === null ? null : <span aria-hidden="true">·</span>}
       </StatusLabel>
       {summary === null ? null : (
-        <span className="font-normal wrap-anywhere">{summary}</span>
+        <span className="font-normal wrap-anywhere">
+          <span aria-hidden="true">· </span>
+          {summary}
+        </span>
       )}
     </>
   )
