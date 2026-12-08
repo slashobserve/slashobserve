@@ -183,7 +183,7 @@ function TriggerRow({
   }
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2.5">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-[13px]">
           <span className="text-muted-foreground">
             {kindText[trigger.kind]}

@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { UnitInput } from "@/components/ui/unit-input"
 import { datasourcesQuery } from "@/datasources/queries"
 import { foldersQuery } from "@/folders/queries"
 import {
@@ -46,12 +47,14 @@ type Item<T extends string> = { value: T; label: string }
 
 function Pick<T extends string>({
   label,
+  placeholder,
   value,
   items,
   onChange,
   className = "min-w-40",
 }: {
   label: string
+  placeholder: string
   value: T
   items: readonly Item<T>[]
   onChange: (next: T) => void
@@ -67,7 +70,7 @@ function Pick<T extends string>({
       }}
     >
       <SelectTrigger aria-label={label} className={className}>
-        <SelectValue />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start">
         {items.map((item) => (
@@ -167,6 +170,7 @@ function EventFields({
         <div className="flex flex-wrap gap-3">
           <Pick
             label="Scope"
+            placeholder="Choose a scope"
             value={form.scopeKind}
             items={scopeItems}
             className="min-w-56"
@@ -175,6 +179,7 @@ function EventFields({
           {form.scopeKind === "folder" ? (
             <Pick
               label="Folder"
+              placeholder="Choose a folder"
               value={form.scopeId}
               items={(folders ?? []).map((folder) => ({
                 value: folder.id,
@@ -227,6 +232,7 @@ function RuleFields({
         <div className="flex flex-wrap items-center gap-3">
           <Pick
             label="Signal"
+            placeholder="Choose a signal"
             value={form.signal}
             items={signalItems}
             onChange={(signal) => change({ signal })}
@@ -247,30 +253,30 @@ function RuleFields({
         <div className="flex flex-wrap items-center gap-3">
           <Pick
             label="Comparison"
+            placeholder="Choose above or below"
             value={form.comparison}
             items={comparisonItems}
             className="min-w-28"
             onChange={(comparison) => change({ comparison })}
           />
-          <Input
+          <UnitInput
             id={thresholdId}
             inputMode="decimal"
             autoComplete="off"
-            className="w-28"
+            groupClassName="w-48"
+            suffix={signalUnit[form.signal].trim()}
             value={form.threshold}
             onChange={(event) => change({ threshold: event.target.value })}
           />
-          <span className="text-[13px] text-muted-foreground">
-            {signalUnit[form.signal].trim()}
-          </span>
         </div>
       </Field>
-      <Field label="For (minutes)" htmlFor={holdId}>
-        <Input
+      <Field label="For" htmlFor={holdId}>
+        <UnitInput
           id={holdId}
           inputMode="decimal"
           autoComplete="off"
-          className="w-28"
+          groupClassName="w-40"
+          suffix="minutes"
           value={form.holdMinutes}
           onChange={(event) => change({ holdMinutes: event.target.value })}
         />
@@ -281,6 +287,7 @@ function RuleFields({
       >
         <Pick
           label="Datasource"
+          placeholder="Choose a datasource"
           value={form.datasourceUid}
           items={readable.map((datasource) => ({
             value: datasource.uid,
@@ -368,6 +375,7 @@ export function TriggerForm({ agent, trigger, onClose }: Props) {
         <Field label="Wakes it on">
           <Pick
             label="Kind"
+            placeholder="Choose what wakes it"
             value={form.kind}
             items={kindItems}
             onChange={(kind) => change({ kind })}
@@ -381,27 +389,29 @@ export function TriggerForm({ agent, trigger, onClose }: Props) {
         <RuleFields agent={agent} form={form} change={change} />
       ) : null}
       {form.kind === "schedule" ? (
-        <Field label="Every (minutes)" htmlFor={everyId}>
-          <Input
+        <Field label="Every" htmlFor={everyId}>
+          <UnitInput
             id={everyId}
             inputMode="decimal"
             autoComplete="off"
-            className="w-28"
+            groupClassName="w-40"
+            suffix="minutes"
             value={form.everyMinutes}
             onChange={(event) => change({ everyMinutes: event.target.value })}
           />
         </Field>
       ) : null}
       <Field
-        label="Quiet time after a wake (minutes)"
+        label="Quiet time after a wake"
         htmlFor={cooldownId}
         hint="Empty keeps the default, 30 minutes; a schedule has none unless you give one."
       >
-        <Input
+        <UnitInput
           id={cooldownId}
           inputMode="decimal"
           autoComplete="off"
-          className="w-28"
+          groupClassName="w-40"
+          suffix="minutes"
           value={form.cooldownMinutes}
           onChange={(event) => change({ cooldownMinutes: event.target.value })}
         />
