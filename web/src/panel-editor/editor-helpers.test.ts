@@ -141,12 +141,17 @@ describe("threshold rows", () => {
   })
 
   it.each([
-    [rows(["ok", ""], ["warning", "abc"]), valuesError],
-    [rows(["ok", "5"], ["warning", "5"]), valuesError],
-    [rows(["ok", ""], ["warning", ""]), valuesError],
-    [rows(["custom", "", "red"]), hexError],
-  ])("refuses rows %#", (input, error) => {
-    expect(thresholdsFromRows(input)).toEqual({ ok: false, error })
+    [rows(["ok", ""], ["warning", "abc"]), valuesError, 1, "value"],
+    [rows(["ok", "5"], ["warning", "5"]), valuesError, 1, "value"],
+    [rows(["ok", ""], ["warning", ""]), valuesError, 1, "value"],
+    [rows(["custom", "", "red"]), hexError, 0, "hex"],
+  ] as const)("refuses rows %#", (input, error, index, field) => {
+    expect(thresholdsFromRows(input)).toEqual({
+      ok: false,
+      error,
+      key: `k${index}`,
+      field,
+    })
   })
 
   it("adds rows with the next unused color above the highest value, up to ten", () => {

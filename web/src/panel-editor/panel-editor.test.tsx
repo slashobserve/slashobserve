@@ -250,6 +250,23 @@ describe("the panel editor", () => {
     ).toHaveTextContent("Area")
   })
 
+  it("marks the threshold row that holds a bad value", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("button", { name: "Add threshold" }))
+    await user.click(screen.getByRole("button", { name: "Add threshold" }))
+    const value = await screen.findByRole("textbox", { name: "Critical from" })
+    await user.clear(value)
+    await user.type(value, "abc")
+    expect(value).toHaveAttribute("aria-invalid", "true")
+    expect(
+      screen.getByRole("textbox", { name: "Warning from" })
+    ).not.toHaveAttribute("aria-invalid")
+    expect(value).toHaveAccessibleDescription(
+      "Values must be numbers that increase from top to bottom."
+    )
+  })
+
   it("adds a threshold", async () => {
     const { user } = edit()
     await screen.findByRole("textbox", { name: "Query A" })
