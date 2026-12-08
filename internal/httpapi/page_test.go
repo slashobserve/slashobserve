@@ -1,0 +1,99 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/httpapi"
+)
+
+func TestPageParamsReadsLimitOffsetAndCursor(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		query string
+		want  httpapi.PageRequest
+	}{
+		{"", httpapi.PageRequest{Limit: 20}},
+		{"limit=1", httpapi.PageRequest{Limit: 1}},
+		{"limit=250", httpapi.PageRequest{Limit: 250}},
+		{"limit=50&offset=100000", httpapi.PageRequest{Limit: 50, Offset: 100000}},
+		{"offset=0", httpapi.PageRequest{Limit: 20}},
+		{"cursor=abc", httpapi.PageRequest{Limit: 20, Cursor: "abc"}},
+		{"limit=7&cursor=abc", httpapi.PageRequest{Limit: 7, Cursor: "abc"}},
+	}
+	for _, tc := range cases {
+		c, rec := contextFor(http.MethodGet, "/?"+tc.query, "")
+		got, ok := httpapi.PageParams(c, 20)
+		if !ok || got != tc.want || rec.Body.Len() != 0 {
+			t.Errorf("%q: got %+v %v %s", tc.query, got, ok, rec.Body)
+		}
+	}
+}
+
+func TestPageParamsRefusesWhatItCannotPage(t *testing.T) {
+	t.Parallel()
+	const limitMessage = "limit must be an integer from 1 to 250"
+	const offsetMessage = "offset must be an integer from 0 to 100000"
+	cases := []struct{ query, message string }{
+		{"limit=0", limitMessage},
+		{"limit=251", limitMessage},
+		{"limit=05", limitMessage},
+		{"limit=x", limitMessage},
+		{"offset=-1", offsetMessage},
+		{"offset=100001", offsetMessage},
+		{"offset=+1", offsetMessage},
+		{"offset=x", offsetMessage},
+		{"cursor=abc&offset=0", "use cursor or offset, not both"},
+		{"offset=5&cursor=", "use cursor or offset, not both"},
+	}
+	for _, tc := range cases {
+		c, rec := contextFor(http.MethodGet, "/?"+tc.query, "")
+		got, ok := httpapi.PageParams(c, 20)
+		body := bodyOf(t, rec)
+		if ok || got != (httpapi.PageRequest{}) || rec.Code != http.StatusBadRequest || body["code"] != "invalid_request" || body["error"] != tc.message {
+			t.Errorf("%q: got %+v %v %d %s", tc.query, got, ok, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestPageParamsAppliesTheEndpointFallback(t *testing.T) {
+	t.Parallel()
+	for _, fallback := range []int{20, 50} {
+		c, _ := contextFor(http.MethodGet, "/", "")
+		got, ok := httpapi.PageParams(c, fallback)
+		if !ok || got.Limit != fallback {
+			t.Errorf("fallback %d: got %+v %v", fallback, got, ok)
+		}
+	}
+}
+
+func TestPageEmbedsNextCursorAndTotalCountInAResponse(t *testing.T) {
+	t.Parallel()
+	type list struct {
+		Rows []string `json:"rows"`
+		httpapi.Page
+	}
+	cases := []struct {
+		next  string
+		total int
+		want  map[string]any
+	}{
+		{"c2", 7, map[string]any{"rows": []any{"a"}, "next_cursor": "c2", "total_count": float64(7)}},
+		{"", 0, map[string]any{"rows": []any{"a"}, "next_cursor": nil, "total_count": float64(0)}},
+	}
+	for _, tc := range cases {
+		raw, err := json.Marshal(list{Rows: []string{"a"}, Page: httpapi.NewPage(tc.next, tc.total)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q %d: got %s", tc.next, tc.total, raw)
+		}
+	}
+}
