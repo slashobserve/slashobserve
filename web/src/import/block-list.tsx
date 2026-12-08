@@ -36,14 +36,14 @@ function Chevron({ open }: { open: boolean }) {
 
 function OptionLines({ lines }: { lines: ImportOptionLine[] }) {
   return (
-    <ul>
+    <ul className="grid grid-cols-[minmax(0,max-content)_max-content_minmax(0,1fr)] gap-x-3 narrow:block">
       {lines.map((line, index) => {
         const label = outcomeLabel(line.outcome)
         const spec = specText(line)
         return (
           <li
             key={`${line.path}:${index}`}
-            className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1"
+            className="col-span-3 grid grid-cols-subgrid items-baseline py-1 narrow:flex narrow:flex-wrap narrow:gap-x-3 narrow:gap-y-0.5"
           >
             <span className="font-mono text-[11px] wrap-anywhere">
               {line.path}
