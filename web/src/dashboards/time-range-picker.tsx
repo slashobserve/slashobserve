@@ -7,6 +7,7 @@ import { loadProblemText } from "@/api/errors"
 import { dashboardKeys } from "@/api/keys"
 import { DateCalendar } from "@/components/date-calendar"
 import { Button } from "@/components/ui/button"
+import { FieldError, invalidProps } from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -202,9 +203,11 @@ export function TimeRangeControl({
               problem={fieldProblem("to")}
               onChange={setDraftTo}
             />
-            <PopoverDescription className="text-xs">
-              Use {timeFormatHint(typedZone)}
-            </PopoverDescription>
+            {shownProblem === null ? (
+              <PopoverDescription className="text-xs">
+                Use {timeFormatHint(typedZone)}
+              </PopoverDescription>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -275,13 +278,10 @@ function TimeField({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        aria-invalid={problem !== null}
-        aria-describedby={problem === null ? undefined : errorId}
+        {...invalidProps(errorId, problem)}
       />
       {problem === null ? null : (
-        <p id={errorId} role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
+        <FieldError id={errorId}>{problem}</FieldError>
       )}
     </div>
   )
