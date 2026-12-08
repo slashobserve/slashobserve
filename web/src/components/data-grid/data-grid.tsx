@@ -42,7 +42,7 @@ import {
 } from "./cell-keys"
 import { DetailRenderContext, DetailRow, detailRowEstimate } from "./detail-row"
 import { drawnRows } from "./grid-dom"
-import { gridLayout } from "./layout"
+import { columnSizing, gridLayout } from "./layout"
 import { gridLines, type GridLine } from "./lines"
 import {
   NarrowRow,
@@ -54,6 +54,7 @@ import {
 import { gridTheme } from "./theme"
 import { TruncatedText } from "./truncated-text"
 import { useFillHeight } from "./use-fill-height"
+import { useOverflowCue } from "./use-overflow-cue"
 import { useRemeasureRows } from "./use-remeasure-rows"
 import { useWidth } from "./use-width"
 
@@ -78,6 +79,7 @@ export type DataGridColumn<T> = {
   sortable?: boolean
   autoHeight?: boolean
   action?: boolean
+  status?: boolean
   headerCell?: () => ReactNode
   hideBelow?: number
 }
@@ -159,12 +161,16 @@ function SortHeader({
     return (
       <span
         className={cn(
-          "w-full truncate",
-          align === "right" && "text-right",
+          "flex w-full min-w-0 items-center",
+          align === "right" && "justify-end text-right",
           hidden && "sr-only"
         )}
       >
-        {headerCell?.() ?? displayName}
+        {headerCell === undefined ? (
+          <span className="truncate">{displayName}</span>
+        ) : (
+          headerCell()
+        )}
       </span>
     )
   }
@@ -187,6 +193,11 @@ function SortHeader({
     </button>
   )
 }
+
+const controlFocusClass =
+  "[&_.ag-cell-focus:has(:focus-visible)]:border-transparent! [&_.ag-cell-focus:has(:focus-visible)]:shadow-none! [&_.ag-cell-focus:has(:focus-visible)]:outline-none!"
+const pinnedCueClass =
+  "data-overflowing:[&_.ag-styled-root]:[--ag-pinned-column-border:1px_solid_var(--border)]!"
 
 const highlightClass = "bg-selection!"
 const selectedClass = "row-selected"
@@ -390,12 +401,7 @@ export function DataGrid<T>({
         ...(narrow
           ? { flex: 1, minWidth: 1 }
           : {
-              ...(column.width === undefined
-                ? { flex: column.flex ?? 1 }
-                : { width: column.width }),
-              ...(column.minWidth === undefined
-                ? {}
-                : { minWidth: column.minWidth }),
+              ...columnSizing(column),
               ...(column.autoHeight === undefined
                 ? {}
                 : { autoHeight: column.autoHeight }),
@@ -411,11 +417,16 @@ export function DataGrid<T>({
     revealRef.current = revealRowId
     layoutRef.current = layout
   })
-  useRemeasureRows(
+  const remeasure = useRemeasureRows(
     containerRef,
     apiRef,
-    !narrow && !hasDetail && fullWidthRow === undefined && !showsEmpty
+    !narrow &&
+      !hasDetail &&
+      fullWidthRow === undefined &&
+      !showsEmpty &&
+      allColumns.some((column) => column.autoHeight === true)
   )
+  const updateOverflowCue = useOverflowCue(containerRef)
   const reveal = useCallback(() => {
     const id = revealRef.current
     const api = apiRef.current
@@ -520,7 +531,14 @@ export function DataGrid<T>({
   const onRowDataUpdated = useCallback(() => {
     restoreAnchor()
     focusNeighbourOfRemoved()
-  }, [restoreAnchor, focusNeighbourOfRemoved])
+    remeasure()
+    updateOverflowCue()
+  }, [restoreAnchor, focusNeighbourOfRemoved, remeasure, updateOverflowCue])
+  const onFirstDataRendered = useCallback(() => {
+    reveal()
+    remeasure()
+    updateOverflowCue()
+  }, [reveal, remeasure, updateOverflowCue])
 
   const labelGrid = useCallback(() => {
     const grid = containerRef.current?.querySelector("[role=grid]")
@@ -554,6 +572,8 @@ export function DataGrid<T>({
       aria-busy={busy || undefined}
       className={cn(
         "w-full text-[13px] outline-none [&_.ag-cell-auto-height]:flex! [&_.ag-cell-auto-height]:items-center! [&_.ag-cell-auto-height>.ag-cell-wrapper]:w-full [&_.row-selected]:bg-selection!",
+        controlFocusClass,
+        pinnedCueClass,
         bare &&
           "[&_.ag-root-wrapper]:rounded-none! [&_.ag-root-wrapper]:border-0! [&_.ag-styled-root]:[--ag-background-color:transparent]! [&_.ag-styled-root]:[--ag-chrome-background-color:transparent]! [&_.ag-styled-root]:[--ag-header-background-color:transparent]!",
         className
@@ -593,7 +613,10 @@ export function DataGrid<T>({
             processRowPostCreate={processRowPostCreate}
             onCellMouseOver={onCellMouseOver}
             onGridReady={onGridReady}
-            onFirstDataRendered={reveal}
+            onFirstDataRendered={onFirstDataRendered}
+            onGridSizeChanged={updateOverflowCue}
+            onColumnResized={updateOverflowCue}
+            onDisplayedColumnsChanged={updateOverflowCue}
             onBodyScroll={anchorFirstRow}
             onRowDataUpdated={onRowDataUpdated}
           />

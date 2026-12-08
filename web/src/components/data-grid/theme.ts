@@ -28,6 +28,7 @@ export const gridTheme = themeQuartz.withParams({
   rangeSelectionBorderColor: "var(--ring)",
   focusShadow: { radius: 2, spread: 0, color: "var(--ring)" },
   cellHorizontalPadding: 14,
+  pinnedColumnBorder: false,
   iconColor: "var(--muted-foreground)",
   scrollbarThumbColor: "var(--border)",
   autoHeightMinBodyHeight: 0,
@@ -40,7 +41,6 @@ export const panelTableTheme = gridTheme.withParams({
   wrapperBorder: false,
   wrapperBorderRadius: 0,
   cellHorizontalPadding: 0,
-  pinnedColumnBorder: false,
   pinnedRowBorder: { color: "var(--border)" },
 })
 

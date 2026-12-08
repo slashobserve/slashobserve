@@ -410,4 +410,24 @@ describe("input group and truncated text", () => {
     })
     expect(text).not.toHaveAttribute("title")
   })
+
+  it("shows the full text as a title when a clamped block is cut short", () => {
+    render(
+      <TruncatedText lines={2}>Platform engineering / payments</TruncatedText>
+    )
+    const text = screen.getByText("Platform engineering / payments")
+    expect(text).toHaveClass("line-clamp-2")
+    Object.defineProperty(text, "scrollHeight", {
+      configurable: true,
+      value: 60,
+    })
+    Object.defineProperty(text, "clientHeight", {
+      configurable: true,
+      value: 40,
+    })
+    act(() => {
+      fireEvent.pointerEnter(text)
+    })
+    expect(text).toHaveAttribute("title", "Platform engineering / payments")
+  })
 })
