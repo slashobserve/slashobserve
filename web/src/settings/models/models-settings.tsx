@@ -210,7 +210,7 @@ function EnvironmentCard({
       >
         {environment.typed_models.join(", ")}
       </SettingsRow>
-      <SettingsRow label="Fetched models">
+      <SettingsRow label="Fetched models" block>
         <FetchedModels
           target="environment"
           list={environment.model_list}

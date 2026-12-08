@@ -23,7 +23,7 @@ export function SettingsCard({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "overflow-hidden rounded-card border bg-card [&>:nth-child(2)]:border-t",
+        "shrink-0 overflow-hidden rounded-card border bg-card [&>:nth-child(2)]:border-t",
         className
       )}
     >
@@ -56,17 +56,22 @@ export function SettingsRow({
   copy,
   mono,
   note,
+  block,
 }: {
   label: string
   children: ReactNode
   copy?: string | null
   mono?: boolean
   note?: ReactNode
+  block?: boolean
 }) {
   return (
     <div
       data-slot="settings-row"
-      className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2.5"
+      className={cn(
+        "flex min-h-11 flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2",
+        block ? "items-start" : "items-center"
+      )}
     >
       <span className="w-[200px] flex-none text-[13px] text-muted-foreground narrow:w-full">
         {label}
@@ -90,7 +95,7 @@ export function SettingsRow({
           label={`Copy ${label}`}
           variant="outline"
           size="icon-sm"
-          className="ml-auto narrow:size-11"
+          className="ml-auto size-7 narrow:size-11"
         />
       )}
     </div>
