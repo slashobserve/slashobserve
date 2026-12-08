@@ -348,33 +348,32 @@ export function AuditLog({
             <Skeleton className="h-5 w-2/3" />
           </div>
         ) : shown.length === 0 ? (
-          <div className="rounded-card border">
-            {filtered ? (
-              <EmptyState
-                title="No audit events match these filters."
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      search({
-                        q: "",
-                        from: defaultFrom,
-                        to: defaultTo,
-                        event: null,
-                      })
-                    }
-                  >
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState title="No audit events in the last 24 hours.">
-                Sign-ins, reads and changes appear here as they happen.
-              </EmptyState>
-            )}
-          </div>
+          filtered ? (
+            <EmptyState
+              framed
+              title="No audit events match these filters."
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    search({
+                      q: "",
+                      from: defaultFrom,
+                      to: defaultTo,
+                      event: null,
+                    })
+                  }
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState framed title="No audit events in the last 24 hours.">
+              Sign-ins, reads and changes appear here as they happen.
+            </EmptyState>
+          )
         ) : (
           <div className="flex flex-col gap-3">
             {view.event === null ? null : (

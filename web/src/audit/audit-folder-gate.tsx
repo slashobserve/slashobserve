@@ -37,12 +37,10 @@ export function AuditFolderGate({
   return (
     <>
       <PageHeader title={title} />
-      <div className="rounded-card border bg-background">
-        <EmptyState title="The Audit folder was deleted.">
-          The server made it to hold the starter dashboards and does not create
-          it again. The audit log still works.
-        </EmptyState>
-      </div>
+      <EmptyState framed title="The Audit folder was deleted.">
+        The server made it to hold the starter dashboards and does not create it
+        again. The audit log still works.
+      </EmptyState>
     </>
   )
 }
