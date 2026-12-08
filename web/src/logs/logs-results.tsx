@@ -5,6 +5,7 @@ import { useNarrow } from "@/lib/use-narrow"
 import { CopyButton } from "@/components/copy-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { useDisabledReason } from "@/components/ui/disabled-reason"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -142,6 +143,7 @@ export function openingView(phone: boolean): ResultsView {
 type ResultsModel = LogsViewModel & { frames: WireFrame[] }
 
 const columnSortValue = "column"
+const orderLockedReason = "Live tail keeps the oldest lines first"
 
 function sortOptions(sort: ColumnSort | null) {
   return [
@@ -406,6 +408,7 @@ export function LogsResults({
     [datasource, onContext, traceDatasource]
   )
   const options = sortOptions(view.columnSort)
+  const sortLocked = useDisabledReason(orderLocked ? orderLockedReason : null)
   return (
     <div className="flex flex-col" style={{ height }}>
       <div
@@ -430,8 +433,9 @@ export function LogsResults({
             <SelectTrigger
               id={sortId}
               className="py-0 text-xs data-[size=default]:h-6 narrow:data-[size=default]:h-11"
+              {...sortLocked.props}
             >
-              <SelectValue />
+              <SelectValue placeholder="Sort order" />
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false} align="start">
               {options.map((option) => (
@@ -441,6 +445,7 @@ export function LogsResults({
               ))}
             </SelectContent>
           </Select>
+          <span className="sr-only">{sortLocked.hint}</span>
         </div>
         <TogglePill
           pressed={view.wrap}
@@ -493,6 +498,7 @@ export function LogsResults({
           <ColumnsHeader
             columns={shownColumns}
             levelColumn={levelColumn}
+            orderLockedReason={orderLocked ? orderLockedReason : undefined}
             order={view.order}
             sort={view.columnSort}
             onFlipOrder={() => {
