@@ -773,6 +773,7 @@ No shadows, no bounce.
 - **Unit inputs.** A unit sits inside the field, in `UnitInput` (`src/components/ui/unit-input.tsx`): an input group with the unit as a no-wrap addon, `prefix` before the number and `suffix` after it. Never a loose span beside an input. The unit leaves the label: "For", not "For (minutes)".
 - **Field errors.** The message sits under its field in `FieldError` (`text-xs text-destructive`, `role="alert"`), and the field takes `invalidProps(id, message)`: `aria-invalid` for the error ring and `aria-describedby` for the message. The error clears the moment the value is valid. On submit, `focusFirstInvalid` moves focus to the first invalid field.
 - **Disabled with a reason.** A disabled action says why. `useDisabledReason(reason)` returns the `aria-describedby` and `title` props for the control and a muted `hint` to place beside it; a `null` reason adds nothing.
+- **Comboboxes.** Reaching the field selects its text, so typing replaces the shown label instead of appending to it.
 - **Charts.** Lines 1.6px in `chart-series-*`, gridlines in `chart-gridline`, legends in mono `label-sm`.
 
 Dark components carry the `-dark` suffix and use the `-dark` colours.

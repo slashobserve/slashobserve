@@ -58,6 +58,8 @@ function ComboboxInput({
   showClear = false,
   triggerLabel = "Show options",
   clearLabel = "Clear",
+  onFocus,
+  onMouseUp,
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean
@@ -65,10 +67,21 @@ function ComboboxInput({
   triggerLabel?: string
   clearLabel?: string
 }) {
+  const justFocused = React.useRef(false)
   return (
     <InputGroup className={cn("w-auto", className)}>
       <ComboboxPrimitive.Input
         render={<InputGroupInput disabled={disabled} />}
+        onFocus={(event) => {
+          justFocused.current = true
+          event.currentTarget.select()
+          onFocus?.(event)
+        }}
+        onMouseUp={(event) => {
+          if (justFocused.current) event.preventDefault()
+          justFocused.current = false
+          onMouseUp?.(event)
+        }}
         {...props}
       />
       <InputGroupAddon align="inline-end">
