@@ -539,9 +539,10 @@ function HeaderContent({
     <span
       className={cn(
         "flex w-full min-w-0 items-center gap-1 px-2",
-        justifyClasses[view.align],
+        view.align === "right"
+          ? "flex-row-reverse justify-start"
+          : justifyClasses[view.align],
         alignClasses[view.align],
-        view.align === "right" && "flex-row-reverse",
         view.wrapHeader && "py-1"
       )}
     >
