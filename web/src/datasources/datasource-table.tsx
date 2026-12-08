@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircleIcon } from "lucide-react"
+import { useRef } from "react"
 import { toast } from "sonner"
 
 import { loadProblemText } from "@/api/errors"
@@ -8,6 +9,7 @@ import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { useWidth } from "@/components/data-grid/use-width"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { logsLink, metricsLink, tracesLink } from "@/lib/links"
@@ -34,9 +36,11 @@ function datasourceId(datasource: DatasourceStatus): string {
   return datasource.uid
 }
 
-const actionsWidth = 280
-const usedByShownFrom = 998
-const checkedShownFrom = 1118
+const actionsWidth = 292
+const compactActionsWidth = 200
+const compactBelow = 860
+const usedByShownFrom = 970
+const checkedShownFrom = 1070
 
 type Props = {
   onEdit: (uid: string, trigger: HTMLElement) => void
@@ -97,11 +101,38 @@ export function DatasourceTable({ onEdit }: Props) {
     )
   }
 
+  return (
+    <DatasourceGrid
+      datasources={datasources.data}
+      listed={listed}
+      recheck={recheck}
+      onRecheck={runRecheck}
+      onEdit={onEdit}
+    />
+  )
+}
+
+function DatasourceGrid({
+  datasources,
+  listed,
+  recheck,
+  onRecheck,
+  onEdit,
+}: {
+  datasources: readonly DatasourceStatus[]
+  listed: readonly DatasourceStatus[]
+  recheck: ReturnType<typeof useRecheckDatasource>
+  onRecheck: (datasource: DatasourceStatus) => void
+  onEdit: Props["onEdit"]
+}) {
+  const gridRef = useRef<HTMLDivElement>(null)
+  const width = useWidth(gridRef, true)
+  const compact = width > 0 && width < compactBelow
   const columns: DataGridColumn<DatasourceStatus>[] = [
     {
       id: "name",
       header: "Name",
-      minWidth: 160,
+      minWidth: 150,
       flex: 1,
       autoHeight: true,
       cell: (datasource) => (
@@ -113,7 +144,7 @@ export function DatasourceTable({ onEdit }: Props) {
     {
       id: "type",
       header: "Type",
-      minWidth: 130,
+      minWidth: 160,
       autoHeight: true,
       cell: (datasource) => (
         <div className="flex flex-col py-2">
@@ -128,7 +159,7 @@ export function DatasourceTable({ onEdit }: Props) {
       id: "status",
       header: "Status",
       status: true,
-      minWidth: 280,
+      minWidth: 240,
       flex: 2,
       autoHeight: true,
       cell: (datasource) => {
@@ -157,7 +188,7 @@ export function DatasourceTable({ onEdit }: Props) {
     {
       id: "usedBy",
       header: "Used by",
-      minWidth: 140,
+      minWidth: 120,
       hideBelow: usedByShownFrom,
       cell: (datasource) => (
         <span className="text-muted-foreground">
@@ -169,7 +200,7 @@ export function DatasourceTable({ onEdit }: Props) {
       id: "checked",
       header: "Checked",
       align: "right",
-      minWidth: 120,
+      minWidth: 100,
       hideBelow: checkedShownFrom,
       cell: (datasource) => (
         <span className="text-muted-foreground">
@@ -182,14 +213,14 @@ export function DatasourceTable({ onEdit }: Props) {
       header: "Actions",
       action: true,
       align: "right",
-      width: actionsWidth,
+      width: compact ? compactActionsWidth : actionsWidth,
       autoHeight: true,
       cell: (datasource) => (
         <div className="flex flex-wrap justify-end gap-1.5 py-1.5">
           <RecheckButton
             label={rowLabel(datasource, listed)}
             pending={recheck.isPending && recheck.variables === datasource.uid}
-            onRecheck={() => runRecheck(datasource)}
+            onRecheck={() => onRecheck(datasource)}
           />
           <ExploreLinks
             datasource={datasource}
@@ -218,8 +249,9 @@ export function DatasourceTable({ onEdit }: Props) {
 
   return (
     <DataGrid
+      ref={gridRef}
       label="Datasources"
-      rows={datasources.data}
+      rows={datasources}
       columns={columns}
       rowId={datasourceId}
       rowAttributes={(datasource) => ({ "data-uid": datasource.uid })}
