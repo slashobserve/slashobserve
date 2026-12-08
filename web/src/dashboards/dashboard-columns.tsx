@@ -12,6 +12,7 @@ import { RelativeTime } from "@/components/relative-time"
 import type { FolderSection } from "./folder-groups"
 import { HealthCell } from "@/health/health-cell"
 import { madeByChannel, madeByDetail } from "@/lib/origin"
+import { countText } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import { dashboardLink } from "@/lib/links"
 
@@ -40,7 +41,7 @@ const widths = {
   datasources: 144,
   openComments: 128,
   version: 80,
-  views: 80,
+  views: 96,
   updated: 112,
   folder: 160,
   actions: 56,
@@ -208,7 +209,7 @@ export const dashboardColumns: DataGridColumn<DashboardRow>[] = [
         title="People who opened it, counted once for each day, over the last 30 days"
         className="tabular-nums"
       >
-        {dashboard.view_count}
+        {countText(dashboard.view_count)}
       </span>
     )),
   },

@@ -19,6 +19,7 @@ import {
   anyActive,
   outcomeLines,
   repairState,
+  placeholdersText,
   unverifiedText,
   type RepairItem,
 } from "./repair/repair-state"
@@ -854,6 +855,14 @@ describe("repair queue rules", () => {
     [{ unverified_panels: 0, unverified_variables: 3 }, "3 variables"],
   ])("counts %j", (partial, text) => {
     expect(unverifiedText(repairItem(partial))).toBe(text)
+  })
+
+  it.each([
+    [{ placeholder_panels: 0 }, "None"],
+    [{ placeholder_panels: 1 }, "1 panel"],
+    [{ placeholder_panels: 5 }, "5 panels"],
+  ])("counts placeholders %j", (partial, text) => {
+    expect(placeholdersText(repairItem(partial))).toBe(text)
   })
 
   it.each([

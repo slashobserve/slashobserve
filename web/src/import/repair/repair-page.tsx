@@ -27,6 +27,7 @@ import { useAgentInfo } from "@/observe/queries"
 import { repairsQuery, useRequestRepairs, type RepairsQueued } from "./queries"
 import {
   outcomeLines,
+  placeholdersText,
   repairState,
   unverifiedText,
   type RepairItem,
@@ -260,7 +261,7 @@ function repairColumns({
       id: "placeholders",
       header: "Placeholders",
       width: 130,
-      cell: (item) => item.placeholder_panels,
+      cell: (item) => placeholdersText(item),
     },
     {
       id: "imported",

@@ -71,6 +71,12 @@ export function unverifiedText(item: RepairItem): string {
   return parts.length === 0 ? "None" : parts.join(", ")
 }
 
+export function placeholdersText(item: RepairItem): string {
+  return item.placeholder_panels > 0
+    ? count(item.placeholder_panels, "panel", "panels")
+    : "None"
+}
+
 export function outcomeLines(outcome: RepairsQueued): string[] {
   const other = outcome.skipped.length
   const lines = [

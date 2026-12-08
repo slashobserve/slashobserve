@@ -100,6 +100,17 @@ describe("the dashboard list", () => {
     expect(screen.getAllByText("Search").length).toBeGreaterThan(0)
   })
 
+  it("writes a large view count with thousands separators", async () => {
+    list({
+      "GET /dashboards": {
+        dashboards: [{ ...item("d1", "Checkout", "f1"), view_count: 12345678 }],
+        next_cursor: null,
+        total_count: 1,
+      },
+    })
+    expect(await screen.findByText("12,345,678")).toBeInTheDocument()
+  })
+
   it("filters by the typed title", async () => {
     const { server, user, router } = list()
     await screen.findByText("Checkout")
