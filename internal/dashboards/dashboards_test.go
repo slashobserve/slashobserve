@@ -913,7 +913,7 @@ func TestTheDashboardListFiltersOrdersAndPages(t *testing.T) {
 
 	bad := func(msg string) string { return fmt.Sprintf(`{"error":%q,"code":"invalid_request"}`, msg) }
 	for _, c := range []struct{ query, want string }{
-		{"limit=0", bad("limit must be an integer from 1 to 200")},
+		{"limit=0", bad("limit must be an integer from 1 to 250")},
 		{"cursor=x&offset=1", bad("use cursor or offset, not both")},
 		{"made_by=", bad("made_by must not be empty")},
 		{"made_by=everyone", bad(madeByMessage)},

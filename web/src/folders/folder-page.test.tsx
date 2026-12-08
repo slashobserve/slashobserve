@@ -59,7 +59,11 @@ function folderPage(
         entries: [grace, sre],
       },
       "GET /saved-searches": { saved_searches: [saved], next_cursor: "more" },
-      "GET /observations": { observations: [observation], next_cursor: null },
+      "GET /observations": {
+        observations: [observation],
+        next_cursor: null,
+        total_count: 1,
+      },
       "GET /users": {
         users: [
           fixture(componentSchemas.Person, {

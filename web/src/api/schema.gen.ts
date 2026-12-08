@@ -1111,7 +1111,7 @@ export interface paths {
         };
         /**
          * List the dashboards the caller can see, most recently updated first, grouped by folder or most viewed first.
-         * @description Filters combine with AND; `total_count` counts all matches regardless of the cursor. Dashboards in folders the caller cannot see are never listed or counted. A `cursor` only works with the `order` it came from; a cursor from the other order is a 400. `next_cursor` is also set on an `offset` page and continues after its last row.
+         * @description Filters combine with AND; `total_count` counts all matches regardless of the page. `limit` is 50 by default. Dashboards in folders the caller cannot see are never listed or counted. A `cursor` only works with the `order` it came from; a cursor from the other order is a 400. `next_cursor` is also set on an `offset` page and continues after its last row.
          */
         get: operations["listDashboards"];
         put?: never;
@@ -3441,7 +3441,7 @@ export interface paths {
         };
         /**
          * List the observations in the folders the caller can see, most recently changed first.
-         * @description Lists the observations of every folder the caller can view, or of one folder with `folder_id`; a folder the caller cannot view gives 404. The items carry no blocks; read one observation for them. `q` keeps the observations whose title contains it, ignoring case, and `created_by=me` keeps those the caller started. `sort` orders by `updated` (the default, newest first), `created` (newest first) or `title` (A to Z), and `order` reverses or sets the direction. Page with `cursor` (the default order only) or with `offset`, which also returns `total`, the number of observations that match the filters, so a client can show page numbers.
+         * @description Lists the observations of every folder the caller can view, or of one folder with `folder_id`; a folder the caller cannot view gives 404. The items carry no blocks; read one observation for them. `q` keeps the observations whose title contains it, ignoring case, and `created_by=me` keeps those the caller started. `sort` orders by `updated` (the default, newest first), `created` (newest first) or `title` (A to Z), and `order` reverses or sets the direction. `limit` is 20 by default. Page with `cursor` (the default order only) or with `offset`; either way `total_count` is the number of observations that match the filters, so a client can show page numbers. A `cursor` works only with the default order.
          */
         get: operations["listObservations"];
         put?: never;
@@ -5678,6 +5678,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The `cursor` that reads the page after this one, or null at the end of the list. */
+        NextCursor: string | null;
+        /** @description How many rows match the request's filters, regardless of `limit`, `offset` and `cursor`. */
+        TotalCount: number;
         Error: {
             error: string;
             code: string;
@@ -11365,9 +11369,8 @@ export interface components {
         };
         ObservationList: {
             observations: components["schemas"]["Observation"][];
-            next_cursor: string | null;
-            /** @description The number of observations that match the filters, present only when the request has `offset`. */
-            total: number | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         BlockEnvelope: {
             block: components["schemas"]["ObservationBlock"];
@@ -12046,7 +12049,14 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description The page size, 1 to 250. The route says its default. */
+        PageLimit: number;
+        /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+        PageOffset: number;
+        /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+        PageCursor: string;
+    };
     requestBodies: never;
     headers: {
         /** @description The date the operation was deprecated as an RFC 9745 structured date (`@1794355200`, 2026-11-11T00:00:00Z). Findings are observations now, and the finding operations are removed in the release after this one. */
@@ -14608,10 +14618,12 @@ export interface operations {
     listDashboards: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
-                /** @description Skip this many dashboards, for numbered pages; counted in the same order and over the same visible, filtered dashboards as `total_count`. Cannot be combined with `cursor` (400). */
-                offset?: number;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
                 /** @description Who made the dashboard: `me` (the caller), `user:<uuid>`, `service_account:<uuid>`, `agent` (saved by the agent), `mcp` (any MCP client) or `mcp:<client>` (one MCP client by name). */
                 made_by?: string;
                 /** @description A datasource uid; only dashboards whose latest version uses it. */
@@ -14643,8 +14655,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         dashboards: components["schemas"]["DashboardListItem"][];
-                        next_cursor: string | null;
-                        total_count: number;
+                        next_cursor: components["schemas"]["NextCursor"];
+                        total_count: components["schemas"]["TotalCount"];
                     };
                 };
             };
@@ -20930,11 +20942,12 @@ export interface operations {
                 sort?: "updated" | "created" | "title";
                 /** @description `desc` by default, and `asc` when `sort` is `title`. */
                 order?: "asc" | "desc";
-                limit?: number;
-                /** @description The `next_cursor` of the previous page. It works only with the default order and not with `offset`. */
-                cursor?: string;
-                /** @description How many matching observations to skip; the response then carries `total`. */
-                offset?: number;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;

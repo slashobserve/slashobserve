@@ -146,6 +146,9 @@ Opening a dashboard writes once for the page, never for each panel, and a servic
 A cursor only works with the order it came from.
 `order=name` sorts every visible dashboard by lower-case title and then by id, across folders, and pages the same way.
 
+`GET /api/v1/dashboards` takes `limit` (1 to 250, 50 by default) and either `cursor` or `offset`, and a request with both is refused with `invalid_request`.
+Every answer has `next_cursor`, which is null at the end, and `total_count`, the number of visible dashboards that match the filters whichever way the list pages.
+
 `list_dashboards` takes `order` (`updated`, `views` or `name`) and returns `view_count`, and `get_dashboard` returns `view_count` and `window_days`.
 `observe dashboards list --order views` sorts the list and `observe dashboards show` prints the views.
 

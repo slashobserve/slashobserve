@@ -963,6 +963,7 @@ Its content is described under [Tool text and instructions](#tool-text-and-instr
 Lists the dashboards the key can see, with `id`, `title`, `tags`, `folder`, `latest_version`, `updated_at`, `view_count`, `url` and `managed_by`.
 
 - `limit` is 1 to 50, 20 by default, and `cursor` takes the `next_cursor` of the previous page.
+  The result also has `total_count`, the number of dashboards that match.
 - `order` is `updated` (the default), `views` for the most viewed first, or `name` for A to Z by title.
   Pass a `next_cursor` back with the order that produced it.
 - `exclude_audit: true` leaves out the dashboards in the [Audit folder](activity.md#audit-folder).
@@ -1675,6 +1676,7 @@ Returns the observation with `allowed_actions` and its blocks in order.
 
 Lists the observations in the folders the key can see, most recently changed first.
 It takes an optional `folder_id`, `state` (`open` or `resolved`), a `title` that contains the given text, a `limit` (20 by default, at most 50) and a `cursor`, and pages with `next_cursor`.
+The result also has `total_count`, the number of observations that match.
 The built-in agent also has this tool, and only reads with it.
 
 #### `add_block`

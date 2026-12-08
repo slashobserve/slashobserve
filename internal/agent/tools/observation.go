@@ -18,6 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -233,6 +234,7 @@ type blockViewOut struct {
 type observationListOut struct {
 	Observations []observations.ObservationJSON `json:"observations"`
 	NextCursor   *string                        `json:"next_cursor"`
+	TotalCount   int                            `json:"total_count"`
 	LeftOut      int                            `json:"left_out,omitempty"`
 	LeftOutWhy   string                         `json:"left_out_note,omitempty"`
 }
@@ -995,20 +997,21 @@ func (r *Registry) listObservations(ctx context.Context, input json.RawMessage) 
 	}
 	principal, _ := auth.FromContext(ctx)
 	for {
-		list, next, err := r.deps.Observations.List(ctx, principal, filter, limit, in.Cursor)
+		listing, err := r.deps.Observations.List(ctx, principal, filter, httpapi.PageRequest{Limit: limit, Cursor: in.Cursor})
 		if err != nil {
 			return r.observationFailure(ctx, "Listed observations", err)
 		}
 		titles.restart()
+		list, next := listing.Observations, listing.NextCursor
 		list = slices.DeleteFunc(list, func(o observations.Observation) bool { return !titles.keep(o.Folder.ID, o.ID) })
-		out := observationListOut{Observations: make([]observations.ObservationJSON, len(list)), LeftOut: titles.leftOut, LeftOutWhy: titles.note("observation", "observations")}
+		out := observationListOut{Observations: make([]observations.ObservationJSON, len(list)), TotalCount: listing.Total, LeftOut: titles.leftOut, LeftOutWhy: titles.note("observation", "observations")}
 		for i, o := range list {
 			out.Observations[i] = observations.ObservationOf(o, r.deps.Observations.URL(ctx, o.ID))
 		}
 		if next != "" {
 			out.NextCursor = &next
 		}
-		kept, cut := fit(out.Observations, listBudget-jsonSize(observationListOut{Observations: []observations.ObservationJSON{}, NextCursor: out.NextCursor, LeftOutWhy: out.LeftOutWhy}))
+		kept, cut := fit(out.Observations, listBudget-jsonSize(observationListOut{Observations: []observations.ObservationJSON{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount, LeftOutWhy: out.LeftOutWhy}))
 		if !cut || len(list) <= 1 {
 			titles.done(ctx)
 			return success("Listed "+plural(len(out.Observations), "observation", "observations"), out), nil

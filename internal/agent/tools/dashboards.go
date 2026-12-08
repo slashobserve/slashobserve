@@ -78,6 +78,7 @@ type dashboardItemOut struct {
 type dashboardListOut struct {
 	Dashboards []dashboardItemOut `json:"dashboards"`
 	NextCursor *string            `json:"next_cursor"`
+	TotalCount int                `json:"total_count"`
 	LeftOut    int                `json:"left_out,omitempty"`
 	LeftOutWhy string             `json:"left_out_note,omitempty"`
 }
@@ -121,9 +122,10 @@ func (r *Registry) listDashboards(ctx context.Context, input json.RawMessage) (R
 	var (
 		items []dashboardItemOut
 		next  string
+		total int
 	)
 	for {
-		page, err := r.deps.Dashboards.List(ctx, principal, dashboards.ListParams{Limit: limit, Cursor: in.Cursor, SkipTotal: true, ExcludeAudit: in.ExcludeAudit, ByViews: in.Order == "views", ByName: in.Order == "name"})
+		page, err := r.deps.Dashboards.List(ctx, principal, dashboards.ListParams{Limit: limit, Cursor: in.Cursor, ExcludeAudit: in.ExcludeAudit, ByViews: in.Order == "views", ByName: in.Order == "name"})
 		if errors.Is(err, dashboards.ErrInvalidCursor) {
 			return invalid("cursor is not valid"), nil
 		}
@@ -132,6 +134,7 @@ func (r *Registry) listDashboards(ctx context.Context, input json.RawMessage) (R
 		}
 		titles.restart()
 		items, next = r.dashboardItems(ctx, slices.DeleteFunc(page.Items, func(d dashboards.ListItem) bool { return !titles.keep(d.Folder.ID, d.ID) })), page.NextCursor
+		total = page.Total
 		kept, cut := fit(items, listBudget)
 		if !cut || limit <= 1 {
 			break
@@ -139,7 +142,7 @@ func (r *Registry) listDashboards(ctx context.Context, input json.RawMessage) (R
 		limit = max(len(kept), 1)
 	}
 	titles.done(ctx)
-	out := dashboardListOut{Dashboards: items, LeftOut: titles.leftOut, LeftOutWhy: titles.note("dashboard", "dashboards")}
+	out := dashboardListOut{Dashboards: items, TotalCount: total, LeftOut: titles.leftOut, LeftOutWhy: titles.note("dashboard", "dashboards")}
 	if next != "" {
 		out.NextCursor = &next
 	}

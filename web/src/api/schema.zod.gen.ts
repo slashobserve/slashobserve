@@ -3,6 +3,8 @@ import * as z from "zod/mini"
 
 import type { components } from "./schema.gen"
 
+const schemaNextCursor = z.nullable(z.string())
+const schemaTotalCount = z.number()
 const schemaError = z.strictObject({ error: z.string(), code: z.string(), state: z.exactOptional(z.string()), allowed_actions: z.exactOptional(z.array(z.string())), datasource: z.exactOptional(z.string()), reason: z.exactOptional(z.string()), needed_role: z.exactOptional(z.enum(["viewer","commenter","editor","admin"])), needed_access: z.exactOptional(z.enum(["view","comment","edit","manage"])), folder_title: z.exactOptional(z.string()), latest_version: z.exactOptional(z.number()), requested_at: z.exactOptional(z.string()) })
 const schemaIssue = z.strictObject({ path: z.string(), code: z.string(), message: z.string() })
 const schemaValidationError = z.strictObject({ error: z.string(), code: z.string(), issues: z.array(schemaIssue), reason: z.exactOptional(z.string()) })
@@ -371,7 +373,7 @@ const schemaObservationBlock = z.strictObject({ id: z.string(), observation_id: 
 const schemaObservation = z.strictObject({ id: z.string(), folder_id: z.string(), title: z.string(), state: schemaObservationState, summary: z.nullable(z.string()), from: z.nullable(z.string()), to: z.nullable(z.string()), thread_id: z.nullable(z.string()), run_id: z.nullable(z.string()), dashboard_id: z.nullable(z.string()), pinned: z.boolean(), can_pin: z.boolean(), message_count: z.number(), url: z.string(), created_by: schemaActor, created_at: z.string(), updated_at: z.string(), resolved_at: z.nullable(z.string()), allowed_actions: z.array(schemaObservationAction), blocks: z.exactOptional(z.array(schemaObservationBlock)), findings: z.exactOptional(z.array(schemaObservationRunFinding)), chat_rename: z.exactOptional(z.enum(["renamed","kept"])) })
 const schemaConfined = z.strictObject({ reason: z.enum(["permanent","run_in_flight"]) })
 const schemaObservationEnvelope = z.strictObject({ observation: schemaObservation, folder: schemaDashboardFolder, permissions: schemaPermissions, confined: z.exactOptional(schemaConfined) })
-const schemaObservationList = z.strictObject({ observations: z.array(schemaObservation), next_cursor: z.nullable(z.string()), total: z.nullable(z.number()) })
+const schemaObservationList = z.strictObject({ observations: z.array(schemaObservation), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaBlockEnvelope = z.strictObject({ block: schemaObservationBlock })
 const schemaBlockConflict = z.strictObject({ error: z.string(), code: z.literal("version_conflict"), current: schemaObservationBlock })
 const schemaCreateObservationRequest = z.strictObject({ title: z.string(), folder_id: z.exactOptional(z.string()), from: z.exactOptional(z.string()), to: z.exactOptional(z.string()), first_block: z.exactOptional(z.strictObject({ kind: z.enum(["text","panel"]), body: z.exactOptional(z.record(z.string(), z.unknown())), width: z.exactOptional(schemaObservationBlockWidth) })) })
@@ -407,6 +409,8 @@ const schemaAuditFieldList = z.strictObject({ fields: z.array(z.strictObject({ n
 const schemaAuditQueryError = z.strictObject({ error: z.string(), code: z.enum(["query_invalid","query_timeout"]), start: z.exactOptional(z.number()), end: z.exactOptional(z.number()) })
 
 export const componentSchemas = {
+  NextCursor: schemaNextCursor,
+  TotalCount: schemaTotalCount,
   Error: schemaError,
   Issue: schemaIssue,
   ValidationError: schemaValidationError,
@@ -863,7 +867,7 @@ export const responseSchemas = {
   "/folders": { get: { 200: z.strictObject({ folders: z.array(schemaFolder) }), 304: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaFolder, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError } },
   "/folders/{id}": { get: { 200: schemaFolder, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError }, patch: { 200: schemaFolder, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError } },
   "/folders/{id}/permissions": { get: { 200: schemaFolderPermissions, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, put: { 200: schemaFolderPermissions, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 413: schemaError, 422: z.strictObject({ error: z.string(), code: z.string(), email: z.exactOptional(z.string()) }), 500: schemaError } },
-  "/dashboards": { get: { 200: z.strictObject({ dashboards: z.array(schemaDashboardListItem), next_cursor: z.nullable(z.string()), total_count: z.number() }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaDashboardWithVersion, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaRestrictedContentError, 413: schemaError, 422: schemaValidationError, 500: schemaError } },
+  "/dashboards": { get: { 200: z.strictObject({ dashboards: z.array(schemaDashboardListItem), next_cursor: schemaNextCursor, total_count: schemaTotalCount }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaDashboardWithVersion, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaRestrictedContentError, 413: schemaError, 422: schemaValidationError, 500: schemaError } },
   "/dashboards/tags": { get: { 200: z.strictObject({ tags: z.array(z.strictObject({ tag: z.string(), dashboards: z.number() })) }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/dashboards/{id}": { get: { 200: schemaDashboardWithVersion, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError }, patch: { 200: schemaDashboardWithVersion, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 500: schemaError } },
   "/dashboards/{id}/versions": { get: { 200: z.strictObject({ versions: z.array(schemaVersionMeta), next_cursor: z.nullable(z.string()) }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 200: schemaDashboardVersionSaved, 201: schemaDashboardVersionSaved, 202: schemaProposalCreated, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaVersionConflict, schemaRestrictedContentError]), 413: schemaError, 422: schemaValidationError, 500: schemaError } },

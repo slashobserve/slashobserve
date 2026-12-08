@@ -66,7 +66,7 @@ function folder(id: string, patch: object = {}) {
 const folders = { folders: [folder("f1"), folder("f2", { personal: true })] }
 
 function list(observations: Observation[], total = observations.length) {
-  return { observations, next_cursor: null, total }
+  return { observations, next_cursor: null, total_count: total }
 }
 
 function render(view: Partial<ObservationListView> = {}, creating = false) {

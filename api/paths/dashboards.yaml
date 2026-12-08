@@ -70,32 +70,15 @@ dashboards:
       cli: [observe dashboards list]
     summary: List the dashboards the caller can see, most recently updated first, grouped by folder or most viewed first.
     description: >-
-      Filters combine with AND; `total_count` counts all matches regardless of the cursor.
+      Filters combine with AND; `total_count` counts all matches regardless of the page.
+      `limit` is 50 by default.
       Dashboards in folders the caller cannot see are never listed or counted.
       A `cursor` only works with the `order` it came from; a cursor from the other order is a 400.
       `next_cursor` is also set on an `offset` page and continues after its last row.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 200
-          default: 50
-      - name: cursor
-        in: query
-        schema:
-          type: string
-      - name: offset
-        in: query
-        description: >-
-          Skip this many dashboards, for numbered pages; counted in the same order and over the same visible, filtered dashboards as `total_count`.
-          Cannot be combined with `cursor` (400).
-        schema:
-          type: integer
-          minimum: 0
-          maximum: 100000
-          default: 0
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
       - name: made_by
         in: query
         description: "Who made the dashboard: `me` (the caller), `user:<uuid>`, `service_account:<uuid>`, `agent` (saved by the agent), `mcp` (any MCP client) or `mcp:<client>` (one MCP client by name)."
@@ -175,11 +158,9 @@ dashboards:
                   items:
                     $ref: "../openapi.yaml#/components/schemas/DashboardListItem"
                 next_cursor:
-                  type: string
-                  nullable: true
+                  $ref: "../openapi.yaml#/components/schemas/NextCursor"
                 total_count:
-                  type: integer
-                  minimum: 0
+                  $ref: "../openapi.yaml#/components/schemas/TotalCount"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

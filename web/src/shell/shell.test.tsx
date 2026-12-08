@@ -60,7 +60,7 @@ const workspace: Routes = {
   "GET /observations": {
     observations: [observation],
     next_cursor: "more",
-    total: null,
+    total_count: 1,
   },
   "GET /stars": {
     items: [

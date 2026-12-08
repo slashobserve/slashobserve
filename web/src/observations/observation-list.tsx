@@ -151,7 +151,7 @@ export function ObservationList({ view, creating, onChange }: Props) {
   )
   const folderResult = useQuery(foldersQuery())
   const items = list.data?.observations ?? emptyList
-  const total = list.data?.total ?? 0
+  const total = list.data?.total_count ?? 0
   const settled = list.data !== undefined && !list.isPlaceholderData
   const pageCount = pageCountOf(total, view.size)
   const clampTo = settled && view.page > pageCount ? pageCount : null

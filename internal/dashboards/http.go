@@ -32,7 +32,6 @@ const (
 	maxMoveBodyBytes = 1 << 10
 	defaultLimit     = 50
 	maxLimit         = 200
-	maxOffset        = 100_000
 
 	mergeAuto = "auto"
 
@@ -113,26 +112,8 @@ func (s *Service) createDashboard(c *gin.Context) {
 	c.JSON(http.StatusCreated, NewDashboardVersionJSON(dash, ver))
 }
 
-func listPageParams(c *gin.Context) (limit, offset int, cursor string, ok bool) {
-	limit, ok = httpapi.LimitParam(c, defaultLimit, maxLimit)
-	if !ok {
-		return 0, 0, "", false
-	}
-	offset, ok = httpapi.OffsetParam(c, maxOffset)
-	if !ok {
-		return 0, 0, "", false
-	}
-	_, hasCursor := c.GetQuery("cursor")
-	_, hasOffset := c.GetQuery("offset")
-	if hasCursor && hasOffset {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "use cursor or offset, not both")
-		return 0, 0, "", false
-	}
-	return limit, offset, c.Query("cursor"), true
-}
-
 func (s *Service) listDashboards(c *gin.Context) {
-	limit, offset, cursor, ok := listPageParams(c)
+	paging, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
@@ -140,13 +121,13 @@ func (s *Service) listDashboards(c *gin.Context) {
 	if !ok {
 		return
 	}
-	params.Limit, params.Offset, params.Cursor = limit, offset, cursor
+	params.Limit, params.Offset, params.Cursor = paging.Limit, paging.Offset, paging.Cursor
 	page, err := s.List(c.Request.Context(), httpapi.Caller(c), params)
 	if err != nil {
 		s.fail(c, "list dashboards", err)
 		return
 	}
-	body := dashboardListJSON{Dashboards: make([]dashboardListItemJSON, 0, len(page.Items)), NextCursor: httpapi.OptionalString(page.NextCursor), TotalCount: page.Total}
+	body := dashboardListJSON{Dashboards: make([]dashboardListItemJSON, 0, len(page.Items)), Page: httpapi.NewPage(page.NextCursor, page.Total)}
 	for _, item := range page.Items {
 		body.Dashboards = append(body.Dashboards, newDashboardListItemJSON(item))
 	}

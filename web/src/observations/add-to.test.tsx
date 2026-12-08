@@ -88,7 +88,7 @@ describe("AddToObservationPanel", () => {
       "GET /observations": {
         observations: [observation("o1"), observation("o2")],
         next_cursor: null,
-        total: 2,
+        total_count: 2,
       },
       "GET /folders": folders,
       "POST /observations/o2/blocks": added("requested"),
@@ -128,7 +128,7 @@ describe("AddToObservationPanel", () => {
       "GET /observations": {
         observations: [observation("o1")],
         next_cursor: null,
-        total: 1,
+        total_count: 1,
       },
       "GET /observations/o7": envelope(observation("o7")),
       "GET /folders": folders,
@@ -154,7 +154,11 @@ describe("AddToObservationPanel", () => {
   it("starts a new observation when none is open, and adds again after a refused add", async () => {
     let calls = 0
     const api = fakeApi({
-      "GET /observations": { observations: [], next_cursor: null, total: 0 },
+      "GET /observations": {
+        observations: [],
+        next_cursor: null,
+        total_count: 0,
+      },
       "GET /folders": folders,
       "POST /observations": created(
         envelope(observation("o9", { title: "Latency" }))
@@ -194,7 +198,7 @@ describe("AddToObservationPanel", () => {
       "GET /observations": {
         observations: [observation("o1")],
         next_cursor: null,
-        total: 1,
+        total_count: 1,
       },
       "GET /folders": folders,
       "POST /observations": problem(500, "internal", "server fell over"),
@@ -217,7 +221,11 @@ describe("AddToObservationPanel", () => {
       "GET /observations": () =>
         ++calls === 1
           ? problem(500, "internal", "no list")
-          : { observations: [observation("o1")], next_cursor: null, total: 1 },
+          : {
+              observations: [observation("o1")],
+              next_cursor: null,
+              total_count: 1,
+            },
       "GET /folders": folders,
     })
     const { ui } = panelUi()

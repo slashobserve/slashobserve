@@ -534,7 +534,43 @@ components:
       type: http
       scheme: bearer
       description: Service-account key issued by the keys endpoint, prefixed `sok_`.
+  parameters:
+    PageLimit:
+      name: limit
+      in: query
+      description: >-
+        The page size, 1 to 250.
+        The route says its default.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 250
+    PageOffset:
+      name: offset
+      in: query
+      description: >-
+        Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`.
+        Cannot be combined with `cursor` (400).
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 100000
+        default: 0
+    PageCursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page. Cannot be combined with `offset` (400).
+      schema:
+        type: string
   schemas:
+    NextCursor:
+      type: string
+      nullable: true
+      description: The `cursor` that reads the page after this one, or null at the end of the list.
+    TotalCount:
+      type: integer
+      minimum: 0
+      description: How many rows match the request's filters, regardless of `limit`, `offset` and `cursor`.
     Error:
       type: object
       additionalProperties: false
@@ -11399,19 +11435,16 @@ components:
     ObservationList:
       type: object
       additionalProperties: false
-      required: [observations, next_cursor, total]
+      required: [observations, next_cursor, total_count]
       properties:
         observations:
           type: array
           items:
             $ref: "#/components/schemas/Observation"
         next_cursor:
-          type: string
-          nullable: true
-        total:
-          type: integer
-          nullable: true
-          description: The number of observations that match the filters, present only when the request has `offset`.
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     BlockEnvelope:
       type: object
       additionalProperties: false

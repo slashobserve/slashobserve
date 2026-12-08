@@ -707,12 +707,13 @@ Searching the workspace finds observations too; see [Search](search.md).
 | `created_by` | `me` keeps the ones you started. |
 | `sort` | `updated` (the default), `created` or `title`. |
 | `order` | `asc` or `desc`. |
-| `limit` | 1 to 100, 20 by default. |
+| `limit` | 1 to 250, 20 by default. |
 | `cursor` | The `next_cursor` of the last page. |
-| `offset` | At most 100000, and the answer also has `total`. |
+| `offset` | At most 100000. |
 
 `title` sorts ascending by default, and the other sorts descending.
-The list pages in one of two ways: `cursor` and `next_cursor` for the default order, or `offset`, which also answers `total`, the number of observations that match.
+The list pages in one of two ways: `cursor` and `next_cursor` for the default order, or `offset` for any order.
+Every answer has `total_count`, the number of observations that match the filters, whichever way it pages.
 A cursor cannot be combined with `offset` or with another sort.
 
 ## Reference
