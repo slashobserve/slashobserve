@@ -12,7 +12,6 @@ function FieldError({
     <p
       id={id}
       role="alert"
-      data-slot="field-error"
       className={cn("text-xs text-destructive", className)}
       {...props}
     >

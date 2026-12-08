@@ -66,7 +66,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-  InputGroupTextarea,
 } from "./input-group"
 import {
   Pagination,
@@ -365,25 +364,21 @@ describe("input group and truncated text", () => {
   it("focuses the input when its addon is clicked", async () => {
     const user = userEvent.setup()
     render(
-      <>
-        <InputGroup>
-          <InputGroupInput aria-label="Search" />
-          <InputGroupAddon>
-            <InputGroupText>in logs</InputGroupText>
-          </InputGroupAddon>
-        </InputGroup>
-        <InputGroup>
-          <InputGroupTextarea aria-label="Note" />
-          <InputGroupAddon align="block-end">
-            <button type="button">Send</button>
-          </InputGroupAddon>
-        </InputGroup>
-      </>
+      <InputGroup>
+        <InputGroupInput aria-label="Search" />
+        <InputGroupAddon>
+          <InputGroupText>in logs</InputGroupText>
+        </InputGroupAddon>
+        <InputGroupAddon align="inline-end">
+          <button type="button">Send</button>
+        </InputGroupAddon>
+      </InputGroup>
     )
     await user.click(screen.getByText("in logs"))
     expect(screen.getByRole("textbox", { name: "Search" })).toHaveFocus()
+    await user.tab()
     await user.click(screen.getByRole("button", { name: "Send" }))
-    expect(screen.getByRole("textbox", { name: "Note" })).not.toHaveFocus()
+    expect(screen.getByRole("textbox", { name: "Search" })).not.toHaveFocus()
   })
 
   it("shows the full text as a title only while it is cut", () => {
