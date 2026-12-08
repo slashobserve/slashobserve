@@ -79,6 +79,7 @@ function Progress({
   sync,
 }: Props & { sync: GrafanaImport }) {
   const status = statuses[sync.status]
+  const neverListed = sync.status === "failed" && sync.total === 0
   const cancel = useCancelImport(connectionId, syncId)
   return (
     <div
@@ -86,14 +87,18 @@ function Progress({
       className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 text-[13px]"
     >
       <StatusLabel tone={status.tone}>{status.label}</StatusLabel>
-      <span>
-        {sync.total === 0 && sync.status === "running"
-          ? "Listing dashboards"
-          : `${sync.done} of ${sync.total} dashboards`}
-      </span>
-      <span className="text-muted-foreground">
-        {sync.failed} failed, {sync.skipped} skipped
-      </span>
+      {neverListed ? null : (
+        <>
+          <span>
+            {sync.total === 0 && sync.status === "running"
+              ? "Listing dashboards"
+              : `${sync.done} of ${sync.total} dashboards`}
+          </span>
+          <span className="text-muted-foreground">
+            {sync.failed} failed, {sync.skipped} skipped
+          </span>
+        </>
+      )}
       {sync.error === null ? null : (
         <span className="text-destructive">{sync.error}</span>
       )}

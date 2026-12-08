@@ -788,6 +788,29 @@ describe("Grafana import", () => {
     expect(calls("POST", "/grafana/c1/imports/s1/cancel")).toHaveLength(1)
   })
 
+  it("shows only the status and the reason when no dashboard was listed", async () => {
+    grafanaPage(
+      {
+        "GET /grafana/c1/imports/s1": sync({
+          status: "failed",
+          state: "failed",
+          total: 0,
+          done: 0,
+          failed: 0,
+          skipped: 0,
+          error: "Could not list dashboards: Grafana answered 502.",
+        }),
+      },
+      "/settings?connection=c1&sync=s1#grafana"
+    )
+    expect(await screen.findByText("Failed")).toBeInTheDocument()
+    expect(
+      screen.getByText("Could not list dashboards: Grafana answered 502.")
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/of 0 dashboards/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/0 failed, 0 skipped/)).not.toBeInTheDocument()
+  })
+
   it("says why an import could not be stopped", async () => {
     const { user } = grafanaPage(
       {
