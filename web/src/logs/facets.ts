@@ -5,6 +5,7 @@ import { ApiError, isRetryable, unwrap } from "@/api/errors"
 import { exploreKeys, type LogFacetsParams } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { panelRequestLimiter } from "@/dashboards/limiter"
+import { countText } from "@/lib/text"
 import { formatValue } from "@/lib/units"
 import { requestZone } from "@/lib/time"
 
@@ -125,15 +126,16 @@ export function kindBadge(kind: string): string {
 export function fieldsNote(
   type: string,
   index: string | undefined,
-  count: number
+  count: number | null
 ): string {
-  const fields =
-    count === 1 ? "1 field" : `${count.toLocaleString("en")} fields`
-  if (isSearchFamily(type)) {
-    return `From the ${index ?? "index"} mapping, ${fields}`
-  }
-  if (type === "loki") return `From the stream labels, ${fields}`
-  return `From the table columns, ${fields}`
+  const source = isSearchFamily(type)
+    ? `the ${index ?? "index"} mapping`
+    : type === "loki"
+      ? "the stream labels"
+      : "the table columns"
+  if (count === null) return `From ${source}`
+  const fields = count === 1 ? "1 field" : `${countText(count)} fields`
+  return `From ${source}, ${fields}`
 }
 
 const keywordSuffix = ".keyword"

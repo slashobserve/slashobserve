@@ -554,6 +554,9 @@ describe("facets", () => {
     expect(fieldsNote("clickhouse", undefined, 2)).toBe(
       "From the table columns, 2 fields"
     )
+    expect(fieldsNote("clickhouse", undefined, null)).toBe(
+      "From the table columns"
+    )
   })
 
   it.each([

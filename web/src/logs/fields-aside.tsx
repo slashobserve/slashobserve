@@ -355,6 +355,7 @@ function FieldsPanel({
   }
 
   const problem = facets.isError ? facetsErrorText(facets.error) : null
+  const noFields = rows.length === 0
   const loading =
     !slow && rows.length === 0 && (names.isLoading || base.pending)
   return (
@@ -367,7 +368,11 @@ function FieldsPanel({
               ? "Not loaded"
               : loading
                 ? "Reading the fields"
-                : fieldsNote(type, datasource.index, rows.length)}
+                : fieldsNote(
+                    type,
+                    datasource.index,
+                    noFields && problem !== null ? null : rows.length
+                  )}
           </p>
         </div>
         {onHide === undefined ? null : (
@@ -440,7 +445,7 @@ function FieldsPanel({
               filter={filter}
               apply={apply}
             />
-            {rows.length === 0 ? (
+            {noFields && problem === null ? (
               <p className="m-0 px-1.5 text-xs text-muted-foreground">
                 No fields in this range.
               </p>
