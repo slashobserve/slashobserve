@@ -58,7 +58,6 @@ export function DatasourcesPage({ focusMcpSources = false }: Props) {
     <>
       <PageHeader
         title="Datasources"
-        description="Where dashboards and the agent read data from. Entries from the datasources file and the built-in audit trail are read only; the ones you add here can be changed."
         actions={
           <div className="flex flex-wrap gap-2">
             <a

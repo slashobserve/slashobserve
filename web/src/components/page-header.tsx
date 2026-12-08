@@ -6,12 +6,11 @@ import { headingInPhoneBar } from "@/shell/phone-title"
 
 type Props = {
   title: string
-  description?: ReactNode
   actions?: ReactNode
   headingId?: string
 }
 
-export function PageHeader({ title, description, actions, headingId }: Props) {
+export function PageHeader({ title, actions, headingId }: Props) {
   const { crumbs } = useCrumbs()
   const inBar = headingInPhoneBar(title, crumbs)
   const crumbRepeats = useHideCrumbWhenHeadingRepeats(title)
@@ -21,7 +20,7 @@ export function PageHeader({ title, description, actions, headingId }: Props) {
       className={cn(
         "mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3",
         underCrumbs && "-mt-2 narrow:mt-0",
-        inBar && !description && !actions && "narrow:sr-only"
+        inBar && !actions && "narrow:sr-only"
       )}
     >
       <div className="flex min-w-0 flex-[1_1_24rem] flex-col">
@@ -34,9 +33,6 @@ export function PageHeader({ title, description, actions, headingId }: Props) {
         >
           {title}
         </h1>
-        {description ? (
-          <p className="text-[13px] text-muted-foreground">{description}</p>
-        ) : null}
       </div>
       {actions ? (
         <div className="flex flex-wrap items-center gap-2">{actions}</div>

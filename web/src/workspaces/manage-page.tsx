@@ -269,11 +269,7 @@ export function ManageWorkspacesPage({ from }: { from: string | undefined }) {
 
   return (
     <>
-      <PageHeader
-        title="Workspaces"
-        description="Every workspace on this server. Each keeps its own dashboards, datasources, keys, people and audit log. Only install Admins see this page."
-        actions={<CreateWorkspaceButton />}
-      />
+      <PageHeader title="Workspaces" actions={<CreateWorkspaceButton />} />
       <DataGrid
         label="Workspaces"
         rows={query.data}

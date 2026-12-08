@@ -301,7 +301,6 @@ export function SavedAgentForm({
     <>
       <PageHeader
         title={agent === undefined ? "New agent" : `Edit ${agent.name}`}
-        description="Nothing runs until you press Run now."
       />
       {toggle}
       <form onSubmit={submit} className="flex max-w-3xl flex-col gap-6">

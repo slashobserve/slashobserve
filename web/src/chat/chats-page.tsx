@@ -39,9 +39,6 @@ const pageSize = 30
 const searchDelayMs = 300
 const skeletonRows = 3
 const anyDashboard = "any"
-const mineSubtitle = "Only you and Admins can see your chats."
-const everyoneSubtitle =
-  "Everyone's chats with Observe Agent. Only admins see this view."
 
 const scopeButtonClass =
   "h-6 rounded-[4px] border border-transparent px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground narrow:h-11"
@@ -76,11 +73,7 @@ export function ChatsPage({ search, onSearch }: Props) {
 
   return (
     <>
-      <PageHeader
-        title="Chats"
-        description={everyone ? everyoneSubtitle : mineSubtitle}
-        actions={newChat}
-      />
+      <PageHeader title="Chats" actions={newChat} />
       <FilterToolbar
         label="Chat filters"
         onClear={filtered ? clearFilters : undefined}

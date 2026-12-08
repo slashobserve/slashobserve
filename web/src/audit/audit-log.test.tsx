@@ -604,7 +604,9 @@ describe("audit folder pages", () => {
       principal: appAdmin,
       routes: { "GET /folders": { folders } },
     })
-    expect(await screen.findByText("In the Audit folder.")).toBeInTheDocument()
+    expect(
+      await screen.findByRole("heading", { name: "Observations", level: 1 })
+    ).toBeInTheDocument()
   })
 
   it("lists the audit folder's dashboards", async () => {

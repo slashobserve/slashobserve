@@ -80,12 +80,12 @@ afterEach(() => {
 })
 
 describe("Folder page", () => {
-  it("shows the folder with its creator, observations and saved searches", async () => {
+  it("shows the folder with its observations and saved searches", async () => {
     folderPage("/f/f1")
     expect(
       await screen.findByRole("heading", { name: "Payments", level: 1 })
     ).toBeInTheDocument()
-    expect(screen.getByText("Created by Grace Hopper.")).toBeInTheDocument()
+    expect(screen.queryByText(/Created by/)).toBeNull()
     expect(screen.queryByText(/\d+ dashboards?\./)).toBeNull()
     expect(
       await screen.findByRole("link", { name: "Slow checkout" })

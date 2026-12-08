@@ -11,11 +11,7 @@ export function AuditObservations() {
     <AuditFolderGate title="Observations">
       {(folder) => (
         <>
-          <PageHeader
-            headingId={headingId}
-            title="Observations"
-            description={`In the ${folder.title} folder.`}
-          />
+          <PageHeader headingId={headingId} title="Observations" />
           <FolderObservations
             key={folder.id}
             folderId={folder.id}

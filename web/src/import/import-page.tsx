@@ -383,11 +383,6 @@ export function ImportPage({ admin }: { admin: boolean }) {
     <div className="flex w-full flex-col gap-4">
       <PageHeader
         title={specSource ? "Import a dashboard" : "Import from Grafana"}
-        description={
-          specSource
-            ? "A dashboard exported from SlashObserve is created from its Spec as it is."
-            : "Every panel is kept; what cannot render yet becomes a placeholder listed in the report."
-        }
       />
       <SourceCard
         source={source}

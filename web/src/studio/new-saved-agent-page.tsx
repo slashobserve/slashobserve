@@ -87,10 +87,7 @@ export function NewSavedAgentPage() {
   return (
     <>
       <div hidden={mode !== "describe"}>
-        <PageHeader
-          title="New agent"
-          description="Say what the agent should watch, when it should wake and where it should report. You get a draft and a backtest to check before anything runs."
-        />
+        <PageHeader title="New agent" />
         <div className="mb-4">{toggle}</div>
         <DescribePanel session={session} examples onEdit={editInManual} />
       </div>

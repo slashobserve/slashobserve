@@ -228,7 +228,9 @@ describe("Saved agent page", () => {
       await screen.findByRole("heading", { name: "Checkout watcher" })
     ).toBeInTheDocument()
     expect(screen.getByText("Watch checkout for errors.")).toBeInTheDocument()
-    expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
+    expect(
+      screen.getByText(/^Acts as Ada Lovelace\. Created/)
+    ).toBeInTheDocument()
     expect(screen.getByText("At most $1.50 a run.")).toBeInTheDocument()
     expect(
       screen.getByText("$12.40 of $40.00 spent this month.")

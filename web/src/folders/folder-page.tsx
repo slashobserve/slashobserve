@@ -18,7 +18,7 @@ import { SidePanel } from "@/shell/side-panel"
 import { FolderObservations } from "./folder-observations"
 import { FolderSavedSearches } from "./folder-saved-searches"
 import { FolderSettingsBody } from "./folder-settings"
-import { folderQuery, type Folder } from "./queries"
+import { folderQuery } from "./queries"
 
 type Props = {
   folderId: string
@@ -27,14 +27,6 @@ type Props = {
   settingsOpen: boolean
   onSettings: (open: boolean) => void
   dashboardsView?: { heading: string; documentTitle: string }
-}
-
-function description(folder: Folder, dashboardsView: boolean): string | null {
-  const creator =
-    folder.created_by === null ? null : `Created by ${folder.created_by.name}.`
-  const named = dashboardsView ? `${folder.title} folder.` : null
-  const parts = [named, creator].filter((part) => part !== null)
-  return parts.length === 0 ? null : parts.join(" ")
 }
 
 function isMissing(error: unknown): boolean {
@@ -93,7 +85,6 @@ export function FolderPage({
         <PageHeader
           headingId={headingId}
           title={dashboardsView?.heading ?? folder.title}
-          description={description(folder, dashboardsView !== undefined)}
           actions={
             folder.permissions.manage ? (
               <Button
