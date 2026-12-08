@@ -68,6 +68,7 @@ UI work follows `web/DESIGN.md`, and Playwright specs in `web/e2e` follow `e2e/C
 - A chat with `read_only` or `redacted` shows no composer, loads no dashboard history and offers no build action.
 - Side panels are `SidePanel` columns, never dialogs or sheets; there are two sheets, the dashboard's narrow-screen "Controls" and the chat page's evidence sheet (`src/bench/evidence-sheet.tsx`), only under the 900 px phone breakpoint.
   The chat page's evidence rail (`src/bench/evidence-rail.tsx`) docks only while `railDocks` says the 760 px chat column still fits beside it; History, the prompt panel, the share panel and the rail's own add panels hide it while open, without unmounting it, because the add panels live in its tree.
+  Where it cannot dock and the window is wider than the phone breakpoint, the top bar's Evidence button summons the same panel as a side panel; under that breakpoint the phone sheet opens from the card's buttons.
   Where it does not dock, evidence stays inline under each answer, and on a phone the rail's tabs open in the evidence sheet from a citation chip, the "Evidence N" buttons and `useRailStore.getState().openTab`.
   Home and the Ask page render one start page, `ChatHome` (`src/chat/chat-home.tsx`); Home adds only its crumb, **New observation** and its lists below the recent chats.
   Its signals rail (`src/bench/start-rail.tsx`) docks by the same `railDocks` rule and hides while History, the prompt panel or Home's New observation panel is open.

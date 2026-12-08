@@ -728,6 +728,9 @@ export function EvidenceRail({
   const pickedRun = useRailStore((state) => state.picked?.runId ?? null)
   const pickInStore = useRailStore((state) => state.pick)
   const showInSheet = useRailStore((state) => state.show)
+  const openFloating = useRailStore((state) => state.openTab)
+  const dismissFloating = useRailStore((state) => state.dismiss)
+  const tab = useRailStore((state) => state.tab)
   const holding = useRailStore((state) => state.holds > 0)
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
@@ -746,10 +749,13 @@ export function EvidenceRail({
   const hasContent = run !== null || diff !== null
   const offered = enabled && docks && hasContent
   const docked = offered && !closed
-  const sheet = enabled && hasContent && narrow && !docks
+  const floating = enabled && hasContent && !docks
+  const sheet = floating && narrow
   const showing =
     !sheet && enabled && hasContent && !inboxOpen && (docked || summoned)
   const sheetOpen = sheet && summoned && !inboxOpen
+  const toggled = offered || (floating && !narrow)
+  const floatingShown = floating && showing && !historyOpen
   const hidden = historyOpen || promptOpen || holding
   const pickerRuns = views.filter((view) => view.live || view.evidence > 0)
 
@@ -759,16 +765,16 @@ export function EvidenceRail({
 
   const route = useMemo<RailRoute>(
     () => ({
-      routed: docked || sheet,
+      routed: docked || floating,
       pick: (runId, evidenceId) => {
         setHistoryOpen(false)
         closeInboxIfOpen()
-        if (sheet) showInSheet(runId, evidenceId)
-        else pickInStore(runId, evidenceId)
+        if (docked) pickInStore(runId, evidenceId)
+        else showInSheet(runId, evidenceId)
         revealInRail(railFigureId(runId, evidenceId))
       },
     }),
-    [docked, sheet, setHistoryOpen, pickInStore, showInSheet]
+    [docked, floating, setHistoryOpen, pickInStore, showInSheet]
   )
 
   const slot = useMemo<RailSlot>(
@@ -785,15 +791,26 @@ export function EvidenceRail({
       <ChatPinsContext value={chatPins}>
         <RailSlotContext value={enabled ? slot : null}>
           {children}
-          {offered ? (
+          {toggled ? (
             <TopRowActions>
               <Button
                 ref={trigger}
                 variant="ghost"
                 size="sm"
                 className="h-[30px] gap-1.5 text-[13px]"
-                aria-pressed={!closed && !historyOpen}
+                aria-pressed={
+                  floating ? floatingShown : !closed && !historyOpen
+                }
                 onClick={() => {
+                  if (floating) {
+                    if (floatingShown) {
+                      dismissFloating()
+                      return
+                    }
+                    setHistoryOpen(false)
+                    openFloating(tab ?? "evidence")
+                    return
+                  }
                   if (!closed && historyOpen) {
                     setHistoryOpen(false)
                     return

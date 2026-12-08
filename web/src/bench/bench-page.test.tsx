@@ -13,6 +13,7 @@ import {
   renderApp,
   type AppRoutes,
 } from "@/test/app-router"
+import { useRailStore } from "@/bench/rail-store"
 import { frame, num, t0 } from "@/test/panel-frames"
 import { must } from "@/panels/must"
 import { panelData, preparePanelEnvironment } from "@/test/panel-render"
@@ -258,6 +259,10 @@ function open(
 
 preparePanelEnvironment(1600, 900)
 
+const railInitial = useRailStore.getState()
+
+afterEach(() => useRailStore.setState(railInitial, true))
+
 describe("an investigation's answer", () => {
   it("shows the cause, its strength, what was ruled out and what was not read", async () => {
     open()
@@ -309,6 +314,19 @@ describe("an investigation's answer", () => {
         within(rail).getByRole("tab", { name: "Evidence 2" })
       ).toHaveAttribute("aria-selected", "true")
     )
+  })
+
+  it("opens the evidence in a sheet from the top row when the rail cannot dock", async () => {
+    vi.stubGlobal("innerWidth", 1100)
+    const app = open()
+    await screen.findByRole("region", { name: "Request r1" })
+    expect(
+      screen.queryByRole("complementary", { name: "Evidence" })
+    ).not.toBeInTheDocument()
+    await app.user.click(await screen.findByRole("button", { name: "Evidence" }))
+    expect(
+      await screen.findByRole("tab", { name: /^Ledger/ })
+    ).toBeInTheDocument()
   })
 
   it("writes each figure's window in the zone the scope bar shows", async () => {

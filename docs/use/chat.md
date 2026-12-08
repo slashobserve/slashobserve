@@ -1371,7 +1371,8 @@ Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
 - **History**, saving a prompt, the share panel, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
 
-On a narrower window and in a dashboard's Chat tab, the evidence stays inline under each answer.
+On a window narrower than that but wider than a phone, the evidence stays inline under each answer, and **Evidence** in the top bar opens the same tabs in the side panel; a claim's chip opens it too.
+In a dashboard's Chat tab, the evidence stays inline under each answer.
 
 On a phone the evidence opens as a sheet over the chat, from a claim's chip, a hypothesis's chip, a query's "became E1" link and the **Evidence** and **Ledger** buttons.
 The sheet has the rail's tabs, such as "Evidence 4" and "Pinned 1", and the panel you picked comes first, tinted, with its query, its rows and **Open in Explore** and **Pin**; every other panel folds to its caption, with a sparkline for a time series.
