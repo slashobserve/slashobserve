@@ -120,6 +120,27 @@ describe("the dashboard list", () => {
     expect(router.state.location.search).toMatchObject({ q: "Ref" })
   })
 
+  it("offers only the filters the repair queue honours", async () => {
+    list(
+      {
+        "GET /agent": { available: true },
+        "GET /repairs": { dashboards: [], next_cursor: null },
+      },
+      "/dashboards?kind=imported"
+    )
+    expect(
+      await screen.findByText(
+        "No imported dashboard has failing panels or placeholders."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Folder:/ })).toBeVisible()
+    expect(screen.getByRole("button", { name: /^Problem:/ })).toBeVisible()
+    expect(screen.queryByPlaceholderText("Filter by title")).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Made by:/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Datasource:/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Tags:/ })).toBeNull()
+  })
+
   it("says no dashboard matches the filters", async () => {
     const { user } = list()
     await screen.findByText("Checkout")

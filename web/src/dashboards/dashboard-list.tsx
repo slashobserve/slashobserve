@@ -152,6 +152,7 @@ function FilterRow({
   const [text, setText] = useState(search.q ?? "")
   const emitted = useRef(search.q)
   const typed = text.trim() === "" ? undefined : text.trim()
+  const repairQueue = search.kind === importedFilter
 
   useEffect(() => {
     if (search.q === emitted.current) return
@@ -170,30 +171,34 @@ function FilterRow({
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <label className="flex h-8 w-[280px] max-w-full items-center gap-2 rounded-control border bg-background px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
-        <SearchIcon
-          aria-hidden="true"
-          className="size-3.5 flex-none text-muted-foreground"
-        />
-        <span className="sr-only">Filter dashboards</span>
-        <input
-          type="text"
-          value={text}
-          autoComplete="off"
-          placeholder="Filter by title"
-          onChange={(event) => setText(clampQuery(event.target.value))}
-          className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
-        />
-      </label>
-      <MadeByMenu
-        value={search.made_by}
-        onChange={(made_by) => onSearchChange({ ...search, made_by })}
-      />
-      <DatasourceMenu
-        excludeAudit={hideAudit}
-        value={search.datasource}
-        onChange={(datasource) => onSearchChange({ ...search, datasource })}
-      />
+      {repairQueue ? null : (
+        <>
+          <label className="flex h-8 w-[280px] max-w-full items-center gap-2 rounded-control border bg-background px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
+            <SearchIcon
+              aria-hidden="true"
+              className="size-3.5 flex-none text-muted-foreground"
+            />
+            <span className="sr-only">Filter dashboards</span>
+            <input
+              type="text"
+              value={text}
+              autoComplete="off"
+              placeholder="Filter by title"
+              onChange={(event) => setText(clampQuery(event.target.value))}
+              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+          <MadeByMenu
+            value={search.made_by}
+            onChange={(made_by) => onSearchChange({ ...search, made_by })}
+          />
+          <DatasourceMenu
+            excludeAudit={hideAudit}
+            value={search.datasource}
+            onChange={(datasource) => onSearchChange({ ...search, datasource })}
+          />
+        </>
+      )}
       {folderLocked ? null : (
         <FolderMenu
           value={search.folder}
@@ -205,16 +210,18 @@ function FilterRow({
         offerImported={offerImported}
         onChange={(kind) => onSearchChange({ ...search, kind })}
       />
-      <TagsMenu
-        excludeAudit={hideAudit}
-        value={search.tag}
-        onChange={(tag) => onSearchChange({ ...search, tag })}
-      />
-      {search.kind === importedFilter ? null : (
-        <SortMenu
-          value={search.sort}
-          onChange={(sort) => onSearchChange({ ...search, sort })}
-        />
+      {repairQueue ? null : (
+        <>
+          <TagsMenu
+            excludeAudit={hideAudit}
+            value={search.tag}
+            onChange={(tag) => onSearchChange({ ...search, tag })}
+          />
+          <SortMenu
+            value={search.sort}
+            onChange={(sort) => onSearchChange({ ...search, sort })}
+          />
+        </>
       )}
       <span className="ml-auto flex items-center gap-x-2 text-xs text-muted-foreground">
         <span role="status" className="flex items-center gap-x-2">
