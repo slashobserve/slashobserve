@@ -110,7 +110,7 @@ export function ZoneControl({
       <ComboboxInput
         aria-label={`Time zone: ${value}`}
         placeholder="Search time zones"
-        className="h-[30px] w-40"
+        className="w-40"
       />
       <ComboboxContent align="start" className="min-w-56">
         <ComboboxEmpty>No time zones found</ComboboxEmpty>

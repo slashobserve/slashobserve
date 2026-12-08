@@ -151,11 +151,7 @@ export function TimeRangeControl({
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
         render={
-          <Button
-            variant="outline"
-            className="h-[30px]"
-            aria-label={`Time range: ${rangeLabel}`}
-          />
+          <Button variant="outline" aria-label={`Time range: ${rangeLabel}`} />
         }
       >
         <ClockIcon />
@@ -353,7 +349,6 @@ export function TimeRangePicker({
       <Button
         variant="outline"
         size="icon"
-        className="size-[30px]"
         aria-label="Refresh now"
         onClick={() =>
           void queryClient.invalidateQueries({

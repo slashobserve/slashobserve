@@ -58,7 +58,7 @@ export function DashboardHealthButton({
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="outline" size="sm" aria-haspopup="dialog" />}
+        render={<Button variant="outline" aria-haspopup="dialog" />}
       >
         <StatusLabel tone={label.tone}>{label.label}</StatusLabel>
         {awaiting && label.label !== recheckPendingLabel ? (

@@ -33,7 +33,7 @@ export function ZonePicker({ value, dashboardZone }: Props) {
       <ComboboxInput
         aria-label={`Time zone: ${zoneChoiceLabel(value)}`}
         placeholder="Search time zones"
-        className="h-[30px] w-40"
+        className="w-40"
       />
       <ComboboxContent align="end" className="min-w-56">
         <ComboboxEmpty>No time zones found</ComboboxEmpty>

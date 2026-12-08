@@ -33,7 +33,7 @@ export function RefreshPicker({ value, choices }: Props) {
     >
       <SelectTrigger
         aria-label={`Auto-refresh: ${label}`}
-        className="min-w-16 data-[size=default]:h-[30px]"
+        className="min-w-16"
       >
         <TimerIcon aria-hidden="true" className="text-muted-foreground" />
         <SelectValue />
