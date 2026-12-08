@@ -4,8 +4,8 @@ import { toast } from "sonner"
 
 import { problemText } from "@/api/errors"
 import { RoleNote } from "@/components/role-note"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { FieldError, invalidProps } from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { cleanText, lineRule, textError } from "@/lib/user-text"
 
@@ -55,6 +55,7 @@ function NameCard({ folder }: { folder: Folder }) {
   const [problem, setProblem] = useState<string | null>(null)
   const headingId = useId()
   const inputId = useId()
+  const errorId = useId()
   const rename = useRenameFolder(folder.id)
   const trimmed = cleanText(draft)
   const inline =
@@ -105,6 +106,7 @@ function NameCard({ folder }: { folder: Folder }) {
             id={inputId}
             className="min-w-[240px] flex-1"
             autoComplete="off"
+            {...invalidProps(errorId, shown)}
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value)
@@ -125,11 +127,7 @@ function NameCard({ folder }: { folder: Folder }) {
             Rename
           </Button>
         </div>
-        {shown === null ? null : (
-          <Alert variant="destructive">
-            <AlertDescription>{shown}</AlertDescription>
-          </Alert>
-        )}
+        {shown === null ? null : <FieldError id={errorId}>{shown}</FieldError>}
       </form>
     </section>
   )
