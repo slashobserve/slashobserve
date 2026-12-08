@@ -240,6 +240,16 @@ describe("the panel editor", () => {
     expect(screen.getByText(/1 change|changed/i)).toBeInTheDocument()
   })
 
+  it("shows the real default in the stat graph style select", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("combobox", { name: "Panel type" }))
+    await user.click(await screen.findByRole("option", { name: "Stat" }))
+    expect(
+      await screen.findByRole("combobox", { name: "Graph style" })
+    ).toHaveTextContent("Area")
+  })
+
   it("adds a threshold", async () => {
     const { user } = edit()
     await screen.findByRole("textbox", { name: "Query A" })

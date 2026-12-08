@@ -16,6 +16,7 @@ export type DisplayOption =
       label: string
       options: readonly Option[]
       absent?: string
+      shownWhenAbsent?: string
       numeric?: boolean
       more?: ReducerPool
     }

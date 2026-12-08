@@ -57,6 +57,7 @@ export const logs: readonly DisplayOption[] = [
     kind: "choice",
     key: "timePrecision",
     label: "Time precision",
+    shownWhenAbsent: "ms",
     options: [
       { value: "ms", label: "Milliseconds" },
       { value: "ns", label: "Nanoseconds" },
