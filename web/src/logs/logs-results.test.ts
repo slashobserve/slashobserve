@@ -60,7 +60,6 @@ import {
   moveColumn,
 } from "./line-fields"
 import {
-  patternCountText,
   patternParts,
   patternRegex,
   patternsErrorText,
@@ -472,10 +471,6 @@ describe("patterns", () => {
     expect(trendChange([{ count: 0 }, { count: 1 }, { count: 4 }])).toBe("new")
     expect(trendChange([{ count: 2 }, { count: 1 }, { count: 3 }])).toBe("+50%")
     expect(trendChange([{ count: 4 }, { count: 1 }, { count: 1 }])).toBe("-75%")
-    expect(
-      patternCountText(result({ patterns: [pattern({})], truncated: true }))
-    ).toBe("1+")
-    expect(patternCountText(result({}))).toBe("0")
     expect(patternsFooter(9, 12, 3)).toBe(
       "9 of 12 patterns shown, 3 cover under 1% each"
     )

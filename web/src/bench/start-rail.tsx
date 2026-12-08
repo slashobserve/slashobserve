@@ -9,6 +9,7 @@ import { DockPanel } from "@/components/dock/dock-panel"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDatasources } from "@/datasources/queries"
 import { useInboxPanelOpen } from "@/inbox/inbox-panel-store"
@@ -151,16 +152,8 @@ function DatasourceList({ scope }: { scope: ScopeDraft }) {
   )
 }
 
-function TabCount({ count }: { count: number }) {
-  return (
-    <span className="text-[11px] font-normal text-muted-foreground">
-      {count}
-    </span>
-  )
-}
-
 const triggerClass =
-  "h-11 flex-none rounded-none px-0 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:text-foreground group-data-horizontal/tabs:after:bottom-0"
+  "h-11 flex-none gap-0 rounded-none px-0 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:text-foreground group-data-horizontal/tabs:after:bottom-0"
 
 function RailPanel({
   scope,
@@ -224,10 +217,10 @@ function RailPanel({
             className="h-11 gap-5 p-0 group-data-horizontal/tabs:h-11"
           >
             <TabsTrigger value="changed" className={triggerClass}>
-              Changed <TabCount count={moves.length} />
+              Changed <Count value={moves.length} />
             </TabsTrigger>
             <TabsTrigger value="datasources" className={triggerClass}>
-              Datasources <TabCount count={inScope} />
+              Datasources <Count value={inScope} />
             </TabsTrigger>
           </TabsList>
           <Button

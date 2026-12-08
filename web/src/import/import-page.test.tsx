@@ -221,15 +221,19 @@ describe("Import page", () => {
     ).toBeInTheDocument()
   })
 
-  it("mutes an empty filter but keeps it selectable", async () => {
+  it("keeps every filter count a pill, edged inside the selected tab, and an empty filter selectable", async () => {
     const { user } = importApp()
     await chooseFile(user)
     const tabs = await screen.findByRole("tablist", { name: "Filter panels" })
     const partial = within(tabs).getByRole("tab", { name: "Partial 0" })
-    const active = within(tabs).getByRole("tab", { name: "Placeholders 1" })
-    expect(within(partial).getByText("0")).toHaveClass("text-muted-foreground")
-    expect(within(active).getByText("1")).not.toHaveClass(
-      "text-muted-foreground"
+    const selected = within(tabs).getByRole("tab", { name: "Needs a look 1" })
+    const other = within(tabs).getByRole("tab", { name: "Placeholders 1" })
+    expect(within(partial).getByText("0")).toHaveClass("rounded-full")
+    expect(within(other).getByText("1")).toHaveClass("bg-muted")
+    expect(within(other).getByText("1")).not.toHaveClass("border-border")
+    expect(within(selected).getByText("1")).toHaveClass(
+      "bg-background",
+      "border-border"
     )
     await user.click(partial)
     expect(partial).toHaveAttribute("aria-selected", "true")

@@ -12,6 +12,7 @@ import { PanelRightIcon, XIcon } from "lucide-react"
 
 import { useViewportWidth } from "@/activity/activity-store"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import {
   Select,
   SelectContent,
@@ -76,7 +77,7 @@ const noPins: readonly EvidencePin[] = []
 const noItems: readonly EvidenceItem[] = []
 
 const tabTriggerClass =
-  "h-auto flex-none gap-1 rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
+  "h-auto flex-none gap-0 rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
 
 type RailTurn = {
   id: string
@@ -164,10 +165,6 @@ function RunPicker({
       </SelectContent>
     </Select>
   )
-}
-
-function TabCount({ count }: { count: number }) {
-  return <span className="font-normal text-muted-foreground">{count}</span>
 }
 
 function PinnedItem({
@@ -484,12 +481,12 @@ function RailTabs({
       >
         {run === null ? null : (
           <TabsTrigger value="evidence" className={trigger}>
-            Evidence <TabCount count={count} />
+            Evidence <Count value={count} />
           </TabsTrigger>
         )}
         {rows.length === 0 ? null : (
           <TabsTrigger value="ledger" className={trigger}>
-            Ledger <TabCount count={rows.length} />
+            Ledger <Count value={rows.length} />
           </TabsTrigger>
         )}
         {diff === null ? null : (
@@ -498,7 +495,7 @@ function RailTabs({
           </TabsTrigger>
         )}
         <TabsTrigger value="pinned" className={trigger}>
-          Pinned <TabCount count={pins.length} />
+          Pinned <Count value={pins.length} />
         </TabsTrigger>
       </TabsList>
       {onClose === undefined ? null : (

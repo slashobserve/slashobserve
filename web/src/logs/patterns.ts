@@ -268,8 +268,3 @@ export function trendChange(
   const percent = Math.round(((after - before) / before) * 100)
   return percent > 0 ? `+${percent}%` : `${percent}%`
 }
-
-export function patternCountText(result: LogPatterns): string {
-  const count = result.patterns.length
-  return result.truncated ? `${count}+` : String(count)
-}
