@@ -273,7 +273,10 @@ function SpanRow({
           onClick={onOpen}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="min-w-0 flex-1 truncate">
+          <span
+            title={span.service ? `${span.service} ${label}` : label}
+            className="min-w-0 flex-1 truncate"
+          >
             {span.service ? (
               <span className="text-muted-foreground">
                 {highlight
