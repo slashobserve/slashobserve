@@ -85,9 +85,8 @@ describe("Folder page", () => {
     expect(
       await screen.findByRole("heading", { name: "Payments", level: 1 })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText("0 dashboards. Created by Grace Hopper.")
-    ).toBeInTheDocument()
+    expect(screen.getByText("Created by Grace Hopper.")).toBeInTheDocument()
+    expect(screen.queryByText(/\d+ dashboards?\./)).toBeNull()
     expect(
       await screen.findByRole("link", { name: "Slow checkout" })
     ).toHaveAttribute("href", "/o/o1")

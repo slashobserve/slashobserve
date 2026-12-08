@@ -29,11 +29,12 @@ type Props = {
   dashboardsView?: { heading: string; documentTitle: string }
 }
 
-function description(folder: Folder): string {
-  const count = `${folder.dashboard_count} ${folder.dashboard_count === 1 ? "dashboard" : "dashboards"}.`
-  return folder.created_by === null
-    ? count
-    : `${count} Created by ${folder.created_by.name}.`
+function description(folder: Folder, dashboardsView: boolean): string | null {
+  const creator =
+    folder.created_by === null ? null : `Created by ${folder.created_by.name}.`
+  const named = dashboardsView ? `${folder.title} folder.` : null
+  const parts = [named, creator].filter((part) => part !== null)
+  return parts.length === 0 ? null : parts.join(" ")
 }
 
 function isMissing(error: unknown): boolean {
@@ -92,11 +93,7 @@ export function FolderPage({
         <PageHeader
           headingId={headingId}
           title={dashboardsView?.heading ?? folder.title}
-          description={
-            dashboardsView === undefined
-              ? description(folder)
-              : `${folder.title} folder. ${description(folder)}`
-          }
+          description={description(folder, dashboardsView !== undefined)}
           actions={
             folder.permissions.manage ? (
               <Button
