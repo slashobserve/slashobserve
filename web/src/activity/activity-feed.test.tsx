@@ -528,7 +528,7 @@ describe("ActivityFeed", () => {
     await waitFor(() => expect(composerRef.current).toHaveFocus())
     await user.click(screen.getByRole("button", { name: /Remove Replying in/ }))
     expect(
-      screen.getByPlaceholderText("Write a comment, or type @ to ask the agent")
+      screen.getByPlaceholderText("Comment, or type @ to ask the agent")
     ).toBeInTheDocument()
   })
 
@@ -574,9 +574,7 @@ describe("ActivityFeed", () => {
       within(note).getByRole("button", { name: "Copy prompt" })
     ).toBeInTheDocument()
     expect(
-      screen.getByPlaceholderText(
-        "Leave a comment for the team and Claude Code"
-      )
+      screen.getByPlaceholderText("Comment for the team and Claude Code")
     ).toBeInTheDocument()
   })
 

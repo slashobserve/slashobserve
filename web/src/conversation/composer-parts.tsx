@@ -52,7 +52,15 @@ export const composerTextareaClass =
 export const composerFullTextClass =
   "[scrollbar-gutter:stable] px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
 
+export const composerLineTextClass =
+  "[scrollbar-gutter:stable] px-1.5 py-1.5 text-sm leading-5 narrow:py-2.5 narrow:text-base narrow:leading-6"
+
 export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
+
+export const composerMentionClass = "size-8 narrow:size-11"
+
+export const composerChipSelectClass =
+  "py-0 text-xs data-[size=sm]:h-6"
 
 export function ComposerSendButton({
   label,
@@ -185,7 +193,7 @@ export function RecipientLine({
     )
   }
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs whitespace-nowrap text-muted-foreground">
       <span className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
@@ -221,6 +229,7 @@ export function ModelControl({ compact }: { compact: boolean }) {
         title={text}
         className={cn(
           "flex flex-none items-center gap-1 rounded-chip text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+          "ml-auto",
           compact ? "size-11 justify-center" : "h-7 min-w-0 px-2"
         )}
       >
