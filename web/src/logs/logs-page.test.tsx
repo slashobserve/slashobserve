@@ -235,7 +235,7 @@ describe("logs page", () => {
     )
     expect(
       within(panel).getByRole("region", { name: "Labels" })
-    ).toHaveTextContent("Indexed by Loki, 2")
+    ).toHaveTextContent("Labels2Indexed by Loki")
     expect(
       within(panel).getByRole("region", { name: "Structured metadata" })
     ).toHaveTextContent(traceId)

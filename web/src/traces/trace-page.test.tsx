@@ -251,7 +251,9 @@ describe("trace page", () => {
     const logs = within(
       await screen.findByRole("complementary", { name: "Logs for this trace" })
     )
-    expect(await logs.findByText("2 lines")).toBeInTheDocument()
+    expect(
+      await logs.findByRole("heading", { name: /Logs for this trace\s*2$/ })
+    ).toBeInTheDocument()
   })
 
   it("lets the reader pick another logs source and offers the whole trace when a span has none", async () => {

@@ -5,6 +5,7 @@ import { AsteriskIcon, FilterIcon, FilterXIcon } from "lucide-react"
 import { BreakableName } from "@/components/breakable-name"
 import { CopyButton } from "@/components/copy-button"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
@@ -331,11 +332,14 @@ function Group({
   const { title, note, rows } = group
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="flex items-baseline gap-2 text-[13px] font-medium">
+      <h3 className="flex items-center text-[13px] font-medium">
         {title}
-        <span className="text-xs font-normal text-muted-foreground">
-          {note === undefined ? rows.length : `${note}, ${rows.length}`}
-        </span>
+        <Count value={rows.length} />
+        {note === undefined ? null : (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            {note}
+          </span>
+        )}
       </h3>
       <dl className="flex flex-col text-xs">
         {rows.map((row, index) => (

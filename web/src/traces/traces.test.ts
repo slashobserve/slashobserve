@@ -65,7 +65,6 @@ import {
 } from "./search-query"
 import { traceFilterChips } from "./trace-filters"
 import {
-  lineCountText,
   logsBodyHeight,
   logsDatasourceFor,
   matchNote,
@@ -1073,11 +1072,6 @@ describe("logs of a trace", () => {
   })
 
   it("words counts, times and sizes", () => {
-    expect([
-      lineCountText(1, false),
-      lineCountText(1200, false),
-      lineCountText(500, true),
-    ]).toEqual(["1 line", "1,200 lines", "500+ lines"])
     expect(previewTime(null)).toBe("-")
     expect(previewTime(Date.UTC(2026, 0, 1, 0, 0, 7, 45))).toBe("07.045")
     expect(opensLogsPage("loki")).toBe(true)

@@ -229,11 +229,6 @@ export function traceLogLines(frames: readonly WireFrame[]): TraceLogLine[] {
   return lines.sort((a, b) => (a.time ?? 0) - (b.time ?? 0))
 }
 
-export function lineCountText(count: number, truncated: boolean): string {
-  if (truncated) return `${lineLimit}+ lines`
-  return count === 1 ? "1 line" : `${count.toLocaleString("en")} lines`
-}
-
 export const truncationNote = `Showing the newest ${lineLimit} lines.`
 
 export function previewTime(ms: number | null): string {

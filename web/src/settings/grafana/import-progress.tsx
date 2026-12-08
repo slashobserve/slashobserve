@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { ApiError } from "@/api/errors"
 import { StatusLabel, type StatusTone } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Skeleton } from "@/components/ui/skeleton"
 import { importedFilter } from "@/health/health-labels"
 import { dashboardLink } from "@/lib/links"
@@ -135,7 +136,12 @@ function Group({
   children: (result: GrafanaImportResult) => ReactNode
 }) {
   if (results.length === 0) return null
-  const summary = `${label} (${results.length})`
+  const summary = (
+    <>
+      {label}
+      <Count value={results.length} />
+    </>
+  )
   const list = (
     <ul className="flex flex-col gap-1.5 pt-1.5">
       {results.map((result) => (
@@ -149,7 +155,9 @@ function Group({
     <div className="border-b px-4 py-3 last:border-b-0">
       {open ? (
         <>
-          <h3 className="text-[13px] font-medium">{summary}</h3>
+          <h3 className="flex items-center text-[13px] font-medium">
+            {summary}
+          </h3>
           {list}
         </>
       ) : (

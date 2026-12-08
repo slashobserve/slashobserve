@@ -648,7 +648,9 @@ describe("Grafana import", () => {
     expect(await screen.findByText("Finished")).toBeInTheDocument()
     expect(screen.getByText("4 of 4 dashboards")).toBeInTheDocument()
     expect(screen.getByText("Bad JSON")).toBeInTheDocument()
-    expect(screen.getByText("Need repair (1)")).toBeInTheDocument()
+    expect(
+      screen.getByText("Need repair").closest("h3, summary")
+    ).toHaveTextContent("Need repair1")
     expect(screen.getByText("2 unverified, 1 placeholders")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Partly" })).toHaveAttribute(
       "href",
@@ -657,8 +659,12 @@ describe("Grafana import", () => {
     expect(
       screen.getByRole("link", { name: "Open the repair queue" })
     ).toBeInTheDocument()
-    expect(screen.getByText("Imported (1)")).toBeInTheDocument()
-    expect(screen.getByText("Skipped (1)")).toBeInTheDocument()
+    expect(
+      screen.getByText("Imported").closest("h3, summary")
+    ).toHaveTextContent("Imported1")
+    expect(
+      screen.getByText("Skipped").closest("h3, summary")
+    ).toHaveTextContent("Skipped1")
   })
 
   it("imports every folder without a mapping when nothing changes", async () => {
