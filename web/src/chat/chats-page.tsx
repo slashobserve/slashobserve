@@ -4,6 +4,7 @@ import { MessageSquareIcon, PinIcon, SearchIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { EmptyState } from "@/components/empty-state"
 import { FilterToolbar } from "@/components/filter-toolbar"
 import { LoadProblem } from "@/components/load-problem"
@@ -275,12 +276,12 @@ function ChatTitle({
             className="size-3.5 flex-none text-muted-foreground"
           />
         ) : null}
-        <span className="truncate">{chat.title}</span>
+        <TruncatedText>{chat.title}</TruncatedText>
       </Link>
       {everyone ? (
-        <span className="truncate text-xs text-muted-foreground">
+        <TruncatedText className="text-xs text-muted-foreground">
           {chat.owner.name}
-        </span>
+        </TruncatedText>
       ) : null}
     </div>
   )
@@ -320,9 +321,9 @@ function ChatTable({
         minWidth: 160,
         flex: 2,
         cell: (chat) => (
-          <span className="block max-w-[240px] truncate text-muted-foreground">
+          <TruncatedText className="block max-w-[240px] text-muted-foreground">
             {subjectLabel(chat) ?? noSubjectLabel}
-          </span>
+          </TruncatedText>
         ),
       },
       {

@@ -10,6 +10,7 @@ import {
 } from "@/components/data-grid/bar"
 import { BarCell } from "@/components/data-grid/bar-cell"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import {
@@ -141,7 +142,7 @@ function traceGridColumn(
                 ).color,
               }}
             />
-            <span className="truncate">{row.service || "-"}</span>
+            <TruncatedText>{row.service || "-"}</TruncatedText>
           </span>
         ),
       }
@@ -150,7 +151,7 @@ function traceGridColumn(
         ...base,
         minWidth: 110,
         flex: 1.2,
-        cell: (row) => <span className="truncate">{row.span || "-"}</span>,
+        cell: (row) => <TruncatedText>{row.span || "-"}</TruncatedText>,
       }
     case "duration":
       return {
