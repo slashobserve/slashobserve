@@ -36,7 +36,7 @@ export function AddConnectionPanel({
   return (
     <SidePanel
       title="Add a connection"
-      description="Connect a Grafana to import its dashboards."
+      description="Connect a Grafana server to import its dashboards."
       onClose={onClose}
       closeDisabled={create.isPending}
       initialFocus={nameInput}
