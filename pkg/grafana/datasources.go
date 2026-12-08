@@ -40,6 +40,21 @@ var kinds = map[string]kindTraits{
 	kindOpenSearch: {"OpenSearch", true, true},
 }
 
+var productNames = map[string]string{
+	"mysql":                         "MySQL",
+	"postgres":                      "PostgreSQL",
+	"grafana-postgresql-datasource": "PostgreSQL",
+	"influxdb":                      "InfluxDB",
+	"cloudwatch":                    "CloudWatch",
+}
+
+func productName(typ string) string {
+	if name, ok := productNames[typ]; ok {
+		return name
+	}
+	return capitalize(typ)
+}
+
 var tempoQueryTypes = []string{"traceql", "traceqlSearch", "nativeSearch", "serviceMap", "traceId", "upload"}
 
 type refKind int
@@ -527,7 +542,7 @@ func (s *sourceDS) label() string {
 	case s.name != "":
 		return s.name
 	case s.typ != "":
-		return capitalize(s.typ)
+		return productName(s.typ)
 	}
 	return "This datasource"
 }
