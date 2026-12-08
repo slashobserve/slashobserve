@@ -1,37 +1,34 @@
 import { useRef, useState } from "react"
 import { LayoutDashboardIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
 import { AddPanelToDashboard } from "@/dashboards/add-panel-to-dashboard"
 import type { DataPanel } from "@/spec"
 
+import { ActionButton } from "./action-button"
 import { placedPanel } from "./trace-panel"
 
 export function AddToDashboardAction({
   panel,
   size = "sm",
-  labelClassName,
+  collapses = false,
 }: {
   panel: DataPanel
   size?: "sm" | "default"
-  labelClassName?: string
+  collapses?: boolean
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const kind = panel.type === "table" ? "table" : "traces"
   return (
     <>
-      <Button
+      <ActionButton
         ref={trigger}
-        type="button"
-        variant="outline"
         size={size}
-        className="narrow:h-11"
+        collapses={collapses}
+        label="Add to dashboard"
+        icon={<LayoutDashboardIcon aria-hidden="true" />}
         onClick={() => setOpen(true)}
-      >
-        <LayoutDashboardIcon aria-hidden="true" />
-        <span className={labelClassName}>Add to dashboard</span>
-      </Button>
+      />
       {open ? (
         <AddPanelToDashboard
           idBase={panel.id}

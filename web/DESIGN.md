@@ -776,6 +776,7 @@ No shadows, no bounce.
 ## Components
 
 - **Buttons.** Three types. `button-primary` is the one main action of a page or a card. `button-outline` is every other action. `button-ghost` is for quiet actions in toolbars and rows. `button-danger` is an outline button with error-coloured text. Page actions sit in the top bar on the right. Actions side by side share one type: Add to dashboard and Add to observation are both `button-outline`, and so are Columns and the line drawer's actions.
+- **Icon-only buttons.** A button that shows only an icon carries the shared tooltip with its label. Where a label collapses to an icon the button becomes a 32px square like its neighbours.
 - **Composer.** One composer everywhere. Plain text is a comment, typing @ picks an agent and starts a run. It always sends with `send-button`, a 28px square accent button with an arrow. When replying, the quoted message sits above the text.
 - **Avatars and agent marks.** `avatar-*` for people, `agent-builtin` for Observe Agent, `agent-outside` for connected agents. Sizes are 20, 24 and 32. A byline names the person behind an agent: "Observe Agent for Priya", "Ishan (via Claude Code)".
 - **Mentions.** `mention` is the soft accent with accent text, for people and agents alike.

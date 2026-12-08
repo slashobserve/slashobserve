@@ -64,6 +64,7 @@ import {
 } from "@/panels/traces/traces-panel"
 import type { DataPanel } from "@/spec"
 
+import { ActionButton } from "./action-button"
 import { AddToDashboardAction } from "./add-to-dashboard-action"
 import { AddToObservationAction } from "./add-to-observation-action"
 import { wholeTrace, type Zoom } from "./minimap"
@@ -195,8 +196,6 @@ function TraceForId({ id }: { id: string }) {
     </div>
   )
 }
-
-const collapsedLabel = "@max-[1100px]/top:sr-only"
 
 type PageActions = { time: ReactNode; share: ReactNode }
 type TraceActions = {
@@ -791,28 +790,26 @@ function TraceExplorer({
         model={model}
         traceActions={{
           logs: (
-            <Button
+            <ActionButton
               ref={logsTrigger}
-              type="button"
-              variant="outline"
+              collapses
+              label="Logs for this trace"
+              icon={<LogsIcon aria-hidden="true" />}
               onClick={openLogs}
-            >
-              <LogsIcon aria-hidden="true" />
-              <span className={collapsedLabel}>Logs for this trace</span>
-            </Button>
+            />
           ),
           keep: (
             <>
               <AddToDashboardAction
                 size="default"
                 panel={keptPanel}
-                labelClassName={collapsedLabel}
+                collapses
               />
               <AddToObservationAction
                 size="default"
                 range={range}
                 panel={keptPanel}
-                labelClassName={collapsedLabel}
+                collapses
               />
             </>
           ),
