@@ -215,7 +215,7 @@ To let automation work in a restricted folder, use a key of an Admin service acc
 ### What the Dashboards page shows
 
 Restricted folders on the **Dashboards** page show `Your access: <level>` in their header.
-The page shows 50 dashboards per page.
+The page shows 50 dashboards per page, and the pager under the list sets 50, 100 or 250 (`page_size` in the address).
 A folder that runs onto the next page repeats its header there, marked "Continued from the previous page".
 
 A folder header counts the folder's dashboards while no search or filter is set.

@@ -66,10 +66,10 @@ It has one row for each observation with its title, folder, state, who opened it
 - The search box keeps the observations whose title contains the text.
 - **Opened by me** keeps the ones you started.
 - The sort menu orders by last change, creation time or title, in either direction.
-- **Per page** chooses 20, 50 or 100 rows, and the page numbers with **Previous** and **Next** move through the result.
-  The header says which rows show, as "21-40 of 59".
+- The pager under the table chooses 50, 100 or 250 rows per page, and its page numbers with **Previous** and **Next** move through the result.
+  It says which rows show, as "51-100 of 159 observations".
 
-The tab, search, filter, sort, page and page size are in the address, so a link reopens the same view.
+The tab, search, filter, sort, page and page size (`page` and `page_size`) are in the address, so a link reopens the same view.
 The checkbox on a row selects it, and the one in the header selects every row on the page.
 With rows selected, **Resolve** closes them all with one summary and **Delete** removes them.
 Each counts only the rows you can resolve or delete.
