@@ -31,10 +31,7 @@ export function RefreshPicker({ value, choices }: Props) {
         setSearch((state) => ({ ...state, refresh: next }), { replace: true })
       }}
     >
-      <SelectTrigger
-        aria-label={`Auto-refresh: ${label}`}
-        className="min-w-16"
-      >
+      <SelectTrigger aria-label={`Auto-refresh: ${label}`} className="min-w-16">
         <TimerIcon aria-hidden="true" className="text-muted-foreground" />
         <SelectValue />
       </SelectTrigger>

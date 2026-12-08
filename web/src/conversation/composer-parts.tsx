@@ -59,8 +59,7 @@ export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
 
 export const composerMentionClass = "size-8 narrow:size-11"
 
-export const composerChipSelectClass =
-  "py-0 text-xs data-[size=sm]:h-6"
+export const composerChipSelectClass = "py-0 text-xs data-[size=sm]:h-6"
 
 export function ComposerSendButton({
   label,

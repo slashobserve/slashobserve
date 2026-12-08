@@ -273,10 +273,7 @@ function PublicRefreshPicker({
         if (next !== null) onChange(next)
       }}
     >
-      <SelectTrigger
-        aria-label={`Auto-refresh: ${label}`}
-        className="min-w-16"
-      >
+      <SelectTrigger aria-label={`Auto-refresh: ${label}`} className="min-w-16">
         <TimerIcon aria-hidden="true" className="text-muted-foreground" />
         <SelectValue />
       </SelectTrigger>

@@ -34,7 +34,9 @@ export function Breadcrumb({
                 {crumb.label}
               </Link>
             ) : (
-              <span className="shrink-0 text-muted-foreground">{crumb.label}</span>
+              <span className="shrink-0 text-muted-foreground">
+                {crumb.label}
+              </span>
             )}
             <span aria-hidden="true" className="shrink-0 text-muted-foreground">
               /

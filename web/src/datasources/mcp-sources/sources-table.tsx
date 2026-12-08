@@ -232,8 +232,7 @@ export function McpSourcesSection({
       ) : query.data.length === 0 ? (
         <EmptyState title="No MCP sources yet" framed>
           Choose Add source at the top of the page and pick MCP server as the
-          type. Then discover its tools and approve the ones the agent may
-          call.
+          type. Then discover its tools and approve the ones the agent may call.
         </EmptyState>
       ) : (
         <DataGrid

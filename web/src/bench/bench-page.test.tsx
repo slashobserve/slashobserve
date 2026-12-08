@@ -212,8 +212,7 @@ function chat(
       dashboard_title: null,
       observation_id: null,
       read_only: false,
-      scope:
-        scope === null ? null : fixture(componentSchemas.Scope, scope),
+      scope: scope === null ? null : fixture(componentSchemas.Scope, scope),
       queued_turn: null,
       last_turn: null,
       pinned_at: null,
@@ -323,7 +322,9 @@ describe("an investigation's answer", () => {
     expect(
       screen.queryByRole("complementary", { name: "Evidence" })
     ).not.toBeInTheDocument()
-    await app.user.click(await screen.findByRole("button", { name: "Evidence" }))
+    await app.user.click(
+      await screen.findByRole("button", { name: "Evidence" })
+    )
     expect(
       await screen.findByRole("tab", { name: /^Ledger/ })
     ).toBeInTheDocument()

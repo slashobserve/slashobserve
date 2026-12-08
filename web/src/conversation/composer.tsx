@@ -568,11 +568,7 @@ function ComposerBox({
         )}
       </div>
     ) : null
-  const fieldText = cn(
-    full
-      ? composerFullTextClass
-      : composerLineTextClass
-  )
+  const fieldText = cn(full ? composerFullTextClass : composerLineTextClass)
   const textarea = (
     <textarea
       ref={field}

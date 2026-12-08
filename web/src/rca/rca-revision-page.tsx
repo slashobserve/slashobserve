@@ -32,7 +32,11 @@ function BackToObservation({
       to="/o/$observationId"
       params={{ observationId }}
       search={{ rca: "1" }}
-      className={cn(buttonVariants({ variant: "outline" }), "self-start", className)}
+      className={cn(
+        buttonVariants({ variant: "outline" }),
+        "self-start",
+        className
+      )}
     >
       <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
       Back to the observation
@@ -47,7 +51,10 @@ function RevisionNotFound({ observationId }: { observationId: string }) {
       <p className="text-sm text-muted-foreground">
         This revision was withdrawn, or you cannot see it.
       </p>
-      <BackToObservation observationId={observationId} className="self-center" />
+      <BackToObservation
+        observationId={observationId}
+        className="self-center"
+      />
     </div>
   )
 }

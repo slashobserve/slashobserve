@@ -97,10 +97,7 @@ describe("People page", () => {
   it("keeps the signed-in person online while their last seen time is old", async () => {
     people({
       "GET /users": {
-        users: [
-          { ...me, last_seen_at: "2026-01-01T00:00:00Z" },
-          grace,
-        ],
+        users: [{ ...me, last_seen_at: "2026-01-01T00:00:00Z" }, grace],
         next_cursor: null,
       },
     })
