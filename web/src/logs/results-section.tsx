@@ -12,7 +12,7 @@ import {
 
 import { useNarrow } from "@/lib/use-narrow"
 import { EmptyState } from "@/components/empty-state"
-import { PageBar } from "@/components/page-bar"
+import { Pager } from "@/components/pager"
 import { StatusLabel } from "@/components/status-label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -668,17 +668,18 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
               </StatusLabel>
             </div>
           ) : null}
-          <PageBar
+          <Pager
             state={pageState}
             noun={isSearchFamily(datasource.type) ? "hits" : "lines"}
             qualifier=" in range"
             {...withNote(pagingNote(datasource.type, pageState))}
-            label="Document pages"
             busy={results.isFetching}
-            onPage={(next) => update({ page: next })}
-            onPageSize={(size) =>
-              update({ size: size === defaultPageSize ? undefined : size })
-            }
+            navigation={{
+              kind: "buttons",
+              onPage: (next) => update({ page: next }),
+              onPageSize: (size) =>
+                update({ size: size === defaultPageSize ? undefined : size }),
+            }}
           />
         </div>
       ) : null}

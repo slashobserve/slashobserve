@@ -181,7 +181,10 @@ export function rangeText(
   if (state.rows === 0) return `No ${noun}${qualifier}`
   const first = (state.page - 1) * state.pageSize + 1
   const last = first + state.rows - 1
-  const span = `${first.toLocaleString("en")}-${last.toLocaleString("en")}`
+  const span =
+    first === last
+      ? first.toLocaleString("en")
+      : `${first.toLocaleString("en")}-${last.toLocaleString("en")}`
   if (state.total === undefined) {
     return `${span} ${noun}${qualifier}`
   }

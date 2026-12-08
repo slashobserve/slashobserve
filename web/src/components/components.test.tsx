@@ -3,13 +3,11 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Toaster } from "@/components/ui/sonner"
-import type { PageState } from "@/lib/paging"
 import { asRole, renderPage } from "@/test/web-app"
 
 import { BreakableName } from "./breakable-name"
 import { CopyButton } from "./copy-button"
 import { DateCalendar } from "./date-calendar"
-import { PageBar } from "./page-bar"
 import { RelativeTime } from "./relative-time"
 import { RoleGate } from "./role-gate"
 
@@ -51,74 +49,6 @@ describe("DateCalendar", () => {
     expect(
       screen.getByRole("table", { name: "January 2026" })
     ).toBeInTheDocument()
-  })
-})
-
-describe("PageBar", () => {
-  const state: PageState = {
-    page: 5,
-    pageSize: 50,
-    rows: 50,
-    total: 1000,
-    totalRelation: "eq",
-    hasNext: true,
-    hasPrev: true,
-    byOffset: true,
-  }
-
-  function bar(overrides: Partial<PageState> = {}) {
-    const onPage = vi.fn()
-    const onPageSize = vi.fn()
-    render(
-      <PageBar
-        state={{ ...state, ...overrides }}
-        noun="logs"
-        note="Newest first"
-        onPage={onPage}
-        onPageSize={onPageSize}
-        label="Log pages"
-      />
-    )
-    return { onPage, onPageSize, user: userEvent.setup() }
-  }
-
-  it("moves between numbered pages", async () => {
-    const { onPage, user } = bar()
-    expect(
-      screen.getByText("201-250 of 1,000 logs in range")
-    ).toBeInTheDocument()
-    expect(screen.getByText("Newest first")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Page 5" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    )
-    await user.click(screen.getByRole("button", { name: "Page 5" }))
-    await user.click(screen.getByRole("button", { name: "Page 6" }))
-    await user.click(screen.getByRole("button", { name: "Previous page" }))
-    await user.click(screen.getByRole("button", { name: "Next page" }))
-    expect(onPage.mock.calls).toEqual([[6], [4], [6]])
-  })
-
-  it("does not move past the ends", async () => {
-    const { onPage, user } = bar({
-      page: 1,
-      hasPrev: false,
-      hasNext: false,
-      byOffset: false,
-    })
-    expect(screen.getByText("Page 1")).toHaveAttribute("aria-current", "page")
-    await user.click(screen.getByRole("button", { name: "Previous page" }))
-    await user.click(screen.getByRole("button", { name: "Next page" }))
-    expect(onPage).not.toHaveBeenCalled()
-  })
-
-  it("changes the page size", async () => {
-    const { onPageSize, user } = bar()
-    await user.click(screen.getByRole("combobox", { name: "Rows per page" }))
-    await user.click(
-      await screen.findByRole("option", { name: "100 per page" })
-    )
-    expect(onPageSize).toHaveBeenCalledWith(100)
   })
 })
 

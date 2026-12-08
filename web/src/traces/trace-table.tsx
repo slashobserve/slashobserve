@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { ChevronDownIcon } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactElement, type ReactNode } from "react"
 
 import {
   barColumnMinWidth,
@@ -271,6 +271,7 @@ type TraceP95 = {
   footerNote?: string | undefined
   fitWindow?: boolean | undefined
   headerActions?: ReactNode | undefined
+  pager?: ReactElement | undefined
 }
 
 export type TraceSortControl = {
@@ -296,6 +297,7 @@ function SortedTraceTable({
   footerNote,
   fitWindow = false,
   headerActions,
+  pager,
   selection,
   onSelectionChange,
   selectionActions,
@@ -432,6 +434,7 @@ function SortedTraceTable({
         highlightedRowId={highlighted}
         onHighlightRow={setHighlighted}
         compact
+        {...(pager === undefined ? {} : { pager })}
       />
       {footer !== null ? (
         <p className="text-xs text-muted-foreground">{footer}</p>

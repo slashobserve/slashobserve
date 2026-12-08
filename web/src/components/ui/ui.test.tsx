@@ -65,15 +65,6 @@ import {
   InputGroupText,
 } from "./input-group"
 import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "./pagination"
-import {
   Popover,
   PopoverContent,
   PopoverDescription,
@@ -307,42 +298,6 @@ describe("menus and navigation", () => {
       "href",
       "/docs"
     )
-  })
-
-  it("marks the current page among page links", () => {
-    render(
-      <Pagination>
-        <PaginationContent>
-          <PaginationItem>
-            <PaginationPrevious href="#1" />
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationLink href="#2" isActive>
-              2
-            </PaginationLink>
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationEllipsis />
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationNext href="#3" text="Later" />
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
-    )
-    const nav = screen.getByRole("navigation", { name: "pagination" })
-    expect(within(nav).getByText("2").closest("a")).toHaveAttribute(
-      "aria-current",
-      "page"
-    )
-    expect(within(nav).getByLabelText("Go to previous page")).toHaveAttribute(
-      "href",
-      "#1"
-    )
-    expect(within(nav).getByLabelText("Go to next page")).toHaveTextContent(
-      "Later"
-    )
-    expect(within(nav).getByText("More pages")).toBeInTheDocument()
   })
 })
 

@@ -168,6 +168,7 @@ describe("rangeText", () => {
     [{ rows: 0 }, "No logs in range"],
     [{}, "1-50 of 120 logs in range"],
     [{ page: 3, rows: 20 }, "101-120 of 120 logs in range"],
+    [{ page: 3, rows: 1, total: 101 }, "101 of 101 logs in range"],
     [
       { totalRelation: "gte", total: 10_000 },
       "1-50 of at least 10,000 logs in range",

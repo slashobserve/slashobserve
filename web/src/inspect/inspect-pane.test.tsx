@@ -175,7 +175,7 @@ describe("InspectPane", () => {
     )
   })
 
-  it("says how many of many rows it shows", () => {
+  it("pages many rows instead of cutting them", async () => {
     const many = [
       {
         ref: "A",
@@ -188,8 +188,15 @@ describe("InspectPane", () => {
         ],
       },
     ] as PreparedFrame[]
-    mount("data", target({ frames: many }))
-    expect(screen.getByText(/The first 500 of 501 rows/)).toBeInTheDocument()
+    const { user } = mount("data", target({ frames: many }))
+    expect(
+      screen.getByText("501 rows, after the panel's transforms.")
+    ).toBeInTheDocument()
+    expect(screen.getByText("1-50 of 501 rows")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(screen.getByText("51-100 of 501 rows")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Page 11" }))
+    expect(screen.getByText("501 of 501 rows")).toBeInTheDocument()
   })
 
   it("lists each query with its datasource, step, as-run text and variables", () => {

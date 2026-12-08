@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 
@@ -10,7 +17,7 @@ import { InputModeToggle } from "@/ask/input-mode-toggle"
 import { useAsk } from "@/ask/use-ask"
 import { useInputModeShortcut } from "@/ask/use-input-mode-shortcut"
 import { AgentMark } from "@/components/agent-mark"
-import { PageBar } from "@/components/page-bar"
+import { Pager } from "@/components/pager"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
 import { StatusLabel } from "@/components/status-label"
@@ -649,21 +656,22 @@ function TraceResults({
     pageSize,
     truncated: meta.truncated,
   })
-  const pageBar = (
-    <PageBar
+  const pager = (
+    <Pager
       state={state}
       noun="traces"
       qualifier=" in range"
       {...(datasource.type === "tempo" ? { note: tempoPagingNote } : {})}
-      label="Trace pages"
       busy={results.isFetching}
-      onPage={(next) => {
-        setLost(null)
-        update({ page: next })
+      navigation={{
+        kind: "buttons",
+        onPage: (next) => {
+          setLost(null)
+          update({ page: next })
+        },
+        onPageSize: (size) =>
+          update({ size: size === defaultPageSize ? undefined : size }),
       }}
-      onPageSize={(size) =>
-        update({ size: size === defaultPageSize ? undefined : size })
-      }
     />
   )
   if (rows.length === 0) {
@@ -683,7 +691,7 @@ function TraceResults({
               : "Widen the time range or loosen the filters."}
           </EmptyState>
         </div>
-        {state.hasPrev ? pageBar : null}
+        {state.hasPrev ? pager : null}
       </div>
     )
   }
@@ -742,19 +750,17 @@ function TraceResults({
           ) : null}
         </div>
       ) : null}
-      <div className="flex flex-col gap-1">
-        <SelectableTraceTable
-          key={`${scope}:${state.page}`}
-          datasource={datasource}
-          search={search}
-          update={update}
-          rows={rows}
-          p95={p95}
-          label={label}
-          fitWindow={limited && order.newest}
-        />
-        {pageBar}
-      </div>
+      <SelectableTraceTable
+        key={`${scope}:${state.page}`}
+        datasource={datasource}
+        search={search}
+        update={update}
+        rows={rows}
+        p95={p95}
+        label={label}
+        fitWindow={limited && order.newest}
+        pager={pager}
+      />
     </div>
   )
 }
@@ -802,6 +808,7 @@ function SelectableTraceTable({
   p95,
   label,
   fitWindow,
+  pager,
 }: {
   datasource: DatasourceStatus
   search: TraceSearch
@@ -810,6 +817,7 @@ function SelectableTraceTable({
   p95: number | null | undefined
   label: string
   fitWindow: boolean
+  pager: ReactElement
 }) {
   const range = searchRange(search)
   const panel = tracesPanelFor({
@@ -845,6 +853,7 @@ function SelectableTraceTable({
       p95Ms={p95}
       p95Label={label}
       fitWindow={fitWindow}
+      pager={pager}
       sortControl={sortControl}
       headerActions={
         <>

@@ -114,7 +114,7 @@ It completes the columns of `otel_logs` and the SQL keywords on ClickHouse, the 
 Press **Run query**, or Ctrl+Enter or Cmd+Enter in the editor, to run it over the time range at the top of the page.
 
 When a run fails, the box says "No results." with the time and size of the last good run, and on Elasticsearch and OpenSearch a **Check the datasource** link.
-Under the lines a page bar sets 50, 100, 250 or 500 lines per page and moves between pages, as [Paging](#paging) describes.
+Under the lines a pager sets 50, 100 or 250 lines per page and moves between pages, as [Paging](#paging) describes.
 **Live tail**, **Add to dashboard** and **Add to observation** stay disabled until a query has run, and say "Run a query first."
 
 #### ClickHouse rules
@@ -374,19 +374,19 @@ The person who opens the link sees the same query, filters, columns, time range,
 
 ### Paging
 
-The bar under the lines says which lines are on the page, such as "51-100 of 48,210 hits in range", and sets how many lines a page holds.
+The pager under the lines says which lines are on the page, such as "51-100 of 48,210 hits in range", and sets how many lines a page holds.
 The header above the lines gains ", page 3" from the second page on.
 
 - ClickHouse, Elasticsearch and OpenSearch offer numbered pages and an exact total of the lines that match.
 - Elasticsearch and OpenSearch stop at the largest offset the index pages to, `max_result_window`.
-  A note under the bar says which page that is and to narrow the time range to reach older lines.
-  An address that names a page past it opens the last page that can be reached, with a note saying which page was asked for, and keeps the page bar.
+  A note under the pager says which page that is and to narrow the time range to reach older lines.
+  An address that names a page past it opens the last page that can be reached, with a note saying which page was asked for, and keeps the pager.
 - Loki pages by time from the last line shown, with **Previous** and **Next**.
   Its running total reads "at least N" until the last page makes it exact, because a Loki page is reached through the page before it.
 
 The page and size are in the address as `page` and `size`, so a link to a page opens on it.
 A Loki address beyond page 1 reopens on page 1 with a note, and a query, filter, datasource or time range change returns to page 1.
-When a page cannot be read, the bar keeps the last page that loaded and the error shows above it.
+When a page cannot be read, the pager keeps the last page that loaded and the error shows above it.
 On Elasticsearch and OpenSearch a note above the bar says "Some shards did not answer; counts may be low" when the store reports a partial answer.
 Live tail replaces the lines and hides the bar.
 
@@ -991,7 +991,7 @@ Those whole-range quantiles are exact on ClickHouse, and on Tempo when a trace s
 
 ### Paging
 
-The table pages 50 traces at a time, and the bar under it sets 50, 100, 250 or 500 per page.
+The table pages 50 traces at a time, and the pager under it sets 50, 100 or 250 per page.
 The page and size are in the address as `page` and `size`, and sorting a column resets to page 1.
 
 - ClickHouse offers numbered pages and an exact total of matching traces.
