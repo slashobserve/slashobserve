@@ -137,8 +137,7 @@ describe("query mode switch", () => {
       false
     )
     await screen.findByRole("list", { name: "Query results log lines" })
-    expect(mode("Write a query")).toHaveAttribute(
-      "title",
+    expect(mode("Write a query")).toHaveAccessibleDescription(
       "Add a model key to ask in plain language"
     )
     expect(mode("Builder")).toHaveAccessibleDescription(
@@ -173,7 +172,7 @@ describe("query mode switch", () => {
 
   it("offers no builder for ClickHouse", async () => {
     open("/logs/ch?q=SELECT%201")
-    await screen.findByRole("radiogroup", { name: "Query mode" })
+    await screen.findByRole("radiogroup", { name: "Input mode" })
     expect(
       screen.queryByRole("radio", { name: "Builder" })
     ).not.toBeInTheDocument()

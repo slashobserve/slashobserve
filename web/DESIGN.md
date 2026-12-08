@@ -783,7 +783,7 @@ No shadows, no bounce.
 - **Selection.** A selected chart range or highlighted sentence takes `selection` with an accent edge. A small toolbar appears beside it: Comment, Ask @observe, Snapshot.
 - **Suggestions.** A change proposed by an agent or a person appears in place with a dashed border and two buttons, Keep (primary) and Discard (outline).
 - **Cards and panels.** `card` for content, `card-inset` for code and diffs, `side-panel` for the discussion or an editor beside the page.
-- **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent. A tab list that does not fit its column wraps onto a second line instead of scrolling out of sight.
+- **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent. Logs, Traces and Metrics share one input-mode switch, `InputModeToggle`: icon and word for Builder, the query language and Write a query; a mode that cannot be used says why.
 - **Unread.** An accent dot before the item and `unread-badge` for a count.
 - **Counts.** One component, `Count` (`src/components/ui/count.tsx`), for every count of things: tabs, filter chips, buttons, headings and facets. It is 18px high and at least 18px wide, round, `label-xs` with tabular figures, and never wraps.
   - The tone `neutral` (`count`) is for totals: `surface-muted` fill and `on-surface-muted` text. Inside a selected tab, chip or toggle, whose own fill is also `surface-muted`, it takes the `surface` fill and a `border` edge so it keeps its shape.

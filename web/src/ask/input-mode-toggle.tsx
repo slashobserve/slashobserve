@@ -25,39 +25,51 @@ export function InputModeToggle({
   modes,
   labels,
   agentAvailable,
+  blocked,
   onChange,
+  onChosen,
 }: {
   mode: InputMode
   modes: readonly InputMode[]
   labels: Record<InputMode, string>
   agentAvailable: boolean
+  blocked?: Partial<Record<InputMode, string>> | undefined
   onChange: (mode: InputMode) => void
+  onChosen?: (() => void) | undefined
 }) {
-  const noModelId = useId()
+  const reasonId = useId()
   const buttons = useRef<Record<InputMode, HTMLButtonElement | null>>({
     ask: null,
     builder: null,
     code: null,
   })
 
-  function choose(next: InputMode) {
-    if (next === "ask" && !agentAvailable) return
-    if (next !== mode) onChange(next)
-    buttons.current[next]?.focus()
+  function reasonFor(value: InputMode): string | undefined {
+    if (value === "ask" && !agentAvailable) return noModelText
+    return blocked?.[value]
+  }
+
+  function choose(next: InputMode, from: "click" | "key") {
+    if (reasonFor(next) !== undefined) return
+    onChange(next)
+    if (from === "click" && onChosen !== undefined) onChosen()
+    else buttons.current[next]?.focus()
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, from: InputMode) {
     if (!moveKeys.has(event.key)) return
     event.preventDefault()
     const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1
-    const index = modes.indexOf(from)
-    const next = modes[(index + step + modes.length) % modes.length]
-    if (next !== undefined) choose(next)
+    const reachable = modes.filter((value) => reasonFor(value) === undefined)
+    const index = reachable.indexOf(from)
+    const next = reachable[(index + step + reachable.length) % reachable.length]
+    if (next !== undefined) choose(next, "key")
   }
 
   function option(value: InputMode) {
     const selected = mode === value
-    const unavailable = value === "ask" && !agentAvailable
+    const reason = reasonFor(value)
+    const unavailable = reason !== undefined
     return (
       <Tooltip key={value}>
         <TooltipTrigger
@@ -70,9 +82,11 @@ export function InputModeToggle({
               role="radio"
               aria-checked={selected}
               aria-disabled={unavailable || undefined}
-              aria-describedby={unavailable ? noModelId : undefined}
+              aria-describedby={
+                unavailable ? `${reasonId}-${value}` : undefined
+              }
               tabIndex={selected ? 0 : -1}
-              onClick={() => choose(value)}
+              onClick={() => choose(value, "click")}
               onKeyDown={(event) => onKeyDown(event, value)}
               className={cn(
                 "inline-flex h-full items-center gap-1.5 rounded-chip border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5",
@@ -87,9 +101,7 @@ export function InputModeToggle({
           {icons[value]}
           {labels[value]}
         </TooltipTrigger>
-        <TooltipContent>
-          {unavailable ? noModelText : shortcutText}
-        </TooltipContent>
+        <TooltipContent>{reason ?? shortcutText}</TooltipContent>
       </Tooltip>
     )
   }
@@ -102,11 +114,14 @@ export function InputModeToggle({
       className="inline-flex h-8 items-center gap-0.5 rounded-control bg-muted p-0.5 narrow:h-11"
     >
       {modes.map(option)}
-      {agentAvailable ? null : (
-        <span id={noModelId} className="sr-only">
-          {noModelText}
-        </span>
-      )}
+      {modes.map((value) => {
+        const reason = reasonFor(value)
+        return reason === undefined ? null : (
+          <span key={value} id={`${reasonId}-${value}`} className="sr-only">
+            {reason}
+          </span>
+        )
+      })}
     </div>
   )
 }

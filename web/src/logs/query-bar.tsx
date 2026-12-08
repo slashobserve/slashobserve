@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -15,6 +14,7 @@ import { AskAnswer, AskedFrom, AskProblem } from "@/ask/ask-result"
 import { exploreKeys } from "@/api/keys"
 import { AskField } from "@/ask/ask-field"
 import { askModeLabel, nextMode, type InputMode } from "@/ask/input-mode"
+import { InputModeToggle } from "@/ask/input-mode-toggle"
 import { useAsk } from "@/ask/use-ask"
 import { useInputModeShortcut } from "@/ask/use-input-mode-shortcut"
 import { StatusLabel } from "@/components/status-label"
@@ -71,11 +71,8 @@ import { isRecord } from "@/lib/parse"
 
 const askPlaceholder =
   "Ask in plain language, like: errors from checkout in the last hour with a trace id"
-const noModelText = "Add a model key to ask in plain language"
 const builderBlockedText = "The builder cannot show this query. Edit it as KQL."
 const unknownFieldMessage = /^unknown field "([^"]*)"/
-const segmentClass =
-  "inline-flex h-full items-center rounded-chip border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const formItems = (["kql", "lucene", "dsl"] as const).map((value) => ({
   value,
   label: formLabels[value],
@@ -131,98 +128,28 @@ function useBarMode() {
 
 function ModeSwitch() {
   const { focusQuery } = useLogsWorkspace()
-  const { type, search, shown, modes, available, select } = useBarMode()
-  const blockedId = useId()
-  const buttons = useRef<Partial<Record<InputMode, HTMLButtonElement | null>>>(
-    {}
-  )
-  const words: Record<InputMode, string> = {
+  const { type, search, shown, modes, agentAvailable, available, select } =
+    useBarMode()
+  const labels: Record<InputMode, string> = {
     builder: "Builder",
     code: queryModeLabel(type),
     ask: askModeLabel,
   }
 
-  function choose(next: InputMode, from: "click" | "key") {
-    if (!available(next)) return
-    select(next)
-    if (from === "click") focusQuery()
-    else buttons.current[next]?.focus()
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0
-    if (step === 0) return
-    event.preventDefault()
-    const reachable = modes.filter(available)
-    const index = reachable.indexOf(shown)
-    const next = reachable[(index + step + reachable.length) % reachable.length]
-    if (next !== undefined) choose(next, "key")
-  }
-
-  function segment(value: InputMode) {
-    const selected = shown === value
-    const unavailable = !available(value)
-    const blocked =
-      value === "builder" && search ? builderBlockedText : undefined
-    const button = (
-      <button
-        ref={(element) => {
-          buttons.current[value] = element
-        }}
-        type="button"
-        role="radio"
-        aria-checked={selected}
-        aria-disabled={unavailable || undefined}
-        aria-describedby={
-          blocked === undefined || !unavailable ? undefined : blockedId
-        }
-        title={value === "ask" && unavailable ? noModelText : undefined}
-        tabIndex={selected ? 0 : -1}
-        onClick={() => choose(value, "click")}
-        onKeyDown={onKeyDown}
-        className={cn(
-          segmentClass,
-          selected
-            ? "border-border bg-background text-foreground"
-            : "border-transparent text-muted-foreground",
-          unavailable && "cursor-not-allowed opacity-60"
-        )}
-      >
-        {words[value]}
-      </button>
-    )
-    if (!unavailable || blocked === undefined) return button
-    return (
-      <Tooltip>
-        <TooltipTrigger render={button} />
-        <TooltipContent>{blocked}</TooltipContent>
-      </Tooltip>
-    )
-  }
-
   return (
-    <div
-      role="radiogroup"
-      aria-label="Query mode"
-      aria-keyshortcuts="Control+I Meta+I"
-      className="inline-flex h-8 items-center gap-0.5 rounded-control bg-muted p-0.5 narrow:h-11"
-    >
-      {modes.map((value) => (
-        <span key={value} className="contents">
-          {segment(value)}
-        </span>
-      ))}
-      {search && !available("builder") ? (
-        <span id={blockedId} className="sr-only">
-          {builderBlockedText}
-        </span>
-      ) : null}
-    </div>
+    <InputModeToggle
+      mode={shown}
+      modes={modes}
+      labels={labels}
+      agentAvailable={agentAvailable}
+      blocked={
+        search && !available("builder")
+          ? { builder: builderBlockedText }
+          : undefined
+      }
+      onChange={select}
+      onChosen={focusQuery}
+    />
   )
 }
 
