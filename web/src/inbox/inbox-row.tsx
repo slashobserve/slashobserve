@@ -1,8 +1,9 @@
-import type { MouseEvent } from "react"
+import type { MouseEvent, ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon, MailIcon, MailOpenIcon, UndoIcon } from "lucide-react"
 
 import { AuthorMark } from "@/components/author-mark"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { RelativeTime } from "@/components/relative-time"
 import { Button } from "@/components/ui/button"
 import { markOf } from "@/lib/author"
@@ -33,19 +34,34 @@ type Props = {
 const rowClass =
   "flex min-h-14 w-full items-start gap-3 rounded-control py-2 pr-3 pl-3 text-left no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
+function ClampedLine({
+  clamped,
+  className,
+  children,
+}: {
+  clamped: boolean
+  className: string
+  children: ReactNode
+}) {
+  return clamped ? (
+    <TruncatedText lines={2} className={className}>
+      {children}
+    </TruncatedText>
+  ) : (
+    <span className={className}>{children}</span>
+  )
+}
+
 function ItemLine({ item, full }: { item: InboxItem; full: boolean }) {
   const { actor, verb, object } = itemText(item)
   return (
-    <span
-      className={cn(
-        "text-[13px] leading-snug",
-        !full && "line-clamp-2",
-        item.unread && "font-medium"
-      )}
+    <ClampedLine
+      clamped={!full}
+      className={cn("text-[13px] leading-snug", item.unread && "font-medium")}
     >
       {actor === "" ? null : `${actor} `}
       {verb} <span className="font-semibold">{object}</span>
-    </span>
+    </ClampedLine>
   )
 }
 
@@ -66,14 +82,12 @@ function RowBody({ item, full }: { item: InboxItem; full: boolean }) {
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <ItemLine item={item} full={full} />
         {excerpt === null ? null : (
-          <span
-            className={cn(
-              "text-xs leading-snug wrap-anywhere text-muted-foreground",
-              !full && "line-clamp-2"
-            )}
+          <ClampedLine
+            clamped={!full}
+            className="text-xs leading-snug wrap-anywhere text-muted-foreground"
           >
             {excerpt}
-          </span>
+          </ClampedLine>
         )}
         {hint === null ? null : (
           <span
