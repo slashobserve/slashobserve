@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/google/uuid"
@@ -76,8 +77,35 @@ func TestClickHouseExceptionsMapToErrorKinds(t *testing.T) {
 	}
 	long := strings.Repeat("é", maxExceptionMessage)
 	err := mapException(&ch.Exception{Code: 47, Message: long})
-	if text := strings.TrimPrefix(err.Error(), "invalid query: "); len(text) > maxExceptionMessage || !strings.HasPrefix(long, text) {
+	if text := strings.TrimPrefix(err.Error(), "invalid query: "); len(text) > maxExceptionMessage || !strings.HasSuffix(text, ellipsis) || !strings.HasPrefix(long, strings.TrimSuffix(text, ellipsis)) {
 		t.Errorf("long = %d bytes", len(text))
+	}
+}
+
+func TestLongExceptionMessageEndsOnAWordWithAnEllipsis(t *testing.T) {
+	t.Parallel()
+	message := "Syntax error: failed at position 8. Expected one of: " + strings.Repeat("ParallelWithClause, ", 40)
+	text := truncate(message)
+	if len(text) > maxExceptionMessage {
+		t.Fatalf("len = %d", len(text))
+	}
+	if !strings.HasSuffix(text, "ParallelWithClause"+ellipsis) {
+		t.Errorf("tail = %q", text[len(text)-30:])
+	}
+	if got := truncate("short, message"); got != "short, message" {
+		t.Errorf("short = %q", got)
+	}
+}
+
+func TestLongExceptionMessageWithoutANearSeparatorIsCutHard(t *testing.T) {
+	t.Parallel()
+	text := truncate("Unknown identifier: " + strings.Repeat("x", 600))
+	if len(text) != maxExceptionMessage || !strings.HasSuffix(text, "xxx"+ellipsis) {
+		t.Errorf("len = %d, text = %q", len(text), text)
+	}
+	wide := truncate("Unknown identifier: " + strings.Repeat("é", 600))
+	if len(wide) > maxExceptionMessage || !utf8.ValidString(wide) || !strings.HasSuffix(wide, "é"+ellipsis) {
+		t.Errorf("wide = %d bytes, %q", len(wide), wide)
 	}
 }
 
