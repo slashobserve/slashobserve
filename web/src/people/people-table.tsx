@@ -20,6 +20,8 @@ function personId(user: User): string {
 }
 
 const actionsWidth = 220
+const dashboardsShownFrom = 972
+const keysShownFrom = 1064
 
 function peopleColumns(now: number): DataGridColumn<User>[] {
   return [
@@ -34,7 +36,7 @@ function peopleColumns(now: number): DataGridColumn<User>[] {
             aria-hidden="true"
             className="grid size-[26px] flex-none place-items-center rounded-full border text-[11px] font-semibold"
           >
-            {initials(user.name, user.email).slice(0, 1)}
+            {initials(user.name, user.email)}
           </span>
           <span className="min-w-0 font-medium wrap-anywhere">{user.name}</span>
         </span>
@@ -69,13 +71,17 @@ function peopleColumns(now: number): DataGridColumn<User>[] {
     {
       id: "dashboards",
       header: "Dashboards",
+      align: "right",
       width: 104,
+      hideBelow: dashboardsShownFrom,
       cell: (user) => user.dashboard_count,
     },
     {
       id: "keys",
       header: "API keys",
+      align: "right",
       width: 92,
+      hideBelow: keysShownFrom,
       cell: (user) => user.key_count,
     },
     {

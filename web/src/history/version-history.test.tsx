@@ -138,6 +138,16 @@ describe("the version history page", () => {
     )
   })
 
+  it("says so when a version has no summary", async () => {
+    history({
+      "GET /dashboards/{id}/versions": {
+        versions: [meta(3, { summary: "" }), meta(2), meta(1)],
+        next_cursor: null,
+      },
+    })
+    expect(await screen.findByText("No summary")).toBeInTheDocument()
+  })
+
   it("shows a long value only after asking, and JSON on demand", async () => {
     const { user } = history()
     const removed = await screen.findByRole("region", { name: 'Panel "gone"' })

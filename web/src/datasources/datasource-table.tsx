@@ -34,6 +34,10 @@ function datasourceId(datasource: DatasourceStatus): string {
   return datasource.uid
 }
 
+const actionsWidth = 280
+const usedByShownFrom = 998
+const checkedShownFrom = 1118
+
 type Props = {
   onEdit: (uid: string, trigger: HTMLElement) => void
 }
@@ -97,8 +101,8 @@ export function DatasourceTable({ onEdit }: Props) {
     {
       id: "name",
       header: "Name",
-      minWidth: 200,
-      flex: 2,
+      minWidth: 160,
+      flex: 1,
       autoHeight: true,
       cell: (datasource) => (
         <div className="min-w-0 py-2">
@@ -109,7 +113,7 @@ export function DatasourceTable({ onEdit }: Props) {
     {
       id: "type",
       header: "Type",
-      minWidth: 110,
+      minWidth: 130,
       autoHeight: true,
       cell: (datasource) => (
         <div className="flex flex-col py-2">
@@ -123,7 +127,9 @@ export function DatasourceTable({ onEdit }: Props) {
     {
       id: "status",
       header: "Status",
-      minWidth: 180,
+      status: true,
+      minWidth: 280,
+      flex: 2,
       autoHeight: true,
       cell: (datasource) => {
         const { tone, text, advice } = statusOf(datasource)
@@ -152,6 +158,7 @@ export function DatasourceTable({ onEdit }: Props) {
       id: "usedBy",
       header: "Used by",
       minWidth: 140,
+      hideBelow: usedByShownFrom,
       cell: (datasource) => (
         <span className="text-muted-foreground">
           {usageLabel(datasource.dashboard_count)}
@@ -163,6 +170,7 @@ export function DatasourceTable({ onEdit }: Props) {
       header: "Checked",
       align: "right",
       minWidth: 120,
+      hideBelow: checkedShownFrom,
       cell: (datasource) => (
         <span className="text-muted-foreground">
           <RelativeTime iso={datasource.checked_at} />
@@ -174,8 +182,7 @@ export function DatasourceTable({ onEdit }: Props) {
       header: "Actions",
       action: true,
       align: "right",
-      minWidth: 260,
-      flex: 2,
+      width: actionsWidth,
       autoHeight: true,
       cell: (datasource) => (
         <div className="flex flex-wrap justify-end gap-1.5 py-1.5">
