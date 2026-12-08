@@ -1,3 +1,5 @@
+import { shownTime, shownTimeSpan, shownZone } from "@/lib/shown-time"
+
 type AnchorKind =
   | "time"
   | "range"
@@ -75,57 +77,22 @@ function describeWindow(window: AnchorWindow): string {
   return `${window.from} to ${window.to}`
 }
 
-function clockOf(iso: string): string {
-  const seconds = iso.slice(17, 19) === "00" ? "" : iso.slice(16, 19)
-  return `${iso.slice(11, 16)}${seconds}`
-}
-
 type TimeStyle = {
   at: (value: string) => string
   span: (from: string, to: string) => string
 }
 
-function fullTime(value: string): string {
-  const iso = new Date(value).toISOString()
-  return `${iso.slice(0, 10)} ${clockOf(iso)} UTC`
+function fullTimes(zone: string | undefined): TimeStyle {
+  const at = (value: string) => `${shownTime(value, zone)}${shownZone(zone)}`
+  return { at, span: (from, to) => `${at(from)} to ${at(to)}` }
 }
 
-const fullTimes: TimeStyle = {
-  at: fullTime,
-  span: (from, to) => `${fullTime(from)} to ${fullTime(to)}`,
-}
-
-const monthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-]
-
-function shortDay(iso: string): string {
-  return `${Number(iso.slice(8, 10))} ${monthNames[Number(iso.slice(5, 7)) - 1]}`
-}
-
-const shortTimes: TimeStyle = {
-  at: (value) => {
-    const iso = new Date(value).toISOString()
-    return `${shortDay(iso)} ${clockOf(iso)} UTC`
-  },
-  span: (from, to) => {
-    const start = new Date(from).toISOString()
-    const end = new Date(to).toISOString()
-    const endDay =
-      start.slice(0, 10) === end.slice(0, 10) ? "" : `${shortDay(end)} `
-    return `${shortDay(start)} ${clockOf(start)} to ${endDay}${clockOf(end)} UTC`
-  },
+function shortTimes(zone: string | undefined): TimeStyle {
+  return {
+    at: (value) => `${shownTime(value, zone, "short")}${shownZone(zone)}`,
+    span: (from, to) =>
+      `${shownTimeSpan(from, to, zone, "short")}${shownZone(zone)}`,
+  }
 }
 
 function sortedKeys(labels: Record<string, string>): string[] {
@@ -258,8 +225,11 @@ function partsOf(anchor: Anchor, times: TimeStyle): AnchorParts {
 
 const leadingArticle = /^(the|a) /
 
-export function chipParts(anchor: Anchor): AnchorParts {
-  const parts = partsOf(anchor, shortTimes)
+export function chipParts(
+  anchor: Anchor,
+  zone: string | undefined
+): AnchorParts {
+  const parts = partsOf(anchor, shortTimes(zone))
   return { ...parts, subject: parts.subject.replace(leadingArticle, "") }
 }
 
@@ -269,6 +239,9 @@ function sentence(parts: AnchorParts): string {
   return `${parts.subject}${shown}${window}`
 }
 
-export function describeAnchor(anchor: Anchor): string {
-  return sentence(partsOf(anchor, fullTimes))
+export function describeAnchor(
+  anchor: Anchor,
+  zone: string | undefined
+): string {
+  return sentence(partsOf(anchor, fullTimes(zone)))
 }

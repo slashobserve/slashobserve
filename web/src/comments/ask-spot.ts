@@ -117,19 +117,20 @@ function capitalized(text: string): string {
 
 export function askChips(
   panelTitle: string,
-  anchor: Anchor | null
+  anchor: Anchor | null,
+  zone: string | undefined
 ): ContextChip[] {
   const panel = panelName(panelTitle)
   if (anchor === null) {
     return [{ id: "panel", label: `${panel}, whole panel` }]
   }
-  const parts = chipParts(anchor)
+  const parts = chipParts(anchor, zone)
   return [
     { id: "panel", label: panel },
     {
       id: "anchor",
       label: capitalized(parts.subject),
-      title: capitalized(describeAnchor(anchor)),
+      title: capitalized(describeAnchor(anchor, zone)),
     },
     ...(parts.shown === null ? [] : [{ id: "shown", label: parts.shown }]),
     ...(parts.window === null
@@ -138,14 +139,22 @@ export function askChips(
   ]
 }
 
-export function spotLabel(panelTitle: string, anchor: Anchor | null): string {
-  return askChips(panelTitle, anchor)
+export function spotLabel(
+  panelTitle: string,
+  anchor: Anchor | null,
+  zone: string | undefined
+): string {
+  return askChips(panelTitle, anchor, zone)
     .map((chip) => chip.label)
     .join(" · ")
 }
 
-export function pinName(panelTitle: string, anchor: Anchor | null): string {
-  const spot = askChips(panelTitle, anchor)
+export function pinName(
+  panelTitle: string,
+  anchor: Anchor | null,
+  zone: string | undefined
+): string {
+  const spot = askChips(panelTitle, anchor, zone)
     .map((chip) => chip.label)
     .join(", ")
   return `Your question on ${spot}`

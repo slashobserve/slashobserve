@@ -52,7 +52,13 @@ import {
   panelTitleOf,
   useBoxSized,
 } from "./canvas-composer"
-import { isAbout, ownerOf, spotTarget, type CanvasSubject } from "./canvas-host"
+import {
+  isAbout,
+  ownerOf,
+  spotTarget,
+  usePanelZone,
+  type CanvasSubject,
+} from "./canvas-host"
 
 type AskSpot = {
   ownerId: string
@@ -219,6 +225,7 @@ function AskDraft({
   openChatId,
   onChatAsked,
 }: Omit<Props, "turn" | "surfaceRef">) {
+  const zone = usePanelZone()
   const [ownDraft] = useState(() => useCanvasTool.getState().draft)
   const chatId = useContinuedChat(openChatId, subject)
   const model = useComposer({
@@ -252,7 +259,7 @@ function AskDraft({
         placeholder="Ask about this"
         showVisibility={false}
         disabledReason={disabledReasonOf(model)}
-        contextChips={askChips(panelTitle, spot.anchor)}
+        contextChips={askChips(panelTitle, spot.anchor, zone)}
       />
     </div>
   )
@@ -363,6 +370,7 @@ function AskThread({
 }: Omit<Props, "openChatId" | "onChatAsked" | "surfaceRef"> & {
   turn: AskedTurn
 }) {
+  const zone = usePanelZone()
   const chat = useChat(turn.chatId)
   const [askedHere, setAskedHere] = useState<string[]>([])
   const placed = (chat.data?.turns ?? []).map((each) => ({
@@ -416,7 +424,7 @@ function AskThread({
     <>
       <div className="flex items-center gap-0.5 border-b py-1.5 pr-1.5 pl-3">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {spotLabel(panelTitle, spot.anchor)}
+          {spotLabel(panelTitle, spot.anchor, zone)}
         </span>
         <Button
           type="button"
@@ -468,6 +476,7 @@ export function AskPopover(props: Props) {
   const finalFocus = useReturnFocus(props.surfaceRef)
   const popupId = useId()
   const { turn, spot, panelTitle } = props
+  const zone = usePanelZone()
   return (
     <CanvasPopover
       box="ask"
@@ -476,8 +485,8 @@ export function AskPopover(props: Props) {
       at={spot.at}
       label={
         turn === null
-          ? `Ask about ${spotLabel(panelTitle, spot.anchor)}`
-          : pinName(panelTitle, spot.anchor)
+          ? `Ask about ${spotLabel(panelTitle, spot.anchor, zone)}`
+          : pinName(panelTitle, spot.anchor, zone)
       }
       initialFocus={() =>
         document.getElementById(popupId)?.querySelector("textarea") ?? true

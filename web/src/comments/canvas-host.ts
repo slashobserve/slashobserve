@@ -20,6 +20,14 @@ export type CanvasHost = {
 
 const CanvasHostContext = createContext<CanvasHost | null>(null)
 
+const PanelZoneContext = createContext<string | undefined>(undefined)
+
+export const PanelZoneProvider = PanelZoneContext.Provider
+
+export function usePanelZone(): string | undefined {
+  return useContext(PanelZoneContext)
+}
+
 export const CanvasHostProvider = CanvasHostContext.Provider
 
 export function useCanvasHost(): CanvasHost | null {

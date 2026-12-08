@@ -13,6 +13,7 @@ import {
   askedHere,
   isPrivateAsk,
   sitsOn,
+  usePanelZone,
   type CanvasSubject,
 } from "./canvas-host"
 import {
@@ -65,7 +66,8 @@ function AskPin({ placed, spot }: { placed: PlacedPin; spot: Spot }) {
   const open = useCanvasTool(
     (state) => state.openTurn?.requestId === pin.requestId
   )
-  const label = pinName(spot.panelTitle, pin.anchor)
+  const zone = usePanelZone()
+  const label = pinName(spot.panelTitle, pin.anchor, zone)
   return (
     <button
       type="button"
@@ -91,6 +93,7 @@ function AskPinStack({
   stack: PinStack<PlacedPin>
   spot: Spot
 }) {
+  const zone = usePanelZone()
   const [listing, setListing] = useState(false)
   const ids = stack.pins.map(({ pin }) => pin.requestId)
   const open = useCanvasTool(
@@ -126,7 +129,7 @@ function AskPinStack({
               >
                 <span className="w-full truncate">{pin.prompt}</span>
                 <span className="w-full truncate text-xs text-muted-foreground">
-                  {pinName(spot.panelTitle, pin.anchor)}
+                  {pinName(spot.panelTitle, pin.anchor, zone)}
                 </span>
               </button>
             </li>
