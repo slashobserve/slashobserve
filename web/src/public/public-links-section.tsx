@@ -176,7 +176,7 @@ function CreatePublicLink({ dashboardId, variables, vars }: Props) {
           <SelectTrigger
             id={`${ids}-expiry`}
             aria-label="Expires"
-            className="min-w-0 flex-1"
+            className="shrink-0"
           >
             <SelectValue />
           </SelectTrigger>

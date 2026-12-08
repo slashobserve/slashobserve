@@ -2,7 +2,7 @@ import type { PointerEvent, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
-function titleWhenCut(event: PointerEvent<HTMLElement>) {
+export function titleWhenCut(event: PointerEvent<HTMLElement>) {
   const element = event.currentTarget
   if (element.scrollWidth > element.clientWidth) {
     element.title = element.textContent
