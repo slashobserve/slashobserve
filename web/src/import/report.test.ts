@@ -666,6 +666,18 @@ describe("import errors", () => {
       new ApiError(500, "internal", "boom"),
       { message: "Could not read this dashboard. Try again.", retry: true },
     ],
+    [
+      new ApiError(
+        422,
+        "not_a_dashboard",
+        "the JSON is not a Grafana dashboard: it has no panels or rows"
+      ),
+      {
+        message:
+          "The JSON is not a Grafana dashboard: it has no panels or rows.",
+        retry: false,
+      },
+    ],
   ])("explains a failed preview %#", (error, failure) => {
     expect(previewFailure(error)).toEqual(failure)
   })
