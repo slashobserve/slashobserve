@@ -109,7 +109,7 @@ function KindIcon({
 
 function KindChip({ kind }: { kind: StartKind }) {
   return (
-    <span className="inline-flex h-[22px] flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
+    <span className="inline-flex h-[22px] min-w-24 flex-none items-center justify-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
       <KindIcon kind={kind} />
       {startKindWords[kind]}
     </span>
