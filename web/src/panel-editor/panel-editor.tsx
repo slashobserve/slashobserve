@@ -678,8 +678,6 @@ export default function PanelEditor({
                     </div>
                     <Button
                       variant="outline"
-                      size="sm"
-                      className="text-xs"
                       aria-expanded={metricsOpen}
                       onClick={() => setMetricsOpen((open) => !open)}
                     >
