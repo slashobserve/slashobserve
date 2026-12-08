@@ -23,7 +23,12 @@ const spec: Dashboard = {
 
 describe("editing the Spec as JSON", () => {
   it.each([
-    ["{", "invalid", /JSON/],
+    ["{", "invalid", ["Line 1, column 2: The JSON ends too soon."]],
+    [
+      `x${formatSpec(spec)}`,
+      "invalid",
+      ["Line 1, column 1: Unexpected character 'x'."],
+    ],
     ["[]", "invalid", ["The Spec must be a JSON object."]],
     [formatSpec(spec), "unchanged", undefined],
     [
