@@ -1,5 +1,6 @@
 import type { components } from "@/api/schema.gen"
 import type { StatusTone } from "@/components/status-label"
+import { countText } from "@/lib/text"
 import { isActive } from "@/revisions/queries"
 
 export type RepairItem = components["schemas"]["RepairItem"]
@@ -57,7 +58,7 @@ export function anyActive(items: RepairItem[]): boolean {
 }
 
 function count(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`
+  return `${countText(n)} ${n === 1 ? one : many}`
 }
 
 export function unverifiedText(item: RepairItem): string {

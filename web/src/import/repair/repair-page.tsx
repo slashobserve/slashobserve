@@ -244,8 +244,8 @@ function repairColumns({
     {
       id: "folder",
       header: "Folder",
-      minWidth: 120,
-      flex: 1,
+      minWidth: 160,
+      flex: 2,
       autoHeight: true,
       cell: (item) => (
         <span className="wrap-anywhere">{item.folder.title}</span>
@@ -254,7 +254,7 @@ function repairColumns({
     {
       id: "unverified",
       header: "Unverified",
-      width: 130,
+      width: 190,
       cell: (item) => unverifiedText(item),
     },
     {
