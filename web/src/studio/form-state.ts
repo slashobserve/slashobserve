@@ -108,25 +108,43 @@ function monthlyBudgetOf(text: string): number | null {
   return amountOf(text, maxMonthlyCapUsd)
 }
 
-export function formProblem(form: FormState): string | null {
-  if (form.name.trim() === "") return "Give the agent a name."
+export type FormField = "name" | "instructions" | "budget" | "monthlyBudget"
+
+export type FormProblem = { field: FormField | null; message: string }
+
+export function formProblem(form: FormState): FormProblem | null {
+  if (form.name.trim() === "") {
+    return { field: "name", message: "Give the agent a name." }
+  }
   const nameProblem = textError("name", form.name, lineRule(maxNameLength))
-  if (nameProblem !== null) return nameProblem
+  if (nameProblem !== null) return { field: "name", message: nameProblem }
   if (form.instructions.trim() === "") {
-    return "Say what the agent should watch and when to report."
+    return {
+      field: "instructions",
+      message: "Say what the agent should watch and when to report.",
+    }
   }
   if (budgetOf(form.budget) === null) {
-    return `The budget per run is more than $0 and at most $${maxCostCapUsd}.`
+    return {
+      field: "budget",
+      message: `The budget per run is more than $0 and at most $${maxCostCapUsd}.`,
+    }
   }
   const monthly = monthlyBudgetOf(form.monthlyBudget)
   if (monthly === null) {
-    return `The budget per month is more than $0 and at most $${maxMonthlyCapUsd}.`
+    return {
+      field: "monthlyBudget",
+      message: `The budget per month is more than $0 and at most $${maxMonthlyCapUsd}.`,
+    }
   }
   if ((budgetOf(form.budget) ?? 0) > monthly) {
-    return "The budget per run cannot be more than the budget per month."
+    return {
+      field: "budget",
+      message: "The budget per run cannot be more than the budget per month.",
+    }
   }
   if (form.effort !== "" && form.model === "") {
-    return "Pick a model to set an effort."
+    return { field: null, message: "Pick a model to set an effort." }
   }
   return null
 }
