@@ -18,3 +18,17 @@ export function drawnColumns(root: Element): Map<string, Element> {
 export function drawnRows(root: Element): Map<string, Element> {
   return firstById(root, "[role=row][row-id]", "row-id")
 }
+
+export function rowsMeasured(root: Element): boolean {
+  const rows = root.querySelectorAll<HTMLElement>(".ag-row")
+  if (rows.length === 0) return false
+  for (const row of rows) {
+    for (const cell of row.querySelectorAll<HTMLElement>(
+      ".ag-cell-auto-height"
+    )) {
+      const rendered = cell.querySelector(".ag-cell-value > *") !== null
+      if (!rendered || cell.offsetHeight > row.offsetHeight) return false
+    }
+  }
+  return true
+}

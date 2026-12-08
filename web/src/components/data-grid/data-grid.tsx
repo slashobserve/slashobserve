@@ -56,6 +56,7 @@ import { TruncatedText } from "./truncated-text"
 import { useFillHeight } from "./use-fill-height"
 import { useOverflowCue } from "./use-overflow-cue"
 import { useRemeasureRows } from "./use-remeasure-rows"
+import { useRowsMeasured } from "./use-rows-measured"
 import { useWidth } from "./use-width"
 
 const modules = [
@@ -417,14 +418,16 @@ export function DataGrid<T>({
     revealRef.current = revealRowId
     layoutRef.current = layout
   })
-  const remeasure = useRemeasureRows(
-    containerRef,
-    apiRef,
+  const sizesRowsToContent =
     !narrow &&
-      !hasDetail &&
-      fullWidthRow === undefined &&
-      !showsEmpty &&
-      allColumns.some((column) => column.autoHeight === true)
+    !hasDetail &&
+    fullWidthRow === undefined &&
+    !showsEmpty &&
+    allColumns.some((column) => column.autoHeight === true)
+  const remeasure = useRemeasureRows(containerRef, apiRef, sizesRowsToContent)
+  const measured = useRowsMeasured(
+    containerRef,
+    sizesRowsToContent && rows.length > 0
   )
   const updateOverflowCue = useOverflowCue(containerRef)
   const reveal = useCallback(() => {
@@ -574,6 +577,7 @@ export function DataGrid<T>({
         "w-full text-[13px] outline-none [&_.ag-cell-auto-height]:flex! [&_.ag-cell-auto-height]:items-center! [&_.ag-cell-auto-height>.ag-cell-wrapper]:w-full [&_.row-selected]:bg-selection!",
         controlFocusClass,
         pinnedCueClass,
+        !measured && "invisible",
         bare &&
           "[&_.ag-root-wrapper]:rounded-none! [&_.ag-root-wrapper]:border-0! [&_.ag-styled-root]:[--ag-background-color:transparent]! [&_.ag-styled-root]:[--ag-chrome-background-color:transparent]! [&_.ag-styled-root]:[--ag-header-background-color:transparent]!",
         className
