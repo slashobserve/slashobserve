@@ -139,10 +139,26 @@ describe("column widths", () => {
   it.each([
     [[100, 200], 0, [100, 200]],
     [[100, 200], 400, [100, 200]],
-    [[100, 300], 200, [96, 103]],
-    [[300, 300], 150, [300, 300]],
+    [[100, 300], 200, [100, 100]],
+    [[170, 320, 215], 560, [170, 294, 96]],
+    [[171, 118, 320], 349, [96, 96, 157]],
+    [[300, 300], 150, [64, 86]],
+    [[300, 300], 100, [300, 300]],
   ])("fits %j into %i px as %j", (natural, available, fitted) => {
     expect(fitColumnWidths(natural, available)).toEqual(fitted)
+  })
+
+  it("keeps a timestamp column readable while a long value column shrinks", () => {
+    const [time, value] = fitColumnWidths([170, 320], 400)
+    expect(time).toBe(170)
+    expect(value).toBe(230)
+  })
+
+  it("never returns more than the width it was given once the floors fit", () => {
+    const widths = fitColumnWidths([171, 118, 320, 150, 150], 349)
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(
+      349
+    )
   })
 })
 
