@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils"
 
 type SearchValue = string | number | string[] | undefined
 
-export type PagerSearch = (
+type PagerSearch = (
   page: number,
   pageSize: PageSize
 ) => Record<string, SearchValue>
