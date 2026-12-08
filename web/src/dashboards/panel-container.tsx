@@ -296,7 +296,11 @@ export const PanelContainer = memo(function PanelContainer({
     vars: selections,
     maxDataPoints,
     refreshMs,
-    enabled: dataPanel !== undefined && supported && seen && selectionsReady,
+    enabled:
+      dataPanel !== undefined &&
+      supported &&
+      (seen || inspected) &&
+      selectionsReady,
     inView,
   })
   const inspectKey = useMemo(
