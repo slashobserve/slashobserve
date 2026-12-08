@@ -258,13 +258,34 @@ describe("import blocks", () => {
 })
 
 describe("import report", () => {
-  it("counts each filter", () => {
+  it("counts each filter from the lines it shows", () => {
     expect(filterCounts(report)).toEqual({
       attention: 3,
       partial: 1,
       placeholder: 1,
-      all: 5,
+      all: 4,
     })
+    for (const { id } of reportFilters) {
+      expect(filterCounts(report)[id]).toBe(filterLines(report, id).length)
+    }
+    const partialNote = {
+      ...report,
+      notes: [
+        {
+          subject: "alert rules",
+          status: "partial" as const,
+          reason: "not imported",
+          paths: [],
+        },
+      ],
+    }
+    expect(filterCounts(partialNote).partial).toBe(2)
+    expect(filterLines(partialNote, "partial").map((line) => line.key)).toEqual(
+      ["panel:p2", "note:0"]
+    )
+    expect(filterLines(partialNote, "placeholder").map((l) => l.key)).toEqual([
+      "panel:p3",
+    ])
     expect(reportFilters.map((item) => item.label)).toEqual([
       "All",
       "Needs a look",
@@ -273,7 +294,11 @@ describe("import report", () => {
     ])
     expect(initialFilter(report)).toBe("attention")
     expect(
-      initialFilter({ ...report, counts: { ...counts, imported: 5 } })
+      initialFilter({
+        ...report,
+        panels: report.panels.filter((panel) => panel.status === "imported"),
+        notes: [],
+      })
     ).toBe("all")
   })
 
