@@ -33,6 +33,7 @@ import {
   partialVolumeText,
   selectionEdges,
   selectionText,
+  tickPlacement,
   volumeBucketText,
   volumeCaption,
   volumeFailureText,
@@ -49,7 +50,7 @@ const kindClasses: Record<LogLevelKind, string> = {
   error: "bg-status-critical",
   warning: "bg-status-warning",
   info: "bg-series-1",
-  other: "bg-muted-foreground/40",
+  other: "bg-muted-foreground/40 dark:bg-muted-foreground/60",
 }
 
 const chipClasses =
@@ -496,15 +497,18 @@ function VolumeBars({
         aria-hidden="true"
         className="relative h-4 text-[11px] text-muted-foreground tabular-nums"
       >
-        {ticks.map((tick) => (
-          <span
-            key={tick.index}
-            className="absolute -translate-x-1/2 whitespace-nowrap"
-            style={{ left: `${(tick.index / bucketCount) * 100}%` }}
-          >
-            {tick.label}
-          </span>
-        ))}
+        {ticks.map((tick) => {
+          const { shift, edge } = tickPlacement(tick.index, bucketCount)
+          return (
+            <span
+              key={tick.index}
+              className={cn("absolute whitespace-nowrap", shift)}
+              style={edge}
+            >
+              {tick.label}
+            </span>
+          )
+        })}
       </div>
       {volume.counted_from === undefined ? null : (
         <p role="status" className="text-xs leading-4 text-muted-foreground">

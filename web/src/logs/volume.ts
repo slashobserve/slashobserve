@@ -167,6 +167,20 @@ export function volumeCaption(
   return `${count(total)} lines ${words}`
 }
 
+export function tickPlacement(
+  index: number,
+  bucketCount: number
+): { shift: string; edge: { left: string } | { right: string } } {
+  if (index === 0) return { shift: "translate-x-0", edge: { left: "0%" } }
+  if (index === bucketCount - 1) {
+    return { shift: "translate-x-0", edge: { right: "0%" } }
+  }
+  return {
+    shift: "-translate-x-1/2",
+    edge: { left: `${(index / bucketCount) * 100}%` },
+  }
+}
+
 export function uncountedBuckets(
   volume: Pick<LogVolume, "buckets" | "counted_from">
 ): number {

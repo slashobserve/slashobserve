@@ -804,7 +804,7 @@ No shadows, no bounce.
 - **Search fields.** An input without a visible label has a placeholder naming it, and an optional filter says what empty means ("Any service").
 - **Comboboxes.** Reaching the field selects its text, so typing replaces the shown label instead of appending to it.
 - **Tables.** Tables are `DataGrid` (`src/components/data-grid/`). Action columns pin to the right and draw a 1px `border` line only while the grid scrolls sideways, so an action never clips. A status column is never narrower than 160px. A numeric column aligns its header and its values to the right. A cell that is cut shows its full text as a title (`TruncatedText`; `lines={2}` for names that may wrap once). Rows measure their own height once the data has laid out, never at a fixed 40px. A long table fills the rest of the page but at least 60% of the viewport.
-- **Charts.** Lines 1.6px in `chart-series-*`, gridlines in `chart-gridline`, legends in mono `label-sm`.
+- **Charts.** Marks keep 3:1 against their card in both themes, and the edge time labels of a strip align inward. Lines 1.6px in `chart-series-*`, gridlines in `chart-gridline`, legends in mono `label-sm`.
 
 Dark components carry the `-dark` suffix and use the `-dark` colours.
 

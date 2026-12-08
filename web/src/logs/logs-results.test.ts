@@ -106,6 +106,7 @@ import {
   volumeCaption,
   volumeFailureText,
   volumeLabel,
+  tickPlacement,
   volumeTotals,
 } from "./volume"
 import { must } from "@/panels/must"
@@ -854,5 +855,22 @@ describe("surrounding lines", () => {
     expect(dateFieldNote("elasticsearch", [ns("1000000000")])).toBe(true)
     expect(dateFieldNote("elasticsearch", [ns("1000000001")])).toBe(false)
     expect(dateFieldNote("loki", [ns("1000000000")])).toBe(false)
+  })
+})
+
+describe("tickPlacement", () => {
+  it("keeps the first label inward and ends the last label at the strip's edge", () => {
+    expect(tickPlacement(0, 60)).toEqual({
+      shift: "translate-x-0",
+      edge: { left: "0%" },
+    })
+    expect(tickPlacement(30, 60)).toEqual({
+      shift: "-translate-x-1/2",
+      edge: { left: "50%" },
+    })
+    expect(tickPlacement(59, 60)).toEqual({
+      shift: "translate-x-0",
+      edge: { right: "0%" },
+    })
   })
 })
