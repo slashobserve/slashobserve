@@ -738,17 +738,51 @@ export function decimalsByUnit(
 
 const maxOwnDecimals = 8
 const noiseDigits = 12
+const axisSignificantDigits = 3
 
-export function ownDecimals(value: number, unit?: string): number | undefined {
+function scaledAmount(value: number, unit?: string): number | undefined {
   const rule = ruleFor(unit)
   if (rule.kind === "custom" || !Number.isFinite(value)) return undefined
   const amount = place(value, rule).amount
-  if (!Number.isFinite(amount)) return undefined
+  return Number.isFinite(amount) ? amount : undefined
+}
+
+export function ownDecimals(value: number, unit?: string): number | undefined {
+  const amount = scaledAmount(value, unit)
+  if (amount === undefined) return undefined
   const clean = Number(amount.toPrecision(noiseDigits))
   for (let digits = 0; digits < maxOwnDecimals; digits++) {
     if (Number(clean.toFixed(digits)) === clean) return digits
   }
   return maxOwnDecimals
+}
+
+function decimalsForDigits(amount: number): number {
+  if (amount === 0) return 0
+  return Math.max(
+    0,
+    axisSignificantDigits - 1 - Math.floor(Math.log10(Math.abs(amount)))
+  )
+}
+
+function axisDecimals(
+  values: readonly number[],
+  unit: string | undefined
+): number {
+  const own = Math.max(...values.map((value) => ownDecimals(value, unit) ?? 0))
+  const widest = Math.max(
+    ...values.map((value) => Math.abs(scaledAmount(value, unit) ?? 0))
+  )
+  const distinct = new Set(values).size
+  let digits = Math.min(own, decimalsForDigits(widest))
+  while (
+    digits < own &&
+    new Set(values.map((value) => formatValue(value, unit, digits))).size <
+      distinct
+  ) {
+    digits += 1
+  }
+  return digits
 }
 
 export function axisFormat(
@@ -760,13 +794,16 @@ export function axisFormat(
     return (value) => formatValue(value, unit, decimals)
   }
   const suffixOf = (value: number) => formatValueParts(value, unit).suffix
-  const needed = new Map<string, number>()
+  const groups = new Map<string, number[]>()
   for (const split of splits) {
-    if (typeof split !== "number" || !Number.isFinite(split)) continue
-    const own = ownDecimals(split, unit)
-    if (own === undefined) continue
+    if (typeof split !== "number" || ownDecimals(split, unit) === undefined) {
+      continue
+    }
     const key = suffixOf(split)
-    needed.set(key, Math.max(needed.get(key) ?? 0, own))
+    groups.set(key, [...(groups.get(key) ?? []), split])
   }
+  const needed = new Map(
+    [...groups].map(([key, values]) => [key, axisDecimals(values, unit)])
+  )
   return (value) => formatValue(value, unit, needed.get(suffixOf(value)))
 }
