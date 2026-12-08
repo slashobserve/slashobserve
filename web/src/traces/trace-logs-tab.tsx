@@ -314,7 +314,7 @@ function TraceLogsBody({
       {preview ? (
         body()
       ) : (
-        <div ref={ref} className="relative min-h-80 flex-1">
+        <div ref={ref} className="relative min-h-80 flex-1 overflow-hidden">
           <div className="absolute inset-0 flex flex-col gap-2">{body()}</div>
         </div>
       )}

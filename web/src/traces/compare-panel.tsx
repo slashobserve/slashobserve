@@ -53,10 +53,15 @@ function DifferenceRow({
   return (
     <li className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)_52px] items-center gap-x-3 border-t border-border py-[7px]">
       <div className="flex min-w-0 flex-col font-mono text-xs">
-        <span className="truncate text-muted-foreground">
+        <span
+          title={difference.attribute}
+          className="truncate text-muted-foreground"
+        >
           {difference.attribute}
         </span>
-        <span className="truncate font-medium">{difference.value}</span>
+        <span title={difference.value} className="truncate font-medium">
+          {difference.value}
+        </span>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-2.5 gap-y-0.5 text-xs">
         <ShareBar share={difference.selected_share} className="bg-series-1" />
