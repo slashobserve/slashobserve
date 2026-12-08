@@ -478,7 +478,7 @@ export function ActivityFeed({
           gate={gateInput}
           placeholder={
             noModel
-              ? "Comment for the team and Claude Code"
+              ? "Comment for team and Claude Code"
               : "Comment, or type @ to ask the agent"
           }
           textareaRef={composerRef}

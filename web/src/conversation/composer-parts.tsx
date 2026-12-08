@@ -47,7 +47,7 @@ export const composerFrameClass =
   "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring"
 
 export const composerTextareaClass =
-  "relative field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+  "relative block field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
 
 export const composerFullTextClass =
   "[scrollbar-gutter:stable] px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"

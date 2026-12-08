@@ -574,7 +574,7 @@ describe("ActivityFeed", () => {
       within(note).getByRole("button", { name: "Copy prompt" })
     ).toBeInTheDocument()
     expect(
-      screen.getByPlaceholderText("Comment for the team and Claude Code")
+      screen.getByPlaceholderText("Comment for team and Claude Code")
     ).toBeInTheDocument()
   })
 
