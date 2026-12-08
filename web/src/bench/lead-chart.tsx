@@ -28,7 +28,7 @@ import {
   type EvidenceItem,
   type LeadMoment,
 } from "./claims-model"
-import { useChatPins } from "./evidence-context"
+import { useChatPins, useEvidenceZone } from "./evidence-context"
 import {
   askAboutEvidence,
   askQuestionLength,
@@ -81,8 +81,9 @@ function AskAboutRange({
     if (sent) onSent()
   }
 
+  const zone = useEvidenceZone()
   const window =
-    captionWindow(item.from, item.to) ?? `${item.from} to ${item.to}`
+    captionWindow(item.from, item.to, zone) ?? `${item.from} to ${item.to}`
   return (
     <SidePanel
       title={`Ask about ${window}`}
@@ -139,7 +140,8 @@ function BrushBar({
   onAsk: () => void
   onClear: () => void
 }) {
-  const window = captionWindow(brush.from, brush.to) ?? ""
+  const zone = useEvidenceZone()
+  const window = captionWindow(brush.from, brush.to, zone) ?? ""
   return (
     <div
       role="toolbar"

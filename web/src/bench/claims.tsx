@@ -28,6 +28,7 @@ import { EvidenceActions } from "./evidence-actions"
 import {
   RunEvidenceContext,
   useEvidenceTarget,
+  useEvidenceZone,
   useRailPicked,
 } from "./evidence-context"
 import { evidenceDataPanel, railFigureId } from "./evidence-rail-model"
@@ -224,16 +225,15 @@ function useCaptionSource(item: EvidenceItem, panel: unknown): string | null {
 
 function EvidenceCaption({
   item,
-  zone,
   panel,
   children,
 }: {
   item: EvidenceItem
-  zone?: string | undefined
   panel?: Panel | undefined
   children?: ReactNode
 }) {
   const source = useCaptionSource(item, panel)
+  const zone = useEvidenceZone()
   const window =
     captionWindow(item.from, item.to, zone) ??
     describeRange(item.from, item.to, [], zone)
@@ -269,7 +269,6 @@ export function EvidenceFigure({
   item,
   requestId,
   selected,
-  zone,
   placement = "inline",
   panel,
   id,
@@ -279,7 +278,6 @@ export function EvidenceFigure({
   item: EvidenceItem
   requestId: string
   selected: boolean
-  zone?: string | undefined
   placement?: "inline" | "rail"
   panel?: Panel | undefined
   id?: string | undefined
@@ -311,7 +309,7 @@ export function EvidenceFigure({
         className
       )}
     >
-      <EvidenceCaption item={item} zone={zone} panel={panel}>
+      <EvidenceCaption item={item} panel={panel}>
         {run === null || dataPanel === null ? null : (
           <EvidenceActions
             panel={dataPanel}

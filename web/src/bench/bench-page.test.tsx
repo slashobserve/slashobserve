@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import type { components } from "@/api/schema.gen"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
@@ -198,7 +199,10 @@ function run(patch: Partially<ObserveRequest> = {}): ObserveRequest {
   })
 }
 
-function chat(turns: ObserveRequest[]) {
+function chat(
+  turns: ObserveRequest[],
+  scope: Partially<components["schemas"]["Scope"]> | null = null
+) {
   return fixture(componentSchemas.ChatDetail, {
     chat: fixture(componentSchemas.Chat, {
       id: "c1",
@@ -207,7 +211,8 @@ function chat(turns: ObserveRequest[]) {
       dashboard_title: null,
       observation_id: null,
       read_only: false,
-      scope: null,
+      scope:
+        scope === null ? null : fixture(componentSchemas.Scope, scope),
       queued_turn: null,
       last_turn: null,
       pinned_at: null,
@@ -223,7 +228,11 @@ const series = panelData([
   ]),
 ])
 
-function open(turns = [run()], routes: AppRoutes = {}) {
+function open(
+  turns = [run()],
+  routes: AppRoutes = {},
+  scope: Partially<components["schemas"]["Scope"]> | null = null
+) {
   return renderApp("/c/r1", {
     principal: appEditor,
     routes: {
@@ -233,7 +242,7 @@ function open(turns = [run()], routes: AppRoutes = {}) {
         effort: null,
       }),
       "GET /datasources": { datasources: [prom] },
-      "GET /chats/c1": chat(turns),
+      "GET /chats/c1": chat(turns, scope),
       "GET /chats/c1/pins": { pins: [] },
       ...Object.fromEntries(
         turns.map((turn) => [`GET /observe/${turn.id}`, { request: turn }])
@@ -300,6 +309,14 @@ describe("an investigation's answer", () => {
         within(rail).getByRole("tab", { name: "Evidence 2" })
       ).toHaveAttribute("aria-selected", "true")
     )
+  })
+
+  it("writes each figure's window in the zone the scope bar shows", async () => {
+    open([run()], {}, { time_zone: "Asia/Kolkata" })
+    const request = await screen.findByRole("region", { name: "Request r1" })
+    expect(
+      (await within(request).findAllByText(/21 Nov 15:30 to 16:30/)).length
+    ).toBeGreaterThan(0)
   })
 
   it("re-runs the question over another window", async () => {

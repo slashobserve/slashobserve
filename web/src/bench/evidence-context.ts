@@ -25,6 +25,7 @@ export type ChatPins = {
   chatId: string
   pins: readonly EvidencePin[]
   canPin: boolean
+  zone: string
   ask: ((prompt: string) => Promise<boolean>) | null
 }
 
@@ -42,6 +43,10 @@ export const RailSlotContext = createContext<RailSlot | null>(null)
 
 export function useChatPins(): ChatPins | null {
   return useContext(ChatPinsContext)
+}
+
+export function useEvidenceZone(): string | undefined {
+  return useChatPins()?.zone
 }
 
 export function useRailRoute(): RailRoute | null {

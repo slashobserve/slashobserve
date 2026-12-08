@@ -27,6 +27,7 @@ import { privateChatText, runWords } from "@/observe/run-words"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { isOneOf } from "@/lib/parse"
+import { agentZone } from "@/lib/time"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 import { SidePanel } from "@/shell/side-panel"
@@ -70,6 +71,7 @@ import { PinLine } from "./pin-lines"
 import { pinnedEntries } from "./pin-model"
 import { chatPinsQuery, type EvidencePin } from "./pin-queries"
 import { railTabs, useRailStore } from "./rail-store"
+import { draftOf } from "./scope"
 import { StepRows } from "./step-rows"
 
 const runTitleLength = 60
@@ -619,6 +621,7 @@ function useChatPinsValue(turns: readonly RailTurn[]): ChatPins | null {
     enabled: chatId !== null,
   }).data
   const owner = chat?.read_only === false
+  const zone = draftOf(chat?.scope, agentZone(undefined)).timeZone
   const active = turns.some(
     (turn) =>
       turn.summary.status === "queued" || turn.summary.status === "running"
@@ -642,6 +645,7 @@ function useChatPinsValue(turns: readonly RailTurn[]): ChatPins | null {
       chatId,
       pins: pins ?? noPins,
       canPin: owner,
+      zone,
       ask: askable
         ? async (prompt: string) => {
             sent.current = false
@@ -650,7 +654,7 @@ function useChatPinsValue(turns: readonly RailTurn[]): ChatPins | null {
           }
         : null,
     }
-  }, [chatId, pins, owner, askable])
+  }, [chatId, pins, owner, zone, askable])
 }
 
 function useRailDiffs(): {
