@@ -312,6 +312,9 @@ describe("Grafana settings", () => {
       within(panel).getByRole("button", { name: "Add connection" })
     )
     expect(within(panel).getByText("Enter a name.")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(panel).getByLabelText("Name")).toHaveFocus()
+    )
     expect(
       within(panel).getByText("Enter a service account token.")
     ).toBeInTheDocument()
