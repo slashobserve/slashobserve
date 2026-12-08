@@ -227,7 +227,7 @@ export function JsonView({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction onClick={discard}>
+            <AlertDialogAction variant="destructive" onClick={discard}>
               Discard JSON edits
             </AlertDialogAction>
           </AlertDialogFooter>
