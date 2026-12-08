@@ -842,10 +842,14 @@ describe("trace stats and notes", () => {
   })
 
   it("explains an empty or cut search", () => {
-    expect(noTracesText(false, "the last hour")).toBe(
+    expect(noTracesText(false, "in the last hour")).toBe(
       "No traces match in the last hour."
     )
-    expect(noTracesText(true, "the last hour")).toMatch(
+    expect(noTracesText(false, "yesterday")).toBe("No traces match yesterday.")
+    expect(noTracesText(false, "so far today")).toBe(
+      "No traces match so far today."
+    )
+    expect(noTracesText(true, "in the last hour")).toMatch(
       /^Tempo stopped searching/
     )
     expect(partialNote([row({ start: null })], "UTC")).toBeNull()

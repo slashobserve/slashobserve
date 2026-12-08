@@ -243,6 +243,19 @@ export function describeRange(
   )
 }
 
+const lastPhrase = /^Last (?:1 )?(.+)$/
+const dayPhrases = new Map([
+  ["Today so far", "so far today"],
+  ["Yesterday", "yesterday"],
+])
+
+export function rangePhrase(from: string, to: string, zone?: string): string {
+  const label = describeRange(from, to, quickRanges, zone)
+  const last = lastPhrase.exec(label)?.[1]
+  if (last !== undefined) return `in the last ${last}`
+  return dayPhrases.get(label) ?? `in the range ${label}`
+}
+
 const monthNames = [
   "Jan",
   "Feb",

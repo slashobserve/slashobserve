@@ -294,11 +294,13 @@ describe("volume", () => {
       "The volume query did not finish (x)."
     )
     expect(volumeCaption(1200, "now-1h", "now")).toBe(
-      "1,200 lines in the last 1 hour"
+      "1,200 lines in the last hour"
     )
     expect(
       volumeCaption(3, "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z")
     ).toBe("3 lines in this range")
+    expect(volumeCaption(3, "now-1d/d", "now-1d/d")).toBe("3 lines yesterday")
+    expect(volumeCaption(3, "now/d", "now")).toBe("3 lines so far today")
     expect(volumeCaption(3, "now-1h", "now", "2026-12-01T10:00:00Z")).toMatch(
       /^3 lines since 2026-12-01 \d\d:\d\d$/
     )

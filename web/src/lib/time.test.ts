@@ -19,6 +19,7 @@ import {
   isTimeValue,
   isZoneChoice,
   parseUserTime,
+  rangePhrase,
   readTimeInput,
   refreshToMs,
   relativeTickMs,
@@ -288,6 +289,21 @@ describe("range checks", () => {
     ["garbage", "now", false],
   ])("isRangeTooLong(%j, %j) is %s", (from, to, long) => {
     expect(isRangeTooLong(from, to, now)).toBe(long)
+  })
+})
+
+describe("rangePhrase", () => {
+  it.each([
+    ["now-1h", "now", "in the last hour"],
+    ["now-15m", "now", "in the last 15 minutes"],
+    ["now-90m", "now", "in the last 90 minutes"],
+    ["now-1w", "now", "in the last week"],
+    ["now-12h", "now", "in the last 12 hours"],
+    ["now/d", "now", "so far today"],
+    ["now-1d/d", "now-1d/d", "yesterday"],
+    ["now-2h", "now-1h", "in the range 2 hours ago to 1 hour ago"],
+  ])("phrases %j to %j as %j", (from, to, text) => {
+    expect(rangePhrase(from, to)).toBe(text)
   })
 })
 

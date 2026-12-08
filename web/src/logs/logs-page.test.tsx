@@ -369,8 +369,15 @@ describe("logs page problems", () => {
   it("says when the range has no lines", async () => {
     open(lokiUrl, { "POST /datasources/loki/query": panelData([]) })
     expect(
-      await screen.findByText(/^No lines in last 1 hour/)
+      await screen.findByText(/^No lines in the last hour/)
     ).toBeInTheDocument()
+  })
+
+  it("words an empty day range so it reads after No lines", async () => {
+    open(`${lokiUrl}&from=now-1d%2Fd&to=now-1d%2Fd`, {
+      "POST /datasources/loki/query": panelData([]),
+    })
+    expect(await screen.findByText(/^No lines yesterday\./)).toBeInTheDocument()
   })
 
   it("checks KQL before Elasticsearch is asked", async () => {

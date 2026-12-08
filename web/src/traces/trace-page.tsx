@@ -28,8 +28,7 @@ import {
 import { useDatasources, type DatasourceStatus } from "@/datasources/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { tracesLink, traceUrl } from "@/lib/links"
-import { lowerFirst } from "@/lib/text"
-import { describeRange, zonedDateTimeMs } from "@/lib/time"
+import { rangePhrase, zonedDateTimeMs } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { appPath, appUrl } from "@/lib/workspace-base"
 import {
@@ -525,9 +524,8 @@ function TraceMissing({
       <div className="min-h-64 min-w-0 flex-1 rounded-card border border-border">
         <div className="flex flex-col items-start gap-2 p-4 text-[13px] text-muted-foreground">
           <p>
-            No spans for this trace in{" "}
-            {lowerFirst(describeRange(range.from, range.to))}. Widen the time
-            range.
+            No spans for this trace {rangePhrase(range.from, range.to)}. Widen
+            the time range.
           </p>
           <Button
             type="button"

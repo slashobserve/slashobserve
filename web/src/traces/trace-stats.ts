@@ -87,8 +87,8 @@ export function partialReason({
 
 export function noTracesText(partial: boolean, range: string): string {
   return partial
-    ? `Tempo stopped searching at its time limit before it found a trace in ${range}. Choose a shorter range or add a filter.`
-    : `No traces match in ${range}.`
+    ? `Tempo stopped searching at its time limit before it found a trace ${range}. Choose a shorter range or add a filter.`
+    : `No traces match ${range}.`
 }
 
 export function partialNote(

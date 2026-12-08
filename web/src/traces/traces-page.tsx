@@ -11,6 +11,7 @@ import { useAsk } from "@/ask/use-ask"
 import { useInputModeShortcut } from "@/ask/use-input-mode-shortcut"
 import { AgentMark } from "@/components/agent-mark"
 import { PageBar } from "@/components/page-bar"
+import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
@@ -36,8 +37,7 @@ import {
 } from "@/lib/paging"
 import { isModEnter } from "@/lib/shortcuts"
 import { tracesLink } from "@/lib/links"
-import { lowerFirst } from "@/lib/text"
-import { describeRange } from "@/lib/time"
+import { rangePhrase } from "@/lib/time"
 import { useAfterMainQuery } from "@/lib/use-after-main-query"
 import { usePageCursors } from "@/lib/use-page-cursors"
 import { cn } from "@/lib/utils"
@@ -668,15 +668,19 @@ function TraceResults({
     return (
       <div className="flex flex-col gap-3">
         {failure}
-        <p
-          role={meta.partial ? "status" : undefined}
-          className="text-[13px] text-muted-foreground"
-        >
-          {noTracesText(
-            meta.partial,
-            lowerFirst(describeRange(range.from, range.to))
-          )}
-        </p>
+        <div role={meta.partial ? "status" : undefined}>
+          <EmptyState
+            framed
+            title={noTracesText(
+              meta.partial,
+              rangePhrase(range.from, range.to)
+            )}
+          >
+            {meta.partial
+              ? null
+              : "Widen the time range or loosen the filters."}
+          </EmptyState>
+        </div>
         {state.hasPrev ? pageBar : null}
       </div>
     )

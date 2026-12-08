@@ -12,8 +12,8 @@ import { languageReference } from "@/datasources/sources"
 import { defaultPageSize, pageStateOf, type PageSize } from "@/lib/paging"
 import { traceLink } from "@/lib/links"
 import { isModEnter, modChordLabel } from "@/lib/shortcuts"
-import { lowerFirst } from "@/lib/text"
-import { describeRange } from "@/lib/time"
+import { EmptyState } from "@/components/empty-state"
+import { rangePhrase } from "@/lib/time"
 import { exploreErrorText, exploreQuery, offlineText } from "@/logs/explore"
 import { ExploreFailure } from "@/logs/explore-failure"
 import { PlainTable } from "@/logs/plain-table"
@@ -248,9 +248,10 @@ export function TraceSqlResults({
   if (frame === undefined || rows === 0) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-[13px] text-muted-foreground">
-          No rows in {lowerFirst(describeRange(range.from, range.to))}.
-        </p>
+        <EmptyState
+          framed
+          title={`No rows ${rangePhrase(range.from, range.to)}.`}
+        />
         {state.hasPrev ? pageBar : null}
       </div>
     )

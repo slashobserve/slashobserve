@@ -29,7 +29,7 @@ import {
   type PageState,
 } from "@/lib/paging"
 import { lowerFirst } from "@/lib/text"
-import { describeRange } from "@/lib/time"
+import { rangePhrase } from "@/lib/time"
 import type { LogEntry } from "@/panels/logs/logs-model"
 import type { LogSelection } from "@/panels/logs/logs-panel"
 
@@ -551,8 +551,8 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
       return (
         <div className="flex flex-col gap-1 p-3 text-[13px] text-muted-foreground">
           <p>
-            No lines in {lowerFirst(describeRange(range.from, range.to))}. Widen
-            the time range or loosen the query.
+            No lines {rangePhrase(range.from, range.to)}. Widen the time range
+            or loosen the query.
           </p>
           {data?.meta.hint === undefined ? null : <p>{data.meta.hint}</p>}
         </div>
