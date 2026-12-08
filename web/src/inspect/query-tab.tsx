@@ -108,7 +108,7 @@ export function QueryTab({
                     : "Not run yet"}
               </Fact>
             </dl>
-            <pre className="overflow-x-auto rounded-control border p-2 font-mono text-xs whitespace-pre-wrap">
+            <pre className="overflow-x-auto rounded-control border p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
               {text}
             </pre>
             {ran?.executed && ran.executed !== text ? (
@@ -116,7 +116,7 @@ export function QueryTab({
                 <h4 className="text-[13px] text-muted-foreground">As run</h4>
                 <pre
                   aria-label={`Query ${ref} as run`}
-                  className="overflow-x-auto rounded-control border p-2 font-mono text-xs whitespace-pre-wrap"
+                  className="overflow-x-auto rounded-control border p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
                 >
                   {ran.executed}
                 </pre>
