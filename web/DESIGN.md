@@ -156,7 +156,7 @@ rounded:
   xs: 6px
   sm: 10px
   tile: 11px
-  item: 12px
+  item: 11px
   md: 16px
   full: 9999px
 spacing:
@@ -742,7 +742,7 @@ Emphasis uses a stronger border: a selected panel or the active composer takes a
 | `xs`   | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions, the active segment of a toggle |
 | `sm`   | 10px  | `rounded-control` | Buttons, inputs, navigation items                                     |
 | `tile` | 11px  | `rounded-tile`    | The Observe Agent mark tile                                           |
-| `item` | 12px  | `rounded-md`      | Items inside a menu or list                                           |
+| `item` | 11px  | `rounded-item`    | Items inside a popup: the card radius less its border and padding     |
 | `md`   | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                              |
 | `full` | round | `rounded-full`    | People and agent avatars, counts, switches, status dots               |
 
@@ -803,6 +803,13 @@ No shadows, no bounce.
   - Filter tabs show `0` so the set of filters never shifts. Unread and overlay counts hide at zero. A heading count hides at zero and the empty state speaks instead. One column never mixes `0` and `None`.
   - A measurement stays text: "71,996" lines, "N views in 30 days", "6 of 8". Numbers over 999 take thousands separators through `countText`. Pins on a canvas mark an author and are not counts.
 - **Status.** `status-success`, `status-warning` and `status-error`, always with an icon and a word. The icon and the text share a baseline, so a status label lines up with the text beside it. A message that wraps keeps its icon on the first line, and one longer than its cell ends in an ellipsis.
+- **Popups.** Select, Combobox, DropdownMenu and Popover share `src/components/ui/popup.ts`.
+  - The popup is a card: 1px `border`, `rounded-card`, `popover` fill, no shadow, opened 4px from its trigger (`sideOffset`).
+  - A list popup has 4px of padding and a 2px gap between items, so a selected or highlighted fill never touches the one below it. A Popover holds free-form content, so it keeps its own 10px padding and no item gap.
+  - An item is 28px tall with `rounded-item` (11px, concentric with the 16px card), 13px text matching the trigger, and the `accent` fill for the highlighted item. A checked item shows a check at the right and no fill of its own.
+  - An open sub-trigger keeps its fill only while its submenu is open, and the submenu closes when another item is highlighted, so one item is filled at a time.
+  - A destructive item takes `text-destructive` and a soft destructive fill.
+  - Motion is a fade plus a scale from 0.96, on opacity and transform only, under `motion-safe:`.
 - **Selects.** A select is never an empty box. `SelectValue` shows its `placeholder`, which names the choice ("Choose a datasource") and defaults to "Select an option", or the absent label when none is a valid answer. A choice whose missing value means a real default shows that option (Graph style shows Area). The trigger truncates a long label with an ellipsis, and a trigger that shares a row with another shrinks (`min-w-0`) while the other sizes to its content. The popup is at least as wide as the trigger and grows to its longest option, up to 32rem; an option that is still cut gets a title with its full text.
 - **Empty states.** One component, `EmptyState` (`src/components/empty-state.tsx`): a 13px medium title, a muted paragraph of at most 44ch, an optional action and an optional docs link, centred. Inside a page with no card of its own it takes `framed` for the card border. A time range in a sentence goes through `rangePhrase`, which carries its own preposition ("in the last hour", "so far today", "yesterday"), so write "No lines {phrase}." and never put "in" before it. A filter that is the only thing set (a state tab) never says "match these filters" and never offers Clear filters; it names what is empty ("No resolved observations yet.").
 - **Bulk actions.** The bar for a selection replaces the list summary in the filter row, so choosing a row never moves the rows below it.

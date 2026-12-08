@@ -59,12 +59,7 @@ export function SourceKindSelect({
       >
         <SelectValue placeholder="Choose a type" />
       </SelectTrigger>
-      <SelectContent
-        alignItemWithTrigger={false}
-        align="start"
-        sideOffset={6}
-        className="p-1"
-      >
+      <SelectContent alignItemWithTrigger={false} align="start">
         {datasourceTypes.map((type) => (
           <SelectItem key={type.value} value={type.value}>
             {type.label}

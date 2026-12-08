@@ -78,7 +78,6 @@ export function ExportMenu({
       <DropdownMenuContent
         side="left"
         align="start"
-        sideOffset={8}
         className="w-max max-w-[calc(100vw-2rem)] min-w-64"
       >
         <DropdownMenuItem onClick={() => onExport("ndjson")}>

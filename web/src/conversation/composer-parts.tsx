@@ -241,7 +241,7 @@ export function ModelControl({ compact }: { compact: boolean }) {
           </>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-72 rounded-card">
+      <DropdownMenuContent side="top" align="end" className="w-72">
         <DropdownMenuRadioGroup
           value={choice.entry.id}
           onValueChange={(id) => {

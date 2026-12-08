@@ -80,7 +80,6 @@ import {
   Popover,
   PopoverContent,
   PopoverDescription,
-  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "./popover"
@@ -278,10 +277,8 @@ describe("dialogs", () => {
       <Popover>
         <PopoverTrigger>Details</PopoverTrigger>
         <PopoverContent>
-          <PopoverHeader>
-            <PopoverTitle>About</PopoverTitle>
-            <PopoverDescription>More about this.</PopoverDescription>
-          </PopoverHeader>
+          <PopoverTitle>About</PopoverTitle>
+          <PopoverDescription>More about this.</PopoverDescription>
         </PopoverContent>
       </Popover>
     )
@@ -300,7 +297,7 @@ describe("menus and navigation", () => {
         <DropdownMenuTrigger>Options</DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuGroup>
-            <DropdownMenuLabel inset>View</DropdownMenuLabel>
+            <DropdownMenuLabel>View</DropdownMenuLabel>
             <DropdownMenuCheckboxItem checked>
               Wrap lines
               <DropdownMenuShortcut>W</DropdownMenuShortcut>
@@ -424,5 +421,28 @@ describe("input group and truncated text", () => {
       fireEvent.pointerEnter(text)
     })
     expect(text).toHaveAttribute("title", "Platform engineering / payments")
+  })
+})
+
+describe("popup items", () => {
+  it("keeps a gap between menu items so fills never touch", async () => {
+    const user = userEvent.setup()
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Options</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>View</DropdownMenuLabel>
+            <DropdownMenuCheckboxItem checked>Wrap</DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>Dense</DropdownMenuCheckboxItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+    await user.click(screen.getByRole("button", { name: "Options" }))
+    const wrap = await screen.findByRole("menuitemcheckbox", { name: "Wrap" })
+    expect(wrap.parentElement).toHaveClass("gap-0.5")
+    expect(wrap.closest("[role=menu]")).toHaveClass("p-1")
+    expect(wrap).toHaveClass("rounded-item")
   })
 })

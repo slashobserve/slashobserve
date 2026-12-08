@@ -74,7 +74,7 @@ export function WorkspaceList({
                 ? "/workspaces"
                 : `/workspaces?from=${currentSlug}`
             }
-            className="flex h-8 items-center gap-2.5 rounded-control px-2 text-sm text-foreground no-underline outline-none data-[highlighted]:bg-muted narrow:h-11"
+            className="h-8 gap-2.5 px-2 text-foreground no-underline narrow:h-11"
           >
             <SettingsIcon
               aria-hidden="true"

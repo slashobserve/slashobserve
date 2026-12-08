@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { RelativeTime } from "@/components/relative-time"
@@ -70,13 +71,13 @@ function VersionRows({
   if (rows === undefined) {
     if (failed) {
       return (
-        <p className="px-3 py-2 text-xs text-muted-foreground">
+        <p className="px-2 py-2 text-xs text-muted-foreground">
           Could not load versions.
         </p>
       )
     }
     return (
-      <div className="flex flex-col gap-2 px-3 py-2">
+      <div className="flex flex-col gap-2 px-2 py-2">
         <Skeleton className="h-9 w-full" />
         <Skeleton className="h-9 w-full" />
       </div>
@@ -87,7 +88,7 @@ function VersionRows({
       key={item.version}
       value={String(item.version)}
       closeOnClick
-      className="items-start gap-2.5 rounded-none px-3 py-2 pr-3 data-checked:bg-muted [&_[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
+      className="items-start gap-2.5 px-2 py-2 pr-2 data-checked:bg-muted [&_[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
     >
       <span className="w-6 flex-none text-[13px] font-semibold">
         v{item.version}
@@ -184,18 +185,17 @@ export function VersionMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          sideOffset={4}
           aria-labelledby={headingId}
-          className="w-[340px] max-w-[calc(100vw-32px)] rounded-[8px] p-0"
+          className="w-[340px] max-w-[calc(100vw-32px)]"
         >
-          <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
             <span id={headingId}>Versions</span>
             <span>{latest} saved</span>
           </div>
           {editing ? (
             <p
               id={reasonId}
-              className="px-3 pb-1.5 text-xs text-muted-foreground"
+              className="px-2 pb-1.5 text-xs text-muted-foreground"
             >
               Save or cancel your layout changes to switch versions.
             </p>
@@ -218,6 +218,7 @@ export function VersionMenu({
               latest={latest}
             />
           </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             render={
               <Link
@@ -226,7 +227,7 @@ export function VersionMenu({
                 search={{ back }}
               />
             }
-            className="mt-1 justify-between rounded-none border-t px-3 py-2.5 text-[13px]"
+            className="justify-between px-2 py-2"
           >
             Compare versions
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />

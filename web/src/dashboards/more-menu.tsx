@@ -228,7 +228,7 @@ export function MoreMenu({
                 key={option.value}
                 value={option.value}
                 closeOnClick
-                inset
+                className="pl-7"
               >
                 {option.label}
               </DropdownMenuRadioItem>
