@@ -800,6 +800,7 @@ No shadows, no bounce.
   - An icon inside is 12px and takes the text colour.
   - A chip that carries a longer value (an environment variable name, an id) takes `h-auto min-h-6` and keeps its text centred, never a fixed height with padding.
   - A chip in a dense list row, such as the inbox reason, is `h-5 text-[11px] leading-4`: its 16px line sits 1px from the inner top and bottom. A text size passed to a `Badge` removes its line height, so the line height goes after it.
+  - An evidence citation, the label beside a figure and the button that opens it, is 16px high, 11px mono, from `citeChipClass` and `citeButtonClass` in `src/components/cite-chip.ts`. It is `inline-flex items-center` on a 16px line, never an inline span that takes its height from the font.
 - **Counts.** One component, `Count` (`src/components/ui/count.tsx`), for every count of things: tabs, filter chips, buttons, headings and facets. It is 18px high and at least 18px wide, round, `label-xs` with tabular figures on a 16px line so the digits sit centred on the box, and never wraps.
   - The tone `neutral` (`count`) is for totals: `surface-muted` fill and `on-surface-muted` text. Inside a selected tab, chip or toggle, whose own fill is also `surface-muted`, it takes the `surface` fill and a `border` edge so it keeps its shape.
   - The tone `unread` (`unread-badge`) is for things waiting on the person.

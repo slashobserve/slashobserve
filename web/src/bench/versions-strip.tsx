@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 
 import { loadProblemText } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
+import { citeButtonClass } from "@/components/cite-chip"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
@@ -73,7 +74,7 @@ function ClaimCell({
             type="button"
             aria-label={`Evidence ${label}`}
             onClick={() => pick(runId, id)}
-            className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(citeButtonClass, "ml-1 align-[0.1em]")}
           >
             {evidenceNumeral(label)}
           </button>

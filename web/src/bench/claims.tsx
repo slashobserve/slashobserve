@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query"
 import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { datasourcesQuery } from "@/datasources/queries"
 import { describeRange } from "@/lib/time"
+import { citeButtonClass, citeChipClass } from "@/components/cite-chip"
 import { cn } from "@/lib/utils"
 import type { Panel } from "@/spec"
 
@@ -89,7 +90,7 @@ function CiteChip({
           : `Evidence ${label}: ${title}`
       }
       onClick={() => onPick(id)}
-      className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      className={cn(citeButtonClass, "ml-1 align-[0.1em]")}
     >
       {evidenceNumeral(label)}
     </button>
@@ -244,9 +245,7 @@ function EvidenceCaption({
     .join(" · ")
   return (
     <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
-      <span className="shrink-0 rounded-chip bg-primary-container px-1 font-mono text-[11px] font-semibold text-on-primary-container">
-        {item.label}
-      </span>
+      <span className={cn(citeChipClass, "shrink-0")}>{item.label}</span>
       <TruncatedText className="min-w-0 flex-[1_1_0] font-medium narrow:min-w-28">
         {item.title}
       </TruncatedText>

@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
 import type { components } from "@/api/schema.gen"
+import { citeButtonClass } from "@/components/cite-chip"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DuplicateAction } from "@/dashboards/duplicate-action"
 import { useLatestChange } from "@/dashboards/permissions"
@@ -54,8 +55,7 @@ export type ThreadRevise = {
   dashboardId: string
 }
 
-const chipClass =
-  "mx-0.5 inline-grid h-[17px] min-w-[17px] place-items-center rounded-chip bg-primary-container px-1 align-[1px] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+const chipClass = cn(citeButtonClass, "mx-0.5 align-[1px]")
 
 function ThreadClaims({
   claims,
