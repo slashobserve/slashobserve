@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
 
 import { loadProblemText } from "@/api/errors"
 import { RelativeTime, useNow } from "@/components/relative-time"
@@ -23,7 +24,7 @@ const actionsWidth = 220
 const dashboardsShownFrom = 972
 const keysShownFrom = 1064
 
-function peopleColumns(now: number): DataGridColumn<User>[] {
+function peopleColumns(now: number, selfId: string): DataGridColumn<User>[] {
   return [
     {
       id: "name",
@@ -94,7 +95,7 @@ function peopleColumns(now: number): DataGridColumn<User>[] {
             Deactivated
             {user.deactivated_by !== null ? ` by ${user.deactivated_by}` : null}
           </StatusLabel>
-        ) : isOnline(user.last_seen_at, now) ? (
+        ) : user.id === selfId || isOnline(user.last_seen_at, now) ? (
           <StatusLabel tone="ok">Online now</StatusLabel>
         ) : (
           <span className="text-muted-foreground">
@@ -121,6 +122,7 @@ function peopleColumns(now: number): DataGridColumn<User>[] {
 export function PeopleTable() {
   const query = useQuery(usersQuery())
   const now = useNow()
+  const { principal } = useRouteContext({ from: "/_authed" })
 
   if (query.isPending) {
     return (
@@ -155,7 +157,7 @@ export function PeopleTable() {
     <DataGrid
       label="People"
       rows={query.data}
-      columns={peopleColumns(now)}
+      columns={peopleColumns(now, principal.id)}
       rowId={personId}
       rowAttributes={(user) => ({ "data-user-id": user.id })}
     />
