@@ -211,7 +211,9 @@ export function useLeaveGuard<Kind extends string>({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
-          <AlertDialogAction onClick={discard}>Discard</AlertDialogAction>
+          <AlertDialogAction variant="destructive" onClick={discard}>
+            Discard
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
