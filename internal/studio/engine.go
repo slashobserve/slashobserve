@@ -130,7 +130,7 @@ func (s *Service) fireSchedule(ctx context.Context, t *tick, trigger dbsqlc.Agen
 	interval := time.Duration(f.IntervalSeconds) * time.Second
 	cause := Cause{
 		Trigger: trigger,
-		Summary: "scheduled every " + interval.String(),
+		Summary: "scheduled " + everyText(f.IntervalSeconds),
 		Key:     "schedule:" + t.now.Truncate(time.Minute).UTC().Format(time.RFC3339),
 	}
 	if _, err := s.Wake(ctx, cause); err != nil {
@@ -139,6 +139,23 @@ func (s *Service) fireSchedule(ctx context.Context, t *tick, trigger dbsqlc.Agen
 	return s.store.db.Queries().SetAgentTriggerDue(ctx, dbsqlc.SetAgentTriggerDueParams{
 		ID: trigger.ID, NextDueAt: pgtype.Timestamptz{Time: t.now.Add(interval), Valid: true},
 	})
+}
+
+func everyText(seconds int) string {
+	unit, size := "second", 1
+	switch {
+	case seconds >= 86400 && seconds%86400 == 0:
+		unit, size = "day", 86400
+	case seconds >= 3600 && seconds%3600 == 0:
+		unit, size = "hour", 3600
+	case seconds >= 60 && seconds%60 == 0:
+		unit, size = "minute", 60
+	}
+	count := seconds / size
+	if count == 1 {
+		return "every " + unit
+	}
+	return fmt.Sprintf("every %d %ss", count, unit)
 }
 
 func (s *Service) pollEvents(ctx context.Context, t *tick, trigger dbsqlc.AgentTrigger, row dbsqlc.Agent, owner auth.Principal) error {
