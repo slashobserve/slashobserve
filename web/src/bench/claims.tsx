@@ -226,10 +226,12 @@ function useCaptionSource(item: EvidenceItem, panel: unknown): string | null {
 function EvidenceCaption({
   item,
   panel,
+  stacked,
   children,
 }: {
   item: EvidenceItem
   panel?: Panel | undefined
+  stacked: boolean
   children?: ReactNode
 }) {
   const source = useCaptionSource(item, panel)
@@ -241,14 +243,19 @@ function EvidenceCaption({
     .filter((part) => part !== null)
     .join(" · ")
   return (
-    <figcaption className="flex items-center gap-x-2 text-[13px]">
+    <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
       <span className="shrink-0 rounded-chip bg-primary-container px-1 font-mono text-[11px] font-semibold text-on-primary-container">
         {item.label}
       </span>
       <TruncatedText className="min-w-0 flex-[1_1_0] font-medium narrow:min-w-28">
         {item.title}
       </TruncatedText>
-      <TruncatedText className="max-w-[40%] min-w-0 font-mono text-xs text-muted-foreground">
+      <TruncatedText
+        className={cn(
+          "min-w-0 font-mono text-xs text-muted-foreground",
+          stacked ? "order-last basis-full" : "max-w-[40%]"
+        )}
+      >
         {meta}
       </TruncatedText>
       {children}
@@ -309,7 +316,7 @@ export function EvidenceFigure({
         className
       )}
     >
-      <EvidenceCaption item={item} panel={panel}>
+      <EvidenceCaption item={item} panel={panel} stacked={inRail}>
         {run === null || dataPanel === null ? null : (
           <EvidenceActions
             panel={dataPanel}
