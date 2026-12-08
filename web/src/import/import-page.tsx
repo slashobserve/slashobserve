@@ -268,6 +268,8 @@ export function ImportPage({ admin }: { admin: boolean }) {
         "Some datasources are not configured.")
       : null
   const existing = specSource ? null : (previewData?.existing ?? null)
+  const unreadable =
+    previewError !== null && !previewError.retry && !previewError.resetMapping
   const importDisabled = specSource
     ? created !== null || saving
     : !previewData || notReadyReason !== null || stale || saving
@@ -346,30 +348,34 @@ export function ImportPage({ admin }: { admin: boolean }) {
       >
         Cancel
       </Link>
-      {existing?.can_update ? (
-        <Button
-          variant="outline"
-          className="font-normal"
-          disabled={importDisabled}
-          onClick={() => runImport(existing.dashboard_id)}
-        >
-          Update {existing.title}
-        </Button>
-      ) : null}
-      <Button
-        disabled={importDisabled}
-        aria-busy={saving || undefined}
-        aria-describedby={notReadyReason ? statusId : undefined}
-        onClick={() => runImport()}
-      >
-        {saving
-          ? specSource
-            ? "Creating..."
-            : "Importing..."
-          : specSource
-            ? "Create dashboard"
-            : "Import as new dashboard"}
-      </Button>
+      {unreadable ? null : (
+        <>
+          {existing?.can_update ? (
+            <Button
+              variant="outline"
+              className="font-normal"
+              disabled={importDisabled}
+              onClick={() => runImport(existing.dashboard_id)}
+            >
+              Update {existing.title}
+            </Button>
+          ) : null}
+          <Button
+            disabled={importDisabled}
+            aria-busy={saving || undefined}
+            aria-describedby={notReadyReason ? statusId : undefined}
+            onClick={() => runImport()}
+          >
+            {saving
+              ? specSource
+                ? "Creating..."
+                : "Importing..."
+              : specSource
+                ? "Create dashboard"
+                : "Import as new dashboard"}
+          </Button>
+        </>
+      )}
     </>
   )
 
@@ -404,13 +410,15 @@ export function ImportPage({ admin }: { admin: boolean }) {
       />
       {source ? (
         <>
-          <FolderCard
-            choices={choices}
-            value={requestedFolder(folder, choices) ?? automaticFolder}
-            failed={folders.isError}
-            disabled={created !== null || saving}
-            onChange={setPickedFolder}
-          />
+          {unreadable ? null : (
+            <FolderCard
+              choices={choices}
+              value={requestedFolder(folder, choices) ?? automaticFolder}
+              failed={folders.isError}
+              disabled={created !== null || saving}
+              onChange={setPickedFolder}
+            />
+          )}
           {datasources ? (
             <DatasourcesCard
               datasources={datasources}

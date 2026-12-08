@@ -117,7 +117,9 @@ export function SourceCard({
             >
               {source.name}
             </span>
-            <span className="text-xs text-muted-foreground">{hint}</span>
+            {hint === "" ? null : (
+              <span className="text-xs text-muted-foreground">{hint}</span>
+            )}
           </span>
           <Button
             variant="outline"

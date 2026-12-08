@@ -88,6 +88,8 @@ export function DatasourcesCard({
   disabled,
   busy,
 }: Props) {
+  const rows = visibleDatasources(datasources)
+  if (rows.length === 0) return null
   const columns: DataGridColumn<ImportSourceDatasource>[] = [
     {
       id: "grafana",
@@ -138,7 +140,7 @@ export function DatasourcesCard({
       </div>
       <DataGrid
         label="Datasources"
-        rows={visibleDatasources(datasources)}
+        rows={rows}
         columns={columns}
         rowId={importDatasourceId}
         bare

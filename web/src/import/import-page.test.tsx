@@ -491,6 +491,30 @@ describe("Import page", () => {
     expect(
       screen.queryByRole("button", { name: "Try again" })
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Import as new dashboard" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", { name: "Folder" })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Cancel" })).toBeInTheDocument()
+  })
+
+  it("leaves out the datasource card for a dashboard without datasources", async () => {
+    const { user } = importApp({
+      "POST /imports/preview": () =>
+        Response.json({
+          ...preview,
+          datasources: [{ ...prom, kind: null, panels: 0, candidates: [] }],
+        }),
+    })
+    await chooseFile(user)
+    expect(
+      await screen.findByRole("button", { name: "Import as new dashboard" })
+    ).toBeEnabled()
+    expect(
+      screen.queryByRole("heading", { name: "Datasources" })
+    ).not.toBeInTheDocument()
   })
 
   it("offers a retry when the preview fails", async () => {
@@ -506,6 +530,21 @@ describe("Import page", () => {
     expect(
       await screen.findByRole("grid", { name: "Datasources" })
     ).toBeInTheDocument()
+  })
+
+  it("keeps the folder card and the Import button while the preview can be retried", async () => {
+    const { user } = importApp({
+      "POST /imports/preview": () =>
+        problem(503, "unavailable", "Try again shortly"),
+    })
+    await chooseFile(user)
+    expect(
+      await screen.findByRole("button", { name: "Try again" })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Folder" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Import as new dashboard" })
+    ).toBeDisabled()
   })
 
   it("creates a dashboard from an exported Spec as it is", async () => {
