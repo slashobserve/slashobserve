@@ -357,7 +357,6 @@ export function StopRequestButton({
   return (
     <Button
       type="button"
-      variant="outline"
       size="icon"
       className={cn("size-8", className)}
       aria-label={stopping ? "Stopping" : "Stop the run"}

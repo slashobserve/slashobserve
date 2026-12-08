@@ -100,7 +100,6 @@ export function FailedControl({ id, label, retry }: FailedProps) {
         Failed to load
       </Button>
       <Button
-        variant="ghost"
         size="icon-sm"
         className="rounded-none"
         aria-label={`Retry loading ${label}`}

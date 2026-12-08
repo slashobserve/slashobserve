@@ -128,7 +128,6 @@ export function GroupByControl({
           >
             <span className="font-mono">{key}</span>
             <Button
-              variant="ghost"
               size="icon-xs"
               className="size-5 opacity-60 hover:opacity-100"
               aria-label={`Remove ${key} from ${variableLabel(variable)}`}

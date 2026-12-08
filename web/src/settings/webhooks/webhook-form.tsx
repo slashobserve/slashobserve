@@ -276,7 +276,6 @@ export function WebhookForm({
                   </span>
                   <Button
                     type="button"
-                    variant="ghost"
                     size="icon-sm"
                     className="narrow:size-11"
                     aria-expanded={expanded}

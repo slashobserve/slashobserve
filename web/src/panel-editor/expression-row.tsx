@@ -38,7 +38,6 @@ export function ExpressionRow({ refName, query, readOnly, onRemove }: Props) {
         </span>
         {readOnly ? null : (
           <Button
-            variant="ghost"
             size="icon-xs"
             className="ml-auto"
             aria-label={`Remove expression ${refName}`}

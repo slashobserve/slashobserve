@@ -353,7 +353,6 @@ function HistoryRow({
         {savable ? (
           <Button
             id={savePromptButtonId(request.id)}
-            variant="ghost"
             size="icon-sm"
             aria-label="Save prompt"
             aria-describedby={titleId}

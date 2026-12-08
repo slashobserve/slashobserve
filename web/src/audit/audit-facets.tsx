@@ -175,7 +175,6 @@ function FacetGroup({
                   />
                 </button>
                 <Button
-                  variant="ghost"
                   size="icon-xs"
                   aria-pressed={state === "exclude"}
                   aria-label={`Leave out ${label.toLowerCase()} ${value}`}

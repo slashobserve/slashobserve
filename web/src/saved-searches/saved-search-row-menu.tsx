@@ -68,7 +68,6 @@ export function SavedSearchRowMenu({ saved }: { saved: SavedSearch }) {
           render={
             <Button
               ref={trigger}
-              variant="ghost"
               size="icon-sm"
               aria-label={`More for ${saved.title}`}
             />

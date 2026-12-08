@@ -67,7 +67,6 @@ export function AdhocControl({
             ) : null}
             <span className="font-mono">{describeFilter(filter, labels)}</span>
             <Button
-              variant="ghost"
               size="icon-xs"
               className="size-5 opacity-60 hover:opacity-100"
               aria-label={`Remove filter ${describeFilter(filter, labels)}`}

@@ -80,7 +80,6 @@ function HoverAction({
       <TooltipTrigger
         render={
           <Button
-            variant="ghost"
             size="icon-xs"
             className="text-muted-foreground"
             aria-label={label}

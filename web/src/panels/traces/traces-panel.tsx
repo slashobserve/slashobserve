@@ -666,10 +666,7 @@ function SearchAction({
     <Link
       {...tracesLink(link.uid, { q: link.q })}
       aria-label={label}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "icon-xs" }),
-        "size-5"
-      )}
+      className={cn(buttonVariants({ size: "icon-xs" }), "size-5")}
     >
       {children}
     </Link>
@@ -711,7 +708,6 @@ function AttributeRow({
           </SearchAction>
         ) : null}
         <CopyButton
-          variant="ghost"
           size="icon-xs"
           className="size-5"
           text={attribute.text}

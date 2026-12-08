@@ -80,7 +80,6 @@ export function PanelMoveHandle({
   return (
     <>
       <Button
-        variant="ghost"
         size="icon-xs"
         className="panel-drag-handle cursor-grab active:cursor-grabbing"
         aria-label={`Move or resize ${panelTitle(panel)}`}

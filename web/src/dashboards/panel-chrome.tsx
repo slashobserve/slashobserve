@@ -253,7 +253,6 @@ export function PanelChrome({
               <DropdownMenuTrigger
                 render={
                   <Button
-                    variant="ghost"
                     size="icon-xs"
                     className="text-muted-foreground"
                     aria-label={`Panel links: ${title}`}
@@ -281,7 +280,6 @@ export function PanelChrome({
               <TooltipTrigger
                 render={
                   <Button
-                    variant="ghost"
                     size="icon-xs"
                     aria-label={`About ${title}`}
                     title={grabbable ? "" : undefined}

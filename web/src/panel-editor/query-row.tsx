@@ -185,7 +185,6 @@ export function QueryRow({
           ) : null}
           {canRemove ? (
             <Button
-              variant="ghost"
               size="icon-xs"
               aria-label={`Remove query ${refName}`}
               onClick={onRemove}

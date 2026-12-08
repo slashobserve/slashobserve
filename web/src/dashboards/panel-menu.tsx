@@ -406,7 +406,6 @@ export function PanelMenu({
             inToolbar ? (
               <Button
                 ref={menuButton}
-                variant="ghost"
                 size="icon-sm"
                 aria-label={`More actions for ${panelTitle(panel)}`}
               />

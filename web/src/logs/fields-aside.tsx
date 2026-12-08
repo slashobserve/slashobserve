@@ -100,7 +100,6 @@ function ValueRow({
           render={
             <Button
               type="button"
-              variant="ghost"
               size="icon-xs"
               className={iconButtonClass}
               aria-label={`Exclude ${field.name} ${value.value}`}
@@ -378,7 +377,6 @@ function FieldsPanel({
         {onHide === undefined ? null : (
           <Button
             type="button"
-            variant="ghost"
             size="icon-xs"
             aria-label="Hide fields"
             aria-expanded

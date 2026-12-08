@@ -224,7 +224,6 @@ function RailPanel({
             </TabsTrigger>
           </TabsList>
           <Button
-            variant="ghost"
             size="icon-sm"
             aria-label="Close the rail"
             onClick={() => {

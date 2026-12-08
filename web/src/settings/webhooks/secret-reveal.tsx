@@ -25,7 +25,6 @@ export function SecretReveal({ webhookName, secret, onDone }: Props) {
           <CopyButton
             text={secret}
             label="Copy signing secret"
-            variant="outline"
             size="icon-sm"
           />
         </div>

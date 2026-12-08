@@ -514,7 +514,6 @@ export function DatasourceForm({
                     />
                     <Button
                       type="button"
-                      variant="outline"
                       size="icon"
                       className="narrow:size-11"
                       aria-label={`Remove header ${index + 1}`}

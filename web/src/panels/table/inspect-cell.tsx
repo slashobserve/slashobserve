@@ -26,7 +26,6 @@ export function InspectCell({
       <DialogTrigger
         render={
           <Button
-            variant="ghost"
             size="icon-xs"
             className="shrink-0 text-muted-foreground"
             aria-label={`Inspect value of ${label}`}

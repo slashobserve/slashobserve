@@ -9,7 +9,8 @@ import {
 import { cn } from "@/lib/utils"
 
 const collapsedLabel = "@max-[1100px]/top:sr-only"
-const collapsedBox = "@max-[1100px]/top:w-8 @max-[1100px]/top:px-0"
+const collapsedBox =
+  "@max-[1100px]/top:w-8 @max-[1100px]/top:border-transparent @max-[1100px]/top:bg-transparent @max-[1100px]/top:px-0 @max-[1100px]/top:motion-safe:active:scale-96"
 
 export function ActionButton({
   label,

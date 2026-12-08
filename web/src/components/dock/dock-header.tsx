@@ -65,7 +65,6 @@ export function DockHeader({
         ) : null}
         {onClose ? (
           <Button
-            variant="ghost"
             size="icon-sm"
             aria-label={closeLabel}
             disabled={closeDisabled}

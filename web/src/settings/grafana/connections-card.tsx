@@ -200,7 +200,6 @@ export function ConnectionsCard({ connections, onImport, onEdit }: Props) {
                         deleteButtons.current.delete(connection.id)
                       else deleteButtons.current.set(connection.id, button)
                     }}
-                    variant="outline"
                     size="icon-sm"
                     className="narrow:size-11"
                     aria-label={`More for ${connection.name}`}

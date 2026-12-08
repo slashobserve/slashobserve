@@ -159,7 +159,6 @@ export function InboxRow({
       {onToggleDone === undefined ? null : (
         <Button
           type="button"
-          variant="ghost"
           size="icon-xs"
           aria-label={doneLabel}
           title={doneLabel}
@@ -176,7 +175,6 @@ export function InboxRow({
       {onToggleUnread === undefined ? null : (
         <Button
           type="button"
-          variant="ghost"
           size="icon-xs"
           aria-label={toggleLabel}
           title={toggleLabel}

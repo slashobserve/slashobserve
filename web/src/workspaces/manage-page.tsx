@@ -107,7 +107,6 @@ function RowMenu({
         render={
           <Button
             ref={trigger}
-            variant="ghost"
             size="icon-sm"
             className="narrow:size-11"
             aria-label={`More for ${workspace.name}`}

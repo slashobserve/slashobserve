@@ -242,7 +242,6 @@ function Members({ team }: { team: Team }) {
         >
           <span className="wrap-anywhere">{personLabel(person)}</span>
           <Button
-            variant="ghost"
             size="icon-xs"
             className="narrow:size-9"
             disabled={member.isPending}

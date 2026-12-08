@@ -651,7 +651,6 @@ function observationColumns({
             <DropdownMenuTrigger
               render={
                 <Button
-                  variant="ghost"
                   size="icon-sm"
                   aria-label={`Actions for ${plainTitle(item.title)}`}
                 />

@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
 import { ChevronLeftIcon, LockIcon, ShareIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useChat } from "@/chat/chats-queries"
 import { useHistoryPanel } from "@/chat/history-store"
 import type { Subject } from "@/conversation/send-plan"
 import { useNarrow } from "@/lib/use-narrow"
+import { cn } from "@/lib/utils"
 import { observeRequestQuery, useObserveRequest } from "@/observe/queries"
 import { privateChatText, runWords } from "@/observe/run-words"
 import { PhoneHeader } from "@/shell/phone-header"
@@ -28,9 +29,6 @@ const onlyYou: Visibility = {
   text: "Only you",
   detail: "Only you and Admins can read this chat.",
 }
-
-const phoneIconButton =
-  "grid size-11 flex-none place-items-center rounded-control text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
 
 function BenchHeader({
   title,
@@ -95,7 +93,7 @@ function BenchHeader({
           <Link
             to="/chats"
             aria-label="Back to chats"
-            className={phoneIconButton}
+            className={cn(buttonVariants({ size: "icon-touch" }))}
           >
             <ChevronLeftIcon aria-hidden="true" className="size-5" />
           </Link>
@@ -107,16 +105,15 @@ function BenchHeader({
               {visibility.text}
             </span>
           </div>
-          <button
-            type="button"
+          <Button
+            size="icon-touch"
             aria-label="Share"
             aria-describedby={reason === null ? undefined : phoneReasonId}
             disabled={reason !== null}
-            className={phoneIconButton}
             onClick={onShare}
           >
             <ShareIcon aria-hidden="true" className="size-5" />
-          </button>
+          </Button>
           {reason === null ? null : (
             <span id={phoneReasonId} hidden>
               {reason}

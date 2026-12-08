@@ -121,7 +121,6 @@ export function MessageText({
               render={
                 <Button
                   type="button"
-                  variant="ghost"
                   size="icon-xs"
                   aria-label={root ? "Thread actions" : "Comment actions"}
                   className="-mt-0.5 flex-none text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 hover:text-foreground focus-visible:opacity-100 data-popup-open:opacity-100 motion-safe:transition-opacity motion-safe:duration-100 [@media(hover:none)]:opacity-100"

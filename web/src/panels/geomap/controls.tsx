@@ -25,7 +25,6 @@ export function ZoomControls({
   return (
     <>
       <Button
-        variant="outline"
         size="icon-sm"
         aria-label="Zoom in"
         disabled={!canZoomIn}
@@ -34,7 +33,6 @@ export function ZoomControls({
         <PlusIcon />
       </Button>
       <Button
-        variant="outline"
         size="icon-sm"
         aria-label="Zoom out"
         disabled={!canZoomOut}
@@ -43,7 +41,6 @@ export function ZoomControls({
         <MinusIcon />
       </Button>
       <Button
-        variant="outline"
         size="icon-sm"
         aria-label="Reset view"
         disabled={!canReset}
@@ -64,7 +61,6 @@ export function MeasureToggle({
 }) {
   return (
     <Button
-      variant={active ? "secondary" : "outline"}
       size="icon-sm"
       aria-label="Measure"
       aria-pressed={active}

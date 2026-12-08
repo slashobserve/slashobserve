@@ -111,12 +111,7 @@ function RequestIdLine({ id, pane }: { id: string; pane: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <span className="font-mono">Request {shortRequestId(id)}</span>
-      <CopyButton
-        variant="ghost"
-        size="icon-xs"
-        text={id}
-        label="Copy request ID"
-      />
+      <CopyButton size="icon-xs" text={id} label="Copy request ID" />
       {pane ? (
         <Link
           to="/c/$requestId"

@@ -224,7 +224,6 @@ function RowAction({
         render={
           <Button
             type="button"
-            variant="ghost"
             size="icon-xs"
             className="size-5"
             aria-label={label}

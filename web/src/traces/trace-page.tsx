@@ -147,7 +147,6 @@ function TraceForId({ id }: { id: string }) {
     time: <TimeRangeControl value={range} onChange={update} />,
     share: datasource ? (
       <CopyButton
-        variant="ghost"
         size="icon"
         text={appUrl(traceUrl(id, datasource.uid, range, search.span))}
         label="Copy link"
@@ -267,12 +266,7 @@ function TraceHeader({
         {model ? <ModelStats model={model} /> : null}
         <Stat label="Trace">
           <span className="font-mono text-xs">{id.slice(0, 8)}</span>
-          <CopyButton
-            variant="ghost"
-            size="icon-xs"
-            text={id}
-            label="Copy trace id"
-          />
+          <CopyButton size="icon-xs" text={id} label="Copy trace id" />
         </Stat>
       </div>
     </>
@@ -816,7 +810,6 @@ function TraceExplorer({
           download: (
             <Button
               type="button"
-              variant="ghost"
               size="icon"
               aria-label="Download JSON"
               title="Download JSON"

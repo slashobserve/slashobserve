@@ -428,7 +428,6 @@ function AskThread({
         </span>
         <Button
           type="button"
-          variant="ghost"
           size="icon-sm"
           aria-label="Close"
           onClick={closeAsk}

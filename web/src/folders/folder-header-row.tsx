@@ -37,7 +37,6 @@ export function FolderHeaderRow({
     <div className="px-3.5 py-2.5 text-[13px]">
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <Button
-          variant="ghost"
           size="icon-sm"
           aria-expanded={!collapsed}
           aria-label={`${collapsed ? "Expand" : "Collapse"} ${folder.title}`}

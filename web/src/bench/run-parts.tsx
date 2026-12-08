@@ -178,7 +178,6 @@ export function RunTitle({ prompt }: { prompt: string | null }) {
         <CopyButton
           text={prompt}
           label="Copy message"
-          variant="ghost"
           size="icon-xs"
           className="opacity-0 group-focus-within/title:opacity-100 group-hover/title:opacity-100 [@media(hover:none)]:hidden"
         />

@@ -223,7 +223,6 @@ function FindingMenu({
         render={
           <Button
             type="button"
-            variant="ghost"
             size="icon-sm"
             aria-label="Finding actions"
             className="ml-auto text-muted-foreground hover:text-foreground narrow:w-11! narrow:flex-none!"

@@ -161,7 +161,6 @@ export function PublicPage({
               />
             )}
             <Button
-              variant="outline"
               size="icon"
               aria-label="Refresh now"
               onClick={() =>

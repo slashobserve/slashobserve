@@ -51,11 +51,12 @@ function InputGroupButton({
   className,
   type = "button",
   ...props
-}: Omit<React.ComponentProps<typeof Button>, "variant" | "size">) {
+}: Omit<React.ComponentProps<typeof Button>, "variant" | "size" | "type"> & {
+  type?: "button" | "submit" | "reset"
+}) {
   return (
     <Button
       type={type}
-      variant="ghost"
       size="icon-xs"
       className={cn("rounded-[calc(var(--radius-control)-3px)]", className)}
       {...props}

@@ -502,7 +502,6 @@ function RailTabs({
       </TabsList>
       {onClose === undefined ? null : (
         <Button
-          variant="ghost"
           size="icon-sm"
           aria-label="Close"
           onClick={onClose}

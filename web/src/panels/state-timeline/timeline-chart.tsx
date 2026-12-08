@@ -182,7 +182,6 @@ function Pager({
       style={{ height }}
     >
       <Button
-        variant="ghost"
         size="icon-xs"
         aria-label="Previous page"
         disabled={page === 0}
@@ -194,7 +193,6 @@ function Pager({
         Page {page + 1} of {count}
       </span>
       <Button
-        variant="ghost"
         size="icon-xs"
         aria-label="Next page"
         disabled={page === count - 1}

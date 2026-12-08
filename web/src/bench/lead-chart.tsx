@@ -160,7 +160,6 @@ function BrushBar({
       </Button>
       <Button
         type="button"
-        variant="ghost"
         size="icon-xs"
         aria-label="Clear the selected range"
         className="text-muted-foreground"

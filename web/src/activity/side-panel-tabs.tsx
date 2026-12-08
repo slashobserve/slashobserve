@@ -59,12 +59,7 @@ export function SidePanelTabs({
             {tabLabels.activity}
           </TabsTrigger>
         </TabsList>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close panel"
-          onClick={onClose}
-        >
+        <Button size="icon-sm" aria-label="Close panel" onClick={onClose}>
           <XIcon aria-hidden="true" className="size-[15px]" />
         </Button>
       </div>

@@ -38,7 +38,6 @@ export function LinksMenu({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="ghost"
             size="icon-xs"
             className={cn("text-muted-foreground", className)}
             aria-label={

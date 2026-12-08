@@ -149,7 +149,6 @@ export function DashboardRowMenu({
           render={
             <Button
               ref={trigger}
-              variant="ghost"
               size="icon-sm"
               aria-label={`More for ${dashboard.title}`}
             />

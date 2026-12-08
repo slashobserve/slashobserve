@@ -93,7 +93,6 @@ export function SettingsRow({
         <CopyButton
           text={copy}
           label={`Copy ${label}`}
-          variant="outline"
           size="icon-sm"
           className="ml-auto size-7 narrow:size-11"
         />

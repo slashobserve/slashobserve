@@ -973,7 +973,6 @@ const TablePanel: PanelRenderer = ({
             Page {page.page + 1} of {page.pageCount}
           </p>
           <Button
-            variant="ghost"
             size="icon-xs"
             aria-label="Previous page"
             disabled={page.page === 0}
@@ -982,7 +981,6 @@ const TablePanel: PanelRenderer = ({
             <ChevronLeftIcon aria-hidden="true" />
           </Button>
           <Button
-            variant="ghost"
             size="icon-xs"
             aria-label="Next page"
             disabled={page.page >= page.pageCount - 1}

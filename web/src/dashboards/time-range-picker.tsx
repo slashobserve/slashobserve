@@ -349,7 +349,6 @@ export function TimeRangePicker({
         />
       )}
       <Button
-        variant="outline"
         size="icon"
         aria-label="Refresh now"
         onClick={() =>

@@ -61,7 +61,10 @@ export function CopyButton({
       >
         {icon ? (
           copied ? (
-            <CheckIcon aria-hidden="true" />
+            <CheckIcon
+              aria-hidden="true"
+              className="motion-safe:animate-in motion-safe:ease-out motion-safe:animation-duration-(--duration-fast) motion-safe:fade-in-0 motion-safe:zoom-in-75"
+            />
           ) : (
             <CopyIcon aria-hidden="true" />
           )

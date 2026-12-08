@@ -149,7 +149,6 @@ export function EvidenceSheet({
           <SheetClose
             render={
               <Button
-                variant="ghost"
                 size="icon"
                 className="absolute top-5 right-1 z-10 size-11"
               />

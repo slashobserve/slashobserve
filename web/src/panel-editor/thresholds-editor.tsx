@@ -133,7 +133,6 @@ export function ThresholdsEditor({
               }
             />
             <Button
-              variant="ghost"
               size="icon-xs"
               aria-label={`Remove ${word} threshold`}
               disabled={readOnly}

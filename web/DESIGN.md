@@ -758,7 +758,8 @@ A dashed 1.5px border means "suggested, not saved yet". A solid border means sav
 
 Motion is rare and always has a reason: feedback, showing where something came from, making a state change legible, or bridging a change that would otherwise jump.
 Nothing opened by a key moves, and nothing a person sees a hundred times a day moves.
-Hover may change opacity only, in 120ms or less.
+Hover may change opacity only, in 120ms or less; a hover background appears at once.
+A press scales an icon-only button to 0.96, and sinks a labelled button 1px, in 100ms with `--ease-out`.
 
 There are two curves and two speeds.
 `--ease-out` is `cubic-bezier(0.23, 1, 0.32, 1)` and pairs with `--duration-fast`, 150ms, for things that appear.
@@ -777,7 +778,12 @@ No shadows, no bounce.
 ## Components
 
 - **Buttons.** Three types. `button-primary` is the one main action of a page or a card. `button-outline` is every other action. `button-ghost` is for quiet actions in toolbars and rows. `button-danger` is an outline button with error-coloured text. Page actions sit in the top bar on the right. Actions side by side share one type: Add to dashboard and Add to observation are both `button-outline`, and so are Columns and the line drawer's actions.
-- **Icon-only buttons.** A button that shows only an icon carries the shared tooltip with its label. Where a label collapses to an icon the button becomes a 32px square like its neighbours.
+- **Icon-only buttons.** A button that shows only an icon is a `Button` with an `icon` size (`icon` 32px, `icon-sm` 28px, `icon-xs` 24px, `icon-touch` 44px on a phone), which is borderless and unfilled at rest, so it takes no variant.
+  - It shows the `muted` background on hover and on keyboard focus, keeps the solid 2px `ring-ring` focus ring, and presses to `scale(0.96)`.
+  - A pressed toggle or an open menu keeps the `muted` fill and never a border.
+  - It carries the shared tooltip with its label. Its size follows the row it sits in: 32px beside page actions, 28px in a card or a panel, 24px in dense rows.
+  - Where a label collapses to an icon the button becomes a 32px square like its neighbours and loses its border and fill the same way.
+  - A copy button swaps its icon for a check with a short fade and scale. Only the send button keeps an accent fill, through `variant="default"`.
 - **Composer.** One composer everywhere. Plain text is a comment, typing @ picks an agent and starts a run. It always sends with `send-button`, a 28px square accent button with an arrow. When replying, the quoted message sits above the text.
   - Chips, and the selects in the chip row, are all 24px high.
   - The one-line field, the @ button and the send button share one height and one centre line, so a one-line placeholder sits level with both.
