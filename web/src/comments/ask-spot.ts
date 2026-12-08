@@ -3,6 +3,7 @@ import { chipParts, describeAnchor } from "@/conversation/anchor"
 import type { ObserveRequest, RequestSummary } from "@/observe/queries"
 import type { Anchor } from "@/panels/anchors"
 import { isRecord } from "@/lib/parse"
+import { upperFirst } from "@/lib/text"
 
 export type PinTurn = Pick<
   RequestSummary,
@@ -111,10 +112,6 @@ function panelName(panelTitle: string): string {
   return panelTitle === "" ? "Untitled panel" : panelTitle
 }
 
-function capitalized(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 export function askChips(
   panelTitle: string,
   anchor: Anchor | null,
@@ -129,8 +126,8 @@ export function askChips(
     { id: "panel", label: panel },
     {
       id: "anchor",
-      label: capitalized(parts.subject),
-      title: capitalized(describeAnchor(anchor, zone)),
+      label: upperFirst(parts.subject),
+      title: upperFirst(describeAnchor(anchor, zone)),
     },
     ...(parts.shown === null ? [] : [{ id: "shown", label: parts.shown }]),
     ...(parts.window === null

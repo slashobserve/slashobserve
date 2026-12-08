@@ -214,11 +214,13 @@ describe("the dashboard page", () => {
     expect(
       within(panelItems).queryByRole("menuitem", { name: /^Edit/ })
     ).toBeNull()
-    expect(
-      within(panelItems).getByRole("menuitem", {
-        name: "Comment (needs Comment access on this folder)",
-      })
-    ).toHaveAttribute("aria-disabled", "true")
+    const comment = within(panelItems).getByRole("menuitem", {
+      name: "Comment",
+    })
+    expect(comment).toHaveAttribute("aria-disabled", "true")
+    expect(comment).toHaveAccessibleDescription(
+      "Needs Comment access on this folder"
+    )
   })
 })
 
@@ -733,11 +735,13 @@ describe("the panel menu", () => {
       },
     })
     await panelMenu(user, "Errors in prod")
-    expect(
-      await screen.findByRole("menuitem", {
-        name: "Open in Explore (its query is not a log or trace search)",
-      })
-    ).toHaveAttribute("aria-disabled", "true")
+    const explore = await screen.findByRole("menuitem", {
+      name: "Open in Explore",
+    })
+    expect(explore).toHaveAttribute("aria-disabled", "true")
+    expect(explore).toHaveAccessibleDescription(
+      "Its query is not a log or trace search"
+    )
   })
 })
 

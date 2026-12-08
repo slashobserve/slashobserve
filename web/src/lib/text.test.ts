@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest"
 
 import { liveRegionText } from "./live-region"
-import { countText, lowerFirst, nameParts } from "./text"
+import { countText, lowerFirst, nameParts, upperFirst } from "./text"
 import { withoutKeys } from "./without-keys"
+
+describe("upperFirst", () => {
+  it("raises only the first letter", () => {
+    expect(upperFirst("its query is not a search")).toBe(
+      "Its query is not a search"
+    )
+    expect(upperFirst("")).toBe("")
+  })
+})
 
 describe("lowerFirst", () => {
   it.each([
