@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +44,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/livetext"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/public"
@@ -53,6 +55,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/search"
+	"github.com/slashobserve/slashobserve/internal/signals"
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tctest"
@@ -262,6 +265,11 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Logger:   logger,
 	})
 	runs.SavedAgentsWith(savedAgents)
+	searches := savedsearches.New(d.DB, access, registry, linkBase, logger)
+	runs.ObjectsWith(objects.New(slices.Concat(
+		dash.Objects(), obs.Objects(), props.Objects(), answers.Objects(), searches.Objects(),
+		registry.Objects(), signals.New(signals.Deps{Datasources: registry}).Objects(), savedAgents.Objects(),
+	)...))
 	deps := tools.Deps{
 		SavedAgents:    savedAgents,
 		Datasources:    registry,
@@ -274,7 +282,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Folders:        access,
 		Findings:       answers,
 		Observations:   obs,
-		SavedSearches:  savedsearches.New(d.DB, access, registry, linkBase, logger),
+		SavedSearches:  searches,
 		Health:         health.New(health.Deps{DB: d.DB, Runner: runner, Access: access, Links: linkBase, Logger: logger, Job: "dashboard_health"}),
 		StartHealthRun: func(context.Context) {},
 		Annotations:    notes,

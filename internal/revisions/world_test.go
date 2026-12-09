@@ -78,6 +78,7 @@ func newWorldWith(t *testing.T, observe ObserveOptions, opts ...Option) *world {
 	}
 	base := []Option{WithPrincipals(principals), WithAccess(folders.NewAccess(d.DB)), WithBuiltInAgent(), WithClaimSweepEvery(0)}
 	svc := NewService(d.DB, logger, append(base, opts...)...)
+	svc.ObjectsWith(contextObjects(svc))
 	if observe.Provider == "" {
 		observe.Provider, observe.Model = "anthropic", "claude"
 	}

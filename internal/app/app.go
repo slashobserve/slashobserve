@@ -67,6 +67,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	"github.com/slashobserve/slashobserve/internal/news"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/pins"
 	"github.com/slashobserve/slashobserve/internal/placement"
@@ -609,6 +610,11 @@ func Run(ctx context.Context, set extension.Set) error {
 		Logger:              logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	objectKinds := objects.New(slices.Concat(
+		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
+		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
+	)...)
+	revisionsService.ObjectsWith(objectKinds)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
