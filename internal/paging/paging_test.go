@@ -65,6 +65,21 @@ func TestWindowFollowsAnOffsetCursorAndStopsAtTheTotal(t *testing.T) {
 	}
 }
 
+func TestWindowIssuesNoCursorThePagerWouldRefuse(t *testing.T) {
+	t.Parallel()
+	last := paging.Window{Start: paging.MaxOffset - 2, Limit: 2}.Page(paging.MaxOffset + 50)
+	if last.NextCursor == nil {
+		t.Fatal("a window ending exactly at MaxOffset still has a usable cursor")
+	}
+	beyond := paging.Window{Start: paging.MaxOffset - 1, Limit: 2}.Page(paging.MaxOffset + 50)
+	if beyond.NextCursor != nil || beyond.TotalCount != paging.MaxOffset+50 {
+		t.Fatalf("beyond = %+v, want no cursor past MaxOffset", beyond)
+	}
+	if _, err := paging.WindowOf(paging.Request{Limit: 2, Cursor: *last.NextCursor}); err != nil {
+		t.Fatalf("the cursor it issued is refused: %v", err)
+	}
+}
+
 func TestWindowRefusesACursorItDidNotIssue(t *testing.T) {
 	t.Parallel()
 	for _, cursor := range []string{"%%", "YWJj", "bzotMQ", "bzowMQ", "bzoxMDAwMDE"} {

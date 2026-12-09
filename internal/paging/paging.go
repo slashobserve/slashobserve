@@ -106,7 +106,7 @@ func WindowOf(req Request) (Window, error) {
 }
 
 func (w Window) Page(total int) Page {
-	if w.Start+w.Limit >= total {
+	if w.Start+w.Limit >= total || w.Start+w.Limit > MaxOffset {
 		return NewPage("", total)
 	}
 	return NewPage(encodeOffsetCursor(w.Start+w.Limit), total)
