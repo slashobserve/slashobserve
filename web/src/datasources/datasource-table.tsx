@@ -15,6 +15,11 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Pager } from "@/components/pager"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   defaultPageSize,
   offsetPageState,
   searchPageSize,
@@ -30,6 +35,7 @@ import {
   exploreTargets,
   rowLabel,
   sourceLabel,
+  statusExplanation,
   statusOf,
   typeLabel,
   usageLabel,
@@ -188,9 +194,7 @@ function DatasourceGrid({
       autoHeight: true,
       cell: (datasource) => {
         const { tone, text, advice } = statusOf(datasource)
-        const explanation = [datasource.detail, advice]
-          .filter(Boolean)
-          .join(" ")
+        const explanation = statusExplanation(datasource.detail, advice)
         return (
           <div className="flex min-w-0 flex-col gap-0.5 py-2">
             <div className="flex min-w-0">
@@ -199,9 +203,7 @@ function DatasourceGrid({
               </StatusLabel>
             </div>
             {explanation === "" ? null : (
-              <TruncatedText className="pl-[19px] text-xs text-muted-foreground">
-                {explanation}
-              </TruncatedText>
+              <StatusExplanation text={explanation} />
             )}
           </div>
         )
@@ -279,6 +281,24 @@ function DatasourceGrid({
       rowAttributes={(datasource) => ({ "data-uid": datasource.uid })}
       pager={pager}
     />
+  )
+}
+
+function StatusExplanation({ text }: { text: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            className="line-clamp-2 rounded-control pl-[19px] text-xs wrap-anywhere text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring narrow:line-clamp-none"
+          />
+        }
+      >
+        {text}
+      </TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
   )
 }
 
