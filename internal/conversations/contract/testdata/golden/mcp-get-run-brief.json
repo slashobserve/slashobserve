@@ -1,0 +1,70 @@
+{
+  "agent_state": null,
+  "brief": {
+    "build": null,
+    "current": {
+      "conversion": null,
+      "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
+      "number": 1,
+      "spec": {
+        "panels": [
+          {
+            "content": "Checkout notes",
+            "gridPos": {
+              "h": 6,
+              "w": 12,
+              "x": 0,
+              "y": 0
+            },
+            "id": "notes",
+            "title": "Notes",
+            "type": "text"
+          }
+        ],
+        "specVersion": "0",
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "title": "Checkout"
+      },
+      "unverified": {
+        "panels": null,
+        "variables": null
+      }
+    },
+    "datasources": [],
+    "draft": null,
+    "guide": "\u003cthe authoring guide\u003e",
+    "request": {
+      "as_of": null,
+      "attempt": 1,
+      "build_new": false,
+      "context": [],
+      "continue_note": null,
+      "continues": false,
+      "datasource_uids": [],
+      "extra_calls": 0,
+      "from": null,
+      "investigation": false,
+      "mode": "investigate",
+      "panel_id": null,
+      "pointer": {
+        "anchor": null,
+        "block_id": null,
+        "observation_id": null,
+        "thread_ask": true
+      },
+      "prompt": "check the payment errors",
+      "services": [],
+      "source": "investigate",
+      "thread_context": null,
+      "time_zone": null,
+      "to": null,
+      "zone": null
+    },
+    "withheld": false
+  },
+  "build": null,
+  "reason": ""
+}
