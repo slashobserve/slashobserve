@@ -126,7 +126,7 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 		},
 		{name: "workspaces rename refuses a bad id", args: []string{"workspaces", "rename", "x", "Pay"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{name: "workspaces delete refuses a bad id", args: []string{"workspaces", "delete", "x", "--yes"}, code: 2, err: "\"x\" is not a valid id\n"},
-		{name: "members list refuses a bad limit", args: []string{"members", "list", id1, "--limit", "501"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "members list refuses a bad limit", args: []string{"members", "list", id1, "--limit", "251"}, code: 2, err: "--limit must be 1 to 250\n"},
 		{name: "members list refuses a bad id", args: []string{"members", "list", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{
 			name:  "members list reports an unknown workspace",
@@ -151,7 +151,7 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 			code:  1,
 			err:   "this is the workspace's last active Admin; make someone else an Admin first (last_admin)\n",
 		},
-		{name: "install-admins list refuses a bad limit", args: []string{"install-admins", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "install-admins list refuses a bad limit", args: []string{"install-admins", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 250\n"},
 		{name: "install-admins grant refuses a bad id", args: []string{"install-admins", "grant", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{
 			name:  "a single-workspace server has no workspaces routes",

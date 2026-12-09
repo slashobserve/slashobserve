@@ -155,7 +155,7 @@ func TestTeamsAndPeople(t *testing.T) {
 			err:   "Showing 2, and more exist. More: --cursor n, or --all for every page.\n",
 		},
 		{name: "people list says when nobody has signed in", args: []string{"people", "list"}, calls: []call{{req: "GET users?limit=50", reply: `{"users":[],"next_cursor":null}`}}, err: "Nobody has signed in yet\n"},
-		{name: "people list refuses a bad limit", args: []string{"people", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "people list refuses a bad limit", args: []string{"people", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 250\n"},
 		{name: "people list needs a key", bare: true, args: []string{"--server", "{server}", "people", "list"}, code: 1, err: msgSignIn + "\n"},
 		{name: "people list reports a failing read", args: []string{"people", "list"}, calls: []call{{req: "GET users?limit=50", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
 		{name: "people invite invites an email", args: []string{"people", "invite", "new@example.com", "--role", " Viewer "}, calls: []call{{req: "POST invites", body: `{"email":"new@example.com","role":"viewer"}`, status: 201, reply: invite}}, out: "Invited new@example.com as viewer\n" + tab("ID\t"+id2, "Sign-in link\t{server}/login")},
