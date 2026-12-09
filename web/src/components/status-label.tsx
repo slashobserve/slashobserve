@@ -24,7 +24,7 @@ export function StatusIcon({ tone }: { tone: StatusTone }) {
       return (
         <svg
           {...iconProps}
-          className="flex-none stroke-status-ok"
+          className="size-[13px] flex-none stroke-status-ok"
           strokeWidth={2.4}
         >
           <path d="m5 12 5 5 9-10" />
@@ -34,7 +34,7 @@ export function StatusIcon({ tone }: { tone: StatusTone }) {
       return (
         <svg
           {...iconProps}
-          className="flex-none stroke-status-warning"
+          className="size-[13px] flex-none stroke-status-warning"
           strokeWidth={2.2}
         >
           <path d="M12 3 2 20h20L12 3z" />
@@ -45,7 +45,7 @@ export function StatusIcon({ tone }: { tone: StatusTone }) {
       return (
         <svg
           {...iconProps}
-          className="flex-none stroke-status-critical"
+          className="size-[13px] flex-none stroke-status-critical"
           strokeWidth={2.2}
         >
           <circle cx={12} cy={12} r={9} />
@@ -56,7 +56,7 @@ export function StatusIcon({ tone }: { tone: StatusTone }) {
       return (
         <svg
           {...iconProps}
-          className="flex-none stroke-foreground motion-safe:animate-spin"
+          className="size-[13px] flex-none stroke-foreground motion-safe:animate-spin"
           strokeWidth={2.4}
         >
           <path d="M21 12a9 9 0 1 1-6.2-8.6" />
