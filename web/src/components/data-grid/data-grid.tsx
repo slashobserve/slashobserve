@@ -169,7 +169,7 @@ function SortHeader({
         )}
       >
         {headerCell === undefined ? (
-          <span className="truncate">{displayName}</span>
+          <TruncatedText>{displayName}</TruncatedText>
         ) : (
           headerCell()
         )}
