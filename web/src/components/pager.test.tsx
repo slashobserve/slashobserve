@@ -178,6 +178,13 @@ describe("Pager as links", () => {
       "page"
     )
     expect(screen.getByText("201-250 of 1,000 dashboards")).toBeInTheDocument()
+    const nav = screen.getByRole("navigation", { name: "Pagination" })
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => link.hasAttribute("aria-current"))
+        .map((link) => link.getAttribute("aria-label"))
+    ).toEqual(["Page 5"])
     await user.click(screen.getByRole("link", { name: "Next page" }))
   })
 

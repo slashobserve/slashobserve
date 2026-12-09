@@ -121,6 +121,7 @@ function LinkControl({
     <Link
       to="."
       search={navigation.search(control.page, pageSize)}
+      activeOptions={{ exact: true, includeSearch: true }}
       aria-label={control.label}
       aria-current={control.current === true ? "page" : undefined}
       onClick={(event) => {
