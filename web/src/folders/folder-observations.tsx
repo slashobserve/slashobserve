@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
@@ -8,7 +8,8 @@ import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Pager } from "@/components/pager"
-import { defaultPageSize, offsetPageState, type PageSize } from "@/lib/paging"
+import { useButtonPaging } from "@/components/use-button-paging"
+import { offsetPageState } from "@/lib/paging"
 import { observationLink } from "@/lib/links"
 import {
   folderObservationsQuery,
@@ -66,8 +67,7 @@ export function FolderObservations({
 }) {
   const ownHeadingId = useId()
   const headingId = labelledBy ?? ownHeadingId
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState<PageSize>(defaultPageSize)
+  const { page, pageSize, navigation } = useButtonPaging()
   const list = useQuery(folderObservationsQuery(folderId, page, pageSize))
 
   if (list.isError && list.data === undefined) {
@@ -110,14 +110,7 @@ export function FolderObservations({
               noun="observations"
               qualifier=""
               busy={list.isFetching}
-              navigation={{
-                kind: "buttons",
-                onPage: setPage,
-                onPageSize: (size) => {
-                  setPageSize(size)
-                  setPage(1)
-                },
-              }}
+              navigation={navigation}
             />
           }
         />

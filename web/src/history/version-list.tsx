@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Pager } from "@/components/pager"
 import { dashboardSearchFromBack } from "@/dashboards/search"
-import { defaultPageSize, offsetPageState, searchPageSize } from "@/lib/paging"
+import { offsetPageState, pagingOf, pagingSearch } from "@/lib/paging"
 import { formatDateTime, formatRelative } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { dashboardLink } from "@/lib/links"
@@ -186,8 +186,7 @@ export function VersionList({
   onCompare,
   onRestored,
 }: Props) {
-  const page = search.page ?? 1
-  const size = search.page_size ?? defaultPageSize
+  const { page, pageSize: size } = pagingOf(search)
   const query = useQuery(versionPageQuery(dashboardId, page, size))
   const rows = useMemo<Row[]>(
     () =>
@@ -261,10 +260,7 @@ export function VersionList({
                         ...(search.back === undefined
                           ? {}
                           : { back: search.back }),
-                        ...(nextPage > 1 ? { page: nextPage } : {}),
-                        ...(searchPageSize(nextSize) === undefined
-                          ? {}
-                          : { page_size: nextSize }),
+                        ...pagingSearch(nextPage, nextSize),
                       }),
                     }}
                   />

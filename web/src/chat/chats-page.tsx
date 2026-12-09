@@ -22,9 +22,9 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
-  defaultPageSize,
   offsetPageState,
-  searchPageSize,
+  pagingOf,
+  pagingSearch,
   type PageSize,
 } from "@/lib/paging"
 import { roleAtLeast } from "@/lib/roles"
@@ -51,8 +51,7 @@ export function ChatsPage({ search, onSearch }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const admin = roleAtLeast(principal.role, "admin")
   const everyone = admin && search.scope === "all"
-  const page = search.page ?? 1
-  const size = search.page_size ?? defaultPageSize
+  const { page, pageSize: size } = pagingOf(search)
   const filtered = search.q !== undefined || search.dashboard !== undefined
   const { chats, query } = useChats(
     {
@@ -202,10 +201,7 @@ function ChatsPager({
             ? {}
             : { dashboard: search.dashboard }),
           ...(search.scope === undefined ? {} : { scope: search.scope }),
-          ...(nextPage > 1 ? { page: nextPage } : {}),
-          ...(searchPageSize(nextSize) === undefined
-            ? {}
-            : { page_size: nextSize }),
+          ...pagingSearch(nextPage, nextSize),
         }),
       }}
     />

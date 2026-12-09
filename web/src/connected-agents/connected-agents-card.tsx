@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react"
+import type { ReactElement } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
@@ -7,8 +7,9 @@ import { instanceQuery } from "@/api/instance"
 import { RelativeTime } from "@/components/relative-time"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Pager } from "@/components/pager"
+import { useButtonPaging } from "@/components/use-button-paging"
 import { Skeleton } from "@/components/ui/skeleton"
-import { defaultPageSize, offsetPageState, type PageSize } from "@/lib/paging"
+import { offsetPageState } from "@/lib/paging"
 import { CodeSnippet } from "@/service-accounts/code-snippet"
 import {
   SettingsCard,
@@ -69,24 +70,10 @@ function ConnectSnippet() {
   )
 }
 
-function usePaging() {
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState<PageSize>(defaultPageSize)
-  return {
-    page,
-    pageSize,
-    onPage: setPage,
-    onPageSize: (size: PageSize) => {
-      setPageSize(size)
-      setPage(1)
-    },
-  }
-}
-
-type Paging = ReturnType<typeof usePaging>
+type Paging = ReturnType<typeof useButtonPaging>
 
 function MyAgentsCards() {
-  const paging = usePaging()
+  const paging = useButtonPaging()
   const query = useMyGrants(paging.page, paging.pageSize)
   const title = "Your connected agents"
   if (query.isError && query.data === undefined) {
@@ -146,7 +133,7 @@ function MyAgentsCards() {
 }
 
 export function EveryonesAgentsCard() {
-  const paging = usePaging()
+  const paging = useButtonPaging()
   const query = useAllGrants(paging.page, paging.pageSize)
   const title = "Everyone's connected agents"
   if (query.isError && query.data === undefined) {
@@ -203,11 +190,7 @@ function GrantsPager({
         noun="agents"
         qualifier=""
         busy={query.isFetching}
-        navigation={{
-          kind: "buttons",
-          onPage: paging.onPage,
-          onPageSize: paging.onPageSize,
-        }}
+        navigation={paging.navigation}
       />
     </div>
   )

@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { pageSearch, type ListSearch } from "@/dashboards/list-filters"
 import { dashboardLink } from "@/lib/links"
-import { defaultPageSize, offsetPageState, searchPageSize } from "@/lib/paging"
+import { offsetPageState, pagingOf, searchPageSize } from "@/lib/paging"
 import { useAgentInfo } from "@/observe/queries"
 
 import { repairsQuery, useRequestRepairs, type RepairsQueued } from "./queries"
@@ -53,8 +53,7 @@ export function RepairQueue({
   folderId: string | null
   search: ListSearch
 }) {
-  const page = search.page ?? 1
-  const pageSize = search.page_size ?? defaultPageSize
+  const { page, pageSize } = pagingOf(search)
   const agent = useAgentInfo()
   const agentAvailable = agent.data?.available ?? false
   const list = useQuery(repairsQuery(folderId, page, pageSize))
