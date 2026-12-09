@@ -278,10 +278,10 @@ function FieldRow({
   )
   return (
     <div className="group grid min-h-7 grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-start gap-x-3 py-0.5">
-      <dt className="font-mono [overflow-wrap:anywhere] text-muted-foreground">
+      <dt className="py-1 font-mono [overflow-wrap:anywhere] text-muted-foreground">
         <BreakableName name={name} />
       </dt>
-      <dd className="font-mono [overflow-wrap:anywhere] whitespace-pre-wrap">
+      <dd className="py-1 font-mono [overflow-wrap:anywhere] whitespace-pre-wrap">
         {value}
       </dd>
       <dd className="flex gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
