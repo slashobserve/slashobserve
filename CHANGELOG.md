@@ -31,6 +31,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Tabs and segmented switches share one look, with inner corners that follow the track's, and icon-only buttons have no border.
 - The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
+- A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
 
 ### Fixed
 

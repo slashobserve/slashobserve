@@ -42,6 +42,13 @@ describe("field errors", () => {
     focusFirstInvalid(container)
     await waitFor(() => expect(screen.getByLabelText("Second")).toHaveFocus())
   })
+
+  it("keeps the error colour on the focus ring of an invalid field", () => {
+    render(<Form message="Too long" />)
+    const { className } = screen.getByLabelText("Second")
+    expect(className).toContain("aria-invalid:focus-visible:ring-destructive")
+    expect(className).not.toContain("aria-invalid:focus-visible:ring-ring")
+  })
 })
 
 describe("useDisabledReason", () => {
