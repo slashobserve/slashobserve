@@ -43,6 +43,7 @@ type observationEnvelope struct {
 type observationListBody struct {
 	Observations []observationRow `json:"observations"`
 	NextCursor   *string          `json:"next_cursor"`
+	TotalCount   *int             `json:"total_count"`
 }
 
 type rcaEnvelope struct {
@@ -488,22 +489,22 @@ func (a *app) observationListCommand() *cobra.Command {
 			if title != "" {
 				query.Set("q", title)
 			}
-			return a.observationList(cmd, query, page.all)
+			return a.observationList(cmd, query, page)
 		},
 	}
-	addPageFlags(cmd, &page, maxObservationPage)
+	addNumberedPageFlags(cmd, &page, maxObservationPage)
 	cmd.Flags().StringVar(&folder, "folder", "", "only observations in this folder id")
 	cmd.Flags().StringVar(&state, "state", "", "only open or resolved observations")
 	cmd.Flags().StringVar(&title, "title", "", "only observations whose title contains this text, ignoring case")
 	return cmd
 }
 
-func (a *app) observationList(cmd *cobra.Command, query url.Values, all bool) error {
+func (a *app) observationList(cmd *cobra.Command, query url.Values, paging pageOptions) error {
 	c, err := a.newClient()
 	if err != nil {
 		return err
 	}
-	data, err := c.getPages(cmd.Context(), "observations", query, all)
+	data, err := c.getPages(cmd.Context(), "observations", query, paging.all)
 	if err != nil {
 		return err
 	}
@@ -514,7 +515,7 @@ func (a *app) observationList(cmd *cobra.Command, query url.Values, all bool) er
 			rows = append(rows, []string{text(o.ID), text(o.Title), text(o.State), when(o.UpdatedAt)})
 		}
 		out.table([]string{"ID", "TITLE", "STATE", "UPDATED"}, rows)
-		pageFooter(out, len(page.Observations), nil, page.NextCursor)
+		paging.footer(out, len(page.Observations), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

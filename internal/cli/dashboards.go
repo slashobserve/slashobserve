@@ -97,6 +97,7 @@ type dashboardWithVersion struct {
 type versionList struct {
 	Versions   []versionMeta `json:"versions"`
 	NextCursor *string       `json:"next_cursor"`
+	TotalCount *int          `json:"total_count"`
 }
 
 func (a *app) dashboardsCommand() *cobra.Command {
@@ -117,7 +118,7 @@ func (a *app) listCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE:  a.runList,
 	}
-	addPageFlags(cmd, &a.list, maxDashboardPage)
+	addNumberedPageFlags(cmd, &a.list, maxDashboardPage)
 	cmd.Flags().StringVar(&a.listOrder, "order", "", "updated (default), views (most opened in the last 30 days first) or name (by title)")
 	cmd.Flags().BoolVar(&a.excludeAudit, "exclude-audit", false, "leave out the dashboards in the built-in Audit folder")
 	return cmd
@@ -152,7 +153,7 @@ func (a *app) runList(cmd *cobra.Command, _ []string) error {
 			rows = append(rows, []string{text(d.ID), text(d.Title), strconv.Itoa(d.LatestVersion), strconv.Itoa(d.ViewCount), when(d.UpdatedAt), text(d.UpdatedBy.Name), text(d.Folder.Title)})
 		}
 		out.table([]string{"ID", "TITLE", "VERSION", "VIEWS", "UPDATED", "UPDATED BY", "FOLDER"}, rows)
-		pageFooter(out, len(page.Dashboards), page.TotalCount, page.NextCursor)
+		a.list.footer(out, len(page.Dashboards), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }
@@ -294,7 +295,7 @@ func (a *app) versionsCommand() *cobra.Command {
 		Args:  exactArgs(1, "one dashboard id"),
 		RunE:  a.runVersions,
 	}
-	addPageFlags(cmd, &a.versions, maxDashboardPage)
+	addNumberedPageFlags(cmd, &a.versions, maxDashboardPage)
 	return cmd
 }
 
@@ -325,7 +326,7 @@ func (a *app) runVersions(cmd *cobra.Command, args []string) error {
 			rows = append(rows, []string{strconv.Itoa(v.Version), parent, text(v.Actor.Label), when(v.CreatedAt), text(v.Summary)})
 		}
 		out.table([]string{"VERSION", "PARENT", "AUTHOR", "CREATED", "SUMMARY"}, rows)
-		pageFooter(out, len(page.Versions), nil, page.NextCursor)
+		a.versions.footer(out, len(page.Versions), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

@@ -47,6 +47,7 @@ type chatOwnerRow struct {
 type chatListBody struct {
 	Chats      []chatRow `json:"chats"`
 	NextCursor *string   `json:"next_cursor"`
+	TotalCount *int      `json:"total_count"`
 }
 
 type chatDetailBody struct {
@@ -117,12 +118,12 @@ func (a *app) chatsListCommand() *cobra.Command {
 					header = []string{"ID", "OWNER", "PINNED", "LAST TURN", "TURNS", "ASKED", "DASHBOARD", "TITLE"}
 				}
 				out.table(header, rows)
-				pageFooter(out, len(list.Chats), nil, list.NextCursor)
+				page.footer(out, len(list.Chats), list.TotalCount, list.NextCursor)
 				return nil
 			})
 		},
 	}
-	addPageFlags(cmd, &page, maxChatPage)
+	addNumberedPageFlags(cmd, &page, maxChatPage)
 	flags := cmd.Flags()
 	flags.StringVar(&opts.scope, "scope", "", "mine (default) or all, every person's chats, which needs the Admin role")
 	flags.StringVar(&opts.query, "q", "", "keep chats whose title or any prompt contains this text")

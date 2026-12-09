@@ -483,7 +483,7 @@ observe audit search --query 'outcome:denied' --follow
 ```
 
 It prints the matching events recorded from now on until you press Ctrl-C, and `--json` prints each as one JSON line.
-`--follow` cannot be combined with `--all`, `--cursor`, `--limit`, `--from` or `--to`.
+`--follow` cannot be combined with `--all`, `--cursor`, `--page`, `--limit`, `--from` or `--to`.
 When the connection drops, the CLI reconnects from the last event it printed.
 The stream has no MCP tool of its own.
 An agent calls `search_audit_events` again to read new events.

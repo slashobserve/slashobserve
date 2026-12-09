@@ -24,7 +24,7 @@ func TestDashboardsCommands(t *testing.T) {
 			args:  []string{"dashboards", "list", "--order", "views", "--exclude-audit", "--limit", "2"},
 			calls: []call{{req: "GET dashboards?exclude_audit=true&limit=2&order=views", reply: `{"dashboards":[` + listRow + `],"next_cursor":"c2","total_count":5}`}},
 			out:   tab(listHeader, listLine),
-			err:   "Showing 1 of 5. More: --cursor c2, or --all for every page.\n",
+			err:   "Page 1 of 3 (5 total)\n",
 		},
 		{
 			name: "list --all follows every cursor and prints one table",
@@ -149,9 +149,9 @@ func TestDashboardsCommands(t *testing.T) {
 		{
 			name:  "versions lists parents and a footer",
 			args:  []string{"dashboards", "versions", id1, "--limit", "1"},
-			calls: []call{{req: "GET dashboards/" + id1 + "/versions?limit=1", reply: `{"versions":[{"version":2,"parent_version":1,"summary":"Tune","actor":{"label":"Ada"},"created_at":"` + at1 + `"},{"version":1,"summary":"Create"}],"next_cursor":"n"}`}},
+			calls: []call{{req: "GET dashboards/" + id1 + "/versions?limit=1", reply: `{"versions":[{"version":2,"parent_version":1,"summary":"Tune","actor":{"label":"Ada"},"created_at":"` + at1 + `"},{"version":1,"summary":"Create"}],"next_cursor":"n","total_count":2}`}},
 			out:   tab("VERSION\tPARENT\tAUTHOR\tCREATED\tSUMMARY", "2\t1\tAda\t2026-01-02T03:04Z\tTune", "1\t-\tx\t2026-01-02T03:04Z\tCreate"),
-			err:   "Showing 2, and more exist. More: --cursor n, or --all for every page.\n",
+			err:   "Page 1 of 2 (2 total)\n",
 		},
 		{name: "versions refuses a bad limit", args: []string{"dashboards", "versions", id1, "--limit", "0"}, code: 2, err: "--limit must be 1 to 200\n"},
 		{name: "delete needs --yes", args: []string{"dashboards", "delete", id1}, code: 2, err: "deleting " + id1 + " removes it with every version, comment and agent request for everyone and cannot be undone; rerun with --yes\n"},

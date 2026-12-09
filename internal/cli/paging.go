@@ -28,23 +28,38 @@ const (
 )
 
 type pageOptions struct {
-	limit    int
-	maxLimit int
-	cursor   string
-	all      bool
+	limit     int
+	maxLimit  int
+	cursor    string
+	all       bool
+	page      int
+	pageGiven func() bool
 }
 
 func addPageFlags(cmd *cobra.Command, opts *pageOptions, maxLimit int) {
 	opts.maxLimit = maxLimit
-	cmd.Flags().IntVar(&opts.limit, "limit", defaultPageSize, fmt.Sprintf("rows per page, 1 to %d", maxLimit))
+	if opts.limit == 0 {
+		opts.limit = defaultPageSize
+	}
+	cmd.Flags().IntVar(&opts.limit, "limit", opts.limit, fmt.Sprintf("rows per page, 1 to %d", maxLimit))
 	cmd.Flags().StringVar(&opts.cursor, "cursor", "", "continue from the next_cursor a page ended with")
 	cmd.Flags().BoolVar(&opts.all, "all", false, "read every page and print them as one list")
+}
+
+func addNumberedPageFlags(cmd *cobra.Command, opts *pageOptions, maxLimit int) {
+	addPageFlags(cmd, opts, maxLimit)
+	flags := cmd.Flags()
+	flags.IntVar(&opts.page, "page", 0, "page number from 1, counted in --limit rows; cannot be combined with --cursor or --all")
+	opts.pageGiven = func() bool { return flags.Changed("page") }
 }
 
 func (o pageOptions) query() url.Values {
 	query := url.Values{"limit": {strconv.Itoa(o.limit)}}
 	if o.cursor != "" {
 		query.Set("cursor", o.cursor)
+	}
+	if o.page > 0 {
+		query.Set("offset", strconv.Itoa((o.page-1)*o.limit))
 	}
 	return query
 }
@@ -56,7 +71,23 @@ func (o pageOptions) check() error {
 	if o.all && o.cursor != "" {
 		return usagef("--all reads every page from the start, so it cannot be combined with --cursor")
 	}
+	if o.pageGiven != nil && o.pageGiven() {
+		if o.page < 1 {
+			return usagef("--page must be 1 or more")
+		}
+		if o.cursor != "" || o.all {
+			return usagef("--page counts from the first row, so it cannot be combined with --cursor or --all")
+		}
+	}
 	return nil
+}
+
+func (o pageOptions) footer(out *output, shown int, total *int, next *string) {
+	if total == nil || o.limit < 1 || o.all || o.cursor != "" {
+		pageFooter(out, shown, total, next)
+		return
+	}
+	out.notice("Page %d of %d (%d total)", max(o.page, 1), max(1, (*total+o.limit-1)/o.limit), *total)
 }
 
 func (c *client) getEveryPage(ctx context.Context, path string) ([]byte, error) {

@@ -55,6 +55,7 @@ type savedSearchRow struct {
 type savedSearchListBody struct {
 	SavedSearches []savedSearchRow `json:"saved_searches"`
 	NextCursor    *string          `json:"next_cursor"`
+	TotalCount    *int             `json:"total_count"`
 }
 
 var searchFlagKinds = []struct {
@@ -105,7 +106,7 @@ func (a *app) savedSearchesListCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE:  a.runSavedSearchesList,
 	}
-	addPageFlags(cmd, &a.savedSearchList.pageOptions, maxSavedSearchPage)
+	addNumberedPageFlags(cmd, &a.savedSearchList.pageOptions, maxSavedSearchPage)
 	cmd.Flags().StringVar(&a.savedSearchList.kind, "kind", "", "only searches of this kind: logs, traces or metrics")
 	cmd.Flags().StringVar(&a.savedSearchList.folder, "folder", "", "only searches saved in this folder id")
 	return cmd
@@ -153,7 +154,7 @@ func (a *app) runSavedSearchesList(cmd *cobra.Command, _ []string) error {
 			rows = append(rows, []string{text(s.ID), text(s.Kind), text(s.Title), text(s.Folder.Title), text(s.DatasourceUID), when(s.UpdatedAt)})
 		}
 		out.table([]string{"ID", "KIND", "TITLE", "FOLDER", "DATASOURCE", "UPDATED"}, rows)
-		pageFooter(out, len(page.SavedSearches), nil, page.NextCursor)
+		a.savedSearchList.footer(out, len(page.SavedSearches), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

@@ -35,6 +35,7 @@ type personView struct {
 type personList struct {
 	Users      []personView `json:"users"`
 	NextCursor *string      `json:"next_cursor"`
+	TotalCount *int         `json:"total_count"`
 }
 
 func (p personView) status() string {
@@ -47,6 +48,7 @@ func (p personView) status() string {
 type inviteList struct {
 	Invites    []inviteView `json:"invites"`
 	NextCursor *string      `json:"next_cursor"`
+	TotalCount *int         `json:"total_count"`
 }
 
 func (a *app) peopleCommand() *cobra.Command {
@@ -68,7 +70,7 @@ func (a *app) peopleListCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE:  a.runPeopleList,
 	}
-	addPageFlags(cmd, &a.people.page, maxPeoplePage)
+	addNumberedPageFlags(cmd, &a.people.page, maxPeoplePage)
 	return cmd
 }
 
@@ -92,7 +94,7 @@ func (a *app) peopleInvitesCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE:  a.runPeopleInvites,
 	}
-	addPageFlags(cmd, &a.people.page, maxPeoplePage)
+	addNumberedPageFlags(cmd, &a.people.page, maxPeoplePage)
 	return cmd
 }
 
@@ -152,7 +154,7 @@ func (a *app) runPeopleList(cmd *cobra.Command, _ []string) error {
 			rows = append(rows, []string{text(p.ID), text(p.Name), text(p.Email), text(p.Role), p.status(), when(p.LastSeenAt)})
 		}
 		out.table([]string{"ID", "NAME", "EMAIL", "ROLE", "STATUS", "LAST ACTIVE"}, rows)
-		pageFooter(out, len(page.Users), nil, page.NextCursor)
+		a.people.page.footer(out, len(page.Users), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }
@@ -180,7 +182,7 @@ func (a *app) runPeopleInvites(cmd *cobra.Command, _ []string) error {
 			rows = append(rows, []string{text(i.ID), text(i.Email), text(i.Role), text(i.InvitedBy), when(i.CreatedAt)})
 		}
 		out.table([]string{"ID", "EMAIL", "ROLE", "INVITED BY", "INVITED"}, rows)
-		pageFooter(out, len(page.Invites), nil, page.NextCursor)
+		a.people.page.footer(out, len(page.Invites), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }
