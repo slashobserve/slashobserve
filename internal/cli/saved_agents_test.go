@@ -46,9 +46,9 @@ func TestSavedAgents(t *testing.T) {
 		{
 			name:  "list prints the saved agents",
 			args:  []string{"agents", "list", "--state", "active", "--limit", "1"},
-			calls: []call{{req: "GET saved-agents?limit=1&state=active", reply: `{"saved_agents":[` + agent("") + `],"next_cursor":"n"}`}},
+			calls: []call{{req: "GET saved-agents?limit=1&state=active", reply: `{"saved_agents":[` + agent("") + `],"next_cursor":"n","total_count":3}`}},
 			out:   tab("ID\tNAME\tOWNER\tSTATE\tUPDATED", id1+"\tCheckout\tbot\tactive\t2026-01-02T03:04Z"),
-			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+			err:   "Page 1 of 3 (3 total). Next: --page 2.\n",
 		},
 		{name: "list refuses an unknown state", args: []string{"agents", "list", "--state", "x"}, code: 2, err: "--state must be active, paused, paused_budget, paused_admin or stopped_lost_access, not \"x\"\n"},
 		{name: "list refuses a bad limit", args: []string{"agents", "list", "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},

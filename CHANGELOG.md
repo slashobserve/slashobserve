@@ -9,6 +9,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Changed
 
+- The `observe` list commands with numbered pages take `--page N` and print "Page N of M (T total)", and the chats, dashboard versions, saved agents and saved searches MCP tools return `total_count`.
 - The dashboards list's health check moved to the top bar as **Check now** with the time of the last check, and the row under it shows only when a check found something.
 - Settings holds only the workspace's settings: General, Sign-in, Agents and models, Outbound access, Grafana, Webhooks and About this server. Appearance, Home dashboard and Connected agents moved to **Preferences** in the account menu, and the old section addresses still open their new place.
 - Every count in the web UI is one `Count` chip: tab, filter, heading and button counts and the inbox bell share one size, colour and position.

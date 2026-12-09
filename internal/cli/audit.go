@@ -68,6 +68,7 @@ type auditEvent struct {
 type auditEventList struct {
 	Events     []auditEvent `json:"events"`
 	NextCursor *string      `json:"next_cursor"`
+	TotalCount *int         `json:"total_count"`
 	Warnings   []string     `json:"warnings"`
 }
 
@@ -158,14 +159,14 @@ func (o auditOptions) window() url.Values {
 
 func (a *app) auditSearchCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "search [--query <filter>] [--from <time>] [--to <time>] [--limit N] [--cursor C | --all | --follow] [--install]",
+		Use:   "search [--query <filter>] [--from <time>] [--to <time>] [--limit N] [--page N | --cursor C | --all | --follow] [--install]",
 		Short: "List the matching audit events, newest first",
 		Long:  "search prints one line per event: when, who, through what, the action, how it ended and its target.\nPages never repeat or skip an event, even while new ones are recorded; --cursor keeps the window of the first page.\nWith --follow it prints the matching events recorded from now on, in the order they committed, until Ctrl-C; with --json each is one JSON line.\nWhen the connection drops it reconnects from the last event it printed and prints every matching event committed since then whose time is at most 10 minutes before that event; it stops with an error when that event is more than 24 hours old, so read the gap with search --from.",
 		Args:  noArgs,
 		RunE:  a.runAuditSearch,
 	}
 	a.auditWindowFlags(cmd)
-	addPageFlags(cmd, &a.audit.page, maxAuditPage)
+	addNumberedPageFlags(cmd, &a.audit.page, maxAuditPage)
 	cmd.Flags().BoolVar(&a.audit.follow, "follow", false, "print new matching events until Ctrl-C")
 	a.auditInstallFlag(cmd)
 	return cmd
@@ -187,8 +188,8 @@ func (a *app) auditRead(ctx context.Context, path string, read func(context.Cont
 }
 
 func (a *app) followAudit(cmd *cobra.Command) error {
-	if a.audit.page.all || a.audit.page.cursor != "" || a.audit.from != "" || a.audit.to != "" || cmd.Flags().Changed("limit") {
-		return usagef("--follow prints the events recorded from now on, so it cannot be combined with --all, --cursor, --limit, --from or --to")
+	if a.audit.page.all || a.audit.page.cursor != "" || cmd.Flags().Changed("page") || a.audit.from != "" || a.audit.to != "" || cmd.Flags().Changed("limit") {
+		return usagef("--follow prints the events recorded from now on, so it cannot be combined with --all, --cursor, --page, --limit, --from or --to")
 	}
 	c, err := a.newClient()
 	if err != nil {
@@ -264,7 +265,7 @@ func (a *app) runAuditSearch(cmd *cobra.Command, _ []string) error {
 			return nil
 		}
 		out.table(auditHeaders, auditRows(page.Events))
-		pageFooter(out, len(page.Events), nil, page.NextCursor)
+		a.audit.page.footer(out, len(page.Events), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

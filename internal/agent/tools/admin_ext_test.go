@@ -56,6 +56,7 @@ func TestAdminOnlyToolsReadTheAuditTrailAndHealth(t *testing.T) {
 		found = w.ok(w.admin, "search_audit_events", map[string]any{"query": "action:folder.create"})
 		return len(found.list("events")) == 1
 	})
+	wantTotalCount(t, found, 1)
 	event := found.list("events")[0].(map[string]any)
 	wantIn(t, w.ok(w.admin, "get_audit_event", map[string]any{"id": event["id"]}), `"action":"folder.create"`)
 	wantCode(t, w.call(w.admin, "get_audit_event", map[string]any{"id": unknownID}), "not_found")

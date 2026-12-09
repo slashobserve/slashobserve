@@ -74,9 +74,9 @@ func TestWebhooks(t *testing.T) {
 		{
 			name:  "deliveries lists the attempts",
 			args:  []string{"webhooks", "deliveries", id1, "--limit", "2", "--cursor", "c"},
-			calls: []call{{req: "GET webhooks/" + id1 + "/deliveries?cursor=c&limit=2", reply: `{"deliveries":[` + delivery(`,"status_code":500,"outcome":"failed","error_code":"status"`) + `],"next_cursor":"n"}`}},
+			calls: []call{{req: "GET webhooks/" + id1 + "/deliveries?cursor=c&limit=2", reply: `{"deliveries":[` + delivery(`,"status_code":500,"outcome":"failed","error_code":"status"`) + `],"next_cursor":"n","total_count":9}`}},
 			out:   tab("WHEN\tEVENT\tOUTCOME\tSTATUS\tDURATION\tERROR", "2026-01-02T03:04Z\trun.failed\tfailed\t500\t12 ms\tstatus"),
-			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+			err:   "Showing 1 of 9. More: --cursor n, or --all for every page.\n",
 		},
 		{name: "deliveries says when there are none", args: []string{"webhooks", "deliveries", id1}, calls: []call{{req: "GET webhooks/" + id1 + "/deliveries?limit=20", reply: `{"deliveries":[],"next_cursor":null}`}}, err: "No deliveries yet\n"},
 		{name: "deliveries refuses a bad limit", args: []string{"webhooks", "deliveries", id1, "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},

@@ -81,6 +81,8 @@ func TestPersonStateToolsPinHomeAndSaveSearches(t *testing.T) {
 	wantCode(t, w.call(w.viewer, "save_search", map[string]any{"kind": "metrics", "title": "Up", "datasource": "nope", "query": "x"}), "invalid_request")
 	if o := w.ok(w.viewer, "list_saved_searches", map[string]any{"kind": "metrics"}); len(o.list("saved_searches")) != 1 {
 		t.Errorf("list_saved_searches = %s", o.raw)
+	} else {
+		wantTotalCount(t, o, 1)
 	}
 	w.ok(w.viewer, "update_saved_search", map[string]any{"id": sid, "query": "vector(2)"})
 	wantCode(t, w.call(w.editor, "update_saved_search", map[string]any{"id": sid, "query": "vector(3)"}), "not_found")

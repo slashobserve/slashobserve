@@ -51,10 +51,16 @@ A list route pages with these rules:
 | Item | Rule |
 | --- | --- |
 | `limit` | An integer from 1 up to a maximum the route documents. |
+| `offset` | How many rows to skip, from 0 to 100000, for numbered pages. |
 | `cursor` | The `next_cursor` of the previous page, unchanged. |
 | `next_cursor` | `null` on the last page. |
+| `total_count` | How many rows match the request's filters, whatever `limit`, `offset` and `cursor` say. |
+| `offset` with `cursor` | `400 invalid_request`. |
 | A `limit` out of range | `400 invalid_request`. |
 | A cursor the server does not recognize | `400 invalid_request`. |
+
+Only the routes that document `offset` and `total_count` take and answer them.
+`GET /api/v1/dashboards` is one of them, and its `offset` page `N` of size `limit` starts at `(N - 1) * limit`.
 
 ## Caching
 
@@ -168,7 +174,7 @@ A script that must not act on an ignored parameter should fail when the header i
    It is `null` on the last page.
 3. Send the value back unchanged as `cursor` to read the next page.
 
-The `observe` command line follows cursors with `--all`; see [the command line](../use/cli.md#lists-and-paging).
+The `observe` command line follows cursors with `--all` and reads numbered pages with `--page`; see [the command line](../use/cli.md#lists-and-paging).
 
 ## Save a panel as a service account
 
@@ -179,6 +185,6 @@ A rejected panel answers `422 invalid_spec` with `issues` that name the failing 
 
 ## See also
 
-- [The command line](../use/cli.md#lists-and-paging) follows cursors with `--all`.
+- [The command line](../use/cli.md#lists-and-paging) follows cursors with `--all` and reads numbered pages with `--page`.
 - [Configuration](configuration.md#testing-only) lists `SLASHOBSERVE_API_CONTRACT_CHECK`.
 - [Run several workspaces](../operate/workspaces.md) turns on the mode that gives each workspace a base.

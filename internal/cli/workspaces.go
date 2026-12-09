@@ -51,6 +51,7 @@ type memberView struct {
 type memberList struct {
 	Members    []memberView `json:"members"`
 	NextCursor *string      `json:"next_cursor"`
+	TotalCount *int         `json:"total_count"`
 }
 
 type installUserView struct {
@@ -67,6 +68,7 @@ type installUserView struct {
 type installUserList struct {
 	Users      []installUserView `json:"users"`
 	NextCursor *string           `json:"next_cursor"`
+	TotalCount *int              `json:"total_count"`
 }
 
 func (u installUserView) installAdmin() string {
@@ -238,7 +240,7 @@ func (a *app) membersCommand() *cobra.Command {
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	list := &cobra.Command{Use: "list <workspace-id>", Short: "List a workspace's members, earliest first", Args: exactArgs(1, "one workspace id"), RunE: a.runMembersList}
-	addPageFlags(list, &a.workspaces.page, maxPeoplePage)
+	addNumberedPageFlags(list, &a.workspaces.page, maxPeoplePage)
 	set := &cobra.Command{
 		Use:     "set <workspace-id> <user-id> --role <role>",
 		Short:   "Add a person to a workspace, or change their role in it",
@@ -284,7 +286,7 @@ func (a *app) runMembersList(cmd *cobra.Command, args []string) error {
 			rows = append(rows, []string{text(m.ID), text(m.Name), text(m.Email), m.role(), text(m.State), when(m.JoinedAt)})
 		}
 		out.table([]string{"ID", "NAME", "EMAIL", "ROLE", "STATE", "JOINED"}, rows)
-		pageFooter(out, len(page.Members), nil, page.NextCursor)
+		a.workspaces.page.footer(out, len(page.Members), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }
@@ -354,7 +356,7 @@ func (a *app) installAdminsCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE:  a.runInstallAdminsList,
 	}
-	addPageFlags(list, &a.workspaces.page, maxPeoplePage)
+	addNumberedPageFlags(list, &a.workspaces.page, maxPeoplePage)
 	cmd.AddCommand(
 		list,
 		&cobra.Command{Use: "grant <user-id>", Short: "Make a person an install Admin", Args: exactArgs(1, "one user id"), RunE: a.installAdminRun(http.MethodPut, "%s is an install Admin")},
@@ -380,7 +382,7 @@ func (a *app) runInstallAdminsList(cmd *cobra.Command, _ []string) error {
 			rows = append(rows, []string{text(u.ID), text(u.Name), text(u.Email), text(u.State), u.installAdmin(), strconv.Itoa(u.WorkspaceCount), when(u.CreatedAt)})
 		}
 		out.table([]string{"ID", "NAME", "EMAIL", "STATE", "INSTALL ADMIN", "WORKSPACES", "FIRST SIGN-IN"}, rows)
-		pageFooter(out, len(page.Users), nil, page.NextCursor)
+		a.workspaces.page.footer(out, len(page.Users), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

@@ -76,6 +76,7 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 
 	chats := w.ok(w.editor, "list_chats", nil)
 	wantIn(t, chats, chat)
+	wantTotalCount(t, chats, len(chats.list("chats")))
 	wantIn(t, w.ok(w.editor, "get_chat", map[string]any{"id": chat}), `"turns"`)
 	scoped := w.ok(w.editor, "set_chat_scope", map[string]any{"id": chat, "datasource_uids": []string{"prom"}})
 	wantIn(t, scoped, `"prom"`)

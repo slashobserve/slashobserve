@@ -19,7 +19,7 @@ const (
 	defaultListChats = 20
 	maxListChats     = 50
 
-	descListChats = "List your chats with the built-in agent, pinned ones first and then the one most recently asked in, 20 per page by default; scope all orders them by last turn only. A chat is the run of requests one person sent about one thing; its owner and Admins read it, nobody else. scope all lists every person's chats, Admin only. Keep chats about a dashboard_id or an observation_id, pinned or unpinned ones, or those whose title or any prompt contains q. Each has its id, title, owner, read_only, dashboard_id, dashboard_title (null when you cannot see that dashboard), observation_id, pinned_at, created_at, last_turn_at, how many turns it has and its last turn. Read one with get_chat{chat_next_turn}. Page with next_cursor."
+	descListChats = "List your chats with the built-in agent, pinned ones first and then the one most recently asked in, 20 per page by default; scope all orders them by last turn only. A chat is the run of requests one person sent about one thing; its owner and Admins read it, nobody else. scope all lists every person's chats, Admin only. Keep chats about a dashboard_id or an observation_id, pinned or unpinned ones, or those whose title or any prompt contains q. Each has its id, title, owner, read_only, dashboard_id, dashboard_title (null when you cannot see that dashboard), observation_id, pinned_at, created_at, last_turn_at, how many turns it has and its last turn. Read one with get_chat{chat_next_turn}. Page with next_cursor; total_count is how many match, whatever the page."
 	descGetChat   = "Read one of your chats, or as an Admin anyone's read only, with its turns, oldest first, each the run it started as get_run returns it without steps. Another person's chat for a non-Admin, an archived chat or an unknown id answers not_found. When the turns do not all fit, truncated is true and next_offset reads the rest."
 
 	schemaListChats = `{"type":"object","properties":{` +
@@ -93,6 +93,7 @@ func (in listChatsInput) parse() (revisions.ChatFilter, int, Result, bool) {
 type chatListOut struct {
 	Chats      []json.RawMessage `json:"chats"`
 	NextCursor *string           `json:"next_cursor"`
+	TotalCount int               `json:"total_count"`
 }
 
 func (r *Registry) listChats(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -126,7 +127,7 @@ func (r *Registry) listChats(ctx context.Context, input json.RawMessage) (Result
 		if out.Chats == nil {
 			out.Chats = []json.RawMessage{}
 		}
-		kept, cut := fit(out.Chats, listBudget-jsonSize(chatListOut{Chats: []json.RawMessage{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.Chats, listBudget-jsonSize(chatListOut{Chats: []json.RawMessage{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(out.Chats) == 1 {
 			return success("Listed "+plural(len(out.Chats), "chat", "chats"), out), nil
 		}

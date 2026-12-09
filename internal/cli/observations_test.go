@@ -83,9 +83,9 @@ func TestObservations(t *testing.T) {
 		{
 			name:  "list filters by folder, state and title",
 			args:  []string{"o", "list", "--folder", id2, "--state", "open", "--title", "disk"},
-			calls: []call{{req: "GET observations?folder_id=" + id2 + "&limit=50&q=disk&state=open", reply: `{"observations":[{"id":"` + id1 + `","title":"Disk","state":"open","updated_at":"` + at1 + `"}],"next_cursor":"n"}`}},
+			calls: []call{{req: "GET observations?folder_id=" + id2 + "&limit=50&q=disk&state=open", reply: `{"observations":[{"id":"` + id1 + `","title":"Disk","state":"open","updated_at":"` + at1 + `"}],"next_cursor":"n","total_count":1}`}},
 			out:   tab("ID\tTITLE\tSTATE\tUPDATED", id1+"\tDisk\topen\t2026-01-02T03:04Z"),
-			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+			err:   "Showing 1 of 1. More: --cursor n, or --all for every page.\n",
 		},
 		{name: "list refuses an unknown state", args: []string{"o", "list", "--state", "x"}, code: 2, err: "--state must be open or resolved\n"},
 		{name: "list refuses a bad folder", args: []string{"o", "list", "--folder", "f"}, code: 2, err: "\"f\" is not a valid id\n"},

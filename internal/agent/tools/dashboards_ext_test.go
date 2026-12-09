@@ -30,6 +30,7 @@ func TestDashboardToolsCreateReadListAndVersionADashboard(t *testing.T) {
 	if items := listed.list("dashboards"); len(items) != 1 || items[0].(map[string]any)["id"] != id {
 		t.Errorf("list = %s", listed.raw)
 	}
+	wantTotalCount(t, listed, 1)
 
 	saved := w.ok(w.editor, "update_dashboard", map[string]any{"dashboard_id": id, "parent_version": 1, "spec": rawJSON(promSpec("Shop two"))})
 	if saved.body["version"] != 2.0 {
@@ -51,6 +52,7 @@ func TestDashboardToolsCreateReadListAndVersionADashboard(t *testing.T) {
 	if len(versions.list("versions")) != 1 || versions.body["next_cursor"] == nil {
 		t.Errorf("versions = %s", versions.raw)
 	}
+	wantTotalCount(t, versions, w.latest(id))
 	diff := w.ok(w.viewer, "diff_dashboard_versions", map[string]any{"dashboard_id": id, "from": 1, "to": 2})
 	wantIn(t, diff, `/title`, `Shop two`)
 	old := w.ok(w.viewer, "get_dashboard", map[string]any{"dashboard_id": id, "version": 1})

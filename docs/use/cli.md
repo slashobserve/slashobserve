@@ -659,7 +659,7 @@ observe chats archive CHAT_ID --yes
 Replace `CHAT_ID` with the ID of the chat.
 
 `chats list` takes `--q` (a word of the title or any prompt), `--pinned` or `--pinned=false`, `--dashboard <id>` and `--observation <id>`.
-It pages with `--limit` (at most 50), `--cursor` and `--all`.
+It pages with `--limit` (at most 50), `--page`, `--cursor` and `--all`.
 `--scope all` lists every person's chats with an `OWNER` column and needs an Admin key.
 
 `chats show <chat-id>` prints the chat and its turns, oldest first.
@@ -822,8 +822,8 @@ The lists and the panel table print as columns aligned with spaces.
 `dashboards list` prints dashboards with the columns `ID`, `TITLE`, `VERSION`, `VIEWS`, `UPDATED`, `UPDATED BY` and `FOLDER`.
 It shows the newest update first, 50 at a time, and up to 200 with `--limit`.
 `--order views` puts the most viewed in the last 30 days first, and `--order name` sorts by title.
-When more exist, it prints the total and the `--cursor` value for the next page.
-That cursor works only with the same `--order`, and `--all` reads every page.
+`--page 2` reads the second page, and standard error ends with `Page 2 of 3 (5 total)`.
+`--cursor` continues from a printed cursor, which works only with the same `--order`, and `--all` reads every page.
 `--exclude-audit` leaves out the dashboards in the Audit folder.
 
 `dashboards show <dashboard-id>` lists the panels of the latest version, or of the version you give with `--version N`.
@@ -1324,7 +1324,7 @@ observe saved-searches save --kind logs --title "Shop errors" --datasource loki 
 ```
 
 `list` prints the searches you can view, most recently changed first, with their id, kind, title, folder, datasource and last change.
-`--kind logs|traces|metrics` keeps one kind, `--folder <id>` one folder, and `--limit`, `--cursor` and `--all` page through the result.
+`--kind logs|traces|metrics` keeps one kind, `--folder <id>` one folder, and `--limit`, `--page`, `--cursor` and `--all` page through the result.
 
 `save --kind logs|traces|metrics --title <title> --datasource <uid>` files a search in your My Dashboards, or in `--folder <id>`.
 The title is 1 to 120 characters.
@@ -1410,7 +1410,7 @@ It files the observation in `--folder <id>`, by default your My Dashboards.
 
 `o list` prints the observations you can see, most recently changed first, with their id, title, state and last change.
 `--folder <id>`, `--state open|resolved` and `--title <text>` narrow it, and `--title` matches a title that contains the text, without regard to case.
-`--limit` takes 1 to 100 and the default is 50, and `--cursor` and `--all` page through the result.
+`--limit` takes 1 to 100 and the default is 50, and `--page`, `--cursor` and `--all` page through the result.
 
 `o show <observation-id>` prints the title, state, summary and address.
 Then it prints one line for each block with its position, id, kind, state, version, width, height (`auto` or pixels), range and, for a text block, its first line, or for a panel block its title.
@@ -1951,7 +1951,7 @@ The subcommands are these:
 
 - `search` prints a table of events, newest first, with `WHEN`, `WHO`, `VIA`, `ACTION`, `OUTCOME`, `TARGET` and `ID`.
   `WHO` reads `<agent> for <name>` for an agent, `VIA` is the origin and tool, and `OUTCOME` includes the reason.
-  It prints 50 a page by default and at most 1,000, and pages with `--cursor` or `--all`.
+  It prints 50 a page by default and at most 1,000, and pages with `--page`, `--cursor` or `--all`.
   With no match it prints `No audit events match in the window.` on standard error.
 - `show <event-id>` prints one event and the other events of its request and its agent run.
 - `search --install` and `show --install` read the install's own trail instead, with sign-ins, refused credentials, workspace and member changes and install Admin grants, when the server runs with `SLASHOBSERVE_WORKSPACES=multi`.
@@ -1978,7 +1978,7 @@ If the server or the connection ends the export early, it exits 1, says how many
 
 `search --follow` reads `GET /api/v1/audit/stream` and prints each matching event recorded from then on, in the order it committed, until Ctrl-C.
 With `--json` it prints one event object per line.
-It cannot be combined with `--all`, `--cursor`, `--limit`, `--from` or `--to`.
+It cannot be combined with `--all`, `--cursor`, `--page`, `--limit`, `--from` or `--to`.
 
 It exits 1 when the key is no longer an Admin, or when the server ends the stream because the query is too expensive to follow.
 When the connection drops, it reconnects after the server's retry delay and from the last event it printed.
@@ -2271,7 +2271,7 @@ A webhook whose secret the current key cannot read answers 409 `secret_unreadabl
   The old one stops working at once.
 - `delete <id>` deletes the webhook and its recorded attempts.
 - `deliveries <id>` prints the newest attempts first as a table of time, event, outcome, status, duration and error code.
-  `--limit` takes 1 to 100, 20 by default, and `--cursor` and `--all` page through the result.
+  `--limit` takes 1 to 100, 20 by default, and `--page`, `--cursor` and `--all` page through the result.
   The server keeps attempts for 7 days.
 
 `update`, `enable`, `disable` and `rotate-secret` keep the webhook's owner.
@@ -2304,7 +2304,7 @@ An invite never admits anyone the sign-in rules refuse.
 - `invites` prints the pending invites, newest first, as a table of id, email, role, who invited and when.
 - `uninvite <invite id>` withdraws a pending invite and prints `Withdrew invite <id>`.
 
-`list` and `invites` take `--limit` of 1 to 250, 50 by default, with `--cursor` for the next page and `--all` for every page.
+`list` and `invites` take `--limit` of 1 to 250, 50 by default, with `--page` for a numbered page, `--cursor` for the next page and `--all` for every page.
 An Admin deactivates and reactivates people in the web app, because a key never ends another person's sessions.
 
 ### Teams
@@ -2395,7 +2395,7 @@ Replace the following:
 - `install-admins list` prints everyone who has signed in to the install, with their ids and where each install Admin grant comes from.
 - `install-admins grant <person id>` and `install-admins revoke <person id>` change the grant; only a `manual` one can be revoked.
 
-`members list` and `install-admins list` take `--limit` of 1 to 250, 50 by default, with `--cursor` and `--all`.
+`members list` and `install-admins list` take `--limit` of 1 to 250, 50 by default, with `--page`, `--cursor` and `--all`.
 On a server in `single` mode these commands say that the server serves one workspace.
 When the person sign-in has expired or ended they say `not signed in as a person, or that sign-in has ended; run observe login --browser`.
 
@@ -2567,6 +2567,7 @@ A version that does not exist is reported with the latest version of the dashboa
 ### Lists and paging
 
 The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
+`dashboards list`, `dashboards versions`, `o list`, `saved-searches list`, `chats list`, `agents list`, `people list`, `people invites`, `members list`, `install-admins list`, `audit search` and `webhooks deliveries` also take `--page`.
 
 | Command | Default limit | Largest limit |
 | --- | --- | --- |
@@ -2587,7 +2588,15 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 `observe <command> --help` shows the range of one command.
 
 When more rows exist, the table is followed on standard error by `Showing 5 of 23. More: --cursor <cursor>, or --all for every page.`
-The CLI prints the total where the server counts it, as `dashboards list` does, and otherwise the line says that more exist.
+A command that takes `--page` ends its table with `Page 2 of 5 (23 total)` instead, and the first page is page 1.
+The number of pages is the total divided by `--limit`, rounded up, and at least 1.
+After a `--cursor` read, that command prints the `Showing` line while more rows exist and nothing at the end, and `--all` prints nothing.
+`--json` prints the answer unchanged with no footer.
+The other commands print only the `Showing` line, with the total where the server counts it and otherwise a note that more exist.
+
+`--page N` reads the rows from `(N - 1) * --limit` on, so the same `--limit` keeps the pages the same size.
+It cannot be combined with `--cursor` or `--all`, and `--page 0` or a negative page exits 2 before anything is sent.
+The server refuses a page that starts after row 100000.
 
 `--cursor` continues from the `next_cursor` a page ended with, which `--json` shows too.
 The server refuses a cursor it does not recognize, with `invalid_request` and a hint to pass it exactly as printed.
@@ -2597,7 +2606,7 @@ With `--json` it is one object whose list holds every row, with `next_cursor` nu
 After 1000 pages, or a repeated cursor, it fails with `the server kept answering with more pages; use --cursor to read them one at a time`, exits 1 and prints no partial list.
 
 `--all` cannot be combined with `--cursor`, and `activity --follow` cannot be combined with either.
-The MCP list tools take their own, smaller page sizes and the same `next_cursor`.
+The MCP list tools take their own, smaller page sizes, the same `next_cursor` and, where the store counts its rows, a `total_count`.
 
 ### Permission errors
 
@@ -2655,7 +2664,7 @@ The following table lists the commands that send and manage agent requests.
 | `requests pin <id>`, `requests unpin <id>` | None. |
 | `requests rename <id> <title...>` | `--clear` |
 | `requests archive <id>` | `--delete-observation`, `--yes` |
-| `chats list` | `--scope` (mine), `--q`, `--pinned`, `--dashboard`, `--observation`, `--limit` (50), `--cursor`, `--all` |
+| `chats list` | `--scope` (mine), `--q`, `--pinned`, `--dashboard`, `--observation`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `chats show <chat-id>`, `chats pin <chat-id>`, `chats unpin <chat-id>` | None. |
 | `chats archive <chat-id>` | `--yes` |
 | `chats scope <chat-id>` | `--from`, `--to`, `--time-zone`, `--as-of`, `--datasource`, `--service`, `--clear` |
@@ -2673,10 +2682,10 @@ The following table lists the commands that set up the CLI, sign in and manage w
 | `workspaces create <slug>` | `--name` |
 | `workspaces rename <workspace-id> <name>` | None. |
 | `workspaces delete <workspace-id>` | `--yes` |
-| `members list <workspace-id>` | `--limit` (50), `--cursor`, `--all` |
+| `members list <workspace-id>` | `--limit` (50), `--page`, `--cursor`, `--all` |
 | `members set <workspace-id> <user-id>` | `--role` |
 | `members remove <workspace-id> <user-id>` | None. |
-| `install-admins list` | `--limit` (50), `--cursor`, `--all` |
+| `install-admins list` | `--limit` (50), `--page`, `--cursor`, `--all` |
 | `install-admins grant <user-id>`, `revoke <user-id>` | None. |
 | `version` | None. |
 | `open [<id or address>]` | None. |
@@ -2694,9 +2703,9 @@ The following table lists the commands that read and change dashboards.
 
 | Command | Flags |
 | --- | --- |
-| `dashboards list` | `--order` (updated), `--exclude-audit`, `--limit` (50), `--cursor`, `--all` |
+| `dashboards list` | `--order` (updated), `--exclude-audit`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `dashboards show <id>` | `--version` |
-| `dashboards versions <id>` | `--limit` (50), `--cursor`, `--all` |
+| `dashboards versions <id>` | `--limit` (50), `--page`, `--cursor`, `--all` |
 | `dashboards revisions <id> [<revision-id>]` | `--limit` (50), `--cursor`, `--all` |
 | `dashboards tags` | `--exclude-audit` |
 | `dashboards viewers <id>` | None. |
@@ -2738,7 +2747,7 @@ The following table lists the commands that query and manage your data.
 | `datasources add <uid>`, `edit <uid>`, `test <uid>` | `--type`, `--address`, `--name`, `--audience`, `--username`, `--timeout`, the limit, type and credential flags in [Add and change datasources](#add-and-change-datasources); `test` adds `--saved`, and `edit` adds `--clear` |
 | `datasources remove <uid>` | None. |
 | `search <words...>` | `--kind`, `--limit` (20), `--cursor`, `--all` |
-| `saved-searches list` | `--kind`, `--folder`, `--limit` (50), `--cursor`, `--all` |
+| `saved-searches list` | `--kind`, `--folder`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `saved-searches save` | `--kind`, `--title`, `--datasource`, `--folder`, `--query`, `--from` (now-1h), `--to` (now), `--columns`, `--service`, `--span`, `--min`, `--max`, `--errors`, `--mode` |
 | `saved-searches update <id>` | `--query`, `--from`, `--to`, the filter flags, `--clear-filters` |
 | `saved-searches rename <id> <title...>` | None. |
@@ -2752,7 +2761,7 @@ The following table lists the commands that write up and discuss what you find.
 | Command | Flags |
 | --- | --- |
 | `o new <title...>` | `--folder`, `--from`, `--to`, `--text`, `--text-file` |
-| `o list` | `--folder`, `--state`, `--title`, `--limit` (50), `--cursor`, `--all` |
+| `o list` | `--folder`, `--state`, `--title`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `o show <id>` | None. |
 | `o add <id>` | `--text`, `--text-file`, `--panel-file`, `--snapshot-of`, `--from`, `--to`, `--var`, `--half`, `--width`, `--height`, `--position` |
 | `o edit <id>` | `--title`, `--from`, `--to`, `--clear-range` |
@@ -2802,7 +2811,7 @@ The following table lists the commands that show what changes and what is wrong.
 | `health` | `--kind`, `--folder`, `--limit` (50), `--cursor`, `--all` |
 | `health repair <dashboard-id>...` | None. |
 | `health run` | None. |
-| `audit search` | `--query`, `--from`, `--to`, `--limit` (50), `--cursor`, `--all`, `--follow`, `--install` |
+| `audit search` | `--query`, `--from`, `--to`, `--limit` (50), `--page`, `--cursor`, `--all`, `--follow`, `--install` |
 | `audit show <event-id>` | `--install` |
 | `audit fields` | None. |
 | `audit facets <field>` | `--query`, `--from`, `--to`, `--limit` (10) |
@@ -2829,7 +2838,7 @@ The following table lists the commands that manage folders, access, connections,
 | `mcp-sources add <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin` |
 | `mcp-sources edit <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin`, `--clear-secret` |
 | `mcp-sources approve <uid> [<tool>]` | `--all-read-only` |
-| `agents list` | `--state`, `--limit` (50), `--cursor`, `--all` |
+| `agents list` | `--state`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `agents get <saved-agent-id>`, `pause <saved-agent-id>`, `resume <saved-agent-id>`, `run <saved-agent-id>`, `delete <saved-agent-id>`, `pause-all`, `resume-all` | None. |
 | `agents create`, `agents update <saved-agent-id>` | `--name`, `--instructions`, `--instructions-file`, `--datasource`, `--folder`, `--tool`, `--tell-user`, `--tell-team`, `--model`, `--effort`, `--budget`, `--monthly-budget`; `create` adds `--triggers-file` and `--build-new` |
 | `agents draft <request>` | `--previous-file`, `--build-new` |
@@ -2839,8 +2848,8 @@ The following table lists the commands that manage folders, access, connections,
 | `webhooks add` | `--name`, `--url`, `--event`, `--format` (generic) |
 | `webhooks update <id>` | `--name`, `--url`, `--event`, `--format`, `--take-ownership` |
 | `webhooks list`, `enable <id>`, `disable <id>`, `test <id>`, `skip <id>`, `rotate-secret <id>`, `delete <id>` | None. |
-| `webhooks deliveries <id>` | `--limit` (20), `--cursor`, `--all` |
-| `people list`, `people invites` | `--limit` (50), `--cursor`, `--all` |
+| `webhooks deliveries <id>` | `--limit` (20), `--page`, `--cursor`, `--all` |
+| `people list`, `people invites` | `--limit` (50), `--page`, `--cursor`, `--all` |
 | `people invite <email>` | `--role` |
 | `people uninvite <invite id>` | None. |
 | `teams list`, `create <name>`, `delete <id>`, `add <team> <person>`, `remove <team> <person>` | None. |

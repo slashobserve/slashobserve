@@ -19,9 +19,7 @@ type webhooksOptions struct {
 	url    string
 	format string
 	events []string
-	limit  int
-	cursor string
-	all    bool
+	page   pageOptions
 
 	takeOwnership bool
 }
@@ -76,6 +74,7 @@ type webhookTest struct {
 type webhookDeliveries struct {
 	Deliveries []webhookDelivery `json:"deliveries"`
 	NextCursor *string           `json:"next_cursor"`
+	TotalCount *int              `json:"total_count"`
 }
 
 func (a *app) webhooksCommand() *cobra.Command {
@@ -187,15 +186,14 @@ func (a *app) webhooksDeleteCommand() *cobra.Command {
 
 func (a *app) webhooksDeliveriesCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "deliveries <webhook id> [--limit N] [--cursor C | --all]",
+		Use:   "deliveries <webhook id> [--limit N] [--page N | --cursor C | --all]",
 		Short: "List a webhook's recent delivery attempts",
 		Long:  "deliveries prints the newest attempts first: when, event, outcome, the receiver's status, the duration and the error code.\nThe server keeps attempts for 7 days.",
 		Args:  exactArgs(1, "a webhook id"),
 		RunE:  a.runWebhooksDeliveries,
 	}
-	cmd.Flags().IntVar(&a.webhooks.limit, "limit", defaultDeliveriesLimit, "the newest attempts to print, 1 to 100")
-	cmd.Flags().StringVar(&a.webhooks.cursor, "cursor", "", "continue from the next_cursor a page ended with")
-	cmd.Flags().BoolVar(&a.webhooks.all, "all", false, "read every page and print them as one list")
+	a.webhooks.page.limit = defaultDeliveriesLimit
+	addNumberedPageFlags(cmd, &a.webhooks.page, maxDeliveriesLimit)
 	return cmd
 }
 
@@ -391,7 +389,7 @@ func (a *app) runWebhooksDeliveries(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	paging := pageOptions{limit: a.webhooks.limit, maxLimit: maxDeliveriesLimit, cursor: a.webhooks.cursor, all: a.webhooks.all}
+	paging := a.webhooks.page
 	if err := paging.check(); err != nil {
 		return err
 	}
@@ -414,7 +412,7 @@ func (a *app) runWebhooksDeliveries(cmd *cobra.Command, args []string) error {
 			rows = append(rows, []string{when(d.AttemptedAt), text(d.EventType), text(d.Outcome), statusCell(d.StatusCode), fmt.Sprintf("%d ms", d.DurationMs), orDash(d.ErrorCode)})
 		}
 		out.table([]string{"WHEN", "EVENT", "OUTCOME", "STATUS", "DURATION", "ERROR"}, rows)
-		pageFooter(out, len(page.Deliveries), nil, page.NextCursor)
+		paging.footer(out, len(page.Deliveries), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

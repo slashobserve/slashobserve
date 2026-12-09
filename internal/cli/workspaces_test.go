@@ -56,15 +56,16 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 		{
 			name:  "members list pages through a workspace's members",
 			args:  []string{"members", "list", id1, "--limit", "1"},
-			calls: []call{{req: "GET workspaces/" + id1 + "/members?limit=1", reply: `{"members":[` + member + `],"next_cursor":"n"}`}},
+			calls: []call{{req: "GET workspaces/" + id1 + "/members?limit=1", reply: `{"members":[` + member + `],"next_cursor":"n","total_count":2}`}},
 			out:   tab("ID\tNAME\tEMAIL\tROLE\tSTATE\tJOINED", id2+"\tAda\tada@example.com\tadmin (manual)\tactive\t2026-01-02T03:04Z"),
-			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+			err:   "Page 1 of 2 (2 total). Next: --page 2.\n",
 		},
 		{
 			name:  "members list marks a locked role",
 			args:  []string{"members", "list", id1},
-			calls: []call{{req: "GET workspaces/" + id1 + "/members?limit=50", reply: `{"members":[{"id":"` + id2 + `","name":"Ada","email":"a@x","role":"viewer","role_source":"group","role_group":"ops","role_locked":true,"state":"active","joined_at":"` + at1 + `"}],"next_cursor":null}`}},
+			calls: []call{{req: "GET workspaces/" + id1 + "/members?limit=50", reply: `{"members":[{"id":"` + id2 + `","name":"Ada","email":"a@x","role":"viewer","role_source":"group","role_group":"ops","role_locked":true,"state":"active","joined_at":"` + at1 + `"}],"next_cursor":null,"total_count":1}`}},
 			out:   tab("ID\tNAME\tEMAIL\tROLE\tSTATE\tJOINED", id2+"\tAda\ta@x\tviewer (group, locked)\tactive\t2026-01-02T03:04Z"),
+			err:   "Page 1 of 1 (1 total)\n",
 		},
 		{
 			name:  "members list says when there are none",
@@ -89,8 +90,9 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 		{
 			name:  "install-admins list shows who is an install Admin",
 			args:  []string{"install-admins", "list"},
-			calls: []call{{req: "GET install/users?limit=50", reply: `{"users":[{"id":"` + id1 + `","name":"Ada","email":"a@x","state":"active","install_admin":true,"install_admin_source":"admin_emails","workspace_count":2,"created_at":"` + at1 + `"},{"id":"` + id2 + `","name":"Bo","email":"b@x","state":"deactivated","install_admin":false,"install_admin_source":null,"workspace_count":0,"created_at":"` + at1 + `"}],"next_cursor":null}`}},
+			calls: []call{{req: "GET install/users?limit=50", reply: `{"users":[{"id":"` + id1 + `","name":"Ada","email":"a@x","state":"active","install_admin":true,"install_admin_source":"admin_emails","workspace_count":2,"created_at":"` + at1 + `"},{"id":"` + id2 + `","name":"Bo","email":"b@x","state":"deactivated","install_admin":false,"install_admin_source":null,"workspace_count":0,"created_at":"` + at1 + `"}],"next_cursor":null,"total_count":2}`}},
 			out:   tab("ID\tNAME\tEMAIL\tSTATE\tINSTALL ADMIN\tWORKSPACES\tFIRST SIGN-IN", id1+"\tAda\ta@x\tactive\tadmin_emails\t2\t2026-01-02T03:04Z", id2+"\tBo\tb@x\tdeactivated\t-\t0\t2026-01-02T03:04Z"),
+			err:   "Page 1 of 1 (2 total)\n",
 		},
 		{
 			name:  "install-admins grant puts the grant",
@@ -114,8 +116,9 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 		{
 			name:  "install-admins list marks an install Admin with no recorded source",
 			args:  []string{"install-admins", "list"},
-			calls: []call{{req: "GET install/users?limit=50", reply: `{"users":[{"id":"` + id1 + `","name":"Ada","email":"a@x","state":"active","install_admin":true,"install_admin_source":null,"workspace_count":1,"created_at":"` + at1 + `"}],"next_cursor":null}`}},
+			calls: []call{{req: "GET install/users?limit=50", reply: `{"users":[{"id":"` + id1 + `","name":"Ada","email":"a@x","state":"active","install_admin":true,"install_admin_source":null,"workspace_count":1,"created_at":"` + at1 + `"}],"next_cursor":null,"total_count":1}`}},
 			out:   tab("ID\tNAME\tEMAIL\tSTATE\tINSTALL ADMIN\tWORKSPACES\tFIRST SIGN-IN", id1+"\tAda\ta@x\tactive\tyes\t1\t2026-01-02T03:04Z"),
+			err:   "Page 1 of 1 (1 total)\n",
 		},
 		{
 			name:  "workspaces create reports a taken slug",

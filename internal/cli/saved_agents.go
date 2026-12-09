@@ -70,6 +70,7 @@ type savedAgentRow struct {
 type savedAgentListBody struct {
 	SavedAgents []savedAgentRow `json:"saved_agents"`
 	NextCursor  *string         `json:"next_cursor"`
+	TotalCount  *int            `json:"total_count"`
 }
 
 type savedAgentsMovedBody struct {
@@ -103,7 +104,7 @@ func (a *app) agentsListCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE:  a.runAgentsList,
 	}
-	addPageFlags(cmd, &a.agentList.pageOptions, maxSavedAgentPage)
+	addNumberedPageFlags(cmd, &a.agentList.pageOptions, maxSavedAgentPage)
 	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: "+savedAgentStateList)
 	return cmd
 }
@@ -134,7 +135,7 @@ func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
 			rows = append(rows, []string{text(s.ID), text(s.Name), text(s.Owner.Name), text(s.State), when(s.UpdatedAt)})
 		}
 		out.table([]string{"ID", "NAME", "OWNER", "STATE", "UPDATED"}, rows)
-		pageFooter(out, len(page.SavedAgents), nil, page.NextCursor)
+		a.agentList.footer(out, len(page.SavedAgents), page.TotalCount, page.NextCursor)
 		return nil
 	})
 }

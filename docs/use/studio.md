@@ -227,6 +227,7 @@ The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, ru
 The `GET /api/v1/saved-agent-tools` request lists the tools that an owner can allow.
 When an Admin edits someone else's agent, `?agent_id=` gives the list of that agent's owner.
 
+`list_saved_agents` takes `state`, `limit` and `cursor`, and answers `next_cursor` and `total_count`, the number of agents that match.
 The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`.
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
 No MCP tool deletes, and an agent inside a run can't call any of them.

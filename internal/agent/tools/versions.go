@@ -21,7 +21,7 @@ const (
 	defaultListVersions = 20
 	maxListVersions     = 100
 
-	descListDashboardVersions   = "List a dashboard's saved versions, newest first, with who saved each, when, from where and its summary. Page with next_cursor."
+	descListDashboardVersions   = "List a dashboard's saved versions, newest first, with who saved each, when, from where and its summary. Page with next_cursor; total_count is how many match, whatever the page."
 	descDiffDashboardVersions   = "Show what changed between two versions of a dashboard as a list of changes, each with op, path and the from and to values. Without from and to it compares the latest version with the one before."
 	descRestoreDashboardVersion = "Bring back an earlier version of a dashboard by saving it as a new version; nothing is deleted. Send the latest version you read as parent_version; someone saving since answers version_conflict. Needs edit access to the dashboard's folder."
 
@@ -65,6 +65,7 @@ type versionItemOut struct {
 type versionListOut struct {
 	Versions   []versionItemOut `json:"versions"`
 	NextCursor *string          `json:"next_cursor"`
+	TotalCount int              `json:"total_count"`
 }
 
 type versionDiffOut struct {
@@ -107,14 +108,14 @@ func (r *Registry) listDashboardVersions(ctx context.Context, input json.RawMess
 		case err != nil:
 			return Result{}, err
 		}
-		out := versionListOut{Versions: make([]versionItemOut, len(page.Items))}
+		out := versionListOut{Versions: make([]versionItemOut, len(page.Items)), TotalCount: page.Total}
 		for i, v := range page.Items {
 			out.Versions[i] = versionItem(v)
 		}
 		if page.NextCursor != "" {
 			out.NextCursor = &page.NextCursor
 		}
-		kept, cut := fit(out.Versions, listBudget-jsonSize(versionListOut{Versions: []versionItemOut{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.Versions, listBudget-jsonSize(versionListOut{Versions: []versionItemOut{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(out.Versions) == 1 {
 			return success("Listed "+plural(len(out.Versions), "version", "versions"), out), nil
 		}

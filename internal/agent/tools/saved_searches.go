@@ -25,7 +25,7 @@ const (
 
 	descSaveSearch        = "Save a logs, trace or metrics search with a title in a folder (default your My Dashboards) so people can open it from its page. A query with a lint_query error is not saved{draft_query_writes}. A repeat returns the saved search with replayed true. Returns its url."
 	descUpdateSavedSearch = "Change what a saved logs, trace or metrics search runs: its query, filters or range, which each replace the saved value (filters replace all the filters, so send every one to keep). Its kind, datasource, title and folder stay. Needs Edit on the search's folder; get the id and the current values from list_saved_searches. Check a new query with lint_query{or_draft_query} first. Returns the search with its url."
-	descListSavedSearches = "List the saved logs, trace and metrics searches this key can see, most recently changed first, optionally of one kind or in one folder. Each has its datasource, query, filters, range and url. Page with next_cursor."
+	descListSavedSearches = "List the saved logs, trace and metrics searches this key can see, most recently changed first, optionally of one kind or in one folder. Each has its datasource, query, filters, range and url. Page with next_cursor; total_count is how many match, whatever the page."
 
 	propSearchKind = `"kind":{"type":"string","enum":["logs","traces","metrics"],"description":"Which page opens the search."}`
 
@@ -111,6 +111,7 @@ type savedSearchItemOut struct {
 type savedSearchListOut struct {
 	SavedSearches []savedSearchItemOut `json:"saved_searches"`
 	NextCursor    *string              `json:"next_cursor"`
+	TotalCount    int                  `json:"total_count"`
 	leftOutOut
 }
 
@@ -313,14 +314,14 @@ func (r *Registry) listSavedSearches(ctx context.Context, input json.RawMessage)
 		}
 		next := listing.NextCursor
 		list := keepReadable(titles, listing.SavedSearches, func(s savedsearches.SavedSearch) (string, string) { return s.Folder.ID.String(), s.ID })
-		out := savedSearchListOut{SavedSearches: make([]savedSearchItemOut, len(list)), leftOutOut: titles.report("saved search", "saved searches")}
+		out := savedSearchListOut{SavedSearches: make([]savedSearchItemOut, len(list)), TotalCount: listing.Total, leftOutOut: titles.report("saved search", "saved searches")}
 		for i, s := range list {
 			out.SavedSearches[i] = savedSearchItem(s)
 		}
 		if next != "" {
 			out.NextCursor = &next
 		}
-		kept, cut := fit(out.SavedSearches, listBudget-jsonSize(savedSearchListOut{SavedSearches: []savedSearchItemOut{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.SavedSearches, listBudget-jsonSize(savedSearchListOut{SavedSearches: []savedSearchItemOut{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(list) == 1 {
 			titles.done(ctx)
 			return success("Listed "+plural(len(list), "saved search", "saved searches"), out), nil

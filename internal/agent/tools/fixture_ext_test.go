@@ -431,6 +431,13 @@ func (o out) list(key string) []any {
 	return l
 }
 
+func wantTotalCount(t *testing.T, o out, want int) {
+	t.Helper()
+	if got, ok := o.body["total_count"].(float64); !ok || int(got) != want {
+		t.Errorf("total_count = %v, want %d in %.300s", o.body["total_count"], want, o.raw)
+	}
+}
+
 func (w *world) callCtx(ctx context.Context, name string, input any) out {
 	w.t.Helper()
 	var raw json.RawMessage

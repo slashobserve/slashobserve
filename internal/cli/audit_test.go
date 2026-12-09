@@ -23,9 +23,9 @@ func TestAudit(t *testing.T) {
 		{
 			name:  "search lists the matching events with warnings and a next page",
 			args:  []string{"audit", "search", "--query", "outcome:denied", "--from", "now-7d", "--to", "now", "--limit", "2"},
-			calls: []call{{req: "GET audit/events?limit=2&q=outcome%3Adenied&since=now-7d&until=now", reply: `{"events":[` + full + `,` + byID + `,` + bare + `],"next_cursor":"n","warnings":["slow"]}`}},
+			calls: []call{{req: "GET audit/events?limit=2&q=outcome%3Adenied&since=now-7d&until=now", reply: `{"events":[` + full + `,` + byID + `,` + bare + `],"next_cursor":"n","total_count":3,"warnings":["slow"]}`}},
 			out:   tab(headers, fullRow, byIDRow, bareRow),
-			err:   "warning: slow\nShowing 3, and more exist. More: --cursor n, or --all for every page.\n",
+			err:   "warning: slow\nPage 1 of 2 (3 total). Next: --page 2.\n",
 		},
 		{name: "search says when nothing matches", args: []string{"audit", "search"}, calls: []call{{req: "GET audit/events?limit=50", reply: `{"events":[],"next_cursor":null}`}}, err: "No audit events match in the window.\n"},
 		{name: "search --json prints the page", args: []string{"audit", "search", "--json"}, calls: []call{{req: "GET audit/events?limit=50", reply: `{"events":[],"next_cursor":null}`}}, out: "{reply:0}\n"},
@@ -56,7 +56,7 @@ func TestAudit(t *testing.T) {
 		{name: "search --follow reports an unreadable event", args: []string{"audit", "search", "--follow"}, calls: []call{{req: "GET audit/stream", reply: "event: audit\ndata: []\n\n"}}, code: 1, err: unreadableJSON},
 		{name: "search --follow reports an unreadable error", args: []string{"audit", "search", "--follow"}, calls: []call{{req: "GET audit/stream", reply: "event: error\ndata: []\n\n"}}, code: 1, err: unreadableJSON},
 		{name: "search --follow underlines a refused query", args: []string{"audit", "search", "--follow", "--query", "outcome:dneied"}, calls: []call{{req: "GET audit/stream?q=outcome%3Adneied", status: 422, reply: invalid}}, code: 1, err: "unknown field (query_invalid)\noutcome:dneied\n        ^^^^^^\n"},
-		{name: "search --follow refuses a window", args: []string{"audit", "search", "--follow", "--from", "now-1h"}, code: 2, err: "--follow prints the events recorded from now on, so it cannot be combined with --all, --cursor, --limit, --from or --to\n"},
+		{name: "search --follow refuses a window", args: []string{"audit", "search", "--follow", "--from", "now-1h"}, code: 2, err: "--follow prints the events recorded from now on, so it cannot be combined with --all, --cursor, --page, --limit, --from or --to\n"},
 		{name: "search --follow needs a key", bare: true, args: []string{"--server", "{server}", "audit", "search", "--follow"}, code: 1, err: msgSignIn + "\n"},
 		{
 			name:  "show prints an event with its request and run",
@@ -75,8 +75,9 @@ func TestAudit(t *testing.T) {
 		{
 			name:  "search --install reads the install's trail",
 			args:  []string{"audit", "search", "--install", "--query", "outcome:denied"},
-			calls: []call{{req: "GET install/audit/events?limit=50&q=outcome%3Adenied", reply: `{"events":[` + byID + `],"next_cursor":null}`}},
+			calls: []call{{req: "GET install/audit/events?limit=50&q=outcome%3Adenied", reply: `{"events":[` + byID + `],"next_cursor":null,"total_count":1}`}},
 			out:   tab(headers, byIDRow),
+			err:   "Page 1 of 1 (1 total)\n",
 		},
 		{name: "search --install cannot follow", args: []string{"audit", "search", "--install", "--follow"}, code: 2, err: "--follow reads a workspace's trail, so it cannot be combined with --install\n"},
 		{
