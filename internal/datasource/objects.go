@@ -38,15 +38,11 @@ func (k datasourceObjects) Card(ctx context.Context, p auth.Principal, ref objec
 	if err != nil {
 		return objects.Card{}, err
 	}
-	title := in.Name
-	if title == "" {
-		title = in.UID
-	}
 	text := fmt.Sprintf("Datasource %s of type %s.", in.UID, in.Datasource.Type())
 	if in.Audience == AudienceAdmins {
 		text += " Only Admins can query it."
 	}
-	return objects.Card{Ref: objects.Ref{Kind: "datasource", ID: in.UID}, Title: title, Text: text, AdminsOnly: in.Audience == AudienceAdmins}, nil
+	return objects.Card{Ref: objects.Ref{Kind: "datasource", ID: in.UID}, Title: in.Name, Text: text, AdminsOnly: in.Audience == AudienceAdmins}, nil
 }
 
 func (k datasourceObjects) State(ctx context.Context, p auth.Principal, ref objects.Ref) (lifecycle.View, error) {
