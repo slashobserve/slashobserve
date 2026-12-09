@@ -65,7 +65,7 @@ export function useLogsResults({
   update: (next: Partial<LogsSearch>, options?: { replace?: boolean }) => void
 }): { results: UseQueryResult<PanelDataResponse>; paging: LogsPaging } {
   const byOffset = pagesByOffset(datasource.type)
-  const pageSize = search.size ?? defaultPageSize
+  const pageSize = search.page_size ?? defaultPageSize
   const scope = JSON.stringify([
     datasource.uid,
     query,

@@ -175,7 +175,7 @@ describe("trace search addresses", () => {
         errors: "1",
         page: "1",
         sort: "-spans",
-        size: "25",
+        page_size: "25",
       })
     ).toMatchObject({
       service: "api",
@@ -187,6 +187,8 @@ describe("trace search addresses", () => {
       sort: "-spans",
     })
     expect(validateTraceSearch({ sort: "-duration" }).sort).toBeUndefined()
+    expect(validateTraceSearch({ page_size: "100" }).page_size).toBe(100)
+    expect(validateTraceSearch({ size: "100" })).not.toHaveProperty("size")
     expect(
       validateTraceSearch({ sort: "weird", service: "s".repeat(201) })
     ).toMatchObject({ sort: undefined, service: undefined })

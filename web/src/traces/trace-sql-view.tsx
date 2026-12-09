@@ -195,7 +195,7 @@ export function TraceSqlResults({
   const [openedAt] = useState(Date.now)
   const future = rangeInFuture(range, openedAt)
   const page = search.page ?? 1
-  const pageSize: PageSize = search.size ?? defaultPageSize
+  const pageSize: PageSize = search.page_size ?? defaultPageSize
   const results = useQuery({
     ...exploreQuery(datasource.uid, traceSqlParams(query, search)),
     refetchInterval: liveRefreshMs(live, range),

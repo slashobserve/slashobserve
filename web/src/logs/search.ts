@@ -23,10 +23,10 @@ export type LogsSearch = {
   observation?: string | undefined
   saved?: string | undefined
   page?: number | undefined
-  size?: PageSize | undefined
+  page_size?: PageSize | undefined
 }
 
-const pageResetKeys = ["q", "f", "from", "to", "size"] as const
+const pageResetKeys = ["q", "f", "from", "to", "page_size"] as const
 
 export function searchAfter(
   state: LogsSearch,
@@ -173,7 +173,7 @@ export function validateLogsSearch(raw: Record<string, unknown>): LogsSearch {
     observation: validObservation(raw.observation),
     saved: validSaved(raw.saved),
     page: unlessStandard(validPage(raw.page), 1),
-    size: unlessStandard(validPageSize(raw.size), defaultPageSize),
+    page_size: unlessStandard(validPageSize(raw.page_size), defaultPageSize),
   }
 }
 

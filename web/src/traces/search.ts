@@ -34,7 +34,7 @@ export type TraceSearch = {
   observation?: string | undefined
   saved?: string | undefined
   page?: number | undefined
-  size?: PageSize | undefined
+  page_size?: PageSize | undefined
   sort?: string | undefined
 }
 
@@ -112,7 +112,7 @@ export function validateTraceSearch(raw: Record<string, unknown>): TraceSearch {
     observation: validObservation(raw.observation),
     saved: validSaved(raw.saved),
     page: unlessStandard(validPage(raw.page), 1),
-    size: unlessStandard(validPageSize(raw.size), defaultPageSize),
+    page_size: unlessStandard(validPageSize(raw.page_size), defaultPageSize),
     sort: validSort(raw.sort),
   }
 }
