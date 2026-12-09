@@ -104,7 +104,7 @@ type Props = {
 }
 
 const cardClass =
-  "flex flex-col gap-2 rounded-lg border border-dashed p-2.5 text-[13px]"
+  "flex flex-col gap-2 rounded-lg border border-dashed p-2.5 text-13"
 
 export function SuggestionCard({
   dashboardId,

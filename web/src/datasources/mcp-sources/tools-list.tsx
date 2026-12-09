@@ -47,9 +47,7 @@ function ToolRow({ uid, tool }: { uid: string; tool: MCPTool }) {
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t px-4 py-2.5 first:border-t-0">
       <div className="min-w-[200px] flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-mono text-[13px] wrap-anywhere">
-            {tool.name}
-          </span>
+          <span className="font-mono text-13 wrap-anywhere">{tool.name}</span>
           <StatusLabel tone={status.tone}>{status.label}</StatusLabel>
           {tool.state === "refused" || isMarkedReadOnly(tool) ? null : (
             <span className="text-xs text-muted-foreground">
@@ -135,7 +133,7 @@ export function ToolsList({ uid }: { uid: string }) {
   }
   if (query.data.length === 0) {
     return (
-      <p className="px-4 py-3 text-[13px] text-muted-foreground">
+      <p className="px-4 py-3 text-13 text-muted-foreground">
         No tools yet. Discover the server's tools first.
       </p>
     )

@@ -116,7 +116,7 @@ function Rows({
         {shown.map((row) => (
           <div key={row.id} className="flex flex-col gap-1">
             {row.title !== null ? (
-              <span className="truncate text-[11px] text-muted-foreground">
+              <span className="truncate text-11 text-muted-foreground">
                 {row.title}
               </span>
             ) : null}
@@ -158,7 +158,7 @@ function BuildActions({
   onContinued: (next: ObserveRequest) => void
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t px-3.5 py-2.5 text-[13px]">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t px-3.5 py-2.5 text-13">
       {request.allowed_actions.includes("keep_build") ? (
         <SaveBuild request={request} />
       ) : null}
@@ -252,7 +252,7 @@ export function BuildCard({
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
         <p
           aria-live="polite"
-          className="flex min-w-0 items-center gap-2 text-[13px] wrap-anywhere"
+          className="flex min-w-0 items-center gap-2 text-13 wrap-anywhere"
         >
           {active ? <StatusIcon tone="running" /> : null}
           {status}
@@ -268,7 +268,7 @@ export function BuildCard({
         ) : null}
       </div>
       {build.state === "stale" ? (
-        <p className="border-t px-3.5 py-2.5 text-[13px] text-muted-foreground">
+        <p className="border-t px-3.5 py-2.5 text-13 text-muted-foreground">
           {staleBuildText}
         </p>
       ) : null}

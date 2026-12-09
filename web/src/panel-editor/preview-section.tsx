@@ -312,7 +312,7 @@ function DataPreview({
     body = (
       <div
         role="alert"
-        className="flex items-center justify-center px-4 text-center text-[13px] text-status-critical"
+        className="flex items-center justify-center px-4 text-center text-13 text-status-critical"
         style={{ height: chartHeight }}
       >
         {status.text}
@@ -367,7 +367,7 @@ export function PreviewSection({
   if (width > 0) {
     content = isDataPanel(draft) ? (
       reusesPanel(draft) ? (
-        <p className="px-2 py-6 text-center text-[13px] text-muted-foreground">
+        <p className="px-2 py-6 text-center text-13 text-muted-foreground">
           This panel shows another panel's results, so it has no preview of its
           own.
         </p>

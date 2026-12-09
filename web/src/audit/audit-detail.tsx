@@ -199,7 +199,7 @@ function EventFields({
   const data = eventData(event)
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px]">
+      <dl className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-13">
         {eventFields(event).map((field) => (
           <div key={field.name} className="contents">
             <dt className="text-muted-foreground">{field.label}</dt>
@@ -244,7 +244,7 @@ function Related({
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold">{title}</h3>
+        <h3 className="text-13 font-semibold">{title}</h3>
         {query !== null && events.length > 0 ? (
           <Button variant="ghost" size="sm" onClick={() => onQuery(query)}>
             Show in the table
@@ -260,7 +260,7 @@ function Related({
               <button
                 type="button"
                 onClick={() => onSelect(event.id)}
-                className="flex w-full items-baseline gap-2 rounded-control px-1.5 py-1 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex w-full items-baseline gap-2 rounded-control px-1.5 py-1 text-left text-13 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="min-w-0 flex-1 truncate font-mono text-xs">
                   {event.action}

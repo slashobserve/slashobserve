@@ -88,7 +88,7 @@ type FindingVariant = keyof typeof variants
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 border-t py-2.5 narrow:grid-cols-1 narrow:gap-y-1">
-      <dt className="pt-px text-[13px] text-muted-foreground">{label}</dt>
+      <dt className="pt-px text-13 text-muted-foreground">{label}</dt>
       <dd className="text-sm leading-relaxed wrap-anywhere">{children}</dd>
     </div>
   )

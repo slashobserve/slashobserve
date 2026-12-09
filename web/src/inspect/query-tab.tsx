@@ -59,7 +59,7 @@ function ResponseRange({
   zone: string | undefined
 }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-13">
       <Fact term="From">{zonedDateTime(meta.from, zone)}</Fact>
       <Fact term="To">{zonedDateTime(meta.to, zone)}</Fact>
       <Fact term="Step">{stepText(meta.step_ms)}</Fact>
@@ -93,8 +93,8 @@ export function QueryTab({
             aria-label={`Query ${ref}`}
             className="flex flex-col gap-2 rounded-card border p-3"
           >
-            <h3 className="text-[13px] font-semibold">Query {ref}</h3>
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+            <h3 className="text-13 font-semibold">Query {ref}</h3>
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-13">
               <Fact term="Datasource">
                 <span className="font-mono text-xs">
                   {datasourceOf(panel, query, selections)}
@@ -113,7 +113,7 @@ export function QueryTab({
             </pre>
             {ran?.executed && ran.executed !== text ? (
               <div className="flex flex-col gap-1">
-                <h4 className="text-[13px] text-muted-foreground">As run</h4>
+                <h4 className="text-13 text-muted-foreground">As run</h4>
                 <pre
                   aria-label={`Query ${ref} as run`}
                   className="overflow-x-auto rounded-control border p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
@@ -123,7 +123,7 @@ export function QueryTab({
               </div>
             ) : null}
             {used.length > 0 ? (
-              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-13">
                 {used.map((name) => (
                   <Fact key={name} term={`$${name}`}>
                     {(selections[name] ?? []).join(", ") || "No value"}

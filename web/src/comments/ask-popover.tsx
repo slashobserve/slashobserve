@@ -281,7 +281,7 @@ function AgentPart({
     return (
       <p
         role="status"
-        className="flex items-center gap-2 text-[13px] text-muted-foreground"
+        className="flex items-center gap-2 text-13 text-muted-foreground"
       >
         <StatusIcon tone="running" />
         {askWorkingText(request)}
@@ -293,9 +293,7 @@ function AgentPart({
   }
   if (request.finding == null) {
     return (
-      <p className="text-[13px] text-muted-foreground">
-        {noFindingText(request)}
-      </p>
+      <p className="text-13 text-muted-foreground">{noFindingText(request)}</p>
     )
   }
   return (
@@ -330,10 +328,7 @@ function AskTurn({
   const request = query.data
   if (request === undefined) {
     return (
-      <li
-        className="text-[13px] text-muted-foreground"
-        data-request={requestId}
-      >
+      <li className="text-13 text-muted-foreground" data-request={requestId}>
         {query.isError ? "This question could not be loaded." : "Loading"}
       </li>
     )
@@ -342,7 +337,7 @@ function AskTurn({
     <li className="flex flex-col gap-2.5" data-request={requestId}>
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium">You</span>
-        <p className="text-[13px] wrap-anywhere whitespace-pre-wrap">
+        <p className="text-13 wrap-anywhere whitespace-pre-wrap">
           {request.prompt}
         </p>
       </div>

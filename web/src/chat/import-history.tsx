@@ -74,7 +74,7 @@ export function ImportHistory({
   if (query.data === undefined) {
     return (
       <div id={panelId} className="flex flex-col items-start gap-3">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           Could not load your imports.
         </p>
         <Button
@@ -94,7 +94,7 @@ export function ImportHistory({
   if (imports.length === 0) {
     return (
       <div id={panelId} className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-muted-foreground">No imports yet.</p>
+        <p className="text-13 text-muted-foreground">No imports yet.</p>
         <div className="-ml-2.5">
           <ImportLink />
         </div>
@@ -113,7 +113,7 @@ export function ImportHistory({
                 {...dashboardLink(item.dashboard_id, item.title)}
                 className="flex w-full flex-col gap-1 rounded-control px-2 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="line-clamp-2 text-[13px] wrap-anywhere">
+                <span className="line-clamp-2 text-13 wrap-anywhere">
                   {item.title}
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">

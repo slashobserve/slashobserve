@@ -118,7 +118,7 @@ export function RcaPanel({
         )
       ) : privateFolder !== undefined ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             This observation is private to you in My Dashboards. Move it to a
             shared folder to publish it.
           </p>
@@ -127,19 +127,17 @@ export function RcaPanel({
           </Button>
         </div>
       ) : (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           You can view revisions. Editors publish them.
         </p>
       )}
       <section aria-labelledby={headingId} className="flex flex-col gap-2">
-        <h3 id={headingId} className="text-[13px] font-semibold">
+        <h3 id={headingId} className="text-13 font-semibold">
           Revisions
         </h3>
         {list !== undefined ? (
           list.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">
-              Not published yet.
-            </p>
+            <p className="text-13 text-muted-foreground">Not published yet.</p>
           ) : (
             <ul className="rounded-card border">
               {list.map((rca) => (
@@ -179,7 +177,7 @@ export function RcaPanel({
           aria-label={`Public links of revision ${chosen.revision}`}
           className="flex flex-col gap-2"
         >
-          <h3 className="text-[13px] font-semibold">
+          <h3 className="text-13 font-semibold">
             Public links, revision {chosen.revision}
           </h3>
           <p className="text-xs text-muted-foreground">
@@ -214,7 +212,7 @@ function RevisionRow({
         aria-pressed={selected}
         onClick={onSelect}
         className={cn(
-          "flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-[13px] outline-none first:rounded-t-card last:rounded-b-card hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-13 outline-none first:rounded-t-card last:rounded-b-card hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
           selected && "bg-muted"
         )}
       >

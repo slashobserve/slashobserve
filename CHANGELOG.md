@@ -18,6 +18,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - While the dashboards list shows the repair queue it offers only the Folder and Problem filters, the ones the queue honours.
 - An unsupported Grafana datasource type is named by its product, such as InfluxDB or PostgreSQL.
 - A ClickHouse error longer than 512 bytes ends on a word with an ellipsis.
+- Text in buttons, tabs, selects, inputs and count chips sits in the vertical middle: labels no longer ride up to a pixel high, so a tab's label and its count line up. The 13, 11 and 10 px text sizes are theme classes with line heights that keep the text centred.
 - The Datasources page no longer shows its title twice: the heading above the table is read by screen readers only, since the top bar already says Datasources.
 - Below the docking width, **Evidence** in the chat top bar opens the evidence panel.
 - Clicking a label value in the metrics browser adds it to the selector at the cursor instead of inserting it as text.

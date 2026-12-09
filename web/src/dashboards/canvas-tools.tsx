@@ -222,7 +222,7 @@ type Props = {
 }
 
 const toolClass =
-  "gap-1.5 text-[13px] aria-pressed:bg-selection aria-pressed:text-foreground"
+  "gap-1.5 text-13 aria-pressed:bg-selection aria-pressed:text-foreground"
 
 function ToolButton({
   tool,

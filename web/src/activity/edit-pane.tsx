@@ -233,7 +233,7 @@ export function EditPane({
   } else if (!isEditablePanel(panel)) {
     body = (
       <div className="flex flex-col items-start gap-3 px-4 py-4">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           This panel cannot be edited.
         </p>
         <Button variant="outline" onClick={() => leave("back")}>

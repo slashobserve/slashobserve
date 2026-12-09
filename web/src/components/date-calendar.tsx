@@ -46,7 +46,7 @@ export function DateCalendar({ initial, selection, onPick }: Props) {
         >
           <ChevronLeftIcon />
         </Button>
-        <span aria-live="polite" className="text-[13px] font-medium">
+        <span aria-live="polite" className="text-13 font-medium">
           {title}
         </span>
         <Button

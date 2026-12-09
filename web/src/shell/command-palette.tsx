@@ -297,7 +297,7 @@ function PaletteBody({ close }: { close: () => void }) {
                     key={entry.id}
                     value={entry}
                     onClick={(event) => select(entry, event)}
-                    className="group/item flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-[13px] data-highlighted:bg-selection"
+                    className="group/item flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-13 data-highlighted:bg-selection"
                   >
                     <EntryIcon entry={entry} />
                     <span className="max-w-[60%] flex-none truncate">
@@ -336,14 +336,14 @@ function PaletteBody({ close }: { close: () => void }) {
             </Autocomplete.Group>
           )}
         </Autocomplete.List>
-        <Autocomplete.Empty className="px-2.5 py-6 text-center text-[13px] text-muted-foreground empty:hidden">
+        <Autocomplete.Empty className="px-2.5 py-6 text-center text-13 text-muted-foreground empty:hidden">
           {searchPending ? null : <>Nothing matches &quot;{needle}&quot;.</>}
         </Autocomplete.Empty>
       </Autocomplete.Root>
       {titles.isPending ? (
         <div
           role="status"
-          className="flex items-center gap-2 border-t px-2.5 py-2 text-[13px] text-muted-foreground"
+          className="flex items-center gap-2 border-t px-2.5 py-2 text-13 text-muted-foreground"
         >
           <Loader2Icon
             aria-hidden="true"
@@ -355,7 +355,7 @@ function PaletteBody({ close }: { close: () => void }) {
       {searchPending ? (
         <div
           role="status"
-          className="flex items-center gap-2 border-t px-2.5 py-2 text-[13px] text-muted-foreground"
+          className="flex items-center gap-2 border-t px-2.5 py-2 text-13 text-muted-foreground"
         >
           <Loader2Icon
             aria-hidden="true"
@@ -365,7 +365,7 @@ function PaletteBody({ close }: { close: () => void }) {
         </div>
       ) : null}
       {search.isError ? (
-        <div className="flex items-center justify-between gap-2 border-t px-2.5 py-2 text-[13px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 border-t px-2.5 py-2 text-13 text-muted-foreground">
           <span>Could not search.</span>
           <Button
             variant="outline"
@@ -377,7 +377,7 @@ function PaletteBody({ close }: { close: () => void }) {
         </div>
       ) : null}
       {titles.isError ? (
-        <div className="flex items-center justify-between gap-2 border-t px-2.5 py-2 text-[13px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 border-t px-2.5 py-2 text-13 text-muted-foreground">
           <span>Could not load dashboards.</span>
           <Button
             variant="outline"

@@ -14,7 +14,7 @@ export function RequestNotFound({
   const text = removed ? "This chat no longer exists." : cannotOpenChatText
   if (pane) {
     return (
-      <p role="alert" className="text-[13px] text-muted-foreground">
+      <p role="alert" className="text-13 text-muted-foreground">
         {cannotOpenChatTitle}. {text}
       </p>
     )

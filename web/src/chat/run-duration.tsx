@@ -18,7 +18,7 @@ export function RunningFor({ startedAt }: { startedAt: string | null }) {
   const ms = turnDurationMs(startedAt, null, now)
   if (ms === null) return null
   return (
-    <p className="text-[13px] text-muted-foreground">
+    <p className="text-13 text-muted-foreground">
       Running for {formatRunDuration(ms)}
     </p>
   )

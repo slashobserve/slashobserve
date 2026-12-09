@@ -51,7 +51,7 @@ function SnapshotFrame({
     <div className="flex w-full flex-col gap-2">
       {children}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-0.5">
-        <span className="min-w-0 truncate text-[12px] text-muted-foreground">
+        <span className="min-w-0 truncate text-xs text-muted-foreground">
           {caption}
         </span>
         <BlockByline block={block} />

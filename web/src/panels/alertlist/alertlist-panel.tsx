@@ -51,7 +51,7 @@ function StateMark({ state }: { state: AlertState }) {
 function Message({ children, ok }: { children: string; ok?: boolean }) {
   const Icon = thresholdIcons.ok
   return (
-    <p className="m-0 flex size-full items-center justify-center gap-1.5 p-3 text-center text-[13px] text-muted-foreground">
+    <p className="m-0 flex size-full items-center justify-center gap-1.5 p-3 text-center text-13 text-muted-foreground">
       {ok ? (
         <Icon
           className="size-[14px] shrink-0"
@@ -69,7 +69,7 @@ function AlertRow({ alert }: { alert: Alert }) {
   return (
     <li
       data-state={alert.state}
-      className="flex min-w-0 items-baseline gap-x-3 border-b px-3 py-1.5 text-[13px] last:border-b-0"
+      className="flex min-w-0 items-baseline gap-x-3 border-b px-3 py-1.5 text-13 last:border-b-0"
     >
       <span className="w-[72px] shrink-0 text-xs">
         <StateMark state={alert.state} />

@@ -22,13 +22,13 @@ export function MergeConflicts({
   const rows = changeRows({ spec: {}, changes: [], conflicts }, titles)
   return (
     <div className="flex flex-col items-start gap-2">
-      <p className="text-[13px] font-semibold">
+      <p className="text-13 font-semibold">
         {rows.length > 0
           ? `Version ${latest} changed the same things`
           : `Someone saved version ${latest} since you started`}
       </p>
       {rows.length > 0 ? (
-        <ul className="list-disc pl-4 text-[13px] wrap-anywhere">
+        <ul className="list-disc pl-4 text-13 wrap-anywhere">
           {rows.map((row) => (
             <li key={row.key}>
               {row.label}: {row.conflict?.message}

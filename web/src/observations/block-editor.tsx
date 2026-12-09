@@ -395,7 +395,7 @@ function BlockEditorPane({
   if (editable === null || target === null || spec === null) {
     body = (
       <div className="flex flex-col items-start gap-3 px-4 py-4">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           {deleted
             ? "Someone deleted this block."
             : "This block cannot be edited."}

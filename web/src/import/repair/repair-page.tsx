@@ -77,7 +77,7 @@ export function RepairQueue({
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           {agent.data !== undefined && !agentAvailable ? (
             <StatusLabel tone="warning">
               No agent is configured. Set SLASHOBSERVE_LLM_PROVIDER and restart.
@@ -104,7 +104,7 @@ export function RepairQueue({
       ) : list.data === undefined ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 && page === 1 ? (
-        <p className="rounded-card border bg-background px-4 py-6 text-[13px] text-muted-foreground">
+        <p className="rounded-card border bg-background px-4 py-6 text-13 text-muted-foreground">
           No imported dashboard has failing panels or placeholders.
         </p>
       ) : (

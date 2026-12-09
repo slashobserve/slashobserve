@@ -71,7 +71,7 @@ function ThreadClaims({
   return (
     <ul
       aria-label="Claims"
-      className="flex list-disc flex-col gap-0.5 pl-4 text-[13px] leading-normal"
+      className="flex list-disc flex-col gap-0.5 pl-4 text-13 leading-normal"
     >
       {claims.map((claim, index) => (
         <li key={index} className="wrap-anywhere">
@@ -250,7 +250,7 @@ export function ThreadAnswer({
       {shared ? (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <SharedAskChip />
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-11 text-muted-foreground">
             answer and evidence only, not the conversation
           </span>
         </div>
@@ -270,10 +270,10 @@ export function ThreadAnswer({
         </div>
       )}
       {shared ? null : (
-        <p className="text-[13px] font-medium wrap-anywhere">{finding.title}</p>
+        <p className="text-13 font-medium wrap-anywhere">{finding.title}</p>
       )}
       {claims.length === 0 ? (
-        <div className="text-[13px] leading-normal">
+        <div className="text-13 leading-normal">
           <Suspense
             fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
           >
@@ -289,7 +289,7 @@ export function ThreadAnswer({
         />
       )}
       {change === null ? null : (
-        <p className="text-[13px] wrap-anywhere text-muted-foreground">
+        <p className="text-13 wrap-anywhere text-muted-foreground">
           Suggested change: {change}
         </p>
       )}
@@ -379,5 +379,5 @@ export function SharedAskCaption({
     retry: false,
   }).data
   if (request === undefined || !isSharedAsk(request)) return null
-  return <p className="text-[13px]">Shared from a private ask:</p>
+  return <p className="text-13">Shared from a private ask:</p>
 }

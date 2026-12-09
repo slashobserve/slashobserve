@@ -30,7 +30,7 @@ export function SettingsColumn({
   const titleId = useId()
   const title = (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={titleId} className="text-[13px]">
+      <Label htmlFor={titleId} className="text-13">
         Title
       </Label>
       <Input

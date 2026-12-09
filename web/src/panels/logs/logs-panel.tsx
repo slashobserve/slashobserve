@@ -460,7 +460,7 @@ function ControlsBar({
       className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-2 py-1.5"
     >
       <div className="flex items-center gap-2">
-        <Label htmlFor={orderId} className="text-[13px] font-normal">
+        <Label htmlFor={orderId} className="text-13 font-normal">
           Order
         </Label>
         <Select
@@ -482,14 +482,14 @@ function ControlsBar({
           </SelectContent>
         </Select>
       </div>
-      <Label className="gap-2 text-[13px] font-normal">
+      <Label className="gap-2 text-13 font-normal">
         <Checkbox
           checked={view.wrap}
           onCheckedChange={(wrap) => onChange({ wrap })}
         />
         Wrap lines
       </Label>
-      <Label className="gap-2 text-[13px] font-normal">
+      <Label className="gap-2 text-13 font-normal">
         <Checkbox
           checked={view.showTime}
           onCheckedChange={(showTime) => onChange({ showTime })}
@@ -497,7 +497,7 @@ function ControlsBar({
         Show time
       </Label>
       <div className="flex items-center gap-2">
-        <Label htmlFor={dedupId} className="text-[13px] font-normal">
+        <Label htmlFor={dedupId} className="text-13 font-normal">
           Deduplication
         </Label>
         <Select
@@ -932,7 +932,7 @@ export function LogsView({
     <div
       className={cn(
         "flex flex-col",
-        display.fontSize === "small" ? "text-[11px]" : "text-xs"
+        display.fontSize === "small" ? "text-11" : "text-xs"
       )}
       style={{ width, height }}
     >

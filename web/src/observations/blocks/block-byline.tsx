@@ -14,7 +14,7 @@ function bylineText(block: Pick<Block, "created_by">, keptBy?: Actor): string {
 
 export function BlockByline({ block }: { block: Block }) {
   return (
-    <span className="flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <AuthorMark mark={markOf(block.created_by)} size={20} />
       <span className="truncate">{bylineText(block)}</span>
     </span>

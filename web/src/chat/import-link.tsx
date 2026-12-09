@@ -10,7 +10,7 @@ export function ImportLink() {
       to="/import"
       className={cn(
         buttonVariants({ variant: "ghost", size: "sm" }),
-        "h-8 gap-1.5 text-[13px] font-normal text-muted-foreground"
+        "h-8 gap-1.5 text-13 font-normal text-muted-foreground"
       )}
     >
       <FileUpIcon aria-hidden="true" />

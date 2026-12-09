@@ -174,7 +174,7 @@ export function TracesPage({ uid }: { uid: string }) {
     return (
       <>
         <h1 className="sr-only">Traces</h1>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No traces datasource is configured. An Admin adds a Tempo, Jaeger or
           ClickHouse datasource in the datasources file.
         </p>
@@ -184,7 +184,7 @@ export function TracesPage({ uid }: { uid: string }) {
   if (datasource === undefined) {
     return (
       <UnknownSource kind="traces" uid={uid}>
-        <ul className="mb-4 flex flex-col gap-1 text-[13px]">
+        <ul className="mb-4 flex flex-col gap-1 text-13">
           {sources.map((source) => (
             <li key={source.uid}>
               <Link
@@ -613,7 +613,7 @@ function TraceResults({
 
   if (future) {
     return (
-      <p role="status" className="text-[13px]">
+      <p role="status" className="text-13">
         <StatusLabel tone="warning">
           This time range starts in the future, so no trace can match. Pick an
           earlier range.
@@ -622,7 +622,7 @@ function TraceResults({
     )
   }
   if (results.fetchStatus === "paused" && !data) {
-    return <p className="text-[13px] text-muted-foreground">{offlineText}</p>
+    return <p className="text-13 text-muted-foreground">{offlineText}</p>
   }
   const failureText = results.isError
     ? traceQLProblem(exploreErrorText(results.error), base.query)
@@ -709,12 +709,12 @@ function TraceResults({
     <div className="flex flex-col gap-3">
       {failure}
       {lost !== null && lost.scope === scope ? (
-        <p role="status" className="text-[13px] text-muted-foreground">
+        <p role="status" className="text-13 text-muted-foreground">
           Page {lost.page} could not be restored; showing page 1
         </p>
       ) : null}
       {stats.isError ? (
-        <p role="status" className="text-[13px]">
+        <p role="status" className="text-13">
           <StatusLabel tone="critical">
             Stats failed:{" "}
             {traceQLProblem(exploreErrorText(stats.error), base.query)}
@@ -724,7 +724,7 @@ function TraceResults({
       {limited ? (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-3 rounded-card border py-2 pr-2 pl-3 text-[13px]"
+          className="flex flex-wrap items-center gap-3 rounded-card border py-2 pr-2 pl-3 text-13"
         >
           <StatusLabel tone="warning">Partial</StatusLabel>
           <p className="min-w-0 flex-1">

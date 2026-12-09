@@ -178,8 +178,8 @@ function FirstAgent() {
   return (
     <div className="flex flex-col gap-4 rounded-card border p-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-[13px] font-medium">No saved agents yet</h2>
-        <p className="text-[13px] text-muted-foreground">
+        <h2 className="text-13 font-medium">No saved agents yet</h2>
+        <p className="text-13 text-muted-foreground">
           Describe the first one. You get a draft and a backtest before it runs.
         </p>
       </div>

@@ -30,7 +30,7 @@ export function ExpressionRow({ refName, query, readOnly, onRemove }: Props) {
       aria-label={`Expression ${refName}`}
       className="flex flex-col gap-1.5"
     >
-      <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+      <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-13">
         <span className="font-medium">Expression {refName}</span>
         <span className="text-xs text-muted-foreground">
           {query.expression.type}
@@ -47,7 +47,7 @@ export function ExpressionRow({ refName, query, readOnly, onRemove }: Props) {
           </Button>
         )}
       </div>
-      <p className="rounded-control border border-border px-2 py-1.5 font-mono text-[13px] break-words text-muted-foreground">
+      <p className="rounded-control border border-border px-2 py-1.5 font-mono text-13 break-words text-muted-foreground">
         {expressionSummary(query.expression)}
       </p>
     </div>

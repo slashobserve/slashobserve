@@ -417,7 +417,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
       </form>
       {step.phase === "issued" ? (
         <div className="flex flex-col gap-1.5">
-          <p className="text-[13px]">
+          <p className="text-13">
             <span className="font-medium wrap-anywhere">
               {step.accountName}
             </span>
@@ -426,7 +426,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               {roleLabels[step.role]}
             </span>
           </p>
-          <span id={newKeyLabelId} className="text-[13px] font-medium">
+          <span id={newKeyLabelId} className="text-13 font-medium">
             Your new key
           </span>
           <div className="flex items-center gap-2 rounded-[8px] border border-foreground py-2.5 pr-2.5 pl-3">

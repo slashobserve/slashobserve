@@ -163,11 +163,11 @@ function Differences({
         </LegendSwatch>
       </div>
       {result.differences.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No attribute stands out in the selection.
         </p>
       ) : (
-        <ul className="flex flex-col text-[13px]">
+        <ul className="flex flex-col text-13">
           <li
             aria-hidden="true"
             className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)_52px] gap-x-3 pb-1 text-xs text-muted-foreground"
@@ -232,7 +232,7 @@ export function ComparePanel({
   let content
   if (!comparable) {
     content = (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         {body.selected.length === 0
           ? "Select at least one trace to compare."
           : "Every trace is selected, so there is nothing to compare against."}
@@ -278,7 +278,7 @@ export function ComparePanel({
       className="flex min-w-0 flex-col gap-2 rounded-card border bg-card px-4 py-3"
     >
       <div className="flex flex-col gap-0.5">
-        <h2 id={headingId} className="text-[13px] font-semibold">
+        <h2 id={headingId} className="text-13 font-semibold">
           {heading}
         </h2>
         {compare.data !== undefined && comparable ? (

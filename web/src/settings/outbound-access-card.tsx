@@ -129,7 +129,7 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
   return (
     <>
       {list.domains.length === 0 ? (
-        <p className="px-4 py-3 text-[13px] text-muted-foreground">
+        <p className="px-4 py-3 text-13 text-muted-foreground">
           No domains are allowed, so the server makes no outbound requests for
           dashboards.
         </p>
@@ -196,7 +196,7 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
         </AlertDialogContent>
       </AlertDialog>
       {managedByConfig ? (
-        <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+        <p className="border-t px-4 py-3 text-13 text-muted-foreground">
           Set by SLASHOBSERVE_OUTBOUND_DOMAINS on the server. Change it there
           and restart.
         </p>
@@ -231,9 +231,7 @@ function DomainRow({
   return (
     <li className="flex items-center gap-x-4 px-4 py-3">
       <div className="min-w-0 flex-1">
-        <div className="font-mono text-[13px] wrap-anywhere">
-          {entry.domain}
-        </div>
+        <div className="font-mono text-13 wrap-anywhere">{entry.domain}</div>
         <div className="text-xs text-muted-foreground">
           {matchText(entry.domain)}
           {entry.added_at === null ? null : (

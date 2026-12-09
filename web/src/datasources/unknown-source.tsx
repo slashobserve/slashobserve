@@ -20,7 +20,7 @@ export function UnknownSource({
   return (
     <>
       <PageHeader title={`No ${page.toLowerCase()} datasource named ${uid}`} />
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         {`${page} opens only on a datasource of its own kind. Check the address, or choose a source from the ${page} page.`}
       </p>
       {children}

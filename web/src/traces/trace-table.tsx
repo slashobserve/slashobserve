@@ -403,7 +403,7 @@ function SortedTraceTable({
         ) : null}
         {selectionPanel}
       </div>
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 text-[13px]">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 text-13">
         <h2 className="font-semibold">
           {selection === null
             ? countText(rows.length, "trace")

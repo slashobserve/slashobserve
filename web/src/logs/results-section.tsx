@@ -297,7 +297,7 @@ function TailBody({
   const pendingNoun = pending === 1 ? singular : noun
   return (
     <>
-      <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-3 text-[13px] text-muted-foreground">
+      <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-3 text-13 text-muted-foreground">
         <p>{`Newest ${lines.toLocaleString("en")} ${noun}, oldest at the top`}</p>
         <div className="flex items-center gap-1">
           {paused ? (
@@ -316,7 +316,7 @@ function TailBody({
           </Button>
         </div>
       </div>
-      <p className="h-7 shrink-0 px-3 text-[13px] text-muted-foreground">
+      <p className="h-7 shrink-0 px-3 text-13 text-muted-foreground">
         {tailStatusText(
           buffer.startedAt ?? 0,
           buffer.received,
@@ -333,7 +333,7 @@ function TailBody({
         {...userScroll.handlers}
       >
         {lines === 0 ? (
-          <p className="p-3 text-[13px] text-muted-foreground">
+          <p className="p-3 text-13 text-muted-foreground">
             No {noun} yet. New {noun} appear here as they arrive.
           </p>
         ) : height > 0 ? (
@@ -500,7 +500,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
     }
     if (unreadableKql(q, datasource.type) !== null) {
       return (
-        <p className="p-3 text-[13px] text-muted-foreground">
+        <p className="p-3 text-13 text-muted-foreground">
           Nothing ran, because the query above cannot be read. Fix it and run it
           again.
         </p>
@@ -518,9 +518,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
       )
     }
     if (results.fetchStatus === "paused" && !results.data) {
-      return (
-        <p className="p-3 text-[13px] text-muted-foreground">{offlineText}</p>
-      )
+      return <p className="p-3 text-13 text-muted-foreground">{offlineText}</p>
     }
     if (results.isError && kept === undefined) {
       return (
@@ -541,7 +539,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
     }
     if (lines === 0 && (data?.meta.rows ?? 0) > 0) {
       return (
-        <p role="alert" className="p-3 text-[13px] text-status-critical">
+        <p role="alert" className="p-3 text-13 text-status-critical">
           The server returned {count(data?.meta.rows ?? 0)} rows, but none could
           be shown here. Run the query again.
         </p>
@@ -549,7 +547,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
     }
     if (lines === 0) {
       return (
-        <div className="flex flex-col gap-1 p-3 text-[13px] text-muted-foreground">
+        <div className="flex flex-col gap-1 p-3 text-13 text-muted-foreground">
           <p>
             No lines {rangePhrase(range.from, range.to)}. Widen the time range
             or loosen the query.
@@ -593,7 +591,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
           </TabsList>
         </Tabs>
         {hits === null ? null : (
-          <p className="text-[13px] text-muted-foreground tabular-nums narrow:order-last narrow:w-full">
+          <p className="text-13 text-muted-foreground tabular-nums narrow:order-last narrow:w-full">
             {hits}
           </p>
         )}
@@ -653,7 +651,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
             </div>
           ) : null}
           {paging.lostPage !== null ? (
-            <p role="status" className="pt-2 text-[13px] text-muted-foreground">
+            <p role="status" className="pt-2 text-13 text-muted-foreground">
               Page {paging.lostPage} could not be restored; showing page{" "}
               {paging.page}
             </p>

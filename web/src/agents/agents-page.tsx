@@ -53,7 +53,7 @@ function SectionSkeleton() {
 function Unloaded({ query }: { query: UseQueryResult }) {
   if (isSignedInOnly(query.error)) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         The Agents page is for signed-in people.
       </p>
     )

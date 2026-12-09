@@ -22,7 +22,7 @@ export function AskOnDashboard({
   const navigate = useNavigate()
   const busy = create.isPending || create.isSuccess
   return (
-    <div className="flex flex-col gap-2 rounded-card border px-3.5 py-3 text-[13px]">
+    <div className="flex flex-col gap-2 rounded-card border px-3.5 py-3 text-13">
       <p>
         {mayAsk
           ? `This request is about the dashboard ${askOn.title}. Ask there and the agent answers about it; a change it suggests is made only when you choose Revise the dashboard.`

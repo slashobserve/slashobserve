@@ -55,7 +55,7 @@ export function EditorFooter({
     <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-3.5">
       {noteOpen ? (
         <div className="flex w-full flex-col gap-1.5">
-          <Label htmlFor={noteId} className="text-[13px]">
+          <Label htmlFor={noteId} className="text-13">
             Note for the timeline
           </Label>
           <Input

@@ -2,7 +2,7 @@ import { ImportLink } from "./import-link"
 
 export function NoAgentNote() {
   return (
-    <div className="w-full rounded-card border bg-background px-4 py-3.5 text-[13px]">
+    <div className="w-full rounded-card border bg-background px-4 py-3.5 text-13">
       <p className="font-medium">No model is connected to this server.</p>
       <p className="text-muted-foreground">
         Set <code className="font-mono text-xs">SLASHOBSERVE_LLM_PROVIDER</code>{" "}

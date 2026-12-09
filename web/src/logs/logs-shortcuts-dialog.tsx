@@ -40,7 +40,7 @@ export function LogsShortcutsDialog({
             Letter keys work when the cursor is not in a text field.
           </DialogDescription>
         </DialogHeader>
-        <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2 text-[13px]">
+        <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2 text-13">
           {logsShortcuts(navigator.userAgent).map((row) => (
             <Fragment key={row.description}>
               <dt>

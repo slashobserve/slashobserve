@@ -663,7 +663,7 @@ export default function PanelEditor({
                 {data && !reusesPanel(data) ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Label htmlFor={datasourceId} className="text-[13px]">
+                      <Label htmlFor={datasourceId} className="text-13">
                         Datasource
                       </Label>
                       <DatasourceSelect

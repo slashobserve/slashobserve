@@ -146,7 +146,7 @@ function PhaseItem({
   const [onlyStep] = run.steps
   const alwaysOpen = run.phase === "save" && !single
   return (
-    <li className="flex items-start gap-2 text-[13px]">
+    <li className="flex items-start gap-2 text-13">
       <span className="flex h-[1.45em] items-center">
         <StatusIcon tone={run.errors > 0 ? "warning" : "ok"} />
       </span>
@@ -231,22 +231,22 @@ export function StepTimeline({
           />
         ))}
         {working ? (
-          <li className="flex items-center gap-2 text-[13px]">
+          <li className="flex items-center gap-2 text-13">
             <StatusIcon tone="running" />
             <span>Working</span>
           </li>
         ) : null}
         {working && reconnecting ? (
-          <li className="pl-[21px] text-[13px] text-muted-foreground">
+          <li className="pl-[21px] text-13 text-muted-foreground">
             Reconnecting...
           </li>
         ) : null}
       </ol>
       {working && liveText ? (
-        <div className="flex max-h-[9em] flex-col justify-end overflow-hidden pl-[21px] text-[13px] leading-[1.5]">
+        <div className="flex max-h-[9em] flex-col justify-end overflow-hidden pl-[21px] text-13 leading-[1.5]">
           <p
             aria-live="off"
-            className="text-[13px] wrap-anywhere whitespace-pre-wrap text-muted-foreground"
+            className="text-13 wrap-anywhere whitespace-pre-wrap text-muted-foreground"
           >
             {liveText}
           </p>
@@ -256,7 +256,7 @@ export function StepTimeline({
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="self-start rounded-sm text-[13px] text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="self-start rounded-sm text-13 text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           Show all steps
         </button>

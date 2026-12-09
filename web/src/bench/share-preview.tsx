@@ -96,7 +96,7 @@ function Section({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <h3 id={labelId} className="text-[13px] font-medium">
+      <h3 id={labelId} className="text-13 font-medium">
         {title}
       </h3>
       {children}
@@ -322,7 +322,7 @@ export function SharePreviewCard({
         </>
       )}
       <div className="flex flex-col gap-2">
-        <label htmlFor={noteId} className="text-[13px] font-medium">
+        <label htmlFor={noteId} className="text-13 font-medium">
           Note (optional)
         </label>
         <Textarea
@@ -367,7 +367,7 @@ export function SharePreviewCard({
     return (
       <section
         aria-label="Share this answer"
-        className="flex flex-col gap-3 rounded-card border px-3.5 py-3 text-[13px]"
+        className="flex flex-col gap-3 rounded-card border px-3.5 py-3 text-13"
       >
         <h3 className="font-medium">Share this answer</h3>
         {body}
@@ -383,7 +383,7 @@ export function SharePreviewCard({
       onClose={onCancel}
       footer={footer}
     >
-      <div className="flex flex-col gap-5 text-[13px]">{body}</div>
+      <div className="flex flex-col gap-5 text-13">{body}</div>
     </SidePanel>
   )
 }

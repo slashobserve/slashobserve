@@ -182,7 +182,7 @@ export function AddPanelToDashboard({
     }
     if (targets.data.length === 0) {
       return (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No dashboard you can edit matches.
         </p>
       )
@@ -196,10 +196,7 @@ export function AddPanelToDashboard({
         }}
       >
         {targets.data.map((target) => (
-          <label
-            key={target.id}
-            className="flex items-center gap-2 text-[13px]"
-          >
+          <label key={target.id} className="flex items-center gap-2 text-13">
             <RadioGroupItem value={target.id} />
             <span className="min-w-0 truncate">{target.title}</span>
             <span className="shrink-0 text-muted-foreground">
@@ -251,7 +248,7 @@ export function AddPanelToDashboard({
         />
       </div>
       <div className="flex flex-col gap-2">
-        <p id={`${ids}-targets`} className="text-[13px] font-medium">
+        <p id={`${ids}-targets`} className="text-13 font-medium">
           Dashboards you can edit
         </p>
         {list()}

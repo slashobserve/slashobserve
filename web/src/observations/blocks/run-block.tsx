@@ -43,7 +43,7 @@ function runHeading(state: ObserveRequest["state"]): string {
 
 function Unavailable() {
   return (
-    <p className="rounded-card border px-3.5 py-3 text-[13px] text-muted-foreground">
+    <p className="rounded-card border px-3.5 py-3 text-13 text-muted-foreground">
       {unavailableText}
     </p>
   )
@@ -61,7 +61,7 @@ function Cites({
   if (cites.length === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-[12px] text-muted-foreground">Cites</span>
+      <span className="text-xs text-muted-foreground">Cites</span>
       {cites.map((id, index) => (
         <Button
           key={id}
@@ -97,7 +97,7 @@ function RunProgress({
       return <Unavailable />
     }
     return (
-      <p className="rounded-card border px-3.5 py-3 text-[13px] text-muted-foreground">
+      <p className="rounded-card border px-3.5 py-3 text-13 text-muted-foreground">
         {query.isError ? "This run could not be loaded." : "Loading the run."}
       </p>
     )
@@ -122,15 +122,12 @@ function RunProgress({
     >
       <div className="flex items-center gap-2.5">
         <AuthorMark mark={observeAgentMark} size={24} />
-        <h3 className="min-w-0 flex-1 text-[13px] font-semibold">
+        <h3 className="min-w-0 flex-1 text-13 font-semibold">
           {runHeading(request.state)}
         </h3>
         {finished ? (
           <>
-            <RunLink
-              runId={runId}
-              className="text-[13px] text-muted-foreground"
-            />
+            <RunLink runId={runId} className="text-13 text-muted-foreground" />
             {folds ? (
               <Button
                 variant="ghost"
@@ -159,7 +156,7 @@ function RunProgress({
               <TurnFailure request={request} onRetried={ignoreRetried} />
             ) : null}
             <details>
-              <summary className="cursor-pointer text-[13px] text-muted-foreground">
+              <summary className="cursor-pointer text-13 text-muted-foreground">
                 Show steps
               </summary>
               <div className="flex flex-col gap-2.5 pt-2.5">

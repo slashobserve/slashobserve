@@ -34,8 +34,8 @@ function DetachedBox({ detached }: { detached: DetachedDraft }) {
       }
       className="fixed right-4 bottom-4 z-40 flex w-80 flex-col gap-2 rounded-card border border-border bg-popover p-3 text-popover-foreground"
     >
-      <p className="text-[13px] text-muted-foreground">{detachedText}</p>
-      <p className="max-h-32 overflow-y-auto text-[13px] wrap-anywhere whitespace-pre-wrap select-text">
+      <p className="text-13 text-muted-foreground">{detachedText}</p>
+      <p className="max-h-32 overflow-y-auto text-13 wrap-anywhere whitespace-pre-wrap select-text">
         {detached.text}
       </p>
       <div className="flex justify-end gap-2">

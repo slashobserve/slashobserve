@@ -62,7 +62,7 @@ function PinOnDashboard({
   const onDashboard = useOnDashboard(dashboardId)
   if (pin.isSuccess || pinned) {
     return (
-      <p className="flex flex-wrap items-center gap-x-2 text-[13px]">
+      <p className="flex flex-wrap items-center gap-x-2 text-13">
         <span>Pinned to the dashboard</span>
         {onDashboard ? null : (
           <Link {...dashboardLink(dashboardId)} className={linkClass}>

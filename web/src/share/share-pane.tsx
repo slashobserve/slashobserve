@@ -84,7 +84,7 @@ export function SharePane({
   return (
     <ScrollPane className="flex flex-1 flex-col gap-5 p-4">
       <section aria-labelledby={linkId} className="flex flex-col gap-2.5">
-        <h3 id={linkId} className="text-[13px] font-semibold">
+        <h3 id={linkId} className="text-13 font-semibold">
           Link to this dashboard
         </h3>
         <OptionCheckbox
@@ -110,7 +110,7 @@ export function SharePane({
       </section>
       {selected === undefined ? null : (
         <section aria-labelledby={panelId} className="flex flex-col gap-2">
-          <h3 id={panelId} className="text-[13px] font-semibold">
+          <h3 id={panelId} className="text-13 font-semibold">
             Link to one panel
           </h3>
           <div className="flex gap-1.5">
@@ -175,7 +175,7 @@ function OptionCheckbox({
   onChange: (checked: boolean) => void
 }) {
   return (
-    <Label className="gap-2 text-[13px] font-normal">
+    <Label className="gap-2 text-13 font-normal">
       <Checkbox checked={checked} onCheckedChange={onChange} />
       <span>
         {label}
@@ -228,7 +228,7 @@ export function ShareToggle({
         closeControls()
         onToggle()
       }}
-      className="flex h-8 items-center gap-1.5 rounded-control px-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
+      className="flex h-8 items-center gap-1.5 rounded-control px-2 text-13 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
     >
       <Share2Icon aria-hidden="true" className="size-4" />
       Share

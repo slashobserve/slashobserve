@@ -43,7 +43,7 @@ export function StatsTab({
   const { meta } = target.data
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-13">
         <Fact term="Request time">{timingText(timing)}</Fact>
         <Fact term="From the cache">{meta.cached ? "Yes" : "No"}</Fact>
         <Fact term="Ran at">{zonedDateTime(meta.executed_at, zone)}</Fact>

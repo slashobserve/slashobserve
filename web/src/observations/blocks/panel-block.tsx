@@ -72,7 +72,7 @@ function RangeCaption({
 }) {
   const live = range.refreshMs !== null
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span
         aria-hidden="true"
         className={

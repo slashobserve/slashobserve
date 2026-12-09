@@ -24,7 +24,7 @@ export function KioskHint({ offerFullscreen }: { offerFullscreen: boolean }) {
       className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex justify-center"
     >
       {visible ? (
-        <p className="rounded-control border bg-background px-3 py-1.5 text-[13px] text-foreground">
+        <p className="rounded-control border bg-background px-3 py-1.5 text-13 text-foreground">
           Press{" "}
           {offerFullscreen ? (
             <>

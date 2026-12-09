@@ -124,7 +124,7 @@ export function DescribeComposer({
           />
         </div>
       </form>
-      <div className="flex flex-col gap-1 text-[13px]">
+      <div className="flex flex-col gap-1 text-13">
         {held ? (
           <p role="status" className="text-xs text-muted-foreground">
             {holdingText}

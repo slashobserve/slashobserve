@@ -64,3 +64,9 @@ describe("module names", () => {
     expect(shared).toEqual([])
   })
 })
+
+describe("text sizes", () => {
+  it("come from the theme sizes, whose line heights centre the text", () => {
+    expect(offenders(() => true, /text-\[1[0-3]px\]/)).toEqual([])
+  })
+})

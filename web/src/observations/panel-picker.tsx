@@ -119,7 +119,7 @@ export function PanelPicker({
     panelField = <Skeleton aria-busy="true" className="h-8" />
   } else if (spec.data.length === 0) {
     panelField = (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         This dashboard has no data panels.
       </p>
     )

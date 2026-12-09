@@ -66,7 +66,7 @@ export function RailLedger({
               className="flex flex-col gap-[5px] border-b px-4 py-3"
             >
               <span className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span className="font-mono text-11 text-muted-foreground">
                   {row.label}
                 </span>
                 <LedgerChip word={row.word} />

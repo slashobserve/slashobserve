@@ -32,7 +32,7 @@ export function RequestCommentAccess({
 
   if (outcome !== null && outcome !== "failed") {
     return (
-      <p role="status" className={cn("text-[13px]", className)}>
+      <p role="status" className={cn("text-13", className)}>
         {outcomeText(outcome, requestedAt)}
       </p>
     )

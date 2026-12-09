@@ -32,7 +32,7 @@ export function ProposalsButton({ dashboardId }: { dashboardId: string }) {
                 {...proposalLink(proposal.id)}
                 className="flex flex-col gap-0.5 rounded-control p-1.5 no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="text-[13px] font-medium wrap-anywhere">
+                <span className="text-13 font-medium wrap-anywhere">
                   {proposal.title}
                 </span>
                 <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">

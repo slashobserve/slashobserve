@@ -31,9 +31,7 @@ export function ConflictChoices({
 }: Props) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] wrap-anywhere">
-        {conflictText(conflict, label)}
-      </p>
+      <p className="text-13 wrap-anywhere">{conflictText(conflict, label)}</p>
       {dashboardTitle === null || proposalTitle === null ? null : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-xs text-muted-foreground">
           <dt>Dashboard:</dt>
@@ -57,10 +55,7 @@ export function ConflictChoices({
           }}
         >
           {sides.map((side) => (
-            <label
-              key={side.value}
-              className="flex items-center gap-2 text-[13px]"
-            >
+            <label key={side.value} className="flex items-center gap-2 text-13">
               <RadioGroupItem value={side.value} />
               {side.label}
             </label>

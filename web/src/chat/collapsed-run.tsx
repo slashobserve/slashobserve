@@ -47,7 +47,7 @@ export function CollapsedRun({
     <section
       data-request={summary.id}
       aria-label={`Run: ${words}`}
-      className="relative flex min-w-0 items-center gap-2.5 rounded-card border px-3.5 py-2.5 text-[13px] hover:bg-muted/40"
+      className="relative flex min-w-0 items-center gap-2.5 rounded-card border px-3.5 py-2.5 text-13 hover:bg-muted/40"
     >
       <Badge>
         <Icon aria-hidden="true" />

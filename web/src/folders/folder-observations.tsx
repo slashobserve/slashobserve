@@ -91,7 +91,7 @@ export function FolderObservations({
         </h2>
       ) : null}
       {observations.length === 0 && page === 1 ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No observations in this folder
         </p>
       ) : (

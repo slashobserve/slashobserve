@@ -237,7 +237,7 @@ function RuleFields({
             items={signalItems}
             onChange={(signal) => change({ signal })}
           />
-          <span className="text-[13px]">of</span>
+          <span className="text-13">of</span>
           <Input
             id={serviceId}
             aria-label="Service"

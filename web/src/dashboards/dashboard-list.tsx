@@ -185,7 +185,7 @@ function FilterRow({
               autoComplete="off"
               placeholder="Filter by title"
               onChange={(event) => setText(clampQuery(event.target.value))}
-              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 border-0 bg-transparent text-13 outline-none placeholder:text-muted-foreground"
             />
           </label>
           <MadeByMenu
@@ -247,7 +247,7 @@ function FilterRow({
 }
 
 const emptyFolderRow = (
-  <div className="px-3.5 py-3 pl-11 text-[13px] text-muted-foreground">
+  <div className="px-3.5 py-3 pl-11 text-13 text-muted-foreground">
     No dashboards yet
   </div>
 )

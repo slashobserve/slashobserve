@@ -363,7 +363,7 @@ function StackedPins({
               <li key={pin.entry.thread.id}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-13 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     useCanvasTool.getState().openThread(pin.entry.thread.id)
                     onOpen(pin.anchor)

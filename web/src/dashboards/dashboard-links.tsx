@@ -86,7 +86,7 @@ export function NewTabMark() {
 }
 
 const linkClass =
-  "inline-flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+  "inline-flex items-center gap-1 text-13 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 
 function AnchorLink({ link }: { link: ResolvedLink }) {
   const label = (
@@ -169,7 +169,7 @@ function TaggedLinks({
     <Button
       variant="ghost"
       size="sm"
-      className="h-6 px-1.5 text-[13px] font-normal text-muted-foreground"
+      className="h-6 px-1.5 text-13 font-normal text-muted-foreground"
     />
   )
   const label = (

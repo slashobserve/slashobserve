@@ -19,7 +19,7 @@ export function SettingsSection({
           <h2 id={headingId} className="text-xl leading-7 font-semibold">
             {title}
           </h2>
-          <p className="mt-1 max-w-[600px] text-[13px] text-muted-foreground">
+          <p className="mt-1 max-w-[600px] text-13 text-muted-foreground">
             {description}
           </p>
         </div>

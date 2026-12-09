@@ -2,7 +2,7 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cn } from "@/lib/utils"
 
 const base =
-  "inline-flex shrink-0 items-center justify-center rounded-control border border-transparent text-[13px] font-medium whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-100 motion-safe:ease-out [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "inline-flex shrink-0 items-center justify-center rounded-control border border-transparent text-13 font-medium whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-100 motion-safe:ease-out [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 const labelledPress = "motion-safe:active:not-aria-[haspopup]:translate-y-px"
 const iconPress = "motion-safe:active:scale-96"

@@ -59,7 +59,7 @@ function Location({ proposal }: { proposal: Proposal }) {
   return (
     <nav
       aria-label="Proposal location"
-      className="flex min-w-0 items-center gap-2 text-[13px]"
+      className="flex min-w-0 items-center gap-2 text-13"
     >
       <Link
         {...dashboardLink(proposal.dashboard_id, title)}

@@ -310,7 +310,7 @@ export function DurationScatter({
       className="flex min-w-0 flex-col gap-2 rounded-card border bg-card px-4 py-3 select-none narrow:hidden"
     >
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <h2 className="text-[13px] font-semibold">Duration over time</h2>
+        <h2 className="text-13 font-semibold">Duration over time</h2>
         {selection !== null ? (
           <div className="flex items-center gap-2">
             <Button
@@ -334,7 +334,7 @@ export function DurationScatter({
       <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-1.5">
         <div
           aria-hidden="true"
-          className="relative text-[10px] text-muted-foreground tabular-nums"
+          className="relative text-10 text-muted-foreground tabular-nums"
           style={{ height: plotHeight }}
         >
           {yTicks.map((tick) => (
@@ -464,7 +464,7 @@ export function DurationScatter({
       </div>
       <div
         aria-hidden="true"
-        className="relative ml-[50px] h-4 text-[10px] text-muted-foreground tabular-nums"
+        className="relative ml-[50px] h-4 text-10 text-muted-foreground tabular-nums"
       >
         {xTicks.map((tick) => (
           <span

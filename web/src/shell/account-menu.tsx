@@ -60,7 +60,7 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
         />
         {collapsed ? null : (
           <span className="flex min-w-0 flex-col leading-[1.25]">
-            <span className="truncate text-[13px]">{label}</span>
+            <span className="truncate text-13">{label}</span>
             {providerName ? (
               <span
                 id={providerId}

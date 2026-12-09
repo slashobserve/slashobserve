@@ -70,7 +70,7 @@ export function MoveCard({
   const prompts = movePrompts(move, zone)
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-start gap-2 text-[13px]">
+      <div className="flex items-start gap-2 text-13">
         <span className="min-w-0 flex-1 wrap-anywhere">
           <span className="font-mono text-xs font-semibold">
             {move.service}
@@ -114,7 +114,7 @@ function DatasourceList({ scope }: { scope: ScopeDraft }) {
   const datasources = datasourcesInScope(scope, useDatasources().data ?? [])
   if (datasources.length === 0) {
     return (
-      <p className="px-4 py-3 text-[13px] text-muted-foreground">
+      <p className="px-4 py-3 text-13 text-muted-foreground">
         No datasource is in this scope.
       </p>
     )
@@ -126,7 +126,7 @@ function DatasourceList({ scope }: { scope: ScopeDraft }) {
         return (
           <li
             key={datasource.uid}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[13px]"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-13"
           >
             <span className="min-w-0 flex-1 wrap-anywhere">
               <span className="font-mono text-xs font-semibold">
@@ -234,7 +234,7 @@ function RailPanel({
             {caption}
           </p>
           {moves.length === 0 ? (
-            <p className="px-4 py-3 text-[13px] text-muted-foreground">
+            <p className="px-4 py-3 text-13 text-muted-foreground">
               {reading
                 ? "Reading the datasources…"
                 : "Nothing moved enough to list."}
@@ -310,7 +310,7 @@ export function StartRail({
           ref={trigger}
           variant="ghost"
           size="sm"
-          className="h-[30px] gap-1.5 text-[13px]"
+          className="h-[30px] gap-1.5 text-13"
           aria-pressed={!closed && !historyOpen && !covered}
           onClick={() => {
             if (!closed && (historyOpen || covered)) {

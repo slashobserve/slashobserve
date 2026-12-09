@@ -112,7 +112,7 @@ export function SourceCard({
             <span
               className={cn(
                 "break-all",
-                source.pasted ? "text-[13px]" : "font-mono text-[13px]"
+                source.pasted ? "text-13" : "font-mono text-13"
               )}
             >
               {source.name}
@@ -187,13 +187,13 @@ export function SourceCard({
       />
       {body}
       {fetching ? (
-        <p role="status" className="px-3.5 pb-3.5 text-[13px]">
+        <p role="status" className="px-3.5 pb-3.5 text-13">
           Fetching the dashboard from Grafana...
         </p>
       ) : null}
       {error ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 pb-3.5">
-          <p role="alert" className="flex items-start gap-2 text-[13px]">
+          <p role="alert" className="flex items-start gap-2 text-13">
             <CircleAlertIcon
               aria-hidden="true"
               className="mt-0.5 size-3.5 flex-none text-status-critical"

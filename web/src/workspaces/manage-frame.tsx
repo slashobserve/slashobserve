@@ -17,7 +17,7 @@ function BackLink({ from }: { from: string | undefined }) {
   return (
     <a
       href={came === undefined ? "/" : workspaceHome(came.slug)}
-      className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-[13px] text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:h-11"
+      className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-13 text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:h-11"
     >
       <ArrowLeftIcon aria-hidden="true" className="size-4" strokeWidth={1.8} />
       {came === undefined ? "Back to your workspace" : `Back to ${came.name}`}

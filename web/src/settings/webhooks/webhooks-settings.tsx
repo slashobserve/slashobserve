@@ -81,7 +81,7 @@ export function WebhooksSettings({ panel, onPanel }: Props) {
             <Skeleton className="h-16 w-full" />
           </div>
         ) : query.data.total_count === 0 ? (
-          <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+          <p className="border-t px-4 py-3 text-13 text-muted-foreground">
             No webhooks yet.
           </p>
         ) : (

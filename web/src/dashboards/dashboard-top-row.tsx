@@ -73,7 +73,7 @@ export function DashboardTopRow({
       <nav
         aria-label="Breadcrumb"
         className={cn(
-          "flex min-w-0 flex-nowrap items-center gap-2 text-[13px]",
+          "flex min-w-0 flex-nowrap items-center gap-2 text-13",
           !narrow && "flex-[1_1_34rem]"
         )}
       >
@@ -105,7 +105,7 @@ export function DashboardTopRow({
           aria-current="page"
           title={title}
           className={cn(
-            "max-w-[40ch] min-w-[8ch] truncate text-[13px] font-medium",
+            "max-w-[40ch] min-w-[8ch] truncate text-13 font-medium",
             narrow && "sr-only"
           )}
         >

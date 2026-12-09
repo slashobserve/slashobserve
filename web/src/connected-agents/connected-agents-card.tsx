@@ -49,7 +49,7 @@ export function ConnectedAgentsSection() {
   return (
     <SettingsSection title="Connected agents" description={myHint}>
       <MyAgentsCards />
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         Observe Agent, your connected agents and the service accounts that take
         runs are on the{" "}
         <Link to="/agents" className="underline underline-offset-4">
@@ -103,7 +103,7 @@ function MyAgentsCards() {
     <>
       <SettingsCard title={title} hint={ownHint}>
         {prompt === "none" ? (
-          <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+          <p className="border-t px-4 py-3 text-13 text-muted-foreground">
             No agents connected.
           </p>
         ) : (
@@ -156,7 +156,7 @@ export function EveryonesAgentsCard() {
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
       ) : query.data.total_count === 0 ? (
-        <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+        <p className="border-t px-4 py-3 text-13 text-muted-foreground">
           No agents connected.
         </p>
       ) : (

@@ -83,7 +83,7 @@ function InputGroupInput({
   return (
     <InputPrimitive
       className={cn(
-        "h-full min-w-0 flex-1 bg-transparent px-2.5 text-[13px] outline-none placeholder:text-muted-foreground disabled:pointer-events-none narrow:text-base",
+        "h-full min-w-0 flex-1 bg-transparent px-2.5 text-13 outline-none placeholder:text-muted-foreground disabled:pointer-events-none narrow:text-base",
         className
       )}
       {...props}

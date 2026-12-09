@@ -332,7 +332,7 @@ function Group({
   const { title, note, rows } = group
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="flex items-center text-[13px] font-medium">
+      <h3 className="flex items-center text-13 font-medium">
         {title}
         <Count value={rows.length} />
         {note === undefined ? null : (
@@ -442,7 +442,7 @@ export function DetailDrawer({
       <div id={id} className="flex min-h-0 flex-1 flex-col gap-3">
         <p
           title={entry.message}
-          className="line-clamp-3 font-mono text-[13px] [overflow-wrap:anywhere] whitespace-pre-wrap"
+          className="line-clamp-3 font-mono text-13 [overflow-wrap:anywhere] whitespace-pre-wrap"
         >
           {entry.message}
         </p>

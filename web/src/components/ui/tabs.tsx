@@ -13,14 +13,14 @@ const variants = {
     list: "flex w-fit items-center gap-[18px]",
     tab: cn(
       withCount,
-      "relative -mb-px inline-flex items-center justify-center border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:border-foreground data-active:text-foreground"
+      "relative -mb-px inline-flex items-center justify-center border-b-2 border-transparent px-0 pb-2 text-13 font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:border-foreground data-active:text-foreground"
     ),
   },
   filled: {
     list: "flex w-fit items-center gap-1",
     tab: cn(
       withCount,
-      "relative inline-flex h-7 items-center justify-center rounded-control px-3 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:bg-muted data-active:text-foreground"
+      "relative inline-flex h-7 items-center justify-center rounded-control px-3 text-13 font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:bg-muted data-active:text-foreground"
     ),
   },
 }

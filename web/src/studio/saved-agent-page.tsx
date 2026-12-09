@@ -43,7 +43,7 @@ import { TriggersSection, WakeHistory } from "./triggers-section"
 function Names({ items, none }: { items: readonly string[]; none: string }) {
   if (items.length === 0) return <Muted>{none}</Muted>
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13">
       {items.map((item) => (
         <li key={item} className="wrap-anywhere">
           {item}
@@ -76,7 +76,7 @@ function Runs({ runs }: { runs: readonly SavedAgentRun[] }) {
       {runs.map((run) => (
         <li
           key={run.id}
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-[13px]"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-13"
         >
           <StatusLabel tone={runTone[run.state]}>{runLabel(run)}</StatusLabel>
           <span className="flex items-center gap-3 text-muted-foreground">
@@ -221,7 +221,7 @@ function Body({ agent }: { agent: SavedAgent }) {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <Section title="Instructions">
-        <p className="text-[13px] whitespace-pre-wrap">{agent.instructions}</p>
+        <p className="text-13 whitespace-pre-wrap">{agent.instructions}</p>
       </Section>
       <TriggersSection agent={agent} />
       {agent.runs === null ? null : (
@@ -274,7 +274,7 @@ function Body({ agent }: { agent: SavedAgent }) {
         ) : (
           <Link
             {...observationLink(agent.observation_id)}
-            className="text-[13px] underline underline-offset-4"
+            className="text-13 underline underline-offset-4"
           >
             {agent.name}
           </Link>

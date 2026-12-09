@@ -47,9 +47,7 @@ function Row({
   return (
     <li className="flex flex-col gap-2 py-3">
       <div className="flex items-center gap-2">
-        <span className="text-[13px] font-semibold wrap-anywhere">
-          {row.label}
-        </span>
+        <span className="text-13 font-semibold wrap-anywhere">{row.label}</span>
         <span className="rounded-control bg-muted px-2 py-0.5 text-xs">
           {row.change}
         </span>
@@ -108,18 +106,16 @@ export function ProposalBody({
         {proposal.title}
       </Heading>
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2 text-[13px]">
+        <div className="flex items-center gap-2 text-13">
           <AuthorMark mark={markOf(actor)} size={24} />
           <span className="font-medium">{actor.label}</span>
           <span className="text-muted-foreground">
             <RelativeTime iso={proposal.created_at} />
           </span>
         </div>
-        <p className="text-[13px] text-muted-foreground">
-          {stateLine(proposal)}
-        </p>
+        <p className="text-13 text-muted-foreground">{stateLine(proposal)}</p>
         {proposal.close_reason === null ? null : (
-          <p className="text-[13px] wrap-anywhere">
+          <p className="text-13 wrap-anywhere">
             Reason: {proposal.close_reason}
           </p>
         )}
@@ -128,11 +124,9 @@ export function ProposalBody({
         <p className="text-sm wrap-anywhere">{proposal.summary}</p>
       )}
       <section className="flex flex-col gap-1">
-        <SectionHeading className="text-[13px] font-medium">
-          Changes
-        </SectionHeading>
+        <SectionHeading className="text-13 font-medium">Changes</SectionHeading>
         {rows.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             This proposal changes nothing on the current dashboard.
           </p>
         ) : (
@@ -151,7 +145,7 @@ export function ProposalBody({
       </section>
       {groups.length === 0 ? null : (
         <section className="flex flex-col gap-2">
-          <SectionHeading className="text-[13px] font-medium">
+          <SectionHeading className="text-13 font-medium">
             What changes from version {proposal.base_version}
           </SectionHeading>
           {base.isPending ? (
@@ -165,7 +159,7 @@ export function ProposalBody({
         {preview === null ? null : (
           <Link
             {...proposalPreviewLink(proposal.id)}
-            className="w-fit text-[13px] underline underline-offset-4"
+            className="w-fit text-13 underline underline-offset-4"
           >
             {preview}
           </Link>
@@ -173,7 +167,7 @@ export function ProposalBody({
         <Link
           {...dashboardLink(proposal.dashboard_id)}
           search={link.version === null ? {} : { version: link.version }}
-          className="w-fit text-[13px] underline underline-offset-4"
+          className="w-fit text-13 underline underline-offset-4"
         >
           {link.label}
         </Link>

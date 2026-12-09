@@ -146,7 +146,7 @@ export function PublicPage({
     <DatasourceListProvider value={dashboard.datasources}>
       <div className="flex min-h-svh flex-col bg-background text-foreground">
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pr-2.5 pb-2.5 pl-4">
-          <h1 className="min-w-0 truncate text-[13px] font-medium">
+          <h1 className="min-w-0 truncate text-13 font-medium">
             {dashboard.title}
           </h1>
           <div className="flex flex-wrap items-center gap-1.5">

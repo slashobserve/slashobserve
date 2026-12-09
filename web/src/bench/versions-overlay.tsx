@@ -69,7 +69,7 @@ function Chart({
       <div className="flex gap-2">
         <div
           aria-hidden="true"
-          className="flex h-[120px] flex-col justify-between py-0 text-right font-mono text-[11px] leading-none text-muted-foreground"
+          className="flex h-[120px] flex-col justify-between py-0 text-right font-mono text-11 leading-none text-muted-foreground"
         >
           {ticks.map((tick) => (
             <span key={tick}>{numberText.format(tick)}</span>
@@ -115,7 +115,7 @@ function Chart({
           </svg>
           <div
             aria-hidden="true"
-            className="relative h-4 font-mono text-[11px] text-muted-foreground"
+            className="relative h-4 font-mono text-11 text-muted-foreground"
           >
             {marks.map((mark) => (
               <span
@@ -204,7 +204,7 @@ function Overlay({
       aria-label={title}
       className="flex flex-col gap-2 rounded-card bg-canvas px-3.5 py-3"
     >
-      <figcaption className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+      <figcaption className="flex flex-wrap items-baseline gap-x-2 text-13">
         {item === undefined ? null : (
           <Badge variant="outline" className="bg-background font-mono">
             {item.label}

@@ -251,7 +251,7 @@ const StatPanel: PanelRenderer = ({
                         : undefined
                     }
                     className={cn(
-                      "shrink-0 truncate text-[13px] font-medium",
+                      "shrink-0 truncate text-13 font-medium",
                       sideBySide ? "min-w-0 shrink" : "px-3",
                       centered && !sideBySide && "text-center",
                       !filled && "text-muted-foreground"
@@ -296,7 +296,7 @@ const StatPanel: PanelRenderer = ({
                       <span
                         data-stat-unit=""
                         className={cn(
-                          "shrink-0 text-[13px]",
+                          "shrink-0 text-13",
                           !filled && "text-muted-foreground"
                         )}
                       >
@@ -313,7 +313,7 @@ const StatPanel: PanelRenderer = ({
                             : undefined
                         }
                         className={cn(
-                          "flex shrink-0 items-center gap-0.5 text-[13px]",
+                          "flex shrink-0 items-center gap-0.5 text-13",
                           !filled && "text-muted-foreground"
                         )}
                       >
@@ -333,7 +333,7 @@ const StatPanel: PanelRenderer = ({
               {Icon && showText ? (
                 <span
                   className={cn(
-                    "flex shrink-0 items-center gap-1.5 px-3 text-[12px]",
+                    "flex shrink-0 items-center gap-1.5 px-3 text-xs",
                     centered && "justify-center",
                     !filled && "text-muted-foreground"
                   )}

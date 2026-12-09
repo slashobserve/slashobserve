@@ -37,7 +37,7 @@ export function SuggestInput({ id, value, suggestions, onChange }: Props) {
                 <Autocomplete.Item
                   key={item}
                   value={item}
-                  className="flex w-full cursor-default items-center rounded-md px-1.5 py-1 text-[13px] outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                  className="flex w-full cursor-default items-center rounded-md px-1.5 py-1 text-13 outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
                   {item}
                 </Autocomplete.Item>

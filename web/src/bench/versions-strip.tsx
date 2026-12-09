@@ -124,7 +124,7 @@ function CompareTable({
   const rightClaims = right.request.finding?.claims ?? []
   if (leftClaims.length === 0 && rightClaims.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         Neither version listed its answer as claims, so there is nothing to line
         up.
       </p>
@@ -193,7 +193,7 @@ function Loaded({
   const query = useQuery(observeRequestQuery(id))
   if (query.data === undefined) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         {query.isError
           ? loadProblemText(query.error)
           : "Loading the other version..."}
@@ -231,7 +231,7 @@ function OtherVersion({
         )}
       </p>
       {finding == null ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           This version saved no answer.
         </p>
       ) : (

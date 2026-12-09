@@ -102,7 +102,7 @@ export function SearchBox({
       <input
         aria-label={label}
         placeholder={label}
-        className="min-w-0 flex-1 rounded-control border-0 bg-transparent font-mono text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-w-0 flex-1 rounded-control border-0 bg-transparent font-mono text-13 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />

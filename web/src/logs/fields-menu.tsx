@@ -82,13 +82,13 @@ export function FieldsMenu({
           />
         ) : null}
         {listed.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             No fields in these lines.
           </p>
         ) : (
           <ul
             aria-label="Fields"
-            className="flex max-h-64 flex-col gap-1 overflow-auto text-[13px]"
+            className="flex max-h-64 flex-col gap-1 overflow-auto text-13"
           >
             {listed.map((name) => {
               const checked = chosen.includes(name)

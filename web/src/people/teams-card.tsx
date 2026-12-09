@@ -436,7 +436,7 @@ export function TeamsCard() {
           <h2 id={headingId} className="text-sm font-semibold">
             Teams
           </h2>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             Add a team&apos;s name as a group in a folder&apos;s access list to
             share the folder with its members. Teams never change a role.
           </p>

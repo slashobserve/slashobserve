@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils"
 
 const sizes = {
-  sm: "size-5 rounded-chip text-[11px]",
-  md: "size-7 rounded-control text-[13px]",
+  sm: "size-5 rounded-chip text-11",
+  md: "size-7 rounded-control text-13",
 }
 
 export function WorkspaceMark({

@@ -287,7 +287,7 @@ function InboxCard() {
     if (query.isError && query.data === undefined) {
       if (isSignedInOnly(query.error)) {
         return (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             The inbox is for signed-in people.
           </p>
         )
@@ -433,10 +433,7 @@ function InboxCard() {
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-4">
         {targetMissing ? (
-          <p
-            role="status"
-            className="px-3 pt-3 text-[13px] text-muted-foreground"
-          >
+          <p role="status" className="px-3 pt-3 text-13 text-muted-foreground">
             The item this link points to is not in this list any more.
           </p>
         ) : null}

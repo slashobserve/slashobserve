@@ -25,7 +25,7 @@ function SetupCard({
     <li className="flex min-w-0 flex-col items-start gap-1.5 rounded-card bg-canvas p-3.5">
       {icon}
       <span className="pt-1 text-sm font-medium">{title}</span>
-      <span className="flex-1 text-[13px] text-muted-foreground">{detail}</span>
+      <span className="flex-1 text-13 text-muted-foreground">{detail}</span>
       {action === null ? null : <div className="pt-1.5">{action}</div>}
     </li>
   )
@@ -45,7 +45,7 @@ export function BenchSetup() {
         <h2 id={titleId} className="text-[15px] font-semibold">
           Nothing to observe yet
         </h2>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           The agent answers only from your datasources. Connect one and the
           scope bar fills in.
         </p>
@@ -101,7 +101,7 @@ export function BenchSetup() {
           }
         />
       </ul>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         Trying it out? Run{" "}
         <code className="rounded-chip bg-muted px-1 py-px font-mono text-xs">
           make demo

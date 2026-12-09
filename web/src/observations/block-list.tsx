@@ -390,7 +390,7 @@ export function BlockList({
         <p
           id={blocksListId}
           tabIndex={-1}
-          className="text-[13px] text-muted-foreground outline-none"
+          className="text-13 text-muted-foreground outline-none"
         >
           Nothing on this page yet. Add a block, or ask @observe in the
           discussion.

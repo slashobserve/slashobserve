@@ -221,7 +221,7 @@ export function ChatRowMenu({
             <ul className="flex flex-col gap-2">
               {deletable.map((observation) => (
                 <li key={observation.id}>
-                  <label className="flex items-start gap-2 text-[13px]">
+                  <label className="flex items-start gap-2 text-13">
                     <Checkbox
                       className="mt-0.5"
                       checked={chosen.has(observation.id)}

@@ -259,7 +259,7 @@ export function ModelControl({ compact }: { compact: boolean }) {
                 <DropdownMenuRadioItem
                   key={entry.id}
                   value={entry.id}
-                  className="rounded-control text-[13px]"
+                  className="rounded-control text-13"
                 >
                   <span className="flex-1 truncate">{entry.label}</span>
                   {entry.priced ? null : (

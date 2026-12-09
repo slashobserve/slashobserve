@@ -75,7 +75,7 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px] font-medium">
+      <Label htmlFor={id} className="text-13 font-medium">
         {label}
       </Label>
       {children}
@@ -320,7 +320,7 @@ export function SourceForm({
               change({ clearSecret: on, secret: on ? "" : values.secret })
             }
           />
-          <Label htmlFor={clearId} className="text-[13px]">
+          <Label htmlFor={clearId} className="text-13">
             Remove the stored secret
           </Label>
         </div>

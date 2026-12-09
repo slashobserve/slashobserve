@@ -54,7 +54,7 @@ const DashlistPanel: StaticPanelRenderer = ({ panel, vars, from, to }) => {
   return (
     <ul
       data-dashlist
-      className="m-0 size-full list-none overflow-auto p-0 pb-2 text-[13px]"
+      className="m-0 size-full list-none overflow-auto p-0 pb-2 text-13"
     >
       {dashboards.map((dashboard) => (
         <li

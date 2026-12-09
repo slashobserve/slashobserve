@@ -44,7 +44,7 @@ export function ThreadRunCard({
   return (
     <div className={threadCardClass}>
       <RunHeaderLine run={run} detail={run} />
-      <p className="text-[13px] font-medium wrap-anywhere">{run.title}</p>
+      <p className="text-13 font-medium wrap-anywhere">{run.title}</p>
       <StageTrack stage={run.usage?.stage} finished={false} />
       <StepStrip run={run} />
       {status}

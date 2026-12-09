@@ -11,11 +11,11 @@ import { scopeLine, statCells } from "./stats"
 
 export function PowerState({ enabled }: { enabled: boolean }) {
   return enabled ? (
-    <span className="text-[13px] font-medium">
+    <span className="text-13 font-medium">
       <StatusLabel tone="ok">On</StatusLabel>
     </span>
   ) : (
-    <span className="text-[13px] text-muted-foreground">Off</span>
+    <span className="text-13 text-muted-foreground">Off</span>
   )
 }
 
@@ -47,7 +47,7 @@ export function ObserveAgentCard({
           </Link>
         </h2>
         <PowerState enabled={agent.enabled} />
-        <span className="text-[13px] text-muted-foreground">
+        <span className="text-13 text-muted-foreground">
           {modelLine(agent)}
         </span>
       </div>

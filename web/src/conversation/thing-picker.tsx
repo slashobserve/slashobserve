@@ -44,7 +44,7 @@ export function ThingPicker({
     <div className="absolute bottom-[calc(100%+6px)] left-0 z-20 flex w-[min(360px,100%)] flex-col overflow-hidden rounded-card border border-border bg-popover p-1">
       <p
         aria-hidden="true"
-        className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground"
+        className="px-2 pt-1.5 pb-1 text-11 font-medium text-muted-foreground"
       >
         {heading(picker.query)}
       </p>
@@ -62,7 +62,7 @@ export function ThingPicker({
               id={optionId(index)}
               role="option"
               aria-selected={index === activeIndex}
-              className="flex h-[34px] cursor-pointer items-center gap-2.5 rounded-control px-2 text-[13px] aria-selected:bg-muted"
+              className="flex h-[34px] cursor-pointer items-center gap-2.5 rounded-control px-2 text-13 aria-selected:bg-muted"
               onMouseDown={(event) => event.preventDefault()}
               onMouseMove={() => picker.setActive(index)}
               onClick={() => picker.insert(index)}
@@ -80,7 +80,7 @@ export function ThingPicker({
         })}
       </ul>
       {things.length === 0 ? (
-        <p className="px-2 py-2 text-[13px] text-muted-foreground">
+        <p className="px-2 py-2 text-13 text-muted-foreground">
           {picker.loading
             ? "Searching..."
             : "Nothing matches. Esc keeps the text."}

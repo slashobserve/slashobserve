@@ -378,7 +378,7 @@ export function PatternsView() {
   const result = patterns.data
   if (result.patterns.length === 0) {
     return (
-      <p className="p-3 text-[13px] text-muted-foreground">
+      <p className="p-3 text-13 text-muted-foreground">
         No patterns in this range.
       </p>
     )
@@ -391,7 +391,7 @@ export function PatternsView() {
   return (
     <div className="flex flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 text-[13px] text-muted-foreground">
+        <p className="m-0 text-13 text-muted-foreground">
           {patternsHeading(result)}
         </p>
         <Select

@@ -208,7 +208,7 @@ function PinnedList({
   const entries = pinnedEntries(pins, (requestId) => items.get(requestId))
   if (entries.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         Nothing from this chat is pinned yet. Pin a chart from its menu, and it
         is listed here with where it went.
       </p>
@@ -217,7 +217,7 @@ function PinnedList({
   return (
     <ul aria-label="Pinned evidence" className="flex flex-col gap-3">
       {entries.map(({ pin, item }) => (
-        <li key={pin.id} className="flex flex-col gap-0.5 text-[13px]">
+        <li key={pin.id} className="flex flex-col gap-0.5 text-13">
           <PinnedItem
             item={item}
             onShow={() => {
@@ -311,7 +311,7 @@ function LiveReads({ run }: { run: RailRunView }) {
         requestId={run.id}
         range={{ from: run.detail?.from ?? null, to: run.detail?.to ?? null }}
       />
-      <p role="status" className="text-[13px] text-muted-foreground">
+      <p role="status" className="text-13 text-muted-foreground">
         {reads === 0 ? "Waiting on the first read" : "Waiting on the next read"}
       </p>
     </div>
@@ -796,7 +796,7 @@ export function EvidenceRail({
                 ref={trigger}
                 variant="ghost"
                 size="sm"
-                className="h-[30px] gap-1.5 text-[13px]"
+                className="h-[30px] gap-1.5 text-13"
                 aria-pressed={
                   floating ? floatingShown : !closed && !historyOpen
                 }

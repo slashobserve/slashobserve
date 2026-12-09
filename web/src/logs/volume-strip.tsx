@@ -92,7 +92,7 @@ export function VolumeStrip({
   if (slow) {
     return (
       <div className={cn(cardClasses, "min-h-[134px] justify-center")}>
-        <p role="status" className="text-[13px] text-muted-foreground">
+        <p role="status" className="text-13 text-muted-foreground">
           {failedNote("below")}
         </p>
       </div>
@@ -134,7 +134,7 @@ export function VolumeStrip({
         </div>
         <div
           aria-busy={volume.isFetching}
-          className="flex h-12 items-center gap-2 text-[13px]"
+          className="flex h-12 items-center gap-2 text-13"
         >
           <p className="min-w-0 truncate">
             {volumeFailureText(exploreErrorText(volume.error), results.isError)}
@@ -327,7 +327,7 @@ function VolumeBars({
           <p>{volumeCaption(total, from, to, volume.counted_from)}</p>
           {selection === null ? null : (
             <>
-              <p className="text-[13px] text-foreground tabular-nums">
+              <p className="text-13 text-foreground tabular-nums">
                 {selectionText(volume, selection.from, selection.to, undefined)}
               </p>
               <Button type="button" variant="outline" size="xs" onClick={zoom}>
@@ -495,7 +495,7 @@ function VolumeBars({
       </div>
       <div
         aria-hidden="true"
-        className="relative h-4 text-[11px] text-muted-foreground tabular-nums"
+        className="relative h-4 text-11 text-muted-foreground tabular-nums"
       >
         {ticks.map((tick) => {
           const { shift, edge } = tickPlacement(tick.index, bucketCount)

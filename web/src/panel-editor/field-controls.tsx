@@ -23,7 +23,7 @@ export function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={htmlFor} className="text-[13px]">
+      <Label htmlFor={htmlFor} className="text-13">
         {label}
       </Label>
       {children}
@@ -85,7 +85,7 @@ export function CheckboxField({
   disabled: boolean
 }) {
   return (
-    <Label className="gap-2 text-[13px] font-normal">
+    <Label className="gap-2 text-13 font-normal">
       <Checkbox
         checked={checked}
         disabled={disabled}
@@ -114,7 +114,7 @@ export function CheckboxGroup({
   const full = max !== undefined && selected.length >= max
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-[13px] font-medium">{label}</legend>
+      <legend className="mb-1.5 p-0 text-13 font-medium">{label}</legend>
       {options.map((option) => {
         const checked = selected.includes(option.value)
         return (

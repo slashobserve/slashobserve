@@ -51,7 +51,7 @@ export function NarrowRow<T>({
     <div
       ref={ref}
       data-narrow-row=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-3 text-[13px] leading-normal whitespace-normal"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-3 text-13 leading-normal whitespace-normal"
       onPointerEnter={() => onHighlight(node.id ?? null)}
     >
       <div

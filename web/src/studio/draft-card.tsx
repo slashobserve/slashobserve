@@ -23,7 +23,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dt className="w-24 shrink-0 text-xs font-semibold text-muted-foreground sm:pt-0.5">
         {label}
       </dt>
-      <dd className="flex min-w-0 flex-1 flex-col gap-0.5 text-[13px] wrap-anywhere">
+      <dd className="flex min-w-0 flex-1 flex-col gap-0.5 text-13 wrap-anywhere">
         {children}
       </dd>
     </div>
@@ -48,7 +48,7 @@ function TriggerBacktest({
   )
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[13px] font-medium">{label}</p>
+      <p className="text-13 font-medium">{label}</p>
       {query.data !== undefined ? (
         <BacktestResult result={query.data} />
       ) : query.isError ? (

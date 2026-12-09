@@ -78,7 +78,7 @@ function ResultRow({ result }: { result: SearchResult }) {
         strokeWidth={1.8}
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium">{label}</span>
+        <span className="block truncate text-13 font-medium">{label}</span>
         {snippet.length > 0 ? (
           <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">
             <Segments segments={snippet} />

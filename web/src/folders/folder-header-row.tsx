@@ -34,7 +34,7 @@ export function FolderHeaderRow({
       : UsersIcon
   const yourAccess = yourAccessText(folder)
   return (
-    <div className="px-3.5 py-2.5 text-[13px]">
+    <div className="px-3.5 py-2.5 text-13">
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <Button
           size="icon-sm"

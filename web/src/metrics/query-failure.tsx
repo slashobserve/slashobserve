@@ -36,7 +36,7 @@ export function QueryFailure({
     <>
       <ExploreFailure text={exploreErrorText(error)} onRetry={onRetry} />
       {hint === null ? null : (
-        <p className="text-[13px] text-muted-foreground">{hint}</p>
+        <p className="text-13 text-muted-foreground">{hint}</p>
       )}
     </>
   )

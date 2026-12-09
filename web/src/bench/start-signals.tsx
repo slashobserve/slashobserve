@@ -141,7 +141,7 @@ function StartRows({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span id={headingId} className="text-[13px] font-medium">
+        <span id={headingId} className="text-13 font-medium">
           {heading}
         </span>
         {caption === null ? null : (
@@ -269,7 +269,7 @@ export function StartSignals({
       {(docks && !railClosed) || moves.length === 0 ? null : (
         <section aria-label="What changed" className="flex flex-col gap-1.5">
           <p className="flex flex-col gap-0.5">
-            <span className="text-[13px] font-medium">What changed</span>
+            <span className="text-13 font-medium">What changed</span>
             <span className="text-xs text-muted-foreground">{caption}</span>
           </p>
           <ul className="flex flex-col divide-y rounded-card border">

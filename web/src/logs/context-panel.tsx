@@ -122,7 +122,7 @@ function ContextLines({ datasource, anchor, indexedLabels }: Props) {
 
   function body() {
     if (unavailable !== null) {
-      return <p className="text-[13px] text-muted-foreground">{unavailable}</p>
+      return <p className="text-13 text-muted-foreground">{unavailable}</p>
     }
     if (context.error) {
       return (
@@ -186,7 +186,7 @@ function ContextLines({ datasource, anchor, indexedLabels }: Props) {
   function emptyNote(side: LogContext["before"], direction: string) {
     if (side.truncated || rowCount(side.frames) > 0) return null
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         No more lines within {windowLabel} {direction}.
       </p>
     )
@@ -197,7 +197,7 @@ function ContextLines({ datasource, anchor, indexedLabels }: Props) {
       aria-label={searchFamily ? "Surrounding documents" : "Surrounding lines"}
       className="flex min-h-0 flex-1 flex-col gap-2"
     >
-      <h3 className="text-[13px] font-medium">
+      <h3 className="text-13 font-medium">
         {searchFamily ? "Surrounding documents" : "Surrounding lines"}
       </h3>
       {scope !== null ? (
@@ -223,13 +223,13 @@ function ContextLines({ datasource, anchor, indexedLabels }: Props) {
           {emptyNote(data.before, "before")}
           {emptyNote(data.after, "after")}
           {dateFieldNote(datasource.type, frames) ? (
-            <p className="text-[13px] text-muted-foreground">{dateFieldText}</p>
+            <p className="text-13 text-muted-foreground">{dateFieldText}</p>
           ) : null}
         </>
       ) : null}
       {unavailable === null ? (
         <div className="flex items-center gap-2">
-          <span className="text-[13px] text-muted-foreground">Window</span>
+          <span className="text-13 text-muted-foreground">Window</span>
           <Select
             items={windowItems}
             value={String(windowMs)}

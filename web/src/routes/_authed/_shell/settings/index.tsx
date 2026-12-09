@@ -101,7 +101,7 @@ function SettingsPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <SettingsSectionSelect groups={groups} selected={selected} />
           {notice ? (
-            <p role="status" className="text-[13px] text-muted-foreground">
+            <p role="status" className="text-13 text-muted-foreground">
               {notice.adminOnly
                 ? `Only Admins can open that section. Showing ${section.label}.`
                 : `Settings has no section named "${notice.hash.slice(0, 40)}". Showing ${section.label}.`}

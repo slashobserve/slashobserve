@@ -103,7 +103,7 @@ export function EditMessageForm({
         ref={textarea}
         aria-label="Edit comment"
         rows={2}
-        className="field-sizing-content max-h-40 min-h-14 text-[13px]"
+        className="field-sizing-content max-h-40 min-h-14 text-13"
         maxLength={maxPromptLength}
         value={body}
         readOnly={busy}

@@ -184,7 +184,7 @@ export function PanelChrome({
           title={title}
           aria-label={selectable ? title : undefined}
           className={cn(
-            "min-w-0 text-[13px] font-semibold",
+            "min-w-0 text-13 font-semibold",
             !selectable && "truncate",
             titleHidden && "sr-only"
           )}

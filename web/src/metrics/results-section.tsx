@@ -98,9 +98,7 @@ export function ResultsSection({
       )
     }
     if (results.fetchStatus === "paused" && data === undefined) {
-      return (
-        <p className="p-3 text-[13px] text-muted-foreground">{offlineText}</p>
-      )
+      return <p className="p-3 text-13 text-muted-foreground">{offlineText}</p>
     }
     if (results.isError && data === undefined) {
       return (
@@ -158,7 +156,7 @@ export function ResultsSection({
           </TabsList>
         </Tabs>
         {data === undefined ? null : (
-          <p className="text-[13px] text-muted-foreground tabular-nums narrow:order-last narrow:w-full">
+          <p className="text-13 text-muted-foreground tabular-nums narrow:order-last narrow:w-full">
             {summaryText(data, mode)}
           </p>
         )}

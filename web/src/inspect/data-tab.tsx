@@ -22,7 +22,7 @@ const dataRowId = (row: DataRow) => row.id
 
 export function WaitingForData() {
   return (
-    <p className="text-[13px] text-muted-foreground">
+    <p className="text-13 text-muted-foreground">
       Waiting for the panel&apos;s data. Scroll the panel into view if it has
       not loaded.
     </p>
@@ -99,7 +99,7 @@ export function DataTab({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label className="gap-2 text-[13px] font-medium">
+        <Label className="gap-2 text-13 font-medium">
           <Checkbox checked={formatted} onCheckedChange={setFormatted} />
           Formatted data
         </Label>

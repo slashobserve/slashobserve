@@ -129,7 +129,7 @@ export function RerunForm({
     <form
       aria-labelledby={`${ids}-title`}
       onSubmit={submit}
-      className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3 text-[13px]"
+      className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3 text-13"
     >
       <p id={`${ids}-title`} className="font-medium">
         Re-run the same question
@@ -191,7 +191,7 @@ export function RerunForm({
       ) : null}
       {admin && replay ? (
         <div className="flex flex-col gap-1">
-          <Label htmlFor={`${ids}-as-of`} className="text-[13px]">
+          <Label htmlFor={`${ids}-as-of`} className="text-13">
             As of, in {zone}
             {request.as_of === null ? "" : "; empty keeps the original's"}
           </Label>
