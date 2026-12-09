@@ -130,6 +130,32 @@ describe("DataGrid", () => {
     )
   })
 
+  it("titles a sortable header with its full text while it is cut", async () => {
+    render(
+      <DataGrid
+        label="Services"
+        rows={rows}
+        columns={columns({ header: "sum(rate(a_very_long_metric_name))" })}
+        rowId={rowId}
+        onSort={vi.fn()}
+      />
+    )
+    const grid = await screen.findByRole("grid", { name: "Services" })
+    const button = await within(grid).findByRole("button", {
+      name: "sum(rate(a_very_long_metric_name))",
+    })
+    const header = must(
+      button.querySelector<HTMLElement>(".truncate") ?? undefined
+    )
+    Object.defineProperty(header, "scrollWidth", { value: 300 })
+    Object.defineProperty(header, "clientWidth", { value: 100 })
+    fireEvent.pointerEnter(header)
+    expect(header).toHaveAttribute(
+      "title",
+      "sum(rate(a_very_long_metric_name))"
+    )
+  })
+
   it("leaves headers unsortable without a handler and relabels itself", async () => {
     const { rerender } = render(
       <DataGrid
