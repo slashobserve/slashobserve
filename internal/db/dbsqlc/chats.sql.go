@@ -93,6 +93,40 @@ func (q *Queries) AttachRunChatToDashboard(ctx context.Context, arg AttachRunCha
 	return err
 }
 
+const countChats = `-- name: CountChats :one
+SELECT count(*) FROM chats c
+WHERE ($1::uuid IS NULL OR (c.owner_kind = $2::text AND c.owner_id = $1::uuid))
+  AND c.archived_at IS NULL
+  AND ($3::uuid IS NULL OR c.dashboard_id = $3::uuid)
+  AND ($4::uuid IS NULL OR c.observation_id = $4::uuid)
+  AND ($5::boolean IS NULL OR (c.pinned_at IS NOT NULL) = $5::boolean)
+  AND ($6::text IS NULL OR c.title ILIKE $6::text OR EXISTS (
+    SELECT 1 FROM agent_requests t WHERE t.chat_id = c.id AND t.prompt ILIKE $6::text))
+`
+
+type CountChatsParams struct {
+	OwnerID       pgtype.UUID
+	OwnerKind     pgtype.Text
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	Pinned        pgtype.Bool
+	Pattern       pgtype.Text
+}
+
+func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countChats,
+		arg.OwnerID,
+		arg.OwnerKind,
+		arg.DashboardID,
+		arg.ObservationID,
+		arg.Pinned,
+		arg.Pattern,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createChat = `-- name: CreateChat :one
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
 VALUES ($1, $2, $3, $4::text, $5::uuid, $6::uuid, $7::jsonb)
@@ -358,7 +392,7 @@ WHERE ($2::uuid IS NULL OR (c.owner_kind = $3::text AND c.owner_id = $2::uuid))
       AND (c.last_turn_at, c.id) < ($8::timestamptz, $11::uuid))
     OR ($10::boolean AND NOT ($9::boolean AND c.pinned_at IS NOT NULL)))
 ORDER BY ($9::boolean AND c.pinned_at IS NOT NULL) DESC, c.last_turn_at DESC, c.id DESC
-LIMIT $12
+LIMIT $13 OFFSET $12
 `
 
 type ListChatsParams struct {
@@ -373,6 +407,7 @@ type ListChatsParams struct {
 	PinnedFirst   bool
 	CursorPinned  bool
 	CursorID      pgtype.UUID
+	RowOffset     int32
 	RowLimit      int32
 }
 
@@ -415,6 +450,7 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 		arg.PinnedFirst,
 		arg.CursorPinned,
 		arg.CursorID,
+		arg.RowOffset,
 		arg.RowLimit,
 	)
 	if err != nil {

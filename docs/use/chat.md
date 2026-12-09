@@ -637,8 +637,9 @@ To manage your chats, follow these steps:
 3. Open a row's menu to **Rename**, **Pin** or **Delete** the chat.
    The menu shows when you point at the row or focus it, and always on a touch device.
 
-Older chats load as you scroll, and the order holds as they load.
-The list ends with how many chats it shows; while older chats are still to load it says "so far".
+The table pages 50 chats at a time, and the pager under it sets 50, 100 or 250 per page and shows which chats are on the page out of all that match.
+The page number is part of the address, and changing the search, **Dashboard** or **Mine** and **Everyone** returns to page 1.
+An address that names a page past the last one says "Page N has no rows." and links to the last page.
 A chat about no dashboard, or about one that was deleted, reads "No dashboard".
 One about a dashboard you cannot see reads "A dashboard you cannot see".
 That includes one in another person's My Dashboards in the Everyone list.

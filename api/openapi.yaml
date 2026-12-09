@@ -7001,15 +7001,16 @@ components:
     ChatList:
       type: object
       additionalProperties: false
-      required: [chats, next_cursor]
+      required: [chats, next_cursor, total_count]
       properties:
         chats:
           type: array
           items:
             $ref: "#/components/schemas/Chat"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     ChatDetail:
       type: object
       additionalProperties: false

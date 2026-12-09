@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
@@ -59,7 +60,7 @@ type RunDesk interface {
 	List(ctx context.Context, by auth.Principal, filter revisions.ListFilter, limit int, cursor string) (json.RawMessage, error)
 	Update(ctx context.Context, id pgtype.UUID, by auth.Principal, title *string, clearTitle bool, pinned *bool) (json.RawMessage, error)
 	Archive(ctx context.Context, id pgtype.UUID, by auth.Principal) error
-	Chats(ctx context.Context, by auth.Principal, filter revisions.ChatFilter, limit int, cursor string) (json.RawMessage, error)
+	Chats(ctx context.Context, by auth.Principal, filter revisions.ChatFilter, page httpapi.PageRequest) (json.RawMessage, error)
 	Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (json.RawMessage, error)
 	SetChatScope(ctx context.Context, by auth.Principal, id pgtype.UUID, in revisions.ScopeInput) (json.RawMessage, error)
 }

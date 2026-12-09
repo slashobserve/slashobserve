@@ -8,6 +8,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -111,7 +112,7 @@ func (r *Registry) listChats(ctx context.Context, input json.RawMessage) (Result
 	}
 	principal, _ := auth.FromContext(ctx)
 	for {
-		raw, err := r.deps.Runs.Chats(ctx, principal, filter, limit, in.Cursor)
+		raw, err := r.deps.Runs.Chats(ctx, principal, filter, httpapi.PageRequest{Limit: limit, Cursor: in.Cursor})
 		if errors.Is(err, revisions.ErrInvalidCursor) {
 			return invalid("cursor is not valid"), nil
 		}

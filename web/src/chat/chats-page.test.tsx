@@ -32,8 +32,12 @@ function chat(patch: Partially<Chat> = {}): Chat {
   })
 }
 
-function list(chats: Chat[], next: string | null = null) {
-  return fixture(componentSchemas.ChatList, { chats, next_cursor: next })
+function list(chats: Chat[], total = chats.length) {
+  return fixture(componentSchemas.ChatList, {
+    chats,
+    next_cursor: null,
+    total_count: total,
+  })
 }
 
 function summary(patch: Partially<RequestSummary> = {}): RequestSummary {
@@ -81,10 +85,11 @@ describe("ChatsPage", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("Checkout")).toBeInTheDocument()
     expect(screen.getByText("No dashboard or observation")).toBeInTheDocument()
-    expect(screen.getByText("2 chats.")).toBeInTheDocument()
+    expect(screen.getByText("1-2 of 2 chats")).toBeInTheDocument()
     expect(screen.queryByRole("group", { name: "Whose chats" })).toBeNull()
     expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
-      limit: "30",
+      limit: "50",
+      offset: "0",
     })
   })
 
@@ -104,19 +109,22 @@ describe("ChatsPage", () => {
       q: "slow",
       dashboard_id: uuid,
       scope: "all",
-      limit: "30",
+      limit: "50",
+      offset: "0",
     })
     await user.click(screen.getByRole("button", { name: "Mine" }))
     expect(onSearch).toHaveBeenLastCalledWith({
       q: "slow",
       dashboard: uuid,
       scope: undefined,
+      page: undefined,
     })
     await user.click(screen.getByRole("button", { name: "Everyone" }))
     expect(onSearch).toHaveBeenLastCalledWith({
       q: "slow",
       dashboard: uuid,
       scope: "all",
+      page: undefined,
     })
   })
 
@@ -128,7 +136,9 @@ describe("ChatsPage", () => {
       screen.getByRole("searchbox", { name: "Search chats" }),
       " slow "
     )
-    await waitFor(() => expect(onSearch).toHaveBeenCalledWith({ q: "slow" }))
+    await waitFor(() =>
+      expect(onSearch).toHaveBeenCalledWith({ q: "slow", page: undefined })
+    )
   })
 
   it("filters by a dashboard from the chats", async () => {
@@ -140,7 +150,10 @@ describe("ChatsPage", () => {
     await user.click(
       await screen.findByRole("option", { name: "Dashboard: Checkout" })
     )
-    expect(onSearch).toHaveBeenCalledWith({ dashboard: uuid })
+    expect(onSearch).toHaveBeenCalledWith({
+      dashboard: uuid,
+      page: undefined,
+    })
   })
 
   it("invites a first chat when there are none", async () => {
@@ -178,25 +191,45 @@ describe("ChatsPage", () => {
     ).toBeVisible()
   })
 
-  it("loads the next page", async () => {
+  it("asks for the page and page size in the address", async () => {
     const api = fakeApi({
-      "GET /chats": (request: { search: URLSearchParams }) =>
-        request.search.get("cursor") === null
-          ? list([chat()], "next")
-          : list([chat({ id: "c2", title: "Older chat" })]),
+      "GET /chats": list([chat({ id: "c101", title: "Chat 101" })], 230),
     })
-    const { ui } = page()
-    const { user } = await renderSignedIn(ui)
+    await renderSignedIn(page({ page: 2, page_size: 100 }).ui)
     expect(
-      await screen.findByText("1 chat so far. Older chats load as you scroll.")
-    ).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Load more" }))
-    expect(
-      await screen.findByRole("link", { name: "Older chat" })
+      await screen.findByRole("link", { name: "Chat 101" })
     ).toBeInTheDocument()
+    expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
+      limit: "100",
+      offset: "100",
+    })
+    expect(screen.getByText("101-200 of 230 chats")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute(
+      "href",
+      "/?page=3&page_size=100"
+    )
+    expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute(
+      "href",
+      "/?page_size=100"
+    )
+  })
+
+  it("keeps the filters in the page links", async () => {
+    fakeApi({ "GET /chats": list([chat()], 120) })
+    await renderSignedIn(page({ q: "slow", dashboard: uuid }).ui)
     expect(
-      api.requests.some((request) => request.search.get("cursor") === "next")
-    ).toBe(true)
+      await screen.findByRole("link", { name: "Next page" })
+    ).toHaveAttribute("href", `/?q=slow&dashboard=${uuid}&page=2`)
+  })
+
+  it("says when a page has no rows and links to the last one", async () => {
+    fakeApi({ "GET /chats": list([], 120) })
+    await renderSignedIn(page({ page: 9 }).ui)
+    expect(await screen.findByText("Page 9 has no rows.")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Go to page 3" })).toHaveAttribute(
+      "href",
+      "/?page=3"
+    )
   })
 
   it("renames and pins a chat from its menu", async () => {

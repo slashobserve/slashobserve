@@ -42,7 +42,7 @@ describe("query keys", () => {
     under(keys.dashboardKeys.inFolder("f1"), keys.dashboardKeys.list())
     under(keys.dashboardKeys.version("d1", 2), keys.dashboardKeys.one("d1"))
     under(keys.dashboardKeys.one("d1"), keys.dashboardKeys.all)
-    under(keys.chatKeys.list({}, 20), keys.chatKeys.lists())
+    under(keys.chatKeys.list({}, 1, 20), keys.chatKeys.lists())
     under(keys.chatKeys.detail("c1"), keys.observeKeys.mineAll())
     under(keys.folderKeys.permissions("f1"), keys.folderKeys.detail("f1"))
     under(keys.serviceAccountKeys.keys("s1"), keys.serviceAccountKeys.all)

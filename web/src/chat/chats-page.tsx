@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react"
 import { Link, useRouteContext } from "@tanstack/react-router"
 import { MessageSquareIcon, PinIcon, SearchIcon } from "lucide-react"
 
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state"
 import { FilterToolbar } from "@/components/filter-toolbar"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -20,11 +21,15 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useInView } from "@/dashboards/use-in-view"
+import {
+  defaultPageSize,
+  offsetPageState,
+  searchPageSize,
+  type PageSize,
+} from "@/lib/paging"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 
-import { chatFooterText } from "./chat-footer"
 import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
 import { dashboardChoices, noSubjectLabel, subjectLabel } from "./chat-rows"
 import { useChats, type Chat } from "./chats-queries"
@@ -35,7 +40,6 @@ type Props = {
   onSearch: (next: ChatsSearch) => void
 }
 
-const pageSize = 30
 const searchDelayMs = 300
 const skeletonRows = 3
 const anyDashboard = "any"
@@ -47,6 +51,8 @@ export function ChatsPage({ search, onSearch }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const admin = roleAtLeast(principal.role, "admin")
   const everyone = admin && search.scope === "all"
+  const page = search.page ?? 1
+  const size = search.page_size ?? defaultPageSize
   const filtered = search.q !== undefined || search.dashboard !== undefined
   const { chats, query } = useChats(
     {
@@ -56,9 +62,9 @@ export function ChatsPage({ search, onSearch }: Props) {
         : { dashboardId: search.dashboard }),
       ...(everyone ? { scope: "all" } : {}),
     },
-    pageSize
+    size,
+    page
   )
-  const footer = chatFooterText(chats.length, null, query.hasNextPage)
 
   const newChat = (
     <Link to="/" className={cn(buttonVariants())}>
@@ -69,6 +75,10 @@ export function ChatsPage({ search, onSearch }: Props) {
 
   function clearFilters() {
     onSearch({ scope: search.scope })
+  }
+
+  function changeFilter(next: ChatsSearch) {
+    onSearch({ ...next, page: undefined })
   }
 
   return (
@@ -88,7 +98,7 @@ export function ChatsPage({ search, onSearch }: Props) {
       >
         <SearchField
           value={search.q}
-          onCommit={(q) => onSearch({ ...search, q })}
+          onCommit={(q) => changeFilter({ ...search, q })}
         />
         {admin ? (
           <div
@@ -100,7 +110,7 @@ export function ChatsPage({ search, onSearch }: Props) {
               type="button"
               aria-pressed={!everyone}
               className={scopeButtonClass}
-              onClick={() => onSearch({ ...search, scope: undefined })}
+              onClick={() => changeFilter({ ...search, scope: undefined })}
             >
               Mine
             </button>
@@ -108,7 +118,7 @@ export function ChatsPage({ search, onSearch }: Props) {
               type="button"
               aria-pressed={everyone}
               className={scopeButtonClass}
-              onClick={() => onSearch({ ...search, scope: "all" })}
+              onClick={() => changeFilter({ ...search, scope: "all" })}
             >
               Everyone
             </button>
@@ -117,7 +127,7 @@ export function ChatsPage({ search, onSearch }: Props) {
         <DashboardFilter
           chats={chats}
           value={search.dashboard}
-          onChange={(dashboard) => onSearch({ ...search, dashboard })}
+          onChange={(dashboard) => changeFilter({ ...search, dashboard })}
         />
       </FilterToolbar>
       {query.isError && query.data === undefined ? (
@@ -129,7 +139,7 @@ export function ChatsPage({ search, onSearch }: Props) {
         />
       ) : query.data === undefined ? (
         <ChatsSkeleton />
-      ) : chats.length === 0 ? (
+      ) : chats.length === 0 && page === 1 ? (
         <div className="rounded-card border bg-background">
           {filtered ? (
             <EmptyState
@@ -147,21 +157,58 @@ export function ChatsPage({ search, onSearch }: Props) {
           )}
         </div>
       ) : (
-        <>
-          <ChatTable chats={chats} everyone={everyone} />
-          {footer === null ? null : (
-            <p className="mt-2 text-xs text-muted-foreground">{footer}</p>
-          )}
-          {query.hasNextPage ? (
-            <NextPage
-              failed={query.isFetchNextPageError}
-              fetching={query.isFetchingNextPage}
-              onLoad={query.fetchNextPage}
+        <ChatTable
+          chats={chats}
+          everyone={everyone}
+          pager={
+            <ChatsPager
+              search={search}
+              page={page}
+              size={size}
+              total={query.data.total_count}
+              busy={query.isFetching}
             />
-          ) : null}
-        </>
+          }
+        />
       )}
     </>
+  )
+}
+
+function ChatsPager({
+  search,
+  page,
+  size,
+  total,
+  busy,
+}: {
+  search: ChatsSearch
+  page: number
+  size: PageSize
+  total: number
+  busy: boolean
+}) {
+  return (
+    <Pager
+      state={offsetPageState({ page, pageSize: size, total })}
+      noun="chats"
+      qualifier=""
+      busy={busy}
+      navigation={{
+        kind: "links",
+        search: (nextPage, nextSize) => ({
+          ...(search.q === undefined ? {} : { q: search.q }),
+          ...(search.dashboard === undefined
+            ? {}
+            : { dashboard: search.dashboard }),
+          ...(search.scope === undefined ? {} : { scope: search.scope }),
+          ...(nextPage > 1 ? { page: nextPage } : {}),
+          ...(searchPageSize(nextSize) === undefined
+            ? {}
+            : { page_size: nextSize }),
+        }),
+      }}
+    />
   )
 }
 
@@ -293,9 +340,11 @@ const chatId = (chat: Chat) => chat.id
 function ChatTable({
   chats,
   everyone,
+  pager,
 }: {
   chats: readonly Chat[]
   everyone: boolean
+  pager: ReactElement
 }) {
   const table = useRef<HTMLDivElement>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -375,6 +424,7 @@ function ChatTable({
       rows={chats}
       columns={columns}
       rowId={chatId}
+      pager={pager}
     />
   )
 }
@@ -391,34 +441,6 @@ function ChatsSkeleton() {
           className={cn("h-11 rounded-none", index > 0 && "border-t")}
         />
       ))}
-    </div>
-  )
-}
-
-function NextPage({
-  failed,
-  fetching,
-  onLoad,
-}: {
-  failed: boolean
-  fetching: boolean
-  onLoad: () => unknown
-}) {
-  const sentinel = useRef<HTMLDivElement>(null)
-  const { inView } = useInView(sentinel)
-  useEffect(() => {
-    if (inView && !fetching && !failed) onLoad()
-  }, [inView, fetching, failed, onLoad])
-  return (
-    <div ref={sentinel} className="mt-3 flex justify-center">
-      <Button
-        variant="outline"
-        disabled={fetching}
-        aria-busy={fetching}
-        onClick={() => void onLoad()}
-      >
-        Load more
-      </Button>
     </div>
   )
 }

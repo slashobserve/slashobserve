@@ -111,21 +111,27 @@ func chatTitle(title pgtype.Text, firstPrompt string) string {
 	return DefaultTitle(firstPrompt)
 }
 
-func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, limit int, cursor string) ([]Chat, string, error) {
+type ChatListing struct {
+	Chats      []Chat
+	NextCursor string
+	Total      int
+}
+
+func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, page httpapi.PageRequest) (ChatListing, error) {
 	reader, err := readerOf(by)
 	if err != nil {
-		return nil, "", err
+		return ChatListing{}, err
 	}
 	if f.Everyone && !reader.admin {
-		return nil, "", ErrForbidden
+		return ChatListing{}, ErrForbidden
 	}
-	afterPinned, after, ok := decodeListCursor(cursor)
+	afterPinned, after, ok := decodeListCursor(page.Cursor)
 	if !ok {
-		return nil, "", ErrInvalidCursor
+		return ChatListing{}, ErrInvalidCursor
 	}
 	visible, err := s.visibleFolders(ctx, by)
 	if err != nil {
-		return nil, "", err
+		return ChatListing{}, err
 	}
 	pinnedFirst := !f.Everyone
 	ownerKind, ownerID := reader.only(!f.Everyone)
@@ -138,7 +144,8 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, li
 		Pattern:       pgtype.Text{String: "%" + escapeLike(f.Query) + "%", Valid: f.Query != ""},
 		PinnedFirst:   pinnedFirst,
 		CursorPinned:  pinnedFirst && afterPinned,
-		RowLimit:      httpapi.Int32(limit + 1),
+		RowLimit:      httpapi.Int32(page.Limit + 1),
+		RowOffset:     httpapi.Int32(page.Offset),
 	}
 	if f.Pinned != nil {
 		params.Pinned = pgtype.Bool{Bool: *f.Pinned, Valid: true}
@@ -149,17 +156,28 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, li
 	}
 	rows, err := s.db.Queries().ListChats(ctx, params)
 	if err != nil {
-		return nil, "", fmt.Errorf("list chats: %w", err)
+		return ChatListing{}, fmt.Errorf("list chats: %w", err)
+	}
+	total, err := s.db.Queries().CountChats(ctx, dbsqlc.CountChatsParams{
+		OwnerKind:     params.OwnerKind,
+		OwnerID:       params.OwnerID,
+		DashboardID:   params.DashboardID,
+		ObservationID: params.ObservationID,
+		Pinned:        params.Pinned,
+		Pattern:       params.Pattern,
+	})
+	if err != nil {
+		return ChatListing{}, fmt.Errorf("count chats: %w", err)
 	}
 	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
 		next = encodeListCursor(pinnedFirst && last.PinnedAt.Valid, last.LastTurnAt.Time, last.ID.String())
 	}
 	queued, err := s.queuedTurnsOfChats(ctx, rows)
 	if err != nil {
-		return nil, "", err
+		return ChatListing{}, err
 	}
 	chats := make([]Chat, len(rows))
 	for i, row := range rows {
@@ -184,7 +202,7 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, li
 		}
 	}
 	s.recordList(ctx, actionChatList, f.scope())
-	return chats, next, nil
+	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
 }
 
 func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (Chat, []dbsqlc.AgentRequest, error) {
