@@ -79,10 +79,12 @@ function DisabledStep({
   label,
   reason,
   className,
+  role,
   children,
 }: {
   label: string
   reason: string
+  role: "link" | "button"
   className: string
   children: ReactNode
 }) {
@@ -90,7 +92,7 @@ function DisabledStep({
   return (
     <>
       <span
-        role="link"
+        role={role}
         tabIndex={0}
         aria-disabled="true"
         aria-label={label}
@@ -223,7 +225,12 @@ function Step({
         ? lastPageReason
         : unreachableReason
     return (
-      <DisabledStep label={label} reason={reason} className={stepClass}>
+      <DisabledStep
+        label={label}
+        reason={reason}
+        className={stepClass}
+        role={navigation.kind === "links" ? "link" : "button"}
+      >
         {content}
       </DisabledStep>
     )
@@ -352,14 +359,15 @@ export function Pager({
                 )}
               </li>
             ))}
-            <li className="hidden px-2 tabular-nums narrow:block">
-              {`Page ${state.page}`}
-            </li>
-            {numbers.length === 0 ? (
+            {numbers.length > 0 ? (
+              <li className="hidden px-2 tabular-nums narrow:block">
+                {`Page ${state.page}`}
+              </li>
+            ) : (
               <li className="px-2 tabular-nums" aria-current="page">
                 {`Page ${state.page}`}
               </li>
-            ) : null}
+            )}
             <li>
               <Step direction="next" state={state} navigation={navigation} />
             </li>

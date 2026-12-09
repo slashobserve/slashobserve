@@ -93,7 +93,7 @@ describe("Pager as buttons", () => {
       screen.getByRole("combobox", { name: "Rows per page" })
     ).toHaveFocus()
     await user.tab()
-    expect(screen.getByRole("link", { name: "Previous page" })).toHaveFocus()
+    expect(screen.getByRole("button", { name: "Previous page" })).toHaveFocus()
     await user.tab()
     expect(screen.getByRole("button", { name: "Page 1" })).toHaveFocus()
   })
@@ -104,7 +104,7 @@ describe("Pager as buttons", () => {
       hasNext: false,
       total: 1000,
     })
-    const next = screen.getByRole("link", { name: "Next page" })
+    const next = screen.getByRole("button", { name: "Next page" })
     expect(next).toHaveAttribute("aria-disabled", "true")
     expect(next).toHaveAccessibleDescription("You are on the last page.")
     await user.click(next)
@@ -114,7 +114,7 @@ describe("Pager as buttons", () => {
   it("explains a first page", () => {
     buttons({ page: 1, hasPrev: false })
     expect(
-      screen.getByRole("link", { name: "Previous page" })
+      screen.getByRole("button", { name: "Previous page" })
     ).toHaveAccessibleDescription("You are on the first page.")
   })
 
@@ -150,7 +150,15 @@ describe("Pager as buttons", () => {
     buttons({ byOffset: false, total: undefined, totalRelation: "unknown" })
     const nav = screen.getByRole("navigation", { name: "Pagination" })
     expect(within(nav).queryByRole("button", { name: "Page 4" })).toBeNull()
-    expect(within(nav).getAllByText("Page 5").length).toBeGreaterThan(0)
+    expect(within(nav).getAllByText("Page 5")).toHaveLength(1)
+  })
+
+  it("keeps a disabled step a button in button mode", () => {
+    buttons({ page: 1, hasPrev: false })
+    const nav = screen.getByRole("navigation", { name: "Pagination" })
+    expect(
+      within(nav).getByRole("button", { name: "Previous page" })
+    ).toHaveAttribute("aria-disabled", "true")
   })
 
   it.each([
