@@ -15,8 +15,7 @@ GO_TEST_PKGS ?= ./...
 WEB_TEST_FLAGS := $(if $(COVER),--coverage)
 # cross-spawn's fixes (7.1.1, 2026-11-28) are younger than the 14 day pin rule; both bugs need Windows and every build and image runs on Linux; remove after 2026-12-12
 CROSS_SPAWN_ADVISORY := GHSA-ghv9-86vm-4v8m GHSA-m6qr-m48x-3xhh GHSA-w3gc-668g-rf8f
-# zod 3 under the shadcn CLI, a dev-only tool that pins zod ^3 and ships in no build
-WEB_AUDIT_IGNORE := GHSA-mrhx-c7xc-m3w5 $(CROSS_SPAWN_ADVISORY)
+WEB_AUDIT_IGNORE := $(CROSS_SPAWN_ADVISORY)
 HARNESS_AUDIT_IGNORE := $(CROSS_SPAWN_ADVISORY)
 
 .PHONY: build server cli harness harness-deps web web-deps generate test test-go test-web test-harness test-scripts test-benchmarks lint lint-go lint-web lint-web-types lint-web-eslint lint-web-knip lint-web-format lint-harness lint-deploy ci audit demo demo-build demo-search demo-code demo-down demo-reset demo-check demo-fault demo-fault-reset helm-kind helm-kind-down replicas-up replicas-down replicas-check loadtest e2e e2e-warm e2e-up e2e-browser e2e-all golden mutate tidy-check clean
