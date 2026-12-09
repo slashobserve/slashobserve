@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
@@ -529,5 +530,22 @@ func TestACursorPastTheLastRunEndsThePage(t *testing.T) {
 	get(t, router(f.d, ada, Observe{}), fmt.Sprintf("/api/v1/agents/runs?kind=builtin&cursor=%s", cursor), &page)
 	if len(page.Items) != 0 || page.NextCursor != nil {
 		t.Errorf("page = %s, want empty", js(page))
+	}
+}
+
+func TestAListThatCannotBeReadIsAnInternalError(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	for _, table := range []string{"service_accounts", "oauth_grants"} {
+		if _, err := f.d.SQLDB(t).ExecContext(t.Context(), "REVOKE SELECT ON "+table+" FROM "+pgx.Identifier{f.d.AppRole()}.Sanitize()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/api/v1/agents/service-accounts", "/api/v1/agents/connected"} {
+		var body map[string]any
+		if code := get(t, router(f.d, ada, Observe{}), path, &body); code != http.StatusInternalServerError || body["code"] != "internal" {
+			t.Errorf("GET %s = %d %v, want 500 internal", path, code, body)
+		}
 	}
 }
