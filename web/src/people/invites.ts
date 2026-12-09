@@ -8,44 +8,28 @@ import { api } from "@/api/client"
 import { type ProblemTexts, unwrap } from "@/api/errors"
 import { userKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
-import { followCursor } from "@/lib/follow-cursor"
+import { pageOffset, type PageSize } from "@/lib/paging"
 import type { Role } from "@/lib/roles"
 
 export type Invite = components["schemas"]["Invite"]
 
-const pageSize = 500
-const maxPages = 20
 const maxEmailBytes = 254
-const invitesKey = [...userKeys.all, "invites"] as const
 
-function fetchAllInvites(signal: AbortSignal): Promise<Invite[]> {
-  return followCursor(
-    (cursor) =>
+export function invitesPageQuery(page: number, pageSize: PageSize) {
+  return queryOptions({
+    queryKey: userKeys.invitesPage(page, pageSize),
+    queryFn: ({ signal }) =>
       api
         .GET("/invites", {
           params: {
-            query: {
-              limit: pageSize,
-              ...(cursor === undefined ? {} : { cursor }),
-            },
+            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
           },
           signal,
         })
-        .then(unwrap)
-        .then((page) => ({
-          items: page.invites,
-          next: page.next_cursor ?? null,
-        })),
-    maxPages
-  )
-}
-
-export function invitesQuery() {
-  return queryOptions({
-    queryKey: invitesKey,
-    queryFn: ({ signal }) => fetchAllInvites(signal),
+        .then(unwrap),
     staleTime: 30_000,
     refetchInterval: 60_000,
+    placeholderData: (previous) => previous,
   })
 }
 
@@ -80,7 +64,8 @@ export function useSaveInvite() {
       api
         .POST("/invites", { body: { email: email.trim(), role } })
         .then(unwrap),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: invitesKey }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: userKeys.invites() }),
   })
 }
 
@@ -89,6 +74,7 @@ export function useWithdrawInvite() {
   return useMutation({
     mutationFn: (id: string) =>
       api.DELETE("/invites/{id}", { params: { path: { id } } }).then(unwrap),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: invitesKey }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: userKeys.invites() }),
   })
 }

@@ -6,12 +6,14 @@ import { RelativeTime, useNow } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { Skeleton } from "@/components/ui/skeleton"
+import { offsetPageState, pagingSearch, type PageSize } from "@/lib/paging"
 import { initials } from "@/shell/initials"
 
 import { isDeactivated } from "./person-lifecycle"
 import { PersonMenu } from "./person-menu"
-import { usersQuery, type User } from "./queries"
+import { usersPageQuery, type User } from "./queries"
 import { PersonRole } from "./role-select"
 import { isOnline } from "./sign-in-policy"
 import { SignOutEverywhereButton } from "./sign-out-everywhere-button"
@@ -119,8 +121,14 @@ function peopleColumns(now: number, selfId: string): DataGridColumn<User>[] {
   ]
 }
 
-export function PeopleTable() {
-  const query = useQuery(usersQuery())
+export function PeopleTable({
+  page,
+  pageSize,
+}: {
+  page: number
+  pageSize: PageSize
+}) {
+  const query = useQuery(usersPageQuery(page, pageSize))
   const now = useNow()
   const { principal } = useRouteContext({ from: "/_authed" })
 
@@ -145,7 +153,8 @@ export function PeopleTable() {
     )
   }
 
-  if (query.data.length === 0) {
+  const total = query.data.total_count
+  if (total === 0) {
     return (
       <p className="py-16 text-center text-sm text-muted-foreground">
         Nobody has signed in yet.
@@ -156,10 +165,19 @@ export function PeopleTable() {
   return (
     <DataGrid
       label="People"
-      rows={query.data}
+      rows={query.data.users}
       columns={peopleColumns(now, principal.id)}
       rowId={personId}
       rowAttributes={(user) => ({ "data-user-id": user.id })}
+      pager={
+        <Pager
+          state={offsetPageState({ page, pageSize, total })}
+          noun="people"
+          qualifier=""
+          busy={query.isFetching}
+          navigation={{ kind: "links", search: pagingSearch }}
+        />
+      }
     />
   )
 }

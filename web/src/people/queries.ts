@@ -9,6 +9,7 @@ import { type ProblemTexts, unwrap } from "@/api/errors"
 import { userKeys } from "@/api/keys"
 import type { paths } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
+import { pageOffset, type PageSize } from "@/lib/paging"
 import type { Role } from "@/lib/roles"
 
 export type User =
@@ -54,6 +55,24 @@ export function usersQuery() {
     queryFn: ({ signal }) => fetchAllUsers(signal),
     staleTime: 30_000,
     refetchInterval: 60_000,
+  })
+}
+
+export function usersPageQuery(page: number, pageSize: PageSize) {
+  return queryOptions({
+    queryKey: userKeys.page(page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/users", {
+          params: {
+            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
+          },
+          signal,
+        })
+        .then(unwrap),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (previous) => previous,
   })
 }
 

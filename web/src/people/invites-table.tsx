@@ -16,6 +16,8 @@ import { CopyButton } from "@/components/copy-button"
 import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { Pager } from "@/components/pager"
+import { useButtonPaging } from "@/components/use-button-paging"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,10 +30,11 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { offsetPageState } from "@/lib/paging"
 import { roleLabels, type Role } from "@/lib/roles"
 
 import {
-  invitesQuery,
+  invitesPageQuery,
   inviteProblems,
   useSaveInvite,
   useWithdrawInvite,
@@ -218,7 +221,8 @@ const inviteColumns: DataGridColumn<Invite>[] = [
 
 export function InvitesTable() {
   const headingId = useId()
-  const query = useQuery(invitesQuery())
+  const { page, pageSize, navigation } = useButtonPaging()
+  const query = useQuery(invitesPageQuery(page, pageSize))
   const [withdrawing, setWithdrawing] = useState<string | null>(null)
 
   if (query.isPending) {
@@ -238,7 +242,8 @@ export function InvitesTable() {
     )
   }
 
-  if (query.data.length === 0) return null
+  const total = query.data.total_count
+  if (total === 0) return null
 
   return (
     <section aria-labelledby={headingId} className="mb-6 flex flex-col gap-2">
@@ -248,7 +253,7 @@ export function InvitesTable() {
       <SetWithdrawing value={setWithdrawing}>
         <DataGrid
           label="Pending invites"
-          rows={query.data}
+          rows={query.data.invites}
           columns={inviteColumns}
           rowId={inviteId}
           rowAttributes={(invite) => ({ "data-invite-id": invite.id })}
@@ -256,6 +261,15 @@ export function InvitesTable() {
             withdrawing === null
               ? null
               : { rowId: withdrawing, control: "[data-withdraw]" }
+          }
+          pager={
+            <Pager
+              state={offsetPageState({ page, pageSize, total })}
+              noun="pending invites"
+              qualifier=""
+              busy={query.isFetching}
+              navigation={navigation}
+            />
           }
         />
       </SetWithdrawing>
