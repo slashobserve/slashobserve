@@ -1,9 +1,13 @@
 package findings_test
 
 import (
+	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/findings"
@@ -60,5 +64,33 @@ func TestAnAnswerIsDescribedOnlyToItsReaders(t *testing.T) {
 	leaveOut := objects.WithTitles(ctxAs(t, ada), objects.Titles{Rule: objects.LeaveOutRestrictedTitles})
 	if card, err := r.Card(leaveOut, ada, restricted, 0); err != nil || card.Title != "" || strings.Contains(card.Text, "Payroll") || strings.Contains(card.Text, "memory") {
 		t.Errorf("a run leaving restricted titles out reads %+v, %v", card, err)
+	}
+}
+
+func TestDescribingAnUnsavedAnswerRecordsTheRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	vi, ada := w.user(t, "vi", auth.RoleViewer), w.user(t, "ada", auth.RoleAdmin)
+	run := w.chatRun(t, vi)
+	chat := w.save(t, vi, findings.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
+	var mu sync.Mutex
+	var reads []pgtype.UUID
+	w.svc.RecordAnswerReadsWith(func(_ context.Context, runID pgtype.UUID) {
+		mu.Lock()
+		reads = append(reads, runID)
+		mu.Unlock()
+	})
+	r := objects.New(w.svc.Objects()...)
+	ref := objects.Ref{Kind: "answer", ID: chat.ID}
+	if _, err := r.Card(ctxAs(t, ada), ada, ref, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.State(ctxAs(t, ada), ada, ref); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reads) != 1 || reads[0] != run {
+		t.Errorf("an Admin describing another person's answer recorded reads %v, want its run once", reads)
 	}
 }

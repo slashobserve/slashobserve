@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -23,7 +25,7 @@ type answerObjects struct{ s *Service }
 func (answerObjects) Name() string { return "answer" }
 
 func (k answerObjects) Card(ctx context.Context, p auth.Principal, ref objects.Ref, _ int) (objects.Card, error) {
-	f, err := k.s.readable(ctx, p, ref.ID)
+	f, err := k.s.readable(ctx, p, ref.ID, k.s.Read)
 	if err != nil {
 		return objects.Card{}, err
 	}
@@ -46,7 +48,7 @@ func (k answerObjects) Card(ctx context.Context, p auth.Principal, ref objects.R
 }
 
 func (k answerObjects) State(ctx context.Context, p auth.Principal, ref objects.Ref) (lifecycle.View, error) {
-	f, err := k.s.readable(ctx, p, ref.ID)
+	f, err := k.s.readable(ctx, p, ref.ID, k.s.Get)
 	if err != nil {
 		return lifecycle.View{}, err
 	}
@@ -58,12 +60,14 @@ func (k answerObjects) State(ctx context.Context, p auth.Principal, ref objects.
 
 const cardTime = "2006-01-02 15:04 UTC"
 
-func (s *Service) readable(ctx context.Context, p auth.Principal, rawID string) (Finding, error) {
+type findingRead func(ctx context.Context, by auth.Principal, id pgtype.UUID) (Finding, error)
+
+func (s *Service) readable(ctx context.Context, p auth.Principal, rawID string, read findingRead) (Finding, error) {
 	id, err := db.ParseUUID(rawID)
 	if err != nil {
 		return Finding{}, objects.ErrNotFound
 	}
-	f, err := s.Get(ctx, p, id)
+	f, err := read(ctx, p, id)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, folders.ErrNoAccess) || errors.Is(err, folders.ErrForbidden) {
 		return Finding{}, objects.ErrNotFound
 	}
