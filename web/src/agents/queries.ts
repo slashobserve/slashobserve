@@ -7,6 +7,7 @@ import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
 
 const everyPageSize = 250
+const everyPageLimit = 100
 
 export type AgentsOverview = components["schemas"]["AgentsOverview"]
 export type ConnectedRow =
@@ -54,7 +55,7 @@ export function connectedQuery() {
           })
           .then(unwrap)
         return { items: body.connected, next: body.next_cursor }
-      }),
+      }, everyPageLimit),
     staleTime: 30_000,
   })
 }
@@ -91,7 +92,7 @@ export function runTakingAccountsQuery() {
           })
           .then(unwrap)
         return { items: body.service_accounts, next: body.next_cursor }
-      }),
+      }, everyPageLimit),
     staleTime: 30_000,
   })
 }
