@@ -21,7 +21,7 @@ Make sure you have:
 
 ## The server's own provider
 
-The provider that `SLASHOBSERVE_LLM_PROVIDER` names appears in **Settings**, **Models**, on the **Server provider** card with the note "Set by the server's environment".
+The provider that `SLASHOBSERVE_LLM_PROVIDER` names appears in **Settings**, **Agents and models**, on the **Server provider** card with the note "Set by the server's environment".
 The card is read only: you can't change it in the app or the API, and the server doesn't store it.
 A server that has only these variables works as it always did, and every workspace runs on it.
 
@@ -30,7 +30,7 @@ With `SLASHOBSERVE_LLM_PROVIDER` unset, the agent is off, so adding a provider r
 
 ## Add a provider
 
-1. Sign in as an Admin and open **Settings**, then **Models**.
+1. Sign in as an Admin and open **Settings**, then **Agents and models**.
 2. Select **Add provider**.
 3. In the form that opens, fill in these fields:
    - **Kind**: one of `anthropic`, `openai`, or `openai_compatible`.
@@ -101,7 +101,7 @@ The fetched lists follow these rules:
   - When you add a provider or change its address or key.
   - Once when the server starts with the agent up.
   - Every 6 hours.
-  - When an Admin selects **Refresh models** in **Settings**, **Models**, runs `observe models providers refresh`, or calls `POST /api/v1/model-providers/refresh`.
+  - When an Admin selects **Refresh models** in **Settings**, **Agents and models**, runs `observe models providers refresh`, or calls `POST /api/v1/model-providers/refresh`.
 - A refresh returns `503 agent_unavailable` while the built-in agent isn't running.
 - A fetch that fails keeps the last list and shows the reason on the provider, such as that the provider refused the key or couldn't be reached.
   A fetch that succeeds but lists no models counts as a failure too, and keeps the last list.
@@ -113,7 +113,7 @@ The fetched lists follow these rules:
 - When a pass ends because the built-in agent isn't running or a fetch timed out, the server tries again after a minute, up to 10 times.
 - The address checks of the provider apply to the list call.
   The server doesn't call an address that is link-local, a cloud metadata address, or off the [outbound allowlist](outbound-access.md), and the provider shows that reason.
-- **Settings**, **Models** shows each provider's fetched models with the time of the last fetch, or the reason the last fetch failed.
+- **Settings**, **Agents and models** shows each provider's fetched models with the time of the last fetch, or the reason the last fetch failed.
 - An Admin can hide a fetched model by clearing its checkbox there, and the model stays hidden through later fetches.
   The server refuses with `409 provider_in_use` to hide a model that a saved agent, a trigger, or a queued run or chat turn names.
   A model that you entered stays offered even when hidden, so remove it from the list that you entered instead.

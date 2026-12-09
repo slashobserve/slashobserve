@@ -188,7 +188,7 @@ These rules apply:
 - Home opens as usual for a link that names a page, such as a shared dashboard link or `/?tab=observe`, and when you select **Home** in the sidebar.
 - Choosing another dashboard replaces the first.
 - The same menu item, now **Stop opening on sign-in**, clears the choice.
-  So does **Clear** under **Settings**, **Home dashboard**.
+  So does **Clear** under **Preferences**, **Home dashboard**.
 - If someone deleted the dashboard or you can no longer view it, Home opens and says so with a **Clear it** button.
   The choice comes back to work if you can view the dashboard again.
 
@@ -497,18 +497,30 @@ Home and the Ask page stop growing at 720 pixels, and at 960 pixels on a window 
 On a dashboard, the title and the controls share one row while they fit, and the controls drop to a second row under the title when they do not, for example with the Activity pane open on a 1440 pixel screen.
 Browser zoom scales the whole app if the text is small on a large display.
 
-## Manage the agents you connected
+## Settings and Preferences
 
-Settings groups its sections under You, Workspace and Integrations, and Admins also see Agent access and the Integrations group.
-A section's address is `/settings#<section>`, such as `/settings#grafana`; `#grafana-connection` opens the same section.
-An Admin's **Models** section, at `/settings#models`, shows the server's own model provider read only and adds, edits and removes the providers of the workspace; see [Models and providers](../operate/models-and-providers.md).
-An address whose section does not exist, or one that only Admins can open, shows Server with a note that says so.
+Settings holds only this workspace's settings.
+An Admin sees **General** (the workspace name and retention), **Sign-in**, **Agents and models**, **Outbound access**, the **Integrations** group with **Grafana** and **Webhooks**, and **About this server** after a divider.
+An Editor sees **Sign-in**, **Outbound access** and **About this server**, and a Member or Viewer sees **Sign-in** and **About this server**, read only.
+
+**About this server** shows the public URL, the MCP URL and the version, which the server's environment sets.
+**Agents and models**, at `/settings#agents-and-models`, shows the server's own model provider once, read only, with its default model, effort and today's spend; adds, edits and removes the providers of the workspace; holds the agent limits (spend a day, spend a run, model calls and run time); lists everyone's connected agents; and links to API keys; see [Models and providers](../operate/models-and-providers.md).
+
+A section's address is `/settings#<section>`, such as `/settings#grafana`.
+The old addresses still open their new place: `#workspace` opens General, `#server` opens About this server, `#models`, `#agent-access` and `#agent` open Agents and models, and `#grafana-connection` opens Grafana.
+An address whose section does not exist, or one that only Admins can open, shows the role's first section with a note that says so.
 The audit log is not a Settings section any more: `/settings#audit-log` redirects to the Audit page at `/audit`.
 On a phone the section list is a **Settings section** menu at the top of the page.
 
+**Preferences**, in the account menu at the bottom of the sidebar, holds your own choices for every role: **Appearance**, **Home dashboard** and **Connected agents**.
+Nothing on it changes what anyone else sees.
+`/settings#appearance`, `/settings#home-dashboard` and `/settings#connected-agents` redirect to the same part of `/preferences`.
+
+## Manage the agents you connected
+
 To review and end connections, follow these steps:
 
-1. Open Settings and choose **Connected agents** in its section list.
+1. Open **Preferences** from the account menu and go to **Connected agents**.
    **Your connected agents** lists the MCP clients you approved, each with the name it registered under, the host your browser returned to when you approved it, when it connected and when it last made a request.
 2. To end a connection, choose **Disconnect** and confirm.
    The connection ends at once, and the client has to be connected again from the agent to work.
@@ -518,8 +530,8 @@ To review and end connections, follow these steps:
 A note under the list explains the two modes: Direct saves change dashboards, and Propose saves become proposals an editor merges.
 The API behind it also returns each connection's presence (working, listening or offline) and when it last asked for work; this section does not show them yet.
 The **Agents** page in the sidebar lists the same connections next to the Observe Agent and the service accounts, and each can switch between direct and propose mode there.
-An Admin finds **Everyone's connected agents** under **Agent access**, with the person each belongs to, and can disconnect any of them there.
-**Agent access** also links to API keys.
+An Admin finds **Everyone's connected agents** in Settings under **Agents and models**, with the person each belongs to, and can disconnect any of them there.
+**Agents and models** also links to API keys.
 [Connect your own agent](mcp.md#connect-your-own-agent) describes how a client is approved.
 
 ## Change the theme
@@ -528,7 +540,7 @@ The app follows your system's light or dark setting until you choose one.
 
 To change the theme, follow these steps:
 
-1. Open Settings and choose **Appearance** in its section list.
+1. Open **Preferences** from the account menu and go to **Appearance**.
 2. Pick **Light**, **Dark** or **Match the system** under **Theme**.
    The choice applies at once.
 
@@ -537,7 +549,7 @@ The choice stays in this browser's local storage and never reaches the server, s
 
 ## Change the time zone
 
-**Appearance** in Settings also has **Time zone**.
+**Appearance** in Preferences also has **Time zone**.
 It is the zone a dashboard draws its times in when the dashboard does not set one.
 It is the choice the time zone box next to the time range picker starts on and returns to.
 The zone a dashboard sets itself, and a zone you pick in that box (which goes into the address as `tz`), win over it.

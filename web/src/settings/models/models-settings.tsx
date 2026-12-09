@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { loadProblemText } from "@/api/errors"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -21,7 +22,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { providerName } from "@/settings/format"
+import { EveryonesAgentsCard } from "@/connected-agents/connected-agents-card"
+import { useAgentInfo } from "@/observe/queries"
+import { ApiKeysCard } from "@/settings/api-keys-card"
+import { dailySpendText, effortName, providerName } from "@/settings/format"
 import {
   EnvChip,
   SettingsCard,
@@ -30,6 +34,7 @@ import {
 } from "@/settings/settings-card"
 import { SettingsSection } from "@/settings/settings-section"
 import type { SettingsPanel } from "@/settings/sections"
+import { WorkspaceSettingsForm } from "@/settings/workspace-section"
 
 import { FetchedModels } from "./fetched-models"
 import { ProviderPanel } from "./provider-panel"
@@ -57,8 +62,8 @@ export function ModelsSettings({ panelOpen, onPanel }: Props) {
 
   return (
     <SettingsSection
-      title="Models"
-      description="The model provider the server is configured with, and the providers added to this workspace. A run can pick any of their models."
+      title="Agents and models"
+      description="Where the agent's models come from, how much it may spend, and who may connect agents from outside the browser."
       action={
         <div className="flex flex-wrap gap-2">
           <RefreshButton disabled={!addable} />
@@ -113,6 +118,9 @@ export function ModelsSettings({ panelOpen, onPanel }: Props) {
           />
         </>
       )}
+      <WorkspaceSettingsForm part="agents" />
+      <EveryonesAgentsCard />
+      <ApiKeysCard />
       {editing === undefined ? null : (
         <ProviderPanel
           key={editing.id}
@@ -196,6 +204,7 @@ function EnvironmentCard({
       >
         {providerName(environment.provider)}
       </SettingsRow>
+      <AgentRows />
       <SettingsRow
         label="Base URL"
         mono
@@ -218,6 +227,48 @@ function EnvironmentCard({
         />
       </SettingsRow>
     </SettingsCard>
+  )
+}
+
+function AgentRows() {
+  const query = useAgentInfo()
+  const agent = query.data
+  if (query.isError && agent === undefined) {
+    return (
+      <SettingsProblem
+        title="Could not load the agent settings"
+        detail={loadProblemText(query.error)}
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    )
+  }
+  const spend = agent === undefined ? null : dailySpendText(agent)
+  return (
+    <>
+      <SettingsRow
+        label="Default model"
+        mono={agent?.model != null}
+        note={<EnvChip name="SLASHOBSERVE_LLM_MODEL" />}
+      >
+        {agent ? (agent.model ?? "Not set") : <Skeleton className="h-4 w-32" />}
+      </SettingsRow>
+      <SettingsRow
+        label="Effort"
+        note={<EnvChip name="SLASHOBSERVE_LLM_EFFORT" />}
+      >
+        {agent === undefined ? (
+          <Skeleton className="h-4 w-16" />
+        ) : agent.available ? (
+          effortName(agent.effort)
+        ) : (
+          "Not set"
+        )}
+      </SettingsRow>
+      {spend === null ? null : (
+        <SettingsRow label="Spent today">{spend}</SettingsRow>
+      )}
+    </>
   )
 }
 

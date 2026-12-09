@@ -1,22 +1,18 @@
 import { roleAtLeast, type Role } from "@/lib/roles"
 
 export type SettingsSectionId =
-  | "appearance"
-  | "connected-agents"
-  | "home-dashboard"
-  | "workspace"
-  | "server"
+  | "general"
   | "sign-in"
   | "outbound-access"
-  | "agent-access"
-  | "models"
+  | "agents-and-models"
   | "grafana"
   | "webhooks"
+  | "about"
 
 type SettingsSection = { id: SettingsSectionId; label: string }
 
 export type SettingsGroup = {
-  label: string
+  label: string | null
   sections: readonly SettingsSection[]
 }
 
@@ -26,57 +22,44 @@ export type SettingsPanel =
   | { kind: "webhook-add" }
   | { kind: "webhook-edit"; webhookId: string }
 
-const youGroup: SettingsGroup = {
-  label: "You",
-  sections: [
-    { id: "appearance", label: "Appearance" },
-    { id: "home-dashboard", label: "Home dashboard" },
-    { id: "connected-agents", label: "Connected agents" },
-  ],
-}
-
-const memberWorkspaceSections: readonly SettingsSection[] = [
-  { id: "server", label: "Server" },
-  { id: "sign-in", label: "Sign-in" },
-]
-
-const outboundAccessSection: SettingsSection = {
+const signIn: SettingsSection = { id: "sign-in", label: "Sign-in" }
+const outboundAccess: SettingsSection = {
   id: "outbound-access",
   label: "Outbound access",
 }
+const aboutGroup: SettingsGroup = {
+  label: null,
+  sections: [{ id: "about", label: "About this server" }],
+}
 
 const memberGroups: readonly SettingsGroup[] = [
-  youGroup,
-  { label: "Workspace", sections: memberWorkspaceSections },
+  { label: null, sections: [signIn] },
+  aboutGroup,
 ]
 
 const editorGroups: readonly SettingsGroup[] = [
-  youGroup,
-  {
-    label: "Workspace",
-    sections: [...memberWorkspaceSections, outboundAccessSection],
-  },
+  { label: null, sections: [signIn, outboundAccess] },
+  aboutGroup,
 ]
 
 const adminGroups: readonly SettingsGroup[] = [
-  youGroup,
   {
-    label: "Workspace",
+    label: null,
     sections: [
-      { id: "workspace", label: "Workspace" },
-      ...memberWorkspaceSections,
-      outboundAccessSection,
-      { id: "agent-access", label: "Agent access" },
-      { id: "models", label: "Models" },
+      { id: "general", label: "General" },
+      signIn,
+      { id: "agents-and-models", label: "Agents and models" },
+      outboundAccess,
     ],
   },
   {
     label: "Integrations",
     sections: [
-      { id: "grafana", label: "Grafana connection" },
+      { id: "grafana", label: "Grafana" },
       { id: "webhooks", label: "Webhooks" },
     ],
   },
+  aboutGroup,
 ]
 
 const auditLogHash = "audit-log"
@@ -90,26 +73,41 @@ export function isMovedMCPSources(hash: string): boolean {
   return hash === mcpSourcesHash
 }
 
+const preferenceHashes = new Set([
+  "appearance",
+  "home-dashboard",
+  "connected-agents",
+])
+
+export function isMovedPreference(hash: string): boolean {
+  return preferenceHashes.has(hash)
+}
+
 export function settingsGroups(role: Role): readonly SettingsGroup[] {
   if (roleAtLeast(role, "admin")) return adminGroups
   return roleAtLeast(role, "editor") ? editorGroups : memberGroups
 }
 
 const renamedSections: Record<string, SettingsSectionId> = {
-  agent: "server",
+  workspace: "general",
+  server: "about",
+  agent: "agents-and-models",
+  "agent-access": "agents-and-models",
+  models: "agents-and-models",
   "grafana-connection": "grafana",
 }
 
-export function selectedSectionId(
+function sectionsOf(groups: readonly SettingsGroup[]) {
+  return groups.flatMap((group) => group.sections)
+}
+
+export function selectedSection(
   groups: readonly SettingsGroup[],
   hash: string
-): SettingsSectionId {
+): SettingsSection {
   const id = renamedSections[hash] ?? hash
-  return (
-    groups
-      .flatMap((group) => group.sections)
-      .find((section) => section.id === id)?.id ?? "server"
-  )
+  const sections = sectionsOf(groups)
+  return sections.find((section) => section.id === id) ?? sections[0] ?? signIn
 }
 
 export type SectionNotice = { hash: string; adminOnly: boolean }
@@ -118,10 +116,10 @@ export function sectionNotice(
   groups: readonly SettingsGroup[],
   hash: string
 ): SectionNotice | null {
-  if (hash === "" || hash === "agent") return null
+  if (hash === "") return null
   const id = renamedSections[hash] ?? hash
   const known = (list: readonly SettingsGroup[]) =>
-    list.flatMap((group) => group.sections).some((section) => section.id === id)
+    sectionsOf(list).some((section) => section.id === id)
   if (known(groups)) return null
   return { hash, adminOnly: known(adminGroups) }
 }
@@ -133,7 +131,10 @@ export function settingsPanel(
   if (section === "grafana" && search.panel === "grafana-add") {
     return { kind: "grafana-add" }
   }
-  if (section === "models" && search.panel === "model-provider-add") {
+  if (
+    section === "agents-and-models" &&
+    search.panel === "model-provider-add"
+  ) {
     return { kind: "model-provider-add" }
   }
   if (section !== "webhooks") return null

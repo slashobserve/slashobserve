@@ -22,6 +22,7 @@ import { Route as AuthedShellHealthRouteImport } from './routes/_authed/_shell/h
 import { Route as AuthedShellInboxRouteImport } from './routes/_authed/_shell/inbox'
 import { Route as AuthedShellKeysRouteImport } from './routes/_authed/_shell/keys'
 import { Route as AuthedShellPeopleRouteImport } from './routes/_authed/_shell/people'
+import { Route as AuthedShellPreferencesRouteImport } from './routes/_authed/_shell/preferences'
 import { Route as AuthedShellSearchRouteImport } from './routes/_authed/_shell/search'
 import { Route as AuthedBRequestIdRouteImport } from './routes/_authed/b/$requestId'
 import { Route as AuthedBuildsRequestIdRouteImport } from './routes/_authed/builds/$requestId'
@@ -134,6 +135,11 @@ const AuthedShellKeysRoute = AuthedShellKeysRouteImport.update({
 const AuthedShellPeopleRoute = AuthedShellPeopleRouteImport.update({
   id: '/people',
   path: '/people',
+  getParentRoute: () => AuthedShellRoute,
+} as any)
+const AuthedShellPreferencesRoute = AuthedShellPreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
   getParentRoute: () => AuthedShellRoute,
 } as any)
 const AuthedShellSearchRoute = AuthedShellSearchRouteImport.update({
@@ -441,6 +447,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AuthedShellInboxRoute
   '/keys': typeof AuthedShellKeysRoute
   '/people': typeof AuthedShellPeopleRoute
+  '/preferences': typeof AuthedShellPreferencesRoute
   '/search': typeof AuthedShellSearchRoute
   '/b/$requestId': typeof AuthedBRequestIdRoute
   '/builds/$requestId': typeof AuthedBuildsRequestIdRoute
@@ -504,6 +511,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof AuthedShellInboxRoute
   '/keys': typeof AuthedShellKeysRoute
   '/people': typeof AuthedShellPeopleRoute
+  '/preferences': typeof AuthedShellPreferencesRoute
   '/search': typeof AuthedShellSearchRoute
   '/b/$requestId': typeof AuthedBRequestIdRoute
   '/builds/$requestId': typeof AuthedBuildsRequestIdRoute
@@ -571,6 +579,7 @@ export interface FileRoutesById {
   '/_authed/_shell/inbox': typeof AuthedShellInboxRoute
   '/_authed/_shell/keys': typeof AuthedShellKeysRoute
   '/_authed/_shell/people': typeof AuthedShellPeopleRoute
+  '/_authed/_shell/preferences': typeof AuthedShellPreferencesRoute
   '/_authed/_shell/search': typeof AuthedShellSearchRoute
   '/_authed/b/$requestId': typeof AuthedBRequestIdRoute
   '/_authed/builds/$requestId': typeof AuthedBuildsRequestIdRoute
@@ -637,6 +646,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/keys'
     | '/people'
+    | '/preferences'
     | '/search'
     | '/b/$requestId'
     | '/builds/$requestId'
@@ -700,6 +710,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/keys'
     | '/people'
+    | '/preferences'
     | '/search'
     | '/b/$requestId'
     | '/builds/$requestId'
@@ -766,6 +777,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/inbox'
     | '/_authed/_shell/keys'
     | '/_authed/_shell/people'
+    | '/_authed/_shell/preferences'
     | '/_authed/_shell/search'
     | '/_authed/b/$requestId'
     | '/_authed/builds/$requestId'
@@ -919,6 +931,13 @@ declare module '@tanstack/react-router' {
       path: '/people'
       fullPath: '/people'
       preLoaderRoute: typeof AuthedShellPeopleRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/preferences': {
+      id: '/_authed/_shell/preferences'
+      path: '/preferences'
+      fullPath: '/preferences'
+      preLoaderRoute: typeof AuthedShellPreferencesRouteImport
       parentRoute: typeof AuthedShellRoute
     }
     '/_authed/_shell/search': {
@@ -1312,6 +1331,7 @@ interface AuthedShellRouteChildren {
   AuthedShellInboxRoute: typeof AuthedShellInboxRoute
   AuthedShellKeysRoute: typeof AuthedShellKeysRoute
   AuthedShellPeopleRoute: typeof AuthedShellPeopleRoute
+  AuthedShellPreferencesRoute: typeof AuthedShellPreferencesRoute
   AuthedShellSearchRoute: typeof AuthedShellSearchRoute
   AuthedShellAgentsAgentRefRoute: typeof AuthedShellAgentsAgentRefRoute
   AuthedShellAgentsNewRoute: typeof AuthedShellAgentsNewRoute
@@ -1358,6 +1378,7 @@ const AuthedShellRouteChildren: AuthedShellRouteChildren = {
   AuthedShellInboxRoute: AuthedShellInboxRoute,
   AuthedShellKeysRoute: AuthedShellKeysRoute,
   AuthedShellPeopleRoute: AuthedShellPeopleRoute,
+  AuthedShellPreferencesRoute: AuthedShellPreferencesRoute,
   AuthedShellSearchRoute: AuthedShellSearchRoute,
   AuthedShellAgentsAgentRefRoute: AuthedShellAgentsAgentRefRoute,
   AuthedShellAgentsNewRoute: AuthedShellAgentsNewRoute,

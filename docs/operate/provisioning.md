@@ -104,12 +104,12 @@ The file follows these rules:
   If an entry has an unknown field, such as `apiKey`, the server stops at start.
   The `anthropic` and `openai` kinds need a key, and `openai_compatible` can go without one.
 - The server seals the key with the workspace's data key, exactly as it does for a key that you enter in the app, and never returns, logs, or audits it.
-- A provider from the file shows `provisioned: true` in the API and "Set by the model providers file" in **Settings**, **Models**.
+- A provider from the file shows `provisioned: true` in the API and "Set by the model providers file" in **Settings**, **Agents and models**.
   The app, the API, and the CLI refuse to change or remove the provider, and return `409 provisioned`.
   Edit the file instead.
 - Removing an entry deletes its provider and key at the next start, even while a saved agent names it.
   A run or agent that names a removed provider fails with the plain reason of any removed provider.
-- The server fetches the list of a provider from the file like any other, and an Admin can hide its fetched models in **Settings**, **Models**; the file doesn't hold the hidden models.
+- The server fetches the list of a provider from the file like any other, and an Admin can hide its fetched models in **Settings**, **Agents and models**; the file doesn't hold the hidden models.
 - Dropping a model from an entry's `models` applies the same way, even while a saved agent, a queued run, or a queued chat turn names it.
   The server logs one warning at start for each dropped model that saved agents still name, with the provider uid, the model, and how many agents and triggers name it.
 - When a key changes in the file's environment variable or key file, the server seals the new value at the next start.

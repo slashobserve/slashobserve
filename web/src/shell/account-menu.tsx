@@ -1,13 +1,14 @@
 import { useId } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useRouteContext } from "@tanstack/react-router"
-import { BookOpenIcon, LogOutIcon } from "lucide-react"
+import { Link, useRouteContext } from "@tanstack/react-router"
+import { BookOpenIcon, LogOutIcon, SlidersHorizontalIcon } from "lucide-react"
 
 import { instanceQuery } from "@/api/instance"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLinkItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -72,6 +73,10 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start">
+        <DropdownMenuLinkItem render={<Link to="/preferences" />}>
+          <SlidersHorizontalIcon aria-hidden="true" />
+          Preferences
+        </DropdownMenuLinkItem>
         <ThemeMenu />
         <DropdownMenuItem
           render={<a href={docsUrl} target="_blank" rel="noreferrer" />}

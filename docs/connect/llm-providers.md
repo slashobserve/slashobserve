@@ -65,7 +65,7 @@ A server therefore shows every model that its key can use without any variable, 
 [Models and providers](../operate/models-and-providers.md#fetched-model-lists) has the rules.
 A server with only the `SLASHOBSERVE_LLM_*` variables above runs every request that picks no model on `SLASHOBSERVE_LLM_MODEL` with `SLASHOBSERVE_LLM_EFFORT`.
 [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models) has the rules.
-To offer the models of a second provider, or of a server of your own, without changing the environment, an Admin can add the provider in **Settings**, **Models**; see [Models and providers](../operate/models-and-providers.md).
+To offer the models of a second provider, or of a server of your own, without changing the environment, an Admin can add the provider in **Settings**, **Agents and models**; see [Models and providers](../operate/models-and-providers.md).
 
 To send `anthropic` calls through a gateway, set `SLASHOBSERVE_LLM_BASE_URL` to the root of the gateway without `/v1`, because the agent adds that path itself.
 

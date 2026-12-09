@@ -117,11 +117,11 @@ function headerOf(found: FoundAgent, personName: string): Header {
               name={found.row.client_name}
             />
             <Link
-              to="/settings"
+              to="/preferences"
               hash="connected-agents"
               className="text-[13px] underline underline-offset-4"
             >
-              Manage in Settings
+              Manage in Preferences
             </Link>
           </>
         ),

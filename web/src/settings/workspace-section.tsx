@@ -21,7 +21,6 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UnitInput } from "@/components/ui/unit-input"
 
-import { AllowedDomainsCard } from "./outbound-access-card"
 import { SettingsCard, SettingsProblem, SettingsRow } from "./settings-card"
 import { SettingsSection } from "./settings-section"
 import {
@@ -33,50 +32,60 @@ import {
   useSaveWorkspaceSettings,
   workspaceSettingsProblems,
   workspaceSettingsQuery,
+  partFields,
   type FieldId,
   type Form,
+  type FormPart,
   type WorkspaceSettings,
 } from "./workspace-settings"
 
-export function WorkspaceSection() {
-  const query = useQuery(workspaceSettingsQuery())
-  const workspace = query.data
+const partCard: Record<FormPart, { title: string; hint: string }> = {
+  general: { title: "Workspace", hint: "Name and retention." },
+  agents: { title: "Limits", hint: "Spend, model calls and run time." },
+}
+
+export function GeneralSection() {
+  const workspace = useQuery(workspaceSettingsQuery()).data
   return (
     <SettingsSection
-      title="Workspace"
+      title="General"
       description={
         workspace === undefined
           ? "Changes here never touch another workspace."
           : `For ${workspace.name}. Changes here never touch another workspace.`
       }
     >
-      {query.isError && workspace === undefined ? (
-        <SettingsCard
-          title="Workspace settings"
-          hint="Name, agent limits and retention."
-        >
-          <SettingsProblem
-            title="Could not load the workspace settings"
-            detail={loadProblemText(query.error)}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        </SettingsCard>
-      ) : workspace === undefined ? (
-        <SettingsCard
-          title="Workspace settings"
-          hint="Name, agent limits and retention."
-        >
-          <SettingsRow label="Name">
-            <Skeleton className="h-4 w-32" />
-          </SettingsRow>
-        </SettingsCard>
-      ) : (
-        <SettingsForm key={workspace.id} workspace={workspace} />
-      )}
-      <AllowedDomainsCard />
+      <WorkspaceSettingsForm part="general" />
     </SettingsSection>
   )
+}
+
+export function WorkspaceSettingsForm({ part }: { part: FormPart }) {
+  const query = useQuery(workspaceSettingsQuery())
+  const workspace = query.data
+  const card = partCard[part]
+  if (query.isError && workspace === undefined) {
+    return (
+      <SettingsCard title={card.title} hint={card.hint}>
+        <SettingsProblem
+          title="Could not load the workspace settings"
+          detail={loadProblemText(query.error)}
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      </SettingsCard>
+    )
+  }
+  if (workspace === undefined) {
+    return (
+      <SettingsCard title={card.title} hint={card.hint}>
+        <SettingsRow label="Loading">
+          <Skeleton className="h-4 w-32" />
+        </SettingsRow>
+      </SettingsCard>
+    )
+  }
+  return <SettingsForm key={workspace.id} workspace={workspace} part={part} />
 }
 
 function EnvironmentNote({ name }: { name: string | null }) {
@@ -91,15 +100,21 @@ function EnvironmentNote({ name }: { name: string | null }) {
   )
 }
 
-function SettingsForm({ workspace }: { workspace: WorkspaceSettings }) {
+function SettingsForm({
+  workspace,
+  part,
+}: {
+  workspace: WorkspaceSettings
+  part: FormPart
+}) {
   const save = useSaveWorkspaceSettings()
   const [draft, setDraft] = useState<Form | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const saved = formOf(workspace)
   const form = draft ?? saved
   const fields = fieldsOf(workspace)
-  const problems = problemsOf(workspace, form)
-  const change = changeOf(workspace, form)
+  const problems = problemsOf(workspace, form, partFields[part])
+  const change = changeOf(workspace, form, partFields[part])
   const blocked = Object.keys(problems).length > 0
 
   function edit(id: FieldId, value: string) {
@@ -123,7 +138,11 @@ function SettingsForm({ workspace }: { workspace: WorkspaceSettings }) {
       onSuccess: () => {
         setDraft(null)
         setSubmitted(false)
-        toast.success("Saved the workspace settings")
+        toast.success(
+          part === "general"
+            ? "Saved the workspace settings"
+            : "Saved the agent limits"
+        )
       },
       onError: (error) =>
         toast.error(problemText(error, workspaceSettingsProblems)),
@@ -158,52 +177,60 @@ function SettingsForm({ workspace }: { workspace: WorkspaceSettings }) {
     <form
       onSubmit={submit}
       noValidate
-      aria-label="Workspace settings"
+      aria-label={part === "general" ? "Workspace settings" : "Agent limits"}
       className="flex flex-col gap-4"
     >
-      <SettingsCard
-        title="Workspace"
-        hint="What people see for this workspace."
-      >
-        {field("name", "Name")}
-      </SettingsCard>
-      <SettingsCard
-        title="Agents"
-        hint="Applies to the Observe Agent and every saved agent here. Leave a field empty for no limit."
-      >
-        {field("dailySpend", "Spend a day", {
-          prefix: "$",
-          inputMode: "decimal",
-          placeholder: "No limit",
-          hint: dailySpendHint(workspace),
-        })}
-        {field("runSpend", "Spend a run", {
-          prefix: "$",
-          inputMode: "decimal",
-          placeholder: "No limit",
-        })}
-        {field("modelCalls", "Model calls an investigation may grow to", {
-          inputMode: "numeric",
-          placeholder: "Default",
-        })}
-        {field("runTimeout", "Run time limit", {
-          suffix: "minutes",
-          inputMode: "numeric",
-          placeholder: "No limit",
-        })}
-      </SettingsCard>
-      <SettingsCard
-        title="Retention"
-        hint="How long the workspace keeps what it records."
-      >
-        {field("retention", "Activity log", {
-          suffix: "days",
-          inputMode: "numeric",
-        })}
-        <SettingsRow label="Audit trail" note={<EnvironmentNote name={null} />}>
-          Kept for as long as the server&apos;s environment says
-        </SettingsRow>
-      </SettingsCard>
+      {part === "general" ? (
+        <>
+          <SettingsCard
+            title="Workspace"
+            hint="What people see for this workspace."
+          >
+            {field("name", "Name")}
+          </SettingsCard>
+          <SettingsCard
+            title="Retention"
+            hint="How long the workspace keeps what it records."
+          >
+            {field("retention", "Activity log", {
+              suffix: "days",
+              inputMode: "numeric",
+            })}
+            <SettingsRow
+              label="Audit trail"
+              note={<EnvironmentNote name={null} />}
+            >
+              Kept for as long as the server&apos;s environment says
+            </SettingsRow>
+          </SettingsCard>
+        </>
+      ) : (
+        <SettingsCard
+          title="Limits"
+          hint="Applies to the Observe Agent and every saved agent here. Leave a field empty for no limit."
+        >
+          {field("dailySpend", "Spend a day", {
+            prefix: "$",
+            inputMode: "decimal",
+            placeholder: "No limit",
+            hint: dailySpendHint(workspace),
+          })}
+          {field("runSpend", "Spend a run", {
+            prefix: "$",
+            inputMode: "decimal",
+            placeholder: "No limit",
+          })}
+          {field("modelCalls", "Model calls an investigation may grow to", {
+            inputMode: "numeric",
+            placeholder: "Default",
+          })}
+          {field("runTimeout", "Run time limit", {
+            suffix: "minutes",
+            inputMode: "numeric",
+            placeholder: "No limit",
+          })}
+        </SettingsCard>
+      )}
       <div className="flex justify-end gap-2">
         <Button
           type="button"
