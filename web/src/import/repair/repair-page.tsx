@@ -256,7 +256,9 @@ function repairColumns({
           {...dashboardLink(item.id, item.title)}
           className="font-medium wrap-anywhere underline-offset-2 hover:underline"
         >
-          <TruncatedText lines={2}>{item.title}</TruncatedText>
+          <TruncatedText lines={2} className="wrap-anywhere">
+            {item.title}
+          </TruncatedText>
         </Link>
       ),
     },
@@ -267,7 +269,9 @@ function repairColumns({
       flex: 2,
       autoHeight: true,
       cell: (item) => (
-        <TruncatedText lines={2}>{item.folder.title}</TruncatedText>
+        <TruncatedText lines={2} className="wrap-anywhere">
+          {item.folder.title}
+        </TruncatedText>
       ),
     },
     {
