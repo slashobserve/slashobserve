@@ -203,6 +203,11 @@ export const promptKeys = {
 export const userKeys = {
   all: ["users"] as const,
   list: () => ["users", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["users", "list", "page", page, pageSize] as const,
+  invites: () => ["users", "invites"] as const,
+  invitesPage: (page: number, pageSize: number) =>
+    ["users", "invites", "page", page, pageSize] as const,
 }
 
 export const instanceKeys = {
@@ -219,6 +224,16 @@ export const installKeys = {
   workspaceChanges: () => ["install", "workspaces", "changes"] as const,
   members: (workspaceId: string) =>
     ["install", "workspaces", workspaceId, "members"] as const,
+  membersPage: (workspaceId: string, page: number, pageSize: number) =>
+    [
+      "install",
+      "workspaces",
+      workspaceId,
+      "members",
+      "page",
+      page,
+      pageSize,
+    ] as const,
   users: () => ["install", "users"] as const,
 }
 
@@ -256,6 +271,8 @@ export const webhookKeys = {
   all: ["webhooks"] as const,
   list: () => ["webhooks", "list"] as const,
   deliveries: (id: string) => ["webhooks", id, "deliveries"] as const,
+  deliveriesPage: (id: string, page: number, pageSize: number) =>
+    ["webhooks", id, "deliveries", "page", page, pageSize] as const,
 }
 
 export const repairKeys = {
@@ -403,6 +420,8 @@ export const savedSearchKeys = {
   all: ["saved-searches"] as const,
   list: (params: SavedSearchListParams) =>
     ["saved-searches", "list", params] as const,
+  page: (params: SavedSearchListParams, page: number, pageSize: number) =>
+    ["saved-searches", "list", "page", params, page, pageSize] as const,
 }
 
 export const annotationKeys = {
@@ -558,6 +577,9 @@ export const agentKeys = {
 export const savedAgentKeys = {
   all: ["saved-agents"] as const,
   list: () => ["saved-agents", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["saved-agents", "list", "page", page, pageSize] as const,
+  every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
   tools: (agentId: string | undefined) =>
     ["saved-agents", "tools", agentId ?? "mine"] as const,

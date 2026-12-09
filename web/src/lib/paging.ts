@@ -39,6 +39,11 @@ export const defaultPageSize: PageSize = 50
 
 export type SearchPageSize = Exclude<PageSize, 50>
 
+export type PagingSearch = {
+  page?: number | undefined
+  page_size?: SearchPageSize | undefined
+}
+
 export function searchPageSize(
   size: PageSize | undefined
 ): SearchPageSize | undefined {
@@ -50,6 +55,37 @@ const maxPageOffset = 100_000
 
 export function lastOffsetPage(pageSize: number): number {
   return Math.floor(maxPageOffset / pageSize) + 1
+}
+
+export function validatePagingSearch(
+  raw: Record<string, unknown>
+): PagingSearch {
+  const page = validPage(raw.page)
+  return {
+    page: page !== undefined && page > 1 ? page : undefined,
+    page_size: searchPageSize(validPageSize(raw.page_size)),
+  }
+}
+
+export function pagingOf(search: PagingSearch): {
+  page: number
+  pageSize: PageSize
+} {
+  return {
+    page: search.page ?? 1,
+    pageSize: search.page_size ?? defaultPageSize,
+  }
+}
+
+export function pageOffset(page: number, pageSize: number): number {
+  return (page - 1) * pageSize
+}
+
+export function pagingSearch(page: number, pageSize: PageSize): PagingSearch {
+  return {
+    page: page === 1 ? undefined : page,
+    page_size: searchPageSize(pageSize),
+  }
 }
 
 export type PageState = {

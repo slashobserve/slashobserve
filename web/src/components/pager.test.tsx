@@ -185,6 +185,12 @@ describe("Pager as buttons", () => {
     ).toHaveAttribute("aria-disabled", "true")
   })
 
+  it("does not call a short last page past the end", () => {
+    buttons({ page: 3, rows: 20, total: 120, hasNext: false })
+    expect(screen.queryByText(/has no rows/)).toBeNull()
+    expect(screen.getByText("101-120 of 120 logs in range")).toBeVisible()
+  })
+
   it.each([
     ["gte", 10_000, "201-250 of at least 10,000 logs in range"],
     ["unknown", 10_000, "201-250 of about 10,000 logs in range"],

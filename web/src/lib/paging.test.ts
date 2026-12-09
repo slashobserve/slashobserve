@@ -4,11 +4,15 @@ import {
   lastReachablePage,
   numberedPages,
   offsetPageState,
+  pageOffset,
   pageCountOf,
   pageItems,
   pagesByOffset,
   pageStateOf,
+  pagingOf,
+  pagingSearch,
   rangeText,
+  validatePagingSearch,
   validPage,
   validPageSize,
   windowNote,
@@ -220,5 +224,47 @@ describe("numberedPages", () => {
 
   it("shows no numbers for a cursor result", () => {
     expect(numberedPages({ ...state, byOffset: false })).toEqual([])
+  })
+})
+
+describe("paging in the address", () => {
+  it.each([
+    [{}, {}],
+    [
+      { page: "3", page_size: "100" },
+      { page: 3, page_size: 100 },
+    ],
+    [{ page: "1", page_size: "50" }, {}],
+    [{ page: "0", page_size: "75" }, {}],
+    [
+      { page: ["4", "9"], page_size: ["250"] },
+      { page: 4, page_size: 250 },
+    ],
+  ])("reads %j", (raw, want) => {
+    expect({ ...validatePagingSearch(raw) }).toEqual({
+      page: undefined,
+      page_size: undefined,
+      ...want,
+    })
+  })
+
+  it("keeps the first page and the default size out of the address", () => {
+    expect(pagingSearch(1, 50)).toEqual({
+      page: undefined,
+      page_size: undefined,
+    })
+    expect(pagingSearch(4, 250)).toEqual({ page: 4, page_size: 250 })
+    expect(pagingOf({})).toEqual({ page: 1, pageSize: 50 })
+    expect(pagingOf({ page: 4, page_size: 250 })).toEqual({
+      page: 4,
+      pageSize: 250,
+    })
+  })
+})
+
+describe("pageOffset", () => {
+  it("skips the rows of the pages before", () => {
+    expect(pageOffset(1, 50)).toBe(0)
+    expect(pageOffset(3, 100)).toBe(200)
   })
 })
