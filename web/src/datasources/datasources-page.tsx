@@ -93,7 +93,7 @@ export function DatasourcesPage({ search, focusMcpSources = false }: Props) {
         }}
       />
       <section aria-labelledby="datasources-heading">
-        <h2 id="datasources-heading" className="mb-3 text-base font-semibold">
+        <h2 id="datasources-heading" className="sr-only">
           Datasources
         </h2>
         <DatasourceTable
