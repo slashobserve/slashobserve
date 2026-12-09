@@ -27,7 +27,8 @@ export function rowsMeasured(root: Element): boolean {
       ".ag-cell-auto-height"
     )) {
       const rendered = cell.querySelector(".ag-cell-value > *") !== null
-      if (!rendered || cell.offsetHeight > row.offsetHeight) return false
+      const contentHeight = Math.max(cell.offsetHeight, cell.scrollHeight)
+      if (!rendered || contentHeight > row.offsetHeight) return false
     }
   }
   return true

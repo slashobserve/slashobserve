@@ -7,5 +7,6 @@
 - A plain-text cell or column header truncates through `TruncatedText`, which shows a `title` only while cut.
 - Column sizing lives in `columnSizing` (`layout.ts`): an `action` column pins to the right at a fixed width, and a `status` column never goes under `statusMinWidth`.
 - `useOverflowCue` marks the grid `data-overflowing` while it scrolls sideways, which draws the pinned column's border.
+- `useRowsMeasured` keeps an `autoHeight` grid hidden until no cell's content (its height or scroll height) is taller than its row.
 - `useRemeasureRows` resets the row heights after the first data, after each data update and when the width or the fonts change, so an `autoHeight` row never stays at the 40px estimate.
 - `PanelGrid` fits columns to their content through `fitColumnsToContent`, which does nothing while the width is unknown.

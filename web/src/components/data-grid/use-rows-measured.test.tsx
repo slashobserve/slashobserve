@@ -14,6 +14,13 @@ function define(element: HTMLElement, height: number) {
   })
 }
 
+function defineScroll(element: HTMLElement, height: number) {
+  Object.defineProperty(element, "scrollHeight", {
+    configurable: true,
+    get: () => height,
+  })
+}
+
 function gridWith(rowHeight: number, cellHeight: number, rendered = true) {
   const root = document.createElement("div")
   const row = document.createElement("div")
@@ -31,7 +38,7 @@ function gridWith(rowHeight: number, cellHeight: number, rendered = true) {
   cell.append(wrapper)
   row.append(cell)
   root.append(row)
-  return { root, row }
+  return { root, row, cell }
 }
 
 beforeEach(() => {
@@ -53,6 +60,22 @@ describe("useRowsMeasured", () => {
     })
     expect(result.current).toBe(false)
     define(row, 91)
+    act(() => {
+      vi.advanceTimersByTime(measuredPollMs)
+    })
+    expect(result.current).toBe(true)
+  })
+
+  it("holds the grid back while content overflows a cell that still fills the row", () => {
+    const { root, row, cell } = gridWith(40, 40)
+    defineScroll(cell, 90)
+    const ref = { current: root }
+    const { result } = renderHook(() => useRowsMeasured(ref, true))
+    act(() => {
+      vi.advanceTimersByTime(measuredPollMs * 3)
+    })
+    expect(result.current).toBe(false)
+    define(row, 90)
     act(() => {
       vi.advanceTimersByTime(measuredPollMs)
     })
