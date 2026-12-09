@@ -133,22 +133,23 @@ func loadFixture(t *testing.T, d *dbtest.Database) {
 const rebaseFixture = `DO $rebase$
 DECLARE
   shift interval := now() - current_setting('slashobserve.fixture_at')::timestamptz;
-  col record;
+  tab record;
   seq record;
 BEGIN
-  FOR col IN
-    SELECT c.relname AS tab, a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type
+  FOR tab IN
+    SELECT c.relname AS name, string_agg(
+      CASE format_type(a.atttypid, a.atttypmod)
+        WHEN 'xid8' THEN format('%1$I = CASE WHEN %1$I IS NULL THEN NULL ELSE pg_current_xact_id() END', a.attname)
+        ELSE format('%1$I = CASE WHEN %1$I < now() + interval ''1000 years'' THEN %1$I + $1 ELSE %1$I END', a.attname)
+      END, ', ') AS assignments
     FROM pg_class c
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
     WHERE ns.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
       AND format_type(a.atttypid, a.atttypmod) IN ('timestamp with time zone', 'xid8')
+    GROUP BY c.relname
   LOOP
-    IF col.type = 'xid8' THEN
-      EXECUTE format('UPDATE %I SET %I = pg_current_xact_id() WHERE %I IS NOT NULL', col.tab, col.name, col.name);
-    ELSE
-      EXECUTE format('UPDATE %I SET %I = %I + $1 WHERE %I IS NOT NULL AND %I < now() + interval ''1000 years''', col.tab, col.name, col.name, col.name, col.name) USING shift;
-    END IF;
+    EXECUTE format('UPDATE %I SET %s', tab.name, tab.assignments) USING shift;
   END LOOP;
   FOR seq IN
     SELECT s.relname AS seq, t.relname AS tab, a.attname AS name
