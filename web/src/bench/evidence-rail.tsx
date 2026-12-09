@@ -78,9 +78,6 @@ const runTitleLength = 60
 const noPins: readonly EvidencePin[] = []
 const noItems: readonly EvidenceItem[] = []
 
-const tabTriggerClass =
-  "h-auto flex-none gap-0 rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
-
 type RailTurn = {
   id: string
   summary: {
@@ -401,7 +398,7 @@ function RailTabs({
   })
   const wanted = chosenTab ?? (rows.length > 0 ? "ledger" : "evidence")
   const tab = available.includes(wanted) ? wanted : (available[0] ?? "pinned")
-  const trigger = cn(tabTriggerClass, "h-11 pb-0")
+  const trigger = "h-11 pb-0"
   const picker =
     run === null || runs.length < 2 ? null : (
       <RunPicker runs={runs} value={run.id} />
@@ -477,18 +474,20 @@ function RailTabs({
         {...(sheet ? { [sheetGrabAttribute]: "" } : {})}
         className={
           sheet
-            ? "w-full flex-none touch-none justify-start gap-[18px] border-b p-0 pr-14 pl-4 group-data-horizontal/tabs:h-11"
-            : "sticky top-0 z-10 -mx-4 w-auto flex-none justify-start gap-[18px] border-b bg-background p-0 pr-12 pl-4 group-data-horizontal/tabs:h-11"
+            ? "h-11 w-full flex-none touch-none border-b pr-14 pl-4"
+            : "sticky top-0 z-10 -mx-4 h-11 w-auto flex-none border-b bg-background pr-12 pl-4"
         }
       >
         {run === null ? null : (
           <TabsTrigger value="evidence" className={trigger}>
-            Evidence <Count value={count} />
+            Evidence
+            <Count value={count} />
           </TabsTrigger>
         )}
         {rows.length === 0 ? null : (
           <TabsTrigger value="ledger" className={trigger}>
-            Ledger <Count value={rows.length} />
+            Ledger
+            <Count value={rows.length} />
           </TabsTrigger>
         )}
         {diff === null ? null : (
@@ -497,7 +496,8 @@ function RailTabs({
           </TabsTrigger>
         )}
         <TabsTrigger value="pinned" className={trigger}>
-          Pinned <Count value={pins.length} />
+          Pinned
+          <Count value={pins.length} />
         </TabsTrigger>
       </TabsList>
       {onClose === undefined ? null : (

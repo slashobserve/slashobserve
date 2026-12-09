@@ -520,16 +520,10 @@ export function DetailDrawer({
           }}
           className="min-h-0 flex-1"
         >
-          <TabsList className="h-7! rounded-control p-0.5">
-            <TabsTrigger value="table" className="rounded-chip text-[13px]">
-              Table
-            </TabsTrigger>
-            <TabsTrigger value="json" className="rounded-chip text-[13px]">
-              JSON
-            </TabsTrigger>
-            <TabsTrigger value="context" className="rounded-chip text-[13px]">
-              Context
-            </TabsTrigger>
+          <TabsList>
+            <TabsTrigger value="table">Table</TabsTrigger>
+            <TabsTrigger value="json">JSON</TabsTrigger>
+            <TabsTrigger value="context">Context</TabsTrigger>
           </TabsList>
           <TabsContent value="table" className="flex flex-col gap-3">
             {groups.map((group) => (

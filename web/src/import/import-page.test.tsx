@@ -190,7 +190,7 @@ describe("Import page", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent)
-    ).toEqual(["All 2", "Needs a look 1", "Partial 0", "Placeholders 1"])
+    ).toEqual(["All2", "Needs a look1", "Partial0", "Placeholders1"])
     expect(
       within(tabs).getByRole("tab", { name: "Needs a look 1" })
     ).toHaveAttribute("aria-selected", "true")
@@ -222,7 +222,7 @@ describe("Import page", () => {
     ).toBeInTheDocument()
   })
 
-  it("keeps every filter count a pill, edged inside the selected tab, and an empty filter selectable", async () => {
+  it("keeps every filter count a pill with an edge on the track, and an empty filter selectable", async () => {
     const { user } = importApp()
     await chooseFile(user)
     const tabs = await screen.findByRole("tablist", { name: "Filter panels" })
@@ -230,12 +230,12 @@ describe("Import page", () => {
     const selected = within(tabs).getByRole("tab", { name: "Needs a look 1" })
     const other = within(tabs).getByRole("tab", { name: "Placeholders 1" })
     expect(within(partial).getByText("0")).toHaveClass("rounded-full")
-    expect(within(other).getByText("1")).toHaveClass("bg-muted")
-    expect(within(other).getByText("1")).not.toHaveClass("border-border")
-    expect(within(selected).getByText("1")).toHaveClass(
-      "bg-background",
-      "border-border"
-    )
+    for (const tab of [selected, other]) {
+      expect(within(tab).getByText("1")).toHaveClass(
+        "bg-background",
+        "border-border"
+      )
+    }
     await user.click(partial)
     expect(partial).toHaveAttribute("aria-selected", "true")
     expect(screen.getByText("Nothing in this group.")).toBeInTheDocument()

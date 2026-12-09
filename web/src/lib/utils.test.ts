@@ -8,5 +8,7 @@ describe("cn", () => {
     expect(cn("rounded-card", "rounded-item")).toBe("rounded-item")
     expect(cn("rounded-item", "text-sm")).toBe("rounded-item text-sm")
     expect(cn("rounded-chip", "rounded-tile")).toBe("rounded-tile")
+    expect(cn("rounded-control", "rounded-segment")).toBe("rounded-segment")
+    expect(cn("rounded-segment", "rounded-control")).toBe("rounded-control")
   })
 })

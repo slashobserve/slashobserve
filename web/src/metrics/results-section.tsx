@@ -152,13 +152,9 @@ export function ResultsSection({
           value={mode}
           onValueChange={(next) => onMode(next === "table" ? "table" : "graph")}
         >
-          <TabsList className="h-7! rounded-control p-0.5 narrow:h-11!">
-            <TabsTrigger value="graph" className="rounded-chip text-[13px]">
-              Graph
-            </TabsTrigger>
-            <TabsTrigger value="table" className="rounded-chip text-[13px]">
-              Table
-            </TabsTrigger>
+          <TabsList>
+            <TabsTrigger value="graph">Graph</TabsTrigger>
+            <TabsTrigger value="table">Table</TabsTrigger>
           </TabsList>
         </Tabs>
         {data === undefined ? null : (

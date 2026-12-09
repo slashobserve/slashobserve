@@ -10,9 +10,6 @@ const tabLabels: Record<SidePanelTab, string> = {
   activity: "Activity",
 }
 
-const triggerClass =
-  "h-7 flex-none rounded-control px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:bg-muted data-active:text-foreground dark:data-active:border-transparent dark:data-active:bg-muted"
-
 type Props = {
   headingId: string
   headingRef: Ref<HTMLHeadingElement>
@@ -48,16 +45,9 @@ export function SidePanelTabs({
         >
           {tabLabels[tab]}
         </h2>
-        <TabsList
-          aria-label="Side panel"
-          className="h-auto gap-1 bg-transparent p-0"
-        >
-          <TabsTrigger value="chat" className={triggerClass}>
-            {tabLabels.chat}
-          </TabsTrigger>
-          <TabsTrigger value="activity" className={triggerClass}>
-            {tabLabels.activity}
-          </TabsTrigger>
+        <TabsList variant="filled" aria-label="Side panel">
+          <TabsTrigger value="chat">{tabLabels.chat}</TabsTrigger>
+          <TabsTrigger value="activity">{tabLabels.activity}</TabsTrigger>
         </TabsList>
         <Button size="icon-sm" aria-label="Close panel" onClick={onClose}>
           <XIcon aria-hidden="true" className="size-[15px]" />

@@ -97,6 +97,7 @@
   --ease-panel: var(--ease-panel);
   --radius-chip: 6px;
   --radius-control: 10px;
+  --radius-segment: calc(var(--radius-control) - 2px);
   --radius-tile: 11px;
   --radius-item: 11px;
   --radius-card: 16px;

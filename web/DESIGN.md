@@ -155,6 +155,7 @@ typography:
 rounded:
   xs: 6px
   sm: 10px
+  segment: 8px
   tile: 11px
   item: 11px
   md: 16px
@@ -242,7 +243,7 @@ components:
   tab-active:
     backgroundColor: "{colors.surface-muted}"
     textColor: "{colors.on-surface}"
-    rounded: "{rounded.xs}"
+    rounded: "{rounded.sm}"
     height: "28px"
   mention:
     backgroundColor: "{colors.primary-container}"
@@ -738,19 +739,23 @@ Emphasis uses a stronger border: a selected panel or the active composer takes a
 
 ## Shapes
 
-| Token  | Value | CSS               | Use                                                                   |
-| ------ | ----- | ----------------- | --------------------------------------------------------------------- |
-| `xs`   | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions, the active segment of a toggle |
-| `sm`   | 10px  | `rounded-control` | Buttons, inputs, navigation items                                     |
-| `tile` | 11px  | `rounded-tile`    | The Observe Agent mark tile                                           |
-| `item` | 11px  | `rounded-item`    | Items inside a popup: the card radius less its border and padding     |
-| `md`   | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                              |
-| `full` | round | `rounded-full`    | People and agent avatars, counts, switches, status dots               |
+| Token     | Value | CSS               | Use                                                                       |
+| --------- | ----- | ----------------- | ------------------------------------------------------------------------- |
+| `xs`      | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions                                     |
+| `sm`      | 10px  | `rounded-control` | Buttons, inputs, navigation items, the track of a segmented control       |
+| `segment` | 8px   | `rounded-segment` | The items of a segmented control: the control radius less its 2px padding |
+| `tile`    | 11px  | `rounded-tile`    | The Observe Agent mark tile                                               |
+| `item`    | 11px  | `rounded-item`    | Items inside a popup: the card radius less its border and padding         |
+| `md`      | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                                  |
+| `full`    | round | `rounded-full`    | People and agent avatars, counts, switches, status dots                   |
 
 Every corner but `full` is a squircle: continuous curvature (`corner-shape: squircle`), so the curve starts gently instead of meeting the edge at a point.
 `src/index.css` applies it to every element with a `rounded-*` class except `rounded-full`, so a component takes it from its radius class and never sets it by hand.
 A browser without `corner-shape` draws the same radius as a plain round corner.
 Corners a panel draws from its Spec, such as a canvas element's radius, keep the round shape the Spec asks for.
+
+Nested rounded shapes are concentric: the inner radius is the outer radius minus the inset between them, so the gap looks even all round.
+A segmented control is a 10px track with 2px padding around 8px items, a popup is a 16px card with 11px items inside its border and padding, and a shape never keeps the outer radius when it sits inside another.
 
 Round means an author (a person or an agent) or a count. A 10px squircle means a control. Do not mix them.
 A dashed 1.5px border means "suggested, not saved yet". A solid border means saved.
@@ -795,6 +800,12 @@ No shadows, no bounce.
 - **Suggestions.** A change proposed by an agent or a person appears in place with a dashed border and two buttons, Keep (primary) and Discard (outline).
 - **Cards and panels.** `card` for content, `card-inset` for code and diffs, `side-panel` for the discussion or an editor beside the page.
 - **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent. A tab list that does not fit its column wraps onto a second line instead of scrolling out of sight. Logs, Traces and Metrics share one input-mode switch, `InputModeToggle`: icon and word for Builder, the query language and Write a query; a mode that cannot be used says why.
+  - `Tabs` (`src/components/ui/tabs.tsx`) has three looks: `segmented` (the default) for switching a view in place, `line` for a tab list that heads a panel, and `filled` for a row of page tabs with no track.
+  - A segmented control is a `muted` track, 28px high (32px beside the query field, 44px on a phone), with 2px padding and `rounded-control`.
+  - Its items fill the track's height exactly, so the gap above and below is equal, and are `rounded-segment`.
+  - The active item is `background` (`input` at 30% in dark), and nothing in a segmented control transitions or moves.
+  - A `Count` in a tab takes its space from the trigger's gap, never its own margin, and in a segmented control it takes the `surface` fill and `border` edge on every item, because the track is also `surface-muted`.
+  - The two hand-made radio groups, `InputModeToggle` and `EditorViewSwitch`, keep their radio semantics and share the same classes (`src/components/ui/segmented.ts`).
 - **Unread.** An accent dot before the item and `unread-badge` for a count.
 - **Chips.** One component, `Badge` (`src/components/ui/badge.tsx`), for every static label on a thing: a run kind, a state, a visibility, a language, an environment note. It is 24px high with a 1px transparent border, `rounded-chip`, 6px side padding, 12px text at weight 500 on a 16px line, and never wraps. It is `inline-flex items-center` with no vertical padding, so the 16px line sits 3px from the inner top and bottom, a whole-pixel offset that keeps the text centred on the box. A chip that is not a `Badge` is one that acts, such as a filter chip, a citation chip or a mention.
   - The variants are `muted` (the default), `accent` for things in progress or added, `ok`, `warning` and `critical` for status with an icon and a word, and `outline` for a label that needs an edge.

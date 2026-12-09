@@ -580,16 +580,13 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
             update({ view: next === "patterns" ? "patterns" : undefined })
           }}
         >
-          <TabsList className="h-7! rounded-control p-0.5 narrow:h-11!">
-            <TabsTrigger value="documents" className="rounded-chip text-[13px]">
-              Documents
-            </TabsTrigger>
-            <span title={q === undefined ? "Run a query first." : undefined}>
-              <TabsTrigger
-                value="patterns"
-                disabled={q === undefined}
-                className="rounded-chip text-[13px]"
-              >
+          <TabsList>
+            <TabsTrigger value="documents">Documents</TabsTrigger>
+            <span
+              title={q === undefined ? "Run a query first." : undefined}
+              className="flex h-full"
+            >
+              <TabsTrigger value="patterns" disabled={q === undefined}>
                 <PatternsTabLabel />
               </TabsTrigger>
             </span>

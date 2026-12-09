@@ -311,21 +311,18 @@ export function VersionTabs({ versions }: { versions: VersionsView }) {
     >
       <TabsList
         aria-label="Versions"
-        className="h-7! max-w-full flex-wrap rounded-control p-0.5 narrow:h-auto!"
+        className="max-w-full flex-wrap narrow:h-auto"
       >
         {newestWindowFirst(request.versions ?? []).map((version) => (
           <TabsTrigger
             key={version.id}
             value={version.id}
-            className="rounded-chip text-[13px] narrow:min-h-10"
+            className="narrow:min-h-10"
           >
             {versionLabel(version, now, zone)}
           </TabsTrigger>
         ))}
-        <TabsTrigger
-          value={compareView}
-          className="rounded-chip text-[13px] narrow:min-h-10"
-        >
+        <TabsTrigger value={compareView} className="narrow:min-h-10">
           Compare
         </TabsTrigger>
       </TabsList>

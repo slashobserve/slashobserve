@@ -21,9 +21,6 @@ import {
 
 const filterIds = reportFilters.map((item) => item.id)
 
-const triggerClass =
-  "h-7 flex-none gap-0 rounded-control px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:bg-muted data-active:text-foreground dark:data-active:border-transparent dark:data-active:bg-muted"
-
 type Props = {
   report: ImportReport
   imported: boolean
@@ -63,16 +60,16 @@ export function ReportCard({ report, imported, busy }: Props) {
           <TabsList
             activateOnFocus
             aria-label="Filter panels"
-            className="max-w-full flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto"
+            className="max-w-full flex-wrap narrow:h-auto"
           >
             {reportFilters.map((item) => (
               <TabsTrigger
                 key={item.id}
                 value={item.id}
-                className={triggerClass}
+                className="narrow:min-h-10"
               >
-                {item.label}{" "}
-                <Count value={counts[item.id]} selected={filter === item.id} />
+                {item.label}
+                <Count value={counts[item.id]} selected />
               </TabsTrigger>
             ))}
           </TabsList>

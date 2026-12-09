@@ -27,9 +27,6 @@ import { isOneOf } from "@/lib/parse"
 const pageSize = 20
 const searchDelayMs = 250
 
-const triggerClass =
-  "h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
-
 export function ChatHistory({
   currentRequestId,
 }: {
@@ -83,14 +80,10 @@ export function ChatHistory({
               variant="line"
               activateOnFocus
               aria-label="History"
-              className="mb-1 h-auto w-full justify-start gap-[18px] border-b p-0"
+              className="mb-1 w-full border-b"
             >
-              <TabsTrigger value="chats" className={triggerClass}>
-                Chats
-              </TabsTrigger>
-              <TabsTrigger value="imports" className={triggerClass}>
-                Imports
-              </TabsTrigger>
+              <TabsTrigger value="chats">Chats</TabsTrigger>
+              <TabsTrigger value="imports">Imports</TabsTrigger>
             </TabsList>
             <TabsContent value="chats">
               <HistoryList

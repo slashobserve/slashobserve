@@ -145,9 +145,6 @@ function DatasourceList({ scope }: { scope: ScopeDraft }) {
   )
 }
 
-const triggerClass =
-  "h-11 flex-none gap-0 rounded-none px-0 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:text-foreground group-data-horizontal/tabs:after:bottom-0"
-
 function RailPanel({
   scope,
   moves,
@@ -207,13 +204,15 @@ function RailPanel({
           <TabsList
             variant="line"
             aria-label="Scope signals"
-            className="h-11 gap-5 p-0 group-data-horizontal/tabs:h-11"
+            className="h-11 gap-5"
           >
-            <TabsTrigger value="changed" className={triggerClass}>
-              Changed <Count value={moves.length} />
+            <TabsTrigger value="changed" className="h-11 pb-0">
+              Changed
+              <Count value={moves.length} />
             </TabsTrigger>
-            <TabsTrigger value="datasources" className={triggerClass}>
-              Datasources <Count value={inScope} />
+            <TabsTrigger value="datasources" className="h-11 pb-0">
+              Datasources
+              <Count value={inScope} />
             </TabsTrigger>
           </TabsList>
           <Button
