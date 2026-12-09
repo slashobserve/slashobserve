@@ -51,7 +51,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - A cut table header shows its full text on hover.
 - A log field name that wraps keeps the same gap before the next field.
 - The trace page keeps the datasource crumb whole, and a cut crumb shows its full text on hover.
-- The datasources table shows each status on one line, so an unavailable row is no taller than a healthy one.
+- The datasources table shows each status on one line, and a failure's detail and advice clamp to two lines, with the full text on hover or focus and in full on a phone.
 - The repair queue clamps long dashboard and folder names to two lines.
 - The dashboards list shows the dashboard count once.
 - Every row in trace compare has a Filter button, disabled with a reason where the source cannot filter on that attribute.
