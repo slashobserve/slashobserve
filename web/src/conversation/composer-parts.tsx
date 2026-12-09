@@ -59,7 +59,7 @@ export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
 
 export const composerMentionClass = "size-8 narrow:size-11"
 
-export const composerChipSelectClass = "py-0 text-xs data-[size=sm]:h-6"
+export const composerChipSelectClass = "h-6 py-0 text-xs"
 
 export function ComposerSendButton({
   label,
@@ -158,7 +158,10 @@ export function RunKindChip({
             ? "The kind you chose for this message"
             : "Inferred from your words. Choose another kind."
         }
-        className="w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 py-0 text-xs font-medium text-on-primary-container data-[size=sm]:h-6 data-[size=sm]:rounded-chip narrow:data-[size=sm]:h-7 [&_svg:not([class*='size-'])]:size-3"
+        className={cn(
+          composerChipSelectClass,
+          "w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 font-medium text-on-primary-container [&_svg:not([class*='size-'])]:size-3"
+        )}
       >
         <SelectValue />
       </SelectTrigger>
