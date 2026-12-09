@@ -31,7 +31,6 @@ const (
 	maxBodyBytes     = spec.MaxBytes + 64<<10
 	maxMoveBodyBytes = 1 << 10
 	defaultLimit     = 50
-	maxLimit         = 200
 
 	mergeAuto = "auto"
 
@@ -343,17 +342,17 @@ func (s *Service) listVersions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	paging, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
-	items, next, err := s.ListVersions(c.Request.Context(), id, limit, c.Query("cursor"))
+	page, err := s.ListVersions(c.Request.Context(), id, paging)
 	if err != nil {
 		s.fail(c, "list dashboard versions", err)
 		return
 	}
-	body := versionListJSON{Versions: make([]versionMetaJSON, 0, len(items)), NextCursor: httpapi.OptionalString(next)}
-	for _, v := range items {
+	body := versionListJSON{Versions: make([]versionMetaJSON, 0, len(page.Items)), Page: httpapi.NewPage(page.NextCursor, page.Total)}
+	for _, v := range page.Items {
 		body.Versions = append(body.Versions, newVersionMetaJSON(v))
 	}
 	c.JSON(http.StatusOK, body)

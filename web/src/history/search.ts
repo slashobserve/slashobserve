@@ -1,10 +1,18 @@
 import { firstText } from "@/lib/search"
 import { validateBack } from "@/dashboards/search"
+import {
+  searchPageSize,
+  validPage,
+  validPageSize,
+  type SearchPageSize,
+} from "@/lib/paging"
 
 export type HistorySearch = {
   from?: number | undefined
   to?: number | undefined
   back?: string | undefined
+  page?: number | undefined
+  page_size?: SearchPageSize | undefined
 }
 
 export function versionChangesSearch(version: number): {
@@ -26,9 +34,12 @@ function versionParam(value: unknown): number | undefined {
 export function validateHistorySearch(
   raw: Record<string, unknown>
 ): HistorySearch {
+  const page = validPage(raw.page)
   return {
     from: versionParam(raw.from),
     to: versionParam(raw.to),
     back: validateBack(raw.back),
+    page: page !== undefined && page > 1 ? page : undefined,
+    page_size: searchPageSize(validPageSize(raw.page_size)),
   }
 }

@@ -61,6 +61,8 @@ export const dashboardKeys = {
   ) =>
     ["dashboards", id, "versions", version, "variables", name, params] as const,
   history: (id: string) => ["dashboards", id, "history"] as const,
+  historyPage: (id: string, page: number, pageSize: number) =>
+    ["dashboards", id, "history", "page", page, pageSize] as const,
   diff: (id: string, from: number, to: number) =>
     ["dashboards", id, "diff", from, to] as const,
   viewers: (id: string) => ["dashboards", id, "viewers"] as const,

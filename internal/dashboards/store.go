@@ -772,8 +772,16 @@ func optionalText(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: s != ""}
 }
 
-func (st store) listVersions(ctx context.Context, id pgtype.UUID, before, limit int) ([]VersionMeta, error) {
-	params := dbsqlc.ListDashboardVersionsParams{ID: id, RowLimit: httpapi.Int32(limit)}
+func (st store) countVersions(ctx context.Context, id pgtype.UUID) (int, error) {
+	n, err := st.db.Queries().CountDashboardVersions(ctx, id)
+	if err != nil {
+		return 0, fmt.Errorf("count dashboard versions: %w", err)
+	}
+	return int(n), nil
+}
+
+func (st store) listVersions(ctx context.Context, id pgtype.UUID, before, limit, offset int) ([]VersionMeta, error) {
+	params := dbsqlc.ListDashboardVersionsParams{ID: id, RowLimit: httpapi.Int32(limit), RowOffset: httpapi.Int32(offset)}
 	if before > 0 {
 		params.Before = pgtype.Int4{Int32: httpapi.Int32(before), Valid: true}
 	}

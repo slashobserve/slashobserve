@@ -9,6 +9,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -97,7 +98,7 @@ func (r *Registry) listDashboardVersions(ctx context.Context, input json.RawMess
 		return res, err
 	}
 	for {
-		items, next, err := r.deps.Dashboards.ListVersions(ctx, id, limit, in.Cursor)
+		page, err := r.deps.Dashboards.ListVersions(ctx, id, httpapi.PageRequest{Limit: limit, Cursor: in.Cursor})
 		switch {
 		case errors.Is(err, dashboards.ErrInvalidCursor):
 			return invalid("cursor is not valid"), nil
@@ -106,12 +107,12 @@ func (r *Registry) listDashboardVersions(ctx context.Context, input json.RawMess
 		case err != nil:
 			return Result{}, err
 		}
-		out := versionListOut{Versions: make([]versionItemOut, len(items))}
-		for i, v := range items {
+		out := versionListOut{Versions: make([]versionItemOut, len(page.Items))}
+		for i, v := range page.Items {
 			out.Versions[i] = versionItem(v)
 		}
-		if next != "" {
-			out.NextCursor = &next
+		if page.NextCursor != "" {
+			out.NextCursor = &page.NextCursor
 		}
 		kept, cut := fit(out.Versions, listBudget-jsonSize(versionListOut{Versions: []versionItemOut{}, NextCursor: out.NextCursor}))
 		if !cut || len(out.Versions) == 1 {

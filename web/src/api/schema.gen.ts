@@ -1176,7 +1176,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List the versions of a dashboard without their Specs, newest first. */
+        /**
+         * List the versions of a dashboard without their Specs, newest first.
+         * @description Pass `offset` to jump to a page, or `cursor` to continue after the last row of the page before; both together is a 400. `total_count` counts every version of the dashboard, regardless of the page.
+         */
         get: operations["listDashboardVersions"];
         put?: never;
         /**
@@ -14864,8 +14867,12 @@ export interface operations {
     listDashboardVersions: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path: {
@@ -14883,7 +14890,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         versions: components["schemas"]["VersionMeta"][];
-                        next_cursor: string | null;
+                        next_cursor: components["schemas"]["NextCursor"];
+                        total_count: components["schemas"]["TotalCount"];
                     };
                 };
             };

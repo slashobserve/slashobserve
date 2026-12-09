@@ -646,23 +646,34 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	return nil
 }
 
-func (s *Service) ListVersions(ctx context.Context, id pgtype.UUID, limit int, cursor string) ([]VersionMeta, string, error) {
-	before, err := decodeVersionCursor(cursor)
+type VersionPage struct {
+	Items      []VersionMeta
+	NextCursor string
+	Total      int
+}
+
+func (s *Service) ListVersions(ctx context.Context, id pgtype.UUID, page httpapi.PageRequest) (VersionPage, error) {
+	before, err := decodeVersionCursor(page.Cursor)
 	if err != nil {
-		return nil, "", err
+		return VersionPage{}, err
 	}
 	if _, err := s.store.latestVersion(ctx, id); err != nil {
-		return nil, "", err
+		return VersionPage{}, err
 	}
-	items, err := s.store.listVersions(ctx, id, before, limit+1)
+	items, err := s.store.listVersions(ctx, id, before, page.Limit+1, page.Offset)
 	if err != nil {
-		return nil, "", err
+		return VersionPage{}, err
 	}
-	if len(items) <= limit {
-		return items, "", nil
+	total, err := s.store.countVersions(ctx, id)
+	if err != nil {
+		return VersionPage{}, err
 	}
-	items = items[:limit]
-	return items, encodeCursor(strconv.Itoa(items[len(items)-1].Number)), nil
+	out := VersionPage{Items: items, Total: total}
+	if len(items) > page.Limit {
+		out.Items = items[:page.Limit]
+		out.NextCursor = encodeCursor(strconv.Itoa(out.Items[len(out.Items)-1].Number))
+	}
+	return out, nil
 }
 
 func (s *Service) Diff(ctx context.Context, id pgtype.UUID, from, to *int) ([]spec.Change, int, int, error) {

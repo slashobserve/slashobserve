@@ -128,6 +128,7 @@ function HistoryRoute() {
             dashboardId={dashboardId}
             latestVersion={latestVersion}
             back={search.back}
+            search={search}
             onCompare={onCompare}
             onRestored={onRestored}
           />

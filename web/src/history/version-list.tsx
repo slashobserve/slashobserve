@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
 import { AgentMark } from "@/components/agent-mark"
@@ -11,18 +12,22 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Pager } from "@/components/pager"
 import { dashboardSearchFromBack } from "@/dashboards/search"
+import { defaultPageSize, offsetPageState, searchPageSize } from "@/lib/paging"
 import { formatDateTime, formatRelative } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { dashboardLink } from "@/lib/links"
 
 import { RestoreVersionButton } from "./restore-version-button"
-import { useVersionHistory, type VersionMeta } from "./use-version-history"
+import type { HistorySearch } from "./search"
+import { versionPageQuery, type VersionMeta } from "./use-version-history"
 
 type Props = {
   dashboardId: string
   latestVersion: number
   back: string | undefined
+  search: HistorySearch
   onCompare: (version: number) => void
   onRestored: () => void
 }
@@ -53,7 +58,7 @@ function versionColumns({
   back,
   onCompare,
   onRestored,
-}: Props): DataGridColumn<Row>[] {
+}: Omit<Props, "search">): DataGridColumn<Row>[] {
   return [
     {
       id: "version",
@@ -177,19 +182,20 @@ export function VersionList({
   dashboardId,
   latestVersion,
   back,
+  search,
   onCompare,
   onRestored,
 }: Props) {
-  const query = useVersionHistory(dashboardId)
+  const page = search.page ?? 1
+  const size = search.page_size ?? defaultPageSize
+  const query = useQuery(versionPageQuery(dashboardId, page, size))
   const rows = useMemo<Row[]>(
     () =>
-      query.data?.pages
-        .flatMap((page) => page.versions)
-        .map((meta) => ({
-          kind: "version",
-          id: String(meta.version),
-          meta,
-        })) ?? [],
+      query.data?.versions.map((meta) => ({
+        kind: "version",
+        id: String(meta.version),
+        meta,
+      })) ?? [],
     [query.data]
   )
   const columns = useMemo(
@@ -203,11 +209,10 @@ export function VersionList({
       }),
     [dashboardId, latestVersion, back, onCompare, onRestored]
   )
-  const loadMoreFailed = query.isFetchNextPageError
 
   return (
     <section aria-label="Versions">
-      {query.isError && !loadMoreFailed ? (
+      {query.isError ? (
         <Alert variant="destructive" className="mb-4">
           <AlertTitle>Could not load versions</AlertTitle>
           <AlertDescription>
@@ -233,27 +238,40 @@ export function VersionList({
           rows={query.isPending ? skeleton : rows}
           columns={columns}
           rowId={rowId}
+          {...(query.data === undefined
+            ? {}
+            : {
+                pager: (
+                  <Pager
+                    state={offsetPageState({
+                      page,
+                      pageSize: size,
+                      total: query.data.total_count,
+                    })}
+                    noun="versions"
+                    qualifier=""
+                    busy={query.isFetching}
+                    navigation={{
+                      kind: "links",
+                      search: (nextPage, nextSize) => ({
+                        ...(search.from === undefined
+                          ? {}
+                          : { from: search.from }),
+                        ...(search.to === undefined ? {} : { to: search.to }),
+                        ...(search.back === undefined
+                          ? {}
+                          : { back: search.back }),
+                        ...(nextPage > 1 ? { page: nextPage } : {}),
+                        ...(searchPageSize(nextSize) === undefined
+                          ? {}
+                          : { page_size: nextSize }),
+                      }),
+                    }}
+                  />
+                ),
+              })}
         />
       )}
-      {query.hasNextPage ? (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
-          {loadMoreFailed ? (
-            <p role="alert" className="text-sm text-destructive">
-              Could not load more versions: {query.error.message}
-            </p>
-          ) : null}
-          <Button
-            variant="outline"
-            className="text-foreground"
-            disabled={query.isFetchingNextPage}
-            focusableWhenDisabled
-            aria-busy={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          >
-            Load more
-          </Button>
-        </div>
-      ) : null}
     </section>
   )
 }

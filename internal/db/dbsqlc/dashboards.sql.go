@@ -55,6 +55,17 @@ func (q *Queries) BumpDashboardVersion(ctx context.Context, arg BumpDashboardVer
 	return i, err
 }
 
+const countDashboardVersions = `-- name: CountDashboardVersions :one
+SELECT count(*) FROM dashboard_versions WHERE dashboard_id = $1
+`
+
+func (q *Queries) CountDashboardVersions(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDashboardVersions, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDashboards = `-- name: CountDashboards :one
 SELECT count(*)
 FROM dashboards d
@@ -567,13 +578,14 @@ SELECT dashboard_id, version, parent_version, restored_from, summary,
 FROM dashboard_versions
 WHERE dashboard_id = $1 AND ($2::int IS NULL OR version < $2::int)
 ORDER BY version DESC
-LIMIT $3
+LIMIT $4 OFFSET $3
 `
 
 type ListDashboardVersionsParams struct {
-	ID       pgtype.UUID
-	Before   pgtype.Int4
-	RowLimit int32
+	ID        pgtype.UUID
+	Before    pgtype.Int4
+	RowOffset int32
+	RowLimit  int32
 }
 
 type ListDashboardVersionsRow struct {
@@ -594,7 +606,12 @@ type ListDashboardVersionsRow struct {
 }
 
 func (q *Queries) ListDashboardVersions(ctx context.Context, arg ListDashboardVersionsParams) ([]ListDashboardVersionsRow, error) {
-	rows, err := q.db.Query(ctx, listDashboardVersions, arg.ID, arg.Before, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listDashboardVersions,
+		arg.ID,
+		arg.Before,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

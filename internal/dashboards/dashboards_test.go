@@ -305,6 +305,17 @@ func TestEveryChangeIsASavedVersion(t *testing.T) {
 	if len(rest.Versions) != 1 || rest.Versions[0].Version != 1 || rest.NextCursor != nil || rest.Versions[0].Actor.Label != "Ed" {
 		t.Errorf("second page = %+v", rest)
 	}
+	if page.TotalCount != 3 || rest.TotalCount != 3 {
+		t.Errorf("total_count = %d and %d, want 3", page.TotalCount, rest.TotalCount)
+	}
+	jumped := decode[versionListJSON](t, e.do("Ed", "GET", "/"+created.Dashboard.ID+"/versions?limit=2&offset=2", ""), http.StatusOK)
+	if len(jumped.Versions) != 1 || jumped.Versions[0].Version != 1 || jumped.NextCursor != nil || jumped.TotalCount != 3 {
+		t.Errorf("offset page = %+v", jumped)
+	}
+	past := decode[versionListJSON](t, e.do("Ed", "GET", "/"+created.Dashboard.ID+"/versions?limit=2&offset=6", ""), http.StatusOK)
+	if len(past.Versions) != 0 || past.TotalCount != 3 {
+		t.Errorf("page past the end = %+v", past)
+	}
 	if got := decode[DashboardVersionJSON](t, e.do("Ed", "GET", "/"+created.Dashboard.ID+"/versions/2", ""), http.StatusOK); got.Version.Spec.Title != "Shop v2" || got.Dashboard.LatestVersion != 3 {
 		t.Errorf("version 2 = %+v", got)
 	}
@@ -962,7 +973,8 @@ func TestMalformedRequestsAreRefusedBeforeAnyWrite(t *testing.T) {
 		{"GET", path + "/versions/5", "", 404, `{"error":"dashboard not found","code":"not_found"}`},
 		{"GET", path + "/versions?cursor=!!", "", 400, bad("invalid cursor")},
 		{"GET", path + "/versions?cursor=" + base64.RawURLEncoding.EncodeToString([]byte("0")), "", 400, bad("invalid cursor")},
-		{"GET", path + "/versions?limit=201", "", 400, bad("limit must be an integer from 1 to 200")},
+		{"GET", path + "/versions?limit=251", "", 400, bad("limit must be an integer from 1 to 250")},
+		{"GET", path + "/versions?cursor=Mg&offset=1", "", 400, bad("use cursor or offset, not both")},
 		{"GET", path + "/diff?from=-1", "", 400, bad("from must be an integer of at least 0")},
 		{"GET", path + "/diff?to=0", "", 400, bad("to must be an integer of at least 1")},
 		{"GET", path + "/diff?from=1&to=1", "", 400, bad("from must be less than to")},

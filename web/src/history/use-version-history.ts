@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -34,6 +35,24 @@ export function useVersionHistory(id: string) {
         })
         .then(unwrap),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    staleTime: 15_000,
+  })
+}
+
+export function versionPageQuery(id: string, page: number, size: number) {
+  return queryOptions({
+    queryKey: dashboardKeys.historyPage(id, page, size),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/dashboards/{id}/versions", {
+          params: {
+            path: { id },
+            query: { limit: size, offset: (page - 1) * size },
+          },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     staleTime: 15_000,
   })
 }

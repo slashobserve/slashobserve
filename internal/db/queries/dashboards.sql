@@ -264,7 +264,10 @@ SELECT dashboard_id, version, parent_version, restored_from, summary,
 FROM dashboard_versions
 WHERE dashboard_id = @id AND (sqlc.narg('before')::int IS NULL OR version < sqlc.narg('before')::int)
 ORDER BY version DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountDashboardVersions :one
+SELECT count(*) FROM dashboard_versions WHERE dashboard_id = @id;
 
 -- name: DeleteDashboard :execrows
 DELETE FROM dashboards d
