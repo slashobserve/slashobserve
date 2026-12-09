@@ -630,6 +630,8 @@ describe("Webhooks settings", () => {
             error_code: "unreachable",
           }),
         ],
+        next_cursor: null,
+        total_count: 2,
       },
     })
     await user.click(
@@ -653,12 +655,50 @@ describe("Webhooks settings", () => {
     })
   })
 
+  it("pages the attempts with the pager and no address change", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) =>
+      delivery({ id: `a${index}`, duration_ms: index + 1000 })
+    )
+    const { user, calls } = webhooksPage({
+      "GET /webhooks/w1/deliveries": (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          deliveries: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Attempts of Failed runs" })
+    )
+    const list = await screen.findByRole("list", {
+      name: "Recent delivery attempts",
+    })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(50)
+    expect(
+      screen.getByText(/1-50 of 120 delivery attempts/)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Page 3" }))
+    expect(
+      await screen.findByText(/101-120 of 120 delivery attempts/)
+    ).toBeInTheDocument()
+    expect(
+      calls("GET", "/webhooks/w1/deliveries").at(-1)?.search.get("offset")
+    ).toBe("100")
+  })
+
   it("says when there were no attempts or they failed to load", async () => {
     const { user } = webhooksPage({
       "GET /webhooks": {
         webhooks: [webhook(), webhook({ id: "w2", name: "Other" })],
       },
-      "GET /webhooks/w1/deliveries": { deliveries: [] },
+      "GET /webhooks/w1/deliveries": {
+        deliveries: [],
+        next_cursor: null,
+        total_count: 0,
+      },
       "GET /webhooks/w2/deliveries": problem(500, "internal", "Broken"),
     })
     await user.click(
