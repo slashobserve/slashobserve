@@ -20,7 +20,6 @@ import {
   barHeight,
   bucketRange,
   eventCountText,
-  loadedText,
   stepText,
   tickAlign,
 } from "./histogram"
@@ -199,7 +198,14 @@ describe("export", () => {
 })
 
 describe("frames", () => {
-  const view = { q: "a", from: "now-1h", to: "now", event: null }
+  const view = {
+    q: "a",
+    from: "now-1h",
+    to: "now",
+    event: null,
+    page: 1,
+    size: 50,
+  } as const
 
   it("keeps a frame the address already shows", () => {
     const frame = frameOf(appliedOf(view), "seen", 1)
@@ -268,13 +274,6 @@ describe("histogram", () => {
     expect(
       bucketRange(times, 0, { since: window.until, until: window.since }, 0, 0)
     ).toBeNull()
-  })
-
-  it("says how many of all the events are loaded", () => {
-    expect(loadedText(100, 35_075)).toBe("Showing 100 of 35,075 events")
-    expect(loadedText(100, 100)).toBe("Showing 100 of 100 events")
-    expect(loadedText(101, 100)).toBe("Showing 101 of 101 events")
-    expect(loadedText(1_200, null)).toBe("1,200 loaded")
   })
 
   it("counts events and aligns ticks at the edges", () => {
@@ -519,6 +518,8 @@ describe("search", () => {
       from: "now-7d",
       to: "now",
       event: uuid,
+      page: undefined,
+      page_size: undefined,
     })
     expect(
       readAuditSearch({ q: "", from: "yesterday", to: 3, event: "e1" })
@@ -527,26 +528,62 @@ describe("search", () => {
       from: undefined,
       to: undefined,
       event: undefined,
+      page: undefined,
+      page_size: undefined,
+    })
+    expect(readAuditSearch({ page: "3", page_size: "100" })).toMatchObject({
+      page: 3,
+      page_size: 100,
+    })
+    expect(readAuditSearch({ page: "1", page_size: "50" })).toMatchObject({
+      page: undefined,
+      page_size: undefined,
+    })
+    expect(readAuditSearch({ page: "0", page_size: "75" })).toMatchObject({
+      page: undefined,
+      page_size: undefined,
     })
     expect(readAuditSearch({ q: "x".repeat(65_537) }).q).toBeUndefined()
   })
 
   it("fills defaults into the view and leaves them out of the address", () => {
     const view = auditViewOf({})
-    expect(view).toEqual({ q: "", from: "now-24h", to: "now", event: null })
+    expect(view).toEqual({
+      q: "",
+      from: "now-24h",
+      to: "now",
+      event: null,
+      page: 1,
+      size: 50,
+    })
     expect(auditSearchOf(view)).toEqual({
       q: undefined,
       from: undefined,
       to: undefined,
       event: undefined,
+      page: undefined,
+      page_size: undefined,
     })
     expect(
-      auditSearchOf({ q: "x", from: "now-1h", to: "now-5m", event: "e" })
+      auditSearchOf({
+        q: "x",
+        from: "now-1h",
+        to: "now-5m",
+        event: "e",
+        page: 4,
+        size: 250,
+      })
     ).toEqual({
       q: "x",
       from: "now-1h",
       to: "now-5m",
       event: "e",
+      page: 4,
+      page_size: 250,
+    })
+    expect(auditViewOf({ page: 4, page_size: 100 })).toMatchObject({
+      page: 4,
+      size: 100,
     })
     expect(followsNow({ to: "now" })).toBe(true)
     expect(followsNow({ to: "now-5m" })).toBe(false)

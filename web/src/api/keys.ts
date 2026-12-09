@@ -566,7 +566,8 @@ export type AuditWindowKey = { q: string; since: string; until: string }
 
 export const auditKeys = {
   all: ["audit"] as const,
-  events: (window: AuditWindowKey) => ["audit", "events", window] as const,
+  events: (window: AuditWindowKey, page: number, pageSize: number) =>
+    ["audit", "events", window, page, pageSize] as const,
   facets: (window: AuditWindowKey, field: string) =>
     ["audit", "facets", window, field] as const,
   histogram: (window: AuditWindowKey) =>

@@ -244,6 +244,51 @@ func TestTheSearchPagesNewestFirstWithACursorBoundToItsQuery(t *testing.T) {
 	}
 }
 
+func TestTheSearchPagesByOffsetAndCountsWhatMatchesTheFilter(t *testing.T) {
+	e := newEnv(t)
+	e.insert(
+		trailtest.Event{At: e.ago(5 * time.Minute), TargetName: "alpha-1"},
+		trailtest.Event{At: e.ago(4 * time.Minute), TargetName: "alpha-2"},
+		trailtest.Event{At: e.ago(3 * time.Minute), TargetName: "beta"},
+		trailtest.Event{At: e.ago(2 * time.Minute), TargetName: "alpha-3"},
+		trailtest.Event{At: e.ago(time.Minute), TargetName: "alpha-4"},
+		trailtest.Event{At: e.ago(30 * time.Hour), TargetName: "alpha-old"},
+	)
+	q := "target_name:alpha*"
+	since, until := e.ago(2*time.Hour).Format(time.RFC3339), e.now.Format(time.RFC3339)
+	first := decode[SearchJSON](t, e.get("/events", "q", q, "limit", "2", "since", since, "until", until).body)
+	if got := targets(first.Events); !slices.Equal(got, []string{"alpha-4", "alpha-3"}) || first.TotalCount != 4 || first.NextCursor == nil {
+		t.Fatalf("first page = %v, total %d, cursor %v", got, first.TotalCount, first.NextCursor)
+	}
+	second := decode[SearchJSON](t, e.get("/events", "q", q, "limit", "2", "offset", "2", "since", since, "until", until).body)
+	if got := targets(second.Events); !slices.Equal(got, []string{"alpha-2", "alpha-1"}) || second.TotalCount != 4 || second.NextCursor != nil {
+		t.Errorf("offset page = %v, total %d, cursor %v", got, second.TotalCount, second.NextCursor)
+	}
+	beyond := decode[SearchJSON](t, e.get("/events", "q", q, "limit", "2", "offset", "4", "since", since, "until", until).body)
+	if len(beyond.Events) != 0 || beyond.TotalCount != 4 {
+		t.Errorf("past the end = %v, total %d", targets(beyond.Events), beyond.TotalCount)
+	}
+	byCursor := decode[SearchJSON](t, e.get("/events", "q", q, "limit", "2", "cursor", *first.NextCursor).body)
+	if got := targets(byCursor.Events); !slices.Equal(got, []string{"alpha-2", "alpha-1"}) || byCursor.TotalCount != 4 {
+		t.Errorf("cursor page = %v, total %d", got, byCursor.TotalCount)
+	}
+	wide := decode[SearchJSON](t, e.get("/events", "q", q, "since", "now-48h").body)
+	if wide.TotalCount != 5 {
+		t.Errorf("a wider window counts %d, want 5", wide.TotalCount)
+	}
+	none := decode[SearchJSON](t, e.get("/events", "q", "target_name:nothing").body)
+	if len(none.Events) != 0 || none.TotalCount != 0 {
+		t.Errorf("no match = %d events, total %d", len(none.Events), none.TotalCount)
+	}
+	both := e.get("/events", "q", q, "offset", "1", "cursor", *first.NextCursor)
+	if both.status != http.StatusBadRequest || !strings.Contains(both.body, "use cursor or offset, not both") {
+		t.Errorf("cursor with offset = %d %s", both.status, both.body)
+	}
+	if r := e.get("/events", "offset", "100001"); r.status != http.StatusBadRequest {
+		t.Errorf("offset 100001 = %d %s", r.status, r.body)
+	}
+}
+
 func TestEveryReadRefusesABadRequestWithItsProblem(t *testing.T) {
 	e := newEnv(t)
 	long := "now-" + strings.Repeat("1", MaxTimeBytes)

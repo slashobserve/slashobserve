@@ -89,7 +89,7 @@ func (r *Reader) export(ctx context.Context, p Prepared, format string, limit in
 				return result, err
 			}
 		}
-		batch, err := r.events(ctx, page, min(exportPageRows, limit-result.Rows))
+		batch, err := r.events(ctx, page, min(exportPageRows, limit-result.Rows), 0)
 		if err != nil {
 			return result, err
 		}

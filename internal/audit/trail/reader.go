@@ -57,6 +57,7 @@ type Page struct {
 	Events     []Event
 	NextCursor string
 	Window     filter.Window
+	Total      int
 }
 
 type Facet struct {
@@ -125,8 +126,13 @@ func refused(err error) error {
 	return &QueryRefused{Msg: err.Error()}
 }
 
-func (r *Reader) Search(ctx context.Context, p Prepared, limit int) (Page, error) {
-	page, err := r.events(ctx, p, limit)
+func (r *Reader) Search(ctx context.Context, p Prepared, limit, offset int) (Page, error) {
+	page, err := r.events(ctx, p, limit, offset)
+	if err == nil {
+		var total int64
+		total, err = r.Count(ctx, p.Query, p.Window, 0)
+		page.Total = int(total)
+	}
 	if err != nil {
 		return Page{}, r.readFailed(ctx, p, read{view: viewEvents}, err)
 	}
@@ -134,8 +140,8 @@ func (r *Reader) Search(ctx context.Context, p Prepared, limit int) (Page, error
 	return page, nil
 }
 
-func (r *Reader) events(ctx context.Context, p Prepared, limit int) (Page, error) {
-	c, err := p.Query.Rows(p.Window, filter.Page{Limit: limit, After: p.after})
+func (r *Reader) events(ctx context.Context, p Prepared, limit, offset int) (Page, error) {
+	c, err := p.Query.Rows(p.Window, filter.Page{Limit: limit, Offset: offset, After: p.after})
 	if err != nil {
 		return Page{}, refused(err)
 	}
@@ -423,6 +429,6 @@ func (r *Reader) around(ctx context.Context, text string, at time.Time, span tim
 	}
 	q.Trail = r.trail
 	p := Prepared{Text: text, Query: q, Window: filter.Window{From: at.Add(-span), To: at.Add(span)}}
-	page, err := r.events(ctx, p, limit)
+	page, err := r.events(ctx, p, limit, 0)
 	return nearby{p: p, page: page}, err
 }

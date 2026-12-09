@@ -121,7 +121,7 @@ func (r *Registry) searchAuditEvents(ctx context.Context, input json.RawMessage)
 	if !ok {
 		return res, nil
 	}
-	page, err := r.deps.Audit.Search(ctx, p, limit)
+	page, err := r.deps.Audit.Search(ctx, p, limit, 0)
 	if err != nil {
 		return auditFailure(err)
 	}

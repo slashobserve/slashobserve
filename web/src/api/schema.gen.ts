@@ -775,7 +775,7 @@ export interface paths {
         };
         /**
          * Search the audit trail, newest first.
-         * @description Only Admins can call this endpoint, and an Admin service-account key can too; an agent run reaches it only when its requester is an Admin. Returns the audit events in the window that match `q`, newest first by `occurred_at` and then `id`, 100 a page unless `limit` or a Query DSL `size` says otherwise. Page with `next_cursor`: the pages of one search never repeat or skip an event, and events recorded after the first page do not move later pages. A search is itself recorded as `audit.search` with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes, so paging through or refreshing one search adds no events; a refused query is recorded as a failed `audit.search` every time.
+         * @description Only Admins can call this endpoint, and an Admin service-account key can too; an agent run reaches it only when its requester is an Admin. Returns the audit events in the window that match `q`, newest first by `occurred_at` and then `id`, 100 a page unless `limit` or a Query DSL `size` says otherwise. Page with `next_cursor`: the pages of one search never repeat or skip an event, and events recorded after the first page do not move later pages. Or page with `offset` for numbered pages, sending the same absolute `since` and `until` on every page, since a window that ends now moves between requests; `total_count` is the number of events in the window that match `q`, whichever way you page. A search is itself recorded as `audit.search` with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes, so paging through or refreshing one search adds no events; a refused query is recorded as a failed `audit.search` every time.
          */
         get: operations["listAuditEvents"];
         put?: never;
@@ -5018,7 +5018,7 @@ export interface paths {
         };
         /**
          * Search the install's own audit trail, newest first.
-         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The install's trail holds what belongs to no one workspace: sign-ins, refused credentials, CLI sign-ins, workspace and member changes, install Admin grants and these reads; each workspace's own trail stays at `GET /audit/events`. It takes `q`, `since`, `until`, `cursor` and `limit` as `GET /audit/events` does and answers in the same shape. A search is itself recorded as `audit.install_search` in the install's trail with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes; a refused query is recorded as a failed `audit.install_search` every time.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. The install's trail holds what belongs to no one workspace: sign-ins, refused credentials, CLI sign-ins, workspace and member changes, install Admin grants and these reads; each workspace's own trail stays at `GET /audit/events`. It takes `q`, `since`, `until`, `cursor`, `offset` and `limit` as `GET /audit/events` does and answers in the same shape, with `total_count`. A search is itself recorded as `audit.install_search` in the install's trail with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes; a refused query is recorded as a failed `audit.install_search` every time.
          */
         get: operations["listInstallAuditEvents"];
         put?: never;
@@ -11700,7 +11700,8 @@ export interface components {
         };
         AuditEventList: {
             events: components["schemas"]["AuditEvent"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
             /**
              * @description The form `q` was read in.
              * @enum {string}
@@ -13597,6 +13598,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Events per page, 1 to 1000; 100 by default, or the `size` of a Query DSL body. */
                 limit?: number;
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;
@@ -13613,7 +13616,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEventList"];
                 };
             };
-            /** @description `since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable or belongs to another query (`invalid_request`). */
+            /** @description `since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable, belongs to another query or comes with `offset` (`invalid_request`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -24594,6 +24597,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Events per page, 1 to 1000; 100 by default, or the `size` of a Query DSL body. */
                 limit?: number;
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;
@@ -24610,7 +24615,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEventList"];
                 };
             };
-            /** @description `since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable or belongs to another query (`invalid_request`). */
+            /** @description `since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable, belongs to another query or comes with `offset` (`invalid_request`). */
             400: {
                 headers: {
                     [name: string]: unknown;

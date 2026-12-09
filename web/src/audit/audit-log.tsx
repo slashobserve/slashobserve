@@ -1,22 +1,20 @@
 import { useId, useMemo, useRef, useState } from "react"
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { LoaderCircleIcon, TextSearchIcon } from "lucide-react"
+import { TextSearchIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import type { AuditWindowKey } from "@/api/keys"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader } from "@/components/page-header"
+import { Pager } from "@/components/pager"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { TimeRangeControl } from "@/dashboards/time-range-picker"
+import { offsetPageState } from "@/lib/paging"
 import { quickRanges } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { SettingsProblem } from "@/settings/settings-card"
@@ -28,8 +26,8 @@ import { AuditFilterBar } from "./audit-filter-bar"
 import { AuditHistogram } from "./audit-histogram"
 import { AuditTable } from "./audit-table"
 import { auditInLogsLink } from "./open-in-logs"
-import { loadedText } from "./histogram"
-import { auditEventsQuery, auditHistogramQuery } from "./queries"
+import { eventCountText } from "./histogram"
+import { auditEventsQuery } from "./queries"
 import {
   appliedKey,
   appliedOf,
@@ -40,6 +38,7 @@ import {
 } from "./frame"
 import { AuditQueryError, queryProblemOf, rejectionOf } from "./query-problem"
 import {
+  auditSearchOf,
   auditWindow,
   defaultFrom,
   defaultTo,
@@ -57,10 +56,31 @@ const auditRanges = [
   { label: "Last 365 days", from: "now-365d", to: "now" },
 ]
 
+const leftLiveText =
+  "Live stopped because you left the first page. Go back to page 1 and turn it on again."
+
 const restartedText =
   "Live follow restarted: the stream could not resume from the last event it showed, so the list was reloaded up to now."
 
 type Rejection = { q: string; key: string; error: AuditQueryError }
+
+function liveHint(state: {
+  endsNow: boolean
+  onFirstPage: boolean
+  following: boolean
+  connected: boolean
+}): string {
+  if (!state.endsNow) return "Live follows a time range that ends now."
+  if (!state.onFirstPage) {
+    return "Live follows the first page. Go to page 1 to turn it on."
+  }
+  if (!state.following) {
+    return "Turn on to add new events at the top as they are recorded."
+  }
+  return state.connected
+    ? "New events appear at the top as they are recorded."
+    : "Connecting..."
+}
 
 function stamp(): number {
   return Date.now()
@@ -83,7 +103,12 @@ export function AuditLog({
     setFrame((current) => syncFrame(current, view, stamp()))
   }
   const { applied, anchor } = frame
-  const shownView: AuditView = { ...applied, event: view.event }
+  const shownView: AuditView = {
+    ...applied,
+    event: view.event,
+    page: view.page,
+    size: view.size,
+  }
   const queryClient = useQueryClient()
   const [rejection, setRejection] = useState<Rejection | null>(null)
   const [liveOn, setLiveOn] = useState(false)
@@ -95,7 +120,7 @@ export function AuditLog({
   function apply(next: AuditView, at: number) {
     setLiveNotice(null)
     setFrame((current) => frameOf(appliedOf(next), current.seen, at))
-    onView(next)
+    onView({ ...next, page: 1 })
   }
 
   const resolved = useMemo(
@@ -128,8 +153,12 @@ export function AuditLog({
       return
     }
     const outcome = await queryClient
-      .infiniteQuery(
-        auditEventsQuery({ q: next.q, since: range.since, until: range.until })
+      .query(
+        auditEventsQuery(
+          { q: next.q, since: range.since, until: range.until },
+          1,
+          next.size
+        )
       )
       .then(() => null)
       .catch((error: unknown) => error)
@@ -152,8 +181,8 @@ export function AuditLog({
 
   const liveRows = frame.live
 
-  const events = useInfiniteQuery({
-    ...auditEventsQuery(window ?? emptyWindow),
+  const events = useQuery({
+    ...auditEventsQuery(window ?? emptyWindow, view.page, view.size),
     enabled: window !== null,
     placeholderData: (previous, previousQuery) => {
       const before = previousQuery?.queryKey[2]
@@ -164,14 +193,7 @@ export function AuditLog({
         : undefined
     },
   })
-  const histogram = useQuery({
-    ...auditHistogramQuery(window ?? emptyWindow),
-    enabled: window !== null,
-  })
-  const loaded = useMemo(
-    () => events.data?.pages.flatMap((page) => page.events) ?? [],
-    [events.data]
-  )
+  const loaded = useMemo(() => events.data?.events ?? [], [events.data])
   const loadedIds = useMemo(
     () => new Set(loaded.map((event) => event.id)),
     [loaded]
@@ -180,7 +202,10 @@ export function AuditLog({
     () => liveRows.filter((event) => !loadedIds.has(event.id)),
     [liveRows, loadedIds]
   )
-  const shown = useMemo(() => [...freshLive, ...loaded], [freshLive, loaded])
+  const shown = useMemo(
+    () => (view.page === 1 ? [...freshLive, ...loaded] : loaded),
+    [view.page, freshLive, loaded]
+  )
 
   const neighbors = useMemo(
     () =>
@@ -193,7 +218,12 @@ export function AuditLog({
     [shown, view.event]
   )
 
-  const canFollow = followsNow(shownView) && window !== null
+  const onFirstPage = view.page === 1
+  const canFollow = followsNow(shownView) && window !== null && onFirstPage
+  if (liveOn && !onFirstPage) {
+    setLiveOn(false)
+    setLiveNotice(leftLiveText)
+  }
   const following = liveOn && canFollow && !events.isError
   const stream = useAuditStream({
     q: applied.q,
@@ -293,13 +323,12 @@ export function AuditLog({
           role="status"
           className="text-xs text-muted-foreground"
         >
-          {!canFollow
-            ? "Live follows a time range that ends now."
-            : following
-              ? stream.connected
-                ? "New events appear at the top as they are recorded."
-                : "Connecting..."
-              : "Turn on to add new events at the top as they are recorded."}
+          {liveHint({
+            endsNow: followsNow(shownView) && window !== null,
+            onFirstPage,
+            following,
+            connected: stream.connected,
+          })}
         </p>
       </div>
       {liveNotice !== null ? (
@@ -356,7 +385,7 @@ export function AuditLog({
             <Skeleton className="h-5 w-5/6" />
             <Skeleton className="h-5 w-2/3" />
           </div>
-        ) : shown.length === 0 ? (
+        ) : shown.length === 0 && onFirstPage ? (
           filtered ? (
             <EmptyState
               framed
@@ -367,6 +396,7 @@ export function AuditLog({
                   size="sm"
                   onClick={() =>
                     search({
+                      ...shownView,
                       q: "",
                       from: defaultFrom,
                       to: defaultTo,
@@ -395,44 +425,30 @@ export function AuditLog({
               events={shown}
               selected={view.event}
               panelOpen={view.event !== null}
+              pager={
+                <Pager
+                  state={offsetPageState({
+                    page: view.page,
+                    pageSize: view.size,
+                    total: events.data.total_count,
+                  })}
+                  noun="audit events"
+                  qualifier=""
+                  {...(onFirstPage && freshLive.length > 0
+                    ? {
+                        note: `${eventCountText(freshLive.length)} new, shown above and not counted in the pages.`,
+                      }
+                    : {})}
+                  busy={events.isFetching}
+                  navigation={{
+                    kind: "links",
+                    search: (page, size) =>
+                      auditSearchOf({ ...view, event: null, page, size }),
+                  }}
+                />
+              }
               onSelect={(id) => onView({ ...shownView, event: id })}
             />
-            {events.isFetchNextPageError ? (
-              <SettingsProblem
-                title="Could not load more"
-                detail={loadProblemText(events.error)}
-                retrying={events.isFetchingNextPage}
-                onRetry={() => void events.fetchNextPage()}
-              />
-            ) : null}
-            {events.hasNextPage ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  variant="outline"
-                  className="narrow:h-11"
-                  disabled={events.isFetchingNextPage}
-                  focusableWhenDisabled
-                  aria-busy={events.isFetchingNextPage}
-                  onClick={() => void events.fetchNextPage()}
-                >
-                  {events.isFetchingNextPage ? (
-                    <LoaderCircleIcon
-                      aria-hidden="true"
-                      className="motion-safe:animate-spin"
-                    />
-                  ) : null}
-                  Load older events
-                </Button>
-                <p role="status" className="text-xs text-muted-foreground">
-                  {loadedText(
-                    shown.length,
-                    histogram.data === undefined
-                      ? null
-                      : histogram.data.total + freshLive.length
-                  )}
-                </p>
-              </div>
-            ) : null}
           </div>
         )}
       </div>

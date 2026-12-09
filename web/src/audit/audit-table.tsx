@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react"
+import { useMemo, useRef, type ReactElement } from "react"
 
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { RelativeTime } from "@/components/relative-time"
@@ -105,11 +105,13 @@ export function AuditTable({
   events,
   selected,
   panelOpen,
+  pager,
   onSelect,
 }: {
   events: readonly AuditEvent[]
   selected: string | null
   panelOpen: boolean
+  pager: ReactElement
   onSelect: (id: string) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
@@ -139,6 +141,7 @@ export function AuditTable({
         highlightedRowId={selected}
         revealRowId={selected}
         keepScrollOnPrepend
+        pager={pager}
       />
     </div>
   )

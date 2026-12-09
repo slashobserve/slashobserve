@@ -1,13 +1,13 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import { queryOptions } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
 import { isRetryable } from "@/api/errors"
 import { auditKeys, type AuditWindowKey } from "@/api/keys"
 
-import { unwrapAudit } from "./query-problem"
-import { noCursor } from "@/lib/paging"
+import type { PageSize } from "@/lib/paging"
 
-const pageSize = 100
+import { unwrapAudit } from "./query-problem"
+
 const histogramBuckets = 60
 export const facetValues = 8
 
@@ -22,27 +22,26 @@ function windowQuery(window: AuditWindowKey) {
   return { ...textQuery(window), since: window.since, until: window.until }
 }
 
-export function auditEventsQuery(window: AuditWindowKey) {
-  return infiniteQueryOptions({
-    queryKey: auditKeys.events(window),
-    queryFn: ({ pageParam, signal }) =>
+export function auditEventsQuery(
+  window: AuditWindowKey,
+  page: number,
+  pageSize: PageSize
+) {
+  return queryOptions({
+    queryKey: auditKeys.events(window, page, pageSize),
+    queryFn: ({ signal }) =>
       api
         .GET("/audit/events", {
           params: {
-            query:
-              pageParam === undefined
-                ? { ...windowQuery(window), limit: pageSize }
-                : {
-                    ...textQuery(window),
-                    cursor: pageParam,
-                    limit: pageSize,
-                  },
+            query: {
+              ...windowQuery(window),
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
+            },
           },
           signal,
         })
         .then(unwrapAudit),
-    initialPageParam: noCursor,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
     retry: retryOnce,
     refetchOnWindowFocus: false,
   })

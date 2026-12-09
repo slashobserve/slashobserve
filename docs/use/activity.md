@@ -199,17 +199,20 @@ A chart counts the matching events over the range.
 The chips under the chart count the top actors, actions, outcomes, origins, and initiators.
 Selecting a chip adds its value to a KQL query, or removes it when it's there, and the minus beside it leaves the value out.
 You edit a Lucene or Query DSL query only as text.
-The table lists the matching events newest first, 100 at a time, with **Load older events** for more.
+The table lists the matching events newest first, 50 at a time, with numbered pages and a rows-per-page choice of 50, 100 or 250 under it.
+The pager counts all the matching events, and the page number is part of the address.
+Changing the query or the range returns to page 1.
 
 The page's address holds the query, the time range, and the open event, so a link opens the same view.
 `observe audit search` and the `search_audit_events` tool read the same trail, as [Audit queries](../reference/audit-queries.md#api-mcp-and-the-cli) describes.
 
 ### Watch the trail live
 
-While the range ends now, turn on **Live** to add new matching events at the top as the server records them.
+While the range ends now and you are on page 1, turn on **Live** to add new matching events at the top as the server records them.
+Going to another page turns Live off.
 After a dropped connection, Live reconnects and continues from the last event that it showed.
 When the server refuses that resume because the event is more than 24 hours old, Live starts over, reloads the list, and says so.
-After 500 new events, the page reloads the list up to now, so the newest of them are in the list and the older ones are one click on **Load older events** away.
+After 500 new events, the page reloads the list up to now, so the newest of them are in the list and the older ones are on the next pages.
 Live turns itself off with a message when you're no longer an Admin, when you already hold 5 audit streams, or when the query is too slow to follow.
 
 ### Open the same events in Logs

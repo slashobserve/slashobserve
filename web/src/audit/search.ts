@@ -1,4 +1,12 @@
 import type { AuditWindowKey } from "@/api/keys"
+import {
+  defaultPageSize,
+  searchPageSize,
+  validPage,
+  validPageSize,
+  type PageSize,
+  type SearchPageSize,
+} from "@/lib/paging"
 import { isTimeValue, requestZone, resolveTime } from "@/lib/time"
 
 export type AuditView = {
@@ -6,6 +14,8 @@ export type AuditView = {
   from: string
   to: string
   event: string | null
+  page: number
+  size: PageSize
 }
 
 export type AuditSearch = {
@@ -13,6 +23,8 @@ export type AuditSearch = {
   from?: string | undefined
   to?: string | undefined
   event?: string | undefined
+  page?: number | undefined
+  page_size?: SearchPageSize | undefined
 }
 
 export const defaultFrom = "now-24h"
@@ -32,11 +44,14 @@ export function readAuditSearch(raw: Record<string, unknown>): AuditSearch {
   const from = text(raw.from)
   const to = text(raw.to)
   const event = text(raw.event)
+  const page = validPage(raw.page)
   return {
     q: q !== undefined && q.length <= maxQueryLength ? q : undefined,
     from: from !== undefined && isTimeValue(from) ? from : undefined,
     to: to !== undefined && isTimeValue(to) ? to : undefined,
     event: event !== undefined && eventId.test(event) ? event : undefined,
+    page: page !== undefined && page > 1 ? page : undefined,
+    page_size: searchPageSize(validPageSize(raw.page_size)),
   }
 }
 
@@ -46,6 +61,8 @@ export function auditViewOf(search: AuditSearch): AuditView {
     from: search.from ?? defaultFrom,
     to: search.to ?? defaultTo,
     event: search.event ?? null,
+    page: search.page ?? 1,
+    size: search.page_size ?? defaultPageSize,
   }
 }
 
@@ -55,6 +72,8 @@ export function auditSearchOf(view: AuditView): AuditSearch {
     from: view.from === defaultFrom ? undefined : view.from,
     to: view.to === defaultTo ? undefined : view.to,
     event: view.event ?? undefined,
+    page: view.page > 1 ? view.page : undefined,
+    page_size: searchPageSize(view.size),
   }
 }
 

@@ -62,10 +62,11 @@ const third = event(ids.third, {
   origin_client: "Claude",
 })
 
-function eventsPage(events: AuditEvent[], next: string | null = null) {
+function eventsPage(events: AuditEvent[], total = events.length) {
   return {
     events,
-    next_cursor: next,
+    next_cursor: null,
+    total_count: total,
     form: "kql",
     since: "",
     until: "",
@@ -73,12 +74,31 @@ function eventsPage(events: AuditEvent[], next: string | null = null) {
   }
 }
 
+function manyEvents(count: number): AuditEvent[] {
+  return Array.from({ length: count }, (_, index) =>
+    event(
+      `0b6a2f4e-7c8d-4e9f-a0b1-c2d3e4f5${index.toString(16).padStart(4, "0")}`,
+      {
+        action: `action.${index}`,
+      }
+    )
+  )
+}
+
+const hundredTwenty = manyEvents(120)
+
+function byOffset({ search }: AppRequest) {
+  const limit = Number(search.get("limit"))
+  const offset = Number(search.get("offset"))
+  return eventsPage(
+    hundredTwenty.slice(offset, offset + limit),
+    hundredTwenty.length
+  )
+}
+
 function auditRoutes(extra: AppRoutes = {}): AppRoutes {
   return {
-    "GET /audit/events": ({ search }: AppRequest) =>
-      search.get("cursor") === "c2"
-        ? eventsPage([third])
-        : eventsPage([first, second], "c2"),
+    "GET /audit/events": () => eventsPage([first, second, third]),
     "GET /audit/histogram": {
       step_ms: 3_600_000,
       total: 3,
@@ -189,7 +209,7 @@ describe("audit log", () => {
       )
     ).toBeInTheDocument()
     const [request] = app.sent("GET", "/audit/events")
-    expect(request?.search.get("limit")).toBe("100")
+    expect(request?.search.get("limit")).toBe("50")
     expect(
       Date.parse(request?.search.get("until") ?? "") -
         Date.parse(request?.search.get("since") ?? "")
@@ -224,18 +244,102 @@ describe("audit log", () => {
     expect(within(action).getByText("+2 more")).toBeInTheDocument()
   })
 
-  it("loads older events on request", async () => {
-    const app = open()
+  it("pages the events by offset and keeps the page in the address", async () => {
+    const app = open("/audit", { "GET /audit/events": byOffset })
     const table = await rows()
-    await table.findByText("dashboard.update")
+    expect(await table.findByText("action.0")).toBeInTheDocument()
+    expect(screen.getByText("1-50 of 120 audit events")).toBeInTheDocument()
+    expect(app.sent("GET", "/audit/events")[0]?.search.get("limit")).toBe("50")
+    expect(app.sent("GET", "/audit/events")[0]?.search.get("offset")).toBe("0")
+
+    await app.user.click(screen.getByRole("link", { name: "Page 2" }))
+    expect(await table.findByText("action.50")).toBeInTheDocument()
+    expect(search(app).page).toBe("2")
+    expect(screen.getByText("51-100 of 120 audit events")).toBeInTheDocument()
+    const sent = app.sent("GET", "/audit/events")
+    expect(sent.at(-1)?.search.get("offset")).toBe("50")
+    expect(sent.at(-1)?.search.get("since")).toBe(sent[0]?.search.get("since"))
+    expect(sent.at(-1)?.search.get("until")).toBe(sent[0]?.search.get("until"))
+    expect(sent.at(-1)?.search.has("cursor")).toBe(false)
+  })
+
+  it("moves to the next page from the keyboard", async () => {
+    const app = open("/audit", { "GET /audit/events": byOffset })
+    const table = await rows()
+    await table.findByText("action.0")
+    screen.getByRole("link", { name: "Next page" }).focus()
+    await app.user.keyboard("{Enter}")
+    expect(await table.findByText("action.50")).toBeInTheDocument()
+    await waitFor(() => expect(search(app).page).toBe("2"))
+    screen.getByRole("link", { name: "Next page" }).focus()
+    await app.user.keyboard("{Enter}")
+    expect(await table.findByText("action.100")).toBeInTheDocument()
+    expect(screen.getByText("101-120 of 120 audit events")).toBeInTheDocument()
+  })
+
+  it("changes the page size and returns to the first page", async () => {
+    const app = open("/audit?page=2", { "GET /audit/events": byOffset })
+    const table = await rows()
+    await table.findByText("action.50")
     await app.user.click(
-      screen.getByRole("button", { name: "Load older events" })
+      screen.getByRole("combobox", { name: "Rows per page" })
     )
-    expect(await table.findByText("datasource.query")).toBeInTheDocument()
-    expect(app.sent("GET", "/audit/events")[1]?.search.get("cursor")).toBe("c2")
+    await app.user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(await table.findByText("action.0")).toBeInTheDocument()
+    await waitFor(() => expect(search(app)).toEqual({ page_size: "100" }))
+    const last = app.sent("GET", "/audit/events").at(-1)
+    expect(last?.search.get("limit")).toBe("100")
+    expect(last?.search.get("offset")).toBe("0")
+    expect(screen.getByText("1-100 of 120 audit events")).toBeInTheDocument()
+  })
+
+  it("says a page past the last has no rows and links to the last page", async () => {
+    const app = open("/audit?page=9", { "GET /audit/events": byOffset })
+    expect(await screen.findByText("Page 9 has no rows.")).toBeInTheDocument()
+    await app.user.click(screen.getByRole("link", { name: "Go to page 3" }))
+    expect(await (await rows()).findByText("action.100")).toBeInTheDocument()
+    await waitFor(() => expect(search(app).page).toBe("3"))
+  })
+
+  it("returns to the first page when the query or range changes", async () => {
+    const app = open("/audit?page=2&q=outcome%3Afailed", {
+      "GET /audit/events": byOffset,
+    })
+    const table = await rows()
+    await table.findByText("action.50")
+    await typeQuery("outcome:denied")
+    await app.user.click(screen.getByRole("button", { name: "Search" }))
+    await waitFor(() => expect(search(app).q).toBe("outcome:denied"))
+    expect(search(app).page).toBeUndefined()
+  })
+
+  it("follows live only on the first page", async () => {
+    const stream = new FakeStream()
+    const app = open("/audit?page=2", {
+      "GET /audit/events": byOffset,
+      "GET /audit/stream": () => stream.response,
+    })
+    await (await rows()).findByText("action.50")
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true")
     expect(
-      screen.queryByRole("button", { name: "Load older events" })
-    ).toBeNull()
+      screen.getByText(
+        "Live follows the first page. Go to page 1 to turn it on."
+      )
+    ).toBeInTheDocument()
+    await app.user.click(screen.getByRole("link", { name: "Page 1" }))
+    await waitFor(() => expect(search(app).page).toBeUndefined())
+    await app.user.click(screen.getByRole("switch"))
+    act(() => stream.frame("ready", {}))
+    expect(
+      await screen.findByText(/New events appear at the top/)
+    ).toBeInTheDocument()
+    await app.user.click(screen.getByRole("link", { name: "Page 2" }))
+    expect(
+      await screen.findByText(/Live stopped because you left the first page/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("switch")).not.toBeChecked()
   })
 
   it("shows an event's fields and related events beside the table", async () => {
