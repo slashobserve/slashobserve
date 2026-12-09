@@ -9,7 +9,6 @@ import { useDashboardEvents } from "@/dashboards/live/use-dashboard-events"
 import { latestDashboardQuery } from "@/dashboards/queries"
 import { dashboardSearchFromBack } from "@/dashboards/search"
 import { validateHistorySearch } from "@/history/search"
-import { useKnownLatestVersion } from "@/history/use-version-history"
 import { VersionDiff } from "@/history/version-diff"
 import { VersionList } from "@/history/version-list"
 import { dashboardLink } from "@/lib/links"
@@ -47,7 +46,7 @@ function HistoryRoute() {
   const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
   const latest = useQuery(latestDashboardQuery(queryClient, dashboardId))
-  const latestVersion = useKnownLatestVersion(dashboardId)
+  const latestVersion = latest.data?.dashboard.latest_version ?? 0
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
   useDashboardEvents(dashboardId, { toastVersions: false })
   const title = latest.data?.dashboard.title
