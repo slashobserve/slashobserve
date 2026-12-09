@@ -83,8 +83,12 @@ describe("ComparePanel", () => {
     expect(buttons).toHaveLength(2)
     for (const button of buttons) {
       expect(button).toHaveAttribute("aria-disabled", "true")
-      expect(button).toHaveAttribute(
+      expect(button).not.toHaveAttribute("title")
+      expect(button.parentElement).toHaveAttribute(
         "title",
+        "This source cannot narrow the search by this attribute."
+      )
+      expect(button).toHaveAccessibleDescription(
         "This source cannot narrow the search by this attribute."
       )
     }
