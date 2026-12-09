@@ -432,7 +432,7 @@ export function LogsResults({
           >
             <SelectTrigger
               id={sortId}
-              className="py-0 text-xs h-6 narrow:h-11"
+              className="h-6 py-0 text-xs narrow:h-11"
               {...sortLocked.props}
             >
               <SelectValue placeholder="Sort order" />

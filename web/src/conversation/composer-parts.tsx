@@ -160,7 +160,7 @@ export function RunKindChip({
         }
         className={cn(
           composerChipSelectClass,
-          "w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 font-medium text-on-primary-container [&_svg:not([class*='size-'])]:size-3"
+          "w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 font-medium text-on-primary-container narrow:h-7 [&_svg:not([class*='size-'])]:size-3"
         )}
       >
         <SelectValue />

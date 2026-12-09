@@ -4,7 +4,7 @@ import { countText } from "@/lib/text"
 import { cn } from "@/lib/utils"
 
 const countVariants = cva(
-  "ml-1.5 inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full border border-transparent px-[5px] text-[11px] leading-4 font-semibold whitespace-nowrap tabular-nums align-middle",
+  "ml-1.5 inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full border border-transparent px-[5px] align-middle text-[11px] leading-4 font-semibold whitespace-nowrap tabular-nums",
   {
     variants: {
       tone: {

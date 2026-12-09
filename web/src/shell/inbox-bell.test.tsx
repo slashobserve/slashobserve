@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { must } from "@/test/must"
 import { InboxBell } from "./inbox-bell"
 
 const inboxCount = vi.hoisted(() => ({ value: null as number | null }))
@@ -29,9 +30,11 @@ describe("InboxBell", () => {
     const count = button.querySelector("[data-slot=count]")
     expect(count).toHaveTextContent("50")
     expect(count?.className).not.toContain("absolute")
-    expect(button.querySelector("svg")?.compareDocumentPosition(count!)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    )
+    expect(
+      button
+        .querySelector("svg")
+        ?.compareDocumentPosition(must(count ?? undefined))
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it("caps the count at 99+ and keeps the touch height", () => {
