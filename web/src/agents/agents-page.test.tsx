@@ -305,6 +305,38 @@ describe("Agents page", () => {
     ).toBeInTheDocument()
   })
 
+  it("refreshes the connected agents table when the connect panel sees a new connection", async () => {
+    let connected = connectedList.connected
+    const { queryClient } = agentsApp("/agents?tab=connected&connect=1", {
+      "GET /agents/connected": () => ({
+        ...connectedList,
+        connected,
+        total_count: connected.length,
+      }),
+    })
+    const panel = await screen.findByRole("complementary", {
+      name: "Connect an agent",
+    })
+    await within(panel).findByText("Waiting for Claude Code to connect")
+    const table = await screen.findByRole("grid", { name: "Connected agents" })
+    expect(within(table).queryByText("Cursor")).not.toBeInTheDocument()
+    connected = [
+      ...connectedList.connected,
+      {
+        ...must(connectedList.connected[0]),
+        grant_id: "g2",
+        client_name: "Cursor",
+      },
+    ]
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: agentKeys.connectedEvery() })
+    )
+    expect(
+      await within(panel).findByText("Connected: Cursor")
+    ).toBeInTheDocument()
+    expect(await within(table).findByText("Cursor")).toBeInTheDocument()
+  })
+
   it("names a client as soon as it connects", async () => {
     let connected = connectedList.connected
     const { user, router, queryClient } = agentsApp("/agents?connect=1", {

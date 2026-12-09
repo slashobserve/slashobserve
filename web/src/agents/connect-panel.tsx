@@ -1,9 +1,10 @@
-import { useState, type RefObject } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useEffect, useState, type RefObject } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import { instanceQuery } from "@/api/instance"
+import { agentKeys } from "@/api/keys"
 import { LoadProblem } from "@/components/load-problem"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -27,6 +28,7 @@ function grantIds(rows: readonly ConnectedRow[] | undefined) {
 export function ConnectPanel({ onClose, trigger }: Props) {
   const client = connectClients[0]
   const instance = useQuery(instanceQuery())
+  const queryClient = useQueryClient()
   const [baseline, setBaseline] = useState<string[] | null>(null)
   const agents = useQuery({
     ...connectedQuery(),
@@ -45,6 +47,11 @@ export function ConnectPanel({ onClose, trigger }: Props) {
     baseline === null || ids === undefined
       ? null
       : isNewConnection(baseline, ids)
+  useEffect(() => {
+    if (addedId !== null) {
+      void queryClient.invalidateQueries({ queryKey: agentKeys.connected() })
+    }
+  }, [addedId, queryClient])
   const added =
     addedId === null
       ? undefined
