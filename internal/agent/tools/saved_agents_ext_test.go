@@ -37,6 +37,7 @@ func TestSavedAgentsAreManagedFromMCP(t *testing.T) {
 	if len(listed.list("saved_agents")) != 1 {
 		t.Errorf("list_saved_agents = %s", listed.raw)
 	}
+	wantTotalCount(t, listed, 1)
 	got := w.ok(w.editor, "get_saved_agent", map[string]any{"id": id})
 	wantIn(t, got, "Checkout watcher", "list_dashboards")
 

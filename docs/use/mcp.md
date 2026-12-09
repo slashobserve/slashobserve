@@ -602,6 +602,7 @@ This section has every rule that applies to all tools, then one entry for each t
 - Those three, and a refused JSON-RPC batch (send one request per POST), come back as JSON-RPC error bodies with the short code in `error.data.code`.
   The `429` and `503` answers carry `Retry-After`, so a client SDK backs off instead of reporting a broken transport.
 - `tools/list` has no pages: a `cursor` is ignored.
+- A list tool that pages answers `next_cursor`, and `total_count` when its store counts the rows: the number of matches, whatever the page.
 - For a key, `initialize` returns an `Mcp-Session-Id` that only carries the client's self-reported name and holds no state.
   For an OAuth client, the name it registered under is used and `clientInfo` is ignored.
 - Each version, agent request, finding and annotation records its origin (`web`, `cli`, `mcp` or `api`) and, for `mcp`, that client name.
@@ -1047,7 +1048,7 @@ Behavior:
 #### `list_dashboard_versions`
 
 Lists a dashboard's history, 20 versions per page by default and at most 100.
-It takes `dashboard_id`, `limit` and `cursor`.
+It takes `dashboard_id`, `limit` and `cursor`, and also answers `total_count`, the number of versions.
 
 #### `diff_dashboard_versions`
 
@@ -1488,7 +1489,7 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
 #### `list_saved_searches`
 
 Lists the saved searches in the folders the key can see, most recently changed first.
-It takes an optional `kind` or `folder_id`.
+It takes an optional `kind` or `folder_id`, a `limit` and a `cursor`, and also answers `total_count`, the number of searches that match.
 Each search has its datasource, query, filters, range, folder and `url`.
 
 #### `update_saved_search`
@@ -1936,6 +1937,7 @@ Lists your chats, pinned ones first and then the one most recently asked in.
 
 - It takes `scope`, `dashboard_id`, `observation_id`, `pinned` and `q` as `GET /api/v1/chats` takes them, and a `limit` and `cursor`.
   A page has 20 chats by default and at most 50, and it pages with `next_cursor`.
+  The result also has `total_count`, the number of chats that match.
 - `scope: all` lists every person's chats by their last turn only, and needs an Admin.
 - Each chat carries `dashboard_title`, null when you cannot see its dashboard.
   Its `observation_id` and its last turn's `subject_observation_id` are null when you cannot open that observation.
@@ -2168,7 +2170,7 @@ It needs Manage on the folder and answers with the same refusals.
 Six tools read the [audit trail](../reference/audit-queries.md), and all need an Admin.
 They are `search_audit_events`, `get_audit_event`, `list_audit_facets`, `get_audit_histogram`, `aggregate_audit_events` and `list_audit_fields`.
 
-- `search_audit_events` returns 20 events a call by default and at most 100, paged with `next_cursor`.
+- `search_audit_events` returns 20 events a call by default and at most 100, paged with `next_cursor`, and also answers `total_count`, the number of events that match in the window.
 - `get_audit_event` returns one event with the events of its request and agent run.
 - The tools take `query` in KQL, `lucene:` or a Query DSL body, and `since` and `until`, the last 24 hours by default and at most 366 days.
 - An answer is at most 16 KiB, so a page can hold fewer events than `limit`.

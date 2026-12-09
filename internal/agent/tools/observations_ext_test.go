@@ -103,6 +103,7 @@ func TestObservationToolsKeepAnInvestigationAndPublishItsRCA(t *testing.T) {
 	if len(listed.list("observations")) != 1 {
 		t.Errorf("list_observations = %s", listed.raw)
 	}
+	wantTotalCount(t, listed, 1)
 	made := w.ok(w.editor, "make_dashboard", map[string]any{"observation_id": oid})
 	wantIn(t, made, `"version":1`, `"id":"evidence-1"`)
 }

@@ -30,7 +30,7 @@ const (
 	defaultListSavedAgents = 20
 	maxListSavedAgents     = 50
 
-	descListSavedAgents  = "List the saved agents this key can see, most recently changed first, optionally in one state. Each has its owner, instructions, scope, tool list, model, state and observation_id. Page with next_cursor."
+	descListSavedAgents  = "List the saved agents this key can see, most recently changed first, optionally in one state. Each has its owner, instructions, scope, tool list, model, state and observation_id. Page with next_cursor; total_count is how many match, whatever the page."
 	descGetSavedAgent    = "Read one saved agent with its last runs (for its owner and Admins). Get the id from list_saved_agents."
 	descCreateSavedAgent = "Save an agent that watches part of your data and runs only when someone calls run_saved_agent or presses Run now. This key owns it. Saving makes its one observation, where its findings land. tools lists what its runs may call besides save_finding, note_hypotheses and list_more_tools: read tools such as query_range or search_logs, each of which you may call yourself. An empty datasource_uids and folder_ids leave a run free to read all you can read. Pass triggers to save its event, rule and schedule triggers in the same step, all or nothing. Returns the agent with its observation_id."
 	descUpdateSavedAgent = "Change a saved agent: every field you send replaces the saved value whole (tools and the scope lists replace all their entries, so send every one to keep), and an empty model or effort clears it. Needs the agent's owner or an Admin. Returns the agent."
@@ -118,6 +118,7 @@ type listSavedAgentsInput struct {
 type savedAgentListOut struct {
 	SavedAgents []studio.AgentJSON `json:"saved_agents"`
 	NextCursor  *string            `json:"next_cursor"`
+	TotalCount  int                `json:"total_count"`
 }
 
 type savedAgentStartedOut struct {
@@ -328,7 +329,7 @@ func (r *Registry) listSavedAgents(ctx context.Context, input json.RawMessage) (
 			return savedAgentFailure(ctx, err)
 		}
 		list := listing.Agents
-		out := savedAgentListOut{SavedAgents: make([]studio.AgentJSON, len(list))}
+		out := savedAgentListOut{SavedAgents: make([]studio.AgentJSON, len(list)), TotalCount: listing.Total}
 		for i, a := range list {
 			out.SavedAgents[i] = studio.JSONOf(a)
 		}
