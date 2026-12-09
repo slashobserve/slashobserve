@@ -227,7 +227,8 @@ function TraceHeader({
           <>
             <Link
               {...tracesLink(datasource.uid)}
-              className="min-w-0 truncate rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              title={datasource.name}
+              className="shrink-0 rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               {datasource.name}
             </Link>
@@ -236,7 +237,11 @@ function TraceHeader({
             </span>
           </>
         ) : null}
-        <span aria-current="page" className={cn(topRowTitleClass, "min-w-16")}>
+        <span
+          aria-current="page"
+          title={title || "Trace"}
+          className={cn(topRowTitleClass, "min-w-16")}
+        >
           {title || "Trace"}
         </span>
       </TopRowTitle>
