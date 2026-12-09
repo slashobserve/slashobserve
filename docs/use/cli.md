@@ -1327,9 +1327,10 @@ observe describe panel latency --dashboard 0190a5c0-0000-7000-8000-000000000001 
 The kind is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
 A datasource's id is its uid and a service's id is its name.
 A panel needs `--dashboard` and a block `--observation`.
-`--budget` caps the bytes of the title, text and links, from 200 to 16000 and 2000 by default.
+A service may take `--datasource`, and is then found only if that datasource lists it in the last hour.
+`--budget` caps the bytes of the title, text and links, from 200 to 16000 and 2000 by default; the title and text are kept first, and the links fill what is left.
 An object the key cannot read answers `not found`, the same as an unknown id.
-`--json` prints the response of `GET /api/v1/objects/{kind}/{id}/card` unchanged.
+`--json` prints the response of `GET /api/v1/objects/{kind}/card?id=<id>` unchanged.
 
 ### Save a search
 
@@ -2764,7 +2765,7 @@ The following table lists the commands that query and manage your data.
 | `datasources add <uid>`, `edit <uid>`, `test <uid>` | `--type`, `--address`, `--name`, `--audience`, `--username`, `--timeout`, the limit, type and credential flags in [Add and change datasources](#add-and-change-datasources); `test` adds `--saved`, and `edit` adds `--clear` |
 | `datasources remove <uid>` | None. |
 | `search <words...>` | `--kind`, `--limit` (20), `--cursor`, `--all` |
-| `describe <kind> <id>` | `--dashboard`, `--observation`, `--budget` |
+| `describe <kind> <id>` | `--dashboard`, `--observation`, `--datasource`, `--budget` |
 | `saved-searches list` | `--kind`, `--folder`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `saved-searches save` | `--kind`, `--title`, `--datasource`, `--folder`, `--query`, `--from` (now-1h), `--to` (now), `--columns`, `--service`, `--span`, `--min`, `--max`, `--errors`, `--mode` |
 | `saved-searches update <id>` | `--query`, `--from`, `--to`, the filter flags, `--clear-filters` |

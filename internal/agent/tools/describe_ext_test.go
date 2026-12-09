@@ -55,3 +55,31 @@ func TestDescribeInAnAdminsRunLeavesOutWhatOnlyAdminsRead(t *testing.T) {
 	wantIn(t, w.okIn(w.admin, about, "describe", map[string]any{"kind": "dashboard", "id": payroll}), `"title":"Payroll"`)
 	wantCode(t, w.call(w.editor, "describe", map[string]any{"kind": "dashboard", "id": payroll}), "not_found")
 }
+
+func TestDescribeInARunAboutADashboardShowsItsPanels(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	secret := w.folder(w.admin, "Secret")
+	w.exec(`UPDATE folders SET admins_only = true WHERE id = $1`, secret)
+	payroll := w.dashboard(w.admin, secret, "Payroll")
+	about := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.admin, "ask", nil), DashboardID: payroll}
+	panel := w.okIn(w.admin, about, "describe", map[string]any{"kind": "panel", "id": "note", "dashboard_id": payroll})
+	if strings.Contains(panel.raw, "Left out") {
+		t.Errorf("a run about the dashboard left out its panel: %s", panel.raw)
+	}
+	wantIn(t, panel, `"title":"note"`)
+}
+
+func TestDescribeKeepsToTheRunsDatasources(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	scoped := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.viewer, "ask", nil), Datasources: []string{"loki"}}
+	for _, input := range []map[string]any{
+		{"kind": "datasource", "id": "prom"},
+		{"kind": "service", "id": "checkout", "datasource_uid": "prom"},
+	} {
+		got := w.callIn(w.viewer, scoped, "describe", input)
+		wantCode(t, got, tools.CodeOutOfScopeDatasource)
+		wantIn(t, got, `datasource \"prom\" is outside this run's scope`)
+	}
+}

@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	DefaultBudget = 2000
-	MinBudget     = 200
-	MaxBudget     = 16000
+	DefaultBudget   = 2000
+	MinBudget       = 200
+	MaxBudget       = 16000
+	MaxLinksPerKind = 20
 )
 
 var (
@@ -113,15 +114,20 @@ func clampBudget(budget int) int {
 const cutMark = "…"
 
 func fit(c Card, budget int) Card {
-	if over := c.Size() - budget; over > 0 {
-		c.Text = Cut(c.Text, len(c.Text)-over)
+	c.Title = Cut(c.Title, budget)
+	c.Text = Cut(c.Text, budget-len(c.Title))
+	room := budget - len(c.Title) - len(c.Text)
+	perKind := map[string]int{}
+	links := make([]Ref, 0, len(c.Links))
+	for _, l := range c.Links {
+		if perKind[l.Kind] == MaxLinksPerKind || l.size() > room {
+			continue
+		}
+		perKind[l.Kind]++
+		room -= l.size()
+		links = append(links, l)
 	}
-	for c.Size() > budget && len(c.Links) > 0 {
-		c.Links = c.Links[:len(c.Links)-1]
-	}
-	if over := c.Size() - budget; over > 0 {
-		c.Title = Cut(c.Title, len(c.Title)-over)
-	}
+	c.Links = links
 	return c
 }
 

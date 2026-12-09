@@ -54,7 +54,7 @@ func (rule TitleRule) Show(restricted, exempt bool) Showing {
 
 type Titles struct {
 	Rule   TitleRule
-	Exempt func(folder, id string) bool
+	Exempt func(folder string, ref Ref) bool
 }
 
 type titlesKey struct{}
@@ -64,7 +64,7 @@ func WithTitles(ctx context.Context, t Titles) context.Context {
 }
 
 func (t Titles) Shows(c Card) bool {
-	exempt := t.Exempt != nil && t.Exempt(c.Folder, c.Ref.ID)
+	exempt := t.Exempt != nil && t.Exempt(c.Folder, c.Ref)
 	return t.Rule.Show(c.AdminsOnly, exempt) != LeftOut
 }
 

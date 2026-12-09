@@ -2049,12 +2049,15 @@ A private investigation, started in a chat with no observation, shares its findi
 Reads the card of one object by its `kind` and `id`: a `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
 A datasource's id is its uid and a service's id is its name.
 A panel also takes its `dashboard_id` and a block its `observation_id`.
+A service may take the `datasource_uid` it is seen through, and is then found only if that datasource lists it in the last hour; without one, any sound service name has a card.
 
 - A card has the object's `title`, a short `text`, `links` to related objects to describe next, and its `state` with the `allowed_actions` the key may take.
 - The card is read with the same access as the object's own page, so an object the key cannot read answers `not_found`, the same as an unknown id.
-- `budget` (200 to 16000, default 2000) caps the bytes of title, text and links; the text is cut first, then the links.
-- Inside a run that leaves out titles only Admins can read, an object in a folder only Admins can read keeps its reference, has no title, and its text says it was left out.
-- `observe describe <kind> <id>` and `GET /api/v1/objects/{kind}/{id}/card` read the same card.
+- In a run limited to some datasources, a datasource outside them, or a service on one, answers `out_of_scope_datasource`.
+- Reading an answer that is not saved records the read, as opening it in the app does.
+- `budget` (200 to 16000, default 2000) caps the bytes of title, text and links; the title is kept first, then the text, and the links fill what is left, at most 20 of each kind.
+- Inside a run that leaves out titles only Admins can read, an object in a folder only Admins can read keeps its reference, has no title, and its text says it was left out, unless the run is about it or about its dashboard or observation.
+- `observe describe <kind> <id>` and `GET /api/v1/objects/{kind}/card?id=<id>` read the same card.
 
 #### `list_folders`
 

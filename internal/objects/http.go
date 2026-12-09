@@ -16,7 +16,9 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
-var ParentParams = map[string]string{"panel": "dashboard_id", "block": "observation_id"}
+var ParentParams = map[string]string{"panel": "dashboard_id", "block": "observation_id", "service": "datasource_uid"}
+
+var optionalParent = map[string]bool{"service": true}
 
 type RefJSON struct {
 	Kind     string  `json:"kind"`
@@ -78,7 +80,7 @@ func (r *Registry) Check(kind, id string, parents map[string]string, budget *int
 		}
 		req.Ref.Parent = value
 	}
-	if want, ok := ParentParams[kind]; ok && req.Ref.Parent == "" {
+	if want, ok := ParentParams[kind]; ok && req.Ref.Parent == "" && !optionalParent[kind] {
 		return Request{}, &InvalidError{Message: "a " + kind + " needs its " + want}
 	}
 	if budget != nil {
@@ -104,7 +106,7 @@ func NewHandler(objects *Registry, logger *slog.Logger) *Handler {
 }
 
 func (h *Handler) Register(api auth.Routes) {
-	api.GET("/objects/:kind/:id/card", auth.RoleViewer, h.card)
+	api.GET("/objects/:kind/card", auth.RoleViewer, h.card)
 }
 
 func (h *Handler) card(c *gin.Context) {
@@ -121,7 +123,7 @@ func (h *Handler) card(c *gin.Context) {
 	for _, param := range ParentParams {
 		parents[param] = c.Query(param)
 	}
-	req, err := h.objects.Check(c.Param("kind"), c.Param("id"), parents, budget)
+	req, err := h.objects.Check(c.Param("kind"), c.Query("id"), parents, budget)
 	var invalid *InvalidError
 	if errors.As(err, &invalid) {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", invalid.Message)

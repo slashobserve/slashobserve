@@ -5158,7 +5158,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/objects/{kind}/{id}/card": {
+    "/objects/{kind}/card": {
         parameters: {
             query?: never;
             header?: never;
@@ -5167,7 +5167,7 @@ export interface paths {
         };
         /**
          * Read the card of one object.
-         * @description A card is a short description of one object for an agent or a person: its `title`, a `text`, `links` to related objects, and its `state` with the `allowed_actions` the caller may take. `kind` is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`; a datasource's id is its uid and a service's id is its name. A panel needs `dashboard_id` and a block `observation_id`, and neither is taken by another kind. The card is read with the same access as the object's own route, so an object the caller cannot read answers 404 `not_found`, the same as an unknown or malformed id. `budget` caps the bytes of the title, text and links; the text is cut first, then the links, then the title.
+         * @description A card is a short description of one object for an agent or a person: its `title`, a `text`, `links` to related objects, and its `state` with the `allowed_actions` the caller may take. `kind` is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`; a datasource's id is its uid and a service's id is its name. A panel needs `dashboard_id` and a block `observation_id`; a service may take `datasource_uid`, and then must be a service that datasource lists in the last hour. No other kind takes them. The card is read with the same access as the object's own route, so an object the caller cannot read answers 404 `not_found`, the same as an unknown or malformed id. `budget` caps the bytes of the title, text and links; the title is kept first, then the text, and the links fill what is left, at most 20 of each kind.
          */
         get: operations["getObjectCard"];
         put?: never;
@@ -25173,18 +25173,21 @@ export interface operations {
     };
     getObjectCard: {
         parameters: {
-            query?: {
+            query: {
+                /** @description The object's id, a datasource's uid or a service's name; a query parameter, so a service name with a slash is read whole. */
+                id: string;
                 /** @description The dashboard of a panel. */
                 dashboard_id?: string;
                 /** @description The observation of a block. */
                 observation_id?: string;
+                /** @description The datasource of a service. */
+                datasource_uid?: string;
                 /** @description Most bytes of title, text and links. Default 2000. */
                 budget?: number;
             };
             header?: never;
             path: {
                 kind: "answer" | "block" | "dashboard" | "datasource" | "observation" | "panel" | "proposal" | "saved_agent" | "saved_search" | "service";
-                id: string;
             };
             cookie?: never;
         };

@@ -11,6 +11,7 @@ import (
 type describeOptions struct {
 	dashboard   string
 	observation string
+	datasource  string
 	budget      int
 }
 
@@ -33,11 +34,11 @@ type cardBody struct {
 
 func (a *app) describeCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "describe <kind> <id> [--dashboard <id>] [--observation <id>] [--budget 2000]",
+		Use:   "describe <kind> <id> [--dashboard <id>] [--observation <id>] [--datasource <uid>] [--budget 2000]",
 		Short: "Print the card of one dashboard, panel, observation, block, proposal, answer, saved search, datasource, service or saved agent",
 		Long: "describe prints an object's card: its title, a short text, the objects it links to and its state with the actions you may take.\n" +
 			"kind is dashboard, panel, observation, block, proposal, answer, saved_search, datasource, service or saved_agent; a datasource's id is its uid and a service's id is its name.\n" +
-			"A panel needs --dashboard and a block --observation.\n" +
+			"A panel needs --dashboard and a block --observation; a service may take --datasource, and is then found only if that datasource lists it.\n" +
 			"An object you cannot read answers not found, the same as an unknown id.",
 		Example: "  observe describe dashboard 0190a5c0-0000-7000-8000-000000000001\n" +
 			"  observe describe panel latency --dashboard 0190a5c0-0000-7000-8000-000000000001 --budget 500",
@@ -47,12 +48,13 @@ func (a *app) describeCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&a.describing.dashboard, "dashboard", "", "the dashboard id of a panel")
 	flags.StringVar(&a.describing.observation, "observation", "", "the observation id of a block")
+	flags.StringVar(&a.describing.datasource, "datasource", "", "the datasource uid of a service")
 	flags.IntVar(&a.describing.budget, "budget", 0, "most bytes of title, text and links, 200 to 16000; default 2000")
 	return cmd
 }
 
-func (o describeOptions) query() (url.Values, error) {
-	query := url.Values{}
+func (o describeOptions) query(id string) (url.Values, error) {
+	query := url.Values{"id": {id}}
 	for name, value := range map[string]string{"dashboard_id": o.dashboard, "observation_id": o.observation} {
 		id, err := optionalID(value)
 		if err != nil {
@@ -62,6 +64,9 @@ func (o describeOptions) query() (url.Values, error) {
 			query.Set(name, id)
 		}
 	}
+	if o.datasource != "" {
+		query.Set("datasource_uid", o.datasource)
+	}
 	if o.budget != 0 {
 		query.Set("budget", strconv.Itoa(o.budget))
 	}
@@ -69,11 +74,11 @@ func (o describeOptions) query() (url.Values, error) {
 }
 
 func (a *app) runDescribe(cmd *cobra.Command, args []string) error {
-	query, err := a.describing.query()
+	query, err := a.describing.query(args[1])
 	if err != nil {
 		return err
 	}
-	data, err := a.fetch(cmd.Context(), "objects/"+url.PathEscape(args[0])+"/"+url.PathEscape(args[1])+"/card", query)
+	data, err := a.fetch(cmd.Context(), "objects/"+url.PathEscape(args[0])+"/card", query)
 	if err != nil {
 		return err
 	}

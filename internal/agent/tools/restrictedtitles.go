@@ -73,9 +73,9 @@ func (t *restrictedTitles) keep(folder pgtype.UUID, id string) bool {
 }
 
 func (t *restrictedTitles) cards() objects.Titles {
-	return objects.Titles{Rule: t.rule, Exempt: func(folderID, id string) bool {
+	return objects.Titles{Rule: t.rule, Exempt: func(folderID string, ref objects.Ref) bool {
 		folder, _ := db.ParseUUID(folderID)
-		return t.exempt(folder, id)
+		return t.exempt(folder, ref.ID) || t.run.about(ref.Parent)
 	}}
 }
 
