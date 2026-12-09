@@ -72,9 +72,11 @@ The server skips a dashboard that already has a revision queued or running.
 
 ## Run a check now
 
-An Admin can start a run at once with **Run now** above the dashboards list, for example right after a large import.
+An Admin can start a run at once with **Check now** in the dashboards list's top bar, for example right after a large import.
+Next to it the top bar says when the last check finished, or "Checking now" while one runs.
 The run checks the dashboards that are due, as the hourly run does.
 The button is disabled while a run is going, and when a run is already going, nothing more starts.
+The row under the top bar appears only when there is something to report: dashboards failing, without data, not opened in 90 days or with a duplicate title, or a last run that failed or was interrupted.
 
 ## From the CLI
 
@@ -112,7 +114,7 @@ The tool works as follows:
 - The first page also carries the same `summary` counts.
 - A dashboard with a health repair carries the repair's `state` and `outcome`, with `version` when it succeeded and `error` when it failed.
 
-An Admin's client can start a run with `run_dashboard_health`, which does what **Run now** does.
+An Admin's client can start a run with `run_dashboard_health`, which does what **Check now** does.
 A client fixes a failing panel with its own model, by reading the panel with `get_panels` and saving the fix with `update_panels`, so the repair needs no LLM provider on the server.
 For more information, see [MCP](mcp.md).
 

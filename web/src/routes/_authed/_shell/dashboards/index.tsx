@@ -9,7 +9,11 @@ import { CreateDashboardMenu } from "@/dashboards/create-dashboard-menu"
 import { DashboardList } from "@/dashboards/dashboard-list"
 import { validateListSearch, type ListSearch } from "@/dashboards/list-filters"
 import { NewFolderDialog } from "@/folders/new-folder-dialog"
-import { ListHealthHeader } from "@/health/list-health-header"
+import {
+  HealthCheckAction,
+  ListHealthSummary,
+  useListHealth,
+} from "@/health/list-health-header"
 import { useDocumentTitle } from "@/lib/document-title"
 import { roleAtLeast } from "@/lib/roles"
 
@@ -29,6 +33,7 @@ function DashboardsPage() {
     (next: ListSearch) => void navigate({ search: next, replace: true }),
     [navigate]
   )
+  const health = useListHealth(search.folder ?? null)
   useDocumentTitle("Dashboards - SlashObserve")
   return (
     <>
@@ -37,6 +42,7 @@ function DashboardsPage() {
         title="Dashboards"
         actions={
           <>
+            <HealthCheckAction health={health} />
             {roleAtLeast(principal.role, "editor") ? (
               <Button variant="outline" onClick={() => setCreatingFolder(true)}>
                 <FolderPlusIcon aria-hidden="true" />
@@ -52,7 +58,7 @@ function DashboardsPage() {
         onOpenChange={setCreatingFolder}
         onCreated={(folder) => toast.success(`Created folder ${folder.title}`)}
       />
-      <ListHealthHeader folderId={search.folder ?? null} />
+      <ListHealthSummary health={health} />
       <DashboardList
         labelledBy={headingId}
         search={search}

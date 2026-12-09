@@ -16,7 +16,11 @@ import {
 import { DashboardHealthButton } from "./dashboard-health-button"
 import { HealthCell } from "./health-cell"
 import type { HealthItem, HealthProblem } from "./health-labels"
-import { ListHealthHeader } from "./list-health-header"
+import {
+  HealthCheckAction,
+  ListHealthSummary,
+  useListHealth,
+} from "./list-health-header"
 import { ListHealthProvider } from "./list-health"
 import { PanelHealthBadge } from "./panel-health-badge"
 import { useRecordView } from "./record-view"
@@ -402,7 +406,17 @@ describe("PanelHealthBadge", () => {
   })
 })
 
-describe("ListHealthHeader", () => {
+function ListHealthHeader({ folderId }: { folderId: string | null }) {
+  const health = useListHealth(folderId)
+  return (
+    <>
+      <HealthCheckAction health={health} />
+      <ListHealthSummary health={health} />
+    </>
+  )
+}
+
+describe("the dashboards list health check", () => {
   const summary = {
     dashboards: 4,
     failing: 2,
@@ -433,9 +447,10 @@ describe("ListHealthHeader", () => {
     })
     expect(await screen.findByText("2 dashboards failing")).toBeInTheDocument()
     expect(screen.getByText("Last run failed")).toBeInTheDocument()
-    expect(screen.getByText(/Last checked/)).toBeInTheDocument()
+    expect(screen.getByText(/^Checked/)).toBeInTheDocument()
+    expect(screen.queryByText(/Last checked/)).toBeNull()
     expect(app.sent("GET", "/health")[0]?.search.get("folder_id")).toBe("f1")
-    await app.user.click(screen.getByRole("button", { name: "Run now" }))
+    await app.user.click(screen.getByRole("button", { name: "Check now" }))
     await waitFor(() =>
       expect(success).toHaveBeenCalledWith("Health run started")
     )
@@ -455,11 +470,28 @@ describe("ListHealthHeader", () => {
         "POST /health/run": appProblem(403, "forbidden_role", "admins only"),
       },
     })
-    expect(
-      await screen.findByText("No check has finished yet")
-    ).toBeInTheDocument()
-    await app.user.click(screen.getByRole("button", { name: "Run now" }))
+    expect(await screen.findByText("Not checked yet")).toBeInTheDocument()
+    expect(screen.queryByRole("status")).toBeNull()
+    await app.user.click(screen.getByRole("button", { name: "Check now" }))
     await waitFor(() => expect(failed).toHaveBeenCalledWith("Admins only."))
+  })
+
+  it("shows an Admin no summary row while everything is healthy", async () => {
+    renderRouted(<ListHealthHeader folderId={null} />, {
+      principal: appAdmin,
+      routes: {
+        "GET /health": {
+          dashboards: [],
+          next_cursor: null,
+          summary: { ...summary, failing: 0, query_failed: 0 },
+          job: { running: false, last_finished_at: "2026-12-01T09:00:00Z" },
+        },
+      },
+    })
+    expect(
+      await screen.findByRole("button", { name: "Check now" })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("status")).toBeNull()
   })
 
   it("shows a running check to everyone, and nothing to a viewer when there is no news", async () => {
@@ -475,7 +507,7 @@ describe("ListHealthHeader", () => {
       },
     })
     expect(await screen.findByText("Checking now")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull()
     running.unmount()
 
     const quiet = renderRouted(<ListHealthHeader folderId={null} />, {

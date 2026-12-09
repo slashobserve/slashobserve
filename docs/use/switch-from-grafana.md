@@ -170,7 +170,7 @@ The server checks every dashboard about once a day, and the dashboards list mark
 - A duplicate title in its folder.
 - No opens in 90 days.
 
-After a large import, an Admin can select **Run now** instead of waiting for the hourly run, and an Editor can select **Repair** on a row to queue the agent on its failing panels.
+After a large import, an Admin can select **Check now** instead of waiting for the hourly run, and an Editor can select **Repair** on a row to queue the agent on its failing panels.
 Delete or merge the duplicates and the unopened dashboards before the next step, so nobody shares or commits them.
 For the rules and the API, see [Dashboard health](dashboard-health.md).
 
