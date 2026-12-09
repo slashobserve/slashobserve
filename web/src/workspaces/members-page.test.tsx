@@ -59,6 +59,7 @@ function members(routes: Routes = {}) {
       [`GET ${membersPath}`]: {
         members: [ada, sam, priya],
         next_cursor: null,
+        total_count: 3,
       },
       "GET /install/users": {
         users: [
@@ -228,7 +229,9 @@ describe("A workspace's members", () => {
       name: "Members of Payments",
     })
     expect(await within(grid).findByText("Sam Lee")).toBeInTheDocument()
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("combobox", { name: /^Role for/ })
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: /^Remove/ })
     ).not.toBeInTheDocument()
@@ -282,6 +285,38 @@ describe("A workspace's members", () => {
     expect(
       screen.getByText("The role is locked. From the sre group.")
     ).toBeInTheDocument()
+  })
+
+  it("pages the members through the address and keeps where it came from", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) => ({
+      ...sam,
+      id: `0a1b2c3d-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      name: `Member ${String(index).padStart(3, "0")}`,
+    }))
+    const { user, calls, router } = members({
+      [`GET ${membersPath}`]: (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          members: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Members of Payments",
+    })
+    await within(grid).findByText("Member 000")
+    expect(calls("GET", membersPath)[0]?.search.get("offset")).toBe("0")
+    expect(screen.getByText(/1-50 of 120 members/)).toBeInTheDocument()
+    await user.click(screen.getByRole("link", { name: "Page 3" }))
+    await within(grid).findByText("Member 100")
+    expect(router.state.location.search).toMatchObject({
+      page: "3",
+      from: "payments",
+    })
+    expect(screen.getByText(/101-120 of 120 members/)).toBeInTheDocument()
   })
 
   it("says when the workspace no longer exists", async () => {

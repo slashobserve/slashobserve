@@ -10,6 +10,7 @@ import { type ProblemTexts, unwrap } from "@/api/errors"
 import { installKeys, myWorkspaceKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
+import { pageOffset, type PageSize } from "@/lib/paging"
 import type { Role } from "@/lib/roles"
 
 export type Workspace = components["schemas"]["Workspace"]
@@ -55,6 +56,27 @@ export function workspaceMembersQuery(workspaceId: string) {
             })),
         maxPages
       ),
+  })
+}
+
+export function workspaceMembersPageQuery(
+  workspaceId: string,
+  page: number,
+  pageSize: PageSize
+) {
+  return queryOptions({
+    queryKey: installKeys.membersPage(workspaceId, page, pageSize),
+    queryFn: ({ signal }) =>
+      installApi
+        .GET("/workspaces/{id}/members", {
+          params: {
+            path: { id: workspaceId },
+            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
+          },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
   })
 }
 
