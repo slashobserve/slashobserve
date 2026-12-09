@@ -18,6 +18,14 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Below the docking width, **Evidence** in the chat top bar opens the evidence panel.
 - Clicking a label value in the metrics browser adds it to the selector at the cursor instead of inserting it as text.
 - Times in comment anchors, chips and evidence captions are written in the dashboard's or the chat scope's time zone.
+- `GET /observations` returns the match count as `total_count`, where it returned `total`, the same name `GET /dashboards` uses. Both take `limit` up to 250, and `offset` with `cursor` together is a 400.
+- Dashboards, Observations, Logs, Traces, Trace SQL and Inspect page through one pager with numbered pages and 50, 100 or 250 rows; Inspect pages every row instead of stopping at 500.
+- Every page shows its title and its actions in the top row at one size, and list pages no longer repeat the title as a heading; the Logs and Traces titles drop the query language tag, which the sidebar shows.
+- Pages have no description under the title; the pages where access or side effects are not obvious have an info button beside it.
+- **Create dashboard** also offers **Import from Grafana**.
+- Tabs and segmented switches share one look, with inner corners that follow the track's, and icon-only buttons have no border.
+- The inbox bell's count shows up to 9+ and stays inside the button.
+- Settings sets its group labels apart from its items and indents the items under them.
 
 ### Fixed
 
