@@ -1,9 +1,8 @@
 import {
-  infiniteQueryOptions,
-  useInfiniteQuery,
+  queryOptions,
   useMutation,
+  useQuery,
   useQueryClient,
-  type InfiniteData,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -13,18 +12,15 @@ import { grantKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 
 import type { ConnectedAgent, GrantMode, GrantScope } from "./rows"
-import { noCursor } from "@/lib/paging"
 
 type GrantPage = components["schemas"]["ConnectedAgentList"]
 
-function grantsQuery(scope: GrantScope) {
-  return infiniteQueryOptions({
-    queryKey: grantKeys.list(scope),
-    queryFn: ({ pageParam, signal }) => {
+function grantsQuery(scope: GrantScope, page: number, pageSize: number) {
+  return queryOptions({
+    queryKey: grantKeys.list(scope, page, pageSize),
+    queryFn: ({ signal }) => {
       const request = {
-        params: {
-          query: pageParam === undefined ? {} : { cursor: pageParam },
-        },
+        params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
         signal,
       }
       return (
@@ -33,18 +29,16 @@ function grantsQuery(scope: GrantScope) {
           : api.GET("/grants", request)
       ).then(unwrap)
     },
-    initialPageParam: noCursor,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    select: (data) => data.pages.flatMap((page) => page.grants),
+    placeholderData: (previous) => previous,
   })
 }
 
-export function useMyGrants() {
-  return useInfiniteQuery(grantsQuery("mine"))
+export function useMyGrants(page: number, pageSize: number) {
+  return useQuery(grantsQuery("mine", page, pageSize))
 }
 
-export function useAllGrants() {
-  return useInfiniteQuery(grantsQuery("all"))
+export function useAllGrants(page: number, pageSize: number) {
+  return useQuery(grantsQuery("all", page, pageSize))
 }
 
 export function useDisconnect(scope: GrantScope) {
@@ -73,19 +67,16 @@ export function useSetGrantMode() {
         })
         .then(unwrap),
     onSuccess: (grant: ConnectedAgent) =>
-      queryClient.setQueryData<InfiniteData<GrantPage>>(
-        grantKeys.list("mine"),
+      queryClient.setQueriesData<GrantPage>(
+        { queryKey: grantKeys.scopeAll("mine") },
         (data) =>
           data === undefined
             ? data
             : {
                 ...data,
-                pages: data.pages.map((page) => ({
-                  ...page,
-                  grants: page.grants.map((item) =>
-                    item.id === grant.id ? grant : item
-                  ),
-                })),
+                grants: data.grants.map((item) =>
+                  item.id === grant.id ? grant : item
+                ),
               }
       ),
     onError: (error) =>

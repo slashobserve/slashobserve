@@ -54,6 +54,18 @@ func (q *Queries) CountLiveUserOAuthGrants(ctx context.Context, userID pgtype.UU
 	return count, err
 }
 
+const countOAuthGrants = `-- name: CountOAuthGrants :one
+SELECT count(*) FROM oauth_grants g
+WHERE ($1::boolean OR oauth_grant_live(g))
+`
+
+func (q *Queries) CountOAuthGrants(ctx context.Context, includeEnded bool) (int64, error) {
+	row := q.db.QueryRow(ctx, countOAuthGrants, includeEnded)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOAuthSlots = `-- name: CountOAuthSlots :one
 SELECT ((SELECT count(*) FROM oauth_grants g
         WHERE g.user_id = $1 AND oauth_grant_live(g))
@@ -69,6 +81,24 @@ func (q *Queries) CountOAuthSlots(ctx context.Context, userID pgtype.UUID) (int6
 	var slots int64
 	err := row.Scan(&slots)
 	return slots, err
+}
+
+const countUserOAuthGrants = `-- name: CountUserOAuthGrants :one
+SELECT count(*) FROM oauth_grants g
+WHERE g.user_id = $1
+  AND ($2::boolean OR oauth_grant_live(g))
+`
+
+type CountUserOAuthGrantsParams struct {
+	UserID       pgtype.UUID
+	IncludeEnded bool
+}
+
+func (q *Queries) CountUserOAuthGrants(ctx context.Context, arg CountUserOAuthGrantsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserOAuthGrants, arg.UserID, arg.IncludeEnded)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const createOAuthClient = `-- name: CreateOAuthClient :one
@@ -502,13 +532,14 @@ WHERE ($1::boolean OR oauth_grant_live(g))
   AND ($2::timestamptz IS NULL
        OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
 ORDER BY g.created_at DESC, g.id DESC
-LIMIT $4
+LIMIT $5 OFFSET $4
 `
 
 type ListOAuthGrantsParams struct {
 	IncludeEnded  bool
 	BeforeCreated pgtype.Timestamptz
 	BeforeID      pgtype.UUID
+	RowOffset     int32
 	Lim           int32
 }
 
@@ -536,6 +567,7 @@ func (q *Queries) ListOAuthGrants(ctx context.Context, arg ListOAuthGrantsParams
 		arg.IncludeEnded,
 		arg.BeforeCreated,
 		arg.BeforeID,
+		arg.RowOffset,
 		arg.Lim,
 	)
 	if err != nil {
@@ -593,7 +625,7 @@ WHERE g.user_id = $1
   AND ($3::timestamptz IS NULL
        OR (g.created_at, g.id) < ($3::timestamptz, $4::uuid))
 ORDER BY g.created_at DESC, g.id DESC
-LIMIT $5
+LIMIT $6 OFFSET $5
 `
 
 type ListUserOAuthGrantsParams struct {
@@ -601,6 +633,7 @@ type ListUserOAuthGrantsParams struct {
 	IncludeEnded  bool
 	BeforeCreated pgtype.Timestamptz
 	BeforeID      pgtype.UUID
+	RowOffset     int32
 	Lim           int32
 }
 
@@ -629,6 +662,7 @@ func (q *Queries) ListUserOAuthGrants(ctx context.Context, arg ListUserOAuthGran
 		arg.IncludeEnded,
 		arg.BeforeCreated,
 		arg.BeforeID,
+		arg.RowOffset,
 		arg.Lim,
 	)
 	if err != nil {

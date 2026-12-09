@@ -437,6 +437,7 @@ describe("Connected agents", () => {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code"), grant("g2", null)],
         next_cursor: null,
+        total_count: 2,
       },
       "DELETE /me/grants/g1": null,
     })
@@ -482,6 +483,7 @@ describe("Connected agents", () => {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code")],
         next_cursor: null,
+        total_count: 1,
       },
       "DELETE /me/grants/g1": problem(404, "not_found"),
     })
@@ -503,6 +505,7 @@ describe("Connected agents", () => {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code")],
         next_cursor: null,
+        total_count: 1,
       },
       "DELETE /me/grants/g1": problem(500, "internal", "Store down"),
     })
@@ -526,6 +529,7 @@ describe("Connected agents", () => {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code")],
         next_cursor: null,
+        total_count: 1,
       },
       "PATCH /me/grants/g1": problem(500, "internal", "Store down"),
     })
@@ -545,6 +549,7 @@ describe("Connected agents", () => {
       "GET /me/grants": () => ({
         grants: [{ ...grant("g1", "Claude Code"), mode }],
         next_cursor: null,
+        total_count: 1,
       }),
       "PATCH /me/grants/g1": () => {
         mode = "propose"
@@ -565,22 +570,35 @@ describe("Connected agents", () => {
 
   it("prompts to connect when there are no agents", async () => {
     settings("/preferences#connected-agents", {
-      "GET /me/grants": { grants: [], next_cursor: null },
+      "GET /me/grants": { grants: [], next_cursor: null, total_count: 0 },
     })
     expect(await screen.findByText("No agents connected.")).toBeInTheDocument()
     expect(screen.getByText("Connect an agent")).toBeInTheDocument()
   })
 
-  it("loads more of the person's agents", async () => {
+  it("pages the person's agents by offset", async () => {
     const { user, calls } = settings("/preferences#connected-agents", {
-      "GET /me/grants": (request: { search: URLSearchParams }) =>
-        request.search.get("cursor") === null
-          ? { grants: [grant("g1", "Claude Code")], next_cursor: "c2" }
-          : { grants: [grant("g2", "Cursor")], next_cursor: null },
+      "GET /me/grants": (request: { search: URLSearchParams }) => ({
+        grants: [
+          request.search.get("offset") === "0"
+            ? grant("g1", "Claude Code")
+            : grant("g2", "Cursor"),
+        ],
+        next_cursor: null,
+        total_count: 120,
+      }),
     })
-    await user.click(await screen.findByRole("button", { name: "Show more" }))
+    await screen.findByText("1-50 of 120 agents")
+    expect(calls("GET", "/me/grants")[0]?.search.get("limit")).toBe("50")
+    await user.click(screen.getByRole("button", { name: "Next page" }))
     expect(await screen.findByText("Cursor")).toBeInTheDocument()
-    expect(calls("GET", "/me/grants")[1]?.search.get("cursor")).toBe("c2")
+    expect(screen.getByText("51-100 of 120 agents")).toBeInTheDocument()
+    expect(calls("GET", "/me/grants")[1]?.search.get("offset")).toBe("50")
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }))
+    await user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(await screen.findByText("1-100 of 120 agents")).toBeInTheDocument()
   })
 
   it("says when the agents cannot be loaded", async () => {
@@ -600,6 +618,7 @@ describe("Agent access", () => {
       "GET /grants": {
         grants: [grant("g1", "Claude Code", "Grace Hopper")],
         next_cursor: null,
+        total_count: 1,
       },
       "DELETE /grants/g1": null,
     })
@@ -630,7 +649,7 @@ describe("Agent access", () => {
   })
 
   it.each([
-    [{ grants: [], next_cursor: null }, "No agents connected."],
+    [{ grants: [], next_cursor: null, total_count: 0 }, "No agents connected."],
     [problem(500, "internal"), "Could not load everyone's connected agents"],
   ])("says what everyone's agents hold", async (answer, text) => {
     settings("/settings#agents-and-models", {

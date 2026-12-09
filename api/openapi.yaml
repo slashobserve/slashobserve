@@ -1229,15 +1229,16 @@ components:
     ConnectedAgentList:
       type: object
       additionalProperties: false
-      required: [grants, next_cursor]
+      required: [grants, next_cursor, total_count]
       properties:
         grants:
           type: array
           items:
             $ref: "#/components/schemas/ConnectedAgent"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     AgentRunStats:
       type: object
       additionalProperties: false

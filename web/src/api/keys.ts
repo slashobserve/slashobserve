@@ -282,7 +282,9 @@ export const outboundDomainKeys = {
 
 export const grantKeys = {
   all: ["grants"] as const,
-  list: (scope: "mine" | "all") => ["grants", scope] as const,
+  scopeAll: (scope: "mine" | "all") => ["grants", scope] as const,
+  list: (scope: "mine" | "all", page: number, pageSize: number) =>
+    ["grants", scope, page, pageSize] as const,
 }
 
 export const assetKeys = {

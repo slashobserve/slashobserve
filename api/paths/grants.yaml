@@ -9,18 +9,11 @@ me-grants:
       `redirect_host` and `local` describe the client's first registered redirect URI.
       `last_used_at` is null until the client first uses an access token.
       Only signed-in people may call it: a service-account key gets 403 `forbidden`.
+      `limit` is 50 by default; `total_count` counts every connection the list holds with the `include_ended` choice, regardless of the page.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 200
-          default: 50
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
       - name: include_ended
         in: query
         schema:
@@ -114,18 +107,11 @@ grants:
       Admin only.
       Same shape and order as the signed-in person's own list, with every person's live connections.
       Service accounts cannot call it.
+      `limit` is 50 by default; `total_count` counts every connection of every person the list holds with the `include_ended` choice, regardless of the page.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 200
-          default: 50
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
       - name: include_ended
         in: query
         schema:

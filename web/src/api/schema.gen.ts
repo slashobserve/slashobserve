@@ -5454,7 +5454,7 @@ export interface paths {
         };
         /**
          * List the MCP clients the signed-in person has connected.
-         * @description Newest first, live connections only: a disconnected or expired one is not listed unless `include_ended=true` asks for it. `client.name` is the name the client registered under and is not verified, and null when it registered none. `redirect_host` and `local` describe the client's first registered redirect URI. `last_used_at` is null until the client first uses an access token. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
+         * @description Newest first, live connections only: a disconnected or expired one is not listed unless `include_ended=true` asks for it. `client.name` is the name the client registered under and is not verified, and null when it registered none. `redirect_host` and `local` describe the client's first registered redirect URI. `last_used_at` is null until the client first uses an access token. Only signed-in people may call it: a service-account key gets 403 `forbidden`. `limit` is 50 by default; `total_count` counts every connection the list holds with the `include_ended` choice, regardless of the page.
          */
         get: operations["listMyGrants"];
         put?: never;
@@ -5500,7 +5500,7 @@ export interface paths {
         };
         /**
          * List every person's connected MCP clients.
-         * @description Admin only. Same shape and order as the signed-in person's own list, with every person's live connections. Service accounts cannot call it.
+         * @description Admin only. Same shape and order as the signed-in person's own list, with every person's live connections. Service accounts cannot call it. `limit` is 50 by default; `total_count` counts every connection of every person the list holds with the `include_ended` choice, regardless of the page.
          */
         get: operations["listGrants"];
         put?: never;
@@ -6029,7 +6029,8 @@ export interface components {
         };
         ConnectedAgentList: {
             grants: components["schemas"]["ConnectedAgent"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         AgentRunStats: {
             runs: number;
@@ -25621,8 +25622,12 @@ export interface operations {
     listMyGrants: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
                 /** @description With true the list also holds connections that were revoked, expired or aged out in the last 30 days, each with its `state` and `revoked_reason`. */
                 include_ended?: boolean;
             };
@@ -25707,8 +25712,12 @@ export interface operations {
     listGrants: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
                 /** @description With true the list also holds connections that were revoked, expired or aged out in the last 30 days, each with its `state` and `revoked_reason`. */
                 include_ended?: boolean;
             };
