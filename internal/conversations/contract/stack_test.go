@@ -1,0 +1,167 @@
+package contract
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/slashobserve/slashobserve/internal/app"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/pkg/extension"
+)
+
+const (
+	bootTimeout   = 60 * time.Second
+	emailDomain   = "example.com"
+	harnessBinary = "slashobserve-harness"
+)
+
+type stack struct {
+	t       *testing.T
+	db      *dbtest.Database
+	base    string
+	harness string
+	client  *http.Client
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return addr
+}
+
+func stubHarness(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%s' \"$HARNESS_TOKEN\" > \"$(dirname \"$0\")/token.tmp\"\nmv \"$(dirname \"$0\")/token.tmp\" \"$(dirname \"$0\")/token\"\nexec sleep 3600\n"
+	if err := os.WriteFile(filepath.Join(dir, harnessBinary), []byte(script), 0o700); err != nil { //nolint:gosec // the stub harness must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return filepath.Join(dir, "token")
+}
+
+func boot(t *testing.T, d *dbtest.Database) *stack {
+	t.Helper()
+	addr := freeAddr(t)
+	base := "http://" + addr
+	tokenFile := stubHarness(t)
+	for name, value := range map[string]string{
+		"SLASHOBSERVE_HTTP_ADDR":                  addr,
+		"SLASHOBSERVE_DATABASE_URL":               d.URL(),
+		"SLASHOBSERVE_PUBLIC_URL":                 base,
+		"SLASHOBSERVE_OIDC_ISSUER_URL":            "http://idp.invalid",
+		"SLASHOBSERVE_OIDC_CLIENT_ID":             "contract",
+		"SLASHOBSERVE_OIDC_CLIENT_SECRET":         "contract-secret",
+		"SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS": emailDomain,
+		"SLASHOBSERVE_SECRET_KEY":                 strings.Repeat("ab", 32),
+		"SLASHOBSERVE_LLM_PROVIDER":               "replay",
+		"SLASHOBSERVE_LLM_MODEL":                  "replay",
+		"SLASHOBSERVE_LLM_REPLAY_DIR":             t.TempDir(),
+		"SLASHOBSERVE_LOG_LEVEL":                  "error",
+		"SLASHOBSERVE_AGENT_WORKERS":              "1",
+	} {
+		t.Setenv(name, value)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- app.Run(ctx, extension.Set{}) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil && !errors.Is(err, context.Canceled) {
+				t.Errorf("server exit: %v", err)
+			}
+		case <-time.After(bootTimeout):
+			t.Error("the server did not stop")
+		}
+	})
+	s := &stack{t: t, db: d, base: base, client: &http.Client{Timeout: 30 * time.Second}}
+	deadline := time.Now().Add(bootTimeout)
+	for {
+		select {
+		case err := <-done:
+			t.Fatalf("server exited while starting: %v", err)
+		default:
+		}
+		token, _ := os.ReadFile(filepath.Clean(tokenFile))
+		if resp, err := s.client.Get(base + "/readyz"); err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK && len(token) > 0 {
+				s.harness = string(token)
+				return s
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the server was not ready in time")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+type reply struct {
+	status int
+	body   []byte
+}
+
+func (r reply) json(t *testing.T) map[string]any {
+	t.Helper()
+	out := map[string]any{}
+	if len(r.body) > 0 {
+		if err := json.Unmarshal(r.body, &out); err != nil {
+			t.Fatalf("body %q: %v", r.body, err)
+		}
+	}
+	return out
+}
+
+func (s *stack) send(method, path string, body any, header http.Header) reply {
+	s.t.Helper()
+	var buf io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		buf = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, s.base+path, buf)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	req.Header = header.Clone()
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return reply{status: resp.StatusCode, body: raw}
+}
+
+func statusText(r reply) string { return strconv.Itoa(r.status) + " " + string(r.body) }
