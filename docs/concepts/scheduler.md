@@ -51,7 +51,7 @@ What happens next depends on how the server stopped:
 
 ## Run the health check now
 
-An Admin can start the `dashboard_health` job from the dashboards list with **Run now**; see [Run now](../use/dashboard-health.md#run-a-check-now).
+An Admin can start the `dashboard_health` job from the dashboards list with **Check now**; see [Check now](../use/dashboard-health.md#run-a-check-now).
 The run takes the job's lease like a scheduled run, and the server records it with a `trigger` of `manual`.
 You can't start any other job by hand.
 When the job already holds a lease, the request records a `job.run` event with the outcome `denied` and the reason `already_running`.

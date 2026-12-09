@@ -1,5 +1,3 @@
-import type { ReactNode } from "react"
-
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 
@@ -13,11 +11,11 @@ import {
 export function SummaryLine({
   summary,
   job,
-  action,
+  showsTime,
 }: {
   summary: HealthSummary | null
   job: HealthJob
-  action?: ReactNode
+  showsTime: boolean
 }) {
   const runProblem = lastRunProblem(job)
   return (
@@ -34,16 +32,15 @@ export function SummaryLine({
         {runProblem === null ? null : (
           <StatusLabel tone={runProblem.tone}>{runProblem.label}</StatusLabel>
         )}
-        {job.running ? (
+        {!showsTime ? null : job.running ? (
           <StatusLabel tone="running">Checking now</StatusLabel>
-        ) : job.last_finished_at === null ? (
+        ) : job.last_finished_at == null ? (
           <span>No check has finished yet</span>
         ) : (
           <span>
             Last checked <RelativeTime iso={job.last_finished_at} />
           </span>
         )}
-        {action}
       </span>
     </div>
   )
