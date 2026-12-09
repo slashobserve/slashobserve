@@ -533,7 +533,10 @@ export function DashboardList({
           min="editor"
           note="Only Editors can see the imported dashboards that are not verified."
         >
-          <RepairQueue folderId={folderId ?? search.folder ?? null} />
+          <RepairQueue
+            folderId={folderId ?? search.folder ?? null}
+            search={search}
+          />
         </RoleGate>
       </>
     )

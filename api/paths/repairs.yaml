@@ -8,6 +8,7 @@ repairs:
       It lists every dashboard, in folders the caller can see, whose latest version has unverified panels or variables or placeholder panels, most recently updated first.
       A dashboard leaves the list once nothing in it fails and it holds no placeholder.
       `repair` is the latest repair the agent was asked for on the dashboard, by anyone, or null.
+      `limit` is 50 by default; `total_count` counts every dashboard the list holds in the folders the caller can see, in `folder_id` when it is set, regardless of the page.
     parameters:
       - name: folder_id
         in: query
@@ -15,17 +16,9 @@ repairs:
         schema:
           type: string
           format: uuid
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 50
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of dashboards to repair.

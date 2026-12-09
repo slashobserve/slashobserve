@@ -42,6 +42,7 @@ type itemJSON struct {
 type listJSON struct {
 	Dashboards []itemJSON `json:"dashboards"`
 	NextCursor *string    `json:"next_cursor"`
+	TotalCount int        `json:"total_count"`
 }
 
 type outcomeJSON struct {
@@ -144,10 +145,26 @@ func TestTheListShowsVisibleDashboardsThatNeedRepair(t *testing.T) {
 	if second := e.list(t, "admin", "?limit=1&cursor="+*first.NextCursor); titles(second) != "Broken" || second.NextCursor != nil {
 		t.Errorf("second page = %+v", second)
 	}
+	if first.TotalCount != 2 {
+		t.Errorf("total_count = %d, want 2 whatever the page", first.TotalCount)
+	}
+	if jumped := e.list(t, "admin", "?limit=1&offset=1"); titles(jumped) != "Broken" || jumped.NextCursor != nil || jumped.TotalCount != 2 {
+		t.Errorf("offset page = %+v", jumped)
+	}
+	if past := e.list(t, "admin", "?limit=1&offset=5"); len(past.Dashboards) != 0 || past.TotalCount != 2 {
+		t.Errorf("page past the end = %+v", past)
+	}
+	if only := e.list(t, "admin", "?folder_id="+e.secret.String()); only.TotalCount != 1 {
+		t.Errorf("folder total_count = %d, want 1", only.TotalCount)
+	}
+	if editor := e.list(t, "editor", ""); editor.TotalCount != 1 {
+		t.Errorf("editor total_count = %d, want 1", editor.TotalCount)
+	}
+	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs?cursor=Zm9v&offset=1", ""), 400, "invalid_request", "use cursor or offset, not both")
 	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs?folder_id="+e.secret.String(), ""), 404, "not_found", "folder not found")
 	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs?folder_id=x", ""), 400, "invalid_request", "folder_id must be a UUID")
 	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs?cursor=%21", ""), 400, "invalid_request", "invalid cursor")
-	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs?limit=101", ""), 400, "invalid_request", "")
+	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs?limit=251", ""), 400, "invalid_request", "")
 	wantError(t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/repairs", ""), 403, "forbidden_role", "")
 }
 

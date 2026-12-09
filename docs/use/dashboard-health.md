@@ -42,6 +42,7 @@ The badge doesn't read the numbers, so a stat past its threshold can sit beside 
 The address keeps the **Problem** choice, as `?kind=KIND_OR_ANY&folder=FOLDER_ID`.
 The Health column still shows every problem of a dashboard under a filter, because the filter chooses dashboards and not problems.
 For Editors, the **Problem** menu also has **Imported, not verified**, at `?kind=imported`, which holds the repair queue of imported dashboards.
+The queue pages like the list, 50 dashboards at a time with a pager under it, and its count covers every dashboard in the queue.
 For more information, see [Repair](switch-from-grafana.md#repair).
 
 A summary line above the list counts the dashboards that are failing, have no data, haven't been opened in 90 days, or have a duplicate title, such as **2 dashboards failing**.

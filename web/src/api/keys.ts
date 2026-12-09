@@ -260,8 +260,8 @@ export const webhookKeys = {
 
 export const repairKeys = {
   all: ["repairs"] as const,
-  list: (folderId: string | null) =>
-    ["repairs", "list", folderId ?? "all"] as const,
+  list: (folderId: string | null, page: number, pageSize: number) =>
+    ["repairs", "list", folderId ?? "all", page, pageSize] as const,
 }
 
 export const healthKeys = {

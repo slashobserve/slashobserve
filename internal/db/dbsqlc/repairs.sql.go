@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countRepairs = `-- name: CountRepairs :one
+SELECT count(*)
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
+CROSS JOIN LATERAL (
+  SELECT
+    CASE WHEN jsonb_typeof(v.unverified -> 'panels') = 'array' THEN jsonb_array_length(v.unverified -> 'panels') ELSE 0 END AS unverified_panels,
+    CASE WHEN jsonb_typeof(v.unverified -> 'variables') = 'array' THEN jsonb_array_length(v.unverified -> 'variables') ELSE 0 END AS unverified_variables,
+    (SELECT count(*) FROM jsonb_path_query(v.spec, 'lax $.panels[*] ? (@.type == "placeholder")'))
+      + (SELECT count(*) FROM jsonb_path_query(v.spec, 'lax $.panels[*].panels[*] ? (@.type == "placeholder")')) AS placeholder_panels
+) c
+WHERE d.folder_id = ANY($1::uuid[])
+  AND ($2::uuid IS NULL OR d.folder_id = $2::uuid)
+  AND c.unverified_panels + c.unverified_variables + c.placeholder_panels > 0
+  AND NOT EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)
+`
+
+type CountRepairsParams struct {
+	Folders []pgtype.UUID
+	Folder  pgtype.UUID
+}
+
+func (q *Queries) CountRepairs(ctx context.Context, arg CountRepairsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRepairs, arg.Folders, arg.Folder)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const listRepairs = `-- name: ListRepairs :many
 SELECT d.id, d.title, d.updated_at, d.folder_id,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal,
@@ -44,7 +73,7 @@ WHERE d.folder_id = ANY($2::uuid[])
   AND ($4::timestamptz IS NULL
     OR (d.updated_at, d.id) < ($4::timestamptz, $5::uuid))
 ORDER BY d.updated_at DESC, d.id DESC
-LIMIT $6
+LIMIT $7 OFFSET $6
 `
 
 type ListRepairsParams struct {
@@ -53,6 +82,7 @@ type ListRepairsParams struct {
 	Folder          pgtype.UUID
 	CursorUpdatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -80,6 +110,7 @@ func (q *Queries) ListRepairs(ctx context.Context, arg ListRepairsParams) ([]Lis
 		arg.Folder,
 		arg.CursorUpdatedAt,
 		arg.CursorID,
+		arg.RowOffset,
 		arg.RowLimit,
 	)
 	if err != nil {

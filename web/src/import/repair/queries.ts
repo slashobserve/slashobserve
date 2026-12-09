@@ -1,5 +1,5 @@
 import {
-  infiniteQueryOptions,
+  queryOptions,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
@@ -7,7 +7,6 @@ import {
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { repairKeys } from "@/api/keys"
-import { noCursor } from "@/lib/paging"
 import type { components } from "@/api/schema.gen"
 
 import { anyActive } from "./repair-state"
@@ -16,33 +15,31 @@ export type RepairsQueued = components["schemas"]["RepairsQueued"]
 type RepairTarget =
   { dashboardId: string } | { all: true; folderId: string | null }
 
-const pageSize = 50
 const pollMs = 5000
 
-export function repairsQuery(folderId: string | null) {
-  return infiniteQueryOptions({
-    queryKey: repairKeys.list(folderId),
-    queryFn: ({ pageParam, signal }) =>
+export function repairsQuery(
+  folderId: string | null,
+  page: number,
+  pageSize: number
+) {
+  return queryOptions({
+    queryKey: repairKeys.list(folderId, page, pageSize),
+    queryFn: ({ signal }) =>
       api
         .GET("/repairs", {
           params: {
             query: {
               limit: pageSize,
-              ...(pageParam === undefined ? {} : { cursor: pageParam }),
+              offset: (page - 1) * pageSize,
               ...(folderId === null ? {} : { folder_id: folderId }),
             },
           },
           signal,
         })
         .then(unwrap),
-    initialPageParam: noCursor,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    placeholderData: (previous) => previous,
     refetchInterval: (query) =>
-      anyActive(
-        query.state.data?.pages.flatMap((page) => page.dashboards) ?? []
-      )
-        ? pollMs
-        : false,
+      anyActive(query.state.data?.dashboards ?? []) ? pollMs : false,
   })
 }
 

@@ -10503,15 +10503,16 @@ components:
     RepairList:
       type: object
       additionalProperties: false
-      required: [dashboards, next_cursor]
+      required: [dashboards, next_cursor, total_count]
       properties:
         dashboards:
           type: array
           items:
             $ref: "#/components/schemas/RepairItem"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     RepairItem:
       type: object
       additionalProperties: false

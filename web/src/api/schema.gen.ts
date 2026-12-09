@@ -5063,7 +5063,7 @@ export interface paths {
         };
         /**
          * List dashboards whose latest version still has failing or placeholder panels.
-         * @description Editors and Admins can call this endpoint. It lists every dashboard, in folders the caller can see, whose latest version has unverified panels or variables or placeholder panels, most recently updated first. A dashboard leaves the list once nothing in it fails and it holds no placeholder. `repair` is the latest repair the agent was asked for on the dashboard, by anyone, or null.
+         * @description Editors and Admins can call this endpoint. It lists every dashboard, in folders the caller can see, whose latest version has unverified panels or variables or placeholder panels, most recently updated first. A dashboard leaves the list once nothing in it fails and it holds no placeholder. `repair` is the latest repair the agent was asked for on the dashboard, by anyone, or null. `limit` is 50 by default; `total_count` counts every dashboard the list holds in the folders the caller can see, in `folder_id` when it is set, regardless of the page.
          */
         get: operations["listRepairs"];
         put?: never;
@@ -10850,7 +10850,8 @@ export interface components {
         };
         RepairList: {
             dashboards: components["schemas"]["RepairItem"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         RepairItem: {
             /** Format: uuid */
@@ -24699,8 +24700,12 @@ export interface operations {
             query?: {
                 /** @description Only dashboards in this folder; a folder the caller cannot see answers 404 `not_found`. */
                 folder_id?: string;
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;

@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
+import type { ListSearch } from "@/dashboards/list-filters"
 import { fixture } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 import {
@@ -925,8 +926,8 @@ describe("repair queue rules", () => {
 })
 
 describe("Repair queue", () => {
-  function queue(routes: Routes = {}) {
-    return renderPage(<RepairQueue folderId="f1" />, {
+  function queue(routes: Routes = {}, search: ListSearch = {}) {
+    return renderPage(<RepairQueue folderId="f1" search={search} />, {
       routes: {
         "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
         "GET /repairs": {
@@ -941,6 +942,7 @@ describe("Repair queue", () => {
             }),
           ],
           next_cursor: null,
+          total_count: 2,
         },
         ...routes,
       },
@@ -1031,7 +1033,7 @@ describe("Repair queue", () => {
 
   it.each([
     [
-      { dashboards: [], next_cursor: null },
+      { dashboards: [], next_cursor: null, total_count: 0 },
       "No imported dashboard has failing panels or placeholders.",
     ],
     [problem(500, "internal"), "Could not load the repair queue"],
@@ -1040,19 +1042,38 @@ describe("Repair queue", () => {
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
 
-  it("shows more of the queue", async () => {
-    const { user } = queue({
-      "GET /repairs": (request: { search: URLSearchParams }) =>
-        request.search.get("cursor") === null
-          ? { dashboards: [repairItem({})], next_cursor: "c2" }
-          : {
-              dashboards: [repairItem({ id: "d3", title: "Search" })],
-              next_cursor: null,
-            },
-    })
-    await user.click(await screen.findByRole("button", { name: "Show more" }))
+  it("pages the queue by offset and counts every dashboard", async () => {
+    const { calls } = queue(
+      {
+        "GET /repairs": {
+          dashboards: [repairItem({ id: "d3", title: "Search" })],
+          next_cursor: null,
+          total_count: 130,
+        },
+      },
+      { page: 3 }
+    )
     expect(
       await screen.findByRole("link", { name: "Search" })
     ).toBeInTheDocument()
+    expect(
+      Object.fromEntries(calls("GET", "/repairs")[0]?.search ?? [])
+    ).toMatchObject({ limit: "50", offset: "100", folder_id: "f1" })
+    expect(screen.getByText("101-130 of 130 dashboards")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("page=2")
+    )
+  })
+
+  it("says when a page has no dashboards and links to the last one", async () => {
+    queue(
+      {
+        "GET /repairs": { dashboards: [], next_cursor: null, total_count: 60 },
+      },
+      { page: 9 }
+    )
+    expect(await screen.findByText("Page 9 has no rows.")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Go to page 2" })).toBeVisible()
   })
 })

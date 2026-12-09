@@ -61,8 +61,7 @@ func New(d Deps) *Service {
 
 type ListParams struct {
 	FolderID pgtype.UUID
-	Cursor   string
-	Limit    int
+	Page     httpapi.PageRequest
 }
 
 type Item struct {
@@ -82,6 +81,7 @@ type Repair struct {
 type Page struct {
 	Items      []Item
 	NextCursor string
+	Total      int
 }
 
 type Target struct {
@@ -107,17 +107,21 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) (Pa
 	if err := checkFolder(levels, p.FolderID); err != nil {
 		return Page{}, err
 	}
-	cursor, ok := httpapi.DecodeTimeCursor(p.Cursor)
+	cursor, ok := httpapi.DecodeTimeCursor(p.Page.Cursor)
 	if !ok {
 		return Page{}, ErrInvalidCursor
 	}
-	rows, err := s.rows(ctx, levels, p.FolderID, cursor, p.Limit+1)
+	rows, err := s.rows(ctx, levels, p.FolderID, cursor, p.Page.Limit+1, p.Page.Offset)
 	if err != nil {
 		return Page{}, err
 	}
-	page := Page{Items: make([]Item, 0, min(len(rows), p.Limit))}
-	if len(rows) > p.Limit {
-		rows = rows[:p.Limit]
+	total, err := s.db.Queries().CountRepairs(ctx, dbsqlc.CountRepairsParams{Folders: levels.Visible(), Folder: p.FolderID})
+	if err != nil {
+		return Page{}, fmt.Errorf("count repairs: %w", err)
+	}
+	page := Page{Items: make([]Item, 0, min(len(rows), p.Page.Limit)), Total: int(total)}
+	if len(rows) > p.Page.Limit {
+		rows = rows[:p.Page.Limit]
 		last := rows[len(rows)-1]
 		page.NextCursor = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
 	}
@@ -144,7 +148,7 @@ func (s *Service) Request(ctx context.Context, by auth.Principal, t Target) (Out
 	}
 	var cursor *httpapi.TimeCursor
 	for {
-		rows, err := s.rows(ctx, batch.Levels, t.FolderID, cursor, walkPageSize)
+		rows, err := s.rows(ctx, batch.Levels, t.FolderID, cursor, walkPageSize, 0)
 		if err != nil {
 			return Outcome{}, err
 		}
@@ -191,8 +195,8 @@ func checkFolder(levels folders.Levels, folder pgtype.UUID) error {
 	return nil
 }
 
-func (s *Service) rows(ctx context.Context, levels folders.Levels, folder pgtype.UUID, cursor *httpapi.TimeCursor, limit int) ([]dbsqlc.ListRepairsRow, error) {
-	params := dbsqlc.ListRepairsParams{RepairPrompt: Prompt, Folders: levels.Visible(), Folder: folder, RowLimit: httpapi.Int32(limit)}
+func (s *Service) rows(ctx context.Context, levels folders.Levels, folder pgtype.UUID, cursor *httpapi.TimeCursor, limit, offset int) ([]dbsqlc.ListRepairsRow, error) {
+	params := dbsqlc.ListRepairsParams{RepairPrompt: Prompt, Folders: levels.Visible(), Folder: folder, RowLimit: httpapi.Int32(limit), RowOffset: httpapi.Int32(offset)}
 	if cursor != nil {
 		params.CursorUpdatedAt = pgtype.Timestamptz{Time: cursor.Time, Valid: true}
 		params.CursorID = cursor.ID
