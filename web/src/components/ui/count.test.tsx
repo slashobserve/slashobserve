@@ -41,39 +41,27 @@ describe("Count", () => {
     expect(counted().className).not.toContain("bg-background")
   })
 
-  it("sits after its label inline and on the icon's top corner as an overlay", () => {
-    const { rerender } = render(<Count value={5} />)
+  it("sits after its label with a 6px gap", () => {
+    render(<Count value={5} />)
     expect(counted().className).toContain("ml-1.5")
     expect(counted().className).not.toContain("absolute")
-    expect(counted()).not.toHaveAttribute("aria-hidden")
-    rerender(<Count value={5} placement="overlay" />)
-    expect(counted().className).toContain("absolute")
-    expect(counted().className).toContain("-top-1.5")
-    expect(counted().className).toContain("left-2")
-    expect(counted().className).toContain("ring-2")
-    expect(counted().className).toContain("ring-background")
-    expect(counted()).toHaveAttribute("aria-hidden", "true")
   })
 
-  it("caps an overlay at 9+ and groups thousands inline", () => {
-    const { rerender } = render(<Count value={9} placement="overlay" />)
-    expect(counted()).toHaveTextContent("9")
-    rerender(<Count value={10} placement="overlay" />)
-    expect(counted()).toHaveTextContent("9+")
+  it("caps at the given number, groups thousands and marks more", () => {
+    const { rerender } = render(<Count value={99} cap={99} />)
+    expect(counted()).toHaveTextContent("99")
+    rerender(<Count value={100} cap={99} />)
+    expect(counted()).toHaveTextContent("99+")
     rerender(<Count value={71996} />)
     expect(counted()).toHaveTextContent("71,996")
     rerender(<Count value={500} more />)
     expect(counted()).toHaveTextContent("500+")
   })
 
-  it("shows zero for a neutral inline count and hides it for unread and overlay", () => {
+  it("shows zero for a neutral count and hides it for unread", () => {
     const { container, rerender } = render(<Count value={0} />)
     expect(container).toHaveTextContent("0")
     rerender(<Count value={0} tone="unread" />)
-    expect(container).toBeEmptyDOMElement()
-    rerender(<Count value={0} placement="overlay" />)
-    expect(container).toBeEmptyDOMElement()
-    rerender(<Count value={0} tone="unread" placement="overlay" />)
     expect(container).toBeEmptyDOMElement()
   })
 })

@@ -29,7 +29,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Pages have no description under the title; the pages where access or side effects are not obvious have an info button beside it.
 - **Create dashboard** also offers **Import from Grafana**.
 - Tabs and segmented switches share one look, with inner corners that follow the track's, and icon-only buttons have no border.
-- The inbox bell's count shows up to 9+ and stays inside the button.
+- The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
 
 ### Fixed

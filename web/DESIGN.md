@@ -817,8 +817,8 @@ No shadows, no bounce.
   - The tone `neutral` (`count`) is for totals: `surface-muted` fill and `on-surface-muted` text. Inside a selected tab, chip or toggle, whose own fill is also `surface-muted`, it takes the `surface` fill and a `border` edge so it keeps its shape.
   - The tone `unread` (`unread-badge`) is for things waiting on the person.
   - Inline, it follows its label with a 6px gap and is centred on the label's line.
-  - As an overlay on an icon button, it sits above and to the right of the icon, its bottom-left corner 4px inside the icon's top-right corner and not the button's, so the glyph stays readable at two digits, behind a 2px ring in the `surface` colour, and it caps at `99+`.
-  - Filter tabs show `0` so the set of filters never shifts. Unread and overlay counts hide at zero. A heading count hides at zero and the empty state speaks instead. One column never mixes `0` and `None`.
+  - On an icon button it sits beside the icon inside the button, never over it: the button grows to fit the glyph and the count, keeps its height, and is the square icon button again at zero. The inbox bell caps at `99+`.
+  - Filter tabs show `0` so the set of filters never shifts. An unread count hides at zero. A heading count hides at zero and the empty state speaks instead. One column never mixes `0` and `None`.
   - A measurement stays text: "71,996" lines, "N views in 30 days", "6 of 8". Numbers over 999 take thousands separators through `countText`. Pins on a canvas mark an author and are not counts.
 - **Status.** `status-success`, `status-warning` and `status-error`, always with an icon and a word. The icon and the text share a baseline, so a status label lines up with the text beside it. A message that wraps keeps its icon on the first line, and one longer than its cell ends in an ellipsis.
 - **Popups.** Select, Combobox, DropdownMenu and Popover share `src/components/ui/popup.ts`.

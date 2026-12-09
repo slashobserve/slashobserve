@@ -88,7 +88,7 @@ export function subNavState(
   }
 }
 
-const unreadLabelCap = 99
+export const unreadLabelCap = 99
 
 export function unreadBadge(count: number | null): string | null {
   if (count === null || count <= 0) return null
