@@ -405,7 +405,7 @@ describe("logs page problems", () => {
     [{}, /not a logs datasource|could not be found|No logs datasource/i],
   ])("explains a page with nothing to show (%#)", async (routes, text) => {
     open("/logs/missing", routes, appAdmin)
-    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0)
   })
 })
 

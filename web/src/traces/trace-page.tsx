@@ -41,7 +41,7 @@ import { useElementSize } from "@/lib/use-element-size"
 import { currentTraceOrigin } from "@/traces/trace-origin"
 import { SidePanel } from "@/shell/side-panel"
 import { TopRowActions } from "@/shell/top-row-actions"
-import { TopRowTitle } from "@/shell/top-row-title"
+import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 import { foldGroups, foldThreshold } from "@/panels/traces/fold"
 import {
   criticalPath,
@@ -123,11 +123,6 @@ function InvalidTraceId() {
   useDocumentTitle("Trace - SlashObserve")
   return (
     <>
-      <TopRowTitle>
-        <span aria-current="page" className="min-w-0 truncate font-medium">
-          Trace
-        </span>
-      </TopRowTitle>
       <PageHeader title="Trace" />
       <p className="text-[13px] text-muted-foreground">
         This is not a trace id. A trace id has 16 or 32 hexadecimal characters.
@@ -241,7 +236,7 @@ function TraceHeader({
             </span>
           </>
         ) : null}
-        <span aria-current="page" className="min-w-16 truncate font-medium">
+        <span aria-current="page" className={cn(topRowTitleClass, "min-w-16")}>
           {title || "Trace"}
         </span>
       </TopRowTitle>

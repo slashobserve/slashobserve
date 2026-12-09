@@ -14,7 +14,7 @@ import { observeRequestQuery, useObserveRequest } from "@/observe/queries"
 import { privateChatText, runWords } from "@/observe/run-words"
 import { PhoneHeader } from "@/shell/phone-header"
 import { TopRowActions } from "@/shell/top-row-actions"
-import { TopRowTitle } from "@/shell/top-row-title"
+import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 
 import {
   headerShare,
@@ -51,7 +51,7 @@ function BenchHeader({
   return (
     <>
       <TopRowTitle>
-        <span aria-current="page" className="min-w-0 truncate font-medium">
+        <span aria-current="page" className={topRowTitleClass}>
           {title}
         </span>
       </TopRowTitle>

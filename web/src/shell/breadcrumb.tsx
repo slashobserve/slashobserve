@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react"
 
 import { titleCutCrumb } from "./crumb-title"
 import { useCrumbs } from "./crumbs"
+import { topRowTitleClass } from "./top-row-title"
 
 export function Breadcrumb({
   setTitleHost,
@@ -30,7 +31,7 @@ export function Breadcrumb({
     <nav
       ref={nav}
       aria-label="Breadcrumb"
-      className="flex min-w-0 items-center gap-2 text-[13px]"
+      className="flex min-w-0 items-center gap-2 text-[13px] has-[[data-slot=top-row-title]:not(:empty)]:[&>[data-slot=crumb-current]]:hidden"
     >
       {crumbs.map((crumb, index) =>
         index === last && !pageTitle ? (
@@ -38,7 +39,8 @@ export function Breadcrumb({
             key={crumb.label}
             title={crumb.label}
             aria-current="page"
-            className="min-w-0 truncate font-medium"
+            data-slot="crumb-current"
+            className={topRowTitleClass}
           >
             {crumb.label}
           </span>
@@ -62,7 +64,11 @@ export function Breadcrumb({
           </span>
         )
       )}
-      {pageTitle ? <span ref={setTitleHost} className="contents" /> : null}
+      <span
+        ref={setTitleHost}
+        data-slot="top-row-title"
+        className="flex min-w-0 items-center gap-1.5 empty:hidden"
+      />
     </nav>
   )
 }

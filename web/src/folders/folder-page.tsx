@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { DashboardList } from "@/dashboards/dashboard-list"
 import type { ListSearch } from "@/dashboards/list-filters"
 import { useDocumentTitle } from "@/lib/document-title"
-import { TopRowTitle } from "@/shell/top-row-title"
+import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 import { cn } from "@/lib/utils"
 import { SidePanel } from "@/shell/side-panel"
 
@@ -52,7 +52,7 @@ export function FolderPage({
 
   const crumb = (
     <TopRowTitle>
-      <span aria-current="page" className="min-w-0 truncate font-medium">
+      <span aria-current="page" className={topRowTitleClass}>
         {name}
       </span>
     </TopRowTitle>
@@ -78,9 +78,11 @@ export function FolderPage({
 
   return (
     <>
-      {crumb}
       {folder === undefined ? (
-        <Skeleton className="mb-4 h-12 w-64 max-w-full" />
+        <>
+          {crumb}
+          <Skeleton className="mb-4 h-12 w-64 max-w-full" />
+        </>
       ) : (
         <PageHeader
           headingId={headingId}
