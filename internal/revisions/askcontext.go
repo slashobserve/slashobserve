@@ -180,6 +180,8 @@ func (s *Service) checkRef(ctx context.Context, by auth.Principal, ref ContextRe
 		return s.checkPersonRef(ctx, by, ref)
 	case ContextAgent:
 		return s.checkAgentRef(ctx, by, ref)
+	case ContextService:
+		return s.checkServiceRef(ctx, by, ref)
 	}
 	object, err := objectRefOf(ref)
 	if err != nil {
@@ -212,16 +214,6 @@ func objectRefOf(ref ContextRef) (objects.Ref, error) {
 	case ContextDatasource:
 		uid, err := contextDatasource(ref.ID)
 		return objects.Ref{Kind: ref.Kind, ID: uid}, err
-	case ContextService:
-		names, err := checkNames("context service", []string{ref.ID}, 1)
-		if err != nil {
-			return objects.Ref{}, err
-		}
-		out := objects.Ref{Kind: ref.Kind, ID: names[0]}
-		if ref.ParentID != "" {
-			out.Parent, err = contextDatasource(ref.ParentID)
-		}
-		return out, err
 	}
 	return objects.Ref{}, refused("context: kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent")
 }
@@ -247,6 +239,22 @@ func contextUUID(ref ContextRef, id string) (pgtype.UUID, error) {
 		return pgtype.UUID{}, refused("context: %s id must be a UUID", strings.ReplaceAll(ref.Kind, "_", " "))
 	}
 	return parsed, nil
+}
+
+func (s *Service) checkServiceRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
+	names, err := checkNames("context service", []string{ref.ID}, 1)
+	if err != nil {
+		return ContextRef{}, err
+	}
+	out := ContextRef{Kind: ref.Kind, ID: names[0], Name: names[0]}
+	if ref.ParentID != "" {
+		parent, err := s.checkDatasources(ctx, by, []string{ref.ParentID})
+		if err != nil {
+			return ContextRef{}, errLeftOut
+		}
+		out.ParentID = parent[0]
+	}
+	return out, nil
 }
 
 func (s *Service) checkPersonRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {

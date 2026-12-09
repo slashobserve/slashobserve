@@ -25,13 +25,12 @@ func TestAnAskResolvesItsContextThroughTheServersObjectKinds(t *testing.T) {
 	started := runOf(s.want(ada, "POST", "/observe", map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash, "context": []any{
 		map[string]any{"kind": "panel", "id": "notes", "parent_id": dash},
 		map[string]any{"kind": "datasource", "id": "prom"},
-		map[string]any{"kind": "service", "id": "checkout"},
 		map[string]any{"kind": "service", "id": "checkout", "parent_id": "prom"},
 		map[string]any{"kind": "dashboard", "id": "0190a5c0-0000-7000-8000-00000000abcd"},
 		map[string]any{"kind": "datasource", "id": "vault"},
 	}}, 202))
-	if dropped := num(started["context_dropped"]); dropped != 3 {
-		t.Errorf("context_dropped = %d, want the unknown dashboard, the Admins-only datasource and the service its unreachable datasource cannot list", dropped)
+	if dropped := num(started["context_dropped"]); dropped != 2 {
+		t.Errorf("context_dropped = %d, want the unknown dashboard and the Admins-only datasource", dropped)
 	}
 	var kept []string
 	for _, raw := range started["context"].([]any) {
@@ -39,7 +38,7 @@ func TestAnAskResolvesItsContextThroughTheServersObjectKinds(t *testing.T) {
 		parent, _ := ref["parent_id"].(string)
 		kept = append(kept, ref["kind"].(string)+" "+ref["id"].(string)+" "+parent+" "+ref["name"].(string))
 	}
-	want := []string{"panel notes " + dash + " Notes", "datasource prom  prom", "service checkout  checkout"}
+	want := []string{"panel notes " + dash + " Notes", "datasource prom  prom", "service checkout prom checkout"}
 	if strings.Join(kept, "|") != strings.Join(want, "|") {
 		t.Errorf("context = %q, want %q", kept, want)
 	}

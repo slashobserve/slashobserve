@@ -36,7 +36,6 @@ func contextObjects(s *Service) *objects.Registry {
 		contextObject{ContextObservation, s.observationCard},
 		contextObject{ContextSavedSearch, s.savedSearchCard},
 		contextObject{ContextDatasource, s.datasourceCard},
-		contextObject{ContextService, s.serviceCard},
 	)
 }
 
@@ -128,11 +127,4 @@ func (s *Service) datasourceCard(ctx context.Context, by auth.Principal, ref obj
 		return objects.Card{}, objects.ErrNotFound
 	}
 	return objects.Card{Ref: ref, Title: "Datasource " + ref.ID}, nil
-}
-
-func (s *Service) serviceCard(ctx context.Context, by auth.Principal, ref objects.Ref) (objects.Card, error) {
-	if ref.Parent != "" && !s.readableDatasource(ctx, by, ref.Parent) {
-		return objects.Card{}, objects.ErrNotFound
-	}
-	return objects.Card{Ref: ref, Title: ref.ID}, nil
 }
