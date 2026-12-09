@@ -27,6 +27,8 @@ import type { TraceRow } from "./trace-rows"
 
 const skeletonRows = [0, 1, 2]
 const heading = "What is different about the selected traces"
+const unfilterableReason =
+  "This source cannot narrow the search by this attribute."
 
 function ShareBar({ share, className }: { share: number; className: string }) {
   return (
@@ -98,7 +100,19 @@ function DifferenceRow({
         >
           Filter
         </Button>
-      ) : null}
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          disabled
+          focusableWhenDisabled
+          title={unfilterableReason}
+          aria-label={`Filter the search to ${attributeKey(difference.attribute)} = ${difference.value}. ${unfilterableReason}`}
+        >
+          Filter
+        </Button>
+      )}
     </li>
   )
 }
