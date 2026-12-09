@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -187,23 +188,23 @@ func TestRestrictedTitlesAreListedLeftOutOrRefusedByTheRunsAudience(t *testing.T
 	for _, tc := range []struct {
 		run            Run
 		inRun, include bool
-		want           titleRule
+		want           objects.TitleRule
 	}{
-		{Run{}, false, true, listEveryTitle},
-		{everyoneReads, true, true, refuseRestrictedTitles},
-		{everyoneReads, true, false, listEveryTitle},
-		{adminsRead, true, true, listRestrictedTitles},
-		{adminsRead, true, false, leaveOutRestrictedTitles},
+		{Run{}, false, true, objects.ListEveryTitle},
+		{everyoneReads, true, true, objects.RefuseRestrictedTitles},
+		{everyoneReads, true, false, objects.ListEveryTitle},
+		{adminsRead, true, true, objects.ListRestrictedTitles},
+		{adminsRead, true, false, objects.LeaveOutRestrictedTitles},
 	} {
-		if got := titleRuleFor(tc.run, tc.inRun, tc.include); got != tc.want {
-			t.Errorf("titleRuleFor(%+v, %v, %v) = %v", tc.run.Access, tc.inRun, tc.include, got)
+		if got := readerOf(tc.run, tc.inRun).TitleRule(tc.include); got != tc.want {
+			t.Errorf("readerOf(%+v, %v).TitleRule(%v) = %v", tc.run.Access, tc.inRun, tc.include, got)
 		}
 	}
 
 	restricted, written, open := uuidOf(t, sweepID), uuidOf(t, "00000000-0000-0000-0000-000000000002"), uuidOf(t, "00000000-0000-0000-0000-000000000003")
 	run := adminsRead
 	run.DashboardID, run.WriteFolders = "d", []pgtype.UUID{written}
-	leave := &restrictedTitles{rule: leaveOutRestrictedTitles, run: run, adminsOnly: map[pgtype.UUID]bool{restricted: true, written: true}, builtIn: map[string]bool{"b": true}}
+	leave := &restrictedTitles{rule: objects.LeaveOutRestrictedTitles, run: run, adminsOnly: map[pgtype.UUID]bool{restricted: true, written: true}, builtIn: map[string]bool{"b": true}}
 	kept := []bool{leave.keep(restricted, "x"), leave.keep(restricted, "d"), leave.keep(restricted, "b"), leave.keep(written, "x"), leave.keep(open, "x"), leave.keepIn(sweepID, "y"), leave.keepAdminsOnly()}
 	if fmt.Sprint(kept) != "[false true true true true false false]" || leave.leftOut != 3 || leave.listed {
 		t.Errorf("leave out kept %v, left out %d", kept, leave.leftOut)
@@ -214,7 +215,7 @@ func TestRestrictedTitlesAreListedLeftOutOrRefusedByTheRunsAudience(t *testing.T
 	}
 
 	ctx, read := datasource.NotingRestrictedReads(datasource.WithAccess(context.Background(), adminsRead.Access))
-	list := &restrictedTitles{rule: listRestrictedTitles, adminsOnly: leave.adminsOnly}
+	list := &restrictedTitles{rule: objects.ListRestrictedTitles, adminsOnly: leave.adminsOnly}
 	list.holds(ctx, open.String())
 	if !list.keep(restricted, "x") || !list.keepAdminsOnly() || read() {
 		t.Error("listing restricted titles keeps them and notes nothing until done")
@@ -236,7 +237,7 @@ func TestRestrictedTitlesAreListedLeftOutOrRefusedByTheRunsAudience(t *testing.T
 	if _, res, ok, err := r.restrictedTitles(inRun(everyoneReads), true); ok || err != nil || !strings.HasPrefix(messageOf(res), "include_restricted is refused here.") {
 		t.Errorf("refused = %+v %v", res, err)
 	}
-	if got, _, ok, err := r.restrictedTitles(context.Background(), true); !ok || err != nil || got.rule != listEveryTitle {
+	if got, _, ok, err := r.restrictedTitles(context.Background(), true); !ok || err != nil || got.rule != objects.ListEveryTitle {
 		t.Errorf("outside a run = %+v %v", got, err)
 	}
 	if _, _, _, err := r.restrictedTitles(inRun(adminsRead), false); !errors.Is(err, errFoldersNotConfigured) {
