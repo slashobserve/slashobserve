@@ -286,7 +286,7 @@ func cmpOrUnknown(version string) string {
 }
 
 func listDatasources(ctx context.Context, c *client) ([]datasourceEntry, error) {
-	data, err := c.get(ctx, "datasources", nil)
+	data, err := c.getEveryPage(ctx, "datasources")
 	if err != nil {
 		return nil, err
 	}

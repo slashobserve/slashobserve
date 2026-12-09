@@ -129,9 +129,9 @@ func TestTeamsAndPeople(t *testing.T) {
 	teamOut := tab("ID\t"+id1, "Members\tAda, bo@example.com")
 	invite := `{"id":"` + id2 + `","email":"new@example.com","role":"viewer","invited_by":"Ada","created_at":"` + at1 + `","sign_in_url":"{server}/login"}`
 	runCases(t, []cliCase{
-		{name: "teams list prints the teams", args: []string{"teams", "list"}, calls: []call{{req: "GET teams", reply: `{"teams":[` + team + `]}`}}, out: tab("ID\tNAME\tMEMBERS\tPEOPLE", id1+"\tSRE\t2\tAda, bo@example.com")},
-		{name: "teams list says when there are none", args: []string{"teams", "list"}, calls: []call{{req: "GET teams", reply: `{"teams":[]}`}}, err: "No teams yet\n"},
-		{name: "teams list reports a failing read", args: []string{"teams", "list"}, calls: []call{{req: "GET teams", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
+		{name: "teams list prints the teams", args: []string{"teams", "list"}, calls: []call{{req: "GET teams?limit=250", reply: `{"teams":[` + team + `]}`}}, out: tab("ID\tNAME\tMEMBERS\tPEOPLE", id1+"\tSRE\t2\tAda, bo@example.com")},
+		{name: "teams list says when there are none", args: []string{"teams", "list"}, calls: []call{{req: "GET teams?limit=250", reply: `{"teams":[]}`}}, err: "No teams yet\n"},
+		{name: "teams list reports a failing read", args: []string{"teams", "list"}, calls: []call{{req: "GET teams?limit=250", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
 		{name: "teams create creates one", args: []string{"teams", "create", "SRE"}, calls: []call{{req: "POST teams", body: `{"name":"SRE"}`, status: 201, reply: team}}, out: "Created team SRE\n" + teamOut},
 		{name: "teams create --json prints the body", args: []string{"--json", "teams", "create", "SRE"}, calls: []call{{req: "POST teams", body: `{"name":"SRE"}`, status: 201, reply: team}}, out: "{reply:0}\n"},
 		{name: "teams create reports a conflict", args: []string{"teams", "create", "SRE"}, calls: []call{{req: "POST teams", body: `{"name":"SRE"}`, status: 409, reply: `{"error":"taken","code":"conflict"}`}}, code: 1, err: "taken (conflict)\n"},

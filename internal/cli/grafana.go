@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"time"
 
@@ -134,7 +133,7 @@ func (a *app) runGrafanaImport(cmd *cobra.Command, args []string) error {
 }
 
 func listGrafanaFolders(ctx context.Context, c *client, out *output, connID string) error {
-	data, err := c.getPages(ctx, "grafana/"+connID+"/folders", url.Values{"limit": {strconv.Itoa(maxGrafanaFolderPage)}}, true)
+	data, err := c.getEveryPage(ctx, "grafana/"+connID+"/folders")
 	if err != nil {
 		return err
 	}

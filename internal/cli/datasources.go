@@ -124,7 +124,7 @@ func (a *app) datasourcesRecheckCommand() *cobra.Command {
 }
 
 func (a *app) runDatasourcesList(cmd *cobra.Command, _ []string) error {
-	data, err := a.fetch(cmd.Context(), "datasources", nil)
+	data, err := a.fetchEveryPage(cmd.Context(), "datasources")
 	if err != nil {
 		return err
 	}

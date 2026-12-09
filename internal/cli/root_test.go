@@ -173,7 +173,7 @@ func TestDoctor(t *testing.T) {
 	instance := func(version string) call {
 		return call{req: "GET instance", reply: `{"version":"` + version + `"}`}
 	}
-	datasources := call{req: "GET datasources", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true},{"uid":"loki","type":"loki","healthy":false,"message":"down","detail":"dial"}]}`}
+	datasources := call{req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true},{"uid":"loki","type":"loki","healthy":false,"message":"down","detail":"dial"}]}`}
 	agent := call{req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1","m2"],"effort":"high"}`}
 	skipped := []string{"key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t"}
 	runCases(t, []cliCase{
@@ -189,7 +189,7 @@ func TestDoctor(t *testing.T) {
 		{
 			name:  "doctor --json prints the report",
 			args:  []string{"doctor", "--json"},
-			calls: []call{ready, me("admin"), {req: "GET instance", status: 500, reply: `{"error":"x","code":"internal"}`}, {req: "GET datasources", reply: `{"datasources":[]}`}, {req: "GET agent", reply: `{"available":false}`}},
+			calls: []call{ready, me("admin"), {req: "GET instance", status: 500, reply: `{"error":"x","code":"internal"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[]}`}, {req: "GET agent", reply: `{"available":false}`}},
 			out:   `{"ok":false,"checks":[{"check":"server","status":"ok","detail":"{server} is ready"},{"check":"key","status":"ok","detail":"Bot (service_account)"},{"check":"role","status":"ok","detail":"admin"},{"check":"version","status":"fail","detail":"x (internal)"},{"check":"datasource","status":"warn","detail":"no datasources are configured"},{"check":"model","status":"fail","detail":"no model is configured; prompts cannot run"}]}` + "\n",
 			code:  1,
 			err:   `{"error":"2 checks failed","code":"failed"}` + "\n",
@@ -197,7 +197,7 @@ func TestDoctor(t *testing.T) {
 		{
 			name:  "doctor warns when the versions differ and passes on failing reads",
 			args:  []string{"doctor"},
-			calls: []call{ready, me("editor"), instance(""), {req: "GET datasources", reply: `{"x":1}`, loose: true}, {req: "GET agent", reply: `[]`, loose: true}},
+			calls: []call{ready, me("editor"), instance(""), {req: "GET datasources?limit=250", reply: `{"x":1}`, loose: true}, {req: "GET agent", reply: `[]`, loose: true}},
 			out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\teditor", "version\tok\tCLI test, server unknown",
 				"datasource\twarn\tno datasources are configured", "model\tfail\tthe server sent a response the CLI cannot read; check that the CLI and the server versions match"),
 			code: 1,
@@ -223,7 +223,7 @@ func TestDoctorComparesReleaseVersions(t *testing.T) {
 		{req: "GET /readyz", reply: `{}`, loose: true},
 		{req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`},
 		{req: "GET instance", reply: `{"version":"v1.3.0"}`},
-		{req: "GET datasources", status: 500, reply: `{"error":"down","code":"internal"}`},
+		{req: "GET datasources?limit=250", status: 500, reply: `{"error":"down","code":"internal"}`},
 		{req: "GET agent", reply: `{"available":true,"model":"m1"}`},
 	})
 	var stdout, stderr bytes.Buffer

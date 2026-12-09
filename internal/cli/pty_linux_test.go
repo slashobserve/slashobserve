@@ -157,7 +157,7 @@ func TestAnInterruptStopsTheWait(t *testing.T) {
 			name: "for the services of every datasource",
 			args: []string{"--json", "datasources", "services"},
 			calls: []call{
-				{req: "GET datasources", reply: `{"datasources":[{"uid":"loki","type":"loki"}]}`},
+				{req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"loki","type":"loki"}]}`},
 				{req: "GET datasources/loki/services?signal=logs", interrupt: true, loose: true},
 			},
 			code: 1,

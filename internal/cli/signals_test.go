@@ -7,7 +7,7 @@ import (
 
 const datasourcesReply = `{"datasources":[{"uid":"loki","type":"loki","trace_search":false},{"uid":"ch","type":"clickhouse","trace_search":true},{"uid":"es","type":"elasticsearch","trace_search":false},{"uid":"tempo","type":"tempo","trace_search":true},{"uid":"jaeger","type":"jaeger","trace_search":true}]}`
 
-var listDatasourcesCall = call{req: "GET datasources", reply: datasourcesReply}
+var listDatasourcesCall = call{req: "GET datasources?limit=250", reply: datasourcesReply}
 
 func fld(name, typ, values string) string {
 	return `{"name":"` + name + `","type":"` + typ + `","values":` + values + `}`
@@ -59,7 +59,7 @@ func TestLogs(t *testing.T) {
 		{name: "logs reports an unreadable Elasticsearch page", args: []string{"logs", "x", "--datasource", "es"}, calls: []call{listDatasourcesCall, {req: "POST datasources/es/query", body: `{"query":"x","kind":"instant","from":"now-1h","to":"now","page_size":100,"page":1}`, reply: `{"frames":[{"fields":[{"values":5}]}]}`, loose: true}}, code: 1, err: unreadableJSON},
 		{name: "logs refuses a large limit on Elasticsearch", args: []string{"logs", "x", "--datasource", "es", "--limit", "501"}, calls: []call{listDatasourcesCall}, code: 2, err: "--limit is at most 500 on an Elasticsearch or OpenSearch datasource\n"},
 		{name: "logs refuses an unknown datasource", args: []string{"logs", "x", "--datasource", "nope"}, calls: []call{listDatasourcesCall}, code: 2, err: "no datasource has uid \"nope\"; observe doctor lists them\n"},
-		{name: "logs reports a failing datasource list", args: []string{"logs", "x", "--datasource", "loki"}, calls: []call{{req: "GET datasources", status: 500, reply: `{"error":"down","code":"internal"}`}}, code: 1, err: "down (internal)\n"},
+		{name: "logs reports a failing datasource list", args: []string{"logs", "x", "--datasource", "loki"}, calls: []call{{req: "GET datasources?limit=250", status: 500, reply: `{"error":"down","code":"internal"}`}}, code: 1, err: "down (internal)\n"},
 		{name: "logs reports a failing query", args: []string{"logs", "x", "--datasource", "loki"}, calls: []call{listDatasourcesCall, {req: "POST datasources/loki/query", body: `{"query":"x","kind":"range","from":"now-1h","to":"now","limit":100}`, status: 422, reply: `{"error":"parse error","code":"invalid_query"}`}}, code: 1, err: "parse error (invalid_query)\n"},
 		{name: "logs reports an unreadable result", args: []string{"logs", "x", "--datasource", "loki"}, calls: []call{listDatasourcesCall, {req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
 		{name: "logs --ask --dry-run prints the drafted query", args: []string{"logs", "--ask", "shop errors", "--datasource", "loki", "--dry-run"}, calls: []call{{req: "POST datasources/loki/draft-query", body: `{"question":"shop errors","from":"now-1h","to":"now","signal":"logs"}`, reply: draft}}, err: draftOut},
@@ -321,7 +321,7 @@ func TestTraces(t *testing.T) {
 		{name: "traces --query on ClickHouse reports a failing query", args: []string{"traces", "--query", "SELECT", "--datasource", "ch"}, calls: []call{listDatasourcesCall, {req: "POST datasources/ch/query", body: `{"query":"SELECT","kind":"instant","from":"now-24h","to":"now","page_size":100,"page":1,"as_written":true}`, status: 422, reply: `{"error":"syntax","code":"invalid_query"}`}}, code: 1, err: "syntax (invalid_query)\n"},
 		{name: "traces --query on ClickHouse refuses --sort", args: []string{"traces", "--query", "SELECT 1", "--datasource", "ch", "--sort", "start"}, calls: []call{listDatasourcesCall}, code: 2, err: "--sort does not apply to SQL on a ClickHouse datasource; write an ORDER BY\n"},
 		{name: "traces --query refuses a datasource without traces", args: []string{"traces", "--query", "x", "--datasource", "loki"}, calls: []call{listDatasourcesCall}, code: 2, err: "traces reads Tempo, Jaeger or ClickHouse datasources; loki is loki\n"},
-		{name: "traces --query reports a failing datasource list", args: []string{"traces", "--query", "x", "--datasource", "loki"}, calls: []call{{req: "GET datasources", status: 500, reply: `{"error":"down","code":"internal"}`}}, code: 1, err: "down (internal)\n"},
+		{name: "traces --query reports a failing datasource list", args: []string{"traces", "--query", "x", "--datasource", "loki"}, calls: []call{{req: "GET datasources?limit=250", status: 500, reply: `{"error":"down","code":"internal"}`}}, code: 1, err: "down (internal)\n"},
 		{name: "traces --query needs a query", args: []string{"traces", "--query", " ", "--datasource", "ch"}, code: 2, err: "--query needs a query: SQL on ClickHouse, TraceQL on Tempo, key=value pairs on Jaeger\n"},
 		{name: "traces --query refuses a trace id", args: []string{"traces", id, "--query", "x"}, code: 2, err: "give a trace id or --query, not both\n"},
 		{name: "traces --query refuses --ask", args: []string{"traces", "--query", "x", "--ask", "y"}, code: 2, err: "give --ask or --query, not both\n"},

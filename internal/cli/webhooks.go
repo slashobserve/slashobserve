@@ -200,7 +200,7 @@ func (a *app) webhooksDeliveriesCommand() *cobra.Command {
 }
 
 func (a *app) runWebhooksList(cmd *cobra.Command, _ []string) error {
-	data, err := a.fetch(cmd.Context(), "webhooks", nil)
+	data, err := a.fetchEveryPage(cmd.Context(), "webhooks")
 	if err != nil {
 		return err
 	}

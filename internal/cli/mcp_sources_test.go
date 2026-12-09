@@ -30,14 +30,14 @@ func TestMCPSources(t *testing.T) {
 		{
 			name:  "list prints each source with its tool counts",
 			args:  []string{"mcp-sources", "list"},
-			calls: []call{{req: "GET mcp-sources", reply: `{"mcp_sources":[` + full + `,` + bare("") + `]}`}},
+			calls: []call{{req: "GET mcp-sources?limit=250", reply: `{"mcp_sources":[` + full + `,` + bare("") + `]}`}},
 			out: tab("UID\tNAME\tSTATE\tAUDIENCE\tTOOLS\tURL",
 				"docs\tDocs\tunreachable\teveryone\t2 approved, 1 offered, 1 changed, 4 gone, 3 refused\thttps://docs.example.com/mcp",
 				"docs\tDocs\tunchecked\tadmins\t0 approved\thttps://docs.example.com/mcp"),
 		},
-		{name: "list --json prints the body", args: []string{"--json", "mcp-sources", "list"}, calls: []call{{req: "GET mcp-sources", reply: `{"mcp_sources":[]}`}}, out: "{reply:0}\n"},
+		{name: "list --json prints the body", args: []string{"--json", "mcp-sources", "list"}, calls: []call{{req: "GET mcp-sources?limit=250", reply: `{"mcp_sources":[]}`}}, out: "{reply:0}\n"},
 		{name: "list reports an unreadable reply", args: []string{"mcp-sources", "list"}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
-		{name: "list reports a failing read", args: []string{"mcp-sources", "list"}, calls: []call{{req: "GET mcp-sources", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
+		{name: "list reports a failing read", args: []string{"mcp-sources", "list"}, calls: []call{{req: "GET mcp-sources?limit=250", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
 		{name: "list takes at most one uid", args: []string{"mcp-sources", "list", "a", "b"}, code: 2, err: "observe mcp-sources list takes at most one MCP source uid\n"},
 		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "mcp-sources", "list"}, code: 1, err: msgSignIn + "\n"},
 		{

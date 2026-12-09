@@ -87,6 +87,14 @@ func render[T any](out *output, data []byte, show func(T) error) error {
 	return show(value)
 }
 
+func (a *app) fetchEveryPage(ctx context.Context, path string) ([]byte, error) {
+	c, err := a.newClient()
+	if err != nil {
+		return nil, err
+	}
+	return c.getEveryPage(ctx, path)
+}
+
 func (a *app) fetch(ctx context.Context, path string, query url.Values) ([]byte, error) {
 	c, err := a.newClient()
 	if err != nil {

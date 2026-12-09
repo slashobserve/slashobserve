@@ -18,7 +18,7 @@ func TestWebhooks(t *testing.T) {
 		{
 			name:  "list prints each webhook with its status",
 			args:  []string{"webhooks", "list"},
-			calls: []call{{req: "GET webhooks", reply: `{"webhooks":[` + hook("") + `,` + hook(`,"state":"disabled","disabled_reason":"failing"`) + `,` + hook(`,"state":"disabled","disabled_reason":null`) + `,` + hook(`,"state":"retrying","next_attempt_at":"`+at1+`","waiting_events":{"count":3,"more":true}`) + `,` + hook(`,"state":"retrying","next_attempt_at":"`+at1+`","waiting_events":{"count":1,"more":false}`) + `]}`}},
+			calls: []call{{req: "GET webhooks?limit=250", reply: `{"webhooks":[` + hook("") + `,` + hook(`,"state":"disabled","disabled_reason":"failing"`) + `,` + hook(`,"state":"disabled","disabled_reason":null`) + `,` + hook(`,"state":"retrying","next_attempt_at":"`+at1+`","waiting_events":{"count":3,"more":true}`) + `,` + hook(`,"state":"retrying","next_attempt_at":"`+at1+`","waiting_events":{"count":1,"more":false}`) + `]}`}},
 			out: tab("ID\tNAME\tURL\tEVENTS\tSTATUS",
 				id1+"\tFailed runs\thttps://hooks.example.com/x\t2\tsending",
 				id1+"\tFailed runs\thttps://hooks.example.com/x\t2\tdisabled (failing)",
@@ -26,8 +26,8 @@ func TestWebhooks(t *testing.T) {
 				id1+"\tFailed runs\thttps://hooks.example.com/x\t2\tretrying (3+ waiting, next 2026-01-02T03:04Z)",
 				id1+"\tFailed runs\thttps://hooks.example.com/x\t2\tretrying (1 waiting, next 2026-01-02T03:04Z)"),
 		},
-		{name: "list says when there are none", args: []string{"webhooks", "list"}, calls: []call{{req: "GET webhooks", reply: `{"webhooks":[]}`}}, err: "No webhooks yet\n"},
-		{name: "list reports a failing read", args: []string{"webhooks", "list"}, calls: []call{{req: "GET webhooks", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
+		{name: "list says when there are none", args: []string{"webhooks", "list"}, calls: []call{{req: "GET webhooks?limit=250", reply: `{"webhooks":[]}`}}, err: "No webhooks yet\n"},
+		{name: "list reports a failing read", args: []string{"webhooks", "list"}, calls: []call{{req: "GET webhooks?limit=250", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
 		{
 			name:  "add creates a webhook and prints its secret once",
 			args:  []string{"webhooks", "add", "--name", "Failed runs", "--url", "https://hooks.example.com/x", "--event", "run.failed", "--event", "run.canceled", "--format", "slack"},

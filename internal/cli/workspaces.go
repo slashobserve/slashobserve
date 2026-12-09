@@ -146,7 +146,7 @@ func (a *app) workspacesDeleteCommand() *cobra.Command {
 
 func (a *app) runWorkspacesList(cmd *cobra.Command, _ []string) error {
 	data, err := a.personCall(cmd.Context(), func(ctx context.Context, c *client) ([]byte, error) {
-		return c.get(ctx, "workspaces", nil)
+		return c.getEveryPage(ctx, "workspaces")
 	})
 	if err != nil {
 		return err

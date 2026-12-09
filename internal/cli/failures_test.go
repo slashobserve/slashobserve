@@ -168,13 +168,13 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 		{
 			name:  "doctor passes when every check passes",
 			args:  []string{"doctor"},
-			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `{"version":"1.2.3"}`}, {req: "GET datasources", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true}]}`}, {req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1"]}`}},
+			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `{"version":"1.2.3"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true}]}`}, {req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1"]}`}},
 			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "model\tok\tanthropic m1"),
 		},
 		{
 			name:  "doctor fails the checks whose replies it cannot read",
 			args:  []string{"doctor"},
-			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `[]`, loose: true}, {req: "GET datasources", reply: `[]`, loose: true}, {req: "GET agent", status: 500, reply: `{"error":"down","code":"internal"}`}},
+			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `[]`, loose: true}, {req: "GET datasources?limit=250", reply: `[]`, loose: true}, {req: "GET agent", status: 500, reply: `{"error":"down","code":"internal"}`}},
 			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "datasource\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "model\tfail\tdown (internal)"),
 			code:  1,
 			err:   "3 checks failed\n",
@@ -183,7 +183,7 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 			name: "datasources services lists a few services in full",
 			args: []string{"datasources", "services", "--window", "1h"},
 			calls: []call{
-				{req: "GET datasources", reply: `{"datasources":[{"uid":"loki","type":"loki"}]}`},
+				{req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"loki","type":"loki"}]}`},
 				{req: "GET datasources/loki/services?signal=logs&window=1h", reply: `{"datasource":"loki","signal":"logs","field":"service_name","window_seconds":3600,"services":["a","b"]}`},
 			},
 			out: tab("DATASOURCE\tTYPE\tSIGNAL\tFIELD\tSERVICES", "loki\tloki\tlogs\tservice_name\ta, b"),
@@ -191,7 +191,7 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 		{
 			name:  "datasources services --json prints an empty list when no source holds the service",
 			args:  []string{"--json", "datasources", "services", "--service", "pay"},
-			calls: []call{{req: "GET datasources", reply: `{"datasources":[{"uid":"tempo","type":"tempo"}]}`}, {req: "GET datasources/tempo/services?signal=traces", reply: `{"datasource":"tempo","signal":"traces","field":"f","window_seconds":3600,"services":["cart"]}`}},
+			calls: []call{{req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"tempo","type":"tempo"}]}`}, {req: "GET datasources/tempo/services?signal=traces", reply: `{"datasource":"tempo","signal":"traces","field":"f","window_seconds":3600,"services":["cart"]}`}},
 			out:   `{"sources":[]}` + "\n",
 		},
 		{name: "grafana import reports a state it does not know", args: []string{"grafana", "import", id1, "--all"}, calls: []call{{req: "POST grafana/" + id1 + "/imports", body: `{"folders":"all"}`, status: 202, reply: grafanaSync("paused"), loose: true}}, out: "3 done, 1 skipped, 0 failed of 5\n", code: 1, err: "the import stopped in a state this CLI does not know: paused\n"},
