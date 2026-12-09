@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const payments = fixture(componentSchemas.Workspace, {
   id: "0a1b2c3d-0000-4000-8000-0000000000a3",
@@ -55,10 +56,11 @@ const membersPath = `/workspaces/${payments.id}/members`
 function members(routes: Routes = {}) {
   return renderApp(`/workspaces/${payments.id}?from=payments`, {
     routes: {
-      "GET /workspaces": { workspaces: [payments] },
+      "GET /workspaces": pageOf("workspaces", [payments]),
       [`GET ${membersPath}`]: {
         members: [ada, sam, priya],
         next_cursor: null,
+        total_count: 3,
       },
       "GET /install/users": {
         users: [
@@ -220,15 +222,17 @@ describe("A workspace's members", () => {
 
   it("lists a deleting workspace's members without controls", async () => {
     members({
-      "GET /workspaces": {
-        workspaces: [{ ...payments, state: "deleting", allowed_actions: [] }],
-      },
+      "GET /workspaces": pageOf("workspaces", [
+        { ...payments, state: "deleting", allowed_actions: [] },
+      ]),
     })
     const grid = await screen.findByRole("grid", {
       name: "Members of Payments",
     })
     expect(await within(grid).findByText("Sam Lee")).toBeInTheDocument()
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("combobox", { name: /^Role for/ })
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: /^Remove/ })
     ).not.toBeInTheDocument()
@@ -284,8 +288,40 @@ describe("A workspace's members", () => {
     ).toBeInTheDocument()
   })
 
+  it("pages the members through the address and keeps where it came from", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) => ({
+      ...sam,
+      id: `0a1b2c3d-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      name: `Member ${String(index).padStart(3, "0")}`,
+    }))
+    const { user, calls, router } = members({
+      [`GET ${membersPath}`]: (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          members: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Members of Payments",
+    })
+    await within(grid).findByText("Member 000")
+    expect(calls("GET", membersPath)[0]?.search.get("offset")).toBe("0")
+    expect(screen.getByText(/1-50 of 120 members/)).toBeInTheDocument()
+    await user.click(screen.getByRole("link", { name: "Page 3" }))
+    await within(grid).findByText("Member 100")
+    expect(router.state.location.search).toMatchObject({
+      page: "3",
+      from: "payments",
+    })
+    expect(screen.getByText(/101-120 of 120 members/)).toBeInTheDocument()
+  })
+
   it("says when the workspace no longer exists", async () => {
-    members({ "GET /workspaces": { workspaces: [] } })
+    members({ "GET /workspaces": pageOf("workspaces", []) })
     expect(
       await screen.findByRole("heading", { name: "Workspace not found" })
     ).toBeInTheDocument()

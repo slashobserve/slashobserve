@@ -23,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/paging"
 	"github.com/slashobserve/slashobserve/internal/presence"
 )
 
@@ -226,10 +227,42 @@ func (s *Service) updateServiceAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, newServiceAccountJSON(account, presenceByAccount(rows)[account.ID]))
 }
 
+type serviceAccountListJSON struct {
+	Items []serviceAccountJSON `json:"items"`
+	paging.Page
+}
+
+type keyListJSON struct {
+	Items []keyJSON `json:"items"`
+	paging.Page
+}
+
+func pageWindow(c *gin.Context) (paging.Window, bool) {
+	req, err := paging.Parse(c.Request.URL.Query(), paging.MaxLimit, paging.MaxLimit)
+	if err == nil {
+		var window paging.Window
+		if window, err = paging.WindowOf(req); err == nil {
+			return window, true
+		}
+	}
+	abortError(c, http.StatusBadRequest, "invalid_request", err.Error())
+	return paging.Window{}, false
+}
+
 func (s *Service) listServiceAccounts(c *gin.Context) {
-	accounts, err := s.queries.ListServiceAccounts(c.Request.Context())
+	window, ok := pageWindow(c)
+	if !ok {
+		return
+	}
+	lim, offset := window.SQL()
+	accounts, err := s.queries.ListServiceAccounts(c.Request.Context(), dbsqlc.ListServiceAccountsParams{Lim: lim, RowOffset: offset})
 	if err != nil {
 		s.internalError(c, "list service accounts", err)
+		return
+	}
+	total, err := s.queries.CountServiceAccounts(c.Request.Context())
+	if err != nil {
+		s.internalError(c, "count service accounts", err)
 		return
 	}
 	ids := make([]pgtype.UUID, len(accounts))
@@ -246,7 +279,7 @@ func (s *Service) listServiceAccounts(c *gin.Context) {
 	for _, a := range accounts {
 		items = append(items, newServiceAccountJSON(a, seen[a.ID]))
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, serviceAccountListJSON{Items: items, Page: window.Page(int(total))})
 }
 
 func (s *Service) createKey(c *gin.Context) {
@@ -329,12 +362,22 @@ func (s *Service) listKeys(c *gin.Context) {
 	if !ok {
 		return
 	}
+	window, ok := pageWindow(c)
+	if !ok {
+		return
+	}
 	if !s.serviceAccountExists(c, accountID) {
 		return
 	}
-	rows, err := s.queries.ListServiceAccountKeys(c.Request.Context(), accountID)
+	lim, offset := window.SQL()
+	rows, err := s.queries.ListServiceAccountKeys(c.Request.Context(), dbsqlc.ListServiceAccountKeysParams{ServiceAccountID: accountID, Lim: lim, RowOffset: offset})
 	if err != nil {
 		s.internalError(c, "list keys", err)
+		return
+	}
+	total, err := s.queries.CountServiceAccountKeys(c.Request.Context(), accountID)
+	if err != nil {
+		s.internalError(c, "count keys", err)
 		return
 	}
 	now := time.Now()
@@ -342,7 +385,7 @@ func (s *Service) listKeys(c *gin.Context) {
 	for _, r := range rows {
 		items = append(items, newKeyJSON(dbsqlc.CreateServiceAccountKeyRow(r), now))
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, keyListJSON{Items: items, Page: window.Page(int(total))})
 }
 
 func (s *Service) revokeKey(c *gin.Context) {

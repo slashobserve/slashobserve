@@ -674,7 +674,17 @@ func TestConnectedAgentRoutesListSetModeAndDisconnect(t *testing.T) {
 	if len(page.Grants) != 1 || page.Grants[0].ID != first.grantID || page.NextCursor != nil {
 		t.Errorf("second page = %+v", page)
 	}
-	for _, query := range []string{"limit=0", "limit=201", "cursor=%25%25", "include_ended=yes"} {
+	if list.TotalCount != 2 || page.TotalCount != 2 {
+		t.Errorf("total_count = %d and %d, want 2", list.TotalCount, page.TotalCount)
+	}
+	jumped := decode[grantListJSON](t, e.api("Ana", http.MethodGet, "/me/grants?limit=1&offset=1", ""), http.StatusOK)
+	if len(jumped.Grants) != 1 || jumped.Grants[0].ID != first.grantID || jumped.NextCursor != nil || jumped.TotalCount != 2 {
+		t.Errorf("offset page = %+v", jumped)
+	}
+	if past := decode[grantListJSON](t, e.api("Ana", http.MethodGet, "/me/grants?limit=1&offset=5", ""), http.StatusOK); len(past.Grants) != 0 || past.TotalCount != 2 {
+		t.Errorf("page past the end = %+v", past)
+	}
+	for _, query := range []string{"limit=0", "limit=251", "cursor=%25%25", "offset=1&cursor=x", "include_ended=yes"} {
 		if rec := e.api("Ana", http.MethodGet, "/me/grants?"+query, ""); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"invalid_request"`) {
 			t.Errorf("%s = %d %s", query, rec.Code, rec.Body)
 		}

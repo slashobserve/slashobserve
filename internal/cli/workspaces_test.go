@@ -10,7 +10,7 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 		{
 			name:  "workspaces list prints every workspace",
 			args:  []string{"workspaces", "list"},
-			calls: []call{{req: "GET workspaces", reply: `{"workspaces":[` + ws + `]}`}},
+			calls: []call{{req: "GET workspaces?limit=250", reply: `{"workspaces":[` + ws + `]}`}},
 			out:   tab("ID\tSLUG\tNAME\tSTATE\tMEMBERS\tCREATED", id1+"\tpayments\tPayments\tactive\t2\t2026-01-02T03:04Z"),
 		},
 		{
@@ -126,7 +126,7 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 		},
 		{name: "workspaces rename refuses a bad id", args: []string{"workspaces", "rename", "x", "Pay"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{name: "workspaces delete refuses a bad id", args: []string{"workspaces", "delete", "x", "--yes"}, code: 2, err: "\"x\" is not a valid id\n"},
-		{name: "members list refuses a bad limit", args: []string{"members", "list", id1, "--limit", "501"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "members list refuses a bad limit", args: []string{"members", "list", id1, "--limit", "251"}, code: 2, err: "--limit must be 1 to 250\n"},
 		{name: "members list refuses a bad id", args: []string{"members", "list", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{
 			name:  "members list reports an unknown workspace",
@@ -151,12 +151,12 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 			code:  1,
 			err:   "this is the workspace's last active Admin; make someone else an Admin first (last_admin)\n",
 		},
-		{name: "install-admins list refuses a bad limit", args: []string{"install-admins", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "install-admins list refuses a bad limit", args: []string{"install-admins", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 250\n"},
 		{name: "install-admins grant refuses a bad id", args: []string{"install-admins", "grant", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{
 			name:  "a single-workspace server has no workspaces routes",
 			args:  []string{"workspaces", "list"},
-			calls: []call{{req: "GET workspaces", status: 404, reply: `{"error":"not found","code":"not_found"}`, loose: true}},
+			calls: []call{{req: "GET workspaces?limit=250", status: 404, reply: `{"error":"not found","code":"not_found"}`, loose: true}},
 			code:  1,
 			err:   msgOneWorkspace + "\n",
 		},
@@ -176,7 +176,7 @@ func TestPersonOnlyCommandsChooseTheirCredential(t *testing.T) {
 	person := func(server, token string) string {
 		return `"person":{"server":"` + server + `","token":"` + token + `","id":"` + id1 + `","expires_at":"` + at1 + `","name":"Ada"}`
 	}
-	list := call{req: "GET workspaces", reply: `{"workspaces":[]}`}
+	list := call{req: "GET workspaces?limit=250", reply: `{"workspaces":[]}`}
 	runCases(t, []cliCase{
 		{
 			name: "the saved person token is used instead of the saved key", bare: true, env: xdg,
@@ -254,7 +254,7 @@ func TestPersonOnlyCommandsChooseTheirCredential(t *testing.T) {
 			name: "an ended person sign-in says to sign in in the browser again", bare: true, env: xdg,
 			files: map[string]string{config: `{"server":"{server}",` + person("{server}", testKey) + `}`},
 			args:  []string{"--json", "workspaces", "list"},
-			calls: []call{{req: "GET workspaces", status: 401, reply: `{"error":"unauthorized","code":"unauthorized"}`}},
+			calls: []call{{req: "GET workspaces?limit=250", status: 401, reply: `{"error":"unauthorized","code":"unauthorized"}`}},
 			code:  1,
 			err:   `{"error":"` + msgPersonSignIn + `","code":"unauthenticated"}` + "\n",
 		},
@@ -280,7 +280,7 @@ func TestPersonOnlyCommandsChooseTheirCredential(t *testing.T) {
 		},
 		{
 			name: "a rejected key keeps the key message", args: []string{"workspaces", "list"},
-			calls: []call{{req: "GET workspaces", status: 401, reply: `{"error":"unauthorized","code":"unauthorized"}`}},
+			calls: []call{{req: "GET workspaces?limit=250", status: 401, reply: `{"error":"unauthorized","code":"unauthorized"}`}},
 			code:  1,
 			err:   msgSignIn + "\n",
 		},

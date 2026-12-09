@@ -1,3 +1,4 @@
+import type { ReactElement } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
@@ -5,8 +6,12 @@ import { loadProblemText } from "@/api/errors"
 import { instanceQuery } from "@/api/instance"
 import { RelativeTime } from "@/components/relative-time"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
-import { Button } from "@/components/ui/button"
+import { ButtonPager } from "@/components/button-pager"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  useButtonPaging,
+  type ButtonPaging,
+} from "@/components/use-button-paging"
 import { CodeSnippet } from "@/service-accounts/code-snippet"
 import {
   SettingsCard,
@@ -68,7 +73,8 @@ function ConnectSnippet() {
 }
 
 function MyAgentsCards() {
-  const query = useMyGrants()
+  const paging = useButtonPaging()
+  const query = useMyGrants(paging.page, paging.pageSize)
   const title = "Your connected agents"
   if (query.isError && query.data === undefined) {
     return (
@@ -82,8 +88,8 @@ function MyAgentsCards() {
       </SettingsCard>
     )
   }
-  const grants = query.data
-  if (grants === undefined) {
+  const grants = query.data?.grants
+  if (query.data === undefined || grants === undefined) {
     return (
       <SettingsCard title={title} hint={ownHint}>
         <SettingsRow label="Agents">
@@ -92,7 +98,7 @@ function MyAgentsCards() {
       </SettingsCard>
     )
   }
-  const prompt = connectPrompt(grants.length)
+  const prompt = connectPrompt(query.data.total_count)
   return (
     <>
       <SettingsCard title={title} hint={ownHint}>
@@ -102,8 +108,12 @@ function MyAgentsCards() {
           </p>
         ) : (
           <>
-            <GrantsTable grants={grants} scope="mine" label={title} />
-            <MoreButton query={query} />
+            <GrantsTable
+              grants={grants}
+              scope="mine"
+              label={title}
+              pager={<GrantsPager paging={paging} query={query} />}
+            />
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
               {modeNote()}
             </p>
@@ -123,7 +133,8 @@ function MyAgentsCards() {
 }
 
 export function EveryonesAgentsCard() {
-  const query = useAllGrants()
+  const paging = useButtonPaging()
+  const query = useAllGrants(paging.page, paging.pageSize)
   const title = "Everyone's connected agents"
   if (query.isError && query.data === undefined) {
     return (
@@ -137,44 +148,45 @@ export function EveryonesAgentsCard() {
       </SettingsCard>
     )
   }
-  const grants = query.data
+  const grants = query.data?.grants
   return (
     <SettingsCard title={title} hint={everyoneHint}>
-      {grants === undefined ? (
+      {query.data === undefined || grants === undefined ? (
         <SettingsRow label="Agents">
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
-      ) : grants.length === 0 ? (
+      ) : query.data.total_count === 0 ? (
         <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
           No agents connected.
         </p>
       ) : (
-        <GrantsTable grants={grants} scope="all" label={title} />
+        <GrantsTable
+          grants={grants}
+          scope="all"
+          label={title}
+          pager={<GrantsPager paging={paging} query={query} />}
+        />
       )}
-      <MoreButton query={query} />
     </SettingsCard>
   )
 }
 
-function MoreButton({
+function GrantsPager({
+  paging,
   query,
 }: {
-  query: Pick<
-    ReturnType<typeof useMyGrants>,
-    "hasNextPage" | "isFetchingNextPage" | "fetchNextPage"
-  >
+  paging: ButtonPaging
+  query: Pick<ReturnType<typeof useMyGrants>, "data" | "isFetching">
 }) {
-  if (!query.hasNextPage) return null
+  if (query.data === undefined) return null
   return (
-    <div className="border-t px-4 py-3">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={query.isFetchingNextPage}
-        onClick={() => void query.fetchNextPage()}
-      >
-        Show more
-      </Button>
+    <div className="px-4 pb-3">
+      <ButtonPager
+        paging={paging}
+        total={query.data.total_count}
+        noun="agents"
+        busy={query.isFetching}
+      />
     </div>
   )
 }
@@ -270,10 +282,12 @@ function GrantsTable({
   grants,
   scope,
   label,
+  pager,
 }: {
   grants: readonly ConnectedAgent[]
   scope: GrantScope
   label: string
+  pager: ReactElement
 }) {
   return (
     <DataGrid
@@ -283,6 +297,7 @@ function GrantsTable({
       rowId={grantId}
       bare
       className="border-t"
+      pager={pager}
     />
   )
 }

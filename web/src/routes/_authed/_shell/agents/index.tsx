@@ -3,10 +3,11 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AgentsPage, type StudioTab } from "@/agents/agents-page"
 import { useDocumentTitle } from "@/lib/document-title"
 import { isOneOf } from "@/lib/parse"
+import { validatePagingSearch, type PagingSearch } from "@/lib/paging"
 
 type OtherTab = Exclude<StudioTab, "saved">
 
-type AgentsSearch = {
+type AgentsSearch = PagingSearch & {
   connect?: "1" | undefined
   tab?: OtherTab | undefined
 }
@@ -19,10 +20,16 @@ function tabOf(value: unknown): OtherTab | undefined {
 
 export const Route = createFileRoute("/_authed/_shell/agents/")({
   staticData: { crumbs: [{ label: "Agent Studio" }] },
-  validateSearch: (search: Record<string, unknown>): AgentsSearch => ({
-    connect: String(search.connect) === "1" ? "1" : undefined,
-    tab: tabOf(search.tab),
-  }),
+  validateSearch: (search: Record<string, unknown>): AgentsSearch => {
+    const tab = tabOf(search.tab)
+    return {
+      connect: String(search.connect) === "1" ? "1" : undefined,
+      tab,
+      ...(tab === undefined && String(search.connect) !== "1"
+        ? validatePagingSearch(search)
+        : {}),
+    }
+  },
   component: AgentsRoute,
 })
 

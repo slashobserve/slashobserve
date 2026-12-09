@@ -248,11 +248,16 @@ func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) 
 }
 
 const listMCPSources = `-- name: ListMCPSources :many
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources ORDER BY uid
+SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources ORDER BY uid LIMIT $2::int OFFSET $1::int
 `
 
-func (q *Queries) ListMCPSources(ctx context.Context) ([]McpSource, error) {
-	rows, err := q.db.Query(ctx, listMCPSources)
+type ListMCPSourcesParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
+
+func (q *Queries) ListMCPSources(ctx context.Context, arg ListMCPSourcesParams) ([]McpSource, error) {
+	rows, err := q.db.Query(ctx, listMCPSources, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

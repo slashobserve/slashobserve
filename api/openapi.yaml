@@ -511,6 +511,10 @@ paths:
     $ref: "./paths/grants.yaml#/grants-id"
   /agents:
     $ref: "./paths/agents.yaml#/agents"
+  /agents/connected:
+    $ref: "./paths/agents.yaml#/agents-connected"
+  /agents/service-accounts:
+    $ref: "./paths/agents.yaml#/agents-service-accounts"
   /agents/runs:
     $ref: "./paths/agents.yaml#/agent-runs"
   /agents/working:
@@ -697,15 +701,16 @@ components:
     InviteList:
       type: object
       additionalProperties: false
-      required: [invites, next_cursor]
+      required: [invites, next_cursor, total_count]
       properties:
         invites:
           type: array
           items:
             $ref: "#/components/schemas/Invite"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     TeamMember:
       type: object
       additionalProperties: false
@@ -744,13 +749,17 @@ components:
     TeamList:
       type: object
       additionalProperties: false
-      required: [teams]
+      required: [teams, next_cursor, total_count]
       properties:
         teams:
           type: array
           maxItems: 200
           items:
             $ref: "#/components/schemas/Team"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateTeamRequest:
       type: object
       additionalProperties: false
@@ -932,12 +941,16 @@ components:
     ServiceAccountList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, next_cursor, total_count]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/ServiceAccount"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateServiceAccountRequest:
       type: object
       additionalProperties: false
@@ -1013,12 +1026,16 @@ components:
     ServiceAccountKeyList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, next_cursor, total_count]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/ServiceAccountKey"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateServiceAccountKeyRequest:
       type: object
       additionalProperties: false
@@ -1229,15 +1246,16 @@ components:
     ConnectedAgentList:
       type: object
       additionalProperties: false
-      required: [grants, next_cursor]
+      required: [grants, next_cursor, total_count]
       properties:
         grants:
           type: array
           items:
             $ref: "#/components/schemas/ConnectedAgent"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     AgentRunStats:
       type: object
       additionalProperties: false
@@ -1438,7 +1456,7 @@ components:
     AgentsOverview:
       type: object
       additionalProperties: false
-      required: [observe_agent, connected, service_accounts]
+      required: [observe_agent]
       properties:
         observe_agent:
           type: object
@@ -1461,9 +1479,14 @@ components:
               enum: [workspace, you]
             last_7_days:
               $ref: "#/components/schemas/AgentRunStats"
+    AgentConnectedList:
+      type: object
+      additionalProperties: false
+      required: [connected, next_cursor, total_count]
+      properties:
         connected:
           type: array
-          maxItems: 100
+          maxItems: 250
           items:
             type: object
             additionalProperties: false
@@ -1496,9 +1519,18 @@ components:
                 type: integer
               last_7_days:
                 $ref: "#/components/schemas/AgentRunStats"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    AgentServiceAccountList:
+      type: object
+      additionalProperties: false
+      required: [service_accounts, next_cursor, total_count]
+      properties:
         service_accounts:
           type: array
-          maxItems: 100
+          maxItems: 250
           items:
             type: object
             additionalProperties: false
@@ -1525,6 +1557,10 @@ components:
                 allOf:
                   - $ref: "#/components/schemas/AgentRunStats"
                 description: Null unless the caller is an Admin.
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     UpdatePersonRequest:
       type: object
       additionalProperties: false
@@ -1971,12 +2007,16 @@ components:
     DatasourceList:
       type: object
       additionalProperties: false
-      required: [datasources]
+      required: [datasources, next_cursor, total_count]
       properties:
         datasources:
           type: array
           items:
             $ref: "#/components/schemas/DatasourceStatus"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     SignalUnavailable:
       type: object
       additionalProperties: false
@@ -2518,12 +2558,16 @@ components:
     MCPSourceList:
       type: object
       additionalProperties: false
-      required: [mcp_sources]
+      required: [mcp_sources, next_cursor, total_count]
       properties:
         mcp_sources:
           type: array
           items:
             $ref: "#/components/schemas/MCPSource"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateMCPSourceRequest:
       type: object
       additionalProperties: false
@@ -7001,15 +7045,16 @@ components:
     ChatList:
       type: object
       additionalProperties: false
-      required: [chats, next_cursor]
+      required: [chats, next_cursor, total_count]
       properties:
         chats:
           type: array
           items:
             $ref: "#/components/schemas/Chat"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     ChatDetail:
       type: object
       additionalProperties: false
@@ -8495,15 +8540,16 @@ components:
     SavedAgentList:
       type: object
       additionalProperties: false
-      required: [saved_agents, next_cursor]
+      required: [saved_agents, next_cursor, total_count]
       properties:
         saved_agents:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgent"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -9058,15 +9104,16 @@ components:
     SavedSearchList:
       type: object
       additionalProperties: false
-      required: [saved_searches, next_cursor]
+      required: [saved_searches, next_cursor, total_count]
       properties:
         saved_searches:
           type: array
           items:
             $ref: "#/components/schemas/SavedSearch"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateSavedSearchRequest:
       type: object
       additionalProperties: false
@@ -9902,13 +9949,17 @@ components:
     WebhookList:
       type: object
       additionalProperties: false
-      required: [webhooks]
+      required: [webhooks, next_cursor, total_count]
       properties:
         webhooks:
           type: array
           maxItems: 20
           items:
             $ref: "#/components/schemas/Webhook"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     WebhookWithSecret:
       type: object
       additionalProperties: false
@@ -9959,12 +10010,16 @@ components:
     WorkspaceList:
       type: object
       additionalProperties: false
-      required: [workspaces]
+      required: [workspaces, next_cursor, total_count]
       properties:
         workspaces:
           type: array
           items:
             $ref: "#/components/schemas/Workspace"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateWorkspaceRequest:
       type: object
       additionalProperties: false
@@ -10023,15 +10078,16 @@ components:
     WorkspaceMemberList:
       type: object
       additionalProperties: false
-      required: [members, next_cursor]
+      required: [members, next_cursor, total_count]
       properties:
         members:
           type: array
           items:
             $ref: "#/components/schemas/WorkspaceMember"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     SetWorkspaceMemberRequest:
       type: object
       additionalProperties: false
@@ -10160,15 +10216,16 @@ components:
     InstallUserList:
       type: object
       additionalProperties: false
-      required: [users, next_cursor]
+      required: [users, next_cursor, total_count]
       properties:
         users:
           type: array
           items:
             $ref: "#/components/schemas/InstallUser"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     WorkspaceSettings:
       type: object
       additionalProperties: false
@@ -10384,25 +10441,30 @@ components:
     WebhookDeliveryList:
       type: object
       additionalProperties: false
-      required: [deliveries, next_cursor]
+      required: [deliveries, next_cursor, total_count]
       properties:
         deliveries:
           type: array
-          maxItems: 100
+          maxItems: 250
           items:
             $ref: "#/components/schemas/WebhookDelivery"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     GrafanaConnectionList:
       type: object
       additionalProperties: false
-      required: [connections]
+      required: [connections, next_cursor, total_count]
       properties:
         connections:
           type: array
           items:
             $ref: "#/components/schemas/GrafanaConnection"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateGrafanaConnectionRequest:
       type: object
       additionalProperties: false
@@ -10475,6 +10537,19 @@ components:
           type: string
         dashboards:
           type: integer
+    GrafanaFolderList:
+      type: object
+      additionalProperties: false
+      required: [folders, next_cursor, total_count]
+      properties:
+        folders:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrafanaFolder"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     GrafanaDatasource:
       type: object
       additionalProperties: false
@@ -10502,15 +10577,16 @@ components:
     RepairList:
       type: object
       additionalProperties: false
-      required: [dashboards, next_cursor]
+      required: [dashboards, next_cursor, total_count]
       properties:
         dashboards:
           type: array
           items:
             $ref: "#/components/schemas/RepairItem"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     RepairItem:
       type: object
       additionalProperties: false
@@ -12054,7 +12130,7 @@ components:
     AuditEventList:
       type: object
       additionalProperties: false
-      required: [events, next_cursor, form, since, until, warnings]
+      required: [events, next_cursor, total_count, form, since, until, warnings]
       properties:
         events:
           type: array
@@ -12062,8 +12138,9 @@ components:
           items:
             $ref: "#/components/schemas/AuditEvent"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
         form:
           type: string
           enum: [kql, lucene, dsl]

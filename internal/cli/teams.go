@@ -55,7 +55,7 @@ func memberNames(members []teamMemberView) string {
 }
 
 func (a *app) runTeamsList(cmd *cobra.Command, _ []string) error {
-	data, err := a.fetch(cmd.Context(), "teams", nil)
+	data, err := a.fetchEveryPage(cmd.Context(), "teams")
 	if err != nil {
 		return err
 	}

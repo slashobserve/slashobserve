@@ -14,7 +14,8 @@ SELECT w.*, coalesce(u.name, sa.name, '')::text AS owner_name
 FROM webhooks w
 LEFT JOIN users u ON w.owner_kind = 'user' AND u.id = w.owner_id
 LEFT JOIN service_accounts sa ON w.owner_kind = 'service_account' AND sa.id = w.owner_id
-ORDER BY w.created_at, w.id;
+ORDER BY w.created_at, w.id
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 
 -- name: GetWebhook :one
 SELECT w.*, coalesce(u.name, sa.name, '')::text AS owner_name
@@ -136,7 +137,10 @@ SELECT * FROM webhook_deliveries
 WHERE webhook_id = @webhook_id
   AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id')::bigint)
 ORDER BY id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountWebhookDeliveries :one
+SELECT count(*)::integer FROM webhook_deliveries WHERE webhook_id = @webhook_id;
 
 -- name: PruneWebhookDeliveries :execrows
 DELETE FROM webhook_deliveries

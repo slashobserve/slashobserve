@@ -293,12 +293,12 @@ func TestABareConnectionIsPickedIntoAWorkspaceOnTheConsentScreen(t *testing.T) {
 	if _, ok := w.opens(w.on("default", workspace.Default()), tokens.AccessToken); ok {
 		t.Error("the grant was accepted on another workspace's URL")
 	}
-	listed := decode[map[string][]map[string]any](t, w.apiIn(w.slug, "Ana", http.MethodGet, "/me/grants", ""), http.StatusOK)
-	if len(listed["grants"]) != 1 {
-		t.Errorf("the picked workspace lists %d grants, want 1", len(listed["grants"]))
+	listed := decode[grantListJSON](t, w.apiIn(w.slug, "Ana", http.MethodGet, "/me/grants", ""), http.StatusOK)
+	if len(listed.Grants) != 1 {
+		t.Errorf("the picked workspace lists %d grants, want 1", len(listed.Grants))
 	}
-	if first := decode[map[string][]map[string]any](t, w.apiIn("default", "Ana", http.MethodGet, "/me/grants", ""), http.StatusOK); len(first["grants"]) != 0 {
-		t.Errorf("the first workspace lists %d grants, want none", len(first["grants"]))
+	if first := decode[grantListJSON](t, w.apiIn("default", "Ana", http.MethodGet, "/me/grants", ""), http.StatusOK); len(first.Grants) != 0 {
+		t.Errorf("the first workspace lists %d grants, want none", len(first.Grants))
 	}
 }
 

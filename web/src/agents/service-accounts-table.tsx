@@ -1,3 +1,4 @@
+import type { ReactElement } from "react"
 import { Link, useRouteContext } from "@tanstack/react-router"
 
 import { AuthorMark } from "@/components/author-mark"
@@ -87,8 +88,12 @@ function accountColumns(
 
 export function ServiceAccountsTable({
   rows,
+  empty,
+  pager,
 }: {
   rows: readonly ServiceAccountRow[]
+  empty: boolean
+  pager: ReactElement
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const showStats = rows.some((row) => row.last_7_days !== null)
@@ -104,7 +109,7 @@ export function ServiceAccountsTable({
           </Link>
         ) : null}
       </div>
-      {rows.length === 0 ? (
+      {empty ? (
         <p className="rounded-card border p-4 text-[13px] text-muted-foreground">
           No service accounts take runs.
         </p>
@@ -114,6 +119,7 @@ export function ServiceAccountsTable({
           rows={rows}
           columns={accountColumns(showStats)}
           rowId={accountRowId}
+          pager={pager}
         />
       )}
     </div>

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const ci = fixture(componentSchemas.ServiceAccount, {
   id: "a-ci",
@@ -46,7 +47,7 @@ const issued = fixture(componentSchemas.IssuedServiceAccountKey, {
 function keysPage(routes: Routes = {}) {
   return renderApp("/keys", {
     routes: {
-      "GET /service-accounts": { items: [ci, file] },
+      "GET /service-accounts": pageOf("items", [ci, file]),
       "GET /service-accounts/a-ci/keys": { items: [laptop] },
       "GET /service-accounts/a-file/keys": { items: [gone] },
       "GET /users": { users: [grace], next_cursor: null },
@@ -82,6 +83,48 @@ describe("API keys page", () => {
     ).toBeInTheDocument()
   })
 
+  it("pages the service accounts by offset and the keys in the browser", async () => {
+    const accounts = [ci, file]
+    const manyKeys = Array.from({ length: 120 }, (_, index) => ({
+      ...laptop,
+      id: `k${index}`,
+      name: `key-${String(index).padStart(3, "0")}`,
+    }))
+    const { user, calls } = keysPage({
+      "GET /service-accounts": (request: { search: URLSearchParams }) => {
+        const offset = Number(request.search.get("offset") ?? 0)
+        const limit = Number(request.search.get("limit"))
+        return pageOf("items", accounts.slice(offset, offset + limit), 120)
+      },
+      "GET /service-accounts/a-ci/keys": pageOf("items", manyKeys),
+    })
+    const keys = await screen.findByRole("grid", { name: "API keys" })
+    expect(await within(keys).findByText("key-000")).toBeInTheDocument()
+    expect(screen.getByText("1-50 of 121 keys")).toBeInTheDocument()
+    await user.click(screen.getAllByRole("button", { name: "Next page" })[0]!)
+    expect(await screen.findByText("51-100 of 121 keys")).toBeInTheDocument()
+    expect(within(keys).getByText("key-050")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(keys).queryByText("key-000")).not.toBeInTheDocument()
+    )
+
+    const section = within(
+      screen.getByRole("region", { name: "Service accounts" })
+    )
+    expect(
+      section.getByText("1-50 of 120 service accounts")
+    ).toBeInTheDocument()
+    await user.click(section.getByRole("button", { name: "Next page" }))
+    expect(
+      await section.findByText("51-100 of 120 service accounts")
+    ).toBeInTheDocument()
+    expect(
+      calls("GET", "/service-accounts").some(
+        (call) => call.search.get("offset") === "50"
+      )
+    ).toBe(true)
+  })
+
   it("keeps the page to Admins", async () => {
     renderApp("/keys", { principal: asRole("viewer") })
     expect(await screen.findByText(/Admin/)).toBeInTheDocument()
@@ -91,7 +134,7 @@ describe("API keys page", () => {
   })
 
   it("opens the client setup when there are no keys yet", async () => {
-    const { user } = keysPage({ "GET /service-accounts": { items: [] } })
+    const { user } = keysPage({ "GET /service-accounts": pageOf("items", []) })
     expect(await screen.findByText("No keys yet")).toBeInTheDocument()
     const setup = await screen.findByRole("region", {
       name: "Claude Code setup",

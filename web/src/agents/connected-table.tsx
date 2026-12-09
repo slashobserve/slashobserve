@@ -1,3 +1,4 @@
+import type { ReactElement } from "react"
 import { Link } from "@tanstack/react-router"
 
 import { AuthorMark } from "@/components/author-mark"
@@ -16,7 +17,9 @@ function grantRowId(row: ConnectedRow): string {
 
 type Props = {
   rows: readonly ConnectedRow[]
+  empty: boolean
   onConnect: () => void
+  pager: ReactElement
 }
 
 export function PresenceStatus({
@@ -109,11 +112,11 @@ const connectedColumns: DataGridColumn<ConnectedRow>[] = [
   },
 ]
 
-export function ConnectedTable({ rows, onConnect }: Props) {
+export function ConnectedTable({ rows, empty, onConnect, pager }: Props) {
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold">Connected agents</h2>
-      {rows.length === 0 ? (
+      {empty ? (
         <EmptyConnected onConnect={onConnect} />
       ) : (
         <DataGrid
@@ -121,6 +124,7 @@ export function ConnectedTable({ rows, onConnect }: Props) {
           rows={rows}
           columns={connectedColumns}
           rowId={grantRowId}
+          pager={pager}
         />
       )}
     </div>

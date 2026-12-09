@@ -8,12 +8,12 @@ import {
 } from "@/health/health-labels"
 
 import {
+  defaultPageSize,
+  lastOffsetPage,
   searchPageSize,
   validPageSize,
   type SearchPageSize,
 } from "@/lib/paging"
-
-import { maxListPage } from "./list-pages"
 
 export const listSorts = ["updated", "name", "views"] as const
 
@@ -116,12 +116,13 @@ export function validateListSearch(raw: Record<string, unknown>): ListSearch {
   if (isProblemFilter(kind)) search.kind = kind
   const sort = firstString(raw.sort)
   search.sort = listSorts.find((known) => known === sort)
+  const size = validPageSize(firstText(raw.page_size))
   const page = firstText(raw.page)
   if (page !== undefined && pagePattern.test(page)) {
     const n = Number(page)
-    if (n >= 2 && n <= maxListPage) search.page = n
+    if (n >= 2 && n <= lastOffsetPage(size ?? defaultPageSize)) search.page = n
   }
-  search.page_size = searchPageSize(validPageSize(firstText(raw.page_size)))
+  search.page_size = searchPageSize(size)
   return search
 }
 

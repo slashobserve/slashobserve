@@ -4,42 +4,47 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/paging"
 )
 
 const (
-	MaxPageLimit  = 250
-	MaxPageOffset = 100_000
+	MaxPageLimit  = paging.MaxLimit
+	MaxPageOffset = paging.MaxOffset
 )
 
-type PageRequest struct {
-	Limit  int
-	Offset int
-	Cursor string
-}
+type (
+	PageRequest = paging.Request
+	Page        = paging.Page
+	OffsetPage  = paging.Window
+)
 
 func PageParams(c *gin.Context, fallback int) (PageRequest, bool) {
-	limit, ok := LimitParam(c, fallback, MaxPageLimit)
-	if !ok {
-		return PageRequest{}, false
-	}
-	offset, ok := OffsetParam(c, MaxPageOffset)
-	if !ok {
-		return PageRequest{}, false
-	}
-	_, hasCursor := c.GetQuery("cursor")
-	_, hasOffset := c.GetQuery("offset")
-	if hasCursor && hasOffset {
-		AbortError(c, http.StatusBadRequest, "invalid_request", "use cursor or offset, not both")
-		return PageRequest{}, false
-	}
-	return PageRequest{Limit: limit, Offset: offset, Cursor: c.Query("cursor")}, true
+	return PageParamsUpTo(c, fallback, MaxPageLimit)
 }
 
-type Page struct {
-	NextCursor *string `json:"next_cursor"`
-	TotalCount int     `json:"total_count"`
+func PageParamsUpTo(c *gin.Context, fallback, ceiling int) (PageRequest, bool) {
+	req, err := paging.Parse(c.Request.URL.Query(), fallback, ceiling)
+	if err != nil {
+		AbortError(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return PageRequest{}, false
+	}
+	return req, true
+}
+
+func OffsetPageParams(c *gin.Context, fallback int) (OffsetPage, bool) {
+	req, ok := PageParams(c, fallback)
+	if !ok {
+		return OffsetPage{}, false
+	}
+	window, err := paging.WindowOf(req)
+	if err != nil {
+		AbortError(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return OffsetPage{}, false
+	}
+	return window, true
 }
 
 func NewPage(nextCursor string, totalCount int) Page {
-	return Page{NextCursor: OptionalString(nextCursor), TotalCount: totalCount}
+	return paging.NewPage(nextCursor, totalCount)
 }

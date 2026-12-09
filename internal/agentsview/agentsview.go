@@ -83,9 +83,17 @@ type serviceAccountJSON struct {
 }
 
 type overviewJSON struct {
-	ObserveAgent    observeJSON          `json:"observe_agent"`
-	Connected       []connectedJSON      `json:"connected"`
+	ObserveAgent observeJSON `json:"observe_agent"`
+}
+
+type connectedListJSON struct {
+	Connected []connectedJSON `json:"connected"`
+	httpapi.Page
+}
+
+type serviceAccountListJSON struct {
 	ServiceAccounts []serviceAccountJSON `json:"service_accounts"`
+	httpapi.Page
 }
 
 func NewHandler(database *db.DB, observe Observe, logger *slog.Logger) *Handler {
@@ -94,6 +102,8 @@ func NewHandler(database *db.DB, observe Observe, logger *slog.Logger) *Handler 
 
 func (h *Handler) Register(api auth.Routes) {
 	api.GET("/agents", auth.RoleViewer, requireSession, h.list)
+	api.GET("/agents/connected", auth.RoleViewer, requireSession, h.listConnected)
+	api.GET("/agents/service-accounts", auth.RoleViewer, requireSession, h.listServiceAccounts)
 	api.GET("/agents/runs", auth.RoleViewer, requireSession, h.runs)
 	api.GET("/agents/working", auth.RoleViewer, requireSession, h.working)
 }
@@ -126,9 +136,6 @@ func (h *Handler) overview(ctx context.Context, caller auth.Principal) (overview
 	if err != nil {
 		return overviewJSON{}, fmt.Errorf("caller id: %w", err)
 	}
-	q := h.db.Queries()
-	admin := caller.Role.AtLeast(auth.RoleAdmin)
-
 	observeScope := dbsqlc.AgentRunStatsParams{AssignedKind: "builtin", RequestedBy: userID}
 	out := overviewJSON{
 		ObserveAgent: observeJSON{
@@ -138,25 +145,56 @@ func (h *Handler) overview(ctx context.Context, caller auth.Principal) (overview
 			Runtime:  runtimeSidecar,
 			Scope:    scopeYou,
 		},
-		Connected:       []connectedJSON{},
-		ServiceAccounts: []serviceAccountJSON{},
 	}
-	if admin {
+	if caller.Role.AtLeast(auth.RoleAdmin) {
 		observeScope.RequestedBy = pgtype.UUID{}
 		out.ObserveAgent.Scope = scopeWorkspace
 	}
 	if out.ObserveAgent.Last7Days, err = h.stats(ctx, observeScope); err != nil {
 		return overviewJSON{}, err
 	}
+	return out, nil
+}
 
-	grants, err := q.ConnectedGrantsOf(ctx, userID)
-	if err != nil {
-		return overviewJSON{}, fmt.Errorf("list connected grants: %w", err)
+func (h *Handler) listConnected(c *gin.Context) {
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
 	}
+	caller := httpapi.Caller(c)
+	ctx := c.Request.Context()
+	body, err := h.connected(ctx, caller, window)
+	if err != nil {
+		if clientgone.Handle(c, h.logger, "list connected agents", err) {
+			return
+		}
+		h.logger.ErrorContext(ctx, "list connected agents", logattrs.Failure("internal", err, slog.String("actor_id", caller.ID))...)
+		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+func (h *Handler) connected(ctx context.Context, caller auth.Principal, window httpapi.OffsetPage) (connectedListJSON, error) {
+	userID, err := db.ParseUUID(caller.ID)
+	if err != nil {
+		return connectedListJSON{}, fmt.Errorf("caller id: %w", err)
+	}
+	q := h.db.Queries()
+	limit, offset := window.SQL()
+	grants, err := q.ConnectedGrantsOf(ctx, dbsqlc.ConnectedGrantsOfParams{UserID: userID, Lim: limit, RowOffset: offset})
+	if err != nil {
+		return connectedListJSON{}, fmt.Errorf("list connected grants: %w", err)
+	}
+	total, err := q.CountUserOAuthGrants(ctx, dbsqlc.CountUserOAuthGrantsParams{UserID: userID})
+	if err != nil {
+		return connectedListJSON{}, fmt.Errorf("count connected grants: %w", err)
+	}
+	out := connectedListJSON{Connected: []connectedJSON{}, Page: window.Page(int(total))}
 	for _, g := range grants {
 		stats, err := h.stats(ctx, dbsqlc.AgentRunStatsParams{AssignedKind: "grant", AssignedID: g.ID})
 		if err != nil {
-			return overviewJSON{}, err
+			return connectedListJSON{}, err
 		}
 		state, seen := presenceOf(g.WorkerSeenAt, g.WorkerWorking, g.CheckedAt)
 		out.Connected = append(out.Connected, connectedJSON{
@@ -171,18 +209,48 @@ func (h *Handler) overview(ctx context.Context, caller auth.Principal) (overview
 			Last7Days:   stats,
 		})
 	}
+	return out, nil
+}
 
-	accounts, err := q.RunTakingServiceAccounts(ctx)
-	if err != nil {
-		return overviewJSON{}, fmt.Errorf("list run-taking service accounts: %w", err)
+func (h *Handler) listServiceAccounts(c *gin.Context) {
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
 	}
+	caller := httpapi.Caller(c)
+	ctx := c.Request.Context()
+	body, err := h.serviceAccounts(ctx, caller, window)
+	if err != nil {
+		if clientgone.Handle(c, h.logger, "list run-taking service accounts", err) {
+			return
+		}
+		h.logger.ErrorContext(ctx, "list run-taking service accounts", logattrs.Failure("internal", err, slog.String("actor_id", caller.ID))...)
+		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+func (h *Handler) serviceAccounts(ctx context.Context, caller auth.Principal, window httpapi.OffsetPage) (serviceAccountListJSON, error) {
+	q := h.db.Queries()
+	limit, offset := window.SQL()
+	accounts, err := q.RunTakingServiceAccounts(ctx, dbsqlc.RunTakingServiceAccountsParams{Lim: limit, RowOffset: offset})
+	if err != nil {
+		return serviceAccountListJSON{}, fmt.Errorf("list run-taking service accounts: %w", err)
+	}
+	total, err := q.CountRunTakingServiceAccounts(ctx)
+	if err != nil {
+		return serviceAccountListJSON{}, fmt.Errorf("count run-taking service accounts: %w", err)
+	}
+	admin := caller.Role.AtLeast(auth.RoleAdmin)
+	out := serviceAccountListJSON{ServiceAccounts: []serviceAccountJSON{}, Page: window.Page(int(total))}
 	for _, a := range accounts {
 		state, seen := presenceOf(a.WorkerSeenAt, a.WorkerWorking, a.CheckedAt)
 		item := serviceAccountJSON{ID: a.ID.String(), Name: a.Name, Present: state != presence.Offline, Presence: string(state), LastSeenAt: seen}
 		if admin {
 			stats, err := h.stats(ctx, dbsqlc.AgentRunStatsParams{AssignedKind: "service_account", AssignedID: a.ID})
 			if err != nil {
-				return overviewJSON{}, err
+				return serviceAccountListJSON{}, err
 			}
 			item.Last7Days = &stats
 		}

@@ -10,6 +10,7 @@ import { type ProblemTexts, unwrap } from "@/api/errors"
 import { installKeys, myWorkspaceKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
+import { pageOffset, type PageSize } from "@/lib/paging"
 import type { Role } from "@/lib/roles"
 
 export type Workspace = components["schemas"]["Workspace"]
@@ -23,10 +24,40 @@ export function workspacesQuery() {
   return queryOptions({
     queryKey: installKeys.workspaces(),
     queryFn: ({ signal }) =>
+      followCursor(
+        (cursor) =>
+          installApi
+            .GET("/workspaces", {
+              params: {
+                query: {
+                  limit: pageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({
+              items: page.workspaces,
+              next: page.next_cursor,
+            })),
+        maxPages
+      ),
+    retry: false,
+  })
+}
+
+export function workspacesPageQuery(page: number, size: number) {
+  return queryOptions({
+    queryKey: installKeys.workspacesPage(page, size),
+    queryFn: ({ signal }) =>
       installApi
-        .GET("/workspaces", { signal })
-        .then(unwrap)
-        .then((list) => list.workspaces),
+        .GET("/workspaces", {
+          params: { query: { limit: size, offset: (page - 1) * size } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     retry: false,
   })
 }
@@ -55,6 +86,27 @@ export function workspaceMembersQuery(workspaceId: string) {
             })),
         maxPages
       ),
+  })
+}
+
+export function workspaceMembersPageQuery(
+  workspaceId: string,
+  page: number,
+  pageSize: PageSize
+) {
+  return queryOptions({
+    queryKey: installKeys.membersPage(workspaceId, page, pageSize),
+    queryFn: ({ signal }) =>
+      installApi
+        .GET("/workspaces/{id}/members", {
+          params: {
+            path: { id: workspaceId },
+            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
+          },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
   })
 }
 

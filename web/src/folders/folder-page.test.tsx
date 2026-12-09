@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
+import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
 const folder = fixture(componentSchemas.Folder, {
@@ -58,7 +59,11 @@ function folderPage(
         admins_only: false,
         entries: [grace, sre],
       },
-      "GET /saved-searches": { saved_searches: [saved], next_cursor: "more" },
+      "GET /saved-searches": {
+        saved_searches: [saved],
+        next_cursor: null,
+        total_count: 1,
+      },
       "GET /observations": {
         observations: [observation],
         next_cursor: null,
@@ -73,6 +78,7 @@ function folderPage(
           }),
         ],
         next_cursor: null,
+        total_count: 1,
       },
       ...routes,
     },
@@ -97,10 +103,43 @@ describe("Folder page", () => {
     expect(
       await screen.findByRole("link", { name: "Checkout errors" })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(/most recently changed saved searches/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/1 of 1 saved searches/)).toBeInTheDocument()
     expect(document.title).toBe("Payments - SlashObserve")
+  })
+
+  it("pages the folder's observations by offset", async () => {
+    const calls: URLSearchParams[] = []
+    const { user } = folderPage("/f/f1", {
+      "GET /observations": (request: { search: URLSearchParams }) => {
+        calls.push(request.search)
+        const second = request.search.get("offset") === "50"
+        return {
+          observations: [
+            second
+              ? { ...observation, id: "o51", title: "Page two" }
+              : observation,
+          ],
+          next_cursor: null,
+          total_count: 120,
+        }
+      },
+    })
+    await screen.findByText("1-50 of 120 observations")
+    const listing = calls.find((call) => call.get("folder_id") === "f1")
+    expect(listing?.get("limit")).toBe("50")
+    const enabledNext = screen
+      .getAllByRole("button", { name: "Next page" })
+      .find((button) => button.getAttribute("aria-disabled") !== "true")
+    await user.click(must(enabledNext))
+    expect(
+      await screen.findByRole("link", { name: "Page two" })
+    ).toBeInTheDocument()
+    expect(screen.getByText("51-100 of 120 observations")).toBeInTheDocument()
+    expect(
+      calls.some(
+        (call) => call.get("folder_id") === "f1" && call.get("offset") === "50"
+      )
+    ).toBe(true)
   })
 
   it("says when the folder does not exist", async () => {

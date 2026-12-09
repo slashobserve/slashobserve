@@ -6,6 +6,11 @@ grafana:
     description: >-
       Only Admins can call this endpoint.
       Connections are sorted by creation time; a response never carries the token.
+      `limit` is 250 by default; `total_count` counts every connection, regardless of the page, and `cursor` carries only the next offset.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: The connections.
@@ -236,15 +241,19 @@ grafana-id-folders:
       Only Admins can call this endpoint.
       Nested folders are titled `Parent / Child`, and dashboards outside any folder are counted under the uid `general`.
       Counts cover the folder itself, not its subfolders.
+      Every folder comes in one response, because Grafana's own list has no paging: `next_cursor` is always null and `total_count` is the number of folders.
+      `limit`, `offset` and `cursor` are checked and then ignored, so a client that follows `next_cursor` stops after one request.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: The folders, sorted by title.
         content:
           application/json:
             schema:
-              type: array
-              items:
-                $ref: "../openapi.yaml#/components/schemas/GrafanaFolder"
+              $ref: "../openapi.yaml#/components/schemas/GrafanaFolderList"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

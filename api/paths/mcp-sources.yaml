@@ -8,6 +8,11 @@ mcp-sources:
     description: >-
       Only Admins can call this endpoint.
       A response never carries a secret; `secret_set` says whether one is stored.
+      `limit` is 250 by default; `total_count` counts every MCP source, regardless of the page, and `cursor` carries only the next offset.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: The MCP sources, sorted by uid.

@@ -87,14 +87,14 @@ The following table lists them.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/v1/webhooks` | Lists the webhooks. |
+| `GET /api/v1/webhooks` | Lists the webhooks, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 | `POST /api/v1/webhooks` | Creates one from `name`, `url`, `event_types`, and an optional `format`, and returns it with its `secret`. |
 | `PATCH /api/v1/webhooks/{id}` | Changes `name`, `url`, `format`, `event_types`, `enabled`, or `owner`. |
 | `DELETE /api/v1/webhooks/{id}` | Deletes the webhook and its attempts. |
 | `POST /api/v1/webhooks/{id}/secret` | Makes a new signing secret and returns it. |
 | `POST /api/v1/webhooks/{id}/test` | Sends one `webhook.test` event now and returns the attempt. |
 | `POST /api/v1/webhooks/{id}/skip` | Passes over the oldest event that a retrying webhook is stuck on and returns the webhook and the `skipped` attempt. |
-| `GET /api/v1/webhooks/{id}/deliveries` | Lists the recent attempts, newest first, with `limit` and `cursor`. |
+| `GET /api/v1/webhooks/{id}/deliveries` | Lists the recent attempts, newest first, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 
 The following example creates a webhook for failed runs:
 
@@ -341,6 +341,7 @@ Treat unknown fields as allowed, because a later version may add some: the `run.
 
 Each attempt is kept for 7 days.
 Read them with `GET /api/v1/webhooks/{id}/deliveries`, `observe webhooks deliveries` or Attempts in Settings.
+Attempts shows 50 at a time, and the pager under the list sets 50, 100 or 250.
 
 | Field | Holds |
 | --- | --- |

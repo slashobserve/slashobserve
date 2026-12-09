@@ -1,4 +1,6 @@
-export type ChatsSearch = {
+import { validatePagingSearch, type PagingSearch } from "@/lib/paging"
+
+export type ChatsSearch = PagingSearch & {
   q?: string | undefined
   dashboard?: string | undefined
   scope?: "all" | undefined
@@ -17,5 +19,6 @@ export function parseChatsSearch(search: Record<string, unknown>): ChatsSearch {
         ? search.dashboard
         : undefined,
     scope: search.scope === "all" ? "all" : undefined,
+    ...validatePagingSearch(search),
   }
 }

@@ -26,6 +26,8 @@ describe("a service account's keys", () => {
     fakeApi({
       "GET /service-accounts/a1/keys": () => ({
         items: [{ ...key, last_used_at: lastUsed }],
+        next_cursor: null,
+        total_count: 1,
       }),
     })
     const queryClient = testQueryClient()

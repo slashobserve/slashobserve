@@ -24,7 +24,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `lifecycle`: `Machine[S, A]`; a refused move answers 409 `invalid_transition` with `state` and `allowed_actions` (`AbortRefusal`); `TestStatesReferenceIsCurrent` keeps `docs/reference/states.md` rendered.
 - `proposals`: the one writer of `proposals` and `proposal_revisions`, moved only through `ProposalMachine`; `Merge` saves through `dashboards.Service.Save`.
   `awaits` (`requester` or `editors`) decides whose inbox an open proposal is in (`inbox_reason`); access to merge or discard never reads it.
-- `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
+- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
   `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then the pure `Ask.Grade` decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
@@ -81,6 +81,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - Document every `/api/v1` route, every status a handler can return, and every query parameter in `api/`; keep `additionalProperties: false` on response objects.
 - `SLASHOBSERVE_API_CONTRACT_CHECK=true` runs only in the e2e stack, never in production.
 - A list endpoint that feeds a table takes `httpapi.PageParams` (`limit`, `offset`, `cursor`) and returns `httpapi.Page` (`next_cursor`, `total_count`), counted with the same filter as the page.
+  A list with no keyset order takes `httpapi.OffsetPageParams` and answers `window.Page(total)`, whose `cursor` only carries the next offset; `internal/auth`, which `httpapi` imports, parses through `internal/paging`, where the parameters and the page shape live.
 - A list route answers 400 `invalid_request` for an unknown parameter or a refused value (`internal/server/queryparams.go`), so a new parameter must be added to the route's YAML.
 - `/api/v1` answers `Cache-Control: no-store`; a safe, large read may opt into `httpapi.RevalidatedJSON`, never for query proxy data.
 - Wire format: `snake_case` fields (the Spec keeps camelCase), RFC 3339 UTC times, errors as `{"error","code"}` plus named fields, `WWW-Authenticate: Bearer` on 401, opaque `cursor` and `next_cursor` (null at the end) with `limit`.

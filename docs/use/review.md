@@ -464,7 +464,8 @@ On the latest version, the page switches by itself and says "Updated to version 
 ### Open the version history
 
 In the menu, **Compare versions** opens the history page, `/d/<id>/versions`, headed "Versions of `<title>`".
-The page lists every version in a table with Version, Summary, Author, Saved, and Actions, 50 at a time with **Load more**.
+The page lists every version in a table with Version, Summary, Author, Saved, and Actions, 50 at a time, with a pager under it for the page, the rows per page (50, 100 or 250) and the count of all versions.
+The page number is part of the address.
 Badges mark "Latest" and, for a version that a restore created, "Restored from v2".
 **View** opens the dashboard at that version.
 

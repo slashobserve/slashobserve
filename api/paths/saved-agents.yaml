@@ -9,6 +9,7 @@ saved-agents:
     description: >-
       Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first.
       `state` keeps only the agents in one state.
+      `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller.
       The list leaves `runs` null; read one agent for its last runs.
     parameters:
       - name: state
@@ -16,18 +17,9 @@ saved-agents:
         schema:
           type: string
           enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
-      - name: cursor
-        in: query
-        description: The `next_cursor` of the previous page.
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of saved agents.

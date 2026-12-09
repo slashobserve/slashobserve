@@ -99,18 +99,33 @@ func (h *Handler) team(c *gin.Context, id pgtype.UUID) (teamJSON, bool) {
 	return out[0], true
 }
 
+type teamListJSON struct {
+	Teams []teamJSON `json:"teams"`
+	httpapi.Page
+}
+
 func (h *Handler) listTeams(c *gin.Context) {
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
+	}
 	q := h.db.Queries()
-	rows, err := q.ListTeams(c.Request.Context())
+	lim, offset := window.SQL()
+	rows, err := q.ListTeams(c.Request.Context(), dbsqlc.ListTeamsParams{Lim: lim, RowOffset: offset})
 	if err != nil {
 		h.fail(c, "list teams", err)
+		return
+	}
+	total, err := q.CountTeams(c.Request.Context())
+	if err != nil {
+		h.fail(c, "count teams", err)
 		return
 	}
 	out, ok := h.teams(c, q, rows)
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"teams": out})
+	c.JSON(http.StatusOK, teamListJSON{Teams: out, Page: window.Page(int(total))})
 }
 
 func (h *Handler) createTeam(c *gin.Context) {

@@ -10,6 +10,7 @@ import {
   session,
   type Sent,
 } from "@/test/dashboard-app"
+import { pageOf } from "@/test/paged"
 
 const spec: Dashboard = {
   specVersion: "0",
@@ -94,12 +95,10 @@ function open(routes: Routes = {}, url = "/d/dash1/services") {
   const server = fakeServer({
     "GET /auth/session": session("editor"),
     "GET /dashboards/{id}": envelopeFixture(spec),
-    "GET /datasources": {
-      datasources: [
-        { uid: "prom", name: "Prometheus", type: "prometheus" },
-        { uid: "prom2", name: "Backup", type: "prometheus" },
-      ],
-    },
+    "GET /datasources": pageOf("datasources", [
+      { uid: "prom", name: "Prometheus", type: "prometheus" },
+      { uid: "prom2", name: "Backup", type: "prometheus" },
+    ]),
     "GET /dashboards/{id}/versions/{v}/variables/{name}/values": (
       _,
       [, , name]

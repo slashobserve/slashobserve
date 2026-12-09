@@ -32,6 +32,7 @@ import {
   type WebhookInput,
   type WebhookProblems,
 } from "./webhook-problems"
+import { pageOf } from "@/test/paged"
 
 const grace = {
   kind: "user" as const,
@@ -85,7 +86,7 @@ const ok = (body: unknown) => Response.json(body, { status: 200 })
 
 function webhooksPage(routes: Routes = {}) {
   return renderApp("/settings#webhooks", {
-    routes: { "GET /webhooks": { webhooks: [webhook()] }, ...routes },
+    routes: { "GET /webhooks": pageOf("webhooks", [webhook()]), ...routes },
   })
 }
 
@@ -377,7 +378,7 @@ describe("webhook problems", () => {
 describe("Webhooks settings", () => {
   it("says when there are none yet", async () => {
     renderApp("/settings#webhooks", {
-      routes: { "GET /webhooks": { webhooks: [] } },
+      routes: { "GET /webhooks": pageOf("webhooks", []) },
     })
     expect(await screen.findByText("No webhooks yet.")).toBeInTheDocument()
   })
@@ -387,7 +388,7 @@ describe("Webhooks settings", () => {
     const { user } = renderApp("/settings#webhooks", {
       routes: {
         "GET /webhooks": () =>
-          fail ? problem(500, "secret_key_missing") : { webhooks: [] },
+          fail ? problem(500, "secret_key_missing") : pageOf("webhooks", []),
       },
     })
     expect(
@@ -401,30 +402,59 @@ describe("Webhooks settings", () => {
     expect(await screen.findByText("No webhooks yet.")).toBeInTheDocument()
   })
 
+  it("pages the webhooks by offset with the numbered pager", async () => {
+    const { user, calls } = webhooksPage({
+      "GET /webhooks": (request: { search: URLSearchParams }) =>
+        pageOf(
+          "webhooks",
+          [
+            request.search.get("offset") === "0"
+              ? webhook({ id: "w1", name: "First hook" })
+              : webhook({ id: "w2", name: "Second hook" }),
+          ],
+          120
+        ),
+    })
+    await rowOf("First hook")
+    expect(screen.getByText("1-50 of 120 webhooks")).toBeInTheDocument()
+    expect(calls("GET", "/webhooks")[0]?.search.get("limit")).toBe("50")
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    await rowOf("Second hook")
+    expect(screen.getByText("51-100 of 120 webhooks")).toBeInTheDocument()
+    expect(
+      calls("GET", "/webhooks").some(
+        (call) => call.search.get("offset") === "50"
+      )
+    ).toBe(true)
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }))
+    await user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(await screen.findByText("1-100 of 120 webhooks")).toBeInTheDocument()
+  })
+
   it("shows each webhook's owner, address, events and state", async () => {
     webhooksPage({
-      "GET /webhooks": {
-        webhooks: [
-          webhook({
-            name: "Slack alerts",
-            format: "slack",
-            owner: grace,
-            event_types: allEventTypes,
-            state: "retrying",
-            consecutive_failures: 3,
-            waiting_events: { count: 2, more: false },
-            next_attempt_at: "2020-01-01T00:00:00Z",
-          }),
-          webhook({
-            id: "w2",
-            name: "Paused",
-            enabled: false,
-            state: "disabled",
-            disabled_reason: "manual",
-            waiting_events: { count: 4, more: false },
-          }),
-        ],
-      },
+      "GET /webhooks": pageOf("webhooks", [
+        webhook({
+          name: "Slack alerts",
+          format: "slack",
+          owner: grace,
+          event_types: allEventTypes,
+          state: "retrying",
+          consecutive_failures: 3,
+          waiting_events: { count: 2, more: false },
+          next_attempt_at: "2020-01-01T00:00:00Z",
+        }),
+        webhook({
+          id: "w2",
+          name: "Paused",
+          enabled: false,
+          state: "disabled",
+          disabled_reason: "manual",
+          waiting_events: { count: 4, more: false },
+        }),
+      ]),
     })
     const slack = await rowOf("Slack alerts")
     expect(within(slack).getByText("Owner: Grace Hopper")).toBeInTheDocument()
@@ -630,6 +660,8 @@ describe("Webhooks settings", () => {
             error_code: "unreachable",
           }),
         ],
+        next_cursor: null,
+        total_count: 2,
       },
     })
     await user.click(
@@ -653,12 +685,51 @@ describe("Webhooks settings", () => {
     })
   })
 
+  it("pages the attempts with the pager and no address change", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) =>
+      delivery({ id: `a${index}`, duration_ms: index + 1000 })
+    )
+    const { user, calls } = webhooksPage({
+      "GET /webhooks/w1/deliveries": (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          deliveries: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Attempts of Failed runs" })
+    )
+    const list = await screen.findByRole("list", {
+      name: "Recent delivery attempts",
+    })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(50)
+    expect(
+      screen.getByText(/1-50 of 120 delivery attempts/)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Page 3" }))
+    expect(
+      await screen.findByText(/101-120 of 120 delivery attempts/)
+    ).toBeInTheDocument()
+    expect(
+      calls("GET", "/webhooks/w1/deliveries").at(-1)?.search.get("offset")
+    ).toBe("100")
+  })
+
   it("says when there were no attempts or they failed to load", async () => {
     const { user } = webhooksPage({
-      "GET /webhooks": {
-        webhooks: [webhook(), webhook({ id: "w2", name: "Other" })],
+      "GET /webhooks": pageOf("webhooks", [
+        webhook(),
+        webhook({ id: "w2", name: "Other" }),
+      ]),
+      "GET /webhooks/w1/deliveries": {
+        deliveries: [],
+        next_cursor: null,
+        total_count: 0,
       },
-      "GET /webhooks/w1/deliveries": { deliveries: [] },
       "GET /webhooks/w2/deliveries": problem(500, "internal", "Broken"),
     })
     await user.click(
@@ -675,12 +746,10 @@ describe("Webhooks settings", () => {
 
   it("disables and enables a webhook", async () => {
     const { user, calls } = webhooksPage({
-      "GET /webhooks": {
-        webhooks: [
-          webhook(),
-          webhook({ id: "w2", name: "Off", enabled: false }),
-        ],
-      },
+      "GET /webhooks": pageOf("webhooks", [
+        webhook(),
+        webhook({ id: "w2", name: "Off", enabled: false }),
+      ]),
       "PATCH /webhooks/w1": webhook({ enabled: false }),
       "PATCH /webhooks/w2": problem(409, "secret_unreadable"),
     })
@@ -717,9 +786,9 @@ describe("Webhooks settings", () => {
 
   it("skips a stuck event", async () => {
     const { user } = webhooksPage({
-      "GET /webhooks": {
-        webhooks: [webhook({ state: "retrying", consecutive_failures: 2 })],
-      },
+      "GET /webhooks": pageOf("webhooks", [
+        webhook({ state: "retrying", consecutive_failures: 2 }),
+      ]),
       "POST /webhooks/w1/skip": ok({
         skipped: delivery({ outcome: "skipped" }),
       }),
@@ -736,9 +805,9 @@ describe("Webhooks settings", () => {
 
   it("keeps the dialog open with the reason when skipping fails", async () => {
     const { user } = webhooksPage({
-      "GET /webhooks": {
-        webhooks: [webhook({ state: "retrying", consecutive_failures: 2 })],
-      },
+      "GET /webhooks": pageOf("webhooks", [
+        webhook({ state: "retrying", consecutive_failures: 2 }),
+      ]),
       "POST /webhooks/w1/skip": problem(409, "nothing_to_skip"),
     })
     await chooseFromMenu(user, "Failed runs", "Skip stuck event")
@@ -755,7 +824,7 @@ describe("Webhooks settings", () => {
 
   it("takes over a webhook someone else owns", async () => {
     const { user, calls } = webhooksPage({
-      "GET /webhooks": { webhooks: [webhook({ owner: grace })] },
+      "GET /webhooks": pageOf("webhooks", [webhook({ owner: grace })]),
       "PATCH /webhooks/w1": webhook(),
     })
     await chooseFromMenu(user, "Failed runs", "Make me the owner")
@@ -817,7 +886,7 @@ describe("Webhooks settings", () => {
 
   it("opens the edit panel from the address", async () => {
     renderApp("/settings?panel=webhook-edit&webhook=w1#webhooks", {
-      routes: { "GET /webhooks": { webhooks: [webhook()] } },
+      routes: { "GET /webhooks": pageOf("webhooks", [webhook()]) },
     })
     expect(
       await screen.findByRole("complementary", { name: "Edit Failed runs" })

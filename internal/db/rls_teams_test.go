@@ -47,7 +47,7 @@ func TestTeamsAndServiceAccountsOfTwoWorkspacesStayApart(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM teams WHERE id = $1`, teamB.ID); got != w.bID {
 		t.Errorf("a team created in workspace B landed in %s", got)
 	}
-	if teams, err := q.ListTeams(w.a); err != nil || len(teams) != 1 || teams[0].ID != teamA.ID {
+	if teams, err := q.ListTeams(w.a, dbsqlc.ListTeamsParams{}); err != nil || len(teams) != 1 || teams[0].ID != teamA.ID {
 		t.Errorf("workspace A lists %d teams, %v, want its own one", len(teams), err)
 	}
 	if _, err := q.GetTeam(w.a, teamB.ID); err == nil {
@@ -121,7 +121,7 @@ func TestTeamsAndServiceAccountsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.CreateServiceAccountKey(w.a, dbsqlc.CreateServiceAccountKeyParams{ServiceAccountID: accountB.ID, Name: "k", DisplayPrefix: "so_", TokenHash: other}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("workspace A creating a key for workspace B's account = %v, want a foreign key refusal", err)
 	}
-	if keys, err := q.ListServiceAccountKeys(w.a, accountB.ID); err != nil || len(keys) != 0 {
+	if keys, err := q.ListServiceAccountKeys(w.a, dbsqlc.ListServiceAccountKeysParams{ServiceAccountID: accountB.ID}); err != nil || len(keys) != 0 {
 		t.Errorf("workspace A lists %d keys of workspace B's account, %v", len(keys), err)
 	}
 }
@@ -186,17 +186,17 @@ func TestTeamsAndServiceAccountsOfAnOlderDatabaseLandInTheOneWorkspace(t *testin
 	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	q := d.Queries()
-	if teams, err := q.ListTeams(ctx); err != nil || len(teams) != 1 {
+	if teams, err := q.ListTeams(ctx, dbsqlc.ListTeamsParams{}); err != nil || len(teams) != 1 {
 		t.Errorf("the one workspace lists %d teams, %v, want 1", len(teams), err)
 	}
 	if members, err := q.ListTeamMembers(ctx, []pgtype.UUID{pgUUID(t, team)}); err != nil || len(members) != 1 {
 		t.Errorf("the one workspace lists %d members, %v, want 1", len(members), err)
 	}
-	if keys, err := q.ListServiceAccountKeys(ctx, pgUUID(t, account)); err != nil || len(keys) != 1 {
+	if keys, err := q.ListServiceAccountKeys(ctx, dbsqlc.ListServiceAccountKeysParams{ServiceAccountID: pgUUID(t, account)}); err != nil || len(keys) != 1 {
 		t.Errorf("the one workspace lists %d keys, %v, want 1", len(keys), err)
 	}
 	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
-	if teams, err := q.ListTeams(other); err != nil || len(teams) != 0 {
+	if teams, err := q.ListTeams(other, dbsqlc.ListTeamsParams{}); err != nil || len(teams) != 0 {
 		t.Errorf("another workspace lists %d teams, %v", len(teams), err)
 	}
 }

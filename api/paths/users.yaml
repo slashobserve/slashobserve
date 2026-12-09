@@ -5,19 +5,15 @@ users:
     x-surfaces:
       cli: [observe people list]
     summary: List everyone who has signed in, newest first.
-    description: People are ordered by when they first signed in, newest first, so paging stays stable while people are active; last_seen_at does not affect the order. Only Admins can call this endpoint, and an Admin service-account key can too.
+    description: >-
+      People are ordered by when they first signed in, newest first, so paging stays stable while people are active; last_seen_at does not affect the order.
+      `limit` is 100 by default.
+      `total_count` is how many people the workspace has; `next_cursor` is also set on an `offset` page and continues after its last row.
+      Only Admins can call this endpoint, and an Admin service-account key can too.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 500
-          default: 100
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of people.
@@ -26,15 +22,16 @@ users:
             schema:
               type: object
               additionalProperties: false
-              required: [users, next_cursor]
+              required: [users, next_cursor, total_count]
               properties:
                 users:
                   type: array
                   items:
                     $ref: "../openapi.yaml#/components/schemas/Person"
                 next_cursor:
-                  type: string
-                  nullable: true
+                  $ref: "../openapi.yaml#/components/schemas/NextCursor"
+                total_count:
+                  $ref: "../openapi.yaml#/components/schemas/TotalCount"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

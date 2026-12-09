@@ -12,19 +12,18 @@ import {
 } from "@/components/data-grid/skeleton-cell"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
+import { useButtonPaging } from "@/components/use-button-paging"
 import type { DatasourceStatus } from "@/datasources/queries"
 import { FolderHeaderRow } from "@/folders/folder-header-row"
 import { countText, groupByFolder } from "@/folders/group-by-folder"
 import { foldersQuery, type Folder } from "@/folders/queries"
 import { markOf } from "@/lib/author"
+import { offsetPageState } from "@/lib/paging"
 
 import { savedSearchLocation } from "./links"
-import {
-  savedSearchesPage,
-  savedSearchesQuery,
-  type SavedSearch,
-} from "./queries"
+import { savedSearchesPageQuery, type SavedSearch } from "./queries"
 import { SavedSearchRowMenu } from "./saved-search-row-menu"
 
 const emptyHint = {
@@ -153,11 +152,13 @@ export function SavedSearchTable({
   sources: readonly DatasourceStatus[]
 }) {
   const headingId = useId()
-  const query = useQuery(savedSearchesQuery({ kind }))
+  const { page, pageSize, navigation } = useButtonPaging()
+  const query = useQuery(savedSearchesPageQuery({ kind }, page, pageSize))
   const folderResult = useQuery(foldersQuery())
   const searches = query.data?.saved_searches
+  const total = query.data?.total_count ?? 0
   const folders = folderResult.data
-  const truncated = query.data?.next_cursor != null
+  const truncated = total > (searches?.length ?? 0)
   const sections = useMemo(
     () =>
       searches === undefined || folders === undefined
@@ -229,7 +230,7 @@ export function SavedSearchTable({
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
-      ) : searches?.length === 0 ? (
+      ) : query.data !== undefined && total === 0 ? (
         <EmptyState framed title="No saved searches yet">
           {emptyHint[kind]}
         </EmptyState>
@@ -249,21 +250,22 @@ export function SavedSearchTable({
           rowId={rowId}
         />
       ) : (
-        <>
-          <DataGrid
-            labelledBy={headingId}
-            rows={rows}
-            columns={columns}
-            rowId={rowId}
-            fullWidthRow={folderRow}
-          />
-          {truncated ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Showing the {savedSearchesPage} most recently changed saved
-              searches.
-            </p>
-          ) : null}
-        </>
+        <DataGrid
+          labelledBy={headingId}
+          rows={rows}
+          columns={columns}
+          rowId={rowId}
+          fullWidthRow={folderRow}
+          pager={
+            <Pager
+              state={offsetPageState({ page, pageSize, total })}
+              noun="saved searches"
+              qualifier=""
+              busy={query.isFetching}
+              navigation={navigation}
+            />
+          }
+        />
       )}
     </section>
   )

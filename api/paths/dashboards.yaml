@@ -351,18 +351,13 @@ dashboards-id-versions:
       mcp: [list_dashboard_versions]
       cli: [observe dashboards versions]
     summary: List the versions of a dashboard without their Specs, newest first.
+    description: >-
+      Pass `offset` to jump to a page, or `cursor` to continue after the last row of the page before; both together is a 400.
+      `total_count` counts every version of the dashboard, regardless of the page.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 200
-          default: 50
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of version metadata.
@@ -371,15 +366,16 @@ dashboards-id-versions:
             schema:
               type: object
               additionalProperties: false
-              required: [versions, next_cursor]
+              required: [versions, next_cursor, total_count]
               properties:
                 versions:
                   type: array
                   items:
                     $ref: "../openapi.yaml#/components/schemas/VersionMeta"
                 next_cursor:
-                  type: string
-                  nullable: true
+                  $ref: "../openapi.yaml#/components/schemas/NextCursor"
+                total_count:
+                  $ref: "../openapi.yaml#/components/schemas/TotalCount"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

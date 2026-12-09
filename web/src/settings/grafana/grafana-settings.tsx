@@ -2,8 +2,10 @@ import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LockIcon, PlusIcon } from "lucide-react"
 
+import { ButtonPager } from "@/components/button-pager"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useButtonPaging } from "@/components/use-button-paging"
 import { SettingsCard, SettingsProblem } from "@/settings/settings-card"
 import { SettingsSection } from "@/settings/settings-section"
 import type { SettingsPanel } from "@/settings/sections"
@@ -14,7 +16,7 @@ import { ConnectionsCard } from "./connections-card"
 import { EditConnectionPanel } from "./edit-connection-panel"
 import { ImportLauncher } from "./import-launcher"
 import { ImportProgress } from "./import-progress"
-import { connectionsQuery, type GrafanaConnection } from "./queries"
+import { connectionsPageQuery, type GrafanaConnection } from "./queries"
 
 type Running = { connectionId: string; syncId: string }
 
@@ -31,12 +33,13 @@ export function GrafanaSettings({
   panelOpen,
   onPanel,
 }: Props) {
-  const query = useQuery(connectionsQuery())
+  const paging = useButtonPaging()
+  const query = useQuery(connectionsPageQuery(paging.page, paging.pageSize))
   const [launching, setLaunching] = useState<GrafanaConnection | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const editTrigger = useRef<HTMLElement | null>(null)
-  const editing = query.data?.find((c) => c.id === editingId)
+  const editing = query.data?.connections.find((c) => c.id === editingId)
 
   return (
     <SettingsSection
@@ -69,13 +72,23 @@ export function GrafanaSettings({
           <div className="border-t p-4">
             <Skeleton className="h-16 w-full" />
           </div>
-        ) : query.data.length === 0 ? (
+        ) : query.data.total_count === 0 ? (
           <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
             No connections yet.
           </p>
         ) : (
           <ConnectionsCard
-            connections={query.data}
+            connections={query.data.connections}
+            pager={
+              <div className="px-4 pb-3">
+                <ButtonPager
+                  paging={paging}
+                  total={query.data.total_count}
+                  noun="connections"
+                  busy={query.isFetching}
+                />
+              </div>
+            }
             onImport={setLaunching}
             onEdit={(connection, trigger) => {
               editTrigger.current = trigger ?? null

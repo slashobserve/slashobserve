@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircleIcon } from "lucide-react"
-import { useRef } from "react"
+import { useRef, type ReactElement } from "react"
 import { toast } from "sonner"
 
 import { loadProblemText } from "@/api/errors"
@@ -11,7 +11,14 @@ import { StatusLabel } from "@/components/status-label"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { useWidth } from "@/components/data-grid/use-width"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Pager } from "@/components/pager"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  defaultPageSize,
+  offsetPageState,
+  searchPageSize,
+  type PageSize,
+} from "@/lib/paging"
 import { logsLink, metricsLink, tracesLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
@@ -26,7 +33,9 @@ import {
   typeLabel,
   usageLabel,
 } from "./format"
+import type { DatasourcesSearch } from "./datasources-search"
 import {
+  datasourcePageQuery,
   datasourcesQuery,
   useRecheckDatasource,
   type DatasourceStatus,
@@ -43,18 +52,22 @@ const usedByShownFrom = 970
 const checkedShownFrom = 1070
 
 type Props = {
+  search: DatasourcesSearch
   onEdit: (uid: string, trigger: HTMLElement) => void
 }
 
-export function DatasourceTable({ onEdit }: Props) {
+export function DatasourceTable({ search, onEdit }: Props) {
+  const page = search.page ?? 1
+  const pageSize = search.page_size ?? defaultPageSize
   const datasources = useQuery({
-    ...datasourcesQuery(),
+    ...datasourcePageQuery(page, pageSize),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   })
+  const everyDatasource = useQuery(datasourcesQuery())
   const recheck = useRecheckDatasource()
 
-  const listed = datasources.data ?? []
+  const listed = everyDatasource.data ?? datasources.data?.datasources ?? []
 
   function runRecheck(datasource: DatasourceStatus) {
     const label = rowLabel(datasource, listed)
@@ -90,7 +103,7 @@ export function DatasourceTable({ onEdit }: Props) {
     )
   }
 
-  if (datasources.data.length === 0) {
+  if (datasources.data.total_count === 0) {
     return (
       <div className="rounded-card border px-4 py-10 text-center">
         <h2 className="text-sm font-semibold">No datasources yet</h2>
@@ -103,8 +116,16 @@ export function DatasourceTable({ onEdit }: Props) {
 
   return (
     <DatasourceGrid
-      datasources={datasources.data}
+      datasources={datasources.data.datasources}
       listed={listed}
+      pager={
+        <DatasourcePager
+          page={page}
+          pageSize={pageSize}
+          total={datasources.data.total_count}
+          busy={datasources.isFetching}
+        />
+      }
       recheck={recheck}
       onRecheck={runRecheck}
       onEdit={onEdit}
@@ -115,12 +136,14 @@ export function DatasourceTable({ onEdit }: Props) {
 function DatasourceGrid({
   datasources,
   listed,
+  pager,
   recheck,
   onRecheck,
   onEdit,
 }: {
   datasources: readonly DatasourceStatus[]
   listed: readonly DatasourceStatus[]
+  pager: ReactElement
   recheck: ReturnType<typeof useRecheckDatasource>
   onRecheck: (datasource: DatasourceStatus) => void
   onEdit: Props["onEdit"]
@@ -255,6 +278,37 @@ function DatasourceGrid({
       columns={columns}
       rowId={datasourceId}
       rowAttributes={(datasource) => ({ "data-uid": datasource.uid })}
+      pager={pager}
+    />
+  )
+}
+
+function DatasourcePager({
+  page,
+  pageSize,
+  total,
+  busy,
+}: {
+  page: number
+  pageSize: PageSize
+  total: number
+  busy: boolean
+}) {
+  return (
+    <Pager
+      state={offsetPageState({ page, pageSize, total })}
+      noun="datasources"
+      qualifier=""
+      busy={busy}
+      navigation={{
+        kind: "links",
+        search: (nextPage, nextSize) => ({
+          ...(nextPage > 1 ? { page: nextPage } : {}),
+          ...(searchPageSize(nextSize) === undefined
+            ? {}
+            : { page_size: nextSize }),
+        }),
+      }}
     />
   )
 }

@@ -156,7 +156,12 @@ WHERE g.user_id = @user_id
   AND (sqlc.narg('before_created')::timestamptz IS NULL
        OR (g.created_at, g.id) < (sqlc.narg('before_created')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY g.created_at DESC, g.id DESC
-LIMIT @lim;
+LIMIT @lim OFFSET @row_offset;
+
+-- name: CountUserOAuthGrants :one
+SELECT count(*) FROM oauth_grants g
+WHERE g.user_id = @user_id
+  AND (@include_ended::boolean OR oauth_grant_live(g));
 
 -- name: SetMyOAuthGrantMode :one
 WITH g AS (
@@ -198,7 +203,11 @@ WHERE (@include_ended::boolean OR oauth_grant_live(g))
   AND (sqlc.narg('before_created')::timestamptz IS NULL
        OR (g.created_at, g.id) < (sqlc.narg('before_created')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY g.created_at DESC, g.id DESC
-LIMIT @lim;
+LIMIT @lim OFFSET @row_offset;
+
+-- name: CountOAuthGrants :one
+SELECT count(*) FROM oauth_grants g
+WHERE (@include_ended::boolean OR oauth_grant_live(g));
 
 -- name: PruneOAuthCodes :execrows
 DELETE FROM oauth_codes

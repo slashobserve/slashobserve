@@ -2304,7 +2304,7 @@ An invite never admits anyone the sign-in rules refuse.
 - `invites` prints the pending invites, newest first, as a table of id, email, role, who invited and when.
 - `uninvite <invite id>` withdraws a pending invite and prints `Withdrew invite <id>`.
 
-`list` and `invites` take `--limit` of 1 to 500, 50 by default, with `--cursor` for the next page and `--all` for every page.
+`list` and `invites` take `--limit` of 1 to 250, 50 by default, with `--cursor` for the next page and `--all` for every page.
 An Admin deactivates and reactivates people in the web app, because a key never ends another person's sessions.
 
 ### Teams
@@ -2395,7 +2395,7 @@ Replace the following:
 - `install-admins list` prints everyone who has signed in to the install, with their ids and where each install Admin grant comes from.
 - `install-admins grant <person id>` and `install-admins revoke <person id>` change the grant; only a `manual` one can be revoked.
 
-`members list` and `install-admins list` take `--limit` of 1 to 500, 50 by default, with `--cursor` and `--all`.
+`members list` and `install-admins list` take `--limit` of 1 to 250, 50 by default, with `--cursor` and `--all`.
 On a server in `single` mode these commands say that the server serves one workspace.
 When the person sign-in has expired or ended they say `not signed in as a person, or that sign-in has ended; run observe login --browser`.
 

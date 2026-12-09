@@ -3,13 +3,15 @@ import { useQuery } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
 
+import { ButtonPager } from "@/components/button-pager"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useButtonPaging } from "@/components/use-button-paging"
 import type { SettingsPanel } from "@/settings/sections"
 import { SettingsCard, SettingsProblem } from "@/settings/settings-card"
 import { SettingsSection } from "@/settings/settings-section"
 
-import { webhooksQuery } from "./queries"
+import { webhooksPageQuery } from "./queries"
 import { SecretReveal } from "./secret-reveal"
 import { webhookProblemText } from "./webhook-problems"
 import {
@@ -27,13 +29,14 @@ type Props = {
 }
 
 export function WebhooksSettings({ panel, onPanel }: Props) {
-  const query = useQuery(webhooksQuery())
+  const paging = useButtonPaging()
+  const query = useQuery(webhooksPageQuery(paging.page, paging.pageSize))
   const { principal } = useRouteContext({ from: "/_authed" })
   const [revealed, setRevealed] = useState<Revealed | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const editing =
     panel?.kind === "webhook-edit"
-      ? query.data?.find((webhook) => webhook.id === panel.webhookId)
+      ? query.data?.webhooks.find((webhook) => webhook.id === panel.webhookId)
       : undefined
   const panelMode: WebhookPanelMode | null =
     panel?.kind === "webhook-add"
@@ -77,13 +80,23 @@ export function WebhooksSettings({ panel, onPanel }: Props) {
           <div className="border-t p-4">
             <Skeleton className="h-16 w-full" />
           </div>
-        ) : query.data.length === 0 ? (
+        ) : query.data.total_count === 0 ? (
           <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
             No webhooks yet.
           </p>
         ) : (
           <WebhooksCard
-            webhooks={query.data}
+            webhooks={query.data.webhooks}
+            pager={
+              <div className="px-4 pb-3">
+                <ButtonPager
+                  paging={paging}
+                  total={query.data.total_count}
+                  noun="webhooks"
+                  busy={query.isFetching}
+                />
+              </div>
+            }
             editingId={editing?.id ?? null}
             meId={principal.id}
             onEdit={(webhookId) => onPanel({ kind: "webhook-edit", webhookId })}

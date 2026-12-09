@@ -1,7 +1,7 @@
 export async function followCursor<T>(
   fetchPage: (
     cursor: string | undefined
-  ) => Promise<{ items: T[]; next: string | null }>,
+  ) => Promise<{ items: T[]; next: string | null | undefined }>,
   maxPages = 10
 ): Promise<T[]> {
   const items: T[] = []
@@ -10,7 +10,7 @@ export async function followCursor<T>(
   for (let page = 0; page < maxPages; page++) {
     const result = await fetchPage(cursor)
     items.push(...result.items)
-    if (result.next === null || seen.has(result.next)) break
+    if (result.next == null || seen.has(result.next)) break
     seen.add(result.next)
     cursor = result.next
   }

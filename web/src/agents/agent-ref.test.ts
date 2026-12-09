@@ -30,10 +30,15 @@ import {
 const grantId = "0a1b2c3d-0000-4000-8000-0000000000a1"
 const accountId = "0a1b2c3d-0000-4000-8000-0000000000b1"
 
-const overview = fixture(componentSchemas.AgentsOverview, {
+const observe = fixture(componentSchemas.AgentsOverview, {}).observe_agent
+const connected = fixture(componentSchemas.AgentConnectedList, {
   connected: [{ grant_id: grantId, client_name: "Claude Code" }],
+}).connected
+const serviceAccounts = fixture(componentSchemas.AgentServiceAccountList, {
   service_accounts: [{ id: accountId, name: "ci-bot" }],
-})
+}).service_accounts
+
+const sources = { observe, connected, serviceAccounts }
 
 describe("agent references", () => {
   it.each<[AgentRef, string]>([
@@ -61,17 +66,17 @@ describe("agent references", () => {
     expect(parseAgentRef(text)).toBeNull()
   })
 
-  it("finds each kind of agent in the overview", () => {
-    expect(findAgent(overview, { kind: "observe" })).toEqual({
+  it("finds each kind of agent in the lists", () => {
+    expect(findAgent({ kind: "observe" }, sources)).toEqual({
       kind: "observe",
-      row: overview.observe_agent,
+      row: observe,
     })
-    expect(findAgent(overview, { kind: "grant", id: grantId })).toMatchObject({
+    expect(findAgent({ kind: "grant", id: grantId }, sources)).toMatchObject({
       kind: "grant",
       row: { client_name: "Claude Code" },
     })
     expect(
-      findAgent(overview, { kind: "service_account", id: accountId })
+      findAgent({ kind: "service_account", id: accountId }, sources)
     ).toMatchObject({ kind: "service_account", row: { name: "ci-bot" } })
   })
 
@@ -79,7 +84,15 @@ describe("agent references", () => {
     { kind: "grant", id: "missing" },
     { kind: "service_account", id: "missing" },
   ])("finds nothing for an unknown %j", (ref) => {
-    expect(findAgent(overview, ref)).toBeNull()
+    expect(findAgent(ref, sources)).toBeNull()
+  })
+
+  it.each<AgentRef>([
+    { kind: "observe" },
+    { kind: "grant", id: grantId },
+    { kind: "service_account", id: accountId },
+  ])("waits while the list for %j is not loaded", (ref) => {
+    expect(findAgent(ref, {})).toBeUndefined()
   })
 })
 

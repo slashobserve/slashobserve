@@ -144,3 +144,14 @@ describe("the dashboard list address", () => {
     expect(folderText(value, [{ id: "f1", title: "Payments" }])).toBe(text)
   })
 })
+
+describe("the dashboard list page limit", () => {
+  it("keeps only pages whose offset the API accepts for the page size", () => {
+    expect(validateListSearch({ page: "2001" }).page).toBe(2001)
+    expect(validateListSearch({ page: "2002" }).page).toBeUndefined()
+    expect(validateListSearch({ page: "401", page_size: "250" }).page).toBe(401)
+    expect(
+      validateListSearch({ page: "402", page_size: "250" }).page
+    ).toBeUndefined()
+  })
+})

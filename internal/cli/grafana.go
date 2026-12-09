@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -132,14 +133,22 @@ func (a *app) runGrafanaImport(cmd *cobra.Command, args []string) error {
 }
 
 func listGrafanaFolders(ctx context.Context, c *client, out *output, connID string) error {
-	data, err := c.get(ctx, "grafana/"+connID+"/folders", nil)
+	data, err := c.getEveryPage(ctx, "grafana/"+connID+"/folders")
 	if err != nil {
 		return err
 	}
 	if out.json {
 		out.body(data)
 	} else {
-		folders, err := decode[[]grafanaFolder](data)
+		page, err := decode[map[string]json.RawMessage](data)
+		if err != nil {
+			return err
+		}
+		raw, found := page["folders"]
+		if !found {
+			return errUnreadableResponse
+		}
+		folders, err := decode[[]grafanaFolder](raw)
 		if err != nil {
 			return err
 		}

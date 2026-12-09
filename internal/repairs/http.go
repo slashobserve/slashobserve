@@ -21,7 +21,6 @@ const (
 	maxBodyBytes       = 64 << 10
 	maxDashboardIDs    = 100
 	defaultListLimit   = 50
-	maxListLimit       = 100
 	invalidRequestBody = "send dashboard_ids with 1 to 100 dashboard UUIDs, or all set to true with an optional folder_id"
 )
 
@@ -67,7 +66,7 @@ type itemJSON struct {
 
 type listJSON struct {
 	Dashboards []itemJSON `json:"dashboards"`
-	NextCursor *string    `json:"next_cursor"`
+	httpapi.Page
 }
 
 type queuedJSON struct {
@@ -107,11 +106,11 @@ func newItemJSON(it Item) itemJSON {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultListLimit, maxListLimit)
+	paging, ok := httpapi.PageParams(c, defaultListLimit)
 	if !ok {
 		return
 	}
-	params := ListParams{Cursor: c.Query("cursor"), Limit: limit}
+	params := ListParams{Page: paging}
 	if raw, present := c.GetQuery("folder_id"); present {
 		folder, err := db.ParseUUID(raw)
 		if err != nil {
@@ -125,7 +124,7 @@ func (h *Handler) list(c *gin.Context) {
 		h.fail(c, "list repairs", err)
 		return
 	}
-	out := listJSON{Dashboards: make([]itemJSON, 0, len(page.Items)), NextCursor: httpapi.OptionalString(page.NextCursor)}
+	out := listJSON{Dashboards: make([]itemJSON, 0, len(page.Items)), Page: httpapi.NewPage(page.NextCursor, page.Total)}
 	for _, it := range page.Items {
 		out.Dashboards = append(out.Dashboards, newItemJSON(it))
 	}

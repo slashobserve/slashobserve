@@ -1118,3 +1118,16 @@ describe("observation canvas rules", () => {
     ]).toEqual([false, true, true, true])
   })
 })
+
+describe("the observations page limit", () => {
+  it("keeps only pages whose offset the API accepts for the page size", () => {
+    expect(validateObservationsSearch({ page: "2001" }).page).toBe(2001)
+    expect(validateObservationsSearch({ page: "2002" }).page).toBeUndefined()
+    expect(
+      validateObservationsSearch({ page: "401", page_size: "250" }).page
+    ).toBe(401)
+    expect(
+      validateObservationsSearch({ page: "402", page_size: "250" }).page
+    ).toBeUndefined()
+  })
+})

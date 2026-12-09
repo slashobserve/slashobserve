@@ -1,8 +1,10 @@
 import { useId, useState, type RefObject } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { problemText } from "@/api/errors"
+import { ButtonPager } from "@/components/button-pager"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -17,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { roleLabels } from "@/lib/roles"
+import { useButtonPaging } from "@/components/use-button-paging"
 
 import {
   deleteAccountProblems,
@@ -24,7 +27,7 @@ import {
   liveKeyCounts,
   useDeleteServiceAccount,
 } from "./delete-account"
-import type { ServiceAccount } from "./queries"
+import { serviceAccountsPageQuery, type ServiceAccount } from "./queries"
 import { useAllKeys } from "./use-all-keys"
 
 function accountId(account: ServiceAccount): string {
@@ -183,8 +186,18 @@ export function AccountsTable({
 }) {
   const headingId = useId()
   const keys = useAllKeys()
+  const paging = useButtonPaging()
+  const accounts = useQuery(
+    serviceAccountsPageQuery(paging.page, paging.pageSize)
+  )
 
-  if (keys.status !== "success" || keys.accounts.length === 0) return null
+  if (
+    keys.status !== "success" ||
+    accounts.data === undefined ||
+    accounts.data.total_count === 0
+  ) {
+    return null
+  }
 
   const live = liveKeyCounts(keys.rows.map((row) => row.key))
 
@@ -201,10 +214,18 @@ export function AccountsTable({
       </div>
       <DataGrid
         label="Service accounts"
-        rows={keys.accounts}
+        rows={accounts.data.items}
         columns={accountColumns(live, deleteFocus)}
         rowId={accountId}
         rowAttributes={(account) => ({ "data-account-id": account.id })}
+        pager={
+          <ButtonPager
+            paging={paging}
+            total={accounts.data.total_count}
+            noun="service accounts"
+            busy={accounts.isFetching}
+          />
+        }
       />
     </section>
   )

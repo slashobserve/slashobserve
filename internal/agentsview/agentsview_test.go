@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
@@ -160,7 +161,7 @@ func TestServiceAccountKeysCannotReadAnyAgentsRoute(t *testing.T) {
 	f := newFixture(t)
 	key := auth.Principal{Kind: auth.KindServiceAccount, ID: f.serviceAccount("ci", true), Name: "ci", Role: auth.RoleAdmin}
 	h := router(f.d, key, Observe{})
-	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/connected", "/api/v1/agents/service-accounts", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
 		var body map[string]any
 		if code := get(t, h, path, &body); code != http.StatusForbidden || body["code"] != "user_session_required" {
 			t.Errorf("GET %s = %d %v, want 403 user_session_required", path, code, body)
@@ -236,15 +237,15 @@ func TestTheOverviewListsTheCallersLiveGrantsAndRunTakingServiceAccounts(t *test
 	working := f.run(run{by: ada, state: "running", assigned: "service_account", agentID: ci})
 	f.d.Exec(t, `UPDATE agent_requests SET claimed_by = 'service_account:' || $2, lease_until = now() + interval '1 minute' WHERE id = $1`, working, ci)
 
-	var body overviewJSON
-	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents", &body); code != http.StatusOK {
+	var connected connectedListJSON
+	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents/connected", &connected); code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	if len(body.Connected) != 2 {
-		t.Fatalf("connected = %s, want the two live grants of the caller", js(body.Connected))
+	if len(connected.Connected) != 2 || connected.TotalCount != 2 || connected.NextCursor != nil {
+		t.Fatalf("connected = %s, want the two live grants of the caller", js(connected))
 	}
 	byID := map[string]connectedJSON{}
-	for _, c := range body.Connected {
+	for _, c := range connected.Connected {
 		byID[c.GrantID] = c
 	}
 	if c := byID[claude]; c.ClientName != "Claude Code" || c.Mode != "direct" || c.Presence != "listening" || !c.Present || c.LastSeenAt == nil || c.Last7Days.Runs != 1 || *c.Last7Days.CostUSD != 0.5 {
@@ -253,18 +254,52 @@ func TestTheOverviewListsTheCallersLiveGrantsAndRunTakingServiceAccounts(t *test
 	if c := byID[anonymous]; c.ClientName != "MCP" || c.Mode != "propose" || c.Presence != "offline" || c.Present || c.LastSeenAt != nil {
 		t.Errorf("anonymous grant = %s", js(c))
 	}
-	want := []serviceAccountJSON{{ID: ci, Name: "ci", Present: true, Presence: "working", LastSeenAt: body.ServiceAccounts[0].LastSeenAt}}
-	if !reflect.DeepEqual(body.ServiceAccounts, want) || want[0].LastSeenAt == nil {
-		t.Errorf("service accounts for a non-Admin = %s, want %s without stats", js(body.ServiceAccounts), js(want))
+	var accounts serviceAccountListJSON
+	get(t, router(f.d, ada, Observe{}), "/api/v1/agents/service-accounts", &accounts)
+	want := []serviceAccountJSON{{ID: ci, Name: "ci", Present: true, Presence: "working", LastSeenAt: accounts.ServiceAccounts[0].LastSeenAt}}
+	if !reflect.DeepEqual(accounts.ServiceAccounts, want) || want[0].LastSeenAt == nil || accounts.TotalCount != 1 {
+		t.Errorf("service accounts for a non-Admin = %s, want %s without stats", js(accounts), js(want))
 	}
 
-	body = overviewJSON{}
-	get(t, router(f.d, admin, Observe{}), "/api/v1/agents", &body)
-	if len(body.Connected) != 1 || body.Connected[0].ClientName != "admins own" {
-		t.Errorf("an Admin sees others' grants: %s", js(body.Connected))
+	connected = connectedListJSON{}
+	get(t, router(f.d, admin, Observe{}), "/api/v1/agents/connected", &connected)
+	if len(connected.Connected) != 1 || connected.Connected[0].ClientName != "admins own" {
+		t.Errorf("an Admin sees others' grants: %s", js(connected.Connected))
 	}
-	if s := body.ServiceAccounts; len(s) != 1 || s[0].Last7Days == nil || s[0].Last7Days.Runs != 1 {
+	accounts = serviceAccountListJSON{}
+	get(t, router(f.d, admin, Observe{}), "/api/v1/agents/service-accounts", &accounts)
+	if s := accounts.ServiceAccounts; len(s) != 1 || s[0].Last7Days == nil || s[0].Last7Days.Runs != 1 {
 		t.Errorf("an Admin's service accounts = %s, want stats", js(s))
+	}
+}
+
+func TestTheConnectedAgentsAndServiceAccountsPageByOffsetAndByCursor(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	for _, name := range []string{"one", "two", "three"} {
+		f.grant(ada, name, true)
+		f.serviceAccount(name, true)
+	}
+	h := router(f.d, ada, Observe{})
+	for _, path := range []string{"/api/v1/agents/connected", "/api/v1/agents/service-accounts"} {
+		var first map[string]any
+		if code := get(t, h, path+"?limit=2", &first); code != http.StatusOK || first["total_count"] != float64(3) || first["next_cursor"] == nil {
+			t.Fatalf("GET %s?limit=2 = %d %v, want 3 in total and a next cursor", path, code, first)
+		}
+		cursor, _ := first["next_cursor"].(string)
+		var rest map[string]any
+		if code := get(t, h, path+"?limit=2&cursor="+cursor, &rest); code != http.StatusOK || rest["next_cursor"] != nil {
+			t.Errorf("GET %s by cursor = %d %v, want the last page", path, code, rest)
+		}
+		var offset map[string]any
+		if code := get(t, h, path+"?limit=2&offset=2", &offset); code != http.StatusOK || offset["next_cursor"] != nil || offset["total_count"] != float64(3) {
+			t.Errorf("GET %s by offset = %d %v, want the last page", path, code, offset)
+		}
+		var both map[string]any
+		if code := get(t, h, path+"?offset=1&cursor="+cursor, &both); code != http.StatusBadRequest || both["code"] != "invalid_request" {
+			t.Errorf("GET %s with both = %d %v, want 400 invalid_request", path, code, both)
+		}
 	}
 }
 
@@ -477,7 +512,7 @@ func TestAMalformedCallerIDIsAnInternalError(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	bad := auth.Principal{Kind: auth.KindUser, ID: "not-a-uuid", Role: auth.RoleAdmin}
-	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/connected", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
 		var body map[string]any
 		if code := get(t, router(f.d, bad, Observe{}), path, &body); code != http.StatusInternalServerError || body["code"] != "internal" {
 			t.Errorf("GET %s = %d %v, want 500 internal", path, code, body)
@@ -495,5 +530,22 @@ func TestACursorPastTheLastRunEndsThePage(t *testing.T) {
 	get(t, router(f.d, ada, Observe{}), fmt.Sprintf("/api/v1/agents/runs?kind=builtin&cursor=%s", cursor), &page)
 	if len(page.Items) != 0 || page.NextCursor != nil {
 		t.Errorf("page = %s, want empty", js(page))
+	}
+}
+
+func TestAListThatCannotBeReadIsAnInternalError(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	for _, table := range []string{"service_accounts", "oauth_grants"} {
+		if _, err := f.d.SQLDB(t).ExecContext(t.Context(), "REVOKE SELECT ON "+table+" FROM "+pgx.Identifier{f.d.AppRole()}.Sanitize()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/api/v1/agents/service-accounts", "/api/v1/agents/connected"} {
+		var body map[string]any
+		if code := get(t, router(f.d, ada, Observe{}), path, &body); code != http.StatusInternalServerError || body["code"] != "internal" {
+			t.Errorf("GET %s = %d %v, want 500 internal", path, code, body)
+		}
 	}
 }

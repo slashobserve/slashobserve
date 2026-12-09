@@ -12,6 +12,7 @@ import { toast } from "sonner"
 import { loadProblemText, problemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -46,6 +47,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDocumentTitle } from "@/lib/document-title"
+import { offsetPageState, pagingSearch, type PageSize } from "@/lib/paging"
 import { roleLabels, type Role } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 import { roleSourceHint } from "@/people/role-source"
@@ -57,6 +59,7 @@ import {
   memberProblems,
   useRemoveMember,
   useSetMember,
+  workspaceMembersPageQuery,
   workspaceMembersQuery,
   workspacesQuery,
   type InstallUser,
@@ -199,13 +202,7 @@ function personLabel(person: InstallUser): string {
   return `${person.name} (${person.email})`
 }
 
-function AddPeopleButton({
-  workspace,
-  members,
-}: {
-  workspace: Workspace
-  members: readonly WorkspaceMember[]
-}) {
+function AddPeopleButton({ workspace }: { workspace: Workspace }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const personId = useId()
   const roleId = useId()
@@ -215,7 +212,14 @@ function AddPeopleButton({
   const [role, setRole] = useState<Role>(defaultRole)
   const [problem, setProblem] = useState<string | null>(null)
   const people = useQuery({ ...installUsersQuery(), enabled: open })
-  const memberHere = new Map(members.map((member) => [member.id, member]))
+  const members = useQuery({
+    ...workspaceMembersQuery(workspace.id),
+    enabled: open,
+  })
+  const memberHere = new Map(
+    (members.data ?? []).map((member) => [member.id, member])
+  )
+  const lookupError = people.isError ? people.error : members.error
 
   function close() {
     setOpen(false)
@@ -275,9 +279,10 @@ function AddPeopleButton({
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={personId}>Person</Label>
-              {people.data === undefined && people.isError ? (
+              {(people.data === undefined && people.isError) ||
+              (members.data === undefined && members.isError) ? (
                 <span className="text-sm text-destructive">
-                  {loadProblemText(people.error)}
+                  {loadProblemText(lookupError)}
                 </span>
               ) : (
                 <Combobox
@@ -293,7 +298,7 @@ function AddPeopleButton({
                   <ComboboxInput
                     id={personId}
                     placeholder={
-                      people.isPending
+                      people.isPending || members.isPending
                         ? "Loading people"
                         : "Search by name or email"
                     }
@@ -444,8 +449,21 @@ function memberId(member: WorkspaceMember): string {
   return member.id
 }
 
-function Members({ workspace }: { workspace: Workspace }) {
-  const query = useQuery(workspaceMembersQuery(workspace.id))
+function Members({
+  workspace,
+  page,
+  pageSize,
+  from,
+}: {
+  workspace: Workspace
+  page: number
+  pageSize: PageSize
+  from: string | undefined
+}) {
+  const query = useQuery(
+    workspaceMembersPageQuery(workspace.id, page, pageSize)
+  )
+  const total = query.data?.total_count ?? 0
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -476,7 +494,7 @@ function Members({ workspace }: { workspace: Workspace }) {
             </a>
           ) : null}
           {workspace.state === "deleting" || query.data === undefined ? null : (
-            <AddPeopleButton workspace={workspace} members={query.data} />
+            <AddPeopleButton workspace={workspace} />
           )}
         </div>
       </div>
@@ -493,16 +511,31 @@ function Members({ workspace }: { workspace: Workspace }) {
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
-      ) : query.data.length === 0 ? (
+      ) : total === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
           Nobody is a member yet.
         </p>
       ) : (
         <DataGrid
           label={`Members of ${workspace.name}`}
-          rows={query.data}
+          rows={query.data.members}
           columns={memberColumns(workspace)}
           rowId={memberId}
+          pager={
+            <Pager
+              state={offsetPageState({ page, pageSize, total })}
+              noun="members"
+              qualifier=""
+              busy={query.isFetching}
+              navigation={{
+                kind: "links",
+                search: (target, size) => ({
+                  ...(from === undefined ? {} : { from }),
+                  ...pagingSearch(target, size),
+                }),
+              }}
+            />
+          }
         />
       )}
     </>
@@ -512,9 +545,13 @@ function Members({ workspace }: { workspace: Workspace }) {
 export function WorkspaceMembersPage({
   workspaceId,
   from,
+  page,
+  pageSize,
 }: {
   workspaceId: string
   from: string | undefined
+  page: number
+  pageSize: PageSize
 }) {
   const query = useQuery({
     ...workspacesQuery(),
@@ -564,7 +601,13 @@ export function WorkspaceMembersPage({
           </p>
         </div>
       ) : (
-        <Members key={query.data.id} workspace={query.data} />
+        <Members
+          key={query.data.id}
+          workspace={query.data}
+          page={page}
+          pageSize={pageSize}
+          from={from}
+        />
       )}
     </>
   )

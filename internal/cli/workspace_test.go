@@ -129,9 +129,9 @@ func TestTeamsAndPeople(t *testing.T) {
 	teamOut := tab("ID\t"+id1, "Members\tAda, bo@example.com")
 	invite := `{"id":"` + id2 + `","email":"new@example.com","role":"viewer","invited_by":"Ada","created_at":"` + at1 + `","sign_in_url":"{server}/login"}`
 	runCases(t, []cliCase{
-		{name: "teams list prints the teams", args: []string{"teams", "list"}, calls: []call{{req: "GET teams", reply: `{"teams":[` + team + `]}`}}, out: tab("ID\tNAME\tMEMBERS\tPEOPLE", id1+"\tSRE\t2\tAda, bo@example.com")},
-		{name: "teams list says when there are none", args: []string{"teams", "list"}, calls: []call{{req: "GET teams", reply: `{"teams":[]}`}}, err: "No teams yet\n"},
-		{name: "teams list reports a failing read", args: []string{"teams", "list"}, calls: []call{{req: "GET teams", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
+		{name: "teams list prints the teams", args: []string{"teams", "list"}, calls: []call{{req: "GET teams?limit=250", reply: `{"teams":[` + team + `]}`}}, out: tab("ID\tNAME\tMEMBERS\tPEOPLE", id1+"\tSRE\t2\tAda, bo@example.com")},
+		{name: "teams list says when there are none", args: []string{"teams", "list"}, calls: []call{{req: "GET teams?limit=250", reply: `{"teams":[]}`}}, err: "No teams yet\n"},
+		{name: "teams list reports a failing read", args: []string{"teams", "list"}, calls: []call{{req: "GET teams?limit=250", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
 		{name: "teams create creates one", args: []string{"teams", "create", "SRE"}, calls: []call{{req: "POST teams", body: `{"name":"SRE"}`, status: 201, reply: team}}, out: "Created team SRE\n" + teamOut},
 		{name: "teams create --json prints the body", args: []string{"--json", "teams", "create", "SRE"}, calls: []call{{req: "POST teams", body: `{"name":"SRE"}`, status: 201, reply: team}}, out: "{reply:0}\n"},
 		{name: "teams create reports a conflict", args: []string{"teams", "create", "SRE"}, calls: []call{{req: "POST teams", body: `{"name":"SRE"}`, status: 409, reply: `{"error":"taken","code":"conflict"}`}}, code: 1, err: "taken (conflict)\n"},
@@ -155,7 +155,7 @@ func TestTeamsAndPeople(t *testing.T) {
 			err:   "Showing 2, and more exist. More: --cursor n, or --all for every page.\n",
 		},
 		{name: "people list says when nobody has signed in", args: []string{"people", "list"}, calls: []call{{req: "GET users?limit=50", reply: `{"users":[],"next_cursor":null}`}}, err: "Nobody has signed in yet\n"},
-		{name: "people list refuses a bad limit", args: []string{"people", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "people list refuses a bad limit", args: []string{"people", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 250\n"},
 		{name: "people list needs a key", bare: true, args: []string{"--server", "{server}", "people", "list"}, code: 1, err: msgSignIn + "\n"},
 		{name: "people list reports a failing read", args: []string{"people", "list"}, calls: []call{{req: "GET users?limit=50", status: 403, reply: `{"error":"admins only","code":"forbidden"}`}}, code: 1, err: "admins only (forbidden)\n"},
 		{name: "people invite invites an email", args: []string{"people", "invite", "new@example.com", "--role", " Viewer "}, calls: []call{{req: "POST invites", body: `{"email":"new@example.com","role":"viewer"}`, status: 201, reply: invite}}, out: "Invited new@example.com as viewer\n" + tab("ID\t"+id2, "Sign-in link\t{server}/login")},

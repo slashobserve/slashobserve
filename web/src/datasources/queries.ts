@@ -10,6 +10,7 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { datasourceKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { followCursor } from "@/lib/follow-cursor"
 
 export type DatasourceStatus = components["schemas"]["DatasourceStatus"]
 
@@ -21,15 +22,52 @@ const ProvidedDatasources = createContext<readonly DatasourceRef[] | undefined>(
 
 export const DatasourceListProvider = ProvidedDatasources.Provider
 
+type DatasourceList = components["schemas"]["DatasourceList"]
+
+const everyPageSize = 250
+const everyPageLimit = 100
+
 export function datasourcesQuery() {
   return queryOptions({
     queryKey: datasourceKeys.list(),
-    queryFn: ({ signal }) => api.GET("/datasources", { signal }).then(unwrap),
+    queryFn: async ({ signal }) => ({
+      datasources: await followCursor(
+        (cursor) =>
+          api
+            .GET("/datasources", {
+              params: {
+                query: {
+                  limit: everyPageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({
+              items: page.datasources,
+              next: page.next_cursor,
+            })),
+        everyPageLimit
+      ),
+    }),
     select: (data) => data.datasources,
   })
 }
 
-type DatasourceList = components["schemas"]["DatasourceList"]
+export function datasourcePageQuery(page: number, pageSize: number) {
+  return queryOptions({
+    queryKey: datasourceKeys.page(page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/datasources", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
+  })
+}
 
 export function useRecheckDatasource() {
   const queryClient = useQueryClient()
@@ -38,22 +76,32 @@ export function useRecheckDatasource() {
       api
         .POST("/datasources/{uid}/recheck", { params: { path: { uid } } })
         .then(unwrap),
-    onSuccess: (status) =>
-      queryClient.setQueryData<DatasourceList>(datasourceKeys.list(), (list) =>
-        list === undefined
-          ? list
-          : {
-              datasources: list.datasources.map((datasource) =>
-                datasource.uid === status.uid ? status : datasource
-              ),
-            }
-      ),
+    onSuccess: (status) => {
+      const replace = (datasource: DatasourceStatus) =>
+        datasource.uid === status.uid ? status : datasource
+      queryClient.setQueryData<{ datasources: DatasourceStatus[] }>(
+        datasourceKeys.list(),
+        (list) =>
+          list === undefined
+            ? list
+            : { datasources: list.datasources.map(replace) }
+      )
+      queryClient.setQueriesData<DatasourceList>(
+        { queryKey: [...datasourceKeys.all, "page"] },
+        (list) =>
+          list === undefined
+            ? list
+            : { ...list, datasources: list.datasources.map(replace) }
+      )
+    },
   })
 }
 
 const unhealthyPollMs = 15_000
 
-function pollWhileUnhealthy(list: DatasourceList | undefined): number | false {
+function pollWhileUnhealthy(
+  list: { datasources: readonly DatasourceStatus[] } | undefined
+): number | false {
   return list?.datasources.some((datasource) => !datasource.healthy)
     ? unhealthyPollMs
     : false

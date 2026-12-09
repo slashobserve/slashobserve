@@ -103,8 +103,8 @@ type dashboardListJSON struct {
 }
 
 type versionListJSON struct {
-	Versions   []versionMetaJSON `json:"versions"`
-	NextCursor *string           `json:"next_cursor"`
+	Versions []versionMetaJSON `json:"versions"`
+	httpapi.Page
 }
 
 type diffJSON struct {

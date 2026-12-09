@@ -22,7 +22,6 @@ import (
 
 const (
 	defaultLimit     = 20
-	maxLimit         = 100
 	maxBodyBytes     = 64 << 10
 	moveIntoPersonal = "a saved search cannot move into My Dashboards; save it there instead"
 )
@@ -53,7 +52,7 @@ type SavedSearchJSON struct {
 
 type listJSON struct {
 	SavedSearches []SavedSearchJSON `json:"saved_searches"`
-	NextCursor    *string           `json:"next_cursor"`
+	httpapi.Page
 }
 
 func JSONOf(s SavedSearch) SavedSearchJSON {
@@ -144,7 +143,7 @@ func optionalFolder(c *gin.Context, raw *string) (pgtype.UUID, bool) {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	page, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
@@ -161,17 +160,14 @@ func (h *Handler) list(c *gin.Context) {
 			return
 		}
 	}
-	rows, next, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, limit, c.Query("cursor"))
+	listing, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, page)
 	if err != nil {
 		h.fail(c, "list saved searches", err)
 		return
 	}
-	body := listJSON{SavedSearches: make([]SavedSearchJSON, len(rows))}
-	for i, s := range rows {
+	body := listJSON{SavedSearches: make([]SavedSearchJSON, len(listing.SavedSearches)), Page: httpapi.NewPage(listing.NextCursor, listing.Total)}
+	for i, s := range listing.SavedSearches {
 		body.SavedSearches[i] = JSONOf(s)
-	}
-	if next != "" {
-		body.NextCursor = &next
 	}
 	c.JSON(http.StatusOK, body)
 }

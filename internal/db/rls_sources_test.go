@@ -65,7 +65,7 @@ func TestSourcesAndTheirToolsOfTwoWorkspacesStayApart(t *testing.T) {
 	if got, err := q.GetMCPSource(w.a, "code"); err != nil || got.ID != srcA.ID {
 		t.Errorf("workspace A reads uid code as %v, %v, want its own", got.ID, err)
 	}
-	if rows, err := q.ListMCPSources(w.b); err != nil || len(rows) != 1 || rows[0].ID != srcB.ID {
+	if rows, err := q.ListMCPSources(w.b, dbsqlc.ListMCPSourcesParams{}); err != nil || len(rows) != 1 || rows[0].ID != srcB.ID {
 		t.Errorf("workspace B lists %d sources, %v, want its own one", len(rows), err)
 	}
 
@@ -111,7 +111,7 @@ func TestGrafanaConnectionsAndTheirSyncsOfTwoWorkspacesStayApart(t *testing.T) {
 	if connA.ID == connB.ID {
 		t.Fatal("one connection answers to both workspaces")
 	}
-	if rows, err := q.ListGrafanaConnections(w.a); err != nil || len(rows) != 1 || rows[0].ID != connA.ID {
+	if rows, err := q.ListGrafanaConnections(w.a, dbsqlc.ListGrafanaConnectionsParams{}); err != nil || len(rows) != 1 || rows[0].ID != connA.ID {
 		t.Errorf("workspace A lists %d connections, %v, want its own one", len(rows), err)
 	}
 
@@ -158,7 +158,7 @@ func TestWebhooksAndTheirDeliveriesOfTwoWorkspacesStayApart(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM webhooks WHERE id = $1`, hookB.ID); got != w.bID {
 		t.Errorf("a webhook created in workspace B landed in %s", got)
 	}
-	if rows, err := q.ListWebhooks(w.a); err != nil || len(rows) != 1 || rows[0].ID != hookA.ID {
+	if rows, err := q.ListWebhooks(w.a, dbsqlc.ListWebhooksParams{}); err != nil || len(rows) != 1 || rows[0].ID != hookA.ID {
 		t.Errorf("workspace A lists %d webhooks, %v, want its own one", len(rows), err)
 	}
 	if err := deliveryIn(w.b, q, hookB.ID, "d1"); err != nil {
@@ -253,14 +253,14 @@ func TestSourcesConnectionsAndWebhooksOfAnOlderDatabaseLandInTheOneWorkspace(t *
 	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	q := d.Queries()
-	if rows, err := q.ListMCPSources(ctx); err != nil || len(rows) != 1 {
+	if rows, err := q.ListMCPSources(ctx, dbsqlc.ListMCPSourcesParams{}); err != nil || len(rows) != 1 {
 		t.Errorf("the one workspace lists %d sources, %v, want 1", len(rows), err)
 	}
-	if rows, err := q.ListWebhooks(ctx); err != nil || len(rows) != 1 {
+	if rows, err := q.ListWebhooks(ctx, dbsqlc.ListWebhooksParams{}); err != nil || len(rows) != 1 {
 		t.Errorf("the one workspace lists %d webhooks, %v, want 1", len(rows), err)
 	}
 	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
-	if rows, err := q.ListMCPSources(other); err != nil || len(rows) != 0 {
+	if rows, err := q.ListMCPSources(other, dbsqlc.ListMCPSourcesParams{}); err != nil || len(rows) != 0 {
 		t.Errorf("another workspace lists %d sources, %v", len(rows), err)
 	}
 }

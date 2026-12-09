@@ -11,6 +11,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSavedAgents = `-- name: CountSavedAgents :one
+SELECT count(*)::integer FROM agents a
+LEFT JOIN observations o ON o.id = a.observation_id
+WHERE ($1::boolean
+    OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
+    OR o.folder_id = ANY($4::uuid[]))
+  AND ($5::text IS NULL OR a.state = $5::text)
+`
+
+type CountSavedAgentsParams struct {
+	SeesAll   bool
+	OwnerKind string
+	OwnerID   pgtype.UUID
+	Folders   []pgtype.UUID
+	State     pgtype.Text
+}
+
+func (q *Queries) CountSavedAgents(ctx context.Context, arg CountSavedAgentsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countSavedAgents,
+		arg.SeesAll,
+		arg.OwnerKind,
+		arg.OwnerID,
+		arg.Folders,
+		arg.State,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteSavedAgent = `-- name: DeleteSavedAgent :execrows
 DELETE FROM agents WHERE id = $1
 `
@@ -136,7 +166,7 @@ WHERE ($1::boolean
   AND ($6::timestamptz IS NULL
     OR (a.updated_at, a.id) < ($6::timestamptz, $7::uuid))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $8
+LIMIT $9 OFFSET $8
 `
 
 type ListSavedAgentsParams struct {
@@ -147,6 +177,7 @@ type ListSavedAgentsParams struct {
 	State           pgtype.Text
 	CursorUpdatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -159,6 +190,7 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 		arg.State,
 		arg.CursorUpdatedAt,
 		arg.CursorID,
+		arg.RowOffset,
 		arg.RowLimit,
 	)
 	if err != nil {

@@ -115,6 +115,7 @@ A refresh token that was already exchanged, and an authorization code that expir
 In the web app, open Preferences, Connected agents, from the account menu.
 An Admin sees and disconnects everyone's connections in Settings, Agents and models.
 The [Agent Studio](agents.md) lists the same connections with their mode and presence.
+The lists in Settings page 50 connections at a time, with a pager under each for the page and the rows per page, and the count covers every connection the list holds.
 
 Disconnecting a client also ends a run it already claimed: the run's token stops working at once, and the run ends when its lease lapses.
 In Claude Code, `claude mcp logout slashobserve` clears only the credentials Claude Code stored, so disconnect in Preferences too.

@@ -13,6 +13,7 @@ import type { AgentGate } from "./delivery"
 import { useRevisionsAsked } from "./revisions-asked"
 import { ThreadAnswer } from "./thread-answer"
 import { ThreadView } from "./thread-view"
+import { pageOf } from "@/test/paged"
 
 const at = "2026-11-25T14:00:00Z"
 const target = "dashboard:d1"
@@ -308,7 +309,7 @@ describe("ThreadView", () => {
         started_at: "2026-11-25T14:00:00Z",
         finished_at: "2026-11-25T14:00:04Z",
       }),
-      "GET /datasources": { datasources: [] },
+      "GET /datasources": pageOf("datasources", []),
       "GET /findings/f1/panels/E1/data": showPanelResult.structuredContent.data,
     })
     const { user } = await view(

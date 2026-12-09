@@ -6,6 +6,7 @@ import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const agentId = "0a1b2c3d-0000-4000-8000-0000000000c1"
 const runId = "0a1b2c3d-0000-4000-8000-0000000000d1"
@@ -68,6 +69,7 @@ describe("Saved agents tab", () => {
           }),
         ],
         next_cursor: null,
+        total_count: 2,
       },
       [`POST /saved-agents/${agentId}/run`]: {
         run_id: runId,
@@ -118,6 +120,7 @@ describe("Saved agents tab", () => {
             }),
           ],
           next_cursor: null,
+          total_count: 2,
         },
         "POST /saved-agents/pause-all": { changed: 2 },
       },
@@ -133,6 +136,33 @@ describe("Saved agents tab", () => {
     })
   })
 
+  it("pages the agents through the address and the pager", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) =>
+      savedAgent({
+        id: `0a1b2c3d-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
+        name: `Agent ${String(index).padStart(3, "0")}`,
+      })
+    )
+    const { user, router } = app("/agents", {
+      "GET /saved-agents": (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          saved_agents: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
+    })
+    const grid = await screen.findByRole("grid", { name: "Saved agents" })
+    await within(grid).findByRole("link", { name: "Agent 000" })
+    expect(screen.getByText(/1-50 of 120 saved agents/)).toBeInTheDocument()
+    await user.click(screen.getByRole("link", { name: "Page 2" }))
+    await within(grid).findByRole("link", { name: "Agent 050" })
+    expect(router.state.location.search).toMatchObject({ page: "2" })
+    expect(screen.getByText(/51-100 of 120 saved agents/)).toBeInTheDocument()
+  })
+
   it("tells everyone when an Admin paused the agents and lets only an Admin resume them", async () => {
     const held = {
       saved_agents: [
@@ -142,6 +172,7 @@ describe("Saved agents tab", () => {
         }),
       ],
       next_cursor: null,
+      total_count: 1,
     }
     const admin = app(
       "/agents",
@@ -171,6 +202,7 @@ describe("Saved agents tab", () => {
           }),
         ],
         next_cursor: null,
+        total_count: 1,
       },
     })
     await screen.findByText(/paused by an Admin since/)
@@ -180,7 +212,11 @@ describe("Saved agents tab", () => {
 
   it("invites an Editor to save the first agent", async () => {
     app("/agents", {
-      "GET /saved-agents": { saved_agents: [], next_cursor: null },
+      "GET /saved-agents": {
+        saved_agents: [],
+        next_cursor: null,
+        total_count: 0,
+      },
     })
     expect(await screen.findByText("No saved agents yet")).toBeInTheDocument()
     expect(
@@ -191,7 +227,13 @@ describe("Saved agents tab", () => {
   it("offers a Viewer no New agent link", async () => {
     app(
       "/agents",
-      { "GET /saved-agents": { saved_agents: [], next_cursor: null } },
+      {
+        "GET /saved-agents": {
+          saved_agents: [],
+          next_cursor: null,
+          total_count: 0,
+        },
+      },
       asRole("viewer")
     )
     await screen.findByText("No saved agents yet")
@@ -272,7 +314,11 @@ describe("Saved agent page", () => {
     const { user, calls, router } = app(`/agents/saved/${agentId}`, {
       [`GET /saved-agents/${agentId}`]: savedAgent(),
       [`DELETE /saved-agents/${agentId}`]: null,
-      "GET /saved-agents": { saved_agents: [], next_cursor: null },
+      "GET /saved-agents": {
+        saved_agents: [],
+        next_cursor: null,
+        total_count: 0,
+      },
     })
     await user.click(await screen.findByRole("button", { name: "Delete" }))
     const dialog = await screen.findByRole("alertdialog")
@@ -302,15 +348,13 @@ async function openManual(user: ReturnType<typeof userEvent.setup>) {
 describe("Saved agent form", () => {
   it("saves a new agent with its scope, tools and budget", async () => {
     const { user, calls, router } = app("/agents/new", {
-      "GET /datasources": {
-        datasources: [
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "prom",
-            name: "Prometheus",
-            type: "prometheus",
-          }),
-        ],
-      },
+      "GET /datasources": pageOf("datasources", [
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "prom",
+          name: "Prometheus",
+          type: "prometheus",
+        }),
+      ]),
       "POST /saved-agents": savedAgent(),
       [`GET /saved-agents/${agentId}`]: savedAgent(),
     })
@@ -351,6 +395,18 @@ describe("Saved agent form", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
     })
+  })
+
+  it("names the page once in the top row in either mode", async () => {
+    const { user } = app("/agents/new")
+    const breadcrumb = await screen.findByRole("navigation", {
+      name: "Breadcrumb",
+    })
+    const titles = () =>
+      breadcrumb.querySelectorAll("[data-slot=top-row-title] [aria-current]")
+    await waitFor(() => expect(titles()).toHaveLength(1))
+    await openManual(user)
+    expect(titles()).toHaveLength(1)
   })
 
   it("refuses a run budget above the month's", async () => {

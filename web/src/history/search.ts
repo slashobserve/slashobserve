@@ -1,7 +1,8 @@
 import { firstText } from "@/lib/search"
 import { validateBack } from "@/dashboards/search"
+import { validatePagingSearch, type PagingSearch } from "@/lib/paging"
 
-export type HistorySearch = {
+export type HistorySearch = PagingSearch & {
   from?: number | undefined
   to?: number | undefined
   back?: string | undefined
@@ -30,5 +31,6 @@ export function validateHistorySearch(
     from: versionParam(raw.from),
     to: versionParam(raw.to),
     back: validateBack(raw.back),
+    ...validatePagingSearch(raw),
   }
 }

@@ -71,17 +71,13 @@ func windowOf(p Prepared) windowJSON {
 }
 
 type SearchJSON struct {
-	Events     []Event `json:"events"`
-	NextCursor *string `json:"next_cursor"`
+	Events []Event `json:"events"`
+	httpapi.Page
 	windowJSON
 }
 
 func SearchOf(p Prepared, page Page) SearchJSON {
-	out := SearchJSON{Events: page.Events, windowJSON: windowOf(p)}
-	if page.NextCursor != "" {
-		out.NextCursor = &page.NextCursor
-	}
-	return out
+	return SearchJSON{Events: page.Events, Page: httpapi.NewPage(page.NextCursor, page.Total), windowJSON: windowOf(p)}
 }
 
 type DetailJSON struct {
@@ -200,7 +196,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 }
 
 func (h *Handler) search(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, 0, filter.MaxRows)
+	paging, ok := httpapi.PageParamsUpTo(c, 0, filter.MaxRows)
 	if !ok {
 		return
 	}
@@ -208,7 +204,7 @@ func (h *Handler) search(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.reader.Search(c.Request.Context(), p, limit)
+	page, err := h.reader.Search(c.Request.Context(), p, paging.Limit, paging.Offset)
 	if err != nil {
 		h.fail(c, "search audit events", err)
 		return

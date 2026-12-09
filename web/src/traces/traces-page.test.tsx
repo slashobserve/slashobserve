@@ -14,6 +14,7 @@ import {
   type AppRequest,
   type AppRoutes,
 } from "@/test/app-router"
+import { pageOf } from "@/test/paged"
 
 function status(patch: Partially<DatasourceStatus>): DatasourceStatus {
   return fixture(componentSchemas.DatasourceStatus, {
@@ -123,7 +124,7 @@ function open(url: string, routes: AppRoutes = {}) {
   return renderApp(url, {
     principal: appEditor,
     routes: {
-      "GET /datasources": { datasources: [tempo, clicks, jaeger] },
+      "GET /datasources": pageOf("datasources", [tempo, clicks, jaeger]),
       "GET /agent": {
         available: false,
         provider: null,
@@ -584,7 +585,7 @@ describe("traces page", () => {
   })
 
   it("says when no trace source is configured", async () => {
-    open("/traces/tempo", { "GET /datasources": { datasources: [] } })
+    open("/traces/tempo", { "GET /datasources": pageOf("datasources", []) })
     expect(
       await screen.findByText(/^No traces datasource is configured/)
     ).toBeInTheDocument()

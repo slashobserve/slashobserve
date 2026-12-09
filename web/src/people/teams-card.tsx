@@ -4,6 +4,7 @@ import { LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { loadProblemText, problemText } from "@/api/errors"
+import { ButtonPager } from "@/components/button-pager"
 import { LoadProblem } from "@/components/load-problem"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -43,13 +44,14 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useButtonPaging } from "@/components/use-button-paging"
 
 import { usersQuery, type User } from "./queries"
 import {
   candidatesFor,
   teamNameProblem,
   teamProblems,
-  teamsQuery,
+  teamsPageQuery,
   useCreateTeam,
   useDeleteTeam,
   useTeamMember,
@@ -381,7 +383,8 @@ function teamColumns(people: readonly User[]): DataGridColumn<Team>[] {
 }
 
 function TeamsBody() {
-  const teams = useQuery(teamsQuery())
+  const paging = useButtonPaging()
+  const teams = useQuery(teamsPageQuery(paging.page, paging.pageSize))
   const people = useQuery(usersQuery())
 
   if (teams.isPending) {
@@ -397,7 +400,7 @@ function TeamsBody() {
       />
     )
   }
-  if (teams.data.length === 0) {
+  if (teams.data.total_count === 0) {
     return (
       <p className="rounded-card border px-4 py-6 text-center text-sm text-muted-foreground">
         No teams yet. A team gives its members the folder access granted to its
@@ -408,10 +411,18 @@ function TeamsBody() {
   return (
     <DataGrid
       label="Teams"
-      rows={teams.data}
+      rows={teams.data.teams}
       columns={teamColumns(people.data ?? [])}
       rowId={teamId}
       rowAttributes={(team) => ({ "data-team-id": team.id })}
+      pager={
+        <ButtonPager
+          paging={paging}
+          total={teams.data.total_count}
+          noun="teams"
+          busy={teams.isFetching}
+        />
+      }
     />
   )
 }

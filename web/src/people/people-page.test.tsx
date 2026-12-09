@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { ada, asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const now = new Date().toISOString()
 const admin = { ...ada, install_admin: true }
@@ -58,9 +59,13 @@ function people(routes: Routes = {}) {
   return renderApp("/people", {
     principal: admin,
     routes: {
-      "GET /users": { users: [me, grace, linus], next_cursor: null },
-      "GET /invites": { invites: [invite], next_cursor: null },
-      "GET /teams": { teams: [team] },
+      "GET /users": {
+        users: [me, grace, linus],
+        next_cursor: null,
+        total_count: 3,
+      },
+      "GET /invites": { invites: [invite], next_cursor: null, total_count: 1 },
+      "GET /teams": pageOf("teams", [team]),
       "GET /instance": fixture(componentSchemas.Instance, {
         oidc_provider_name: "Okta",
         allowed_email_domains: ["example.com", " ", "example.org"],
@@ -99,6 +104,7 @@ describe("People page", () => {
       "GET /users": {
         users: [{ ...me, last_seen_at: "2026-01-01T00:00:00Z" }, grace],
         next_cursor: null,
+        total_count: 2,
       },
     })
     const grid = await screen.findByRole("grid", { name: "People" })
@@ -318,8 +324,8 @@ describe("People page", () => {
 
   it("says so when nobody has signed in or people cannot be loaded", async () => {
     people({
-      "GET /users": { users: [], next_cursor: null },
-      "GET /invites": { invites: [], next_cursor: null },
+      "GET /users": { users: [], next_cursor: null, total_count: 0 },
+      "GET /invites": { invites: [], next_cursor: null, total_count: 0 },
     })
     expect(
       await screen.findByText("Nobody has signed in yet.")
@@ -339,21 +345,76 @@ describe("People page", () => {
     expect(screen.getByText("Database down.")).toBeInTheDocument()
   })
 
-  it("follows the users cursor and sorts people by name", async () => {
-    const pages: Record<string, unknown> = {
-      "": { users: [grace], next_cursor: "c2" },
-      c2: { users: [me], next_cursor: null },
-    }
-    people({
-      "GET /users": (request: { search: URLSearchParams }) =>
-        pages[request.search.get("cursor") ?? ""],
+  it("pages people through the address and the pager", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) => ({
+      ...grace,
+      id: `u-${index}`,
+      name: `Person ${String(index).padStart(3, "0")}`,
+      email: `p${index}@example.com`,
+    }))
+    const { user, calls, router } = people({
+      "GET /users": (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          users: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
     })
     const grid = await screen.findByRole("grid", { name: "People" })
-    await within(grid).findByText("Grace Hopper")
-    const names = within(grid)
-      .getAllByText(/^(Ada Lovelace|Grace Hopper)$/)
-      .map((cell) => cell.textContent)
-    expect(names).toEqual(["Ada Lovelace", "Grace Hopper"])
+    await within(grid).findByText("Person 000")
+    expect(calls("GET", "/users")[0]?.search.get("limit")).toBe("50")
+    expect(calls("GET", "/users")[0]?.search.get("offset")).toBe("0")
+    expect(screen.getByText(/1-50 of 120 people/)).toBeInTheDocument()
+    await user.click(screen.getByRole("link", { name: "Page 2" }))
+    await within(grid).findByText("Person 050")
+    expect(router.state.location.search).toMatchObject({ page: "2" })
+    expect(screen.getByText(/51-100 of 120 people/)).toBeInTheDocument()
+    await user.click(screen.getByRole("link", { name: "Page 3" }))
+    await within(grid).findByText("Person 100")
+    expect(screen.getByText(/101-120 of 120 people/)).toBeInTheDocument()
+  })
+
+  it("pages the pending invites without changing the address", async () => {
+    const pending = Array.from({ length: 70 }, (_, index) => ({
+      ...invite,
+      id: `i${index}`,
+      email: `invitee${String(index).padStart(2, "0")}@example.com`,
+    }))
+    const { user, calls, router } = people({
+      "GET /invites": (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          invites: pending.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: pending.length,
+        }
+      },
+    })
+    await screen.findByText("invitee00@example.com")
+    expect(screen.getByText(/1-50 of 70 pending invites/)).toBeInTheDocument()
+    await user.click(screen.getAllByRole("button", { name: "Page 2" })[0]!)
+    expect(await screen.findByText("invitee50@example.com")).toBeInTheDocument()
+    expect(calls("GET", "/invites").at(-1)?.search.get("offset")).toBe("50")
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it("names a page past the end and links to the last page", async () => {
+    renderApp("/people?page=9", {
+      principal: admin,
+      routes: {
+        "GET /users": { users: [], next_cursor: null, total_count: 3 },
+        "GET /invites": { invites: [], next_cursor: null, total_count: 0 },
+        "GET /teams": { teams: [] },
+      },
+    })
+    expect(await screen.findByText("Page 9 has no rows.")).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Go to page 1" })
+    ).toBeInTheDocument()
   })
 })
 
@@ -365,9 +426,13 @@ async function peopleInPayments(installAdmin: boolean, routes: Routes = {}) {
     base: "/w/payments",
     principal: { ...app.ada, install_admin: installAdmin },
     routes: {
-      "GET /users": { users: [me, grace, linus], next_cursor: null },
-      "GET /invites": { invites: [], next_cursor: null },
-      "GET /teams": { teams: [] },
+      "GET /users": {
+        users: [me, grace, linus],
+        next_cursor: null,
+        total_count: 3,
+      },
+      "GET /invites": { invites: [], next_cursor: null, total_count: 0 },
+      "GET /teams": pageOf("teams", []),
       "GET /instance": fixture(componentSchemas.Instance, {
         workspace_mode: "multi",
       }),
@@ -726,7 +791,39 @@ describe("Teams", () => {
   })
 
   it("says when there are no teams or they cannot be loaded", async () => {
-    people({ "GET /teams": { teams: [] } })
+    people({ "GET /teams": pageOf("teams", []) })
     expect(await screen.findByText(/No teams yet/)).toBeInTheDocument()
+  })
+
+  it("pages the teams by offset with the numbered pager", async () => {
+    const { user, calls } = people({
+      "GET /teams": (request: { search: URLSearchParams }) =>
+        request.search.get("cursor") === null &&
+        request.search.get("offset") === null
+          ? pageOf("teams", [team])
+          : pageOf(
+              "teams",
+              [
+                request.search.get("offset") === "0"
+                  ? team
+                  : { ...team, id: "t2", name: "Platform" },
+              ],
+              120
+            ),
+    })
+    const section = within(await screen.findByRole("region", { name: "Teams" }))
+    expect(await section.findByText("SRE")).toBeInTheDocument()
+    expect(section.getByText("1-50 of 120 teams")).toBeInTheDocument()
+    await user.click(section.getByRole("button", { name: "Next page" }))
+    expect(await section.findByText("Platform")).toBeInTheDocument()
+    expect(section.getByText("51-100 of 120 teams")).toBeInTheDocument()
+    expect(
+      calls("GET", "/teams").some((call) => call.search.get("offset") === "50")
+    ).toBe(true)
+    await user.click(section.getByRole("combobox", { name: "Rows per page" }))
+    await user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(await section.findByText("1-100 of 120 teams")).toBeInTheDocument()
   })
 })

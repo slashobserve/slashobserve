@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countUsers = `-- name: CountUsers :one
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+func (q *Queries) CountUsers(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countUsers)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deactivateUser = `-- name: DeactivateUser :exec
 UPDATE users SET deactivated_at = now(), deactivated_by_id = $1, deactivated_by_name = $2
 WHERE id = $3 AND deactivated_at IS NULL
@@ -313,13 +325,14 @@ LEFT JOIN LATERAL (SELECT
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND ($2::timestamptz IS NULL
   OR (u.created_at, u.id) < ($2::timestamptz, $3::uuid))
 ORDER BY u.created_at DESC, u.id DESC
-LIMIT $4
+LIMIT $5 OFFSET $4
 `
 
 type ListUsersParams struct {
 	Folders         []pgtype.UUID
 	CursorCreatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -349,6 +362,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 		arg.Folders,
 		arg.CursorCreatedAt,
 		arg.CursorID,
+		arg.RowOffset,
 		arg.RowLimit,
 	)
 	if err != nil {

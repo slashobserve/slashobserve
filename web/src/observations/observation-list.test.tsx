@@ -18,6 +18,7 @@ import { defaultView, type ObservationListView } from "./list-view"
 import { NewObservationPanel } from "./new-observation-panel"
 import { ObservationList } from "./observation-list"
 import type { Observation } from "./queries"
+import { pageOf } from "@/test/paged"
 
 const actor = {
   kind: "user" as const,
@@ -415,20 +416,18 @@ describe("NewObservationPanel", () => {
     const api = fakeApi({
       "GET /folders": folders,
       "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
-      "GET /datasources": {
-        datasources: [
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "loki",
-            type: "loki",
-            name: "Loki",
-          }),
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "ch",
-            type: "clickhouse",
-            name: "ClickHouse",
-          }),
-        ],
-      },
+      "GET /datasources": pageOf("datasources", [
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "loki",
+          type: "loki",
+          name: "Loki",
+        }),
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "ch",
+          type: "clickhouse",
+          name: "ClickHouse",
+        }),
+      ]),
       "GET /dashboards/d1": fixture(componentSchemas.DashboardWithVersion, {
         dashboard: { id: "d1", title: "Checkout" },
         version: { spec: { title: "Checkout", panels: [] } },

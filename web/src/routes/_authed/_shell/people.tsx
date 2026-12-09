@@ -4,6 +4,7 @@ import { RoleGate } from "@/components/role-gate"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { useDocumentTitle } from "@/lib/document-title"
+import { pagingOf, validatePagingSearch } from "@/lib/paging"
 import { cn } from "@/lib/utils"
 import { InviteButton } from "@/people/invite-dialog"
 import { InvitesTable } from "@/people/invites-table"
@@ -14,11 +15,13 @@ import { TeamsCard } from "@/people/teams-card"
 
 export const Route = createFileRoute("/_authed/_shell/people")({
   staticData: { crumbs: [{ label: "People" }] },
+  validateSearch: validatePagingSearch,
   component: PeoplePage,
 })
 
 function PeoplePage() {
   useDocumentTitle("People - SlashObserve")
+  const { page, pageSize } = pagingOf(Route.useSearch())
   return (
     <RoleGate min="admin">
       <PageHeader
@@ -44,7 +47,7 @@ function PeoplePage() {
       </div>
       <InvitesTable />
       <RoleLegend />
-      <PeopleTable />
+      <PeopleTable page={page} pageSize={pageSize} />
       <TeamsCard />
     </RoleGate>
   )

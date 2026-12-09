@@ -13,6 +13,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
@@ -97,7 +98,7 @@ func (s *Service) FetchLink(ctx context.Context, link string) (LinkedDashboard, 
 	if _, ok := parseWebURL(link); !ok {
 		return LinkedDashboard{}, ErrNotDashboardLink
 	}
-	list, err := s.store.list(ctx)
+	list, err := s.store.list(ctx, dbsqlc.ListGrafanaConnectionsParams{})
 	if err != nil {
 		return LinkedDashboard{}, err
 	}

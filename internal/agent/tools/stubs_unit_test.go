@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -45,7 +46,7 @@ func (f failingRuns) Update(context.Context, pgtype.UUID, auth.Principal, *strin
 
 func (f failingRuns) Archive(context.Context, pgtype.UUID, auth.Principal) error { return f.err }
 
-func (f failingRuns) Chats(context.Context, auth.Principal, revisions.ChatFilter, int, string) (json.RawMessage, error) {
+func (f failingRuns) Chats(context.Context, auth.Principal, revisions.ChatFilter, httpapi.PageRequest) (json.RawMessage, error) {
 	return nil, f.err
 }
 

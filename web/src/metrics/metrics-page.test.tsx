@@ -8,6 +8,7 @@ import {
   renderApp,
   type AppRoutes,
 } from "@/test/app-router"
+import { pageOf } from "@/test/paged"
 
 vi.mock("@prometheus-io/codemirror-promql", () => ({
   // The package's CommonJS build loads a second @codemirror/state under Vitest.
@@ -35,7 +36,7 @@ const prom = {
   dashboard_count: 0,
 }
 
-const listed: AppRoutes = { "GET /datasources": { datasources: [prom] } }
+const listed: AppRoutes = { "GET /datasources": pageOf("datasources", [prom]) }
 
 function tableData(rows: number, truncated = false) {
   return {
@@ -60,7 +61,7 @@ describe("metrics page", () => {
   it("tells an Admin with no Prometheus datasource where to add one", async () => {
     renderApp("/explore/metrics/prom", {
       principal: appAdmin,
-      routes: { "GET /datasources": { datasources: [] } },
+      routes: { "GET /datasources": pageOf("datasources", []) },
     })
     expect(
       await screen.findByText(/No metrics datasource is configured/)
@@ -73,7 +74,7 @@ describe("metrics page", () => {
   it("offers a viewer no datasources link", async () => {
     renderApp("/explore/metrics/prom", {
       principal: appViewer,
-      routes: { "GET /datasources": { datasources: [] } },
+      routes: { "GET /datasources": pageOf("datasources", []) },
     })
     await screen.findByText(/No metrics datasource is configured/)
     expect(screen.queryByRole("link", { name: "Open datasources" })).toBeNull()

@@ -17,6 +17,7 @@ import { useRailStore } from "@/bench/rail-store"
 import { frame, num, t0 } from "@/test/panel-frames"
 import { must } from "@/panels/must"
 import { panelData, preparePanelEnvironment } from "@/test/panel-render"
+import { pageOf } from "@/test/paged"
 
 const at = (minute: number) => new Date(t0 + minute * 60_000).toISOString()
 
@@ -241,7 +242,7 @@ function open(
         model: "m1",
         effort: null,
       }),
-      "GET /datasources": { datasources: [prom] },
+      "GET /datasources": pageOf("datasources", [prom]),
       "GET /chats/c1": chat(turns, scope),
       "GET /chats/c1/pins": { pins: [] },
       ...Object.fromEntries(
@@ -579,21 +580,19 @@ function openStart(principal = appEditor, routes: AppRoutes = {}) {
         model: "m1",
         effort: null,
       }),
-      "GET /datasources": {
-        datasources: [
-          prom,
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "loki",
-            type: "loki",
-            name: "Loki",
-            source: "file",
-            healthy: false,
-            health_state: "failing",
-            failure_kind: "transient",
-            audience: "everyone",
-          }),
-        ],
-      },
+      "GET /datasources": pageOf("datasources", [
+        prom,
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "loki",
+          type: "loki",
+          name: "Loki",
+          source: "file",
+          healthy: false,
+          health_state: "failing",
+          failure_kind: "transient",
+          audience: "everyone",
+        }),
+      ]),
       "GET /chats": { chats: [], next_cursor: null },
       "GET /signals/services": fixture(componentSchemas.SignalServices, {
         window_seconds: 3600,

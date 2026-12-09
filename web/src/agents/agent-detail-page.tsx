@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils"
 import { findAgent, type AgentRef, type FoundAgent } from "./agent-ref"
 import { PresenceStatus, grantMark } from "./connected-table"
 import { PowerState } from "./observe-agent-card"
-import { agentsQuery } from "./queries"
+import { agentsQuery, connectedQuery, runTakingAccountsQuery } from "./queries"
 import { RecentWork } from "./recent-work"
 import { accountMark } from "./service-accounts-table"
 import { scopeLine, statCells, type Stats } from "./stats"
@@ -217,10 +217,22 @@ function LoadedAgent({ found }: { found: FoundAgent }) {
 }
 
 export function AgentDetailPage({ agentRef }: { agentRef: AgentRef | null }) {
-  const query = useQuery({ ...agentsQuery(), enabled: agentRef !== null })
+  const kind = agentRef?.kind
+  const observe = useQuery({ ...agentsQuery(), enabled: kind === "observe" })
+  const grants = useQuery({ ...connectedQuery(), enabled: kind === "grant" })
+  const accounts = useQuery({
+    ...runTakingAccountsQuery(),
+    enabled: kind === "service_account",
+  })
+  const query =
+    kind === "grant" ? grants : kind === "service_account" ? accounts : observe
   if (agentRef === null) return <NotFound />
-  if (query.data !== undefined) {
-    const found = findAgent(query.data, agentRef)
+  const found = findAgent(agentRef, {
+    observe: observe.data?.observe_agent,
+    connected: grants.data,
+    serviceAccounts: accounts.data,
+  })
+  if (found !== undefined) {
     return found === null ? <NotFound /> : <LoadedAgent found={found} />
   }
   if (query.error instanceof ApiError && query.error.status === 403) {

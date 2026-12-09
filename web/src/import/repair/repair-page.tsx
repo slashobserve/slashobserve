@@ -1,5 +1,5 @@
-import { useId, useMemo, useState } from "react"
-import { useInfiniteQuery } from "@tanstack/react-query"
+import { useId, useMemo, useState, type ReactElement } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import {
@@ -21,7 +22,9 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { pageSearch, type ListSearch } from "@/dashboards/list-filters"
 import { dashboardLink } from "@/lib/links"
+import { offsetPageState, pagingOf, searchPageSize } from "@/lib/paging"
 import { useAgentInfo } from "@/observe/queries"
 
 import { repairsQuery, useRequestRepairs, type RepairsQueued } from "./queries"
@@ -33,6 +36,8 @@ import {
   type RepairItem,
 } from "./repair-state"
 
+const noItems: RepairItem[] = []
+
 function announce(outcome: RepairsQueued) {
   const [first, ...rest] = outcomeLines(outcome)
   toast.success(
@@ -41,12 +46,19 @@ function announce(outcome: RepairsQueued) {
   )
 }
 
-export function RepairQueue({ folderId }: { folderId: string | null }) {
+export function RepairQueue({
+  folderId,
+  search,
+}: {
+  folderId: string | null
+  search: ListSearch
+}) {
+  const { page, pageSize } = pagingOf(search)
   const agent = useAgentInfo()
   const agentAvailable = agent.data?.available ?? false
-  const list = useInfiniteQuery(repairsQuery(folderId))
+  const list = useQuery(repairsQuery(folderId, page, pageSize))
   const request = useRequestRepairs()
-  const items = list.data?.pages.flatMap((page) => page.dashboards) ?? []
+  const items = list.data?.dashboards ?? noItems
   const pendingTarget = request.isPending ? request.variables : undefined
   const pendingId =
     pendingTarget !== undefined && "dashboardId" in pendingTarget
@@ -75,7 +87,7 @@ export function RepairQueue({ folderId }: { folderId: string | null }) {
         </p>
         <div className="ml-auto">
           <RepairAll
-            disabled={!agentAvailable || items.length === 0}
+            disabled={!agentAvailable || list.data?.total_count === 0}
             pending={bulkPending}
             onConfirm={() => requestRepairs({ all: true, folderId })}
           />
@@ -90,31 +102,37 @@ export function RepairQueue({ folderId }: { folderId: string | null }) {
         />
       ) : list.data === undefined ? (
         <Skeleton className="h-32 w-full" />
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && page === 1 ? (
         <p className="rounded-card border bg-background px-4 py-6 text-[13px] text-muted-foreground">
           No imported dashboard has failing panels or placeholders.
         </p>
       ) : (
-        <>
-          <RepairTable
-            items={items}
-            agentAvailable={agentAvailable}
-            pendingId={pendingId}
-            onRepair={(dashboardId) => requestRepairs({ dashboardId })}
-          />
-          {list.hasNextPage ? (
-            <div className="mt-3 flex justify-center">
-              <Button
-                variant="outline"
-                disabled={list.isFetchingNextPage}
-                aria-busy={list.isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-              >
-                Show more
-              </Button>
-            </div>
-          ) : null}
-        </>
+        <RepairTable
+          items={items}
+          agentAvailable={agentAvailable}
+          pendingId={pendingId}
+          onRepair={(dashboardId) => requestRepairs({ dashboardId })}
+          pager={
+            <Pager
+              state={offsetPageState({
+                page,
+                pageSize,
+                total: list.data.total_count,
+              })}
+              noun="dashboards"
+              qualifier=""
+              busy={list.isFetching}
+              navigation={{
+                kind: "links",
+                search: (target, size) =>
+                  pageSearch(
+                    { ...search, page_size: searchPageSize(size) },
+                    target
+                  ),
+              }}
+            />
+          }
+        />
       )}
     </>
   )
@@ -320,11 +338,13 @@ function RepairTable({
   agentAvailable,
   pendingId,
   onRepair,
+  pager,
 }: {
   items: RepairItem[]
   agentAvailable: boolean
   pendingId: string | null
   onRepair: (dashboardId: string) => void
+  pager: ReactElement
 }) {
   const columns = useMemo(
     () => repairColumns({ agentAvailable, pendingId, onRepair }),
@@ -336,6 +356,7 @@ function RepairTable({
       rows={items}
       columns={columns}
       rowId={repairItemId}
+      pager={pager}
     />
   )
 }

@@ -22,7 +22,9 @@ const (
 	maxRequestPage     = 100
 	maxThreadPage      = 500
 	maxAnnotationPage  = 500
-	maxPeoplePage      = 500
+	maxPeoplePage      = 250
+
+	maxListPage = 250
 )
 
 type pageOptions struct {
@@ -55,6 +57,10 @@ func (o pageOptions) check() error {
 		return usagef("--all reads every page from the start, so it cannot be combined with --cursor")
 	}
 	return nil
+}
+
+func (c *client) getEveryPage(ctx context.Context, path string) ([]byte, error) {
+	return c.getPages(ctx, path, url.Values{"limit": {strconv.Itoa(maxListPage)}}, true)
 }
 
 func (c *client) getPages(ctx context.Context, path string, query url.Values, all bool) ([]byte, error) {

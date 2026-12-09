@@ -1,11 +1,13 @@
 import { useId, useState } from "react"
 import { Link } from "@tanstack/react-router"
 
+import { ButtonPager } from "@/components/button-pager"
 import { StatusLabel } from "@/components/status-label"
 import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { importedFilter } from "@/health/health-labels"
 import { isOneOf } from "@/lib/parse"
+import { useButtonPaging } from "@/components/use-button-paging"
 
 import { BlockList } from "./block-list"
 import {
@@ -35,7 +37,12 @@ export function ReportCard({ report, imported, busy }: Props) {
   const [showBlocks, setShowBlocks] = useState(false)
   const hasBlocks = (report.blocks ?? []).length > 0
   const counts = filterCounts(report)
+  const paging = useButtonPaging()
   const lines = filterLines(report, filter)
+  const shown = lines.slice(
+    (paging.page - 1) * paging.pageSize,
+    paging.page * paging.pageSize
+  )
   const waitsInRepairQueue =
     imported && (report.counts.placeholder > 0 || report.counts.unverified > 0)
   const hint = reportHint(report, imported)
@@ -49,7 +56,9 @@ export function ReportCard({ report, imported, busy }: Props) {
       <Tabs
         value={filter}
         onValueChange={(next) => {
-          if (isOneOf(filterIds, next)) setFilter(next)
+          if (!isOneOf(filterIds, next)) return
+          setFilter(next)
+          paging.navigation.onPage(1)
         }}
         className="gap-0"
       >
@@ -86,7 +95,7 @@ export function ReportCard({ report, imported, busy }: Props) {
             </p>
           ) : (
             <ul>
-              {lines.map((line) => {
+              {shown.map((line) => {
                 const label = statusLabel(line.status)
                 return (
                   <li
@@ -123,6 +132,16 @@ export function ReportCard({ report, imported, busy }: Props) {
                 )
               })}
             </ul>
+          )}
+          {lines.length === 0 ? null : (
+            <div className="border-b px-3.5">
+              <ButtonPager
+                paging={paging}
+                total={lines.length}
+                noun="panels"
+                busy={busy}
+              />
+            </div>
           )}
         </TabsContent>
       </Tabs>

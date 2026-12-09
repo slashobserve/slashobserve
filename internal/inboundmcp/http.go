@@ -154,8 +154,17 @@ type approveBody struct {
 	Hash string `json:"hash"`
 }
 
+type sourceListJSON struct {
+	MCPSources []sourceJSON `json:"mcp_sources"`
+	httpapi.Page
+}
+
 func (h *Handler) list(c *gin.Context) {
-	sources, err := h.svc.List(c.Request.Context())
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
+	}
+	sources, total, err := h.svc.Page(c.Request.Context(), window)
 	if err != nil {
 		h.fail(c, "list MCP sources", err)
 		return
@@ -164,7 +173,7 @@ func (h *Handler) list(c *gin.Context) {
 	for i, s := range sources {
 		out[i] = newSourceJSON(s)
 	}
-	c.JSON(http.StatusOK, gin.H{"mcp_sources": out})
+	c.JSON(http.StatusOK, sourceListJSON{MCPSources: out, Page: window.Page(total)})
 }
 
 func (h *Handler) get(c *gin.Context) {

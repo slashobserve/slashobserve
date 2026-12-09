@@ -69,17 +69,17 @@ func (s *Service) checkDatasource(ctx context.Context, in validated) error {
 	return fitDatasource(in.Kind, spec.DatasourceType(inst.Datasource.Type()))
 }
 
-func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]SavedSearch, string, error) {
-	after, ok := httpapi.DecodeTimeCursor(cursor)
+func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, page httpapi.PageRequest) (Listing, error) {
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok {
-		return nil, "", ErrInvalidCursor
+		return Listing{}, ErrInvalidCursor
 	}
 	levels, err := s.access.Levels(ctx, by)
 	if errors.Is(err, folders.ErrForbidden) {
-		return nil, "", nil
+		return Listing{}, nil
 	}
 	if err != nil {
-		return nil, "", err
+		return Listing{}, err
 	}
 	visible := levels.Folders()
 	byID := make(map[pgtype.UUID]folders.Folder, len(visible))
@@ -89,25 +89,25 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 		ids[i] = f.ID
 	}
 	if _, seen := byID[filter.FolderID]; filter.FolderID.Valid && !seen {
-		return nil, "", ErrFolderNotFound
+		return Listing{}, ErrFolderNotFound
 	}
-	rows, err := s.store.list(ctx, ids, filter, after, limit+1)
+	rows, total, err := s.store.list(ctx, ids, filter, after, page.Limit+1, page.Offset)
 	if err != nil {
-		return nil, "", err
+		return Listing{}, err
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
+	listing := Listing{Total: total}
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		listing.NextCursor = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
 	}
-	out := make([]SavedSearch, len(rows))
+	listing.SavedSearches = make([]SavedSearch, len(rows))
 	for i, row := range rows {
-		if out[i], err = s.item(ctx, row, byID[row.FolderID], levels.Of(row.FolderID)); err != nil {
-			return nil, "", err
+		if listing.SavedSearches[i], err = s.item(ctx, row, byID[row.FolderID], levels.Of(row.FolderID)); err != nil {
+			return Listing{}, err
 		}
 	}
-	return out, next, nil
+	return listing, nil
 }
 
 func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID, in UpdateInput) (SavedSearch, error) {

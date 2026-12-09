@@ -489,3 +489,33 @@ func TestADiscoveryOverlappedByAnotherIsSupersededAndOneOverlappedByAChangeIsRef
 	wantBody(t, e.api("Root", http.MethodPost, "/tools/discover", ""), http.StatusConflict,
 		`{"error":"the MCP source changed while the server was being asked; run discovery again","code":"source_changed"}`)
 }
+
+func TestMCPSourcesPageByOffsetAndByCursorWithTheTotalOfAllSources(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for _, uid := range []string{"alpha", "bravo", "charlie"} {
+		e.add(uid, "https://"+uid+".example/mcp", "")
+	}
+	type page struct {
+		Sources []sourceJSON `json:"mcp_sources"`
+		Next    *string      `json:"next_cursor"`
+		Total   int          `json:"total_count"`
+	}
+	first := decode[page](t, e.api("Root", http.MethodGet, "?limit=2", ""), http.StatusOK)
+	if len(first.Sources) != 2 || first.Sources[0].UID != "alpha" || first.Next == nil || first.Total != 3 {
+		t.Fatalf("first page = %+v", first)
+	}
+	followed := decode[page](t, e.api("Root", http.MethodGet, "?limit=2&cursor="+*first.Next, ""), http.StatusOK)
+	jumped := decode[page](t, e.api("Root", http.MethodGet, "?limit=2&offset=2", ""), http.StatusOK)
+	if len(followed.Sources) != 1 || followed.Sources[0].UID != "charlie" || followed.Next != nil || len(jumped.Sources) != 1 || jumped.Sources[0].UID != "charlie" || jumped.Total != 3 {
+		t.Errorf("followed %+v, jumped %+v", followed, jumped)
+	}
+	if past := decode[page](t, e.api("Root", http.MethodGet, "?limit=2&offset=50", ""), http.StatusOK); len(past.Sources) != 0 || past.Total != 3 {
+		t.Errorf("past the end = %+v", past)
+	}
+	for _, query := range []string{"limit=0", "limit=251", "offset=-1", "cursor=%25%25", "offset=1&cursor=" + *first.Next} {
+		if rec := e.api("Root", http.MethodGet, "?"+query, ""); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"invalid_request"`) {
+			t.Errorf("%s = %d %s", query, rec.Code, rec.Body)
+		}
+	}
+}

@@ -54,28 +54,37 @@ func (s *store) nameTaken(ctx context.Context, name string, except pgtype.UUID) 
 	return taken, nil
 }
 
-func (s *store) list(ctx context.Context, by auth.Principal, seesAll bool, folderIDs []pgtype.UUID, state State, after *httpapi.TimeCursor, rows int) ([]dbsqlc.Agent, error) {
-	params := dbsqlc.ListSavedAgentsParams{
-		SeesAll:   seesAll,
-		OwnerKind: string(by.Kind),
-		Folders:   folderIDs,
-		RowLimit:  httpapi.Int32(rows),
-	}
-	if err := params.OwnerID.Scan(by.ID); err != nil {
-		return nil, fmt.Errorf("owner id %q: %w", by.ID, err)
+func (s *store) list(ctx context.Context, by auth.Principal, seesAll bool, folderIDs []pgtype.UUID, state State, after *httpapi.TimeCursor, rows, offset int) ([]dbsqlc.Agent, int, error) {
+	count := dbsqlc.CountSavedAgentsParams{SeesAll: seesAll, OwnerKind: string(by.Kind), Folders: folderIDs}
+	if err := count.OwnerID.Scan(by.ID); err != nil {
+		return nil, 0, fmt.Errorf("owner id %q: %w", by.ID, err)
 	}
 	if state != "" {
-		params.State = pgtype.Text{String: string(state), Valid: true}
+		count.State = pgtype.Text{String: string(state), Valid: true}
+	}
+	params := dbsqlc.ListSavedAgentsParams{
+		SeesAll:   count.SeesAll,
+		OwnerKind: count.OwnerKind,
+		OwnerID:   count.OwnerID,
+		Folders:   count.Folders,
+		State:     count.State,
+		RowLimit:  httpapi.Int32(rows),
+		RowOffset: httpapi.Int32(offset),
 	}
 	if after != nil {
 		params.CursorUpdatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
-	found, err := s.db.Queries().ListSavedAgents(ctx, params)
+	queries := s.db.Queries()
+	found, err := queries.ListSavedAgents(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("list saved agents: %w", err)
+		return nil, 0, fmt.Errorf("list saved agents: %w", err)
 	}
-	return found, nil
+	total, err := queries.CountSavedAgents(ctx, count)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count saved agents: %w", err)
+	}
+	return found, int(total), nil
 }
 
 func auditTarget(row dbsqlc.Agent) audit.Target {

@@ -11,24 +11,31 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { grafanaKeys, repairKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { followCursor } from "@/lib/follow-cursor"
 
 import type { ConnectionInput } from "./connection-problems"
 
 export type GrafanaConnection = components["schemas"]["GrafanaConnection"]
+type GrafanaConnectionList = components["schemas"]["GrafanaConnectionList"]
 export type GrafanaFolder = components["schemas"]["GrafanaFolder"]
 export type GrafanaImport = components["schemas"]["GrafanaImport"]
 export type StartImportBody = components["schemas"]["StartGrafanaImportRequest"]
 
 const syncPollMs = 3000
+const folderPageSize = 250
+const folderPageLimit = 100
 
-export function connectionsQuery() {
+export function connectionsPageQuery(page: number, pageSize: number) {
   return queryOptions({
-    queryKey: grafanaKeys.connections(),
+    queryKey: grafanaKeys.connectionsPage(page, pageSize),
     queryFn: ({ signal }) =>
       api
-        .GET("/grafana", { signal })
-        .then(unwrap)
-        .then((body) => body.connections),
+        .GET("/grafana", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
   })
 }
 
@@ -78,12 +85,15 @@ export function useTestConnection() {
     mutationFn: (id: string) =>
       api.POST("/grafana/{id}/test", { params: { path: { id } } }).then(unwrap),
     onSuccess: (tested) =>
-      queryClient.setQueryData<GrafanaConnection[]>(
-        grafanaKeys.connections(),
+      queryClient.setQueriesData<GrafanaConnectionList>(
+        { queryKey: grafanaKeys.connections() },
         (list) =>
-          list?.map((connection) =>
-            connection.id === tested.id ? tested : connection
-          )
+          list && {
+            ...list,
+            connections: list.connections.map((connection) =>
+              connection.id === tested.id ? tested : connection
+            ),
+          }
       ),
   })
 }
@@ -105,12 +115,26 @@ export function grafanaFoldersQuery(connectionId: string | null) {
       connectionId === null
         ? skipToken
         : ({ signal }) =>
-            api
-              .GET("/grafana/{id}/folders", {
-                params: { path: { id: connectionId } },
-                signal,
-              })
-              .then(unwrap),
+            followCursor(
+              (cursor) =>
+                api
+                  .GET("/grafana/{id}/folders", {
+                    params: {
+                      path: { id: connectionId },
+                      query: {
+                        limit: folderPageSize,
+                        ...(cursor === undefined ? {} : { cursor }),
+                      },
+                    },
+                    signal,
+                  })
+                  .then(unwrap)
+                  .then((page) => ({
+                    items: page.folders,
+                    next: page.next_cursor,
+                  })),
+              folderPageLimit
+            ),
     retry: false,
   })
 }

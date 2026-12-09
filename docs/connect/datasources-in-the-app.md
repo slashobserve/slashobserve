@@ -69,6 +69,7 @@ Each row shows these columns:
 - How many dashboards use the datasource.
 - When the server last checked the datasource.
 
+The page shows 50 datasources at a time, and the pager under the table sets 50, 100 or 250 and carries the page in the address as `page` and `page_size`.
 The page refreshes every 30 seconds.
 **Recheck** on a row runs a fresh health check at once.
 A row also links to the page that reads it: **Explore logs**, **Search traces**, or **Explore metrics**.

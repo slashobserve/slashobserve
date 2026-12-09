@@ -1,9 +1,10 @@
-import { useState, type RefObject } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useEffect, useState, type RefObject } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import { instanceQuery } from "@/api/instance"
+import { agentKeys } from "@/api/keys"
 import { LoadProblem } from "@/components/load-problem"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,7 +12,7 @@ import { CodeSnippet } from "@/service-accounts/code-snippet"
 import { SidePanel } from "@/shell/side-panel"
 
 import { connectClients, isNewConnection } from "./connect-clients"
-import { agentsQuery, type AgentsOverview } from "./queries"
+import { connectedQuery, type ConnectedRow } from "./queries"
 
 type Props = {
   onClose: () => void
@@ -20,16 +21,17 @@ type Props = {
 
 const pollMs = 5000
 
-function grantIds(overview: AgentsOverview | undefined): string[] | undefined {
-  return overview?.connected.map((row) => row.grant_id)
+function grantIds(rows: readonly ConnectedRow[] | undefined) {
+  return rows?.map((row) => row.grant_id)
 }
 
 export function ConnectPanel({ onClose, trigger }: Props) {
   const client = connectClients[0]
   const instance = useQuery(instanceQuery())
+  const queryClient = useQueryClient()
   const [baseline, setBaseline] = useState<string[] | null>(null)
   const agents = useQuery({
-    ...agentsQuery(),
+    ...connectedQuery(),
     refetchInterval: (query) => {
       const ids = grantIds(query.state.data)
       return baseline !== null &&
@@ -45,10 +47,15 @@ export function ConnectPanel({ onClose, trigger }: Props) {
     baseline === null || ids === undefined
       ? null
       : isNewConnection(baseline, ids)
+  useEffect(() => {
+    if (addedId !== null) {
+      void queryClient.invalidateQueries({ queryKey: agentKeys.connected() })
+    }
+  }, [addedId, queryClient])
   const added =
     addedId === null
       ? undefined
-      : agents.data?.connected.find((row) => row.grant_id === addedId)
+      : agents.data?.find((row) => row.grant_id === addedId)
 
   return (
     <SidePanel

@@ -11,6 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/paging"
 )
 
 type datasourceJSON struct {
@@ -31,6 +32,7 @@ func audienceForAdmin(c *gin.Context, registry *datasource.Registry, uid string)
 
 type datasourcesResponse struct {
 	Datasources []datasourceJSON `json:"datasources"`
+	httpapi.Page
 }
 
 func registerDatasourceRoutes(api auth.Routes, registry *datasource.Registry, usage DatasourceUsage, logger *slog.Logger) {
@@ -51,6 +53,10 @@ func registerDatasourceRoutes(api auth.Routes, registry *datasource.Registry, us
 		return counts, true
 	}
 	api.GET("/datasources", auth.RoleViewer, func(c *gin.Context) {
+		window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+		if !ok {
+			return
+		}
 		counts, ok := counts(c)
 		if !ok {
 			return
@@ -59,11 +65,12 @@ func registerDatasourceRoutes(api auth.Routes, registry *datasource.Registry, us
 		if registry != nil {
 			statuses = registry.Health(c.Request.Context())
 		}
-		out := make([]datasourceJSON, len(statuses))
-		for i, s := range statuses {
+		shown := paging.Slice(statuses, window)
+		out := make([]datasourceJSON, len(shown))
+		for i, s := range shown {
 			out[i] = datasourceJSON{Status: s, DashboardCount: counts[s.UID], Audience: audienceForAdmin(c, registry, s.UID)}
 		}
-		c.JSON(http.StatusOK, datasourcesResponse{Datasources: out})
+		c.JSON(http.StatusOK, datasourcesResponse{Datasources: out, Page: window.Page(len(statuses))})
 	})
 	api.POST("/datasources/:uid/recheck", auth.RoleViewer, func(c *gin.Context) {
 		if registry == nil {

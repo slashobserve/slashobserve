@@ -61,6 +61,8 @@ export const dashboardKeys = {
   ) =>
     ["dashboards", id, "versions", version, "variables", name, params] as const,
   history: (id: string) => ["dashboards", id, "history"] as const,
+  historyPage: (id: string, page: number, pageSize: number) =>
+    ["dashboards", id, "history", "page", page, pageSize] as const,
   diff: (id: string, from: number, to: number) =>
     ["dashboards", id, "diff", from, to] as const,
   viewers: (id: string) => ["dashboards", id, "viewers"] as const,
@@ -121,8 +123,8 @@ export type ChatsFilters = {
 }
 
 export const chatKeys = {
-  list: (filters: ChatsFilters, limit: number) =>
-    [...observeKeys.mineAll(), "chats", filters, limit] as const,
+  list: (filters: ChatsFilters, page: number, pageSize: number) =>
+    [...observeKeys.mineAll(), "chats", filters, page, pageSize] as const,
   detail: (id: string) => [...observeKeys.mineAll(), "chat", id] as const,
   lists: () => [...observeKeys.mineAll(), "chats"] as const,
   details: () => [...observeKeys.mineAll(), "chat"] as const,
@@ -131,6 +133,9 @@ export const chatKeys = {
 export const serviceAccountKeys = {
   all: ["service-accounts"] as const,
   list: () => ["service-accounts", "list"] as const,
+  pages: () => ["service-accounts", "page"] as const,
+  page: (page: number, pageSize: number) =>
+    ["service-accounts", "page", page, pageSize] as const,
   keys: (accountId: string) => ["service-accounts", accountId, "keys"] as const,
 }
 
@@ -145,6 +150,8 @@ export type NameListParams = {
 export const datasourceKeys = {
   all: ["datasources"] as const,
   list: () => ["datasources", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["datasources", "page", page, pageSize] as const,
   config: (uid: string) => ["datasources", uid, "config"] as const,
   accessRequests: (uid: string) =>
     ["datasources", uid, "access-requests"] as const,
@@ -201,6 +208,18 @@ export const promptKeys = {
 export const userKeys = {
   all: ["users"] as const,
   list: () => ["users", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["users", "list", "page", page, pageSize] as const,
+  invites: () => ["users", "invites"] as const,
+  invitesPage: (page: number, pageSize: number) =>
+    ["users", "invites", "page", page, pageSize] as const,
+}
+
+export const teamKeys = {
+  all: ["users", "teams"] as const,
+  list: () => ["users", "teams", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["users", "teams", "page", page, pageSize] as const,
 }
 
 export const instanceKeys = {
@@ -214,9 +233,21 @@ export const myWorkspaceKeys = {
 export const installKeys = {
   all: ["install"] as const,
   workspaces: () => ["install", "workspaces"] as const,
+  workspacesPage: (page: number, pageSize: number) =>
+    ["install", "workspaces", "page", page, pageSize] as const,
   workspaceChanges: () => ["install", "workspaces", "changes"] as const,
   members: (workspaceId: string) =>
     ["install", "workspaces", workspaceId, "members"] as const,
+  membersPage: (workspaceId: string, page: number, pageSize: number) =>
+    [
+      "install",
+      "workspaces",
+      workspaceId,
+      "members",
+      "page",
+      page,
+      pageSize,
+    ] as const,
   users: () => ["install", "users"] as const,
 }
 
@@ -231,6 +262,8 @@ export const importKeys = {
 export const grafanaKeys = {
   all: ["grafana"] as const,
   connections: () => ["grafana", "connections"] as const,
+  connectionsPage: (page: number, pageSize: number) =>
+    ["grafana", "connections", page, pageSize] as const,
   folders: (connectionId: string) =>
     ["grafana", connectionId, "folders"] as const,
   datasources: (connectionId: string) =>
@@ -246,20 +279,25 @@ export const modelProviderKeys = {
 
 export const mcpSourceKeys = {
   all: ["mcp-sources"] as const,
-  list: () => ["mcp-sources", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["mcp-sources", "page", page, pageSize] as const,
   tools: (uid: string) => ["mcp-sources", uid, "tools"] as const,
 }
 
 export const webhookKeys = {
   all: ["webhooks"] as const,
-  list: () => ["webhooks", "list"] as const,
+  pages: () => ["webhooks", "page"] as const,
+  page: (page: number, pageSize: number) =>
+    ["webhooks", "page", page, pageSize] as const,
   deliveries: (id: string) => ["webhooks", id, "deliveries"] as const,
+  deliveriesPage: (id: string, page: number, pageSize: number) =>
+    ["webhooks", id, "deliveries", "page", page, pageSize] as const,
 }
 
 export const repairKeys = {
   all: ["repairs"] as const,
-  list: (folderId: string | null) =>
-    ["repairs", "list", folderId ?? "all"] as const,
+  list: (folderId: string | null, page: number, pageSize: number) =>
+    ["repairs", "list", folderId ?? "all", page, pageSize] as const,
 }
 
 export const healthKeys = {
@@ -280,7 +318,9 @@ export const outboundDomainKeys = {
 
 export const grantKeys = {
   all: ["grants"] as const,
-  list: (scope: "mine" | "all") => ["grants", scope] as const,
+  scopeAll: (scope: "mine" | "all") => ["grants", scope] as const,
+  list: (scope: "mine" | "all", page: number, pageSize: number) =>
+    ["grants", scope, page, pageSize] as const,
 }
 
 export const assetKeys = {
@@ -399,6 +439,8 @@ export const savedSearchKeys = {
   all: ["saved-searches"] as const,
   list: (params: SavedSearchListParams) =>
     ["saved-searches", "list", params] as const,
+  page: (params: SavedSearchListParams, page: number, pageSize: number) =>
+    ["saved-searches", "list", "page", params, page, pageSize] as const,
 }
 
 export const annotationKeys = {
@@ -490,6 +532,8 @@ export const observationKeys = {
     ["observations", "list", "page", params] as const,
   list: (filters: ObservationListFilters, limit: number) =>
     ["observations", "list", filters, limit] as const,
+  folderPage: (folderId: string, page: number, pageSize: number) =>
+    ["observations", "list", "folder", folderId, page, pageSize] as const,
   one: (id: string) => ["observations", id] as const,
   blockData: (blockId: string, version: number, params: PanelDataParams) =>
     ["observations", "blocks", blockId, version, "data", params] as const,
@@ -547,11 +591,22 @@ export const inboxKeys = {
 export const agentKeys = {
   all: ["agents"] as const,
   list: () => ["agents", "list"] as const,
+  connected: () => ["agents", "connected"] as const,
+  connectedPage: (page: number, pageSize: number) =>
+    ["agents", "connected", "page", page, pageSize] as const,
+  connectedEvery: () => ["agents", "connected", "every"] as const,
+  serviceAccounts: () => ["agents", "service-accounts"] as const,
+  serviceAccountsPage: (page: number, pageSize: number) =>
+    ["agents", "service-accounts", "page", page, pageSize] as const,
+  serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
 }
 
 export const savedAgentKeys = {
   all: ["saved-agents"] as const,
   list: () => ["saved-agents", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["saved-agents", "list", "page", page, pageSize] as const,
+  every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
   tools: (agentId: string | undefined) =>
     ["saved-agents", "tools", agentId ?? "mine"] as const,
@@ -566,7 +621,8 @@ export type AuditWindowKey = { q: string; since: string; until: string }
 
 export const auditKeys = {
   all: ["audit"] as const,
-  events: (window: AuditWindowKey) => ["audit", "events", window] as const,
+  events: (window: AuditWindowKey, page: number, pageSize: number) =>
+    ["audit", "events", window, page, pageSize] as const,
   facets: (window: AuditWindowKey, field: string) =>
     ["audit", "facets", window, field] as const,
   histogram: (window: AuditWindowKey) =>

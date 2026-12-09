@@ -105,6 +105,12 @@ type ListFilter struct {
 	FolderID pgtype.UUID
 }
 
+type Listing struct {
+	SavedSearches []SavedSearch
+	NextCursor    string
+	Total         int
+}
+
 func URL(base *url.URL, s SavedSearch) string {
 	switch s.Kind {
 	case KindLogs:

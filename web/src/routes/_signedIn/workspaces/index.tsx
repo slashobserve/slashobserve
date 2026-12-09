@@ -2,18 +2,19 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { ManageFrame } from "@/workspaces/manage-frame"
 import { ManageWorkspacesPage } from "@/workspaces/manage-page"
-import { manageSearch } from "@/workspaces/manage-search"
+import { manageListSearch } from "@/workspaces/manage-search"
 
 export const Route = createFileRoute("/_signedIn/workspaces/")({
-  validateSearch: manageSearch,
+  validateSearch: manageListSearch,
   component: ManageWorkspacesRoute,
 })
 
 function ManageWorkspacesRoute() {
-  const { from } = Route.useSearch()
+  const search = Route.useSearch()
+  const { from } = search
   return (
     <ManageFrame from={from}>
-      <ManageWorkspacesPage from={from} />
+      <ManageWorkspacesPage search={search} />
     </ManageFrame>
   )
 }

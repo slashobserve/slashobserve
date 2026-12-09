@@ -31,7 +31,23 @@ WHERE d.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('cursor_updated_at')::timestamptz IS NULL
     OR (d.updated_at, d.id) < (sqlc.narg('cursor_updated_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY d.updated_at DESC, d.id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountRepairs :one
+SELECT count(*)
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
+CROSS JOIN LATERAL (
+  SELECT
+    CASE WHEN jsonb_typeof(v.unverified -> 'panels') = 'array' THEN jsonb_array_length(v.unverified -> 'panels') ELSE 0 END AS unverified_panels,
+    CASE WHEN jsonb_typeof(v.unverified -> 'variables') = 'array' THEN jsonb_array_length(v.unverified -> 'variables') ELSE 0 END AS unverified_variables,
+    (SELECT count(*) FROM jsonb_path_query(v.spec, 'lax $.panels[*] ? (@.type == "placeholder")'))
+      + (SELECT count(*) FROM jsonb_path_query(v.spec, 'lax $.panels[*].panels[*] ? (@.type == "placeholder")')) AS placeholder_panels
+) c
+WHERE d.folder_id = ANY(@folders::uuid[])
+  AND (sqlc.narg('folder')::uuid IS NULL OR d.folder_id = sqlc.narg('folder')::uuid)
+  AND c.unverified_panels + c.unverified_variables + c.placeholder_panels > 0
+  AND NOT EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id);
 
 -- name: RepairTarget :one
 SELECT d.folder_id, d.latest_version, v.unverified,

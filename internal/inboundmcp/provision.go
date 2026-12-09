@@ -13,7 +13,7 @@ func (s *Service) Provision(ctx context.Context, entries []config.MCPSource) err
 		if err := lockCount(ctx, q); err != nil {
 			return err
 		}
-		rows, err := q.ListMCPSources(ctx)
+		rows, err := q.ListMCPSources(ctx, dbsqlc.ListMCPSourcesParams{})
 		if err != nil {
 			return err
 		}

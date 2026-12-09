@@ -1,5 +1,5 @@
 -- name: ListTeams :many
-SELECT id, name, created_by_name, created_at, workspace_id FROM teams ORDER BY lower(name), id;
+SELECT id, name, created_by_name, created_at, workspace_id FROM teams ORDER BY lower(name), id LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 
 -- name: ListTeamMembers :many
 SELECT tm.team_id, u.id, u.name, u.email

@@ -643,12 +643,14 @@ func TestFoldersAndDatasourcesShowWhatAnImportCanChoose(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	id := e.connect(e.svc, "Prod")
-	got := e.do(e.svc, http.MethodGet, "/"+id+"/folders", "")
-	want := `[{"uid":"general","title":"General","dashboards":1},{"uid":"misc","title":"misc","dashboards":1},` +
-		`{"uid":"ops","title":"Ops","dashboards":1},{"uid":"pay","title":"Ops / Payments","dashboards":1}]`
-	if got.status != http.StatusOK || got.raw != want {
-		t.Errorf("folders = %d %s", got.status, got.raw)
+	want := `{"folders":[{"uid":"general","title":"General","dashboards":1},{"uid":"misc","title":"misc","dashboards":1},` +
+		`{"uid":"ops","title":"Ops","dashboards":1},{"uid":"pay","title":"Ops / Payments","dashboards":1}],"next_cursor":null,"total_count":4}`
+	for _, query := range []string{"", "?limit=3", "?limit=3&offset=3"} {
+		if got := e.do(e.svc, http.MethodGet, "/"+id+"/folders"+query, ""); got.status != http.StatusOK || got.raw != want {
+			t.Errorf("folders%s = %d %s, want every folder in one response", query, got.status, got.raw)
+		}
 	}
+	e.problem(e.do(e.svc, http.MethodGet, "/"+id+"/folders?offset=1&cursor=x", ""), http.StatusBadRequest, "invalid_request", "use cursor or offset, not both")
 	sources := e.do(e.svc, http.MethodGet, "/"+id+"/datasources", "")
 	want = `[{"uid":"mystery","name":"Mystery","type":"prometheus","kind":"prometheus","candidates":["prom","prom-b"],"matched_uid":null},` +
 		`{"uid":"prom","name":"Prometheus","type":"prometheus","kind":"prometheus","candidates":["prom","prom-b"],"matched_uid":"prom"}]`

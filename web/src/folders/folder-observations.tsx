@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { useInfiniteQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
 import { loadProblemText } from "@/api/errors"
@@ -7,10 +7,12 @@ import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
-import { Button } from "@/components/ui/button"
+import { Pager } from "@/components/pager"
+import { useButtonPaging } from "@/components/use-button-paging"
+import { offsetPageState } from "@/lib/paging"
 import { observationLink } from "@/lib/links"
 import {
-  observationsInfiniteQuery,
+  folderObservationsQuery,
   type Observation,
 } from "@/observations/queries"
 import { plainTitle } from "@/comments/plain-title"
@@ -65,7 +67,8 @@ export function FolderObservations({
 }) {
   const ownHeadingId = useId()
   const headingId = labelledBy ?? ownHeadingId
-  const list = useInfiniteQuery(observationsInfiniteQuery({ folderId }))
+  const { page, pageSize, navigation } = useButtonPaging()
+  const list = useQuery(folderObservationsQuery(folderId, page, pageSize))
 
   if (list.isError && list.data === undefined) {
     return (
@@ -78,7 +81,7 @@ export function FolderObservations({
     )
   }
   if (list.data === undefined) return null
-  const observations = list.data.pages.flatMap((page) => page.observations)
+  const observations = list.data.observations
 
   return (
     <div className={labelledBy === undefined ? "mt-6" : undefined}>
@@ -87,7 +90,7 @@ export function FolderObservations({
           Observations
         </h2>
       ) : null}
-      {observations.length === 0 ? (
+      {observations.length === 0 && page === 1 ? (
         <p className="text-[13px] text-muted-foreground">
           No observations in this folder
         </p>
@@ -97,20 +100,21 @@ export function FolderObservations({
           rows={observations}
           columns={columns}
           rowId={observationId}
+          pager={
+            <Pager
+              state={offsetPageState({
+                page,
+                pageSize,
+                total: list.data.total_count,
+              })}
+              noun="observations"
+              qualifier=""
+              busy={list.isFetching}
+              navigation={navigation}
+            />
+          }
         />
       )}
-      {list.hasNextPage ? (
-        <div className="mt-3 flex justify-center">
-          <Button
-            variant="outline"
-            disabled={list.isFetchingNextPage}
-            aria-busy={list.isFetchingNextPage}
-            onClick={() => void list.fetchNextPage()}
-          >
-            Load more
-          </Button>
-        </div>
-      ) : null}
     </div>
   )
 }

@@ -20,7 +20,7 @@ func TestGrafanaImport(t *testing.T) {
 		{
 			name:  "import without folders lists them to choose from",
 			args:  []string{"grafana", "import", id1},
-			calls: []call{{req: "GET grafana/" + id1 + "/folders", reply: `[{"uid":"general","title":"General","dashboards":4},{"uid":"platform","title":"Platform","dashboards":12}]`}},
+			calls: []call{{req: "GET grafana/" + id1 + "/folders?limit=250", reply: `{"folders":[{"uid":"general","title":"General","dashboards":4}],"next_cursor":"c1","total_count":2}`}, {req: "GET grafana/" + id1 + "/folders?cursor=c1&limit=250", reply: `{"folders":[{"uid":"platform","title":"Platform","dashboards":12}],"next_cursor":null,"total_count":2}`}},
 			code:  2,
 			out:   tab("UID\tTITLE\tDASHBOARDS", "general\tGeneral\t4", "platform\tPlatform\t12"),
 			err:   "choose folders with --folders <uid,...> or import everything with --all\n",
@@ -28,13 +28,13 @@ func TestGrafanaImport(t *testing.T) {
 		{
 			name:  "import without folders prints them as JSON",
 			args:  []string{"--json", "grafana", "import", id1},
-			calls: []call{{req: "GET grafana/" + id1 + "/folders", reply: `[]`}},
+			calls: []call{{req: "GET grafana/" + id1 + "/folders?limit=250", reply: `{"folders":[],"next_cursor":null,"total_count":0}`}},
 			code:  2,
 			out:   "{reply:0}\n",
 			err:   `{"error":"choose folders with --folders \u003cuid,...\u003e or import everything with --all","code":"usage"}` + "\n",
 		},
 		{name: "import reports unreadable folders", args: []string{"grafana", "import", id1}, calls: []call{{req: "*", reply: `{}`, loose: true}}, code: 1, err: unreadableJSON},
-		{name: "import reports a failing folder list", args: []string{"grafana", "import", id1}, calls: []call{{req: "GET grafana/" + id1 + "/folders", status: 502, reply: `{"error":"grafana is down","code":"grafana_unreachable"}`}}, code: 1, err: "grafana is down (grafana_unreachable)\n"},
+		{name: "import reports a failing folder list", args: []string{"grafana", "import", id1}, calls: []call{{req: "GET grafana/" + id1 + "/folders?limit=250", status: 502, reply: `{"error":"grafana is down","code":"grafana_unreachable"}`}}, code: 1, err: "grafana is down (grafana_unreachable)\n"},
 		{
 			name:  "import --all reports the failed dashboards",
 			args:  []string{"grafana", "import", id1, "--all"},

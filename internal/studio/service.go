@@ -403,27 +403,27 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (A
 	return out, err
 }
 
-func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Agent, string, error) {
-	after, ok := httpapi.DecodeTimeCursor(cursor)
+func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, page httpapi.PageRequest) (Listing, error) {
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok || !filter.valid() {
-		return nil, "", ErrInvalidCursor
+		return Listing{}, ErrInvalidCursor
 	}
 	levels, err := s.Access.Levels(ctx, by)
 	if err != nil && !errors.Is(err, folders.ErrForbidden) {
-		return nil, "", err
+		return Listing{}, err
 	}
-	rows, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, after, limit+1)
+	rows, total, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, after, page.Limit+1, page.Offset)
 	if err != nil {
-		return nil, "", err
+		return Listing{}, err
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
+	listing := Listing{Total: total}
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		listing.NextCursor = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
 	}
-	out, err := s.render(ctx, by, rows)
-	return out, next, err
+	listing.Agents, err = s.render(ctx, by, rows)
+	return listing, err
 }
 
 func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID, patch Patch) (Agent, error) {

@@ -25,7 +25,15 @@ WHERE (@sees_all::boolean
   AND (sqlc.narg('cursor_updated_at')::timestamptz IS NULL
     OR (a.updated_at, a.id) < (sqlc.narg('cursor_updated_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountSavedAgents :one
+SELECT count(*)::integer FROM agents a
+LEFT JOIN observations o ON o.id = a.observation_id
+WHERE (@sees_all::boolean
+    OR (a.owner_kind = @owner_kind::text AND a.owner_id = @owner_id::uuid)
+    OR o.folder_id = ANY(@folders::uuid[]))
+  AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text);
 
 -- name: UpdateSavedAgent :one
 UPDATE agents

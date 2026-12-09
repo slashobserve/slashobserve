@@ -6,21 +6,53 @@ import {
 
 import { api } from "@/api/client"
 import { type ProblemTexts, unwrap } from "@/api/errors"
-import { userKeys } from "@/api/keys"
+import { teamKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { followCursor } from "@/lib/follow-cursor"
 
 import type { User } from "./queries"
 
 export type Team = components["schemas"]["Team"]
 
 const maxTeamNameLength = 100
-const teamsKey = [...userKeys.all, "teams"] as const
+const everyPageSize = 250
+const everyPageLimit = 100
 
 export function teamsQuery() {
   return queryOptions({
-    queryKey: teamsKey,
-    queryFn: ({ signal }) => api.GET("/teams", { signal }).then(unwrap),
-    select: (data) => data.teams,
+    queryKey: teamKeys.list(),
+    queryFn: ({ signal }) =>
+      followCursor(
+        (cursor) =>
+          api
+            .GET("/teams", {
+              params: {
+                query: {
+                  limit: everyPageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({ items: page.teams, next: page.next_cursor })),
+        everyPageLimit
+      ),
+    staleTime: 30_000,
+  })
+}
+
+export function teamsPageQuery(page: number, pageSize: number) {
+  return queryOptions({
+    queryKey: teamKeys.page(page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/teams", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     staleTime: 30_000,
   })
 }
@@ -53,7 +85,7 @@ function useTeamMutation<T, R>(run: (input: T) => Promise<R>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: run,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: teamsKey }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: teamKeys.all }),
   })
 }
 

@@ -247,7 +247,7 @@ The following table lists the requests for a connection.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/v1/grafana` | Lists the connections, oldest first, never with a token. |
+| `GET /api/v1/grafana` | Lists the connections, oldest first, never with a token, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 | `GET /api/v1/grafana/{id}` | Reads one connection. |
 | `PATCH /api/v1/grafana/{id}` | Changes `name`, `url`, or `token`. A new `url` needs `token` in the same request, and a change to either clears `last_test`. |
 | `DELETE /api/v1/grafana/{id}` | Deletes the connection and its stored token, and answers `204`. The dashboards that it imported stay. |
@@ -287,6 +287,7 @@ Alternatively, add the Grafana uid to `grafanaUids` in the [datasources file](..
 An import ignores a mapping entry that a dashboard doesn't use, for that dashboard.
 
 The `GET /api/v1/grafana/{id}/folders` request lists Grafana's folders, sorted by title, with how many dashboards each holds.
+It answers an object with every folder in `folders`, a `next_cursor` that is always null and a `total_count`, so one request reads them all.
 The value `general` stands for the dashboards outside any folder.
 
 ### Start, follow, and stop an import

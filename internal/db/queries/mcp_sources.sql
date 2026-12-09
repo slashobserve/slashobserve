@@ -1,5 +1,5 @@
 -- name: ListMCPSources :many
-SELECT * FROM mcp_sources ORDER BY uid;
+SELECT * FROM mcp_sources ORDER BY uid LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 
 -- name: GetMCPSource :one
 SELECT * FROM mcp_sources WHERE uid = @uid;

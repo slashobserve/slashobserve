@@ -179,8 +179,17 @@ func newSyncJSON(s Sync, caller auth.Principal) syncJSON {
 	return out
 }
 
+type connectionListJSON struct {
+	Connections []connectionJSON `json:"connections"`
+	httpapi.Page
+}
+
 func (h *Handler) list(c *gin.Context) {
-	list, err := h.svc.List(c.Request.Context())
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
+	}
+	list, total, err := h.svc.Page(c.Request.Context(), window)
 	if err != nil {
 		h.fail(c, "list grafana connections", err)
 		return
@@ -190,7 +199,7 @@ func (h *Handler) list(c *gin.Context) {
 	for _, conn := range list {
 		out = append(out, newConnectionJSON(conn, caller))
 	}
-	c.JSON(http.StatusOK, gin.H{"connections": out})
+	c.JSON(http.StatusOK, connectionListJSON{Connections: out, Page: window.Page(total)})
 }
 
 func (h *Handler) create(c *gin.Context) {
@@ -275,9 +284,17 @@ func (h *Handler) test(c *gin.Context) {
 	c.JSON(http.StatusOK, newConnectionJSON(tested, httpapi.Caller(c)))
 }
 
+type folderListJSON struct {
+	Folders []folderJSON `json:"folders"`
+	httpapi.Page
+}
+
 func (h *Handler) folders(c *gin.Context) {
 	id, ok := httpapi.UUIDParam(c, "id")
 	if !ok {
+		return
+	}
+	if _, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit); !ok {
 		return
 	}
 	list, err := h.svc.Folders(c.Request.Context(), id)
@@ -289,7 +306,7 @@ func (h *Handler) folders(c *gin.Context) {
 	for _, f := range list {
 		out = append(out, folderJSON(f))
 	}
-	c.JSON(http.StatusOK, out)
+	c.JSON(http.StatusOK, folderListJSON{Folders: out, Page: httpapi.NewPage("", len(list))})
 }
 
 func (h *Handler) datasources(c *gin.Context) {

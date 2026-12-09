@@ -19,6 +19,7 @@ import { FakeEventSource } from "@/test/fake-event-source"
 import { useCanvasTool } from "./canvas-tools"
 import { useLayoutStore } from "./edit/layout-store"
 import { useRowStore } from "./rows/row-store"
+import { pageOf } from "@/test/paged"
 
 const spec: Dashboard = {
   specVersion: "0",
@@ -729,9 +730,9 @@ describe("the panel menu", () => {
   it("explains why a SQL query cannot open in Explore", async () => {
     const { user } = open({
       routes: {
-        "GET /datasources": {
-          datasources: [{ uid: "ch", name: "ClickHouse", type: "clickhouse" }],
-        },
+        "GET /datasources": pageOf("datasources", [
+          { uid: "ch", name: "ClickHouse", type: "clickhouse" },
+        ]),
       },
     })
     await panelMenu(user, "Errors in prod")

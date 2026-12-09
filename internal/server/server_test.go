@@ -549,11 +549,38 @@ func TestDatasourceListShowsUsageAndTheAudienceOnlyToAdmins(t *testing.T) {
 			t.Errorf("%s: %d %v, want %v", tc.role, rec.Code, got, tc.want)
 		}
 	}
-	if rec := serve(newServer(t, Options{Auth: as(auth.RoleViewer)}), http.MethodGet, "/api/v1/datasources"); rec.Body.String() != `{"datasources":[]}` {
+	if rec := serve(newServer(t, Options{Auth: as(auth.RoleViewer)}), http.MethodGet, "/api/v1/datasources"); rec.Body.String() != `{"datasources":[],"next_cursor":null,"total_count":0}` {
 		t.Errorf("without a registry = %s", rec.Body)
 	}
 	if rec := serve(newServer(t, Options{Datasources: registry}), http.MethodGet, "/api/v1/datasources"); rec.Code != http.StatusForbidden {
 		t.Errorf("without a principal = %d", rec.Code)
+	}
+}
+
+func TestDatasourceListPagesByOffsetAndByCursor(t *testing.T) {
+	t.Parallel()
+	h := newServer(t, Options{Auth: as(auth.RoleAdmin), Datasources: newRegistry(t)})
+	first := decode(t, serve(h, http.MethodGet, "/api/v1/datasources?limit=1"))
+	if len(first["datasources"].([]any)) != 1 || first["total_count"] != float64(2) || first["next_cursor"] == nil {
+		t.Fatalf("first page = %v", first)
+	}
+	cursor := first["next_cursor"].(string)
+	followed := decode(t, serve(h, http.MethodGet, "/api/v1/datasources?limit=1&cursor="+cursor))
+	jumped := decode(t, serve(h, http.MethodGet, "/api/v1/datasources?limit=1&offset=1"))
+	if followed["next_cursor"] != nil || followed["total_count"] != float64(2) || !reflect.DeepEqual(followed["datasources"], jumped["datasources"]) {
+		t.Errorf("followed %v, jumped %v", followed, jumped)
+	}
+	if reflect.DeepEqual(first["datasources"], jumped["datasources"]) {
+		t.Errorf("the second page repeats the first: %v", first["datasources"])
+	}
+	past := decode(t, serve(h, http.MethodGet, "/api/v1/datasources?limit=1&offset=5"))
+	if len(past["datasources"].([]any)) != 0 || past["total_count"] != float64(2) {
+		t.Errorf("past the end = %v", past)
+	}
+	for _, query := range []string{"limit=0", "limit=251", "offset=-1", "cursor=%25%25", "offset=1&cursor=" + cursor} {
+		if rec := serve(h, http.MethodGet, "/api/v1/datasources?"+query); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d", query, rec.Code)
+		}
 	}
 }
 

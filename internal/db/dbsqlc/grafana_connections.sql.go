@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countGrafanaConnections = `-- name: CountGrafanaConnections :one
+SELECT count(*) FROM grafana_connections
+`
+
+func (q *Queries) CountGrafanaConnections(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countGrafanaConnections)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteGrafanaConnection = `-- name: DeleteGrafanaConnection :execrows
 DELETE FROM grafana_connections WHERE id = $1
 `
@@ -112,11 +123,16 @@ func (q *Queries) InsertGrafanaConnection(ctx context.Context, arg InsertGrafana
 }
 
 const listGrafanaConnections = `-- name: ListGrafanaConnections :many
-SELECT id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id FROM grafana_connections ORDER BY created_at, id
+SELECT id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id FROM grafana_connections ORDER BY created_at, id LIMIT $2::int OFFSET $1::int
 `
 
-func (q *Queries) ListGrafanaConnections(ctx context.Context) ([]GrafanaConnection, error) {
-	rows, err := q.db.Query(ctx, listGrafanaConnections)
+type ListGrafanaConnectionsParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
+
+func (q *Queries) ListGrafanaConnections(ctx context.Context, arg ListGrafanaConnectionsParams) ([]GrafanaConnection, error) {
+	rows, err := q.db.Query(ctx, listGrafanaConnections, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

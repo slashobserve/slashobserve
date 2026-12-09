@@ -198,7 +198,7 @@ func (a *app) runMCPSourcesList(cmd *cobra.Command, args []string) error {
 			return nil
 		})
 	}
-	data, err := c.get(cmd.Context(), "mcp-sources", nil)
+	data, err := c.getEveryPage(cmd.Context(), "mcp-sources")
 	if err != nil {
 		return err
 	}

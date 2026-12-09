@@ -4,7 +4,6 @@ import type { RequestSummary } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { describe, expect, it, vi } from "vitest"
 
-import { chatFooterText } from "./chat-footer"
 import { groupChats } from "./chat-list"
 import {
   chatOptionMeta,
@@ -123,27 +122,21 @@ describe("small chat words", () => {
     expect(keptTitleNote("chat", "renamed")).toBeNull()
   })
 
-  it.each([
-    [0, null, false, null],
-    [1, null, false, "1 chat."],
-    [
-      1200,
-      3,
-      true,
-      "1,200 chats from 3 people so far. Older chats load as you scroll.",
-    ],
-    [2, 1, false, "2 chats from 1 person."],
-  ])("counts %i chats from %s people", (chats, people, more, text) => {
-    expect(chatFooterText(chats, people, more)).toBe(text)
-  })
-
   it("parses the chats search", () => {
     expect(
-      parseChatsSearch({ q: "  slow ", dashboard: uuid, scope: "all" })
+      parseChatsSearch({
+        q: "  slow ",
+        dashboard: uuid,
+        scope: "all",
+        page: "3",
+        page_size: "100",
+      })
     ).toEqual({
       q: "slow",
       dashboard: uuid,
       scope: "all",
+      page: 3,
+      page_size: 100,
     })
     expect(
       parseChatsSearch({ q: "x".repeat(201), dashboard: "d1", scope: "mine" })
@@ -151,6 +144,12 @@ describe("small chat words", () => {
       q: undefined,
       dashboard: undefined,
       scope: undefined,
+      page: undefined,
+      page_size: undefined,
+    })
+    expect(parseChatsSearch({ page: "1", page_size: "50" })).toMatchObject({
+      page: undefined,
+      page_size: undefined,
     })
   })
 

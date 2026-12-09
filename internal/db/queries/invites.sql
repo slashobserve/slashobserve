@@ -14,7 +14,10 @@ FROM user_invites i
 WHERE sqlc.narg('cursor_created_at')::timestamptz IS NULL
   OR (i.created_at, i.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid)
 ORDER BY i.created_at DESC, i.id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountInvites :one
+SELECT count(*)::integer FROM user_invites;
 
 -- name: DeleteInvite :one
 DELETE FROM user_invites WHERE id = @id RETURNING email;

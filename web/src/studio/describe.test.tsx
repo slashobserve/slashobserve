@@ -5,6 +5,7 @@ import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const agentId = "0a1b2c3d-0000-4000-8000-0000000000c1"
 const otherId = "0a1b2c3d-0000-4000-8000-0000000000c2"
@@ -85,15 +86,13 @@ function app(url: string, routes: Routes = {}, role = asRole("editor")) {
     principal: role,
     routes: {
       "GET /saved-agent-tools": { tools: [] },
-      "GET /datasources": {
-        datasources: [
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "prom",
-            name: "Prometheus prod",
-            type: "prometheus",
-          }),
-        ],
-      },
+      "GET /datasources": pageOf("datasources", [
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "prom",
+          name: "Prometheus prod",
+          type: "prometheus",
+        }),
+      ]),
       "POST /saved-agents/backtest": backtest(),
       "GET /agent": Response.json(agentInfo(true)),
       ...routes,
@@ -295,15 +294,16 @@ describe("Describe on the new agent page", () => {
 
   it("lets Manual remove a carried trigger and refuses one whose datasource was dropped", async () => {
     const { user, calls } = app("/agents/new", {
-      "GET /datasources": {
-        datasources: ["prom", "loki"].map((uid) =>
+      "GET /datasources": pageOf(
+        "datasources",
+        ["prom", "loki"].map((uid) =>
           fixture(componentSchemas.DatasourceStatus, {
             uid,
             name: uid === "prom" ? "Prometheus prod" : "Loki prod",
             type: uid === "prom" ? "prometheus" : "loki",
           })
-        ),
-      },
+        )
+      ),
       "POST /saved-agents/draft": answer(draft()),
       "POST /saved-agents": savedAgent,
       [`GET /saved-agents/${agentId}`]: savedAgent,
@@ -551,7 +551,13 @@ describe("Describe on the new agent page", () => {
 })
 
 describe("Describe on the Studio home", () => {
-  const none = { "GET /saved-agents": { saved_agents: [], next_cursor: null } }
+  const none = {
+    "GET /saved-agents": {
+      saved_agents: [],
+      next_cursor: null,
+      total_count: 0,
+    },
+  }
 
   it("shows the composer to an Editor while there are no saved agents", async () => {
     const { user, calls } = app("/agents", {
@@ -587,7 +593,11 @@ describe("Describe on the Studio home", () => {
 
   it("shows no composer once an agent is saved", async () => {
     app("/agents", {
-      "GET /saved-agents": { saved_agents: [savedAgent], next_cursor: null },
+      "GET /saved-agents": {
+        saved_agents: [savedAgent],
+        next_cursor: null,
+        total_count: 1,
+      },
     })
     await screen.findByRole("grid", { name: "Saved agents" })
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()

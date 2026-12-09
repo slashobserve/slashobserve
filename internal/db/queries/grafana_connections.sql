@@ -10,7 +10,10 @@ SELECT * FROM grafana_connections WHERE id = @id;
 SELECT * FROM grafana_connections WHERE id = @id FOR UPDATE;
 
 -- name: ListGrafanaConnections :many
-SELECT * FROM grafana_connections ORDER BY created_at, id;
+SELECT * FROM grafana_connections ORDER BY created_at, id LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountGrafanaConnections :one
+SELECT count(*) FROM grafana_connections;
 
 -- name: UpdateGrafanaConnection :one
 UPDATE grafana_connections

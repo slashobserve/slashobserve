@@ -104,7 +104,7 @@ export function useCreateDatasource() {
     mutationFn: (draft: DatasourceDraft) =>
       api.POST("/datasources", { body: draft }).then(settle),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: datasourceKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: datasourceKeys.all }),
   })
 }
 

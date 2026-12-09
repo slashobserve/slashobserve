@@ -17,6 +17,7 @@ import { FakeEventSource } from "@/test/fake-event-source"
 import { frame, num, str, t0 } from "@/test/panel-frames"
 import { panelData, stubLayout } from "@/test/panel-render"
 import { must } from "@/panels/must"
+import { pageOf } from "@/test/paged"
 
 function status(patch: Partially<DatasourceStatus>): DatasourceStatus {
   return fixture(componentSchemas.DatasourceStatus, {
@@ -127,7 +128,7 @@ function open(url: string, routes: AppRoutes = {}, principal = appEditor) {
   return renderApp(url, {
     principal,
     routes: {
-      "GET /datasources": { datasources: [loki, search, ch, tempo] },
+      "GET /datasources": pageOf("datasources", [loki, search, ch, tempo]),
       "POST /datasources/loki/query": panelData(lokiLines()),
       "POST /datasources/loki/log-volume": volume,
       "POST /datasources/loki/log-facets": facets,
@@ -399,7 +400,7 @@ describe("logs page problems", () => {
       "Could not load the datasources",
     ],
     [
-      { "GET /datasources": { datasources: [tempo] } },
+      { "GET /datasources": pageOf("datasources", [tempo]) },
       /^No logs datasource is configured/,
     ],
     [{}, /not a logs datasource|could not be found|No logs datasource/i],

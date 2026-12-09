@@ -1,23 +1,31 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
+import {
+  Link,
+  useNavigate,
+  useRouteContext,
+  useSearch,
+} from "@tanstack/react-router"
 
 import { loadProblemText, problemText } from "@/api/errors"
 import { savedAgentKeys } from "@/api/keys"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { offsetPageState, pagingOf, pagingSearch } from "@/lib/paging"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
 import { DescribePanel } from "./describe-panel"
 import {
+  everySavedAgentQuery,
   savedAgentProblems,
-  savedAgentsQuery,
+  savedAgentsPageQuery,
   usePauseAllSavedAgents,
   useResumeAllSavedAgents,
   type SavedAgent,
@@ -31,6 +39,8 @@ import {
   SavedAgentStatus,
   savedAgentLink,
 } from "./state"
+
+const noAgents: SavedAgent[] = []
 
 function rowId(row: SavedAgent): string {
   return row.id
@@ -94,8 +104,9 @@ const columns: DataGridColumn<SavedAgent>[] = [
   },
 ]
 
-function AdminPause({ agents }: { agents: SavedAgent[] }) {
+function AdminPause() {
   const { principal } = useRouteContext({ from: "/_authed" })
+  const agents = useQuery(everySavedAgentQuery()).data ?? noAgents
   const pauseAll = usePauseAllSavedAgents()
   const resumeAll = useResumeAllSavedAgents()
   const isAdmin = roleAtLeast(principal.role, "admin")
@@ -186,8 +197,12 @@ function FirstAgent() {
 
 export function SavedAgentsTab() {
   const { principal } = useRouteContext({ from: "/_authed" })
-  const query = useQuery(savedAgentsQuery())
-  const agents = query.data
+  const { page, pageSize } = pagingOf(
+    useSearch({ from: "/_authed/_shell/agents/" })
+  )
+  const query = useQuery(savedAgentsPageQuery(page, pageSize))
+  const agents = query.data?.saved_agents
+  const total = query.data?.total_count ?? 0
   if (agents === undefined) {
     if (query.isError) {
       return (
@@ -201,7 +216,7 @@ export function SavedAgentsTab() {
     }
     return <Skeleton aria-busy="true" className="h-28 rounded-card" />
   }
-  if (agents.length === 0) {
+  if (total === 0) {
     if (roleAtLeast(principal.role, "editor")) return <FirstAgent />
     return (
       <EmptyState framed title="No saved agents yet" action={<NewAgentLink />}>
@@ -212,12 +227,21 @@ export function SavedAgentsTab() {
   }
   return (
     <>
-      <AdminPause agents={agents} />
+      <AdminPause />
       <DataGrid
         label="Saved agents"
         rows={agents}
         columns={columns}
         rowId={rowId}
+        pager={
+          <Pager
+            state={offsetPageState({ page, pageSize, total })}
+            noun="saved agents"
+            qualifier=""
+            busy={query.isFetching}
+            navigation={{ kind: "links", search: pagingSearch }}
+          />
+        }
       />
     </>
   )

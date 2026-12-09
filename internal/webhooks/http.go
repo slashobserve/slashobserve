@@ -17,9 +17,8 @@ import (
 )
 
 const (
-	maxBodyBytes     = 16 << 10
-	defaultPageSize  = 50
-	maxDeliveryLimit = 100
+	maxBodyBytes    = 16 << 10
+	defaultPageSize = 50
 )
 
 type Handler struct {
@@ -76,6 +75,11 @@ type createdJSON struct {
 	Secret  string      `json:"secret"`
 }
 
+type deliveryListJSON struct {
+	Deliveries []deliveryJSON `json:"deliveries"`
+	httpapi.Page
+}
+
 type deliveryJSON struct {
 	ID          string  `json:"id"`
 	DeliveryID  string  `json:"delivery_id"`
@@ -112,8 +116,17 @@ func newDeliveryJSON(d Delivery) deliveryJSON {
 	}
 }
 
+type webhookListJSON struct {
+	Webhooks []webhookJSON `json:"webhooks"`
+	httpapi.Page
+}
+
 func (h *Handler) list(c *gin.Context) {
-	list, err := h.svc.List(c.Request.Context())
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
+	}
+	list, total, err := h.svc.Page(c.Request.Context(), window)
 	if err != nil {
 		h.fail(c, "list webhooks", err)
 		return
@@ -122,7 +135,7 @@ func (h *Handler) list(c *gin.Context) {
 	for _, w := range list {
 		out = append(out, newWebhookJSON(w))
 	}
-	c.JSON(http.StatusOK, gin.H{"webhooks": out})
+	c.JSON(http.StatusOK, webhookListJSON{Webhooks: out, Page: window.Page(total)})
 }
 
 func (h *Handler) create(c *gin.Context) {
@@ -234,22 +247,18 @@ func (h *Handler) deliveries(c *gin.Context) {
 	if !ok {
 		return
 	}
-	limit, ok := httpapi.LimitParam(c, defaultPageSize, maxDeliveryLimit)
+	page, ok := httpapi.PageParams(c, defaultPageSize)
 	if !ok {
 		return
 	}
-	page, next, err := h.svc.Deliveries(c.Request.Context(), id, c.Query("cursor"), limit)
+	listing, err := h.svc.Deliveries(c.Request.Context(), id, page)
 	if err != nil {
 		h.fail(c, "list webhook deliveries", err)
 		return
 	}
-	out := make([]deliveryJSON, 0, len(page))
-	for _, d := range page {
-		out = append(out, newDeliveryJSON(d))
-	}
-	body := gin.H{"deliveries": out, "next_cursor": nil}
-	if next != "" {
-		body["next_cursor"] = next
+	body := deliveryListJSON{Deliveries: make([]deliveryJSON, 0, len(listing.Deliveries)), Page: httpapi.NewPage(listing.NextCursor, listing.Total)}
+	for _, d := range listing.Deliveries {
+		body.Deliveries = append(body.Deliveries, newDeliveryJSON(d))
 	}
 	c.JSON(http.StatusOK, body)
 }

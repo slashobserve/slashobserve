@@ -19,7 +19,6 @@ import (
 
 const (
 	defaultChatLimit = 20
-	maxChatLimit     = 50
 )
 
 type chatTurnJSON struct {
@@ -66,8 +65,8 @@ type chatOwnerJSON struct {
 }
 
 type chatListJSON struct {
-	Chats      []chatJSON `json:"chats"`
-	NextCursor *string    `json:"next_cursor"`
+	Chats []chatJSON `json:"chats"`
+	httpapi.Page
 }
 
 type chatDetailJSON struct {
@@ -113,19 +112,16 @@ func (r *RunDesk) shownChat(ctx context.Context, caller auth.Principal, c Chat) 
 	return out, nil
 }
 
-func (r *RunDesk) Chats(ctx context.Context, caller auth.Principal, filter ChatFilter, limit int, cursor string) (json.RawMessage, error) {
-	chats, next, err := r.service.Chats(ctx, caller, filter, limit, cursor)
+func (r *RunDesk) Chats(ctx context.Context, caller auth.Principal, filter ChatFilter, page httpapi.PageRequest) (json.RawMessage, error) {
+	listing, err := r.service.Chats(ctx, caller, filter, page)
 	if err != nil {
 		return nil, err
 	}
-	body := chatListJSON{Chats: make([]chatJSON, len(chats))}
-	for i, c := range chats {
+	body := chatListJSON{Chats: make([]chatJSON, len(listing.Chats)), Page: httpapi.NewPage(listing.NextCursor, listing.Total)}
+	for i, c := range listing.Chats {
 		if body.Chats[i], err = r.shownChat(ctx, caller, c); err != nil {
 			return nil, err
 		}
-	}
-	if next != "" {
-		body.NextCursor = &next
 	}
 	return marshalChat(body)
 }
@@ -197,7 +193,7 @@ func marshalChat(body any) (json.RawMessage, error) {
 }
 
 func (h *ObserveHandler) listChats(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultChatLimit, maxChatLimit)
+	page, ok := httpapi.PageParams(c, defaultChatLimit)
 	if !ok {
 		return
 	}
@@ -205,7 +201,7 @@ func (h *ObserveHandler) listChats(c *gin.Context) {
 	if !ok {
 		return
 	}
-	raw, err := h.runs.Chats(c.Request.Context(), httpapi.Caller(c), filter, limit, c.Query("cursor"))
+	raw, err := h.runs.Chats(c.Request.Context(), httpapi.Caller(c), filter, page)
 	if err != nil {
 		h.service.fail(c, "list chats", err, principalAttrs(c)...)
 		return

@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/paging"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
@@ -205,13 +206,18 @@ func ptr[T any](v T) *T {
 	return &v
 }
 
-func (s *Service) List(ctx context.Context) ([]dbsqlc.ListWorkspacesForAdminRow, error) {
+func (s *Service) Page(ctx context.Context, w paging.Window) ([]dbsqlc.ListWorkspacesForAdminRow, int, error) {
 	var rows []dbsqlc.ListWorkspacesForAdminRow
+	var total int64
+	lim, offset := w.SQL()
 	err := s.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		rows, err = q.ListWorkspacesForAdmin(ctx)
+		if rows, err = q.ListWorkspacesForAdmin(ctx, dbsqlc.ListWorkspacesForAdminParams{Lim: lim, RowOffset: offset}); err != nil {
+			return err
+		}
+		total, err = q.CountWorkspaces(ctx)
 		return err
 	})
-	return rows, err
+	return rows, int(total), err
 }
 
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (dbsqlc.ListWorkspacesForAdminRow, error) {

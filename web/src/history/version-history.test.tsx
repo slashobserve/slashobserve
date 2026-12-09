@@ -81,7 +81,10 @@ const changes = [
   { op: "add", path: "/variables/env", to: { name: "env", type: "custom" } },
 ]
 
-function history(routes: Parameters<typeof fakeServer>[0] = {}) {
+function history(
+  routes: Parameters<typeof fakeServer>[0] = {},
+  url = "/d/dash1/versions"
+) {
   const server = fakeServer({
     "GET /auth/session": session("editor"),
     "GET /dashboards/{id}": envelopeFixture(specAt(3), { version: 3 }),
@@ -92,6 +95,7 @@ function history(routes: Parameters<typeof fakeServer>[0] = {}) {
         meta(1),
       ],
       next_cursor: null,
+      total_count: 3,
     },
     "GET /dashboards/{id}/versions/{v}": (_, [, version]) =>
       envelopeFixture(specAt(Number(version)), { version: Number(version) }),
@@ -105,7 +109,7 @@ function history(routes: Parameters<typeof fakeServer>[0] = {}) {
     },
     ...routes,
   })
-  return { ...renderRoute("/d/dash1/versions"), server }
+  return { ...renderRoute(url), server }
 }
 
 describe("the version history page", () => {
@@ -138,11 +142,57 @@ describe("the version history page", () => {
     )
   })
 
+  it("pages the versions by offset and keeps the page in the address", async () => {
+    const { server, router, user } = history(
+      {
+        "GET /dashboards/{id}/versions": (request) => ({
+          versions: [
+            meta(
+              Number(new URLSearchParams(request.search).get("offset") ?? 0) + 1
+            ),
+          ],
+          next_cursor: null,
+          total_count: 130,
+        }),
+      },
+      "/d/dash1/versions?page=2"
+    )
+    await screen.findByText("51-100 of 130 versions")
+    expect(
+      server
+        .calls("GET", "/dashboards/dash1/versions")
+        .some((call) => call.search.includes("offset=50"))
+    ).toBe(true)
+    await user.click(screen.getByRole("link", { name: "Next page" }))
+    await screen.findByText("101-130 of 130 versions")
+    expect(router.state.location.search).toMatchObject({ page: "3" })
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+  })
+
+  it("says when a page has no versions and links to the last one", async () => {
+    history(
+      {
+        "GET /dashboards/{id}/versions": {
+          versions: [],
+          next_cursor: null,
+          total_count: 3,
+        },
+      },
+      "/d/dash1/versions?page=9"
+    )
+    expect(await screen.findByText("Page 9 has no rows.")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Go to page 1" })).toBeVisible()
+  })
+
   it("says so when a version has no summary", async () => {
     history({
       "GET /dashboards/{id}/versions": {
         versions: [meta(3, { summary: "" }), meta(2), meta(1)],
         next_cursor: null,
+        total_count: 3,
       },
     })
     expect(await screen.findByText("No summary")).toBeInTheDocument()

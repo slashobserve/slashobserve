@@ -36,6 +36,28 @@ func (q *Queries) ActiveKeyByName(ctx context.Context, arg ActiveKeyByNameParams
 	return i, err
 }
 
+const countServiceAccountKeys = `-- name: CountServiceAccountKeys :one
+SELECT count(*) FROM service_account_keys WHERE service_account_id = $1
+`
+
+func (q *Queries) CountServiceAccountKeys(ctx context.Context, serviceAccountID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countServiceAccountKeys, serviceAccountID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countServiceAccounts = `-- name: CountServiceAccounts :one
+SELECT count(*) FROM service_accounts
+`
+
+func (q *Queries) CountServiceAccounts(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countServiceAccounts)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createServiceAccount = `-- name: CreateServiceAccount :one
 INSERT INTO service_accounts (name, description, created_by, role) VALUES ($1, $2, $3, $4)
 RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id
@@ -221,8 +243,15 @@ func (q *Queries) GetServiceAccountPrincipal(ctx context.Context, id pgtype.UUID
 
 const listServiceAccountKeys = `-- name: ListServiceAccountKeys :many
 SELECT id, service_account_id, name, display_prefix, created_by, created_at, expires_at, last_used_at, revoked_at
-FROM service_account_keys WHERE service_account_id = $1 ORDER BY created_at DESC
+FROM service_account_keys WHERE service_account_id = $1 ORDER BY created_at DESC, id
+LIMIT $3::int OFFSET $2::int
 `
+
+type ListServiceAccountKeysParams struct {
+	ServiceAccountID pgtype.UUID
+	RowOffset        int32
+	Lim              pgtype.Int4
+}
 
 type ListServiceAccountKeysRow struct {
 	ID               pgtype.UUID
@@ -236,8 +265,8 @@ type ListServiceAccountKeysRow struct {
 	RevokedAt        pgtype.Timestamptz
 }
 
-func (q *Queries) ListServiceAccountKeys(ctx context.Context, serviceAccountID pgtype.UUID) ([]ListServiceAccountKeysRow, error) {
-	rows, err := q.db.Query(ctx, listServiceAccountKeys, serviceAccountID)
+func (q *Queries) ListServiceAccountKeys(ctx context.Context, arg ListServiceAccountKeysParams) ([]ListServiceAccountKeysRow, error) {
+	rows, err := q.db.Query(ctx, listServiceAccountKeys, arg.ServiceAccountID, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -311,11 +340,16 @@ func (q *Queries) ListServiceAccountPresence(ctx context.Context, ids []pgtype.U
 }
 
 const listServiceAccounts = `-- name: ListServiceAccounts :many
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts ORDER BY name
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts ORDER BY name LIMIT $2::int OFFSET $1::int
 `
 
-func (q *Queries) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error) {
-	rows, err := q.db.Query(ctx, listServiceAccounts)
+type ListServiceAccountsParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
+
+func (q *Queries) ListServiceAccounts(ctx context.Context, arg ListServiceAccountsParams) ([]ServiceAccount, error) {
+	rows, err := q.db.Query(ctx, listServiceAccounts, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 
 import { ApiError, loadProblemText } from "@/api/errors"
 import { LoadProblem } from "@/components/load-problem"
+import { PageHeader } from "@/components/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { formOf } from "./form-state"
@@ -31,5 +32,10 @@ export function EditSavedAgentPage({ id }: { id: string }) {
     }
     return <Skeleton aria-busy="true" className="h-40 rounded-card" />
   }
-  return <SavedAgentForm agent={agent} initial={formOf(agent)} />
+  return (
+    <>
+      <PageHeader title={`Edit ${agent.name}`} />
+      <SavedAgentForm agent={agent} initial={formOf(agent)} />
+    </>
+  )
 }

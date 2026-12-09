@@ -210,13 +210,18 @@ func TestRemovingAMemberTakesTheirTeamsFolderGrantsAndConnectionsInThatWorkspace
 	a.expect(http.MethodPut, members+pat, `{"role":"viewer"}`, http.StatusOK, "")
 	_, page := a.do(http.MethodGet, "/workspaces/"+pay+"/members?limit=1", "")
 	next, _ := page["next_cursor"].(string)
-	if got := page["members"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != sam || next == "" {
+	if got := page["members"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != sam || next == "" || page["total_count"] != 2.0 {
 		t.Fatalf("first page = %v", page)
 	}
 	_, page = a.do(http.MethodGet, "/workspaces/"+pay+"/members?limit=1&cursor="+url.QueryEscape(next), "")
-	if got := page["members"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != pat || page["next_cursor"] != nil {
+	if got := page["members"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != pat || page["next_cursor"] != nil || page["total_count"] != 2.0 {
 		t.Errorf("second page = %v", page)
 	}
+	_, page = a.do(http.MethodGet, "/workspaces/"+pay+"/members?limit=1&offset=1", "")
+	if got := page["members"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != pat || page["next_cursor"] != nil || page["total_count"] != 2.0 {
+		t.Errorf("an offset page = %v", page)
+	}
+	a.expect(http.MethodGet, "/workspaces/"+pay+"/members?offset=1&cursor="+url.QueryEscape(next), "", http.StatusBadRequest, "invalid_request")
 
 	a.expect(http.MethodDelete, "/workspaces/"+pay, "", http.StatusOK, "")
 	a.expect(http.MethodPut, members+pat, `{"role":"editor"}`, http.StatusConflict, "workspace_deleting")
@@ -375,7 +380,15 @@ func TestInstallAdminGrantsAreManualAndTheLastInstallAdminStays(t *testing.T) {
 	a.d.Exec(t, `UPDATE users SET install_admin_source = NULL WHERE id = $1`, boss)
 	a.expect(http.MethodDelete, "/install-admins/"+a.root, "", http.StatusConflict, "last_admin")
 
-	_, listed := a.do(http.MethodGet, "/install/users?limit=500", "")
+	_, listed := a.do(http.MethodGet, "/install/users?limit=250", "")
+	if listed["total_count"] != float64(len(listed["users"].([]any))) {
+		t.Errorf("total_count = %v for %d users", listed["total_count"], len(listed["users"].([]any)))
+	}
+	_, offsetPage := a.do(http.MethodGet, "/install/users?limit=1&offset=1", "")
+	if len(offsetPage["users"].([]any)) != 1 || offsetPage["total_count"] != listed["total_count"] {
+		t.Errorf("an offset page = %v", offsetPage)
+	}
+	a.expect(http.MethodGet, "/install/users?limit=251", "", http.StatusBadRequest, "invalid_request")
 	byName := map[string]map[string]any{}
 	for _, u := range listed["users"].([]any) {
 		byName[u.(map[string]any)["name"].(string)] = u.(map[string]any)

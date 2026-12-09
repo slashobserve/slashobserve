@@ -9,6 +9,7 @@ saved-searches:
     description: >-
       Lists every saved search in the folders the caller can view, newest `updated_at` first.
       `kind` keeps only one kind of search, and `folder_id` keeps one folder; a folder the caller cannot view gives 404.
+      `limit` is 20 by default, and `total_count` is how many saved searches match `kind` and `folder_id`.
       Each item carries the `folder` it is saved in, what the caller may do with it in `permissions`, and the `url` of the logs, traces or metrics page that reopens it.
     parameters:
       - name: kind
@@ -21,18 +22,9 @@ saved-searches:
         schema:
           type: string
           format: uuid
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
-      - name: cursor
-        in: query
-        description: The `next_cursor` of the previous page.
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of saved searches.

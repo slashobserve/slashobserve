@@ -21,6 +21,7 @@ import {
   unsupported,
 } from "./mapping"
 import { groupResults, summaryText } from "./results"
+import { pageOf } from "@/test/paged"
 
 type Connection = ReturnType<typeof componentSchemas.GrafanaConnection.parse>
 type Sync = ReturnType<typeof componentSchemas.GrafanaImport.parse>
@@ -90,7 +91,10 @@ const ok = (body: unknown, status = 200) => Response.json(body, { status })
 
 function grafanaPage(routes: Routes = {}, url = "/settings#grafana") {
   return renderApp(url, {
-    routes: { "GET /grafana": { connections: [connection()] }, ...routes },
+    routes: {
+      "GET /grafana": pageOf("connections", [connection()]),
+      ...routes,
+    },
   })
 }
 
@@ -253,7 +257,7 @@ describe("import results", () => {
 
 describe("Grafana settings", () => {
   it("says when there are no connections yet", async () => {
-    grafanaPage({ "GET /grafana": { connections: [] } })
+    grafanaPage({ "GET /grafana": pageOf("connections", []) })
     expect(await screen.findByText("No connections yet.")).toBeInTheDocument()
   })
 
@@ -261,7 +265,7 @@ describe("Grafana settings", () => {
     let fail = true
     const { user } = grafanaPage({
       "GET /grafana": () =>
-        fail ? problem(500, "secret_key_missing") : { connections: [] },
+        fail ? problem(500, "secret_key_missing") : pageOf("connections", []),
     })
     expect(
       await screen.findByText("Could not load the Grafana connections")
@@ -271,24 +275,55 @@ describe("Grafana settings", () => {
     expect(await screen.findByText("No connections yet.")).toBeInTheDocument()
   })
 
+  it("pages the connections by offset with the numbered pager", async () => {
+    const { user, calls } = grafanaPage({
+      "GET /grafana": (request: { search: URLSearchParams }) =>
+        pageOf(
+          "connections",
+          [
+            request.search.get("offset") === "0"
+              ? connection({ id: "c1", name: "Production" })
+              : connection({ id: "c2", name: "Staging" }),
+          ],
+          120
+        ),
+    })
+    expect(await screen.findByText("Production")).toBeInTheDocument()
+    expect(screen.getByText("1-50 of 120 connections")).toBeInTheDocument()
+    expect(calls("GET", "/grafana")[0]?.search.get("limit")).toBe("50")
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(await screen.findByText("Staging")).toBeInTheDocument()
+    expect(screen.getByText("51-100 of 120 connections")).toBeInTheDocument()
+    expect(
+      calls("GET", "/grafana").some(
+        (call) => call.search.get("offset") === "50"
+      )
+    ).toBe(true)
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }))
+    await user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(
+      await screen.findByText("1-100 of 120 connections")
+    ).toBeInTheDocument()
+  })
+
   it("shows each connection's last test and import", async () => {
     grafanaPage({
-      "GET /grafana": {
-        connections: [
-          connection({ last_test: tested(true, "Connected as viewer") }),
-          connection({
-            id: "c2",
-            name: "Staging",
-            last_test: tested(false, "Token refused"),
-            last_sync: fixture(componentSchemas.GrafanaImportSummary, {
-              done: 10,
-              failed: 1,
-              skipped: 2,
-              finished_at: "2026-12-04T10:00:00Z",
-            }),
+      "GET /grafana": pageOf("connections", [
+        connection({ last_test: tested(true, "Connected as viewer") }),
+        connection({
+          id: "c2",
+          name: "Staging",
+          last_test: tested(false, "Token refused"),
+          last_sync: fixture(componentSchemas.GrafanaImportSummary, {
+            done: 10,
+            failed: 1,
+            skipped: 2,
+            finished_at: "2026-12-04T10:00:00Z",
           }),
-        ],
-      },
+        }),
+      ]),
     })
     const grid = await screen.findByRole("grid", {
       name: "Grafana connections",
@@ -587,7 +622,7 @@ describe("Grafana import", () => {
   function importPage(routes: Routes = {}, url?: string) {
     return grafanaPage(
       {
-        "GET /grafana/c1/folders": folders,
+        "GET /grafana/c1/folders": pageOf("folders", folders),
         "GET /grafana/c1/datasources": datasources,
         ...routes,
       },
@@ -738,11 +773,39 @@ describe("Grafana import", () => {
     expect(await screen.findByText("An import is running")).toBeInTheDocument()
   })
 
+  it("lists every folder by following the cursor", async () => {
+    const { user, calls } = importPage({
+      "GET /grafana/c1/folders": (request: { search: URLSearchParams }) =>
+        request.search.get("cursor") === null
+          ? {
+              folders: [folders[0]],
+              next_cursor: "o:1",
+              total_count: 2,
+            }
+          : pageOf("folders", [folders[1]]),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Import from Production" })
+    )
+    await user.click(
+      await screen.findByRole("radio", { name: "Choose folders" })
+    )
+    expect(await screen.findByText("Payments")).toBeInTheDocument()
+    expect(screen.getByText("Platform")).toBeInTheDocument()
+    expect(
+      calls("GET", "/grafana/c1/folders").map((call) =>
+        call.search.get("cursor")
+      )
+    ).toEqual([null, "o:1"])
+  })
+
   it("offers to retry when the Grafana cannot be read", async () => {
     let fail = true
     const { user } = importPage({
       "GET /grafana/c1/folders": () =>
-        fail ? problem(409, "unreachable", "Grafana did not answer") : folders,
+        fail
+          ? problem(409, "unreachable", "Grafana did not answer")
+          : pageOf("folders", folders),
     })
     await user.click(
       await screen.findByRole("button", { name: "Import from Production" })

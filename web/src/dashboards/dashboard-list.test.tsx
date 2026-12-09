@@ -124,7 +124,7 @@ describe("the dashboard list", () => {
     list(
       {
         "GET /agent": { available: true },
-        "GET /repairs": { dashboards: [], next_cursor: null },
+        "GET /repairs": { dashboards: [], next_cursor: null, total_count: 0 },
       },
       "/dashboards?kind=imported"
     )

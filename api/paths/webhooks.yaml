@@ -8,6 +8,11 @@ webhooks-list:
     description: >-
       Only Admins can call this endpoint, and an Admin service-account key can too.
       Webhooks are sorted by creation time; a response never carries a signing secret.
+      `limit` is 250 by default; `total_count` counts every webhook, regardless of the page, and `cursor` carries only the next offset.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: The webhooks.
@@ -293,20 +298,12 @@ webhooks-id-deliveries:
     description: >-
       Only Admins can call this endpoint.
       Attempts are kept for 7 days.
+      `limit` is 50 by default, and `total_count` is how many attempts are kept.
       A row records the outcome, the receiver's status code, an error code and the duration, never a response body, a header or the address.
     parameters:
-      - name: cursor
-        in: query
-        description: The `next_cursor` of the previous page.
-        schema:
-          type: string
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 50
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of attempts.

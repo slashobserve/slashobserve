@@ -25,7 +25,11 @@ LEFT JOIN LATERAL (SELECT
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
   OR (u.created_at, u.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY u.created_at DESC, u.id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountUsers :one
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: GetPerson :one
 SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,

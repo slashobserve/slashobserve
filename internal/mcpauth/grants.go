@@ -20,7 +20,6 @@ import (
 
 const (
 	defaultGrantLimit = 50
-	maxGrantLimit     = 200
 	maxGrantBodyBytes = 1 << 10
 	reasonPerson      = "person"
 	reasonAdmin       = "admin"
@@ -54,18 +53,22 @@ type grantJSON struct {
 }
 
 type grantListJSON struct {
-	Grants     []grantJSON `json:"grants"`
-	NextCursor *string     `json:"next_cursor"`
+	Grants []grantJSON `json:"grants"`
+	httpapi.Page
 }
 
 type grantPage struct {
 	limit    int
+	offset   int
 	ended    bool
 	before   pgtype.Timestamptz
 	beforeID pgtype.UUID
 }
 
-type grantFetcher func(ctx context.Context, page grantPage) ([]dbsqlc.ListOAuthGrantsRow, error)
+type grantFetcher struct {
+	rows  func(ctx context.Context, page grantPage) ([]dbsqlc.ListOAuthGrantsRow, error)
+	count func(ctx context.Context, ended bool) (int64, error)
+}
 
 func newGrantJSON(row dbsqlc.ListOAuthGrantsRow) grantJSON {
 	var first string
@@ -113,11 +116,12 @@ func includeEnded(c *gin.Context) (bool, bool) {
 }
 
 func (s *Server) listGrants(c *gin.Context, action string, fetch grantFetcher) {
-	limit, ok := httpapi.LimitParam(c, defaultGrantLimit, maxGrantLimit)
+	paging, ok := httpapi.PageParams(c, defaultGrantLimit)
 	if !ok {
 		return
 	}
-	after, ok := httpapi.DecodeTimeCursor(c.Query("cursor"))
+	limit := paging.Limit
+	after, ok := httpapi.DecodeTimeCursor(paging.Cursor)
 	if !ok {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "cursor is not valid")
 		return
@@ -126,23 +130,28 @@ func (s *Server) listGrants(c *gin.Context, action string, fetch grantFetcher) {
 	if !ok {
 		return
 	}
-	page := grantPage{limit: limit + 1, ended: ended}
+	page := grantPage{limit: limit + 1, offset: paging.Offset, ended: ended}
 	if after != nil {
 		page.before = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		page.beforeID = after.ID
 	}
-	rows, err := fetch(c.Request.Context(), page)
+	rows, err := fetch.rows(c.Request.Context(), page)
 	if err != nil {
 		s.abortInternal(c, action, err)
 		return
 	}
-	body := grantListJSON{Grants: []grantJSON{}}
+	total, err := fetch.count(c.Request.Context(), ended)
+	if err != nil {
+		s.abortInternal(c, action, err)
+		return
+	}
+	next := ""
 	if len(rows) > limit {
 		rows = rows[:limit]
 		last := rows[limit-1]
-		next := httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
-		body.NextCursor = &next
+		next = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	body := grantListJSON{Grants: []grantJSON{}, Page: httpapi.NewPage(next, int(total))}
 	for _, row := range rows {
 		body.Grants = append(body.Grants, newGrantJSON(row))
 	}
@@ -155,30 +164,42 @@ func (s *Server) listMyGrants(c *gin.Context) {
 		s.abortInternal(c, "list connected agents", err)
 		return
 	}
-	s.listGrants(c, "list connected agents", func(ctx context.Context, page grantPage) ([]dbsqlc.ListOAuthGrantsRow, error) {
-		rows, err := s.db.Queries().ListUserOAuthGrants(ctx, dbsqlc.ListUserOAuthGrantsParams{
-			UserID:        userID,
-			IncludeEnded:  page.ended,
-			BeforeCreated: page.before,
-			BeforeID:      page.beforeID,
-			Lim:           httpapi.Int32(page.limit),
-		})
-		out := make([]dbsqlc.ListOAuthGrantsRow, len(rows))
-		for i, row := range rows {
-			out[i] = dbsqlc.ListOAuthGrantsRow(row)
-		}
-		return out, err
+	s.listGrants(c, "list connected agents", grantFetcher{
+		rows: func(ctx context.Context, page grantPage) ([]dbsqlc.ListOAuthGrantsRow, error) {
+			rows, err := s.db.Queries().ListUserOAuthGrants(ctx, dbsqlc.ListUserOAuthGrantsParams{
+				UserID:        userID,
+				IncludeEnded:  page.ended,
+				BeforeCreated: page.before,
+				BeforeID:      page.beforeID,
+				Lim:           httpapi.Int32(page.limit),
+				RowOffset:     httpapi.Int32(page.offset),
+			})
+			out := make([]dbsqlc.ListOAuthGrantsRow, len(rows))
+			for i, row := range rows {
+				out[i] = dbsqlc.ListOAuthGrantsRow(row)
+			}
+			return out, err
+		},
+		count: func(ctx context.Context, ended bool) (int64, error) {
+			return s.db.Queries().CountUserOAuthGrants(ctx, dbsqlc.CountUserOAuthGrantsParams{UserID: userID, IncludeEnded: ended})
+		},
 	})
 }
 
 func (s *Server) listAllGrants(c *gin.Context) {
-	s.listGrants(c, "list all connected agents", func(ctx context.Context, page grantPage) ([]dbsqlc.ListOAuthGrantsRow, error) {
-		return s.db.Queries().ListOAuthGrants(ctx, dbsqlc.ListOAuthGrantsParams{
-			IncludeEnded:  page.ended,
-			BeforeCreated: page.before,
-			BeforeID:      page.beforeID,
-			Lim:           httpapi.Int32(page.limit),
-		})
+	s.listGrants(c, "list all connected agents", grantFetcher{
+		rows: func(ctx context.Context, page grantPage) ([]dbsqlc.ListOAuthGrantsRow, error) {
+			return s.db.Queries().ListOAuthGrants(ctx, dbsqlc.ListOAuthGrantsParams{
+				IncludeEnded:  page.ended,
+				BeforeCreated: page.before,
+				BeforeID:      page.beforeID,
+				Lim:           httpapi.Int32(page.limit),
+				RowOffset:     httpapi.Int32(page.offset),
+			})
+		},
+		count: func(ctx context.Context, ended bool) (int64, error) {
+			return s.db.Queries().CountOAuthGrants(ctx, ended)
+		},
 	})
 }
 

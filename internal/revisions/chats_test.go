@@ -111,6 +111,57 @@ func TestAChatHoldsItsOwnersTurnsAndIsReadOnlyToAdmins(t *testing.T) {
 	w.want(ada, http.MethodGet, "/chats/nope", nil, http.StatusBadRequest)
 }
 
+func TestTheChatListPagesByOffsetAndCountsWhatMatches(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, grace := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor)
+	w.failWith(w.ask(ada, "alpha one"), FailureRunTimeout)
+	for _, prompt := range []string{"alpha two", "alpha three", "beta"} {
+		w.ask(ada, prompt)
+	}
+	w.start(grace, map[string]any{"prompt": "alpha grace"})
+
+	first := w.want(ada, http.MethodGet, "/chats?limit=2", nil, http.StatusOK)
+	if got := len(first["chats"].([]any)); got != 2 || first["total_count"] != 4.0 || first["next_cursor"] == nil {
+		t.Fatalf("first page = %d chats, total %v, cursor %v", got, first["total_count"], first["next_cursor"])
+	}
+	second := w.want(ada, http.MethodGet, "/chats?limit=2&offset=2", nil, http.StatusOK)
+	if got := len(second["chats"].([]any)); got != 2 || second["total_count"] != 4.0 || second["next_cursor"] != nil {
+		t.Errorf("offset page = %d chats, total %v, cursor %v", got, second["total_count"], second["next_cursor"])
+	}
+	seen := map[any]bool{}
+	for _, page := range []map[string]any{first, second} {
+		for _, c := range page["chats"].([]any) {
+			seen[c.(map[string]any)["id"]] = true
+		}
+	}
+	if len(seen) != 4 {
+		t.Errorf("two pages hold %d distinct chats, want 4", len(seen))
+	}
+	byCursor := w.want(ada, http.MethodGet, "/chats?limit=2&cursor="+first["next_cursor"].(string), nil, http.StatusOK)
+	if got := len(byCursor["chats"].([]any)); got != 2 || byCursor["total_count"] != 4.0 {
+		t.Errorf("cursor page = %d chats, total %v", got, byCursor["total_count"])
+	}
+	beyond := w.want(ada, http.MethodGet, "/chats?limit=2&offset=40", nil, http.StatusOK)
+	if len(beyond["chats"].([]any)) != 0 || beyond["total_count"] != 4.0 {
+		t.Errorf("past the end = %v", beyond)
+	}
+	if got := w.want(ada, http.MethodGet, "/chats?q=alpha&limit=1", nil, http.StatusOK); got["total_count"] != 3.0 {
+		t.Errorf("a search counts %v, want 3", got["total_count"])
+	}
+	if got := w.want(ada, http.MethodGet, "/chats?q=nothing", nil, http.StatusOK); got["total_count"] != 0.0 {
+		t.Errorf("an empty search counts %v", got["total_count"])
+	}
+	if got := w.want(w.user("Root", auth.RoleAdmin), http.MethodGet, "/chats?scope=all&limit=250", nil, http.StatusOK); got["total_count"] != 5.0 {
+		t.Errorf("everyone's chats count %v, want 5", got["total_count"])
+	}
+	for _, bad := range []string{"?limit=251", "?offset=100001", "?offset=-1", "?offset=1&cursor=" + first["next_cursor"].(string)} {
+		if code, _ := w.do(ada, http.MethodGet, "/chats"+bad, nil); code != http.StatusBadRequest {
+			t.Errorf("GET /chats%s = %d, want 400", bad, code)
+		}
+	}
+}
+
 func TestAQueuedTurnStartsWhenTheChatsLastTurnEnds(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

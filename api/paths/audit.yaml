@@ -10,6 +10,7 @@ audit-events:
       Only Admins can call this endpoint, and an Admin service-account key can too; an agent run reaches it only when its requester is an Admin.
       Returns the audit events in the window that match `q`, newest first by `occurred_at` and then `id`, 100 a page unless `limit` or a Query DSL `size` says otherwise.
       Page with `next_cursor`: the pages of one search never repeat or skip an event, and events recorded after the first page do not move later pages.
+      Or page with `offset` for numbered pages, sending the same absolute `since` and `until` on every page, since a window that ends now moves between requests; `total_count` is the number of events in the window that match `q`, whichever way you page.
       A search is itself recorded as `audit.search` with the query as sent (cut at 4 KiB), its form, the window and the row count, once per caller and query text in 10 minutes, so paging through or refreshing one search adds no events; a refused query is recorded as a failed `audit.search` every time.
     parameters:
       - name: q
@@ -47,6 +48,7 @@ audit-events:
           type: integer
           minimum: 1
           maximum: 1000
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of events.
@@ -55,7 +57,7 @@ audit-events:
             schema:
               $ref: "../openapi.yaml#/components/schemas/AuditEventList"
       "400":
-        description: "`since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable or belongs to another query (`invalid_request`)."
+        description: "`since` or `until` is not a time, the window is empty or longer than 366 days, `limit` is out of range, or the cursor is unreadable, belongs to another query or comes with `offset` (`invalid_request`)."
         content:
           application/json:
             schema:

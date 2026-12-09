@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select"
 import {
   numberedPages,
+  pageCountOf,
   pageSizes,
   rangeText,
   type PageSize,
@@ -79,10 +80,12 @@ function DisabledStep({
   label,
   reason,
   className,
+  role,
   children,
 }: {
   label: string
   reason: string
+  role: "link" | "button"
   className: string
   children: ReactNode
 }) {
@@ -90,7 +93,7 @@ function DisabledStep({
   return (
     <>
       <span
-        role="link"
+        role={role}
         tabIndex={0}
         aria-disabled="true"
         aria-label={label}
@@ -185,6 +188,32 @@ function PagerControl({
   )
 }
 
+function PastTheEnd({
+  state,
+  last,
+  navigation,
+}: {
+  state: PageState
+  last: number
+  navigation: PagerNavigation
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-1">
+      <p>{`Page ${state.page.toLocaleString("en")} has no rows.`}</p>
+      <PagerControl
+        control={{
+          page: last,
+          label: `Go to page ${last}`,
+          className: "px-1 underline-offset-2 hover:underline",
+          children: `Go to page ${last.toLocaleString("en")}`,
+        }}
+        navigation={navigation}
+        pageSize={state.pageSize}
+      />
+    </div>
+  )
+}
+
 function Step({
   direction,
   state,
@@ -223,7 +252,12 @@ function Step({
         ? lastPageReason
         : unreachableReason
     return (
-      <DisabledStep label={label} reason={reason} className={stepClass}>
+      <DisabledStep
+        label={label}
+        reason={reason}
+        className={stepClass}
+        role={navigation.kind === "links" ? "link" : "button"}
+      >
         {content}
       </DisabledStep>
     )
@@ -302,10 +336,16 @@ export function Pager({
   navigation,
 }: PagerProps) {
   const numbers = numberedPages(state)
+  const last = pageCountOf(state)
+  const pastTheEnd = state.rows === 0 && last !== null && state.page > last
   return (
     <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-1 text-xs">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="tabular-nums">{rangeText(state, noun, qualifier)}</p>
+        {pastTheEnd ? (
+          <PastTheEnd state={state} last={last} navigation={navigation} />
+        ) : (
+          <p className="tabular-nums">{rangeText(state, noun, qualifier)}</p>
+        )}
         {note === undefined ? null : (
           <p className="text-muted-foreground">{note}</p>
         )}
@@ -352,14 +392,15 @@ export function Pager({
                 )}
               </li>
             ))}
-            <li className="hidden px-2 tabular-nums narrow:block">
-              {`Page ${state.page}`}
-            </li>
-            {numbers.length === 0 ? (
+            {numbers.length > 0 ? (
+              <li className="hidden px-2 tabular-nums narrow:block">
+                {`Page ${state.page}`}
+              </li>
+            ) : (
               <li className="px-2 tabular-nums" aria-current="page">
                 {`Page ${state.page}`}
               </li>
-            ) : null}
+            )}
             <li>
               <Step direction="next" state={state} navigation={navigation} />
             </li>

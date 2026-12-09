@@ -69,7 +69,7 @@ The page has these controls:
 - A workspace's menu offers what its state allows: **Members**, **Rename**, **Suspend** or **Resume**, and **Delete**.
   The first workspace offers only **Members** and **Rename**, and a deleting workspace offers nothing.
 - **Delete** asks you to enter the workspace's address, because deleting purges its data and can't be undone.
-- **Members** lists the workspace's members with their role and where it comes from.
+- **Members** lists the workspace's members with their role and where it comes from, 50 per page, and the pager under the list sets 50, 100 or 250 (`page` and `page_size` in the address).
   - **Add people** picks anyone who has signed in to the server and gives them a role; picking someone who is already a member changes their role.
   - A locked role shows its lock and offers no controls, and **Add people** doesn't offer that person; change the setting or the group instead.
   - When a setting or a group sets the role of someone you add, they get that role, and the confirmation names it.
@@ -196,16 +196,16 @@ The following table lists the routes:
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/v1/workspaces` | Lists the workspaces that are not purged, with `state`, `member_count` and `allowed_actions`. |
+| `GET /api/v1/workspaces` | Lists the workspaces that are not purged, with `state`, `member_count` and `allowed_actions`, and with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 | `POST /api/v1/workspaces` | Creates a workspace from `slug` and `name`. It starts active with no members, a General folder, and a copy of the first workspace's [settings](workspace-settings.md), such as its spend limits. |
 | `PATCH /api/v1/workspaces/{id}` | Renames (`name`), or suspends or resumes (`state`). |
 | `DELETE /api/v1/workspaces/{id}` | Deletes a workspace; the purge follows. |
-| `GET /api/v1/workspaces/{id}/members` | Lists members, earliest first, with `limit` and `cursor`. |
+| `GET /api/v1/workspaces/{id}/members` | Lists members, earliest first, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 | `PUT /api/v1/workspaces/{id}/members/{user_id}` | Adds a member or changes their `role`. |
 | `DELETE /api/v1/workspaces/{id}/members/{user_id}` | Removes a member. |
 | `PUT /api/v1/install-admins/{user_id}` | Makes a person an install Admin. |
 | `DELETE /api/v1/install-admins/{user_id}` | Revokes a grant made through the API. |
-| `GET /api/v1/install/users` | Lists everyone who has signed in, with `install_admin` and `workspace_count`. |
+| `GET /api/v1/install/users` | Lists everyone who has signed in, with `install_admin` and `workspace_count`, and takes `limit`, `offset` or `cursor` the same way. |
 
 No MCP tool reaches these routes: workspaces and memberships are a signed-in install Admin's decision.
 The `observe` commands in this page reach the routes only with a person token from `observe login --browser`.

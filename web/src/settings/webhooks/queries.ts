@@ -9,44 +9,54 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { webhookKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { pageOffset, type PageSize } from "@/lib/paging"
 
 export type Webhook = components["schemas"]["Webhook"]
 export type WebhookDelivery = components["schemas"]["WebhookDelivery"]
 export type CreateWebhookBody = components["schemas"]["CreateWebhookRequest"]
 export type UpdateWebhookBody = components["schemas"]["UpdateWebhookRequest"]
 
-const deliveriesLimit = 20
 const webhooksPollMs = 5000
 
-export function webhooksQuery() {
+export function webhooksPageQuery(page: number, pageSize: number) {
   return queryOptions({
-    queryKey: webhookKeys.list(),
+    queryKey: webhookKeys.page(page, pageSize),
     queryFn: ({ signal }) =>
       api
-        .GET("/webhooks", { signal })
-        .then(unwrap)
-        .then((body) => body.webhooks),
+        .GET("/webhooks", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     refetchInterval: webhooksPollMs,
   })
 }
 
-function deliveriesQuery(id: string) {
+function deliveriesPageQuery(id: string, page: number, pageSize: PageSize) {
   return queryOptions({
-    queryKey: webhookKeys.deliveries(id),
+    queryKey: webhookKeys.deliveriesPage(id, page, pageSize),
     queryFn: ({ signal }) =>
       api
         .GET("/webhooks/{id}/deliveries", {
-          params: { path: { id }, query: { limit: deliveriesLimit } },
+          params: {
+            path: { id },
+            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
+          },
           signal,
         })
-        .then(unwrap)
-        .then((body) => body.deliveries),
+        .then(unwrap),
     refetchInterval: webhooksPollMs,
+    placeholderData: (previous) => previous,
   })
 }
 
-export function useDeliveries(id: string) {
-  return useQuery(deliveriesQuery(id))
+export function useDeliveriesPage(
+  id: string,
+  page: number,
+  pageSize: PageSize
+) {
+  return useQuery(deliveriesPageQuery(id, page, pageSize))
 }
 
 export function useCreateWebhook() {
@@ -56,7 +66,7 @@ export function useCreateWebhook() {
     mutationFn: (body: CreateWebhookBody) =>
       api.POST("/webhooks", { body }).then(unwrap),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
   })
 }
 
@@ -68,7 +78,7 @@ export function useUpdateWebhook() {
         .PATCH("/webhooks/{id}", { params: { path: { id } }, body })
         .then(unwrap),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
   })
 }
 
@@ -81,7 +91,7 @@ export function useRotateSecret() {
         .POST("/webhooks/{id}/secret", { params: { path: { id } } })
         .then(unwrap),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
   })
 }
 
@@ -95,7 +105,7 @@ export function useTestWebhook() {
     onSettled: (_result, _error, id) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: webhookKeys.deliveries(id) }),
-        queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+        queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
       ]),
   })
 }

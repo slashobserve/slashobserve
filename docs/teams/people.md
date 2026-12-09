@@ -6,6 +6,8 @@ description: How people join, how an Admin invites, deactivates, reactivates and
 The People page lists everyone who has signed in, and the people invited who have not signed in yet.
 On a server with several workspaces, the page lists the members of the workspace that you are in; see [People in several workspaces](#people-in-several-workspaces).
 Only Admins see the page.
+The people table shows 50 people per page, newest first, and the pager under it sets 50, 100 or 250 (`page` and `page_size` in the address).
+The pager under **Pending invites** pages the same way, without changing the address.
 This page helps an Admin invite people with a role, stop someone from signing in, remove people, and group them into teams that share folders.
 
 A person appears the first time that they sign in through the identity provider, when the sign-in rules allow their email (`SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS`, see [OIDC](../connect/oidc.md)).
@@ -115,6 +117,9 @@ A team is a named group of people that an Admin keeps in SlashObserve, for when 
    The X on a member removes the member.
 3. Open a folder's settings and add the team's name as a group entry; see [Folders and access](folders.md).
    Every member gets that level.
+
+The list of teams shows 50 at a time, and the pager under it sets 50, 100 or 250.
+`GET /api/v1/teams` takes `limit` (1 to 250), `offset` or `cursor`, and answers a `total_count`.
 
 From the CLI, `observe teams` has the subcommands `list`, `create <name>`, `delete <team id>`, `add <team id> <person id>`, and `remove <team id> <person id>`.
 See [`observe teams`](../use/cli.md#teams).
