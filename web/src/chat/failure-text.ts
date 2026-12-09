@@ -149,10 +149,8 @@ type FailureLink = { label: string; to: "/settings"; hash: string }
 const settingsLink: FailureLink = {
   label: "Open settings",
   to: "/settings",
-  hash: "workspace",
+  hash: "agents-and-models",
 }
-
-const modelsLink: FailureLink = { ...settingsLink, hash: "models" }
 
 const adminLinks: Record<string, FailureLink> = {
   daily_spend_limit: settingsLink,
@@ -175,16 +173,17 @@ export function failureAdminLink(
 ): FailureLink | null {
   if (!admin || code === null) return null
   if (code === "provider_auth") {
-    return keyHome(model) === "environment" ? null : modelsLink
+    return keyHome(model) === "environment" ? null : settingsLink
   }
   if (!Object.hasOwn(adminLinks, code)) return null
   return adminLinks[code] ?? null
 }
 
 const keyPlaces: Record<KeyHome, string> = {
-  settings: "Settings > Models",
+  settings: "Settings > Agents and models",
   environment: "the server's SLASHOBSERVE_LLM_* environment",
-  unknown: "Settings > Models, or the server's SLASHOBSERVE_LLM_* environment",
+  unknown:
+    "Settings > Agents and models, or the server's SLASHOBSERVE_LLM_* environment",
 }
 
 function replaceKeyText(admin: boolean, model: string | null | undefined) {

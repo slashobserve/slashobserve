@@ -33,7 +33,7 @@ UI work follows `web/DESIGN.md`, and Playwright specs in `web/e2e` follow `e2e/C
 - `Composer` (`src/conversation/composer.tsx`) is the one place a person writes to an agent or a thread; chat, Home and Ask, dashboard chat, comments and the activity feed mount it with a `Place`.
   `deliveryGate` (`delivery.ts`) is the one rule for when it may send to an agent and `planSend` (`send-plan.ts`) the one for what a send does; Agent Studio's `DescribeComposer` shares only its frame (`composer-parts.tsx`) and `deliveryGate`, because a draft starts no run.
 - The model picker is the composer's `ModelControl`; its choice (`useModelChoice`, stored under `scopedKey`) is a catalogue model id and an effort that model takes, sent as `model` and `effort` through `sentChoice` and never a provider, address or key (`conversation/models.test.ts`).
-  Settings > Models (`src/settings/models/`) is where an Admin adds providers, and a stored key shows only as `key_set`, never read back.
+  Settings > Agents and models (`src/settings/models/`) is where an Admin adds providers, and a stored key shows only as `key_set`, never read back.
 - A saved agent's actions come from the server's `allowed_actions` (`mayDo` in `src/studio/state.tsx`), never from its state; a draft from Describe writes nothing until Save.
 - `src/observe/request-actions.tsx` is the only place Cancel, Stop and Continue render, from `allowed_actions`, `can_cancel`, `state` and `result_kind`; the browser never derives them from other fields.
 - Every build read goes through `readBuild` (`src/observe/build.ts`), which treats a 404 `not_found` as a finished run when `buildBecameVersion` says the build is becoming a version or a proposal.

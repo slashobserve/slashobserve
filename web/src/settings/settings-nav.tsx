@@ -36,20 +36,24 @@ export function SettingsNav({
     >
       {groups.map((group, index) => (
         <div
-          key={group.label}
-          role="group"
-          aria-labelledby={`settings-group-${String(index)}`}
-          className="flex flex-col gap-0.5"
+          key={group.label ?? `group-${String(index)}`}
+          role={group.label === null ? undefined : "group"}
+          aria-labelledby={
+            group.label === null ? undefined : `settings-group-${String(index)}`
+          }
+          className={cn(
+            "flex flex-col gap-0.5",
+            index > 0 && group.label === null && "mt-3 border-t pt-3"
+          )}
         >
-          <div
-            id={`settings-group-${String(index)}`}
-            className={cn(
-              "px-2.5 pb-1.5 text-xs text-muted-foreground",
-              index > 0 && "pt-4"
-            )}
-          >
-            {group.label}
-          </div>
+          {group.label === null ? null : (
+            <div
+              id={`settings-group-${String(index)}`}
+              className="px-2.5 pt-4 pb-1.5 text-xs font-medium text-muted-foreground"
+            >
+              {group.label}
+            </div>
+          )}
           {group.sections.map((section) => (
             <Link
               key={section.id}
@@ -58,7 +62,10 @@ export function SettingsNav({
               hash={section.id}
               activeOptions={{ includeHash: true }}
               aria-current={section.id === selected ? "page" : undefined}
-              className="ml-2.5 flex h-7 items-center rounded-control px-2.5 text-[13px] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+              className={cn(
+                "flex h-7 items-center rounded-control px-2.5 text-[13px] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+                group.label !== null && "ml-2.5"
+              )}
             >
               {section.label}
             </Link>
@@ -67,7 +74,8 @@ export function SettingsNav({
       ))}
       {member ? (
         <RoleNote className="mx-2.5 mt-3.5 items-start text-xs">
-          Admins also manage Grafana, webhooks and agent access here.
+          Admins also manage the workspace, agents and models, Grafana and
+          webhooks here.
         </RoleNote>
       ) : null}
     </nav>
@@ -88,9 +96,6 @@ export function SettingsSectionSelect({
       label: section.label,
     }))
   )
-  const selectedGroup = groups.find((group) =>
-    group.sections.some((section) => section.id === selected)
-  )
   return (
     <Select
       items={items}
@@ -104,13 +109,14 @@ export function SettingsSectionSelect({
         aria-label="Settings section"
         className="hidden h-11 w-full narrow:flex"
       >
-        <span className="text-muted-foreground">{selectedGroup?.label}</span>
         <SelectValue className="flex-1 text-left font-medium" />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start">
-        {groups.map((group) => (
-          <SelectGroup key={group.label}>
-            <SelectLabel>{group.label}</SelectLabel>
+        {groups.map((group, index) => (
+          <SelectGroup key={group.label ?? `group-${String(index)}`}>
+            {group.label === null ? null : (
+              <SelectLabel>{group.label}</SelectLabel>
+            )}
             {group.sections.map((section) => (
               <SelectItem
                 key={section.id}

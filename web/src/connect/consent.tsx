@@ -234,7 +234,7 @@ function Consent({
       ) : null}
       <p className="text-xs text-muted-foreground">
         SlashObserve cannot verify the name a client gives. You can disconnect
-        it at any time in Settings.
+        it at any time in Preferences.
       </p>
       <AnswerProblem error={error} problem={problem} />
       <div className="flex justify-end gap-2">
@@ -333,11 +333,11 @@ function AnswerProblem({
         <AlertDescription>
           <p>{sentence(error.message)}</p>
           <Link
-            to="/settings"
+            to="/preferences"
             hash="connected-agents"
             className="underline underline-offset-3"
           >
-            Open Settings
+            Open Preferences
           </Link>
         </AlertDescription>
       </Alert>

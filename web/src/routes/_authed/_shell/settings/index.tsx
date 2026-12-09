@@ -6,28 +6,25 @@ import {
 } from "@tanstack/react-router"
 
 import { PageHeader } from "@/components/page-header"
-import { ConnectedAgentsSection } from "@/connected-agents/connected-agents-card"
 import { useDocumentTitle } from "@/lib/document-title"
 import { roleAtLeast } from "@/lib/roles"
-import { AgentAccessSection } from "@/settings/agent-access-section"
 import { readAuditSearch } from "@/audit/search"
-import { AppearanceSection } from "@/settings/appearance-card"
-import { HomeDashboardSection } from "@/settings/home-dashboard-section"
 import { GrafanaSettings } from "@/settings/grafana/grafana-settings"
 import { ModelsSettings } from "@/settings/models/models-settings"
 import { OutboundAccessSection } from "@/settings/outbound-access-card"
 import {
   isMovedAuditLog,
   isMovedMCPSources,
+  isMovedPreference,
   sectionNotice,
-  selectedSectionId,
+  selectedSection,
   settingsGroups,
   settingsPanel,
   type SettingsPanel,
   type SettingsSectionId,
 } from "@/settings/sections"
-import { WorkspaceSection } from "@/settings/workspace-section"
-import { ServerSection } from "@/settings/server-section"
+import { AboutSection } from "@/settings/about-section"
+import { GeneralSection } from "@/settings/workspace-section"
 import { SettingsNav, SettingsSectionSelect } from "@/settings/settings-nav"
 import { SignInSection } from "@/settings/sign-in-section"
 import { WebhooksSettings } from "@/settings/webhooks/webhooks-settings"
@@ -52,6 +49,9 @@ export const Route = createFileRoute("/_authed/_shell/settings/")({
     webhook: optionalText(search.webhook),
   }),
   beforeLoad: ({ location }) => {
+    if (isMovedPreference(location.hash)) {
+      throw redirect({ to: "/preferences", hash: location.hash, replace: true })
+    }
     if (isMovedMCPSources(location.hash)) {
       throw redirect({ to: "/datasources/mcp-sources", replace: true })
     }
@@ -72,7 +72,8 @@ function SettingsPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const groups = settingsGroups(principal.role)
-  const selected = selectedSectionId(groups, hash)
+  const section = selectedSection(groups, hash)
+  const selected = section.id
   const panel = settingsPanel(selected, search)
   const notice = sectionNotice(groups, hash)
 
@@ -102,8 +103,8 @@ function SettingsPage() {
           {notice ? (
             <p role="status" className="text-[13px] text-muted-foreground">
               {notice.adminOnly
-                ? "Only Admins can open that section. Showing Server."
-                : `Settings has no section named "${notice.hash.slice(0, 40)}". Showing Server.`}
+                ? `Only Admins can open that section. Showing ${section.label}.`
+                : `Settings has no section named "${notice.hash.slice(0, 40)}". Showing ${section.label}.`}
             </p>
           ) : null}
           <SelectedSection id={selected} panel={panel} onPanel={onPanel} />
@@ -125,22 +126,14 @@ function SelectedSection({
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   switch (id) {
-    case "appearance":
-      return <AppearanceSection />
-    case "home-dashboard":
-      return <HomeDashboardSection />
-    case "connected-agents":
-      return <ConnectedAgentsSection />
-    case "workspace":
-      return <WorkspaceSection />
-    case "server":
-      return <ServerSection />
+    case "general":
+      return <GeneralSection />
+    case "about":
+      return <AboutSection />
     case "sign-in":
       return <SignInSection />
     case "outbound-access":
       return <OutboundAccessSection />
-    case "agent-access":
-      return <AgentAccessSection />
     case "grafana":
       return (
         <GrafanaSettings
@@ -164,7 +157,7 @@ function SelectedSection({
           onPanel={onPanel}
         />
       )
-    case "models":
+    case "agents-and-models":
       return (
         <ModelsSettings
           panelOpen={panel?.kind === "model-provider-add"}

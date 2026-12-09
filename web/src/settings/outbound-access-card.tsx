@@ -58,7 +58,7 @@ export function OutboundAccessSection() {
   )
 }
 
-export function AllowedDomainsCard() {
+function AllowedDomainsCard() {
   const query = useQuery(outboundDomainsQuery())
   const title = "Allowed domains"
   if (query.isError && query.data === undefined) {

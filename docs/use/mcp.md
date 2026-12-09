@@ -112,12 +112,12 @@ A refresh token that was already exchanged, and an authorization code that expir
 
 ### Disconnect an agent
 
-In the web app, open Settings, Connected agents.
-An Admin sees and disconnects everyone's connections in Settings, Agent access.
+In the web app, open Preferences, Connected agents, from the account menu.
+An Admin sees and disconnects everyone's connections in Settings, Agents and models.
 The [Agent Studio](agents.md) lists the same connections with their mode and presence.
 
 Disconnecting a client also ends a run it already claimed: the run's token stops working at once, and the run ends when its lease lapses.
-In Claude Code, `claude mcp logout slashobserve` clears only the credentials Claude Code stored, so disconnect in Settings too.
+In Claude Code, `claude mcp logout slashobserve` clears only the credentials Claude Code stored, so disconnect in Preferences too.
 
 Over the HTTP API, any signed-in person lists and disconnects their own agents with `GET /api/v1/me/grants` and `DELETE /api/v1/me/grants/{id}`.
 An Admin lists and disconnects everyone's with `GET /api/v1/grants` and `DELETE /api/v1/grants/{id}`.

@@ -20,8 +20,9 @@ import {
 import {
   isMovedAuditLog,
   isMovedMCPSources,
+  isMovedPreference,
   sectionNotice,
-  selectedSectionId,
+  selectedSection,
   settingsGroups,
   settingsPanel,
 } from "./sections"
@@ -167,27 +168,46 @@ describe("outbound domains", () => {
 })
 
 describe("settings sections", () => {
-  it("recognises the moved audit log and MCP sources", () => {
+  it("recognises the moved audit log, MCP sources and preferences", () => {
     expect(isMovedAuditLog("audit-log")).toBe(true)
     expect(isMovedAuditLog("server")).toBe(false)
     expect(isMovedMCPSources("mcp-sources")).toBe(true)
     expect(isMovedMCPSources("")).toBe(false)
+    expect(isMovedPreference("appearance")).toBe(true)
+    expect(isMovedPreference("home-dashboard")).toBe(true)
+    expect(isMovedPreference("connected-agents")).toBe(true)
+    expect(isMovedPreference("general")).toBe(false)
   })
 
   it.each([
-    ["", "server"],
-    ["agent", "server"],
+    ["", "general"],
+    ["workspace", "general"],
+    ["server", "about"],
+    ["agent", "agents-and-models"],
+    ["agent-access", "agents-and-models"],
+    ["models", "agents-and-models"],
     ["grafana-connection", "grafana"],
     ["webhooks", "webhooks"],
-    ["nonsense", "server"],
+    ["nonsense", "general"],
   ])("selects %j as %s for an Admin", (hash, id) => {
-    expect(selectedSectionId(settingsGroups("admin"), hash)).toBe(id)
+    expect(selectedSection(settingsGroups("admin"), hash).id).toBe(id)
   })
 
-  it("selects Server for a section a member cannot open", () => {
-    expect(selectedSectionId(settingsGroups("viewer"), "webhooks")).toBe(
-      "server"
-    )
+  it.each([
+    ["viewer", "", "sign-in"],
+    ["viewer", "server", "about"],
+    ["viewer", "webhooks", "sign-in"],
+    ["editor", "outbound-access", "outbound-access"],
+  ] as const)("as %s selects %j as %s", (role, hash, id) => {
+    expect(selectedSection(settingsGroups(role), hash).id).toBe(id)
+  })
+
+  it("shows a member only Sign-in and About this server", () => {
+    expect(
+      settingsGroups("viewer").flatMap((group) =>
+        group.sections.map((section) => section.label)
+      )
+    ).toEqual(["Sign-in", "About this server"])
   })
 
   it.each([
@@ -196,7 +216,9 @@ describe("settings sections", () => {
     ["admin", "grafana-connection", null],
     ["admin", "gone", { hash: "gone", adminOnly: false }],
     ["editor", "grafana", { hash: "grafana", adminOnly: true }],
+    ["editor", "models", { hash: "models", adminOnly: true }],
     ["editor", "outbound-access", null],
+    ["viewer", "server", null],
     ["viewer", "outbound-access", { hash: "outbound-access", adminOnly: true }],
   ] as const)("as %s notices #%s", (role, hash, notice) => {
     expect(sectionNotice(settingsGroups(role), hash)).toEqual(notice)
@@ -204,7 +226,12 @@ describe("settings sections", () => {
 
   it.each([
     ["grafana", { panel: "grafana-add" }, { kind: "grafana-add" }],
-    ["server", { panel: "grafana-add" }, null],
+    ["about", { panel: "grafana-add" }, null],
+    [
+      "agents-and-models",
+      { panel: "model-provider-add" },
+      { kind: "model-provider-add" },
+    ],
     ["webhooks", { panel: "webhook-add" }, { kind: "webhook-add" }],
     [
       "webhooks",

@@ -13,7 +13,7 @@ The list doesn't cover these calls:
 - The identity provider.
 - The model provider that the server is configured with.
 
-The list holds a provider that an Admin adds in **Settings**, **Models**: its domain joins the list when the Admin saves the provider, and the server checks it again when a run claims it.
+The list holds a provider that an Admin adds in **Settings**, **Agents and models**: its domain joins the list when the Admin saves the provider, and the server checks it again when a run claims it.
 See [Models and providers](models-and-providers.md).
 
 The list holds a datasource that an Admin adds in the app in a narrower way, described in [Add datasources in the app](../connect/datasources-in-the-app.md#addresses).

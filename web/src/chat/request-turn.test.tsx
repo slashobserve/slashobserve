@@ -345,7 +345,7 @@ describe("RequestTurn", () => {
     ).toBeVisible()
     expect(screen.getByRole("link", { name: "Open settings" })).toHaveAttribute(
       "href",
-      "/settings#workspace"
+      "/settings#agents-and-models"
     )
   })
 
@@ -361,28 +361,28 @@ describe("RequestTurn", () => {
       "an added provider",
       "prov-k3m2x7qa/gpt-5",
       "admin",
-      /Replace the key in Settings > Models, then try again\./,
-      "/settings#models",
+      /Replace the key in Settings > Agents and models, then try again\./,
+      "/settings#agents-and-models",
     ],
     [
       "an added provider seen by a person who is not an admin",
       "prov-k3m2x7qa/gpt-5",
       "editor",
-      /Ask an admin to replace the key in Settings > Models, then try again\./,
+      /Ask an admin to replace the key in Settings > Agents and models, then try again\./,
       null,
     ],
     [
       "a run with no recorded model",
       null,
       "admin",
-      /Replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
-      "/settings#models",
+      /Replace the key in Settings > Agents and models, or the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
+      "/settings#agents-and-models",
     ],
     [
       "a run with no recorded model seen by a person who is not an admin",
       null,
       "editor",
-      /Ask an admin to replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
+      /Ask an admin to replace the key in Settings > Agents and models, or the server's SLASHOBSERVE_LLM_\* environment, then try again\./,
       null,
     ],
   ] as const)(

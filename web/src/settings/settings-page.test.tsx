@@ -55,39 +55,49 @@ afterEach(() => {
   localStorage.clear()
 })
 
+const modelProviders = { environment: null, providers: [] }
+
 describe("Settings page", () => {
-  it("opens on the server's addresses and agent", async () => {
+  it("opens an Admin on General with no You or Workspace group", async () => {
     settings("/settings")
     expect(
       await screen.findByRole("heading", { name: "Settings", level: 1 })
     ).toBeInTheDocument()
     expect(
-      await screen.findByText("https://observe.example.com/mcp")
+      await screen.findByRole("heading", { name: "General", level: 2 })
     ).toBeInTheDocument()
-    expect(screen.getByText("1.2.3")).toBeInTheDocument()
-    expect(await screen.findByText("Anthropic")).toBeInTheDocument()
-    expect(screen.getByText("claude-opus")).toBeInTheDocument()
-    expect(screen.getByText("Extra high")).toBeInTheDocument()
-    expect(
-      screen.getByText("$1.25 of $20.00 since midnight UTC")
-    ).toBeInTheDocument()
-    expect(screen.getByText("Connected")).toBeInTheDocument()
     expect(document.title).toBe("Settings - SlashObserve")
     const nav = screen.getByRole("navigation", { name: "Settings sections" })
-    expect(within(nav).getByRole("link", { name: "Server" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "General" })).toHaveAttribute(
       "aria-current",
       "page"
     )
-    const workspaceGroup = within(nav).getByRole("group", { name: "Workspace" })
     expect(
-      within(workspaceGroup).getByRole("link", { name: "Server" })
-    ).toBeInTheDocument()
-    expect(
-      within(workspaceGroup).queryByRole("link", { name: "Appearance" })
-    ).not.toBeInTheDocument()
+      within(nav)
+        .getAllByRole("group")
+        .map((g) => g.textContent)
+    ).toEqual(["IntegrationsGrafanaWebhooks"])
   })
 
-  describe("the daily spend row", () => {
+  it("shows the server's addresses under About this server", async () => {
+    settings("/settings#about", {}, "viewer")
+    expect(
+      await screen.findByText("https://observe.example.com/mcp")
+    ).toBeInTheDocument()
+    expect(screen.getByText("1.2.3")).toBeInTheDocument()
+    expect(screen.queryByText("claude-opus")).not.toBeInTheDocument()
+  })
+
+  it("says when the server's addresses cannot be loaded", async () => {
+    settings("/settings#about", {
+      "GET /instance": problem(500, "internal", "Down"),
+    })
+    expect(
+      await screen.findByText("Could not load the server settings")
+    ).toBeInTheDocument()
+  })
+
+  describe("Agents and models", () => {
     const workspace = (
       source: "environment" | "workspace" | "default",
       environment: string | null
@@ -104,60 +114,57 @@ describe("Settings page", () => {
         ],
       })
 
-    it("names the environment variable when it sets the limit", async () => {
-      settings("/settings", {
+    const environment = {
+      environment: {
+        provider: "anthropic",
+        host: null,
+        typed_models: ["claude-opus"],
+        model_list: { models: [], hidden: [], fetched_at: null, error: null },
+        models: [],
+      },
+      providers: [],
+    }
+
+    it("shows the server provider once with the agent's model and spend", async () => {
+      settings("/settings#agents-and-models", {
+        "GET /model-providers": environment,
+        "GET /workspace/settings": workspace("workspace", null),
+        "GET /grants": { grants: [], next_cursor: null },
+      })
+      expect(
+        await screen.findByRole("heading", { name: "Agents and models" })
+      ).toBeInTheDocument()
+      expect(await screen.findByText("Anthropic")).toBeInTheDocument()
+      expect(await screen.findAllByText("claude-opus")).not.toHaveLength(0)
+      expect(screen.getByText("Extra high")).toBeInTheDocument()
+      expect(
+        screen.getByText("$1.25 of $20.00 since midnight UTC")
+      ).toBeInTheDocument()
+      expect(screen.getAllByText("Server provider")).toHaveLength(1)
+      expect(
+        await screen.findByRole("form", { name: "Agent limits" })
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole("textbox", { name: "Name" })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole("link", { name: "Open API keys" })
+      ).toHaveAttribute("href", "/keys")
+    })
+
+    it("names the environment variable when it sets the daily limit", async () => {
+      settings("/settings#agents-and-models", {
+        "GET /model-providers": modelProviders,
         "GET /workspace/settings": workspace(
           "environment",
           "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
         ),
+        "GET /grants": { grants: [], next_cursor: null },
       })
       expect(
         await screen.findByText("SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD")
       ).toBeInTheDocument()
     })
-
-    it.each(["workspace", "default"] as const)(
-      "does not say the environment sets a limit with source %s",
-      async (source) => {
-        settings("/settings", {
-          "GET /workspace/settings": workspace(source, null),
-        })
-        await screen.findByText("$1.25 of $20.00 since midnight UTC")
-        await waitFor(() =>
-          expect(
-            screen.queryByText("SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD")
-          ).not.toBeInTheDocument()
-        )
-      }
-    )
-  })
-
-  it("says when the agent has no provider", async () => {
-    settings("/settings#server", {
-      "GET /agent": {
-        ...agentInfo,
-        available: false,
-        provider: null,
-        model: null,
-        effort: null,
-        today_cost_usd: null,
-      },
-    })
-    expect(
-      await screen.findByText(
-        "Not configured. Set SLASHOBSERVE_LLM_PROVIDER and restart."
-      )
-    ).toBeInTheDocument()
-    expect(screen.getAllByText("Not set")).toHaveLength(3)
-    expect(screen.queryByText(/since midnight UTC/)).not.toBeInTheDocument()
-  })
-
-  it.each([
-    ["GET /instance", "Could not load the server settings"],
-    ["GET /agent", "Could not load the agent settings"],
-  ])("says when %s fails", async (route, title) => {
-    settings("/settings", { [route]: problem(500, "internal", "Down") })
-    expect(await screen.findByText(title)).toBeInTheDocument()
   })
 
   it("shows who can sign in", async () => {
@@ -191,7 +198,7 @@ describe("Settings page", () => {
     ).not.toBeInTheDocument()
     expect(
       screen.getByText(
-        "Admins also manage Grafana, webhooks and agent access here."
+        "Admins also manage the workspace, agents and models, Grafana and webhooks here."
       )
     ).toBeInTheDocument()
   })
@@ -204,11 +211,16 @@ describe("Settings page", () => {
   })
 
   it.each([
-    ["agent", "Server"],
-    ["grafana-connection", "Grafana connection"],
+    ["workspace", "General"],
+    ["server", "About this server"],
+    ["models", "Agents and models"],
+    ["agent-access", "Agents and models"],
+    ["grafana-connection", "Grafana"],
   ])("opens the renamed #%s section", async (hash, label) => {
     settings(`/settings#${hash}`, {
       "GET /grafana/connections": { connections: [] },
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null },
     })
     const nav = await screen.findByRole("navigation", {
       name: "Settings sections",
@@ -217,60 +229,38 @@ describe("Settings page", () => {
       "aria-current",
       "page"
     )
-    expect(
-      screen.queryByRole("status", { name: /no section/ })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/no section named/)).not.toBeInTheDocument()
   })
 
   it.each([
     [
       "admin",
       "nonsense",
-      'Settings has no section named "nonsense". Showing Server.',
+      'Settings has no section named "nonsense". Showing General.',
     ],
     [
       "viewer",
       "webhooks",
-      "Only Admins can open that section. Showing Server.",
+      "Only Admins can open that section. Showing Sign-in.",
     ],
-  ] as const)(
-    "as %s explains why #%s shows Server",
-    async (role, hash, text) => {
-      settings(`/settings#${hash}`, {}, role)
-      expect(await screen.findByText(text)).toBeInTheDocument()
-    }
-  )
+  ] as const)("as %s explains what #%s shows", async (role, hash, text) => {
+    settings(`/settings#${hash}`, {}, role)
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
 
   it.each([
-    [
-      "viewer",
-      ["Appearance", "Home dashboard", "Connected agents", "Server", "Sign-in"],
-    ],
-    [
-      "editor",
-      [
-        "Appearance",
-        "Home dashboard",
-        "Connected agents",
-        "Server",
-        "Sign-in",
-        "Outbound access",
-      ],
-    ],
+    ["viewer", ["Sign-in", "About this server"]],
+    ["editor", ["Sign-in", "Outbound access", "About this server"]],
     [
       "admin",
       [
-        "Appearance",
-        "Home dashboard",
-        "Connected agents",
-        "Workspace",
-        "Server",
+        "General",
         "Sign-in",
+        "Agents and models",
         "Outbound access",
-        "Agent access",
-        "Models",
-        "Grafana connection",
+        "Grafana",
         "Webhooks",
+        "About this server",
       ],
     ],
   ] as const)("lists the sections a %s can open", async (role, labels) => {
@@ -295,24 +285,28 @@ describe("Settings page", () => {
       expect(router.state.location.hash).toBe("sign-in")
     })
     await user.click(screen.getByRole("combobox", { name: "Settings section" }))
-    await user.click(await screen.findByRole("option", { name: "Appearance" }))
+    await user.click(
+      await screen.findByRole("option", { name: "About this server" })
+    )
     await waitFor(() => {
-      expect(router.state.location.hash).toBe("appearance")
+      expect(router.state.location.hash).toBe("about")
     })
-    expect(
-      await screen.findByRole("radiogroup", { name: "Theme" })
-    ).toBeInTheDocument()
+    expect(await screen.findByText("1.2.3")).toBeInTheDocument()
   })
 
   it.each([
-    ["/settings#audit-log", "/audit"],
-    ["/settings#mcp-sources", "/datasources/mcp-sources"],
-    ["/settings/keys", "/keys"],
-  ])("sends %s to %s", async (url, path) => {
+    ["/settings#audit-log", "/audit", ""],
+    ["/settings#mcp-sources", "/datasources/mcp-sources", ""],
+    ["/settings/keys", "/keys", ""],
+    ["/settings#appearance", "/preferences", "appearance"],
+    ["/settings#home-dashboard", "/preferences", "home-dashboard"],
+    ["/settings#connected-agents", "/preferences", "connected-agents"],
+  ])("sends %s to %s", async (url, path, hash) => {
     const { router } = settings(url)
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(path)
     })
+    expect(router.state.location.hash).toBe(hash)
   })
 
   it("sends the old Grafana address to its section with the search kept", async () => {
@@ -327,9 +321,24 @@ describe("Settings page", () => {
   })
 })
 
+describe("Preferences page", () => {
+  it("holds appearance, home dashboard and connected agents for every role", async () => {
+    settings("/preferences", {}, "viewer")
+    expect(
+      await screen.findByRole("heading", { name: "Preferences", level: 1 })
+    ).toBeInTheDocument()
+    for (const name of ["Appearance", "Home dashboard", "Connected agents"]) {
+      expect(
+        await screen.findByRole("heading", { name, level: 2 })
+      ).toBeInTheDocument()
+    }
+    expect(document.title).toBe("Preferences - SlashObserve")
+  })
+})
+
 describe("Appearance", () => {
   it("keeps the chosen theme and time zone in this browser", async () => {
-    const { user } = settings("/settings#appearance")
+    const { user } = settings("/preferences#appearance")
     const themes = await screen.findByRole("radiogroup", { name: "Theme" })
     await user.click(within(themes).getByRole("radio", { name: "Dark" }))
     await waitFor(() => {
@@ -347,7 +356,7 @@ describe("Appearance", () => {
   })
 
   it("says when no time zone matches", async () => {
-    const { user } = settings("/settings#appearance")
+    const { user } = settings("/preferences#appearance")
     const zone = await screen.findByRole("combobox", { name: "Time zone" })
     await user.clear(zone)
     await user.type(zone, "Atlantis")
@@ -357,7 +366,7 @@ describe("Appearance", () => {
 
 describe("Home dashboard", () => {
   it("names the chosen dashboard and clears it", async () => {
-    const { user, calls } = settings("/settings#home-dashboard", {
+    const { user, calls } = settings("/preferences#home-dashboard", {
       "GET /me/home-dashboard": {
         status: "ok",
         dashboard: {
@@ -394,7 +403,7 @@ describe("Home dashboard", () => {
       "You can no longer view the dashboard, so Home opens instead.",
     ],
   ])("explains a home dashboard of %j", async (home, text) => {
-    settings("/settings#home-dashboard", { "GET /me/home-dashboard": home })
+    settings("/preferences#home-dashboard", { "GET /me/home-dashboard": home })
     expect(await screen.findByText(text)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Clear" }) === null).toBe(
       home.status === "none"
@@ -402,7 +411,7 @@ describe("Home dashboard", () => {
   })
 
   it("says when the home dashboard cannot be loaded", async () => {
-    settings("/settings#home-dashboard", {
+    settings("/preferences#home-dashboard", {
       "GET /me/home-dashboard": problem(500, "internal"),
     })
     expect(
@@ -413,7 +422,7 @@ describe("Home dashboard", () => {
 
 describe("Connected agents", () => {
   it("lists the person's agents with their mode and disconnects one", async () => {
-    const { user, calls } = settings("/settings#connected-agents", {
+    const { user, calls } = settings("/preferences#connected-agents", {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code"), grant("g2", null)],
         next_cursor: null,
@@ -458,7 +467,7 @@ describe("Connected agents", () => {
   })
 
   it("closes the disconnect quietly when the agent was already gone", async () => {
-    const { user } = settings("/settings#connected-agents", {
+    const { user } = settings("/preferences#connected-agents", {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code")],
         next_cursor: null,
@@ -479,7 +488,7 @@ describe("Connected agents", () => {
   })
 
   it("keeps the disconnect open with the problem when it fails", async () => {
-    const { user } = settings("/settings#connected-agents", {
+    const { user } = settings("/preferences#connected-agents", {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code")],
         next_cursor: null,
@@ -502,7 +511,7 @@ describe("Connected agents", () => {
   })
 
   it("changes an agent's mode and says when that fails", async () => {
-    const { user, calls } = settings("/settings#connected-agents", {
+    const { user, calls } = settings("/preferences#connected-agents", {
       "GET /me/grants": {
         grants: [grant("g1", "Claude Code")],
         next_cursor: null,
@@ -521,7 +530,7 @@ describe("Connected agents", () => {
 
   it("updates the listed mode when the change is saved", async () => {
     let mode: "direct" | "propose" = "direct"
-    const { user } = settings("/settings#connected-agents", {
+    const { user } = settings("/preferences#connected-agents", {
       "GET /me/grants": () => ({
         grants: [{ ...grant("g1", "Claude Code"), mode }],
         next_cursor: null,
@@ -544,7 +553,7 @@ describe("Connected agents", () => {
   })
 
   it("prompts to connect when there are no agents", async () => {
-    settings("/settings#connected-agents", {
+    settings("/preferences#connected-agents", {
       "GET /me/grants": { grants: [], next_cursor: null },
     })
     expect(await screen.findByText("No agents connected.")).toBeInTheDocument()
@@ -552,7 +561,7 @@ describe("Connected agents", () => {
   })
 
   it("loads more of the person's agents", async () => {
-    const { user, calls } = settings("/settings#connected-agents", {
+    const { user, calls } = settings("/preferences#connected-agents", {
       "GET /me/grants": (request: { search: URLSearchParams }) =>
         request.search.get("cursor") === null
           ? { grants: [grant("g1", "Claude Code")], next_cursor: "c2" }
@@ -564,7 +573,7 @@ describe("Connected agents", () => {
   })
 
   it("says when the agents cannot be loaded", async () => {
-    settings("/settings#connected-agents", {
+    settings("/preferences#connected-agents", {
       "GET /me/grants": problem(500, "internal"),
     })
     expect(
@@ -575,7 +584,8 @@ describe("Connected agents", () => {
 
 describe("Agent access", () => {
   it("lists everyone's agents for an Admin to disconnect", async () => {
-    const { user, calls } = settings("/settings#agent-access", {
+    const { user, calls } = settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
       "GET /grants": {
         grants: [grant("g1", "Claude Code", "Grace Hopper")],
         next_cursor: null,
@@ -612,7 +622,10 @@ describe("Agent access", () => {
     [{ grants: [], next_cursor: null }, "No agents connected."],
     [problem(500, "internal"), "Could not load everyone's connected agents"],
   ])("says what everyone's agents hold", async (answer, text) => {
-    settings("/settings#agent-access", { "GET /grants": answer })
+    settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": answer,
+    })
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
 })

@@ -127,7 +127,7 @@ If the model server has a switch for tool calling, turn it on, or try a model th
 **Cause:** The code says where the run stopped.
 For example, `provider_auth` means that the model provider refused the server's API key, and `rate_limited` means that the provider is limiting requests.
 
-**Solution:** For `provider_auth`, an Admin replaces the key in **Settings**, **Models**, or in the server's `SLASHOBSERVE_LLM_*` environment, and then you try again.
+**Solution:** For `provider_auth`, an Admin replaces the key in **Settings**, **Agents and models**, or in the server's `SLASHOBSERVE_LLM_*` environment, and then you try again.
 For `rate_limited`, wait a minute and try again.
 For `budget_exhausted` and `model_call_limit`, save what the run built or continue it, or ask an Admin about the limit.
 
