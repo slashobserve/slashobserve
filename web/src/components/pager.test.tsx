@@ -111,6 +111,30 @@ describe("Pager as buttons", () => {
     expect(onPage).not.toHaveBeenCalled()
   })
 
+  it("says a page past the last has no rows and goes to the last page", async () => {
+    const { onPage, user } = buttons({
+      page: 9,
+      rows: 0,
+      total: 120,
+      hasNext: false,
+    })
+    expect(screen.getByText("Page 9 has no rows.")).toBeInTheDocument()
+    expect(screen.queryByText(/of 120 logs/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Go to page 3" }))
+    expect(onPage).toHaveBeenCalledWith(3)
+  })
+
+  it("sends a page past the end of an empty list to page 1", async () => {
+    const { onPage, user } = buttons({
+      page: 4,
+      rows: 0,
+      total: 0,
+      hasNext: false,
+    })
+    await user.click(screen.getByRole("button", { name: "Go to page 1" }))
+    expect(onPage).toHaveBeenCalledWith(1)
+  })
+
   it("explains a first page", () => {
     buttons({ page: 1, hasPrev: false })
     expect(
@@ -202,6 +226,15 @@ describe("Pager as links", () => {
     expect(onNavigate).not.toHaveBeenCalled()
     await user.click(screen.getByRole("link", { name: "Page 6" }))
     expect(onNavigate).toHaveBeenCalledWith(6)
+  })
+
+  it("links a page past the last to the last page", async () => {
+    await links({ page: 9, rows: 0, total: 120, hasNext: false })
+    expect(screen.getByText("Page 9 has no rows.")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Go to page 3" })).toHaveAttribute(
+      "href",
+      "/dashboards?page=3"
+    )
   })
 
   it("puts the page size in the address and returns to page 1", async () => {

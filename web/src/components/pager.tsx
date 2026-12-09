@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select"
 import {
   numberedPages,
+  pageCountOf,
   pageSizes,
   rangeText,
   type PageSize,
@@ -187,6 +188,32 @@ function PagerControl({
   )
 }
 
+function PastTheEnd({
+  state,
+  last,
+  navigation,
+}: {
+  state: PageState
+  last: number
+  navigation: PagerNavigation
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-1">
+      <p>{`Page ${state.page.toLocaleString("en")} has no rows.`}</p>
+      <PagerControl
+        control={{
+          page: last,
+          label: `Go to page ${last}`,
+          className: "px-1 underline-offset-2 hover:underline",
+          children: `Go to page ${last.toLocaleString("en")}`,
+        }}
+        navigation={navigation}
+        pageSize={state.pageSize}
+      />
+    </div>
+  )
+}
+
 function Step({
   direction,
   state,
@@ -309,10 +336,16 @@ export function Pager({
   navigation,
 }: PagerProps) {
   const numbers = numberedPages(state)
+  const last = pageCountOf(state)
+  const pastTheEnd = state.rows === 0 && last !== null && state.page > last
   return (
     <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-1 text-xs">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="tabular-nums">{rangeText(state, noun, qualifier)}</p>
+        {pastTheEnd ? (
+          <PastTheEnd state={state} last={last} navigation={navigation} />
+        ) : (
+          <p className="tabular-nums">{rangeText(state, noun, qualifier)}</p>
+        )}
         {note === undefined ? null : (
           <p className="text-muted-foreground">{note}</p>
         )}
