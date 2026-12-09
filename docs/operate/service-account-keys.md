@@ -53,6 +53,8 @@ The table shows each key's role, which is its account's role.
 
 ## Delete a service account
 
+The keys table and the **Service accounts** list each show 50 rows at a time, and the pager under each sets 50, 100 or 250.
+`GET /api/v1/service-accounts` and `GET /api/v1/service-accounts/{id}/keys` take `limit` (1 to 250), `offset` or `cursor`, and answer a `total_count`.
 The **Service accounts** list under the keys shows every account, including one with no keys left, with its role and number of working keys.
 To remove an account and all its keys, select **Delete** on the account.
 Every key stops working at once, and what the account made stays under its name.

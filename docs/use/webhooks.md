@@ -87,7 +87,7 @@ The following table lists them.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/v1/webhooks` | Lists the webhooks. |
+| `GET /api/v1/webhooks` | Lists the webhooks, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 | `POST /api/v1/webhooks` | Creates one from `name`, `url`, `event_types`, and an optional `format`, and returns it with its `secret`. |
 | `PATCH /api/v1/webhooks/{id}` | Changes `name`, `url`, `format`, `event_types`, `enabled`, or `owner`. |
 | `DELETE /api/v1/webhooks/{id}` | Deletes the webhook and its attempts. |

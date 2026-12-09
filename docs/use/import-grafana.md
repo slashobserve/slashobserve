@@ -251,6 +251,7 @@ That is how the dashboard draws each copy, with a single value, so its query is 
 ## Read the import report
 
 The report sits below the panel list.
+The panel lines under each filter show 50 at a time, and the pager under them sets 50, 100 or 250.
 **Show every option, block by block** opens it, grouped by block: the dashboard settings, each variable, each row, and each panel with its queries, transformations, field config and overrides.
 Each block is collapsed until you open it.
 It lists every Grafana option the block carried as one of:

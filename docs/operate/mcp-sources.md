@@ -223,7 +223,7 @@ The API has these routes:
 
 | Request | Does |
 | --- | --- |
-| `GET /api/v1/mcp-sources` | Lists the sources with their tool counts. |
+| `GET /api/v1/mcp-sources` | Lists the sources with their tool counts, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
 | `POST /api/v1/mcp-sources` | Registers a source. |
 | `GET`, `PATCH`, `DELETE /api/v1/mcp-sources/{uid}` | Reads, changes, or deletes a source. |
 | `POST /api/v1/mcp-sources/{uid}/discover` | Discovers its tools. |

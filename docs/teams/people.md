@@ -118,6 +118,9 @@ A team is a named group of people that an Admin keeps in SlashObserve, for when 
 3. Open a folder's settings and add the team's name as a group entry; see [Folders and access](folders.md).
    Every member gets that level.
 
+The list of teams shows 50 at a time, and the pager under it sets 50, 100 or 250.
+`GET /api/v1/teams` takes `limit` (1 to 250), `offset` or `cursor`, and answers a `total_count`.
+
 From the CLI, `observe teams` has the subcommands `list`, `create <name>`, `delete <team id>`, `add <team id> <person id>`, and `remove <team id> <person id>`.
 See [`observe teams`](../use/cli.md#teams).
 
