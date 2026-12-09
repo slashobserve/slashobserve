@@ -242,6 +242,46 @@ describe("Import page", () => {
     expect(screen.getByText("Nothing in this group.")).toBeInTheDocument()
   })
 
+  it("pages a long report in the browser through the numbered pager", async () => {
+    const panels = Array.from({ length: 120 }, (_, index) => ({
+      panel_id: `p${index}`,
+      title: `Panel ${String(index).padStart(3, "0")}`,
+      type: "timeseries",
+      source_type: "graph",
+      row: null,
+      status: "imported" as const,
+    }))
+    const long = fixture(componentSchemas.ImportReport, {
+      counts: {
+        total: 120,
+        imported: 120,
+        partial: 0,
+        placeholder: 0,
+        unverified: 0,
+      },
+      panels,
+      notes: [],
+      blocks: [],
+    })
+    const { user } = importApp({
+      "POST /imports/preview": () =>
+        Response.json({ ...preview, report: long }),
+    })
+    await chooseFile(user)
+    expect(await screen.findByText("Panel 000")).toBeInTheDocument()
+    expect(screen.queryByText("Panel 050")).not.toBeInTheDocument()
+    expect(screen.getByText("1-50 of 120 panels")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(await screen.findByText("Panel 050")).toBeInTheDocument()
+    expect(screen.queryByText("Panel 000")).not.toBeInTheDocument()
+    expect(screen.getByText("51-100 of 120 panels")).toBeInTheDocument()
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }))
+    await user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(await screen.findByText("1-100 of 120 panels")).toBeInTheDocument()
+  })
+
   it("moves between report filters with the arrow keys and shows every option", async () => {
     const { user } = importApp()
     await chooseFile(user)

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 function folder(
   id: string,
@@ -48,7 +49,7 @@ const loki = fixture(componentSchemas.DatasourceStatus, {
 function logsList(routes: Routes = {}) {
   return renderApp("/logs", {
     routes: {
-      "GET /datasources": { datasources: [loki] },
+      "GET /datasources": pageOf("datasources", [loki]),
       "GET /folders": { folders: [payments, platform, mine, locked] },
       "GET /saved-searches": {
         saved_searches: [
@@ -89,7 +90,7 @@ describe("Saved searches table", () => {
   })
 
   it("shows a datasource that is gone by its uid", async () => {
-    logsList({ "GET /datasources": { datasources: [] } })
+    logsList({ "GET /datasources": pageOf("datasources", []) })
     const grid = await savedGrid()
     expect(await within(grid).findAllByText("loki")).toHaveLength(3)
   })

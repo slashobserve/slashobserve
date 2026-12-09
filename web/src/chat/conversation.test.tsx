@@ -9,6 +9,7 @@ import { editor, fakeApi, problem, renderSignedIn } from "@/test/signed-in"
 
 import type { Chat } from "./chats-queries"
 import { Conversation } from "./conversation"
+import { pageOf } from "@/test/paged"
 
 vi.mock("@/lib/scoped-storage", () => ({
   scopedKey: (base: string) => `${base}:u1`,
@@ -133,7 +134,7 @@ const agent = fixture(componentSchemas.AgentInfo, {
 function routes(extra: Record<string, unknown> = {}) {
   return {
     "GET /agent": agent,
-    "GET /datasources": { datasources: [] },
+    "GET /datasources": pageOf("datasources", []),
     "GET /chats/c1": chatOf(),
     ...Object.fromEntries(
       turns.map((turn) => [`GET /observe/${turn.id}`, { request: turn }])

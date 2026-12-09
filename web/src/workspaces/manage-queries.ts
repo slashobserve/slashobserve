@@ -24,10 +24,40 @@ export function workspacesQuery() {
   return queryOptions({
     queryKey: installKeys.workspaces(),
     queryFn: ({ signal }) =>
+      followCursor(
+        (cursor) =>
+          installApi
+            .GET("/workspaces", {
+              params: {
+                query: {
+                  limit: pageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({
+              items: page.workspaces,
+              next: page.next_cursor,
+            })),
+        maxPages
+      ),
+    retry: false,
+  })
+}
+
+export function workspacesPageQuery(page: number, size: number) {
+  return queryOptions({
+    queryKey: installKeys.workspacesPage(page, size),
+    queryFn: ({ signal }) =>
       installApi
-        .GET("/workspaces", { signal })
-        .then(unwrap)
-        .then((list) => list.workspaces),
+        .GET("/workspaces", {
+          params: { query: { limit: size, offset: (page - 1) * size } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     retry: false,
   })
 }

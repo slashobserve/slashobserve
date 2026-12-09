@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactElement } from "react"
 import { EllipsisIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -38,6 +38,7 @@ function connectionId(connection: GrafanaConnection): string {
 
 type Props = {
   connections: GrafanaConnection[]
+  pager: ReactElement
   onImport: (connection: GrafanaConnection) => void
   onEdit: (
     connection: GrafanaConnection,
@@ -77,7 +78,12 @@ function LastImport({ connection }: { connection: GrafanaConnection }) {
   )
 }
 
-export function ConnectionsCard({ connections, onImport, onEdit }: Props) {
+export function ConnectionsCard({
+  connections,
+  pager,
+  onImport,
+  onEdit,
+}: Props) {
   const test = useTestConnection()
   const remove = useDeleteConnection()
   const [deleting, setDeleting] = useState<GrafanaConnection | null>(null)
@@ -242,6 +248,7 @@ export function ConnectionsCard({ connections, onImport, onEdit }: Props) {
         rowId={connectionId}
         bare
         className="border-t"
+        pager={pager}
       />
       <AlertDialog open={deleting !== null} onOpenChange={changeDeleteOpen}>
         <AlertDialogContent

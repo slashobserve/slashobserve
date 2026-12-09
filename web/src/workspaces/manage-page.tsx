@@ -15,6 +15,7 @@ import { ApiError, loadProblemText, problemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel, type StatusTone } from "@/components/status-label"
 import { Badge } from "@/components/ui/badge"
@@ -29,11 +30,13 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDocumentTitle } from "@/lib/document-title"
+import { defaultPageSize, offsetPageState, searchPageSize } from "@/lib/paging"
 
+import type { ManageListSearch } from "./manage-search"
 import {
   useUpdateWorkspace,
   workspaceProblems,
-  workspacesQuery,
+  workspacesPageQuery,
   type Workspace,
 } from "./manage-queries"
 import {
@@ -237,9 +240,12 @@ function workspaceId(workspace: Workspace): string {
   return workspace.id
 }
 
-export function ManageWorkspacesPage({ from }: { from: string | undefined }) {
+export function ManageWorkspacesPage({ search }: { search: ManageListSearch }) {
   useDocumentTitle("Manage workspaces - SlashObserve")
-  const query = useQuery(workspacesQuery())
+  const { from } = search
+  const page = search.page ?? 1
+  const size = search.page_size ?? defaultPageSize
+  const query = useQuery(workspacesPageQuery(page, size))
   const [change, setChange] = useState<PendingChange | null>(null)
 
   if (query.isPending) {
@@ -272,11 +278,33 @@ export function ManageWorkspacesPage({ from }: { from: string | undefined }) {
       />
       <DataGrid
         label="Workspaces"
-        rows={query.data}
+        rows={query.data.workspaces}
         columns={workspaceColumns(from, (workspace, kind, trigger) => {
           setChange({ kind, workspace, trigger })
         })}
         rowId={workspaceId}
+        pager={
+          <Pager
+            state={offsetPageState({
+              page,
+              pageSize: size,
+              total: query.data.total_count,
+            })}
+            noun="workspaces"
+            qualifier=""
+            busy={query.isFetching}
+            navigation={{
+              kind: "links",
+              search: (nextPage, nextSize) => ({
+                ...(from === undefined ? {} : { from }),
+                ...(nextPage > 1 ? { page: nextPage } : {}),
+                ...(searchPageSize(nextSize) === undefined
+                  ? {}
+                  : { page_size: nextSize }),
+              }),
+            }}
+          />
+        }
       />
       <WorkspaceChangeDialog change={change} onClose={() => setChange(null)} />
     </>

@@ -101,7 +101,11 @@ function page(routes: AppRoutes = {}) {
   return renderApp("/datasources", {
     principal: appAdmin,
     routes: {
-      "GET /datasources": { datasources: [prom, search, clicks] },
+      "GET /datasources": {
+        datasources: [prom, search, clicks],
+        next_cursor: null,
+        total_count: 3,
+      },
       "GET /datasources/es/access-requests": { items: [] },
       "GET /datasources/es/config": searchConfig,
       "GET /datasources/ch/config": fixture(componentSchemas.DatasourceConfig, {
@@ -111,7 +115,11 @@ function page(routes: AppRoutes = {}) {
         address: "ch:9000",
         secrets_set: [],
       }),
-      "GET /mcp-sources": { mcp_sources: [] },
+      "GET /mcp-sources": {
+        mcp_sources: [],
+        next_cursor: null,
+        total_count: 0,
+      },
       ...routes,
     },
   })
@@ -193,7 +201,7 @@ describe("datasources page", () => {
       "GET /datasources": () =>
         fail
           ? appProblem(500, "internal", "database down")
-          : { datasources: [] },
+          : { datasources: [], next_cursor: null, total_count: 0 },
     })
     expect(
       await screen.findByText("Could not load datasources")
@@ -201,6 +209,92 @@ describe("datasources page", () => {
     fail = false
     await user.click(screen.getByRole("button", { name: /Retry|Try again/ }))
     expect(await screen.findByText("No datasources yet")).toBeInTheDocument()
+  })
+
+  describe("paging", () => {
+    const every = Array.from({ length: 120 }, (_, index) =>
+      status({ uid: `ds${index}`, name: `Source ${index}` })
+    )
+
+    function paged(request: { search: URLSearchParams }) {
+      const limit = Number(request.search.get("limit"))
+      const offset = Number(request.search.get("offset") ?? 0)
+      return {
+        datasources: every.slice(offset, offset + limit),
+        next_cursor: null,
+        total_count: every.length,
+      }
+    }
+
+    it("asks for the page and page size in the address and links to the next page", async () => {
+      const app = renderApp("/datasources?page=2&page_size=100", {
+        principal: appAdmin,
+        routes: {
+          "GET /datasources": paged,
+          "GET /mcp-sources": {
+            mcp_sources: [],
+            next_cursor: null,
+            total_count: 0,
+          },
+        },
+      })
+      await rowOf("ds100")
+      const asked = app
+        .sent("GET", "/datasources")
+        .map((request) => Object.fromEntries(request.search))
+      expect(asked).toContainEqual({ limit: "100", offset: "100" })
+      expect(screen.getByText("101-120 of 120 datasources")).toBeInTheDocument()
+      expect(
+        screen.getByRole("link", { name: "Previous page" })
+      ).toHaveAttribute("href", "/datasources?page_size=100")
+    })
+
+    it("moves to the next page by click and by keyboard and changes the page size", async () => {
+      const app = renderApp("/datasources", {
+        principal: appAdmin,
+        routes: {
+          "GET /datasources": paged,
+          "GET /mcp-sources": {
+            mcp_sources: [],
+            next_cursor: null,
+            total_count: 0,
+          },
+        },
+      })
+      await rowOf("ds0")
+      expect(screen.getByText("1-50 of 120 datasources")).toBeInTheDocument()
+      await app.user.click(screen.getByRole("link", { name: "Next page" }))
+      await rowOf("ds50")
+      expect(app.router.state.location.search).toEqual({ page: "2" })
+      screen.getByRole("link", { name: "Page 3" }).focus()
+      await app.user.keyboard("{Enter}")
+      await rowOf("ds100")
+      expect(screen.getByText("101-120 of 120 datasources")).toBeInTheDocument()
+      await app.user.click(
+        screen.getByRole("combobox", { name: "Rows per page" })
+      )
+      await app.user.click(
+        await screen.findByRole("option", { name: "100 per page" })
+      )
+      await rowOf("ds0")
+      expect(app.router.state.location.search).toEqual({ page_size: "100" })
+    })
+
+    it("says when the page is past the end", async () => {
+      renderApp("/datasources?page=9", {
+        principal: appAdmin,
+        routes: {
+          "GET /datasources": paged,
+          "GET /mcp-sources": {
+            mcp_sources: [],
+            next_cursor: null,
+            total_count: 0,
+          },
+        },
+      })
+      expect(await screen.findByText("Page 9 has no rows.")).toBeVisible()
+      expect(screen.getByRole("link", { name: "Go to page 3" })).toBeVisible()
+    })
   })
 
   describe("credentials never reach the browser", () => {
@@ -506,9 +600,42 @@ describe("datasources page", () => {
       expect(await screen.findByText("No MCP sources yet")).toBeInTheDocument()
     })
 
+    it("pages the sources by offset with the numbered pager", async () => {
+      const { user, sent } = page({
+        "GET /mcp-sources": (request: { search: URLSearchParams }) => ({
+          mcp_sources: [
+            request.search.get("offset") === "0"
+              ? docs
+              : mcpSource({ uid: "wiki", name: "Wiki" }),
+          ],
+          next_cursor: null,
+          total_count: 120,
+        }),
+      })
+      expect(await screen.findByText("Docs")).toBeInTheDocument()
+      expect(screen.getByText("1-50 of 120 MCP sources")).toBeInTheDocument()
+      expect(sent("GET", "/mcp-sources")[0]?.search.get("limit")).toBe("50")
+      const pager = within(screen.getByRole("region", { name: "MCP sources" }))
+      await user.click(pager.getByRole("button", { name: "Next page" }))
+      expect(await screen.findByText("Wiki")).toBeInTheDocument()
+      expect(screen.getByText("51-100 of 120 MCP sources")).toBeInTheDocument()
+      expect(sent("GET", "/mcp-sources")[1]?.search.get("offset")).toBe("50")
+      await user.click(pager.getByRole("combobox", { name: "Rows per page" }))
+      await user.click(
+        await screen.findByRole("option", { name: "100 per page" })
+      )
+      expect(
+        await screen.findByText("1-100 of 120 MCP sources")
+      ).toBeInTheDocument()
+    })
+
     it("lists sources, discovers tools and approves or revokes them", async () => {
       const { user, sent } = page({
-        "GET /mcp-sources": { mcp_sources: [docs] },
+        "GET /mcp-sources": {
+          mcp_sources: [docs],
+          next_cursor: null,
+          total_count: 1,
+        },
         "GET /mcp-sources/docs/tools": { tools },
         "POST /mcp-sources/docs/discover": {
           source: docs,
@@ -563,7 +690,11 @@ describe("datasources page", () => {
 
     it("reports a discovery that could not reach the server", async () => {
       const { user } = page({
-        "GET /mcp-sources": { mcp_sources: [docs] },
+        "GET /mcp-sources": {
+          mcp_sources: [docs],
+          next_cursor: null,
+          total_count: 1,
+        },
         "POST /mcp-sources/docs/discover": {
           source: { ...docs, state: "unreachable", failure: "timeout" },
           tally: { found: 0, new: 0, changed: 0 },
@@ -617,7 +748,11 @@ describe("datasources page", () => {
 
     it("never shows a stored secret and can remove it", async () => {
       const { user, sent } = page({
-        "GET /mcp-sources": { mcp_sources: [docs] },
+        "GET /mcp-sources": {
+          mcp_sources: [docs],
+          next_cursor: null,
+          total_count: 1,
+        },
         "PATCH /mcp-sources/docs": docs,
       })
       const grid = within(
@@ -644,7 +779,11 @@ describe("datasources page", () => {
 
     it("shows why a source could not be saved", async () => {
       const { user } = page({
-        "GET /mcp-sources": { mcp_sources: [docs] },
+        "GET /mcp-sources": {
+          mcp_sources: [docs],
+          next_cursor: null,
+          total_count: 1,
+        },
         "PATCH /mcp-sources/docs": appProblem(
           409,
           "outbound_domain_not_allowed"
@@ -665,7 +804,11 @@ describe("datasources page", () => {
 
     it("removes a source after confirming", async () => {
       const { user, sent } = page({
-        "GET /mcp-sources": { mcp_sources: [docs] },
+        "GET /mcp-sources": {
+          mcp_sources: [docs],
+          next_cursor: null,
+          total_count: 1,
+        },
         "DELETE /mcp-sources/docs": undefined,
       })
       const grid = within(

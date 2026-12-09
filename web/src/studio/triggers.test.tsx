@@ -5,6 +5,7 @@ import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const agentId = "0a1b2c3d-0000-4000-8000-0000000000c1"
 const ruleId = "0a1b2c3d-0000-4000-8000-0000000000a1"
@@ -135,15 +136,13 @@ function app(routes: Routes = {}, role = asRole("editor")) {
           fixture(componentSchemas.Folder, { id: folderId, title: "Checkout" }),
         ],
       },
-      "GET /datasources": {
-        datasources: [
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "prom",
-            name: "Prometheus prod",
-            type: "prometheus",
-          }),
-        ],
-      },
+      "GET /datasources": pageOf("datasources", [
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "prom",
+          name: "Prometheus prod",
+          type: "prometheus",
+        }),
+      ]),
       ...routes,
     },
   })

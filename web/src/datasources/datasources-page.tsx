@@ -4,30 +4,34 @@ import { PlusIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { defaultPageSize } from "@/lib/paging"
 import { cn } from "@/lib/utils"
 
 import { AccessRequestsSection } from "./access-requests"
-import { mcpSourcesQuery } from "./mcp-sources/queries"
+import { mcpSourcesPageQuery } from "./mcp-sources/queries"
 import { McpSourcesSection } from "./mcp-sources/sources-table"
 import type { DatasourceType } from "./draft"
 import { DatasourcePanel } from "./datasource-panel"
 import { DatasourceTable } from "./datasource-table"
-import { datasourcesQuery } from "./queries"
+import type { DatasourcesSearch } from "./datasources-search"
+import { datasourcePageQuery } from "./queries"
 
 type Target =
   { mode: "create"; type?: DatasourceType } | { mode: "edit"; uid: string }
 
-type Props = { focusMcpSources?: boolean }
+type Props = { search: DatasourcesSearch; focusMcpSources?: boolean }
 
-export function DatasourcesPage({ focusMcpSources = false }: Props) {
+export function DatasourcesPage({ search, focusMcpSources = false }: Props) {
   const [target, setTarget] = useState<Target | null>(null)
   const [addingMcp, setAddingMcp] = useState(false)
   const [granted, setGranted] = useState(0)
   const trigger = useRef<HTMLElement | null>(null)
   const mcpHeading = useRef<HTMLHeadingElement>(null)
 
-  const datasourcesPending = useQuery(datasourcesQuery()).isPending
-  const mcpPending = useQuery(mcpSourcesQuery()).isPending
+  const datasourcesPending = useQuery(
+    datasourcePageQuery(search.page ?? 1, search.page_size ?? defaultPageSize)
+  ).isPending
+  const mcpPending = useQuery(mcpSourcesPageQuery(1, defaultPageSize)).isPending
   const settled = !datasourcesPending && !mcpPending
 
   useEffect(() => {
@@ -93,6 +97,7 @@ export function DatasourcesPage({ focusMcpSources = false }: Props) {
           Datasources
         </h2>
         <DatasourceTable
+          search={search}
           onEdit={(uid, from) => open({ mode: "edit", uid }, from)}
         />
         <p className="mt-3 text-xs text-muted-foreground">

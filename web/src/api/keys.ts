@@ -133,6 +133,9 @@ export const chatKeys = {
 export const serviceAccountKeys = {
   all: ["service-accounts"] as const,
   list: () => ["service-accounts", "list"] as const,
+  pages: () => ["service-accounts", "page"] as const,
+  page: (page: number, pageSize: number) =>
+    ["service-accounts", "page", page, pageSize] as const,
   keys: (accountId: string) => ["service-accounts", accountId, "keys"] as const,
 }
 
@@ -147,6 +150,8 @@ export type NameListParams = {
 export const datasourceKeys = {
   all: ["datasources"] as const,
   list: () => ["datasources", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["datasources", "page", page, pageSize] as const,
   config: (uid: string) => ["datasources", uid, "config"] as const,
   accessRequests: (uid: string) =>
     ["datasources", uid, "access-requests"] as const,
@@ -210,6 +215,13 @@ export const userKeys = {
     ["users", "invites", "page", page, pageSize] as const,
 }
 
+export const teamKeys = {
+  all: ["users", "teams"] as const,
+  list: () => ["users", "teams", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["users", "teams", "page", page, pageSize] as const,
+}
+
 export const instanceKeys = {
   info: () => ["instance"] as const,
 }
@@ -221,6 +233,8 @@ export const myWorkspaceKeys = {
 export const installKeys = {
   all: ["install"] as const,
   workspaces: () => ["install", "workspaces"] as const,
+  workspacesPage: (page: number, pageSize: number) =>
+    ["install", "workspaces", "page", page, pageSize] as const,
   workspaceChanges: () => ["install", "workspaces", "changes"] as const,
   members: (workspaceId: string) =>
     ["install", "workspaces", workspaceId, "members"] as const,
@@ -248,6 +262,8 @@ export const importKeys = {
 export const grafanaKeys = {
   all: ["grafana"] as const,
   connections: () => ["grafana", "connections"] as const,
+  connectionsPage: (page: number, pageSize: number) =>
+    ["grafana", "connections", page, pageSize] as const,
   folders: (connectionId: string) =>
     ["grafana", connectionId, "folders"] as const,
   datasources: (connectionId: string) =>
@@ -263,13 +279,16 @@ export const modelProviderKeys = {
 
 export const mcpSourceKeys = {
   all: ["mcp-sources"] as const,
-  list: () => ["mcp-sources", "list"] as const,
+  page: (page: number, pageSize: number) =>
+    ["mcp-sources", "page", page, pageSize] as const,
   tools: (uid: string) => ["mcp-sources", uid, "tools"] as const,
 }
 
 export const webhookKeys = {
   all: ["webhooks"] as const,
-  list: () => ["webhooks", "list"] as const,
+  pages: () => ["webhooks", "page"] as const,
+  page: (page: number, pageSize: number) =>
+    ["webhooks", "page", page, pageSize] as const,
   deliveries: (id: string) => ["webhooks", id, "deliveries"] as const,
   deliveriesPage: (id: string, page: number, pageSize: number) =>
     ["webhooks", id, "deliveries", "page", page, pageSize] as const,

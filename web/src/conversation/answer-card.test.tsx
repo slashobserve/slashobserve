@@ -28,6 +28,7 @@ import {
   threadLabel,
 } from "./answer-card"
 import { useRevisionsAsked } from "./revisions-asked"
+import { pageOf } from "@/test/paged"
 
 const panel = showPanelResult.structuredContent.panel
 const data = showPanelResult.structuredContent.data
@@ -68,7 +69,7 @@ const menu = {
 }
 
 const evidenceRoutes = {
-  "GET /datasources": { datasources: [] },
+  "GET /datasources": pageOf("datasources", []),
   "GET /findings/f1/panels/E1/data": data,
   "GET /findings/f1/panels/E2/data": data,
 }

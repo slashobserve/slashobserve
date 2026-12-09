@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactElement } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { EllipsisIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -45,6 +45,7 @@ function webhookId(webhook: Webhook): string {
 
 type Props = {
   webhooks: Webhook[]
+  pager: ReactElement
   editingId: string | null
   meId: string
   onEdit: (webhookId: string) => void
@@ -94,6 +95,7 @@ function NextAttempt({ iso }: { iso: string }) {
 
 export function WebhooksCard({
   webhooks,
+  pager,
   editingId,
   meId,
   onEdit,
@@ -153,7 +155,7 @@ export function WebhooksCard({
 
   function toggleAttempts(webhook: Webhook, open: boolean) {
     setViewing(open ? null : webhook.id)
-    void queryClient.invalidateQueries({ queryKey: webhookKeys.list() })
+    void queryClient.invalidateQueries({ queryKey: webhookKeys.pages() })
   }
 
   function confirm() {
@@ -377,6 +379,7 @@ export function WebhooksCard({
         }}
         bare
         className="border-t"
+        pager={pager}
       />
       <AlertDialog open={confirming !== null} onOpenChange={changeConfirming}>
         <AlertDialogContent>

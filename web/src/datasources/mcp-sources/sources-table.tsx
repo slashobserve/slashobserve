@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { ButtonPager } from "@/components/button-pager"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
@@ -19,12 +20,13 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useButtonPaging } from "@/components/use-button-paging"
 import { cn } from "@/lib/utils"
 
 import type { DatasourceType } from "../draft"
 import { audienceLabels, contextProblemText, sourceStatus } from "./problems"
 import {
-  mcpSourcesQuery,
+  mcpSourcesPageQuery,
   useDeleteMCPSource,
   useDiscoverMCPSource,
   type MCPSource,
@@ -53,7 +55,8 @@ export function McpSourcesSection({
   onAddClose,
   onPickNative,
 }: Props) {
-  const query = useQuery(mcpSourcesQuery())
+  const paging = useButtonPaging()
+  const query = useQuery(mcpSourcesPageQuery(paging.page, paging.pageSize))
   const editTrigger = useRef<HTMLElement | null>(null)
   const [panel, setPanel] = useState<SourcePanelMode | null>(null)
   const [openUids, setOpenUids] = useState<readonly string[]>([])
@@ -229,7 +232,7 @@ export function McpSourcesSection({
             <Skeleton key={index} className="h-5 w-full" />
           ))}
         </div>
-      ) : query.data.length === 0 ? (
+      ) : query.data.total_count === 0 ? (
         <EmptyState title="No MCP sources yet" framed>
           Choose Add source at the top of the page and pick MCP server as the
           type. Then discover its tools and approve the ones the agent may call.
@@ -237,8 +240,16 @@ export function McpSourcesSection({
       ) : (
         <DataGrid
           label="MCP sources"
-          rows={query.data}
+          rows={query.data.mcp_sources}
           columns={columns}
+          pager={
+            <ButtonPager
+              paging={paging}
+              total={query.data.total_count}
+              noun="MCP sources"
+              busy={query.isFetching}
+            />
+          }
           rowId={sourceId}
           rowAttributes={(source) => ({ "data-uid": source.uid })}
           highlightedRowId={panel?.kind === "edit" ? panel.source.uid : null}

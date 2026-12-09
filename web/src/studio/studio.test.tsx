@@ -6,6 +6,7 @@ import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const agentId = "0a1b2c3d-0000-4000-8000-0000000000c1"
 const runId = "0a1b2c3d-0000-4000-8000-0000000000d1"
@@ -347,15 +348,13 @@ async function openManual(user: ReturnType<typeof userEvent.setup>) {
 describe("Saved agent form", () => {
   it("saves a new agent with its scope, tools and budget", async () => {
     const { user, calls, router } = app("/agents/new", {
-      "GET /datasources": {
-        datasources: [
-          fixture(componentSchemas.DatasourceStatus, {
-            uid: "prom",
-            name: "Prometheus",
-            type: "prometheus",
-          }),
-        ],
-      },
+      "GET /datasources": pageOf("datasources", [
+        fixture(componentSchemas.DatasourceStatus, {
+          uid: "prom",
+          name: "Prometheus",
+          type: "prometheus",
+        }),
+      ]),
       "POST /saved-agents": savedAgent(),
       [`GET /saved-agents/${agentId}`]: savedAgent(),
     })

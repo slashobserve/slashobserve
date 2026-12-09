@@ -14,6 +14,7 @@ import {
 } from "@/test/app-router"
 import { frame, str, t0 } from "@/test/panel-frames"
 import { panelData, stubLayout } from "@/test/panel-render"
+import { pageOf } from "@/test/paged"
 
 function status(patch: Partially<DatasourceStatus>): DatasourceStatus {
   return fixture(componentSchemas.DatasourceStatus, {
@@ -51,7 +52,7 @@ function open(url: string, routes: AppRoutes = {}, available = true) {
   return renderApp(url, {
     principal: appEditor,
     routes: {
-      "GET /datasources": { datasources: [loki, search, ch] },
+      "GET /datasources": pageOf("datasources", [loki, search, ch]),
       "GET /agent": agent(available),
       "POST /datasources/es/query": lines,
       "POST /datasources/loki/query": lines,

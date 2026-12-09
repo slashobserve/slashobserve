@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { ada, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const acme = fixture(componentSchemas.Workspace, {
   id: "0a1b2c3d-0000-4000-8000-0000000000a1",
@@ -47,7 +48,12 @@ const sandbox = fixture(componentSchemas.Workspace, {
 function manage(routes: Routes = {}, url = "/workspaces") {
   return renderApp(url, {
     routes: {
-      "GET /workspaces": { workspaces: [acme, payments, support, sandbox] },
+      "GET /workspaces": pageOf("workspaces", [
+        acme,
+        payments,
+        support,
+        sandbox,
+      ]),
       "GET /me/workspaces": {
         workspaces: [
           {
@@ -348,4 +354,41 @@ describe("Manage workspaces", () => {
       ).not.toBeInTheDocument()
     }
   )
+
+  it("asks for the page and page size in the address and keeps from in the links", async () => {
+    const { calls } = manage(
+      {
+        "GET /workspaces": pageOf("workspaces", [acme], 230),
+      },
+      "/workspaces?from=payments&page=2&page_size=100"
+    )
+    await screen.findByRole("grid", { name: "Workspaces" })
+    expect(
+      Object.fromEntries(calls("GET", "/workspaces")[0]?.search ?? [])
+    ).toEqual({ limit: "100", offset: "100" })
+    expect(await screen.findByText("101-200 of 230 workspaces")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute(
+      "href",
+      "/workspaces?from=payments&page=3&page_size=100"
+    )
+    expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute(
+      "href",
+      "/workspaces?from=payments&page_size=100"
+    )
+  })
+
+  it("moves to the next page by click and keeps every row reader on the cursor", async () => {
+    const { user, router } = manage({
+      "GET /workspaces": (request: { search: URLSearchParams }) =>
+        pageOf(
+          "workspaces",
+          [request.search.get("offset") === "50" ? payments : acme],
+          120
+        ),
+    })
+    await screen.findByText("1-50 of 120 workspaces")
+    await user.click(screen.getByRole("link", { name: "Next page" }))
+    expect(await screen.findByText("51-100 of 120 workspaces")).toBeVisible()
+    expect(router.state.location.search).toEqual({ page: "2" })
+  })
 })

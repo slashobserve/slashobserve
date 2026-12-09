@@ -14,6 +14,7 @@ import {
 } from "@/test/app-router"
 import { frame, num, other, str, t0 } from "@/test/panel-frames"
 import { panelData, stubLayout } from "@/test/panel-render"
+import { pageOf } from "@/test/paged"
 
 function status(patch: Partially<DatasourceStatus>): DatasourceStatus {
   return fixture(componentSchemas.DatasourceStatus, {
@@ -120,7 +121,7 @@ function openTrace(url: string, routes: AppRoutes = {}) {
   return renderApp(url, {
     principal: appEditor,
     routes: {
-      "GET /datasources": { datasources: [tempo, jaeger, loki, search] },
+      "GET /datasources": pageOf("datasources", [tempo, jaeger, loki, search]),
       [`GET /datasources/tempo/traces/${traceId}`]: panelData([spans()]),
       [`GET /datasources/jaeger/traces/${traceId}`]: panelData([spans()]),
       "POST /datasources/loki/trace-logs": logLines,
@@ -158,7 +159,7 @@ describe("trace page", () => {
     "asks for a source when the address names none (%#)",
     async (sources, text) => {
       openTrace(`/t/${traceId}`, {
-        "GET /datasources": { datasources: sources },
+        "GET /datasources": pageOf("datasources", sources),
       })
       expect(await screen.findByText(text)).toBeInTheDocument()
       expect(

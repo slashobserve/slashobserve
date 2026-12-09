@@ -7,6 +7,7 @@ import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
 import { usePaletteStore } from "./palette-store"
 import { useSidebarStore } from "./sidebar-store"
+import { pageOf } from "@/test/paged"
 
 function screenWidth(width: number) {
   const real = window.matchMedia.bind(window)
@@ -56,7 +57,7 @@ const jaeger = fixture(componentSchemas.DatasourceStatus, {
 })
 
 const workspace: Routes = {
-  "GET /datasources": { datasources: [loki, ...moreLogs, tempo, jaeger] },
+  "GET /datasources": pageOf("datasources", [loki, ...moreLogs, tempo, jaeger]),
   "GET /observations": {
     observations: [observation],
     next_cursor: "more",

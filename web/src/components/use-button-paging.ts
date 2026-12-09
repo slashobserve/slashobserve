@@ -3,7 +3,7 @@ import { useState } from "react"
 import type { PagerNavigation } from "@/components/pager"
 import { defaultPageSize, type PageSize } from "@/lib/paging"
 
-type ButtonPaging = {
+export type ButtonPaging = {
   page: number
   pageSize: PageSize
   navigation: Extract<PagerNavigation, { kind: "buttons" }>

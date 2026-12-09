@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const payments = fixture(componentSchemas.Workspace, {
   id: "0a1b2c3d-0000-4000-8000-0000000000a3",
@@ -55,7 +56,7 @@ const membersPath = `/workspaces/${payments.id}/members`
 function members(routes: Routes = {}) {
   return renderApp(`/workspaces/${payments.id}?from=payments`, {
     routes: {
-      "GET /workspaces": { workspaces: [payments] },
+      "GET /workspaces": pageOf("workspaces", [payments]),
       [`GET ${membersPath}`]: {
         members: [ada, sam, priya],
         next_cursor: null,
@@ -221,9 +222,9 @@ describe("A workspace's members", () => {
 
   it("lists a deleting workspace's members without controls", async () => {
     members({
-      "GET /workspaces": {
-        workspaces: [{ ...payments, state: "deleting", allowed_actions: [] }],
-      },
+      "GET /workspaces": pageOf("workspaces", [
+        { ...payments, state: "deleting", allowed_actions: [] },
+      ]),
     })
     const grid = await screen.findByRole("grid", {
       name: "Members of Payments",
@@ -320,7 +321,7 @@ describe("A workspace's members", () => {
   })
 
   it("says when the workspace no longer exists", async () => {
-    members({ "GET /workspaces": { workspaces: [] } })
+    members({ "GET /workspaces": pageOf("workspaces", []) })
     expect(
       await screen.findByRole("heading", { name: "Workspace not found" })
     ).toBeInTheDocument()

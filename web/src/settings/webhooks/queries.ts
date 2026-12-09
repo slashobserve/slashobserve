@@ -18,14 +18,17 @@ export type UpdateWebhookBody = components["schemas"]["UpdateWebhookRequest"]
 
 const webhooksPollMs = 5000
 
-export function webhooksQuery() {
+export function webhooksPageQuery(page: number, pageSize: number) {
   return queryOptions({
-    queryKey: webhookKeys.list(),
+    queryKey: webhookKeys.page(page, pageSize),
     queryFn: ({ signal }) =>
       api
-        .GET("/webhooks", { signal })
-        .then(unwrap)
-        .then((body) => body.webhooks),
+        .GET("/webhooks", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     refetchInterval: webhooksPollMs,
   })
 }
@@ -63,7 +66,7 @@ export function useCreateWebhook() {
     mutationFn: (body: CreateWebhookBody) =>
       api.POST("/webhooks", { body }).then(unwrap),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
   })
 }
 
@@ -75,7 +78,7 @@ export function useUpdateWebhook() {
         .PATCH("/webhooks/{id}", { params: { path: { id } }, body })
         .then(unwrap),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
   })
 }
 
@@ -88,7 +91,7 @@ export function useRotateSecret() {
         .POST("/webhooks/{id}/secret", { params: { path: { id } } })
         .then(unwrap),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
   })
 }
 
@@ -102,7 +105,7 @@ export function useTestWebhook() {
     onSettled: (_result, _error, id) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: webhookKeys.deliveries(id) }),
-        queryClient.invalidateQueries({ queryKey: webhookKeys.list() }),
+        queryClient.invalidateQueries({ queryKey: webhookKeys.pages() }),
       ]),
   })
 }

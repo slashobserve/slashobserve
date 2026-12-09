@@ -6,10 +6,12 @@ import { loadProblemText } from "@/api/errors"
 import { instanceQuery } from "@/api/instance"
 import { RelativeTime } from "@/components/relative-time"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
-import { Pager } from "@/components/pager"
-import { useButtonPaging } from "@/components/use-button-paging"
+import { ButtonPager } from "@/components/button-pager"
 import { Skeleton } from "@/components/ui/skeleton"
-import { offsetPageState } from "@/lib/paging"
+import {
+  useButtonPaging,
+  type ButtonPaging,
+} from "@/components/use-button-paging"
 import { CodeSnippet } from "@/service-accounts/code-snippet"
 import {
   SettingsCard,
@@ -69,8 +71,6 @@ function ConnectSnippet() {
     />
   )
 }
-
-type Paging = ReturnType<typeof useButtonPaging>
 
 function MyAgentsCards() {
   const paging = useButtonPaging()
@@ -175,22 +175,17 @@ function GrantsPager({
   paging,
   query,
 }: {
-  paging: Paging
+  paging: ButtonPaging
   query: Pick<ReturnType<typeof useMyGrants>, "data" | "isFetching">
 }) {
   if (query.data === undefined) return null
   return (
     <div className="px-4 pb-3">
-      <Pager
-        state={offsetPageState({
-          page: paging.page,
-          pageSize: paging.pageSize,
-          total: query.data.total_count,
-        })}
+      <ButtonPager
+        paging={paging}
+        total={query.data.total_count}
         noun="agents"
-        qualifier=""
         busy={query.isFetching}
-        navigation={paging.navigation}
       />
     </div>
   )

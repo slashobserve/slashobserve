@@ -16,14 +16,17 @@ export type CreateMCPSourceBody =
 export type UpdateMCPSourceBody =
   components["schemas"]["UpdateMCPSourceRequest"]
 
-export function mcpSourcesQuery() {
+export function mcpSourcesPageQuery(page: number, pageSize: number) {
   return queryOptions({
-    queryKey: mcpSourceKeys.list(),
+    queryKey: mcpSourceKeys.page(page, pageSize),
     queryFn: ({ signal }) =>
       api
-        .GET("/mcp-sources", { signal })
-        .then(unwrap)
-        .then((body) => body.mcp_sources),
+        .GET("/mcp-sources", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
   })
 }
 

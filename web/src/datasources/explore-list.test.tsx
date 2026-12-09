@@ -13,6 +13,7 @@ import {
 
 import { useSourceMemory } from "./datasource-memory"
 import type { DatasourceStatus } from "./queries"
+import { pageOf } from "@/test/paged"
 
 function status(patch: Partially<DatasourceStatus>): DatasourceStatus {
   return fixture(componentSchemas.DatasourceStatus, {
@@ -75,7 +76,7 @@ function explore(url: string, routes: AppRoutes = {}, principal = appAdmin) {
   return renderApp(url, {
     principal,
     routes: {
-      "GET /datasources": { datasources: all },
+      "GET /datasources": pageOf("datasources", all),
       "GET /datasources/loki/services": services({
         loki: ["checkout", "cart", "ads", "email", "quote"],
       }),
@@ -176,7 +177,7 @@ describe("explore source lists", () => {
     async (principal, link) => {
       explore(
         "/explore/metrics",
-        { "GET /datasources": { datasources: [loki] } },
+        { "GET /datasources": pageOf("datasources", [loki]) },
         principal
       )
       expect(await screen.findByText("No metric sources")).toBeInTheDocument()
@@ -219,7 +220,7 @@ describe("explore entry addresses", () => {
 
   it("stays on the list when no source fits", async () => {
     const { router } = explore("/explore/metrics?q=up", {
-      "GET /datasources": { datasources: [loki] },
+      "GET /datasources": pageOf("datasources", [loki]),
     })
     expect(await screen.findByText("No metric sources")).toBeInTheDocument()
     expect(router.state.location.pathname).toBe("/explore/metrics")

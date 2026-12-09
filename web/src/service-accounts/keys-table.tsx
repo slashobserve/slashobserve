@@ -2,6 +2,7 @@ import type { RefObject } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { loadProblemText } from "@/api/errors"
+import { ButtonPager } from "@/components/button-pager"
 import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime, useNow } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
@@ -9,6 +10,7 @@ import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { roleLabels } from "@/lib/roles"
+import { useButtonPaging } from "@/components/use-button-paging"
 import { usersQuery } from "@/people/queries"
 
 import { canRevokeKey, expiryState } from "./key-status"
@@ -137,6 +139,7 @@ function keyColumns({
 export function KeysTable({ onCreate, revokeFocus }: Props) {
   const now = useNow()
   const keys = useAllKeys()
+  const paging = useButtonPaging()
   const users = useQuery(usersQuery())
 
   if (keys.status === "pending") {
@@ -202,7 +205,10 @@ export function KeysTable({ onCreate, revokeFocus }: Props) {
       {problem}
       <DataGrid
         label="API keys"
-        rows={keys.rows}
+        rows={keys.rows.slice(
+          (paging.page - 1) * paging.pageSize,
+          paging.page * paging.pageSize
+        )}
         columns={keyColumns({
           now,
           usersPending: users.isPending,
@@ -211,6 +217,14 @@ export function KeysTable({ onCreate, revokeFocus }: Props) {
         })}
         rowId={keyRowId}
         rowAttributes={({ key }) => ({ "data-key-id": key.id })}
+        pager={
+          <ButtonPager
+            paging={paging}
+            total={keys.rows.length}
+            noun="keys"
+            busy={keys.fetching || keys.loadingMore}
+          />
+        }
       />
       {keys.loadingMore ? (
         <Skeleton className="mt-2 h-8 w-full" aria-busy="true" />

@@ -1,5 +1,6 @@
 import {
   queryOptions,
+  type QueryClient,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
@@ -8,6 +9,7 @@ import { api } from "@/api/client"
 import { ApiError, problemText, unwrap } from "@/api/errors"
 import { agentKeys, serviceAccountKeys } from "@/api/keys"
 import type { paths } from "@/api/schema.gen"
+import { followCursor } from "@/lib/follow-cursor"
 import type { Role } from "@/lib/roles"
 
 import type { AccountChanges } from "./account-changes"
@@ -18,12 +20,43 @@ export type ServiceAccount =
 export type ServiceAccountKey =
   paths["/service-accounts/{id}/keys"]["get"]["responses"][200]["content"]["application/json"]["items"][number]
 
+const everyPageSize = 250
+const everyPageLimit = 100
+
 export function serviceAccountsQuery() {
   return queryOptions({
     queryKey: serviceAccountKeys.list(),
     queryFn: ({ signal }) =>
-      api.GET("/service-accounts", { signal }).then(unwrap),
-    select: (data) => data.items,
+      followCursor(
+        (cursor) =>
+          api
+            .GET("/service-accounts", {
+              params: {
+                query: {
+                  limit: everyPageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({ items: page.items, next: page.next_cursor })),
+        everyPageLimit
+      ),
+  })
+}
+
+export function serviceAccountsPageQuery(page: number, pageSize: number) {
+  return queryOptions({
+    queryKey: serviceAccountKeys.page(page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/service-accounts", {
+          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
   })
 }
 
@@ -31,16 +64,33 @@ export function serviceAccountKeysQuery(accountId: string) {
   return queryOptions({
     queryKey: serviceAccountKeys.keys(accountId),
     queryFn: ({ signal }) =>
-      api
-        .GET("/service-accounts/{id}/keys", {
-          params: { path: { id: accountId } },
-          signal,
-        })
-        .then(unwrap),
-    select: (data) => data.items,
+      followCursor(
+        (cursor) =>
+          api
+            .GET("/service-accounts/{id}/keys", {
+              params: {
+                path: { id: accountId },
+                query: {
+                  limit: everyPageSize,
+                  ...(cursor === undefined ? {} : { cursor }),
+                },
+              },
+              signal,
+            })
+            .then(unwrap)
+            .then((page) => ({ items: page.items, next: page.next_cursor })),
+        everyPageLimit
+      ),
     staleTime: 0,
     refetchOnWindowFocus: true,
   })
+}
+
+function invalidateAccounts(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: serviceAccountKeys.list() }),
+    queryClient.invalidateQueries({ queryKey: serviceAccountKeys.pages() }),
+  ])
 }
 
 export function useCreateServiceAccount() {
@@ -48,8 +98,7 @@ export function useCreateServiceAccount() {
   return useMutation({
     mutationFn: (input: { name: string; description?: string; role: Role }) =>
       api.POST("/service-accounts", { body: input }).then(unwrap),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: serviceAccountKeys.list() }),
+    onSuccess: () => invalidateAccounts(queryClient),
   })
 }
 
@@ -65,8 +114,10 @@ export function useUpdateServiceAccount() {
         .then(unwrap),
     onSuccess: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: serviceAccountKeys.list() }),
-        queryClient.invalidateQueries({ queryKey: agentKeys.list() }),
+        invalidateAccounts(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: agentKeys.list(),
+        }),
       ]),
   })
 }

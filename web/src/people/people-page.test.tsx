@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { ada, asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { pageOf } from "@/test/paged"
 
 const now = new Date().toISOString()
 const admin = { ...ada, install_admin: true }
@@ -64,7 +65,7 @@ function people(routes: Routes = {}) {
         total_count: 3,
       },
       "GET /invites": { invites: [invite], next_cursor: null, total_count: 1 },
-      "GET /teams": { teams: [team] },
+      "GET /teams": pageOf("teams", [team]),
       "GET /instance": fixture(componentSchemas.Instance, {
         oidc_provider_name: "Okta",
         allowed_email_domains: ["example.com", " ", "example.org"],
@@ -431,7 +432,7 @@ async function peopleInPayments(installAdmin: boolean, routes: Routes = {}) {
         total_count: 3,
       },
       "GET /invites": { invites: [], next_cursor: null, total_count: 0 },
-      "GET /teams": { teams: [] },
+      "GET /teams": pageOf("teams", []),
       "GET /instance": fixture(componentSchemas.Instance, {
         workspace_mode: "multi",
       }),
@@ -790,7 +791,39 @@ describe("Teams", () => {
   })
 
   it("says when there are no teams or they cannot be loaded", async () => {
-    people({ "GET /teams": { teams: [] } })
+    people({ "GET /teams": pageOf("teams", []) })
     expect(await screen.findByText(/No teams yet/)).toBeInTheDocument()
+  })
+
+  it("pages the teams by offset with the numbered pager", async () => {
+    const { user, calls } = people({
+      "GET /teams": (request: { search: URLSearchParams }) =>
+        request.search.get("cursor") === null &&
+        request.search.get("offset") === null
+          ? pageOf("teams", [team])
+          : pageOf(
+              "teams",
+              [
+                request.search.get("offset") === "0"
+                  ? team
+                  : { ...team, id: "t2", name: "Platform" },
+              ],
+              120
+            ),
+    })
+    const section = within(await screen.findByRole("region", { name: "Teams" }))
+    expect(await section.findByText("SRE")).toBeInTheDocument()
+    expect(section.getByText("1-50 of 120 teams")).toBeInTheDocument()
+    await user.click(section.getByRole("button", { name: "Next page" }))
+    expect(await section.findByText("Platform")).toBeInTheDocument()
+    expect(section.getByText("51-100 of 120 teams")).toBeInTheDocument()
+    expect(
+      calls("GET", "/teams").some((call) => call.search.get("offset") === "50")
+    ).toBe(true)
+    await user.click(section.getByRole("combobox", { name: "Rows per page" }))
+    await user.click(
+      await screen.findByRole("option", { name: "100 per page" })
+    )
+    expect(await section.findByText("1-100 of 120 teams")).toBeInTheDocument()
   })
 })
