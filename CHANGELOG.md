@@ -22,6 +22,8 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Times in comment anchors, chips and evidence captions are written in the dashboard's or the chat scope's time zone.
 - `GET /observations` returns the match count as `total_count`, where it returned `total`, the same name `GET /dashboards` uses. Both take `limit` up to 250, and `offset` with `cursor` together is a 400.
 - Dashboards, Observations, Logs, Traces, Trace SQL and Inspect page through one pager with numbered pages and 50, 100 or 250 rows; Inspect pages every row instead of stopping at 500.
+- Every other list table pages the same way: the audit log, chats, dashboard versions, the repair queue, People, invites, members, teams, saved agents, saved searches, folder observations, datasources, MCP sources, Grafana connections, webhooks and their deliveries, service accounts and their keys, workspaces, connected agents and the import report.
+- Every list endpoint takes `limit` up to 250 and `offset`, and returns `next_cursor` and `total_count`; `offset` with `cursor` together is a 400. The `observe` CLI asks for at most 250 people or members per page.
 - Every page shows its title and its actions in the top row at one size, and list pages no longer repeat the title as a heading; the Logs and Traces titles drop the query language tag, which the sidebar shows.
 - Pages have no description under the title; the pages where access or side effects are not obvious have an info button beside it.
 - **Create dashboard** also offers **Import from Grafana**.
@@ -52,6 +54,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Breaking changes
 
+- `GET /api/v1/agents` returns only `observe_agent`. Read the connected agents from `GET /api/v1/agents/connected` and the service accounts that take runs from `GET /api/v1/agents/service-accounts`, both paged.
+- `GET /api/v1/grafana/{id}/folders` returns `{folders, next_cursor, total_count}` where it returned a bare array.
 - The demo stack serves SlashObserve on port 8080 again, where it was on 58080; Dex stays on 55556 and the shop on 58081.
   Run `make demo-down` and `make demo` to move a running demo, or set `SLASHOBSERVE_HOST_PORT=58080` to keep the old port.
 - Every revision by the built-in agent ends in a proposal, an Editor's included (#465, #468).
