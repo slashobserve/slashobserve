@@ -498,7 +498,7 @@ function TraceSearchWorkspace({
           query={search.q}
           search={search}
           onPage={(page) => update({ page })}
-          onPageSize={(size) => update({ size })}
+          onPageSize={(size) => update({ page_size: size })}
           live={live}
         />
       ) : (
@@ -548,7 +548,7 @@ function TraceResults({
     refetchIntervalInBackground: false,
   }
   const byOffset = pagesByOffset(datasource.type)
-  const pageSize: PageSize = search.size ?? defaultPageSize
+  const pageSize: PageSize = search.page_size ?? defaultPageSize
   const base = traceSearchParams(datasource.type, {
     ...search,
     page: undefined,
@@ -670,7 +670,7 @@ function TraceResults({
           update({ page: next })
         },
         onPageSize: (size) =>
-          update({ size: size === defaultPageSize ? undefined : size }),
+          update({ page_size: size === defaultPageSize ? undefined : size }),
       }}
     />
   )

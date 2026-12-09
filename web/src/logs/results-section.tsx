@@ -675,7 +675,9 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
               kind: "buttons",
               onPage: (next) => update({ page: next }),
               onPageSize: (size) =>
-                update({ size: size === defaultPageSize ? undefined : size }),
+                update({
+                  page_size: size === defaultPageSize ? undefined : size,
+                }),
             }}
           />
         </div>

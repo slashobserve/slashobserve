@@ -719,6 +719,8 @@ describe("logs addresses", () => {
       line: "12:abc",
       saved: undefined,
     })
+    expect(validateLogsSearch({ page_size: "250" }).page_size).toBe(250)
+    expect(validateLogsSearch({ size: "250" })).not.toHaveProperty("size")
     expect(validateLogsEntrySearch({ ds: "loki" }).ds).toBe("loki")
     expect(validateLogsEntrySearch({ ds: "a/b" }).ds).toBeUndefined()
     expect(queryModeLabel("loki")).toBe("LogQL")

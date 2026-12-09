@@ -355,7 +355,7 @@ export function traceSearchParams(
       : clickhouseTraceSearch(traceForm(search)),
     kind: "instant",
     ...searchRange(search),
-    pageSize: search.size ?? defaultPageSize,
+    pageSize: search.page_size ?? defaultPageSize,
     page: search.page ?? 1,
     ...(type === "clickhouse" && sortFor(search)),
   }
