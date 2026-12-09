@@ -1,0 +1,59 @@
+package signals
+
+import (
+	"context"
+	"strings"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/objects"
+	"github.com/slashobserve/slashobserve/internal/usertext"
+)
+
+const maxServiceNameRunes = 200
+
+func (s *Service) Objects() []objects.Kind {
+	return []objects.Kind{serviceObjects{s}}
+}
+
+type serviceObjects struct{ s *Service }
+
+func (serviceObjects) Name() string { return "service" }
+
+func (k serviceObjects) Card(ctx context.Context, p auth.Principal, ref objects.Ref, _ int) (objects.Card, error) {
+	ref, ok := k.s.readableService(ctx, p, ref)
+	if !ok {
+		return objects.Card{}, objects.ErrNotFound
+	}
+	card := objects.Card{Ref: ref, Title: ref.ID, Text: "Service " + ref.ID + "."}
+	if ref.Parent != "" {
+		card.Text = "Service " + ref.ID + ", seen through datasource " + ref.Parent + "."
+		card.Links = []objects.Ref{{Kind: "datasource", ID: ref.Parent}}
+	}
+	return card, nil
+}
+
+func (k serviceObjects) State(ctx context.Context, p auth.Principal, ref objects.Ref) (lifecycle.View, error) {
+	if _, ok := k.s.readableService(ctx, p, ref); !ok {
+		return lifecycle.View{}, objects.ErrNotFound
+	}
+	return lifecycle.ViewOf[string, string]("observed", nil), nil
+}
+
+func (s *Service) readableService(ctx context.Context, p auth.Principal, ref objects.Ref) (objects.Ref, bool) {
+	name, err := usertext.Clean("service", strings.TrimSpace(ref.ID), usertext.Line(maxServiceNameRunes))
+	if err != nil || name == "" {
+		return objects.Ref{}, false
+	}
+	parent := strings.TrimSpace(ref.Parent)
+	if parent == "" {
+		return objects.Ref{Kind: "service", ID: name}, true
+	}
+	for _, in := range s.deps.Datasources.Visible(datasource.AccessFor(ctx, p)) {
+		if in.UID == parent {
+			return objects.Ref{Kind: "service", ID: name, Parent: parent}, true
+		}
+	}
+	return objects.Ref{}, false
+}
