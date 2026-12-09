@@ -422,6 +422,8 @@ func (c *client) transportError(ctx context.Context, err error) error {
 	return transportFailure{fmt.Errorf("cannot reach the server at %s: %w", c.base.Host, err)}
 }
 
+var errUnreadableResponse = errors.New("the server sent a response the CLI cannot read; check that the CLI and the server versions match")
+
 func decode[T any](data []byte) (T, error) {
 	var value T
 	if err := json.Unmarshal(data, &value); err != nil {
@@ -429,7 +431,7 @@ func decode[T any](data []byte) (T, error) {
 		if errors.As(err, &syntax) {
 			return value, errors.New("the address answered with something that is not JSON, so it is probably not a SlashObserve server: check --server or OBSERVE_SERVER, which is the address you open in the browser, with no extra path")
 		}
-		return value, errors.New("the server sent a response the CLI cannot read; check that the CLI and the server versions match")
+		return value, errUnreadableResponse
 	}
 	return value, nil
 }

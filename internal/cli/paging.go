@@ -23,6 +23,8 @@ const (
 	maxThreadPage      = 500
 	maxAnnotationPage  = 500
 	maxPeoplePage      = 250
+
+	maxGrafanaFolderPage = 250
 )
 
 type pageOptions struct {
