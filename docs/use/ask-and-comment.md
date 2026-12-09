@@ -138,9 +138,9 @@ The panel's menu and the toolbar above a selected panel have the same two action
 
 Each box resizes on a narrow screen and by hand:
 
-- The composer and the ask box fit the window on a narrow screen.
+- The composer, the ask box and a thread opened from its pin fit the window on a narrow screen.
 - To resize, drag the handle in the bottom right corner of the box, or focus the handle and press the arrow keys (`Shift` for larger steps).
-- Each box opens at the size that you last gave it in this browser, and a double-click on the handle returns it to its default size.
+- Each kind of box opens at the size that you last gave it in this browser, and a double-click on the handle returns it to its default size.
 
 ## Comment pins
 
