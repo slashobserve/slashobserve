@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { LoadProblem } from "@/components/load-problem"
 import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
@@ -255,7 +256,7 @@ function repairColumns({
           {...dashboardLink(item.id, item.title)}
           className="font-medium wrap-anywhere underline-offset-2 hover:underline"
         >
-          {item.title}
+          <TruncatedText lines={2}>{item.title}</TruncatedText>
         </Link>
       ),
     },
@@ -266,7 +267,7 @@ function repairColumns({
       flex: 2,
       autoHeight: true,
       cell: (item) => (
-        <span className="wrap-anywhere">{item.folder.title}</span>
+        <TruncatedText lines={2}>{item.folder.title}</TruncatedText>
       ),
     },
     {
