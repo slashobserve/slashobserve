@@ -56,6 +56,26 @@ func (q *Queries) ChangeSavedSearchContent(ctx context.Context, arg ChangeSavedS
 	return i, err
 }
 
+const countSavedSearches = `-- name: CountSavedSearches :one
+SELECT count(*)::integer FROM saved_searches
+WHERE folder_id = ANY($1::uuid[])
+  AND ($2::text IS NULL OR kind = $2::text)
+  AND ($3::uuid IS NULL OR folder_id = $3::uuid)
+`
+
+type CountSavedSearchesParams struct {
+	Folders  []pgtype.UUID
+	Kind     pgtype.Text
+	FolderID pgtype.UUID
+}
+
+func (q *Queries) CountSavedSearches(ctx context.Context, arg CountSavedSearchesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countSavedSearches, arg.Folders, arg.Kind, arg.FolderID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteSavedSearch = `-- name: DeleteSavedSearch :execrows
 DELETE FROM saved_searches WHERE id = $1
 `
@@ -168,7 +188,7 @@ WHERE folder_id = ANY($1::uuid[])
   AND ($4::timestamptz IS NULL
     OR (updated_at, id) < ($4::timestamptz, $5::uuid))
 ORDER BY updated_at DESC, id DESC
-LIMIT $6
+LIMIT $7 OFFSET $6
 `
 
 type ListSavedSearchesParams struct {
@@ -177,6 +197,7 @@ type ListSavedSearchesParams struct {
 	FolderID        pgtype.UUID
 	CursorUpdatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -187,6 +208,7 @@ func (q *Queries) ListSavedSearches(ctx context.Context, arg ListSavedSearchesPa
 		arg.FolderID,
 		arg.CursorUpdatedAt,
 		arg.CursorID,
+		arg.RowOffset,
 		arg.RowLimit,
 	)
 	if err != nil {

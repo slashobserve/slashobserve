@@ -167,6 +167,13 @@ func TestThePeopleListIsPagedAndOffersOnlyTheMovesEachPersonAllows(t *testing.T)
 	if pages != 2 || len(byName) != 3 {
 		t.Fatalf("%d pages with %d people", pages, len(byName))
 	}
+	code, offsetPage := e.do(root, http.MethodGet, "/api/v1/users?limit=2&offset=2", "")
+	if code != http.StatusOK || len(offsetPage["users"].([]any)) != 1 || offsetPage["next_cursor"] != nil || offsetPage["total_count"] != float64(3) {
+		t.Errorf("an offset page = %d %v", code, offsetPage)
+	}
+	if code, beyond := e.do(root, http.MethodGet, "/api/v1/users?limit=2&offset=4", ""); code != http.StatusOK || len(beyond["users"].([]any)) != 0 || beyond["total_count"] != float64(3) {
+		t.Errorf("a page past the end = %d %v", code, beyond)
+	}
 	if got := actions(byName["root"]["allowed_actions"]); !slices.Equal(got, []string{"set_role", "sign_out"}) {
 		t.Errorf("the caller's own moves = %v", got)
 	}
@@ -177,7 +184,7 @@ func TestThePeopleListIsPagedAndOffersOnlyTheMovesEachPersonAllows(t *testing.T)
 		!slices.Equal(actions(p["allowed_actions"]), []string{"set_role", "reactivate", "remove"}) {
 		t.Errorf("a deactivated person = %v", p)
 	}
-	for _, q := range []string{"limit=0", "limit=501", "cursor=nope"} {
+	for _, q := range []string{"limit=0", "limit=251", "cursor=nope", "offset=-1", "offset=1&cursor=abc"} {
 		if code, _ := e.do(root, http.MethodGet, "/api/v1/users?"+q, ""); code != http.StatusBadRequest {
 			t.Errorf("?%s = %d", q, code)
 		}
@@ -340,8 +347,14 @@ func TestInvitesAreSavedOncePerEmailAndRefusedForMembersAndDisallowedDomains(t *
 		t.Fatalf("first page = %d %v", code, page)
 	}
 	_, rest := e.do(root, http.MethodGet, "/api/v1/invites?limit=1&cursor="+page["next_cursor"].(string), "")
-	if len(rest["invites"].([]any)) != 1 || rest["next_cursor"] != nil {
+	if len(rest["invites"].([]any)) != 1 || rest["next_cursor"] != nil || rest["total_count"] != page["total_count"] {
 		t.Errorf("second page = %v", rest)
+	}
+	if _, offsetPage := e.do(root, http.MethodGet, "/api/v1/invites?limit=1&offset=1", ""); len(offsetPage["invites"].([]any)) != 1 || offsetPage["total_count"] != float64(2) {
+		t.Errorf("an offset page = %v", offsetPage)
+	}
+	if code, _ := e.do(root, http.MethodGet, "/api/v1/invites?offset=1&cursor="+page["next_cursor"].(string), ""); code != http.StatusBadRequest {
+		t.Errorf("an offset with a cursor = %d", code)
 	}
 	if code, _ := e.do(root, http.MethodGet, "/api/v1/invites?cursor=zz", ""); code != http.StatusBadRequest {
 		t.Errorf("bad cursor = %d", code)

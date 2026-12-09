@@ -17,9 +17,8 @@ import (
 )
 
 const (
-	maxBodyBytes     = 16 << 10
-	defaultPageSize  = 50
-	maxDeliveryLimit = 100
+	maxBodyBytes    = 16 << 10
+	defaultPageSize = 50
 )
 
 type Handler struct {
@@ -74,6 +73,11 @@ type skippedJSON struct {
 type createdJSON struct {
 	Webhook webhookJSON `json:"webhook"`
 	Secret  string      `json:"secret"`
+}
+
+type deliveryListJSON struct {
+	Deliveries []deliveryJSON `json:"deliveries"`
+	httpapi.Page
 }
 
 type deliveryJSON struct {
@@ -234,22 +238,18 @@ func (h *Handler) deliveries(c *gin.Context) {
 	if !ok {
 		return
 	}
-	limit, ok := httpapi.LimitParam(c, defaultPageSize, maxDeliveryLimit)
+	page, ok := httpapi.PageParams(c, defaultPageSize)
 	if !ok {
 		return
 	}
-	page, next, err := h.svc.Deliveries(c.Request.Context(), id, c.Query("cursor"), limit)
+	listing, err := h.svc.Deliveries(c.Request.Context(), id, page)
 	if err != nil {
 		h.fail(c, "list webhook deliveries", err)
 		return
 	}
-	out := make([]deliveryJSON, 0, len(page))
-	for _, d := range page {
-		out = append(out, newDeliveryJSON(d))
-	}
-	body := gin.H{"deliveries": out, "next_cursor": nil}
-	if next != "" {
-		body["next_cursor"] = next
+	body := deliveryListJSON{Deliveries: make([]deliveryJSON, 0, len(listing.Deliveries)), Page: httpapi.NewPage(listing.NextCursor, listing.Total)}
+	for _, d := range listing.Deliveries {
+		body.Deliveries = append(body.Deliveries, newDeliveryJSON(d))
 	}
 	c.JSON(http.StatusOK, body)
 }

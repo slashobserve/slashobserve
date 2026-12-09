@@ -136,7 +136,10 @@ SELECT * FROM webhook_deliveries
 WHERE webhook_id = @webhook_id
   AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id')::bigint)
 ORDER BY id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountWebhookDeliveries :one
+SELECT count(*)::integer FROM webhook_deliveries WHERE webhook_id = @webhook_id;
 
 -- name: PruneWebhookDeliveries :execrows
 DELETE FROM webhook_deliveries

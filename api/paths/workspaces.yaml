@@ -174,18 +174,11 @@ workspaces-id-members:
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
       Members are ordered by when they joined the workspace, so paging stays stable while people join.
+      `limit` is 100 by default, and `total_count` is how many members the workspace has.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 500
-          default: 100
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of members.
@@ -370,18 +363,11 @@ install-users:
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
       People are ordered by when they first signed in, so paging stays stable while people sign in.
       Use it to find someone's id before adding them to a workspace.
+      `limit` is 100 by default, and `total_count` is how many people have signed in.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 500
-          default: 100
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of people.

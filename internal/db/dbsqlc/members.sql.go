@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countInstallUsers = `-- name: CountInstallUsers :one
+SELECT count(*)::integer FROM users
+`
+
+func (q *Queries) CountInstallUsers(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countInstallUsers)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countWorkspaceMembers = `-- name: CountWorkspaceMembers :one
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+`
+
+func (q *Queries) CountWorkspaceMembers(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countWorkspaceMembers)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteMemberFolderPermissions = `-- name: DeleteMemberFolderPermissions :execrows
 DELETE FROM folder_permissions WHERE user_id = $1 AND workspace_id = current_setting('slashobserve.workspace_id')::uuid
 `
@@ -110,12 +133,13 @@ FROM users u
 WHERE $1::timestamptz IS NULL
   OR (u.created_at, u.id) > ($1::timestamptz, $2::uuid)
 ORDER BY u.created_at, u.id
-LIMIT $3
+LIMIT $4 OFFSET $3
 `
 
 type ListInstallUsersParams struct {
 	CursorCreatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -130,7 +154,12 @@ type ListInstallUsersRow struct {
 }
 
 func (q *Queries) ListInstallUsers(ctx context.Context, arg ListInstallUsersParams) ([]ListInstallUsersRow, error) {
-	rows, err := q.db.Query(ctx, listInstallUsers, arg.CursorCreatedAt, arg.CursorID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listInstallUsers,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -164,12 +193,13 @@ WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
   AND ($1::timestamptz IS NULL
     OR (m.created_at, u.id) > ($1::timestamptz, $2::uuid))
 ORDER BY m.created_at, u.id
-LIMIT $3
+LIMIT $4 OFFSET $3
 `
 
 type ListWorkspaceMembersParams struct {
 	CursorCreatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -186,7 +216,12 @@ type ListWorkspaceMembersRow struct {
 }
 
 func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceMembers, arg.CursorCreatedAt, arg.CursorID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listWorkspaceMembers,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

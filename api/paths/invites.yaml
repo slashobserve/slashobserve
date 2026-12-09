@@ -8,18 +8,11 @@ invites:
     description: >-
       Only Admins can call this endpoint, and an Admin service-account key can too.
       An invite stays pending until someone signs in with its email verified by the identity provider.
+      `limit` is 100 by default, and `total_count` is how many invites are pending.
     parameters:
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 500
-          default: 100
-      - name: cursor
-        in: query
-        schema:
-          type: string
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of pending invites.

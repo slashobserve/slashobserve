@@ -34,6 +34,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -251,12 +252,12 @@ func (e *env) hook(id string) Webhook {
 
 func (e *env) attempts(id string) []string {
 	e.t.Helper()
-	page, _, err := e.svc.Deliveries(e.t.Context(), uuidOf(e.t, id), "", 100)
+	listing, err := e.svc.Deliveries(e.t.Context(), uuidOf(e.t, id), httpapi.PageRequest{Limit: 100})
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	out := []string{}
-	for _, d := range slices.Backward(page) {
+	for _, d := range slices.Backward(listing.Deliveries) {
 		parts := []string{d.EventType, d.Outcome}
 		if d.ErrorCode != "" {
 			parts = append(parts, d.ErrorCode)
@@ -418,7 +419,8 @@ func TestEveryWebhookRouteRefusesABadRequestWithItsProblem(t *testing.T) {
 		{"POST", "/" + id + "/skip", ``, 409, "nothing_to_skip", "the webhook has no failing event to skip; skipping applies only while it is retrying"},
 		{"GET", "/nope/deliveries", ``, 400, "invalid_request", "id must be a UUID"},
 		{"GET", unknown + "/deliveries", ``, 404, "not_found", "webhook not found"},
-		{"GET", "/" + id + "/deliveries?limit=101", ``, 400, "invalid_request", "limit must be an integer from 1 to 100"},
+		{"GET", "/" + id + "/deliveries?limit=251", ``, 400, "invalid_request", "limit must be an integer from 1 to 250"},
+		{"GET", "/" + id + "/deliveries?offset=1&cursor=MQ", ``, 400, "invalid_request", "use cursor or offset, not both"},
 		{"GET", "/" + id + "/deliveries?cursor=!!", ``, 400, "invalid_request", "cursor is not valid"},
 		{"GET", "/" + id + "/deliveries?cursor=MA", ``, 400, "invalid_request", "cursor is not valid"},
 	}
@@ -581,8 +583,12 @@ func TestTheWorkerSendsEachEventOnceSignedAndInOrder(t *testing.T) {
 		t.Fatalf("first page = %s", first.raw)
 	}
 	second := e.do(e.router, http.MethodGet, "/"+generic+"/deliveries?limit=1&cursor="+first.body["next_cursor"].(string), "")
-	if len(second.body["deliveries"].([]any)) != 1 || second.body["next_cursor"] != nil || second.raw == first.raw {
+	if len(second.body["deliveries"].([]any)) != 1 || second.body["next_cursor"] != nil || second.raw == first.raw || first.body["total_count"] != 2.0 || second.body["total_count"] != 2.0 {
 		t.Errorf("second page = %s", second.raw)
+	}
+	byOffset := e.do(e.router, http.MethodGet, "/"+generic+"/deliveries?limit=1&offset=1", "")
+	if len(byOffset.body["deliveries"].([]any)) != 1 || byOffset.body["next_cursor"] != nil || byOffset.body["total_count"] != 2.0 {
+		t.Errorf("an offset page = %s", byOffset.raw)
 	}
 	e.logs.AssertAbsent(t, "T0-private-path", "receiver-token", secret)
 }

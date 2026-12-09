@@ -23,7 +23,6 @@ import (
 
 const (
 	defaultLimit = 100
-	maxLimit     = 500
 
 	maxRoleBodyBytes = 1 << 10
 )
@@ -64,8 +63,8 @@ type personalItemsJSON struct {
 }
 
 type listJSON struct {
-	Users      []personJSON `json:"users"`
-	NextCursor *string      `json:"next_cursor"`
+	Users []personJSON `json:"users"`
+	httpapi.Page
 }
 
 type Handler struct {
@@ -94,11 +93,11 @@ func (h *Handler) Register(api auth.Routes) {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	page, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
-	after, ok := httpapi.DecodeTimeCursor(c.Query("cursor"))
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "invalid cursor")
 		return
@@ -110,12 +109,16 @@ func (h *Handler) list(c *gin.Context) {
 		h.fail(c, "list folder levels", err)
 		return
 	}
-	params := dbsqlc.ListUsersParams{RowLimit: httpapi.Int32(limit + 1), Folders: levels.Visible()}
+	params := dbsqlc.ListUsersParams{RowLimit: httpapi.Int32(page.Limit + 1), RowOffset: httpapi.Int32(page.Offset), Folders: levels.Visible()}
 	if after != nil {
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
 	rows, err := h.db.Queries().ListUsers(ctx, params)
+	var total int32
+	if err == nil {
+		total, err = h.db.Queries().CountUsers(ctx)
+	}
 	if err != nil {
 		if clientgone.Handle(c, h.logger, "list users", err) {
 			return
@@ -124,13 +127,13 @@ func (h *Handler) list(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
-	body := listJSON{Users: []personJSON{}}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next := httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
-		body.NextCursor = &next
+	next := ""
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		next = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	body := listJSON{Users: []personJSON{}, Page: httpapi.NewPage(next, int(total))}
 	for _, r := range rows {
 		body.Users = append(body.Users, newPersonJSON(r, caller))
 	}

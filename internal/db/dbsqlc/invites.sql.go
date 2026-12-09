@@ -38,6 +38,17 @@ func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (pgt
 	return manual_role, err
 }
 
+const countInvites = `-- name: CountInvites :one
+SELECT count(*)::integer FROM user_invites
+`
+
+func (q *Queries) CountInvites(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countInvites)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteInvite = `-- name: DeleteInvite :one
 DELETE FROM user_invites WHERE id = $1 RETURNING email
 `
@@ -69,12 +80,13 @@ FROM user_invites i
 WHERE $1::timestamptz IS NULL
   OR (i.created_at, i.id) < ($1::timestamptz, $2::uuid)
 ORDER BY i.created_at DESC, i.id DESC
-LIMIT $3
+LIMIT $4 OFFSET $3
 `
 
 type ListInvitesParams struct {
 	CursorCreatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
+	RowOffset       int32
 	RowLimit        int32
 }
 
@@ -89,7 +101,12 @@ type ListInvitesRow struct {
 }
 
 func (q *Queries) ListInvites(ctx context.Context, arg ListInvitesParams) ([]ListInvitesRow, error) {
-	rows, err := q.db.Query(ctx, listInvites, arg.CursorCreatedAt, arg.CursorID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listInvites,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

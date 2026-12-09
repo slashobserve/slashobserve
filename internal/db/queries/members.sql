@@ -5,7 +5,11 @@ WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
   AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
     OR (m.created_at, u.id) > (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY m.created_at, u.id
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountWorkspaceMembers :one
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: GetWorkspaceMember :one
 SELECT u.id, u.email, u.name, u.deactivated_at, u.install_admin_source, m.role, m.role_source, m.role_group, m.created_at
@@ -32,7 +36,10 @@ FROM users u
 WHERE sqlc.narg('cursor_created_at')::timestamptz IS NULL
   OR (u.created_at, u.id) > (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid)
 ORDER BY u.created_at, u.id
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountInstallUsers :one
+SELECT count(*)::integer FROM users;
 
 -- name: LockUserInstallAdmin :one
 SELECT id, name, install_admin_source FROM users WHERE id = @id FOR UPDATE;

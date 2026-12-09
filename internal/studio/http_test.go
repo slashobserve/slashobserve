@@ -58,6 +58,12 @@ func TestTheAPISavesReadsChangesAndDeletesAnAgent(t *testing.T) {
 	if list := decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agents?state=active", ""), http.StatusOK)["saved_agents"].([]any); len(list) != 1 {
 		t.Errorf("admin list %v", list)
 	}
+	if page := decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agents?state=active&limit=1&offset=0", ""), http.StatusOK); page["total_count"] != 1.0 || page["next_cursor"] != nil {
+		t.Errorf("an offset page %v", page)
+	}
+	if page := decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agents?state=paused", ""), http.StatusOK); page["total_count"] != 0.0 || len(page["saved_agents"].([]any)) != 0 {
+		t.Errorf("the count follows the state filter: %v", page)
+	}
 	patched := decodeBody(t, e.do("Ed", http.MethodPatch, "/saved-agents/"+id, `{"name":"Checkout v2","model":""}`), http.StatusOK)
 	if patched["name"] != "Checkout v2" {
 		t.Errorf("patched %v", patched)
@@ -84,6 +90,8 @@ func TestTheAPIRefusesWithTheRightStatus(t *testing.T) {
 		"an empty patch":         {"Ed", http.MethodPatch, "/saved-agents/" + id, `{}`, http.StatusBadRequest, "invalid_request"},
 		"someone else's change":  {"Eve", http.MethodPatch, "/saved-agents/" + id, `{"name":"mine"}`, http.StatusNotFound, "not_found"},
 		"an unknown state":       {"Ed", http.MethodGet, "/saved-agents?state=x", "", http.StatusBadRequest, "invalid_request"},
+		"a cursor and an offset": {"Ed", http.MethodGet, "/saved-agents?offset=1&cursor=abc", "", http.StatusBadRequest, "invalid_request"},
+		"a limit past 250":       {"Ed", http.MethodGet, "/saved-agents?limit=251", "", http.StatusBadRequest, "invalid_request"},
 		"a bad id":               {"Ed", http.MethodGet, "/saved-agents/x", "", http.StatusBadRequest, "invalid_request"},
 		"resuming an active one": {"Ed", http.MethodPost, "/saved-agents/" + id + "/resume", "", http.StatusConflict, "invalid_transition"},
 	} {

@@ -92,6 +92,17 @@ func (q *Queries) ClaimWebhook(ctx context.Context, arg ClaimWebhookParams) (Web
 	return i, err
 }
 
+const countWebhookDeliveries = `-- name: CountWebhookDeliveries :one
+SELECT count(*)::integer FROM webhook_deliveries WHERE webhook_id = $1
+`
+
+func (q *Queries) CountWebhookDeliveries(ctx context.Context, webhookID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countWebhookDeliveries, webhookID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countWebhooks = `-- name: CountWebhooks :one
 SELECT count(*) FROM webhooks
 `
@@ -414,17 +425,23 @@ SELECT id, webhook_id, delivery_id, event_type, activity_seq, attempted_at, dura
 WHERE webhook_id = $1
   AND ($2::bigint IS NULL OR id < $2::bigint)
 ORDER BY id DESC
-LIMIT $3
+LIMIT $4 OFFSET $3
 `
 
 type ListWebhookDeliveriesParams struct {
 	WebhookID pgtype.UUID
 	BeforeID  pgtype.Int8
+	RowOffset int32
 	RowLimit  int32
 }
 
 func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]WebhookDelivery, error) {
-	rows, err := q.db.Query(ctx, listWebhookDeliveries, arg.WebhookID, arg.BeforeID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listWebhookDeliveries,
+		arg.WebhookID,
+		arg.BeforeID,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

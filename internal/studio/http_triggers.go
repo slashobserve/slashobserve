@@ -324,12 +324,14 @@ func (h *Handler) removeTrigger(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+const maxWakesLimit = 100
+
 func (h *Handler) wakes(c *gin.Context) {
 	id, ok := httpapi.UUIDParam(c, "id")
 	if !ok {
 		return
 	}
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	limit, ok := httpapi.LimitParam(c, defaultLimit, maxWakesLimit)
 	if !ok {
 		return
 	}

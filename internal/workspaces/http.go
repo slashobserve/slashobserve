@@ -26,7 +26,6 @@ import (
 const (
 	maxBodyBytes     = 1 << 10
 	defaultListLimit = 100
-	maxListLimit     = 500
 )
 
 var (
@@ -244,8 +243,8 @@ type memberJSON struct {
 }
 
 type memberListJSON struct {
-	Members    []memberJSON `json:"members"`
-	NextCursor *string      `json:"next_cursor"`
+	Members []memberJSON `json:"members"`
+	httpapi.Page
 }
 
 func newMemberJSON(row dbsqlc.ListWorkspaceMembersRow) memberJSON {
@@ -311,11 +310,11 @@ func (h *Handler) changeMembers(in target, fn func(*dbsqlc.Queries) error) error
 }
 
 func (h *Handler) listMembers(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultListLimit, maxListLimit)
+	page, ok := httpapi.PageParams(c, defaultListLimit)
 	if !ok {
 		return
 	}
-	after, ok := httpapi.DecodeTimeCursor(c.Query("cursor"))
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "invalid cursor")
 		return
@@ -325,27 +324,31 @@ func (h *Handler) listMembers(c *gin.Context) {
 		return
 	}
 	ctx := in.ctx
-	params := dbsqlc.ListWorkspaceMembersParams{RowLimit: httpapi.Int32(limit + 1)}
+	params := dbsqlc.ListWorkspaceMembersParams{RowLimit: httpapi.Int32(page.Limit + 1), RowOffset: httpapi.Int32(page.Offset)}
 	if after != nil {
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
 	var rows []dbsqlc.ListWorkspaceMembersRow
+	var total int32
 	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		rows, err = q.ListWorkspaceMembers(ctx, params)
+		if rows, err = q.ListWorkspaceMembers(ctx, params); err != nil {
+			return err
+		}
+		total, err = q.CountWorkspaceMembers(ctx)
 		return err
 	})
 	if err != nil {
 		h.fail(c, "list workspace members", err)
 		return
 	}
-	out := memberListJSON{Members: []memberJSON{}}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next := httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
-		out.NextCursor = &next
+	next := ""
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		next = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	out := memberListJSON{Members: []memberJSON{}, Page: httpapi.NewPage(next, int(total))}
 	for _, row := range rows {
 		out.Members = append(out.Members, newMemberJSON(row))
 	}
@@ -482,42 +485,46 @@ type installUserJSON struct {
 }
 
 type installUserListJSON struct {
-	Users      []installUserJSON `json:"users"`
-	NextCursor *string           `json:"next_cursor"`
+	Users []installUserJSON `json:"users"`
+	httpapi.Page
 }
 
 func (h *Handler) listInstallUsers(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultListLimit, maxListLimit)
+	page, ok := httpapi.PageParams(c, defaultListLimit)
 	if !ok {
 		return
 	}
-	after, ok := httpapi.DecodeTimeCursor(c.Query("cursor"))
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "invalid cursor")
 		return
 	}
-	params := dbsqlc.ListInstallUsersParams{RowLimit: httpapi.Int32(limit + 1)}
+	params := dbsqlc.ListInstallUsersParams{RowLimit: httpapi.Int32(page.Limit + 1), RowOffset: httpapi.Int32(page.Offset)}
 	if after != nil {
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
 	ctx := c.Request.Context()
 	var rows []dbsqlc.ListInstallUsersRow
+	var total int32
 	err := h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		rows, err = q.ListInstallUsers(ctx, params)
+		if rows, err = q.ListInstallUsers(ctx, params); err != nil {
+			return err
+		}
+		total, err = q.CountInstallUsers(ctx)
 		return err
 	})
 	if err != nil {
 		h.fail(c, "list install users", err)
 		return
 	}
-	out := installUserListJSON{Users: []installUserJSON{}}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next := httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
-		out.NextCursor = &next
+	next := ""
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		next = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	out := installUserListJSON{Users: []installUserJSON{}, Page: httpapi.NewPage(next, int(total))}
 	for _, row := range rows {
 		u := installUserJSON{
 			ID:             row.ID.String(),

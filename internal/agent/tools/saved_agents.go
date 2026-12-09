@@ -12,6 +12,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/studio"
@@ -322,16 +323,17 @@ func (r *Registry) listSavedAgents(ctx context.Context, input json.RawMessage) (
 	}
 	principal, _ := auth.FromContext(ctx)
 	for {
-		list, next, err := r.deps.SavedAgents.List(ctx, principal, studio.ListFilter{State: studio.State(in.State)}, limit, in.Cursor)
+		listing, err := r.deps.SavedAgents.List(ctx, principal, studio.ListFilter{State: studio.State(in.State)}, httpapi.PageRequest{Limit: limit, Cursor: in.Cursor})
 		if err != nil {
 			return savedAgentFailure(ctx, err)
 		}
+		list := listing.Agents
 		out := savedAgentListOut{SavedAgents: make([]studio.AgentJSON, len(list))}
 		for i, a := range list {
 			out.SavedAgents[i] = studio.JSONOf(a)
 		}
-		if next != "" {
-			out.NextCursor = &next
+		if listing.NextCursor != "" {
+			out.NextCursor = &listing.NextCursor
 		}
 		kept, cut := fit(out.SavedAgents, listBudget-jsonSize(savedAgentListOut{SavedAgents: []studio.AgentJSON{}, NextCursor: out.NextCursor}))
 		if !cut || len(list) == 1 {

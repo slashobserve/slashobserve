@@ -11,6 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 )
 
@@ -197,11 +198,11 @@ func (r *Registry) alreadySavedSearch(ctx context.Context, principal auth.Princi
 		return nil, nil
 	}
 	from, to := savedsearches.RangeOrDefault(in.From, in.To)
-	items, _, err := r.deps.SavedSearches.List(ctx, principal, savedsearches.ListFilter{Kind: in.Kind, FolderID: folder.ID}, identicalSearchLimit, "")
+	listing, err := r.deps.SavedSearches.List(ctx, principal, savedsearches.ListFilter{Kind: in.Kind, FolderID: folder.ID}, httpapi.PageRequest{Limit: identicalSearchLimit})
 	if err != nil {
 		return nil, nil
 	}
-	for _, item := range items {
+	for _, item := range listing.SavedSearches {
 		if sameSearch(item, principal, in, from, to) && hasFilters(item, wanted) {
 			return &item, nil
 		}
@@ -306,11 +307,12 @@ func (r *Registry) listSavedSearches(ctx context.Context, input json.RawMessage)
 	}
 	principal, _ := auth.FromContext(ctx)
 	for {
-		list, next, err := r.deps.SavedSearches.List(ctx, principal, filter, limit, in.Cursor)
+		listing, err := r.deps.SavedSearches.List(ctx, principal, filter, httpapi.PageRequest{Limit: limit, Cursor: in.Cursor})
 		if err != nil {
 			return savedSearchFailure(ctx, err)
 		}
-		list = keepReadable(titles, list, func(s savedsearches.SavedSearch) (string, string) { return s.Folder.ID.String(), s.ID })
+		next := listing.NextCursor
+		list := keepReadable(titles, listing.SavedSearches, func(s savedsearches.SavedSearch) (string, string) { return s.Folder.ID.String(), s.ID })
 		out := savedSearchListOut{SavedSearches: make([]savedSearchItemOut, len(list)), leftOutOut: titles.report("saved search", "saved searches")}
 		for i, s := range list {
 			out.SavedSearches[i] = savedSearchItem(s)

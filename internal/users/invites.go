@@ -30,8 +30,8 @@ type inviteJSON struct {
 }
 
 type inviteListJSON struct {
-	Invites    []inviteJSON `json:"invites"`
-	NextCursor *string      `json:"next_cursor"`
+	Invites []inviteJSON `json:"invites"`
+	httpapi.Page
 }
 
 func (h *Handler) registerInvites(api auth.Routes) {
@@ -55,32 +55,36 @@ func newInviteJSON(signIn string, id pgtype.UUID, email, role, by string, create
 }
 
 func (h *Handler) listInvites(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	page, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
-	after, ok := httpapi.DecodeTimeCursor(c.Query("cursor"))
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "invalid cursor")
 		return
 	}
-	params := dbsqlc.ListInvitesParams{RowLimit: httpapi.Int32(limit + 1)}
+	params := dbsqlc.ListInvitesParams{RowLimit: httpapi.Int32(page.Limit + 1), RowOffset: httpapi.Int32(page.Offset)}
 	if after != nil {
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
 	rows, err := h.db.Queries().ListInvites(c.Request.Context(), params)
+	var total int32
+	if err == nil {
+		total, err = h.db.Queries().CountInvites(c.Request.Context())
+	}
 	if err != nil {
 		h.fail(c, "list invites", err)
 		return
 	}
-	body := inviteListJSON{Invites: []inviteJSON{}}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next := httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
-		body.NextCursor = &next
+	next := ""
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		next = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	body := inviteListJSON{Invites: []inviteJSON{}, Page: httpapi.NewPage(next, int(total))}
 	signIn := h.auth.SignInURL(c.Request.Context())
 	for _, r := range rows {
 		body.Invites = append(body.Invites, newInviteJSON(signIn, r.ID, r.Email, r.Role, r.CreatedByName, r.CreatedAt, r.UpdatedAt, r.Member))

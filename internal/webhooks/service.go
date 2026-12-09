@@ -545,32 +545,43 @@ func (s *Service) Test(ctx context.Context, id pgtype.UUID) (Delivery, error) {
 	return deliveryOf(stored), nil
 }
 
-func (s *Service) Deliveries(ctx context.Context, id pgtype.UUID, cursor string, limit int) (page []Delivery, next string, err error) {
-	before, err := decodeCursor(cursor)
+type DeliveryListing struct {
+	Deliveries []Delivery
+	NextCursor string
+	Total      int
+}
+
+func (s *Service) Deliveries(ctx context.Context, id pgtype.UUID, page httpapi.PageRequest) (DeliveryListing, error) {
+	before, err := decodeCursor(page.Cursor)
 	if err != nil {
-		return nil, "", err
+		return DeliveryListing{}, err
 	}
 	q := s.db.Queries()
 	if _, err := q.GetWebhook(ctx, id); errors.Is(err, pgx.ErrNoRows) {
-		return nil, "", ErrNotFound
+		return DeliveryListing{}, ErrNotFound
 	} else if err != nil {
-		return nil, "", fmt.Errorf("get webhook: %w", err)
+		return DeliveryListing{}, fmt.Errorf("get webhook: %w", err)
 	}
 	rows, err := q.ListWebhookDeliveries(ctx, dbsqlc.ListWebhookDeliveriesParams{
-		WebhookID: id, BeforeID: before, RowLimit: httpapi.Int32(limit + 1),
+		WebhookID: id, BeforeID: before, RowLimit: httpapi.Int32(page.Limit + 1), RowOffset: httpapi.Int32(page.Offset),
 	})
 	if err != nil {
-		return nil, "", fmt.Errorf("list webhook deliveries: %w", err)
+		return DeliveryListing{}, fmt.Errorf("list webhook deliveries: %w", err)
 	}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = encodeCursor(rows[limit-1].ID)
+	total, err := q.CountWebhookDeliveries(ctx, id)
+	if err != nil {
+		return DeliveryListing{}, fmt.Errorf("count webhook deliveries: %w", err)
 	}
-	page = make([]Delivery, 0, len(rows))
+	listing := DeliveryListing{Total: int(total)}
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		listing.NextCursor = encodeCursor(rows[page.Limit-1].ID)
+	}
+	listing.Deliveries = make([]Delivery, 0, len(rows))
 	for _, r := range rows {
-		page = append(page, deliveryOf(r))
+		listing.Deliveries = append(listing.Deliveries, deliveryOf(r))
 	}
-	return page, next, nil
+	return listing, nil
 }
 
 func encodeCursor(id int64) string {

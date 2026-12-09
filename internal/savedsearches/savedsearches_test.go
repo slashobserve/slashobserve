@@ -329,7 +329,8 @@ func TestOnlyAnEditorOfTheFolderChangesASavedSearch(t *testing.T) {
 		{"Ed", http.MethodGet, "?folder_id=" + hidden.String(), "", 404, folderNotFound},
 		{"Ed", http.MethodGet, "?folder_id=x", "", 400, `{"error":"folder_id must be a UUID","code":"invalid_request"}`},
 		{"Ed", http.MethodGet, "?kind=events", "", 400, `{"error":"kind must be logs, traces or metrics","code":"invalid_request"}`},
-		{"Ed", http.MethodGet, "?limit=101", "", 400, `{"error":"limit must be an integer from 1 to 100","code":"invalid_request"}`},
+		{"Ed", http.MethodGet, "?limit=251", "", 400, `{"error":"limit must be an integer from 1 to 250","code":"invalid_request"}`},
+		{"Ed", http.MethodGet, "?offset=1&cursor=zz", "", 400, `{"error":"use cursor or offset, not both","code":"invalid_request"}`},
 		{"Ed", http.MethodGet, "?cursor=zz", "", 400, `{"error":"cursor is not valid","code":"invalid_request"}`},
 	}
 	for _, c := range cases {
@@ -374,12 +375,21 @@ func TestTheListShowsOnlyVisibleFoldersAPageAtATime(t *testing.T) {
 	if !reflect.DeepEqual(titles, []string{"Three", "Two"}) {
 		t.Errorf("Vic lists %v", titles)
 	}
+	var byOffset listJSON
+	if rec := e.do("Vic", http.MethodGet, "?limit=1&offset=1&kind=logs", ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &byOffset) != nil ||
+		len(byOffset.SavedSearches) != 1 || byOffset.SavedSearches[0].Title != "Two" || byOffset.NextCursor != nil || byOffset.TotalCount != 2 {
+		t.Errorf("an offset page: %d %s", rec.Code, rec.Body)
+	}
+	var narrowed listJSON
+	if rec := e.do("Vic", http.MethodGet, "?kind=traces", ""); json.Unmarshal(rec.Body.Bytes(), &narrowed) != nil || narrowed.TotalCount != 1 {
+		t.Errorf("the count follows the kind: %s", rec.Body)
+	}
 	rec := e.do("Ed", http.MethodGet, "?folder_id="+general, "")
 	if !strings.Contains(rec.Body.String(), `"title":"One"`) || strings.Contains(rec.Body.String(), "Mine") {
 		t.Errorf("Ed lists General as %s", rec.Body)
 	}
 	e.people["key"] = auth.Principal{Kind: auth.KindServiceAccount, ID: "x", Role: auth.RoleViewer}
-	wantBody(t, e.do("key", http.MethodGet, "", ""), 200, `{"saved_searches":[],"next_cursor":null}`)
+	wantBody(t, e.do("key", http.MethodGet, "", ""), 200, `{"saved_searches":[],"next_cursor":null,"total_count":0}`)
 	e.d.Exec(t, `UPDATE saved_searches SET filters = '{"columns":"x"}'`)
 	wantBody(t, e.do("Ed", http.MethodGet, "", ""), 500, `{"error":"internal error","code":"internal"}`)
 	e.d.Exec(t, `ALTER TABLE saved_searches RENAME TO gone`)

@@ -114,20 +114,29 @@ func (s *store) get(ctx context.Context, id pgtype.UUID) (dbsqlc.SavedSearch, er
 	return row, nil
 }
 
-func (s *store) list(ctx context.Context, visible []pgtype.UUID, filter ListFilter, after *httpapi.TimeCursor, rows int) ([]dbsqlc.SavedSearch, error) {
-	params := dbsqlc.ListSavedSearchesParams{Folders: visible, FolderID: filter.FolderID, RowLimit: httpapi.Int32(rows)}
+func (s *store) list(ctx context.Context, visible []pgtype.UUID, filter ListFilter, after *httpapi.TimeCursor, rows, offset int) ([]dbsqlc.SavedSearch, int, error) {
+	count := dbsqlc.CountSavedSearchesParams{Folders: visible, FolderID: filter.FolderID}
 	if filter.Kind != "" {
-		params.Kind = pgtype.Text{String: string(filter.Kind), Valid: true}
+		count.Kind = pgtype.Text{String: string(filter.Kind), Valid: true}
+	}
+	params := dbsqlc.ListSavedSearchesParams{
+		Folders: count.Folders, FolderID: count.FolderID, Kind: count.Kind,
+		RowLimit: httpapi.Int32(rows), RowOffset: httpapi.Int32(offset),
 	}
 	if after != nil {
 		params.CursorUpdatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
-	found, err := s.db.Queries().ListSavedSearches(ctx, params)
+	queries := s.db.Queries()
+	found, err := queries.ListSavedSearches(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("list saved searches: %w", err)
+		return nil, 0, fmt.Errorf("list saved searches: %w", err)
 	}
-	return found, nil
+	total, err := queries.CountSavedSearches(ctx, count)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count saved searches: %w", err)
+	}
+	return found, int(total), nil
 }
 
 type change struct {

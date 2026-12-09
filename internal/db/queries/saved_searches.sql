@@ -19,7 +19,13 @@ WHERE folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('cursor_updated_at')::timestamptz IS NULL
     OR (updated_at, id) < (sqlc.narg('cursor_updated_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY updated_at DESC, id DESC
-LIMIT @row_limit;
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountSavedSearches :one
+SELECT count(*)::integer FROM saved_searches
+WHERE folder_id = ANY(@folders::uuid[])
+  AND (sqlc.narg('kind')::text IS NULL OR kind = sqlc.narg('kind')::text)
+  AND (sqlc.narg('folder_id')::uuid IS NULL OR folder_id = sqlc.narg('folder_id')::uuid);
 
 -- name: RenameSavedSearch :one
 UPDATE saved_searches SET title = @title, updated_at = clock_timestamp() WHERE id = @id RETURNING *;

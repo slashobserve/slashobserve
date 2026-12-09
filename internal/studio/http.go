@@ -22,7 +22,6 @@ import (
 
 const (
 	defaultLimit = 20
-	maxLimit     = 100
 	maxBodyBytes = 256 << 10
 )
 
@@ -76,7 +75,7 @@ type AgentJSON struct {
 
 type listJSON struct {
 	SavedAgents []AgentJSON `json:"saved_agents"`
-	NextCursor  *string     `json:"next_cursor"`
+	httpapi.Page
 }
 
 type startedJSON struct {
@@ -220,22 +219,19 @@ func optionalUUIDs(c *gin.Context, field string, raw *[]string) (*[]pgtype.UUID,
 }
 
 func (h *Handler) list(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	page, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
 	filter := ListFilter{State: State(c.Query("state"))}
-	rows, next, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, limit, c.Query("cursor"))
+	listing, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, page)
 	if err != nil {
 		h.fail(c, "list saved agents", err)
 		return
 	}
-	body := listJSON{SavedAgents: make([]AgentJSON, len(rows))}
-	for i, a := range rows {
+	body := listJSON{SavedAgents: make([]AgentJSON, len(listing.Agents)), Page: httpapi.NewPage(listing.NextCursor, listing.Total)}
+	for i, a := range listing.Agents {
 		body.SavedAgents[i] = JSONOf(a)
-	}
-	if next != "" {
-		body.NextCursor = &next
 	}
 	c.JSON(http.StatusOK, body)
 }

@@ -697,15 +697,16 @@ components:
     InviteList:
       type: object
       additionalProperties: false
-      required: [invites, next_cursor]
+      required: [invites, next_cursor, total_count]
       properties:
         invites:
           type: array
           items:
             $ref: "#/components/schemas/Invite"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     TeamMember:
       type: object
       additionalProperties: false
@@ -8497,15 +8498,16 @@ components:
     SavedAgentList:
       type: object
       additionalProperties: false
-      required: [saved_agents, next_cursor]
+      required: [saved_agents, next_cursor, total_count]
       properties:
         saved_agents:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgent"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -9060,15 +9062,16 @@ components:
     SavedSearchList:
       type: object
       additionalProperties: false
-      required: [saved_searches, next_cursor]
+      required: [saved_searches, next_cursor, total_count]
       properties:
         saved_searches:
           type: array
           items:
             $ref: "#/components/schemas/SavedSearch"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateSavedSearchRequest:
       type: object
       additionalProperties: false
@@ -10025,15 +10028,16 @@ components:
     WorkspaceMemberList:
       type: object
       additionalProperties: false
-      required: [members, next_cursor]
+      required: [members, next_cursor, total_count]
       properties:
         members:
           type: array
           items:
             $ref: "#/components/schemas/WorkspaceMember"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     SetWorkspaceMemberRequest:
       type: object
       additionalProperties: false
@@ -10162,15 +10166,16 @@ components:
     InstallUserList:
       type: object
       additionalProperties: false
-      required: [users, next_cursor]
+      required: [users, next_cursor, total_count]
       properties:
         users:
           type: array
           items:
             $ref: "#/components/schemas/InstallUser"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     WorkspaceSettings:
       type: object
       additionalProperties: false
@@ -10386,16 +10391,17 @@ components:
     WebhookDeliveryList:
       type: object
       additionalProperties: false
-      required: [deliveries, next_cursor]
+      required: [deliveries, next_cursor, total_count]
       properties:
         deliveries:
           type: array
-          maxItems: 100
+          maxItems: 250
           items:
             $ref: "#/components/schemas/WebhookDelivery"
         next_cursor:
-          type: string
-          nullable: true
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     GrafanaConnectionList:
       type: object
       additionalProperties: false

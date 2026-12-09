@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
 
 const (
@@ -62,11 +63,11 @@ func (s *Service) Matching(ctx context.Context, by auth.Principal, in Input) ([]
 	var found []Match
 	cursor := ""
 	for range matchPages {
-		page, next, err := s.List(ctx, by, ListFilter{}, matchLimit, cursor)
+		listing, err := s.List(ctx, by, ListFilter{}, httpapi.PageRequest{Limit: matchLimit, Cursor: cursor})
 		if err != nil {
 			return nil, err
 		}
-		for _, agent := range page {
+		for _, agent := range listing.Agents {
 			match, err := s.matchOf(ctx, agent, checked.datasources, wanted)
 			if err != nil {
 				return nil, err
@@ -75,10 +76,10 @@ func (s *Service) Matching(ctx context.Context, by auth.Principal, in Input) ([]
 				found = append(found, *match)
 			}
 		}
-		if next == "" {
+		if listing.NextCursor == "" {
 			break
 		}
-		cursor = next
+		cursor = listing.NextCursor
 	}
 	return found, nil
 }

@@ -128,6 +128,12 @@ type ListFilter struct {
 	State State
 }
 
+type Listing struct {
+	Agents     []Agent
+	NextCursor string
+	Total      int
+}
+
 func (f ListFilter) valid() bool {
 	return f.State == "" || slices.Contains(Machine.States, f.State)
 }

@@ -366,7 +366,7 @@ export interface paths {
         };
         /**
          * List everyone who has signed in, newest first.
-         * @description People are ordered by when they first signed in, newest first, so paging stays stable while people are active; last_seen_at does not affect the order. Only Admins can call this endpoint, and an Admin service-account key can too.
+         * @description People are ordered by when they first signed in, newest first, so paging stays stable while people are active; last_seen_at does not affect the order. `limit` is 100 by default. `total_count` is how many people the workspace has; `next_cursor` is also set on an `offset` page and continues after its last row. Only Admins can call this endpoint, and an Admin service-account key can too.
          */
         get: operations["listUsers"];
         put?: never;
@@ -520,7 +520,7 @@ export interface paths {
         };
         /**
          * List the pending invites, newest first.
-         * @description Only Admins can call this endpoint, and an Admin service-account key can too. An invite stays pending until someone signs in with its email verified by the identity provider.
+         * @description Only Admins can call this endpoint, and an Admin service-account key can too. An invite stays pending until someone signs in with its email verified by the identity provider. `limit` is 100 by default, and `total_count` is how many invites are pending.
          */
         get: operations["listInvites"];
         put?: never;
@@ -3913,7 +3913,7 @@ export interface paths {
         };
         /**
          * List the saved agents the caller can see, most recently changed first.
-         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. The list leaves `runs` null; read one agent for its last runs.
+         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller. The list leaves `runs` null; read one agent for its last runs.
          */
         get: operations["listSavedAgents"];
         put?: never;
@@ -4210,7 +4210,7 @@ export interface paths {
         };
         /**
          * List the saved logs, trace and metrics searches the caller can view, most recently changed first.
-         * @description Lists every saved search in the folders the caller can view, newest `updated_at` first. `kind` keeps only one kind of search, and `folder_id` keeps one folder; a folder the caller cannot view gives 404. Each item carries the `folder` it is saved in, what the caller may do with it in `permissions`, and the `url` of the logs, traces or metrics page that reopens it.
+         * @description Lists every saved search in the folders the caller can view, newest `updated_at` first. `kind` keeps only one kind of search, and `folder_id` keeps one folder; a folder the caller cannot view gives 404. `limit` is 20 by default, and `total_count` is how many saved searches match `kind` and `folder_id`. Each item carries the `folder` it is saved in, what the caller may do with it in `permissions`, and the `url` of the logs, traces or metrics page that reopens it.
          */
         get: operations["listSavedSearches"];
         put?: never;
@@ -4792,7 +4792,7 @@ export interface paths {
         };
         /**
          * List a webhook's recent delivery attempts, newest first.
-         * @description Only Admins can call this endpoint. Attempts are kept for 7 days. A row records the outcome, the receiver's status code, an error code and the duration, never a response body, a header or the address.
+         * @description Only Admins can call this endpoint. Attempts are kept for 7 days. `limit` is 50 by default, and `total_count` is how many attempts are kept. A row records the outcome, the receiver's status code, an error code and the duration, never a response body, a header or the address.
          */
         get: operations["listWebhookDeliveries"];
         put?: never;
@@ -4928,7 +4928,7 @@ export interface paths {
         };
         /**
          * List a workspace's members, earliest first.
-         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Members are ordered by when they joined the workspace, so paging stays stable while people join.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Members are ordered by when they joined the workspace, so paging stays stable while people join. `limit` is 100 by default, and `total_count` is how many members the workspace has.
          */
         get: operations["listWorkspaceMembers"];
         put?: never;
@@ -5001,7 +5001,7 @@ export interface paths {
         };
         /**
          * List everyone who has signed in to the install, earliest first.
-         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. People are ordered by when they first signed in, so paging stays stable while people sign in. Use it to find someone's id before adding them to a workspace.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. People are ordered by when they first signed in, so paging stays stable while people sign in. Use it to find someone's id before adding them to a workspace. `limit` is 100 by default, and `total_count` is how many people have signed in.
          */
         get: operations["listInstallUsers"];
         put?: never;
@@ -5749,7 +5749,8 @@ export interface components {
         };
         InviteList: {
             invites: components["schemas"]["Invite"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         TeamMember: {
             /** Format: uuid */
@@ -9899,7 +9900,8 @@ export interface components {
         };
         SavedAgentList: {
             saved_agents: components["schemas"]["SavedAgent"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateSavedAgentRequest: {
             name: string;
@@ -10144,7 +10146,8 @@ export interface components {
         };
         SavedSearchList: {
             saved_searches: components["schemas"]["SavedSearch"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateSavedSearchRequest: {
             /** @enum {string} */
@@ -10635,7 +10638,8 @@ export interface components {
         };
         WorkspaceMemberList: {
             members: components["schemas"]["WorkspaceMember"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         SetWorkspaceMemberRequest: {
             role: components["schemas"]["Role"];
@@ -10706,7 +10710,8 @@ export interface components {
         };
         InstallUserList: {
             users: components["schemas"]["InstallUser"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         WorkspaceSettings: {
             /** Format: uuid */
@@ -10807,7 +10812,8 @@ export interface components {
         };
         WebhookDeliveryList: {
             deliveries: components["schemas"]["WebhookDelivery"][];
-            next_cursor: string | null;
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         GrafanaConnectionList: {
             connections: components["schemas"]["GrafanaConnection"][];
@@ -12692,8 +12698,12 @@ export interface operations {
     listUsers: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;
@@ -12709,7 +12719,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         users: components["schemas"]["Person"][];
-                        next_cursor: string | null;
+                        next_cursor: components["schemas"]["NextCursor"];
+                        total_count: components["schemas"]["TotalCount"];
                     };
                 };
             };
@@ -12934,8 +12945,12 @@ export interface operations {
     listInvites: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;
@@ -22080,9 +22095,12 @@ export interface operations {
         parameters: {
             query?: {
                 state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
-                limit?: number;
-                /** @description The `next_cursor` of the previous page. */
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;
@@ -22699,9 +22717,12 @@ export interface operations {
             query?: {
                 kind?: "logs" | "traces" | "metrics";
                 folder_id?: string;
-                limit?: number;
-                /** @description The `next_cursor` of the previous page. */
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;
@@ -24096,9 +24117,12 @@ export interface operations {
     listWebhookDeliveries: {
         parameters: {
             query?: {
-                /** @description The `next_cursor` of the previous page. */
-                cursor?: string;
-                limit?: number;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path: {
@@ -24409,8 +24433,12 @@ export interface operations {
     listWorkspaceMembers: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path: {
@@ -24575,8 +24603,12 @@ export interface operations {
     listInstallUsers: {
         parameters: {
             query?: {
-                limit?: number;
-                cursor?: string;
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
             };
             header?: never;
             path?: never;

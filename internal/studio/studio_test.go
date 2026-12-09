@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -347,35 +348,47 @@ func TestListShowsWhatTheCallerMaySeeNewestFirstInPages(t *testing.T) {
 	}
 	e.create("Eve", basic("eves"))
 
-	names := func(as string, filter ListFilter, limit int, cursor string) ([]string, string) {
-		got, next, err := e.service.List(t.Context(), e.people[as], filter, limit, cursor)
+	names := func(as string, filter ListFilter, page httpapi.PageRequest) ([]string, Listing) {
+		got, err := e.service.List(t.Context(), e.people[as], filter, page)
 		if err != nil {
 			t.Fatalf("list as %s: %v", as, err)
 		}
-		out := make([]string, len(got))
-		for i, a := range got {
+		out := make([]string, len(got.Agents))
+		for i, a := range got.Agents {
 			out[i] = a.Name
 		}
-		return out, next
+		return out, got
 	}
-	first, next := names("Ed", ListFilter{}, 2, "")
-	if strings.Join(first, ",") != "three,two" || next == "" {
-		t.Fatalf("first page %v next %q", first, next)
+	first, listing := names("Ed", ListFilter{}, httpapi.PageRequest{Limit: 2})
+	if strings.Join(first, ",") != "three,two" || listing.NextCursor == "" || listing.Total != 3 {
+		t.Fatalf("first page %v %+v", first, listing)
 	}
-	second, next := names("Ed", ListFilter{}, 2, next)
-	if strings.Join(second, ",") != "one" || next != "" {
-		t.Errorf("second page %v next %q", second, next)
+	second, listing := names("Ed", ListFilter{}, httpapi.PageRequest{Limit: 2, Cursor: listing.NextCursor})
+	if strings.Join(second, ",") != "one" || listing.NextCursor != "" || listing.Total != 3 {
+		t.Errorf("second page %v %+v", second, listing)
 	}
-	if all, _ := names("Ada", ListFilter{}, 10, ""); len(all) != 4 {
-		t.Errorf("an Admin sees %v, want all 4", all)
+	if byOffset, listing := names("Ed", ListFilter{}, httpapi.PageRequest{Limit: 2, Offset: 1}); strings.Join(byOffset, ",") != "two,one" || listing.NextCursor != "" || listing.Total != 3 {
+		t.Errorf("an offset page %v %+v", byOffset, listing)
 	}
-	if none, _ := names("Vic", ListFilter{}, 10, ""); len(none) != 0 {
-		t.Errorf("a viewer sees %v, want none", none)
+	if beyond, listing := names("Ed", ListFilter{}, httpapi.PageRequest{Limit: 2, Offset: 6}); len(beyond) != 0 || listing.Total != 3 {
+		t.Errorf("a page past the end %v %+v", beyond, listing)
 	}
-	if _, _, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{State: "bogus"}, 5, ""); err == nil {
+	if all, listing := names("Ada", ListFilter{}, httpapi.PageRequest{Limit: 10}); len(all) != 4 || listing.Total != 4 {
+		t.Errorf("an Admin sees %v of %d, want all 4", all, listing.Total)
+	}
+	if none, listing := names("Vic", ListFilter{}, httpapi.PageRequest{Limit: 10}); len(none) != 0 || listing.Total != 0 {
+		t.Errorf("a viewer sees %v of %d, want none", none, listing.Total)
+	}
+	if active, listing := names("Ed", ListFilter{State: StateActive}, httpapi.PageRequest{Limit: 10}); len(active) != 3 || listing.Total != 3 {
+		t.Errorf("the active filter counts %v of %d", active, listing.Total)
+	}
+	if paused, listing := names("Ed", ListFilter{State: StatePaused}, httpapi.PageRequest{Limit: 10}); len(paused) != 0 || listing.Total != 0 {
+		t.Errorf("the paused filter counts %v of %d", paused, listing.Total)
+	}
+	if _, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{State: "bogus"}, httpapi.PageRequest{Limit: 5}); err == nil {
 		t.Error("an unknown state filter was accepted")
 	}
-	if _, _, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{}, 5, "!!"); !errors.Is(err, ErrInvalidCursor) {
+	if _, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{}, httpapi.PageRequest{Limit: 5, Cursor: "!!"}); !errors.Is(err, ErrInvalidCursor) {
 		t.Errorf("a bad cursor: %v", err)
 	}
 }
