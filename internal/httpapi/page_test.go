@@ -114,3 +114,40 @@ func TestPageParamsUpToRaisesTheLimitCeiling(t *testing.T) {
 		t.Fatalf("cursor with offset: %v %d", ok, rec.Code)
 	}
 }
+
+func TestOffsetPageParamsReadsTheOffsetOrTheFollowOnCursor(t *testing.T) {
+	t.Parallel()
+	first, _ := contextFor(http.MethodGet, "/?limit=2", "")
+	page, ok := httpapi.OffsetPageParams(first, 250)
+	if !ok || page != (httpapi.OffsetPage{Start: 0, Limit: 2}) {
+		t.Fatalf("first page = %+v %v", page, ok)
+	}
+	next := page.Page(5)
+	if next.NextCursor == nil || next.TotalCount != 5 {
+		t.Fatalf("next = %+v", next)
+	}
+	followed, _ := contextFor(http.MethodGet, "/?limit=2&cursor="+*next.NextCursor, "")
+	page, ok = httpapi.OffsetPageParams(followed, 250)
+	if !ok || page != (httpapi.OffsetPage{Start: 2, Limit: 2}) {
+		t.Fatalf("followed = %+v %v", page, ok)
+	}
+	jumped, _ := contextFor(http.MethodGet, "/?limit=2&offset=4", "")
+	page, _ = httpapi.OffsetPageParams(jumped, 250)
+	if last := page.Page(5); page.Start != 4 || last.NextCursor != nil || last.TotalCount != 5 {
+		t.Fatalf("last page = %+v %+v", page, last)
+	}
+}
+
+func TestOffsetPageParamsRefusesACursorItDidNotIssue(t *testing.T) {
+	t.Parallel()
+	for _, cursor := range []string{"%25%25", "YWJj", "bzotMQ", "bzowMQ"} {
+		c, rec := contextFor(http.MethodGet, "/?cursor="+cursor, "")
+		if _, ok := httpapi.OffsetPageParams(c, 250); ok || rec.Code != http.StatusBadRequest || bodyOf(t, rec)["error"] != "cursor is not valid" {
+			t.Errorf("%q: %v %d %s", cursor, ok, rec.Code, rec.Body)
+		}
+	}
+	c, rec := contextFor(http.MethodGet, "/?cursor=bzoy&offset=2", "")
+	if _, ok := httpapi.OffsetPageParams(c, 250); ok || rec.Code != http.StatusBadRequest {
+		t.Errorf("both: %v %d", ok, rec.Code)
+	}
+}
