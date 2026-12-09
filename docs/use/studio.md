@@ -33,6 +33,7 @@ Make sure you have the following:
 It has four tabs: **Saved agents**, **Observe Agent**, **Connected agents**, and **Service accounts**.
 
 The **Saved agents** tab lists every agent that you can see with its owner, state, budget per run, and spend this month against its monthly budget.
+The tab shows 50 agents per page, and the pager under the list sets 50, 100 or 250 (`page` and `page_size` in the address).
 Each row has a **Run now** button where you can run the agent.
 An Admin also sees **Pause all**, and **Resume all** in a note that says when an Admin paused agents.
 Everyone sees the note.

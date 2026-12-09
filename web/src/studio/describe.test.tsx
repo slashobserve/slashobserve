@@ -551,7 +551,13 @@ describe("Describe on the new agent page", () => {
 })
 
 describe("Describe on the Studio home", () => {
-  const none = { "GET /saved-agents": { saved_agents: [], next_cursor: null } }
+  const none = {
+    "GET /saved-agents": {
+      saved_agents: [],
+      next_cursor: null,
+      total_count: 0,
+    },
+  }
 
   it("shows the composer to an Editor while there are no saved agents", async () => {
     const { user, calls } = app("/agents", {
@@ -587,7 +593,11 @@ describe("Describe on the Studio home", () => {
 
   it("shows no composer once an agent is saved", async () => {
     app("/agents", {
-      "GET /saved-agents": { saved_agents: [savedAgent], next_cursor: null },
+      "GET /saved-agents": {
+        saved_agents: [savedAgent],
+        next_cursor: null,
+        total_count: 1,
+      },
     })
     await screen.findByRole("grid", { name: "Saved agents" })
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
