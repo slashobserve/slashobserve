@@ -63,13 +63,14 @@ func WithTitles(ctx context.Context, t Titles) context.Context {
 	return context.WithValue(ctx, titlesKey{}, t)
 }
 
-func shown(ctx context.Context, c Card) bool {
-	t, ok := ctx.Value(titlesKey{}).(Titles)
-	if !ok {
-		return true
-	}
+func (t Titles) Shows(c Card) bool {
 	exempt := t.Exempt != nil && t.Exempt(c.Folder, c.Ref.ID)
 	return t.Rule.Show(c.AdminsOnly, exempt) != LeftOut
+}
+
+func shown(ctx context.Context, c Card) bool {
+	t, ok := ctx.Value(titlesKey{}).(Titles)
+	return !ok || t.Shows(c)
 }
 
 func withheld(c Card) Card {

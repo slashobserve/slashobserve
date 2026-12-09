@@ -266,10 +266,11 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	})
 	runs.SavedAgentsWith(savedAgents)
 	searches := savedsearches.New(d.DB, access, registry, linkBase, logger)
-	runs.ObjectsWith(objects.New(slices.Concat(
+	objectKinds := objects.New(slices.Concat(
 		dash.Objects(), obs.Objects(), props.Objects(), answers.Objects(), searches.Objects(),
 		registry.Objects(), signals.New(signals.Deps{Datasources: registry}).Objects(), savedAgents.Objects(),
-	)...))
+	)...)
+	runs.ObjectsWith(objectKinds)
 	deps := tools.Deps{
 		SavedAgents:    savedAgents,
 		Datasources:    registry,
@@ -283,6 +284,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Findings:       answers,
 		Observations:   obs,
 		SavedSearches:  searches,
+		Objects:        objectKinds,
 		Health:         health.New(health.Deps{DB: d.DB, Runner: runner, Access: access, Links: linkBase, Logger: logger, Job: "dashboard_health"}),
 		StartHealthRun: func(context.Context) {},
 		Annotations:    notes,

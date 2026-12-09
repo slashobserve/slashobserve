@@ -31,8 +31,8 @@ var taskTools = map[route.Task][]string{
 	route.Logs:      {nameQueryRange, nameAggregate, nameLogPatterns, nameLogFacets, nameLogContext, nameSampleRows},
 	route.Traces:    {nameTraceStats, nameTraceErrorOrigins, nameTraceSlowPath, nameGetTrace, nameCompareTraces, nameLogsForTrace},
 	route.Incident:  {nameListAnnotations, nameMeasure, nameQueryRange, nameTraceStats, nameTraceErrorOrigins, nameTraceSlowPath, nameLogPatterns, nameGetTrace},
-	route.Inventory: {nameListDatasources, nameListDashboards, nameListObservations, nameSearchWorkspace},
-	route.Explain:   {nameGetDashboard, nameGetPanels, nameGetObservation, nameListDashboards, nameSearchWorkspace, nameGetSpecGuide, nameQueryRange},
+	route.Inventory: {nameListDatasources, nameListDashboards, nameListObservations, nameSearchWorkspace, nameDescribe},
+	route.Explain:   {nameGetDashboard, nameGetPanels, nameGetObservation, nameListDashboards, nameSearchWorkspace, nameGetSpecGuide, nameQueryRange, nameDescribe},
 }
 
 func subjectTools(run Run) []string {

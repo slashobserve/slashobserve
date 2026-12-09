@@ -1314,6 +1314,23 @@ These flags change the search:
   `--all` with `--cursor` exits 2.
 - `--json` prints the response of `GET /api/v1/search` unchanged.
 
+### Describe one object
+
+`observe describe` prints the card of one object: its title, a short text, its state with the actions you may take, and the objects it links to.
+An agent reads the same card with the MCP tool `describe`.
+
+```sh
+observe describe dashboard 0190a5c0-0000-7000-8000-000000000001
+observe describe panel latency --dashboard 0190a5c0-0000-7000-8000-000000000001 --budget 500
+```
+
+The kind is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
+A datasource's id is its uid and a service's id is its name.
+A panel needs `--dashboard` and a block `--observation`.
+`--budget` caps the bytes of the title, text and links, from 200 to 16000 and 2000 by default.
+An object the key cannot read answers `not found`, the same as an unknown id.
+`--json` prints the response of `GET /api/v1/objects/{kind}/{id}/card` unchanged.
+
 ### Save a search
 
 `observe saved-searches` works with the logs, trace and metrics searches you save from the Logs, Traces and Metrics pages.
@@ -2747,6 +2764,7 @@ The following table lists the commands that query and manage your data.
 | `datasources add <uid>`, `edit <uid>`, `test <uid>` | `--type`, `--address`, `--name`, `--audience`, `--username`, `--timeout`, the limit, type and credential flags in [Add and change datasources](#add-and-change-datasources); `test` adds `--saved`, and `edit` adds `--clear` |
 | `datasources remove <uid>` | None. |
 | `search <words...>` | `--kind`, `--limit` (20), `--cursor`, `--all` |
+| `describe <kind> <id>` | `--dashboard`, `--observation`, `--budget` |
 | `saved-searches list` | `--kind`, `--folder`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `saved-searches save` | `--kind`, `--title`, `--datasource`, `--folder`, `--query`, `--from` (now-1h), `--to` (now), `--columns`, `--service`, `--span`, `--min`, `--max`, `--errors`, `--mode` |
 | `saved-searches update <id>` | `--query`, `--from`, `--to`, the filter flags, `--clear-filters` |

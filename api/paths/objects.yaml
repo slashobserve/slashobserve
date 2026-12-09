@@ -1,0 +1,101 @@
+objects-card:
+  get:
+    operationId: getObjectCard
+    x-audit: { none: "read; only dashboard, observation and public link views are recorded" }
+    x-surfaces:
+      mcp: [describe]
+      cli: [observe describe]
+    summary: Read the card of one object.
+    description: >-
+      A card is a short description of one object for an agent or a person: its `title`, a `text`, `links` to related objects, and its `state` with the `allowed_actions` the caller may take.
+      `kind` is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`; a datasource's id is its uid and a service's id is its name.
+      A panel needs `dashboard_id` and a block `observation_id`, and neither is taken by another kind.
+      The card is read with the same access as the object's own route, so an object the caller cannot read answers 404 `not_found`, the same as an unknown or malformed id.
+      `budget` caps the bytes of the title, text and links; the text is cut first, then the links, then the title.
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [answer, block, dashboard, datasource, observation, panel, proposal, saved_agent, saved_search, service]
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: dashboard_id
+        in: query
+        description: The dashboard of a panel.
+        schema:
+          type: string
+          format: uuid
+      - name: observation_id
+        in: query
+        description: The observation of a block.
+        schema:
+          type: string
+          format: uuid
+      - name: budget
+        in: query
+        description: Most bytes of title, text and links. Default 2000.
+        schema:
+          type: integer
+          minimum: 200
+          maximum: 16000
+    responses:
+      "200":
+        description: The card.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, id, parent_id, title, text, links, state]
+              properties:
+                kind:
+                  type: string
+                id:
+                  type: string
+                parent_id:
+                  type: string
+                  nullable: true
+                  description: The dashboard of a panel, the observation of a block, or the datasource of a service.
+                title:
+                  type: string
+                text:
+                  type: string
+                links:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, id, parent_id]
+                    properties:
+                      kind:
+                        type: string
+                      id:
+                        type: string
+                      parent_id:
+                        type: string
+                        nullable: true
+                state:
+                  type: object
+                  additionalProperties: false
+                  required: [name, allowed_actions]
+                  properties:
+                    name:
+                      type: string
+                    allowed_actions:
+                      type: array
+                      items:
+                        type: string
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

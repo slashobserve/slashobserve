@@ -475,6 +475,8 @@ paths:
     $ref: "./paths/stars.yaml#/stars"
   /me/home-dashboard:
     $ref: "./paths/home-dashboard.yaml#/me-home-dashboard"
+  /objects/{kind}/{id}/card:
+    $ref: "./paths/objects.yaml#/objects-card"
   /dashboards/{id}/public-links:
     $ref: "./paths/public.yaml#/dashboards-id-public-links"
   /dashboards/{id}/public-links/{link_id}:
