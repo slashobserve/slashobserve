@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/objects"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
 )
 
 type audiences []datasource.Instance
@@ -21,7 +22,12 @@ func (a audiences) Visible(ctx context.Context) []datasource.Instance {
 
 func TestAServiceIsDescribedWhenItsNameIsSoundAndItsDatasourceReadable(t *testing.T) {
 	t.Parallel()
-	svc := New(Deps{Datasources: audiences{{UID: "prom"}, {UID: "audit", Audience: datasource.AudienceAdmins}}})
+	prom := listedDS{&fakeDS{kind: "prometheus"}}
+	runner := &fakeRunner{lists: map[string]queryproxy.Services{
+		"prom/metrics":  {Datasource: "prom", Signal: "metrics", Services: []string{"cart", strings.Repeat("x", 200)}},
+		"audit/metrics": {Datasource: "audit", Signal: "metrics", Services: []string{"cart"}},
+	}}
+	svc := New(Deps{Datasources: audiences{{UID: "prom", Datasource: prom}, {UID: "audit", Audience: datasource.AudienceAdmins, Datasource: prom}}, Runner: runner})
 	r := objects.New(svc.Objects()...)
 	vic := auth.Principal{Kind: auth.KindUser, ID: "vic", Role: auth.RoleViewer}
 	ada := auth.Principal{Kind: auth.KindUser, ID: "ada", Role: auth.RoleAdmin}
@@ -60,5 +66,30 @@ func TestAServiceIsDescribedWhenItsNameIsSoundAndItsDatasourceReadable(t *testin
 	long := strings.Repeat("x", 200)
 	if card, err := r.Card(t.Context(), vic, objects.Ref{Kind: "service", ID: long, Parent: "prom"}, objects.MinBudget); err != nil || card.Size() > objects.MinBudget {
 		t.Errorf("a card within its budget = %d bytes, %v", card.Size(), err)
+	}
+}
+
+func TestAServiceOnADatasourceMustBeOneItLists(t *testing.T) {
+	t.Parallel()
+	s, _ := servicesScenario()
+	r := objects.New(s.Objects()...)
+	ada := auth.Principal{Kind: auth.KindUser, ID: "ada", Role: auth.RoleAdmin}
+	for _, ref := range []objects.Ref{{Kind: "service", ID: "cart", Parent: "ch"}, {Kind: "service", ID: "frontend", Parent: "prom"}, {Kind: "service", ID: "anything"}} {
+		if card, err := r.Card(t.Context(), ada, ref, 0); err != nil || card.Ref != ref {
+			t.Errorf("%+v card = %+v, %v", ref, card, err)
+		}
+	}
+	for name, ref := range map[string]objects.Ref{
+		"a name the datasource does not list": {Kind: "service", ID: "frontend", Parent: "ch"},
+		"an unknown name":                     {Kind: "service", ID: "nope", Parent: "prom"},
+		"a datasource that fails its listing": {Kind: "service", ID: "checkout", Parent: "loki"},
+		"a datasource that lists no services": {Kind: "service", ID: "checkout", Parent: "es"},
+	} {
+		if _, err := r.Card(t.Context(), ada, ref, 0); !errors.Is(err, objects.ErrNotFound) {
+			t.Errorf("%s card = %v", name, err)
+		}
+		if _, err := r.State(t.Context(), ada, ref); !errors.Is(err, objects.ErrNotFound) {
+			t.Errorf("%s state = %v", name, err)
+		}
 	}
 }

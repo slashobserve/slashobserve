@@ -2,12 +2,14 @@ package signals
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/objects"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/usertext"
 )
 
@@ -50,10 +52,26 @@ func (s *Service) readableService(ctx context.Context, p auth.Principal, ref obj
 	if parent == "" {
 		return objects.Ref{Kind: "service", ID: name}, true
 	}
-	for _, in := range s.deps.Datasources.Visible(datasource.AccessFor(ctx, p)) {
-		if in.UID == parent {
+	ctx = datasource.AccessFor(ctx, p)
+	for _, in := range s.deps.Datasources.Visible(ctx) {
+		if in.UID == parent && s.lists(ctx, in, name) {
 			return objects.Ref{Kind: "service", ID: name, Parent: parent}, true
 		}
 	}
 	return objects.Ref{}, false
+}
+
+func (s *Service) lists(ctx context.Context, in datasource.Instance, name string) bool {
+	if s.deps.Runner == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, servicesDeadline)
+	defer cancel()
+	for _, target := range serviceTargets([]datasource.Instance{in}, "") {
+		listed, err := s.deps.Runner.Services(ctx, queryproxy.ServicesRequest{Datasource: target.uid, Signal: target.signal, Window: queryproxy.DefaultServicesWindow})
+		if err == nil && slices.Contains(listed.Services, name) {
+			return true
+		}
+	}
+	return false
 }
