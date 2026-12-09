@@ -35,7 +35,7 @@ export function RecheckPending({
 }: {
   item: HealthItem
   title?: string
-  size: "sm" | "xs"
+  size: "default" | "sm" | "xs"
   variant: "ghost" | "outline"
   align: "start" | "end"
   className?: string

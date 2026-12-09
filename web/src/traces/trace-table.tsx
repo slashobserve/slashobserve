@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { ChevronDownIcon } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactElement, type ReactNode } from "react"
 
 import {
   barColumnMinWidth,
@@ -10,6 +10,7 @@ import {
 } from "@/components/data-grid/bar"
 import { BarCell } from "@/components/data-grid/bar-cell"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import {
@@ -141,7 +142,7 @@ function traceGridColumn(
                 ).color,
               }}
             />
-            <span className="truncate">{row.service || "-"}</span>
+            <TruncatedText>{row.service || "-"}</TruncatedText>
           </span>
         ),
       }
@@ -150,7 +151,7 @@ function traceGridColumn(
         ...base,
         minWidth: 110,
         flex: 1.2,
-        cell: (row) => <span className="truncate">{row.span || "-"}</span>,
+        cell: (row) => <TruncatedText>{row.span || "-"}</TruncatedText>,
       }
     case "duration":
       return {
@@ -238,7 +239,7 @@ function ColumnsMenu({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="font-normal narrow:h-11"
           />
@@ -270,6 +271,7 @@ type TraceP95 = {
   footerNote?: string | undefined
   fitWindow?: boolean | undefined
   headerActions?: ReactNode | undefined
+  pager?: ReactElement | undefined
 }
 
 export type TraceSortControl = {
@@ -295,6 +297,7 @@ function SortedTraceTable({
   footerNote,
   fitWindow = false,
   headerActions,
+  pager,
   selection,
   onSelectionChange,
   selectionActions,
@@ -431,6 +434,7 @@ function SortedTraceTable({
         highlightedRowId={highlighted}
         onHighlightRow={setHighlighted}
         compact
+        {...(pager === undefined ? {} : { pager })}
       />
       {footer !== null ? (
         <p className="text-xs text-muted-foreground">{footer}</p>

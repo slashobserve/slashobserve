@@ -309,7 +309,7 @@ function AccessCard({
         </div>
       ) : null}
       {readOnly ? null : (
-        <p className="px-4 pb-3.5 text-xs text-muted-foreground">
+        <p className="px-4 py-3.5 text-xs text-muted-foreground">
           Groups come from the <span className="font-mono">groups</span> claim
           of your identity provider. A person gets the higher of their
           role&apos;s level and their highest entry, so an entry can give a

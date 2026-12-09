@@ -142,3 +142,21 @@ func TestACooldownRefusalSaysWhenTheTriggerLastWokeAndWhenItEnds(t *testing.T) {
 		t.Errorf("another reason: %q", got)
 	}
 }
+
+func TestEveryTextNamesTheIntervalInWholeUnits(t *testing.T) {
+	for seconds, want := range map[int]string{
+		30:     "every 30 seconds",
+		60:     "every minute",
+		120:    "every 2 minutes",
+		90:     "every 90 seconds",
+		3600:   "every hour",
+		7200:   "every 2 hours",
+		5400:   "every 90 minutes",
+		86400:  "every day",
+		172800: "every 2 days",
+	} {
+		if got := everyText(seconds); got != want {
+			t.Errorf("%d seconds: %q, want %q", seconds, got, want)
+		}
+	}
+}

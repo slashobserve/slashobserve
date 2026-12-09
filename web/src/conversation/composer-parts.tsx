@@ -47,12 +47,19 @@ export const composerFrameClass =
   "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring"
 
 export const composerTextareaClass =
-  "relative field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+  "relative block field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
 
 export const composerFullTextClass =
   "[scrollbar-gutter:stable] px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
 
+export const composerLineTextClass =
+  "[scrollbar-gutter:stable] px-1.5 py-1.5 text-sm leading-5 narrow:py-2.5 narrow:text-base narrow:leading-6"
+
 export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
+
+export const composerMentionClass = "size-8 narrow:size-11"
+
+export const composerChipSelectClass = "py-0 text-xs data-[size=sm]:h-6"
 
 export function ComposerSendButton({
   label,
@@ -185,7 +192,7 @@ export function RecipientLine({
     )
   }
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs whitespace-nowrap text-muted-foreground">
       <span className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
@@ -221,6 +228,7 @@ export function ModelControl({ compact }: { compact: boolean }) {
         title={text}
         className={cn(
           "flex flex-none items-center gap-1 rounded-chip text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+          "ml-auto",
           compact ? "size-11 justify-center" : "h-7 min-w-0 px-2"
         )}
       >
@@ -233,7 +241,7 @@ export function ModelControl({ compact }: { compact: boolean }) {
           </>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-72 rounded-card">
+      <DropdownMenuContent side="top" align="end" className="w-72">
         <DropdownMenuRadioGroup
           value={choice.entry.id}
           onValueChange={(id) => {

@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router"
 import { CheckIcon, EllipsisIcon, ShareIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -126,19 +127,10 @@ function FindingTable({
       )}
       {strength === null ? null : (
         <Row label="Strength">
-          <span
-            className={cn(
-              "mr-2 inline-flex items-center gap-1 rounded-chip px-1.5 py-px text-[13px] font-medium",
-              confirmed
-                ? "bg-status-ok-container text-status-ok"
-                : "bg-status-warning-container text-status-warning"
-            )}
-          >
-            {confirmed ? (
-              <CheckIcon aria-hidden="true" className="size-3.5" />
-            ) : null}
+          <Badge variant={confirmed ? "ok" : "warning"} className="mr-2">
+            {confirmed ? <CheckIcon aria-hidden="true" /> : null}
             {strength}
-          </span>
+          </Badge>
           {detail === null ? null : (
             <span className="text-muted-foreground">
               {plain(detail.text)}
@@ -223,7 +215,6 @@ function FindingMenu({
         render={
           <Button
             type="button"
-            variant="ghost"
             size="icon-sm"
             aria-label="Finding actions"
             className="ml-auto text-muted-foreground hover:text-foreground narrow:w-11! narrow:flex-none!"

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 
 import { loadProblemText } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
+import { citeButtonClass } from "@/components/cite-chip"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
@@ -73,7 +74,7 @@ function ClaimCell({
             type="button"
             aria-label={`Evidence ${label}`}
             onClick={() => pick(runId, id)}
-            className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(citeButtonClass, "ml-1 align-[0.1em]")}
           >
             {evidenceNumeral(label)}
           </button>
@@ -310,21 +311,18 @@ export function VersionTabs({ versions }: { versions: VersionsView }) {
     >
       <TabsList
         aria-label="Versions"
-        className="h-7! max-w-full flex-wrap rounded-control p-0.5 narrow:h-auto!"
+        className="max-w-full flex-wrap narrow:h-auto"
       >
         {newestWindowFirst(request.versions ?? []).map((version) => (
           <TabsTrigger
             key={version.id}
             value={version.id}
-            className="rounded-chip text-[13px] narrow:min-h-10"
+            className="narrow:min-h-10"
           >
             {versionLabel(version, now, zone)}
           </TabsTrigger>
         ))}
-        <TabsTrigger
-          value={compareView}
-          className="rounded-chip text-[13px] narrow:min-h-10"
-        >
+        <TabsTrigger value={compareView} className="narrow:min-h-10">
           Compare
         </TabsTrigger>
       </TabsList>

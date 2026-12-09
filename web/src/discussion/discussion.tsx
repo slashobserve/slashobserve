@@ -26,6 +26,7 @@ import { threadParticipants } from "@/comments/mentions"
 import { MessageText } from "@/comments/message-text"
 import { useThreads, type Message } from "@/comments/thread-queries"
 import { Composer } from "@/conversation/composer"
+import { composerChipSelectClass } from "@/conversation/composer-parts"
 import { threadPlace, ungated } from "@/conversation/delivery"
 import {
   answerCoversBody,
@@ -441,7 +442,7 @@ export function DiscussionFeed({
                 blocks={blocks.items}
                 value={anchor}
                 onChange={blocks.onAnchorChange}
-                className="max-w-full min-w-0"
+                className={cn("max-w-full min-w-0", composerChipSelectClass)}
               />
             )
           }

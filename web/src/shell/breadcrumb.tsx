@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router"
+import { useEffect, useRef } from "react"
 
+import { titleCutCrumb } from "./crumb-title"
 import { useCrumbs } from "./crumbs"
+import { topRowTitleClass } from "./top-row-title"
 
 export function Breadcrumb({
   setTitleHost,
@@ -9,17 +12,35 @@ export function Breadcrumb({
 }) {
   const { crumbs, pageTitle } = useCrumbs()
   const last = crumbs.length - 1
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const element = nav.current
+    if (element === null) return
+    // Portaled titles bubble through the DOM, not React, so listen natively
+    const titleCut = (event: Event) => {
+      if (event.target !== null) titleCutCrumb(event.target, element)
+    }
+    element.addEventListener("pointerover", titleCut)
+    element.addEventListener("focusin", titleCut)
+    return () => {
+      element.removeEventListener("pointerover", titleCut)
+      element.removeEventListener("focusin", titleCut)
+    }
+  }, [])
   return (
     <nav
+      ref={nav}
       aria-label="Breadcrumb"
-      className="flex min-w-0 items-center gap-2 text-[13px]"
+      className="flex min-w-0 items-center gap-2 text-[13px] has-[[data-slot=top-row-title]:not(:empty)]:[&>[data-slot=crumb-current]]:hidden"
     >
       {crumbs.map((crumb, index) =>
         index === last && !pageTitle ? (
           <span
             key={crumb.label}
+            title={crumb.label}
             aria-current="page"
-            className="min-w-0 truncate font-medium"
+            data-slot="crumb-current"
+            className={topRowTitleClass}
           >
             {crumb.label}
           </span>
@@ -28,20 +49,26 @@ export function Breadcrumb({
             {crumb.to ? (
               <Link
                 to={crumb.to}
-                className="rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="shrink-0 rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {crumb.label}
               </Link>
             ) : (
-              <span className="text-muted-foreground">{crumb.label}</span>
+              <span className="shrink-0 text-muted-foreground">
+                {crumb.label}
+              </span>
             )}
-            <span aria-hidden="true" className="text-muted-foreground">
+            <span aria-hidden="true" className="shrink-0 text-muted-foreground">
               /
             </span>
           </span>
         )
       )}
-      {pageTitle ? <span ref={setTitleHost} className="contents" /> : null}
+      <span
+        ref={setTitleHost}
+        data-slot="top-row-title"
+        className="flex min-w-0 items-center gap-1.5 empty:hidden"
+      />
     </nav>
   )
 }

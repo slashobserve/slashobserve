@@ -38,7 +38,7 @@ import {
   type BoxSize,
   type CanvasBox,
 } from "./canvas-box-size"
-import { spotTarget, type CanvasSubject } from "./canvas-host"
+import { spotTarget, usePanelZone, type CanvasSubject } from "./canvas-host"
 import {
   dragAnchor,
   outlineOf,
@@ -238,6 +238,7 @@ export function CanvasComposer({
   surfaceRef,
   gate,
 }: ComposerProps) {
+  const zone = usePanelZone()
   const posted = useCanvasTool((state) => state.posted)
   const text = useCanvasTool((state) => state.text)
   const setText = useCanvasTool((state) => state.setText)
@@ -273,7 +274,7 @@ export function CanvasComposer({
     >
       <CommentForm
         model={model}
-        contextChips={askChips(panelTitle, draft.anchor)}
+        contextChips={askChips(panelTitle, draft.anchor, zone)}
       />
     </CanvasPopover>
   )

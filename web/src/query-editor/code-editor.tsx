@@ -6,6 +6,7 @@ import { EditorView } from "@codemirror/view"
 import { cn } from "@/lib/utils"
 
 import { languageFor, nameCompletions } from "./extensions"
+import type { EditPlan, TextEdit } from "./edit-plan"
 import { lintLines } from "./lint-lines"
 import { serverLinter, type LintResult } from "./server-lint"
 import "./query-editor.css"
@@ -13,7 +14,7 @@ import "./query-editor.css"
 export type CodeEditorHandle = {
   focusAt: (from: number) => void
   closeCompletions: () => void
-  insertAtCursor: (text: string) => void
+  editAtCursor: (plan: EditPlan) => void
 }
 
 type Props = {
@@ -194,6 +195,17 @@ export function CodeEditor({
     })
   }, [value])
 
+  function applyEdit(edit: TextEdit) {
+    const view = viewRef.current
+    if (!view) return
+    view.dispatch({
+      changes: edit,
+      selection: { anchor: edit.from + edit.insert.length },
+      scrollIntoView: true,
+    })
+    view.focus()
+  }
+
   useImperativeHandle(editorRef, () => ({
     closeCompletions() {
       const view = viewRef.current
@@ -206,16 +218,11 @@ export function CodeEditor({
       view.dispatch({ selection: { anchor }, scrollIntoView: true })
       view.focus()
     },
-    insertAtCursor(text) {
+    editAtCursor(plan) {
       const view = viewRef.current
       if (!view) return
       const range = view.state.selection.main
-      view.dispatch({
-        changes: { from: range.from, to: range.to, insert: text },
-        selection: { anchor: range.from + text.length },
-        scrollIntoView: true,
-      })
-      view.focus()
+      applyEdit(plan(view.state.doc.toString(), range.from, range.to))
     },
   }))
 

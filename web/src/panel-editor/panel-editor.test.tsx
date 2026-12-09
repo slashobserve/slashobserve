@@ -240,6 +240,43 @@ describe("the panel editor", () => {
     expect(screen.getByText(/1 change|changed/i)).toBeInTheDocument()
   })
 
+  it("says which query keeps the draft from being valid", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("button", { name: "Add query" }))
+    expect(
+      await screen.findByText("The draft is not valid yet: query B is empty.")
+    ).toBeInTheDocument()
+    expect(screen.getByText(/This query is empty\./)).toBeInTheDocument()
+  })
+
+  it("shows the real default in the stat graph style select", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("combobox", { name: "Panel type" }))
+    await user.click(await screen.findByRole("option", { name: "Stat" }))
+    expect(
+      await screen.findByRole("combobox", { name: "Graph style" })
+    ).toHaveTextContent("Area")
+  })
+
+  it("marks the threshold row that holds a bad value", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("button", { name: "Add threshold" }))
+    await user.click(screen.getByRole("button", { name: "Add threshold" }))
+    const value = await screen.findByRole("textbox", { name: "Critical from" })
+    await user.clear(value)
+    await user.type(value, "abc")
+    expect(value).toHaveAttribute("aria-invalid", "true")
+    expect(
+      screen.getByRole("textbox", { name: "Warning from" })
+    ).not.toHaveAttribute("aria-invalid")
+    expect(value).toHaveAccessibleDescription(
+      "Values must be numbers that increase from top to bottom."
+    )
+  })
+
   it("adds a threshold", async () => {
     const { user } = edit()
     await screen.findByRole("textbox", { name: "Query A" })

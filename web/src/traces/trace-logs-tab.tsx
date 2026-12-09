@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import {
   Select,
   SelectContent,
@@ -21,7 +22,6 @@ import { useElementSize } from "@/lib/use-element-size"
 import type { Span } from "@/panels/traces/trace-model"
 
 import {
-  lineCountText,
   logsBodyHeight,
   logsDatasourceCandidates,
   logsDatasourceFor,
@@ -60,13 +60,19 @@ const panelDisplay = {
   order: "oldest",
 }
 
-function Heading({ title, count }: { title: string; count: string | null }) {
+function Heading({
+  title,
+  count,
+  more,
+}: {
+  title: string
+  count: number
+  more: boolean
+}) {
   return (
-    <h3 className="m-0 text-xs font-semibold text-foreground">
+    <h3 className="m-0 flex items-center text-xs font-semibold text-foreground">
       {title}
-      {count === null ? null : (
-        <span className="font-normal text-muted-foreground"> {count}</span>
-      )}
+      {count > 0 ? <Count value={count} more={more} /> : null}
     </h3>
   )
 }
@@ -132,7 +138,7 @@ export function TraceLogsSection({
   if (datasource === null) {
     return (
       <section className="flex flex-col gap-1.5 text-xs">
-        <Heading title={title} count={null} />
+        <Heading title={title} count={0} more={false} />
         <p className="text-muted-foreground">
           Connect a Loki, ClickHouse, Elasticsearch or OpenSearch logs
           datasource to see lines.{" "}
@@ -206,7 +212,7 @@ function TraceLogsBody({
   const frames = useMemo(() => result.data?.frames ?? [], [result.data])
   const lines = useMemo(() => traceLogLines(frames), [frames])
   const truncated = result.data?.meta.truncated === true
-  const count = result.data ? lineCountText(lines.length, truncated) : null
+  const count = result.data ? lines.length : 0
   const { ref, height } = useElementSize<HTMLDivElement>()
   const open = !opensLogsPage(datasource.type) ? null : (
     <Link
@@ -303,12 +309,12 @@ function TraceLogsBody({
         !preview && "min-h-0 flex-1"
       )}
     >
-      <Heading title={title} count={count} />
+      <Heading title={title} count={count} more={truncated} />
       {choice}
       {preview ? (
         body()
       ) : (
-        <div ref={ref} className="relative min-h-80 flex-1">
+        <div ref={ref} className="relative min-h-80 flex-1 overflow-hidden">
           <div className="absolute inset-0 flex flex-col gap-2">{body()}</div>
         </div>
       )}

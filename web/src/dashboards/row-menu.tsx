@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
-import { CopyIcon, EllipsisIcon } from "lucide-react"
+import { EllipsisIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { loadProblemText } from "@/api/errors"
@@ -149,7 +149,6 @@ export function DashboardRowMenu({
           render={
             <Button
               ref={trigger}
-              variant="ghost"
               size="icon-sm"
               aria-label={`More for ${dashboard.title}`}
             />
@@ -173,7 +172,6 @@ export function DashboardRowMenu({
                 setDuplicating(true)
               }}
             >
-              <CopyIcon aria-hidden="true" />
               Duplicate...
             </DropdownMenuItem>
           ) : null}

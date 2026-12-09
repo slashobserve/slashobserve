@@ -56,6 +56,7 @@ function Choice({
   name,
   options,
   absent,
+  shownWhenAbsent,
   numeric,
 }: {
   controls: Controls
@@ -63,13 +64,18 @@ function Choice({
   name: string
   options: readonly Option[]
   absent?: string | undefined
+  shownWhenAbsent?: string | undefined
   numeric?: boolean | undefined
 }) {
   const stored = controls.display[name]
   return (
     <SelectField
       label={label}
-      value={numeric ? optionText(stored ?? "") : text(controls.display, name)}
+      value={
+        numeric
+          ? optionText(stored ?? "")
+          : text(controls.display, name) || (shownWhenAbsent ?? "")
+      }
       options={
         absent === undefined
           ? options
@@ -503,6 +509,7 @@ function OptionControl({
           name={option.key}
           options={option.options}
           absent={option.absent}
+          shownWhenAbsent={option.shownWhenAbsent}
           numeric={option.numeric}
         />
       ) : (

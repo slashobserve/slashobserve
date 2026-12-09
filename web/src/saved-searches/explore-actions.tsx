@@ -91,7 +91,6 @@ export function ExploreActions({
               render={
                 <Button
                   ref={saveTrigger}
-                  variant="ghost"
                   size="icon"
                   aria-label="More actions"
                   className="size-11"
@@ -145,12 +144,7 @@ export function ExploreActions({
               <BookmarkIcon aria-hidden="true" />
               <span className="@max-[780px]/top:sr-only">Save search</span>
             </Button>
-            <CopyButton
-              text={shareHref}
-              label="Copy link"
-              variant="ghost"
-              size="icon"
-            />
+            <CopyButton text={shareHref} label="Copy link" size="icon" />
           </>
         )}
       </div>

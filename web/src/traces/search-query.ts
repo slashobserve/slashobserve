@@ -24,6 +24,12 @@ export function parseDuration(text: string): number | null {
   return Math.round(Number(amount) * (nanosecondsPer[unit] ?? Number.NaN))
 }
 
+export function minExceedsMax(min: string, max: string): boolean {
+  const low = parseDuration(min.trim())
+  const high = parseDuration(max.trim())
+  return low !== null && high !== null && low > high
+}
+
 export function durationField(ms: number, round: "down" | "up"): string {
   const whole = round === "down" ? Math.floor : Math.ceil
   const tenths = whole(ms * 10)

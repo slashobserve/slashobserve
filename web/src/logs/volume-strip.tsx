@@ -8,6 +8,7 @@ import {
 import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
 import { zonedDateTime } from "@/lib/time"
@@ -32,6 +33,7 @@ import {
   partialVolumeText,
   selectionEdges,
   selectionText,
+  tickPlacement,
   volumeBucketText,
   volumeCaption,
   volumeFailureText,
@@ -48,19 +50,15 @@ const kindClasses: Record<LogLevelKind, string> = {
   error: "bg-status-critical",
   warning: "bg-status-warning",
   info: "bg-series-1",
-  other: "bg-muted-foreground/40",
+  other: "bg-muted-foreground/40 dark:bg-muted-foreground/60",
 }
 
 const chipClasses =
-  "border-transparent bg-transparent text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-[dimmed]:opacity-50"
+  "gap-1.5 border-transparent bg-transparent text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-[dimmed]:opacity-50"
 
 const cardClasses = "flex flex-col gap-2 rounded-card border bg-card px-4 py-3"
 
 const tickCount = 6
-
-function count(value: number): string {
-  return value.toLocaleString("en")
-}
 
 function KindSquare({ kind }: { kind: LogLevelKind }) {
   return (
@@ -361,7 +359,11 @@ function VolumeBars({
             onClick={clear}
           >
             All
-            <span className="tabular-nums">{count(total)}</span>
+            <Count
+              value={total}
+              selected={shownLevels === undefined}
+              className="ml-0"
+            />
           </Button>
           {present.map((kind) => (
             <Button
@@ -383,7 +385,11 @@ function VolumeBars({
             >
               <KindSquare kind={kind} />
               {volumeKindNames[kind]}
-              <span className="tabular-nums">{count(totals[kind])}</span>
+              <Count
+                value={totals[kind]}
+                selected={shownLevels?.includes(kind) ?? false}
+                className="ml-0"
+              />
             </Button>
           ))}
         </div>
@@ -491,15 +497,18 @@ function VolumeBars({
         aria-hidden="true"
         className="relative h-4 text-[11px] text-muted-foreground tabular-nums"
       >
-        {ticks.map((tick) => (
-          <span
-            key={tick.index}
-            className="absolute -translate-x-1/2 whitespace-nowrap"
-            style={{ left: `${(tick.index / bucketCount) * 100}%` }}
-          >
-            {tick.label}
-          </span>
-        ))}
+        {ticks.map((tick) => {
+          const { shift, edge } = tickPlacement(tick.index, bucketCount)
+          return (
+            <span
+              key={tick.index}
+              className={cn("absolute whitespace-nowrap", shift)}
+              style={edge}
+            >
+              {tick.label}
+            </span>
+          )
+        })}
       </div>
       {volume.counted_from === undefined ? null : (
         <p role="status" className="text-xs leading-4 text-muted-foreground">

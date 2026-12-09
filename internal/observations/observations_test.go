@@ -77,7 +77,7 @@ type envelopeJSON struct {
 type listJSON struct {
 	Observations []observationJSON `json:"observations"`
 	NextCursor   *string           `json:"next_cursor"`
-	Total        *int              `json:"total"`
+	TotalCount   int               `json:"total_count"`
 }
 
 func titles(l listJSON) string {
@@ -257,15 +257,21 @@ func TestTheListFiltersSortsAndPagesWhatTheReaderCanSee(t *testing.T) {
 		t.Errorf("folder = %s", got)
 	}
 	first := list("ed", "?limit=2")
-	if titles(first) != "Gamma,beta_one" || first.NextCursor == nil || first.Total != nil {
+	if titles(first) != "Gamma,beta_one" || first.NextCursor == nil || first.TotalCount != 3 {
 		t.Fatalf("first page = %+v", first)
 	}
-	if second := list("ed", "?limit=2&cursor="+*first.NextCursor); titles(second) != "Alpha 100%" || second.NextCursor != nil {
+	if second := list("ed", "?limit=2&cursor="+*first.NextCursor); titles(second) != "Alpha 100%" || second.NextCursor != nil || second.TotalCount != 3 {
 		t.Errorf("second page = %+v", second)
 	}
 	paged := list("ed", "?limit=1&offset=1&sort=title")
-	if titles(paged) != "beta_one" || paged.Total == nil || *paged.Total != 3 {
+	if titles(paged) != "beta_one" || paged.TotalCount != 3 || paged.NextCursor != nil {
 		t.Errorf("offset page = %+v", paged)
+	}
+	if middle := list("ed", "?limit=1&offset=1"); titles(middle) != "beta_one" || middle.NextCursor == nil || middle.TotalCount != 3 {
+		t.Errorf("an offset page in the default order continues with a cursor: %+v", middle)
+	}
+	if narrowed := list("ed", "?limit=250&state=resolved"); narrowed.TotalCount != len(narrowed.Observations) {
+		t.Errorf("the count follows the filter: %+v", narrowed)
 	}
 	if lone := list("ed", "?limit=1&sort=title"); lone.NextCursor != nil {
 		t.Errorf("a cursor is only given in the default order: %+v", lone)
@@ -279,7 +285,7 @@ func TestTheListFiltersSortsAndPagesWhatTheReaderCanSee(t *testing.T) {
 		"?sort=size":                     "sort must be updated, created or title",
 		"?order=up":                      "order must be asc or desc",
 		"?offset=-1":                     "offset must be an integer from 0 to 100000",
-		"?offset=1&cursor=abc":           "cursor and offset cannot be used together",
+		"?offset=1&cursor=abc":           "use cursor or offset, not both",
 		"?cursor=!!":                     "cursor is not valid",
 		"?cursor=" + *first.NextCursor + "&sort=title": "a cursor needs the default order, most recently changed first; page with an offset to sort another way",
 		"?limit=0": "",

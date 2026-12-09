@@ -27,6 +27,7 @@ import {
   useMemo,
   useImperativeHandle,
   useRef,
+  type ReactElement,
   type ReactNode,
   type Ref,
 } from "react"
@@ -42,7 +43,7 @@ import {
 } from "./cell-keys"
 import { DetailRenderContext, DetailRow, detailRowEstimate } from "./detail-row"
 import { drawnRows } from "./grid-dom"
-import { gridLayout } from "./layout"
+import { columnSizing, gridLayout, pagerHeight } from "./layout"
 import { gridLines, type GridLine } from "./lines"
 import {
   NarrowRow,
@@ -54,7 +55,9 @@ import {
 import { gridTheme } from "./theme"
 import { TruncatedText } from "./truncated-text"
 import { useFillHeight } from "./use-fill-height"
+import { useOverflowCue } from "./use-overflow-cue"
 import { useRemeasureRows } from "./use-remeasure-rows"
+import { useRowsMeasured } from "./use-rows-measured"
 import { useWidth } from "./use-width"
 
 const modules = [
@@ -78,6 +81,7 @@ export type DataGridColumn<T> = {
   sortable?: boolean
   autoHeight?: boolean
   action?: boolean
+  status?: boolean
   headerCell?: () => ReactNode
   hideBelow?: number
 }
@@ -159,12 +163,16 @@ function SortHeader({
     return (
       <span
         className={cn(
-          "w-full truncate",
-          align === "right" && "text-right",
+          "flex w-full min-w-0 items-center",
+          align === "right" && "justify-end text-right",
           hidden && "sr-only"
         )}
       >
-        {headerCell?.() ?? displayName}
+        {headerCell === undefined ? (
+          <span className="truncate">{displayName}</span>
+        ) : (
+          headerCell()
+        )}
       </span>
     )
   }
@@ -187,6 +195,11 @@ function SortHeader({
     </button>
   )
 }
+
+const controlFocusClass =
+  "[&_.ag-cell-focus:has(:focus-visible)]:border-transparent! [&_.ag-cell-focus:has(:focus-visible)]:shadow-none! [&_.ag-cell-focus:has(:focus-visible)]:outline-none!"
+const pinnedCueClass =
+  "data-overflowing:[&_.ag-styled-root]:[--ag-pinned-column-border:1px_solid_var(--border)]!"
 
 const highlightClass = "bg-selection!"
 const selectedClass = "row-selected"
@@ -228,6 +241,7 @@ export function DataGrid<T>({
   fullWidthRow,
   busy = false,
   focusAfterRemoving = null,
+  pager,
   ref,
   className,
 }: {
@@ -251,6 +265,7 @@ export function DataGrid<T>({
   fullWidthRow?: FullWidthRows<T>
   busy?: boolean
   focusAfterRemoving?: DataGridRemoval | null
+  pager?: ReactElement
   ref?: Ref<HTMLDivElement | null>
   className?: string
 }) {
@@ -363,7 +378,11 @@ export function DataGrid<T>({
   const renderDetail = detail?.render as
     ((row: unknown) => ReactNode) | undefined
   const layout = gridLayout(rows.length)
-  const height = useFillHeight(containerRef, layout === "normal")
+  const height = useFillHeight(
+    containerRef,
+    layout === "normal",
+    pager === undefined ? 0 : pagerHeight
+  )
   const rowHeight = compact ? 32 : 40
   const headerHeight = compact ? 32 : 36
 
@@ -390,12 +409,7 @@ export function DataGrid<T>({
         ...(narrow
           ? { flex: 1, minWidth: 1 }
           : {
-              ...(column.width === undefined
-                ? { flex: column.flex ?? 1 }
-                : { width: column.width }),
-              ...(column.minWidth === undefined
-                ? {}
-                : { minWidth: column.minWidth }),
+              ...columnSizing(column),
               ...(column.autoHeight === undefined
                 ? {}
                 : { autoHeight: column.autoHeight }),
@@ -411,11 +425,18 @@ export function DataGrid<T>({
     revealRef.current = revealRowId
     layoutRef.current = layout
   })
-  useRemeasureRows(
+  const sizesRowsToContent =
+    !narrow &&
+    !hasDetail &&
+    fullWidthRow === undefined &&
+    !showsEmpty &&
+    allColumns.some((column) => column.autoHeight === true)
+  const remeasure = useRemeasureRows(containerRef, apiRef, sizesRowsToContent)
+  const measured = useRowsMeasured(
     containerRef,
-    apiRef,
-    !narrow && !hasDetail && fullWidthRow === undefined && !showsEmpty
+    sizesRowsToContent && rows.length > 0
   )
+  const updateOverflowCue = useOverflowCue(containerRef)
   const reveal = useCallback(() => {
     const id = revealRef.current
     const api = apiRef.current
@@ -520,7 +541,14 @@ export function DataGrid<T>({
   const onRowDataUpdated = useCallback(() => {
     restoreAnchor()
     focusNeighbourOfRemoved()
-  }, [restoreAnchor, focusNeighbourOfRemoved])
+    remeasure()
+    updateOverflowCue()
+  }, [restoreAnchor, focusNeighbourOfRemoved, remeasure, updateOverflowCue])
+  const onFirstDataRendered = useCallback(() => {
+    reveal()
+    remeasure()
+    updateOverflowCue()
+  }, [reveal, remeasure, updateOverflowCue])
 
   const labelGrid = useCallback(() => {
     const grid = containerRef.current?.querySelector("[role=grid]")
@@ -545,7 +573,7 @@ export function DataGrid<T>({
 
   if (showsEmpty) return <>{empty}</>
 
-  return (
+  const grid = (
     <div
       ref={containerRef}
       data-layout={narrow ? "narrow" : "wide"}
@@ -554,6 +582,9 @@ export function DataGrid<T>({
       aria-busy={busy || undefined}
       className={cn(
         "w-full text-[13px] outline-none [&_.ag-cell-auto-height]:flex! [&_.ag-cell-auto-height]:items-center! [&_.ag-cell-auto-height>.ag-cell-wrapper]:w-full [&_.row-selected]:bg-selection!",
+        controlFocusClass,
+        pinnedCueClass,
+        !measured && "invisible",
         bare &&
           "[&_.ag-root-wrapper]:rounded-none! [&_.ag-root-wrapper]:border-0! [&_.ag-styled-root]:[--ag-background-color:transparent]! [&_.ag-styled-root]:[--ag-chrome-background-color:transparent]! [&_.ag-styled-root]:[--ag-header-background-color:transparent]!",
         className
@@ -593,12 +624,23 @@ export function DataGrid<T>({
             processRowPostCreate={processRowPostCreate}
             onCellMouseOver={onCellMouseOver}
             onGridReady={onGridReady}
-            onFirstDataRendered={reveal}
+            onFirstDataRendered={onFirstDataRendered}
+            onGridSizeChanged={updateOverflowCue}
+            onColumnResized={updateOverflowCue}
+            onDisplayedColumnsChanged={updateOverflowCue}
             onBodyScroll={anchorFirstRow}
             onRowDataUpdated={onRowDataUpdated}
           />
         </NarrowRowsContext>
       </DetailRenderContext>
+    </div>
+  )
+
+  if (pager === undefined) return grid
+  return (
+    <div className="flex w-full flex-col">
+      {grid}
+      <div className="pt-2">{pager}</div>
     </div>
   )
 }

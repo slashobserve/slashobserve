@@ -183,7 +183,6 @@ export function EvidenceActions({
           render={
             <Button
               ref={trigger}
-              variant="ghost"
               size="icon-xs"
               aria-label={`Evidence actions: ${item.label} ${item.title}`}
               className="ml-auto text-muted-foreground"

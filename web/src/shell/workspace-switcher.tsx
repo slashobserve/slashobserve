@@ -100,7 +100,7 @@ export function WorkspaceSwitcher({
         side="bottom"
         align="start"
         aria-label="Workspaces"
-        className="w-[272px] rounded-card p-1"
+        className="w-[272px]"
       >
         <WorkspaceList
           workspaces={shown.workspaces}

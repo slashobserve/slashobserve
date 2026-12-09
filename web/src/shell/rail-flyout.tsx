@@ -15,7 +15,7 @@ export const railItemClass =
   "relative grid size-9 place-items-center rounded-control border border-transparent text-muted-foreground no-underline outline-none hover:bg-nav-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-border aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground data-[popup-open]:border-border data-[popup-open]:bg-nav-active data-[popup-open]:text-foreground"
 
 export const railFlyoutItemClass =
-  "flex h-8 items-center justify-between gap-2 rounded-control px-2 text-[13px] text-foreground no-underline outline-none data-[highlighted]:bg-muted"
+  "h-8 justify-between px-2 text-foreground no-underline"
 
 export const railFlyoutLabelClass =
   "px-2 pt-2 pb-1 text-xs font-normal text-muted-foreground"
@@ -79,10 +79,9 @@ export function RailFlyout({
       <DropdownMenuContent
         side="right"
         align="start"
-        sideOffset={6}
         alignOffset={-14}
         aria-label={menuLabel}
-        className="w-[248px] rounded-card p-1"
+        className="w-[248px]"
       >
         {children}
       </DropdownMenuContent>

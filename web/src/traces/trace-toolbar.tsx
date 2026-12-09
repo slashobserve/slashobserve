@@ -149,7 +149,6 @@ export function TraceToolbar({ searchRef, ...props }: TraceToolbarProps) {
             </span>
             <Button
               type="button"
-              variant="ghost"
               size="icon-xs"
               aria-label="Previous match"
               disabled={props.matchCount === 0}
@@ -159,7 +158,6 @@ export function TraceToolbar({ searchRef, ...props }: TraceToolbarProps) {
             </Button>
             <Button
               type="button"
-              variant="ghost"
               size="icon-xs"
               aria-label="Next match"
               disabled={props.matchCount === 0}

@@ -126,7 +126,6 @@ function FilterButton({
   if (query === null) return null
   return (
     <Button
-      variant="ghost"
       size="icon-xs"
       aria-label={label}
       title={label}

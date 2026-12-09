@@ -10,6 +10,11 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+} from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -17,11 +22,14 @@ import { languageReference } from "@/datasources/sources"
 import { labelValuesQuery } from "@/panel-editor/queries"
 
 import { hasQueryText, type TraceFormSearch, type TraceSearch } from "./search"
-import { parseDuration } from "./search-query"
+import { minExceedsMax, parseDuration } from "./search-query"
 import { queryLabel, traceFilterLabels } from "./trace-filters"
 
 const durationProblem = "Use a number and a unit, like 250ms or 1.5s."
+const orderProblem = "Max must not be shorter than min."
 const maxNameLength = 200
+const anyServiceText = "Any service"
+const anySpanText = "Any span name"
 const maxQueryLength = 8000
 
 function optional(text: string): string | undefined {
@@ -65,15 +73,10 @@ function TextField({
         placeholder={placeholder}
         maxLength={maxNameLength}
         disabled={disabled}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? `${id}-problem` : undefined}
+        {...invalidProps(`${id}-problem`, problem ?? null)}
         onChange={(event) => onChange(event.target.value)}
       />
-      {problem ? (
-        <p id={`${id}-problem`} className="text-xs text-destructive">
-          {problem}
-        </p>
-      ) : null}
+      {problem ? <FieldError id={`${id}-problem`}>{problem}</FieldError> : null}
     </div>
   )
 }
@@ -127,6 +130,7 @@ function ServiceCombobox({
           id={id}
           maxLength={maxNameLength}
           disabled={disabled}
+          placeholder={anyServiceText}
           showClear
           clearLabel={`Clear ${traceFilterLabels.service.toLowerCase()}`}
           className="w-full"
@@ -183,8 +187,12 @@ export function TraceSearchForm({
       ? durationProblem
       : null
   const maxProblem =
-    checked && !queryReplacesFields && durationInvalid(max)
-      ? durationProblem
+    checked && !queryReplacesFields
+      ? durationInvalid(max)
+        ? durationProblem
+        : minExceedsMax(min, max)
+          ? orderProblem
+          : null
       : null
 
   function edited<Value>(set: (next: Value) => void) {
@@ -203,7 +211,14 @@ export function TraceSearchForm({
       onSubmit({ q: optional(q) })
       return
     }
-    if (durationInvalid(min) || durationInvalid(max)) return
+    if (
+      durationInvalid(min) ||
+      durationInvalid(max) ||
+      minExceedsMax(min, max)
+    ) {
+      focusFirstInvalid(event.currentTarget)
+      return
+    }
     onSubmit({
       service: optional(service),
       span: optional(span),
@@ -240,6 +255,7 @@ export function TraceSearchForm({
             label={traceFilterLabels.service}
             value={service}
             onChange={edited(setService)}
+            placeholder={anyServiceText}
             disabled={queryReplacesFields}
           />
         )}
@@ -248,6 +264,7 @@ export function TraceSearchForm({
           label={traceFilterLabels.span}
           value={span}
           onChange={edited(setSpan)}
+          placeholder={anySpanText}
           disabled={queryReplacesFields}
         />
         <TextField

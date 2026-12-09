@@ -54,6 +54,7 @@ import {
   durationField,
   jaegerSearchFor,
   keepSelectionSearch,
+  minExceedsMax,
   parseDuration,
   traceForm,
   traceQLAttribute,
@@ -65,7 +66,6 @@ import {
 } from "./search-query"
 import { traceFilterChips } from "./trace-filters"
 import {
-  lineCountText,
   logsBodyHeight,
   logsDatasourceFor,
   matchNote,
@@ -236,6 +236,17 @@ describe("trace queries", () => {
     ["10", null],
   ])("parses the duration %s", (text, ns) => {
     expect(parseDuration(text)).toBe(ns)
+  })
+
+  it.each([
+    ["2s", "250ms", true],
+    ["250ms", "2s", false],
+    ["1s", "1000ms", false],
+    ["", "1s", false],
+    ["2s", "", false],
+    ["2s", "x", false],
+  ])("compares the bounds %s and %s", (min, max, exceeds) => {
+    expect(minExceedsMax(min, max)).toBe(exceeds)
   })
 
   it.each([
@@ -831,10 +842,14 @@ describe("trace stats and notes", () => {
   })
 
   it("explains an empty or cut search", () => {
-    expect(noTracesText(false, "the last hour")).toBe(
+    expect(noTracesText(false, "in the last hour")).toBe(
       "No traces match in the last hour."
     )
-    expect(noTracesText(true, "the last hour")).toMatch(
+    expect(noTracesText(false, "yesterday")).toBe("No traces match yesterday.")
+    expect(noTracesText(false, "so far today")).toBe(
+      "No traces match so far today."
+    )
+    expect(noTracesText(true, "in the last hour")).toMatch(
       /^Tempo stopped searching/
     )
     expect(partialNote([row({ start: null })], "UTC")).toBeNull()
@@ -1073,11 +1088,6 @@ describe("logs of a trace", () => {
   })
 
   it("words counts, times and sizes", () => {
-    expect([
-      lineCountText(1, false),
-      lineCountText(1200, false),
-      lineCountText(500, true),
-    ]).toEqual(["1 line", "1,200 lines", "500+ lines"])
     expect(previewTime(null)).toBe("-")
     expect(previewTime(Date.UTC(2026, 0, 1, 0, 0, 7, 45))).toBe("07.045")
     expect(opensLogsPage("loki")).toBe(true)

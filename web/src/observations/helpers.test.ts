@@ -58,9 +58,8 @@ import {
 } from "./errors"
 import {
   defaultView,
-  filtersApplied,
+  emptyReason,
   pageCountOf,
-  pageRange,
   searchOf,
   sortValue,
   validateObservationsSearch,
@@ -241,7 +240,7 @@ describe("the observations list address", () => {
         sort: "title",
         order: "asc",
         page: "3",
-        size: "50",
+        page_size: "100",
         new: "1",
       })
     ).toEqual({
@@ -251,7 +250,7 @@ describe("the observations list address", () => {
       sort: "title",
       order: undefined,
       page: 3,
-      size: 50,
+      page_size: 100,
       new: "1",
     })
     expect(
@@ -261,7 +260,7 @@ describe("the observations list address", () => {
         sort: "bad",
         order: "asc",
         page: 1.5,
-        size: 20,
+        page_size: 20,
       })
     ).toEqual({
       state: undefined,
@@ -270,7 +269,7 @@ describe("the observations list address", () => {
       sort: undefined,
       order: "asc",
       page: undefined,
-      size: undefined,
+      page_size: undefined,
       new: undefined,
     })
     expect(validateObservationsSearch({ page: "5001" }).page).toBeUndefined()
@@ -286,7 +285,7 @@ describe("the observations list address", () => {
       sort: "created" as const,
       order: "asc" as const,
       page: 2,
-      size: 100 as const,
+      size: 250 as const,
     }
     expect(viewOf(searchOf(view, false))).toEqual(view)
     expect(searchOf(defaultView, true)).toEqual({ new: "1" })
@@ -294,19 +293,19 @@ describe("the observations list address", () => {
   })
 
   it.each([
-    [defaultView, false],
-    [{ ...defaultView, state: "all" as const }, true],
-    [{ ...defaultView, q: "x" }, true],
-    [{ ...defaultView, mine: true }, true],
-  ])("knows when filters apply to %o", (view, applied) => {
-    expect(filtersApplied(view)).toBe(applied)
+    [defaultView, "none"],
+    [{ ...defaultView, state: "all" as const }, "none"],
+    [{ ...defaultView, state: "resolved" as const }, "resolved"],
+    [{ ...defaultView, q: "x" }, "search"],
+    [{ ...defaultView, mine: true }, "search"],
+    [{ ...defaultView, state: "resolved" as const, q: "x" }, "search"],
+  ])("names why %o is empty", (view, reason) => {
+    expect(emptyReason(view)).toBe(reason)
   })
 
-  it("counts pages and the rows shown", () => {
-    expect(pageCountOf(0, 20)).toBe(1)
-    expect(pageCountOf(41, 20)).toBe(3)
-    expect(pageRange(1, 20, 0)).toEqual({ first: 0, last: 0 })
-    expect(pageRange(3, 20, 45)).toEqual({ first: 41, last: 45 })
+  it("counts pages", () => {
+    expect(pageCountOf(0, 50)).toBe(1)
+    expect(pageCountOf(101, 50)).toBe(3)
     expect(sortValue(defaultView)).toBe("updated:desc")
   })
 })

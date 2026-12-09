@@ -30,6 +30,7 @@ describe("the dashboard list address", () => {
         kind: "query_failed",
         sort: "name",
         page: "3",
+        page_size: "100",
       })
     ).toEqual({
       q: "shop",
@@ -40,6 +41,7 @@ describe("the dashboard list address", () => {
       kind: "query_failed",
       sort: "name",
       page: 3,
+      page_size: 100,
     })
   })
 
@@ -54,6 +56,9 @@ describe("the dashboard list address", () => {
     ["kind", "broken"],
     ["sort", "random"],
     ["page", "1"],
+    ["page_size", "20"],
+    ["page_size", "50"],
+    ["page_size", "500"],
     ["page", "0"],
   ])("drops %s=%j", (key, value) => {
     expect(validateListSearch({ [key]: value })).toEqual(validateListSearch({}))

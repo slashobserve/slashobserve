@@ -218,6 +218,21 @@ describe("axisFormat", () => {
   it("uses the caller's decimals when given", () => {
     expect(axisFormat([1, 2], undefined, 2)(1)).toBe("1.00")
   })
+
+  it("keeps three significant digits on edges that are not round", () => {
+    const edges = [0.001992541, 0.5073604122, 1.01272828, 1.51809615]
+    const format = axisFormat(edges, "s")
+    expect(edges.map(format)).toEqual(["2 ms", "507 ms", "1.01 s", "1.52 s"])
+  })
+
+  it("adds decimals back when fewer would print two ticks alike", () => {
+    const ticks = [100.1, 100.2, 100.3]
+    expect(ticks.map(axisFormat(ticks, undefined))).toEqual([
+      "100.1",
+      "100.2",
+      "100.3",
+    ])
+  })
 })
 
 describe("unitLabel", () => {

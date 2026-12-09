@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import {
   ChevronDownIcon,
+  FileInputIcon,
   LayoutDashboardIcon,
   LoaderCircleIcon,
   SparklesIcon,
@@ -76,6 +77,10 @@ export function CreateDashboardMenu() {
             <LayoutDashboardIcon aria-hidden="true" />
             Blank dashboard
           </DropdownMenuItem>
+          <DropdownMenuLinkItem render={<Link to="/import" />}>
+            <FileInputIcon aria-hidden="true" />
+            Import from Grafana
+          </DropdownMenuLinkItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <BlankDashboardDialog

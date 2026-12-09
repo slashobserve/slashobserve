@@ -93,8 +93,7 @@ function OpenSaved({
       )}
       <Button
         type="button"
-        variant="ghost"
-        size="xs"
+        size="icon-xs"
         aria-label="Close the saved search"
         onClick={onClose}
       >

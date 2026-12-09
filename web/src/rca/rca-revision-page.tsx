@@ -20,13 +20,23 @@ const useStoredSnapshot: UseSnapshot = (snapshotId) =>
     select: (snapshot) => snapshot.data,
   })
 
-function BackToObservation({ observationId }: { observationId: string }) {
+function BackToObservation({
+  observationId,
+  className,
+}: {
+  observationId: string
+  className?: string
+}) {
   return (
     <Link
       to="/o/$observationId"
       params={{ observationId }}
       search={{ rca: "1" }}
-      className={cn(buttonVariants({ variant: "outline" }), "self-start")}
+      className={cn(
+        buttonVariants({ variant: "outline" }),
+        "self-start",
+        className
+      )}
     >
       <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
       Back to the observation
@@ -39,9 +49,12 @@ function RevisionNotFound({ observationId }: { observationId: string }) {
     <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
       <h1 className="text-2xl font-semibold">Revision not found</h1>
       <p className="text-sm text-muted-foreground">
-        This revision was withdrawn, or you cannot see it
+        This revision was withdrawn, or you cannot see it.
       </p>
-      <BackToObservation observationId={observationId} />
+      <BackToObservation
+        observationId={observationId}
+        className="self-center"
+      />
     </div>
   )
 }

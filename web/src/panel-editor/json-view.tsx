@@ -179,12 +179,6 @@ export function JsonView({
         The draft panel as it will be saved in the ObserveSpec. Edits here
         update the editor.
       </p>
-      <JsonEditor
-        value={text}
-        onChange={edit}
-        readOnly={readOnly}
-        ariaLabel="Panel JSON"
-      />
       {invalid ? (
         <ul aria-live="polite" className="flex flex-col gap-1">
           {rows.map((row, index) => (
@@ -212,6 +206,12 @@ export function JsonView({
           ) : null}
         </ul>
       ) : null}
+      <JsonEditor
+        value={text}
+        onChange={edit}
+        readOnly={readOnly}
+        ariaLabel="Panel JSON"
+      />
       <AlertDialog
         open={asking}
         onOpenChange={(open) => {
@@ -227,7 +227,7 @@ export function JsonView({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction onClick={discard}>
+            <AlertDialogAction variant="destructive" onClick={discard}>
               Discard JSON edits
             </AlertDialogAction>
           </AlertDialogFooter>

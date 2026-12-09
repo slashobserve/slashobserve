@@ -17,6 +17,7 @@ import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel, type StatusTone } from "@/components/status-label"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -107,7 +108,6 @@ function RowMenu({
         render={
           <Button
             ref={trigger}
-            variant="ghost"
             size="icon-sm"
             className="narrow:size-11"
             aria-label={`More for ${workspace.name}`}
@@ -190,11 +190,7 @@ function workspaceColumns(
               /w/{workspace.slug}
             </span>
           </span>
-          {workspace.first ? (
-            <span className="rounded-chip bg-secondary px-1.5 text-xs whitespace-nowrap text-muted-foreground">
-              First workspace
-            </span>
-          ) : null}
+          {workspace.first ? <Badge>First workspace</Badge> : null}
         </span>
       ),
     },
@@ -271,7 +267,7 @@ export function ManageWorkspacesPage({ from }: { from: string | undefined }) {
     <>
       <PageHeader
         title="Workspaces"
-        description="Every workspace on this server. Each keeps its own dashboards, datasources, keys, people and audit log. Only install Admins see this page."
+        about="Each workspace keeps its own dashboards, datasources, keys, people and audit log. Only install Admins see this page."
         actions={<CreateWorkspaceButton />}
       />
       <DataGrid

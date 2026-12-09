@@ -65,5 +65,6 @@ export function grafanaProblemText(error: unknown): string {
   if (error.code === "secret_key_missing") {
     return "Set SLASHOBSERVE_SECRET_KEY on the server and restart."
   }
+  if (error.code === "unexpected_response") return loadProblemText(error)
   return error.message
 }

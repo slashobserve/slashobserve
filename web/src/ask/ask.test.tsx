@@ -161,6 +161,66 @@ describe("InputModeToggle", () => {
   })
 })
 
+describe("InputModeToggle with a blocked mode", () => {
+  const labels = { ask: "Ask", builder: "Builder", code: "Code" }
+
+  it("skips the blocked mode, says why and reports a click", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const onChosen = vi.fn()
+    render(
+      <InputModeToggle
+        mode="code"
+        modes={["builder", "code", "ask"]}
+        labels={labels}
+        agentAvailable
+        blocked={{ builder: "The builder cannot show this query." }}
+        onChange={onChange}
+        onChosen={onChosen}
+      />
+    )
+    const builder = screen.getByRole("radio", { name: "Builder" })
+    expect(builder).toHaveAttribute("aria-disabled", "true")
+    expect(builder).toHaveAccessibleDescription(
+      "The builder cannot show this query."
+    )
+    await user.click(builder)
+    expect(onChange).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("radio", { name: "Ask" }))
+    expect(onChange).toHaveBeenLastCalledWith("ask")
+    expect(onChosen).toHaveBeenCalledTimes(1)
+
+    screen.getByRole("radio", { name: "Code" }).focus()
+    await user.keyboard("{ArrowLeft}")
+    expect(onChange).toHaveBeenLastCalledWith("ask")
+  })
+})
+
+describe("InputModeToggle when the shown mode is not the stored one", () => {
+  const labels = { ask: "Ask", builder: "Builder", code: "Code" }
+
+  it("reports a click on the shown mode so the choice can be stored", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const onChosen = vi.fn()
+    render(
+      <InputModeToggle
+        mode="code"
+        modes={["builder", "code", "ask"]}
+        labels={labels}
+        agentAvailable
+        blocked={{ builder: "The builder cannot show this query." }}
+        onChange={onChange}
+        onChosen={onChosen}
+      />
+    )
+    await user.click(screen.getByRole("radio", { name: "Code" }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("code")
+    expect(onChosen).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("draft failures", () => {
   it.each([
     [new DOMException("stop", "AbortError"), { kind: "aborted" }],

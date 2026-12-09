@@ -1,6 +1,6 @@
 import * as z from "zod/mini"
 
-import { ApiError, problemText, toApiError } from "@/api/errors"
+import { ApiError, problemText, sentence, toApiError } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
 import { componentSchemas } from "@/api/schema.zod.gen"
 
@@ -64,10 +64,14 @@ export function previewFailure(error: unknown): Failure {
       return { message: TOO_LARGE_MESSAGE, retry: false }
     }
     if (error.status === 422 && serverTextCodes.has(error.code)) {
-      return { message: error.message, retry: false }
+      return { message: sentence(error.message), retry: false }
     }
     if (error.status === 422 && error.code === "invalid_mapping") {
-      return { message: error.message, retry: false, resetMapping: true }
+      return {
+        message: sentence(error.message),
+        retry: false,
+        resetMapping: true,
+      }
     }
   }
   return {

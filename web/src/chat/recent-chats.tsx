@@ -63,7 +63,10 @@ export function RecentChats() {
   if (query.data !== undefined && chats.length === 0) return null
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
+    <section
+      aria-labelledby={headingId}
+      className="-ml-3 flex flex-col gap-0.5 narrow:ml-0"
+    >
       <div className="flex items-center px-3 narrow:px-0">
         <h2 id={headingId} className="flex-1 text-[13px] font-medium">
           Your recent chats

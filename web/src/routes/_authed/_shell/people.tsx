@@ -23,7 +23,7 @@ function PeoplePage() {
     <RoleGate min="admin">
       <PageHeader
         title="People"
-        description="Everyone who has signed in, and the people invited with a role for their first sign-in. Your identity provider still decides who can sign in."
+        about="Your identity provider still decides who can sign in. An invite only sets the role for a first sign-in."
         actions={<InviteButton />}
       />
       <div className="mb-4">

@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react"
+import { useMemo, type ReactElement, type ReactNode } from "react"
 
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import type { PanelDataResponse, WireFrame } from "@/dashboards/queries"
@@ -35,10 +35,12 @@ export function PlainTable({
   frame,
   note = untimedNote,
   renderCell,
+  pager,
 }: {
   frame: WireFrame
   note?: string
   renderCell?: (field: string, value: unknown, type: string) => ReactNode
+  pager?: ReactElement
 }) {
   const rows = useMemo(
     () =>
@@ -81,6 +83,7 @@ export function PlainTable({
         rows={rows}
         columns={columns}
         rowId={rowId}
+        {...(pager === undefined ? {} : { pager })}
       />
     </div>
   )

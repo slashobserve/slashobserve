@@ -433,7 +433,7 @@ describe("ask spots", () => {
   })
 
   it("names a spot from its panel and anchor", () => {
-    expect(askChips("", null)).toEqual([
+    expect(askChips("", null, "UTC")).toEqual([
       { id: "panel", label: "Untitled panel, whole panel" },
     ])
     const series = anchor({
@@ -442,15 +442,15 @@ describe("ask spots", () => {
       shown: "12 ms",
       window: { from: "2026-12-04T10:00:00Z", to: "2026-12-04T11:00:00Z" },
     })
-    const chips = askChips("Latency", series)
+    const chips = askChips("Latency", series, "UTC")
     expect(chips.map((chip) => chip.id)).toEqual([
       "panel",
       "anchor",
       "shown",
       "window",
     ])
-    expect(spotLabel("Latency", series)).toMatch(/^Latency · /)
-    expect(pinName("Latency", null)).toBe(
+    expect(spotLabel("Latency", series, "UTC")).toMatch(/^Latency · /)
+    expect(pinName("Latency", null, "UTC")).toBe(
       "Your question on Latency, whole panel"
     )
   })

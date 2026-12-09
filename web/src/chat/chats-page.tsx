@@ -4,6 +4,7 @@ import { MessageSquareIcon, PinIcon, SearchIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { EmptyState } from "@/components/empty-state"
 import { FilterToolbar } from "@/components/filter-toolbar"
 import { LoadProblem } from "@/components/load-problem"
@@ -38,9 +39,6 @@ const pageSize = 30
 const searchDelayMs = 300
 const skeletonRows = 3
 const anyDashboard = "any"
-const mineSubtitle = "Only you and Admins can see your chats."
-const everyoneSubtitle =
-  "Everyone's chats with Observe Agent. Only admins see this view."
 
 const scopeButtonClass =
   "h-6 rounded-[4px] border border-transparent px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground narrow:h-11"
@@ -77,7 +75,11 @@ export function ChatsPage({ search, onSearch }: Props) {
     <>
       <PageHeader
         title="Chats"
-        description={everyone ? everyoneSubtitle : mineSubtitle}
+        about={
+          everyone
+            ? "Everyone's chats. Only Admins see this view."
+            : "Only you and Admins can see your chats."
+        }
         actions={newChat}
       />
       <FilterToolbar
@@ -275,12 +277,12 @@ function ChatTitle({
             className="size-3.5 flex-none text-muted-foreground"
           />
         ) : null}
-        <span className="truncate">{chat.title}</span>
+        <TruncatedText>{chat.title}</TruncatedText>
       </Link>
       {everyone ? (
-        <span className="truncate text-xs text-muted-foreground">
+        <TruncatedText className="text-xs text-muted-foreground">
           {chat.owner.name}
-        </span>
+        </TruncatedText>
       ) : null}
     </div>
   )
@@ -320,9 +322,9 @@ function ChatTable({
         minWidth: 160,
         flex: 2,
         cell: (chat) => (
-          <span className="block max-w-[240px] truncate text-muted-foreground">
+          <TruncatedText className="block max-w-[240px] text-muted-foreground">
             {subjectLabel(chat) ?? noSubjectLabel}
-          </span>
+          </TruncatedText>
         ),
       },
       {

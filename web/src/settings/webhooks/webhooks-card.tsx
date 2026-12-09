@@ -315,7 +315,6 @@ export function WebhooksCard({
               <DropdownMenuTrigger
                 render={
                   <Button
-                    variant="outline"
                     size="icon-sm"
                     className="narrow:size-11"
                     aria-label={`More for ${webhook.name}`}

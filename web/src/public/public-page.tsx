@@ -161,9 +161,7 @@ export function PublicPage({
               />
             )}
             <Button
-              variant="outline"
               size="icon"
-              className="size-[30px]"
               aria-label="Refresh now"
               onClick={() =>
                 void queryClient.invalidateQueries({
@@ -274,10 +272,7 @@ function PublicRefreshPicker({
         if (next !== null) onChange(next)
       }}
     >
-      <SelectTrigger
-        aria-label={`Auto-refresh: ${label}`}
-        className="min-w-16 data-[size=default]:h-[30px]"
-      >
+      <SelectTrigger aria-label={`Auto-refresh: ${label}`} className="min-w-16">
         <TimerIcon aria-hidden="true" className="text-muted-foreground" />
         <SelectValue />
       </SelectTrigger>

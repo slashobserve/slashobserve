@@ -678,8 +678,6 @@ export default function PanelEditor({
                     </div>
                     <Button
                       variant="outline"
-                      size="sm"
-                      className="text-xs"
                       aria-expanded={metricsOpen}
                       onClick={() => setMetricsOpen((open) => !open)}
                     >
@@ -709,11 +707,9 @@ export default function PanelEditor({
                       <MetricsBrowser
                         datasourceUid={activeDatasource.uid}
                         datasourceType={activeDatasource.type}
-                        onInsert={(text) => {
+                        onInsert={(plan) => {
                           if (!locked) {
-                            editorRefs.current[activeQuery]?.insertAtCursor(
-                              text
-                            )
+                            editorRefs.current[activeQuery]?.editAtCursor(plan)
                           }
                         }}
                       />

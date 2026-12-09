@@ -25,9 +25,6 @@ const studioTabs: readonly { value: StudioTab; label: string }[] = [
   { value: "accounts", label: "Service accounts" },
 ]
 
-const triggerClass =
-  "h-7 flex-none rounded-control px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:bg-muted data-active:text-foreground dark:data-active:border-transparent dark:data-active:bg-muted"
-
 type Props = {
   tab: StudioTab
   onTabChange: (tab: StudioTab) => void
@@ -103,7 +100,7 @@ export function AgentsPage({
     <>
       <PageHeader
         title="Agent Studio"
-        description="Saved agents watch your services and write what they find into observations. Each one acts as its owner and reads only what the owner can."
+        about="Each saved agent acts as its owner and reads only what its owner can."
         actions={
           tab === "saved" ? (
             <NewAgentLink />
@@ -123,16 +120,9 @@ export function AgentsPage({
         onValueChange={(next: StudioTab) => onTabChange(next)}
         className="gap-4"
       >
-        <TabsList
-          aria-label="Agent Studio"
-          className="h-auto gap-1 bg-transparent p-0"
-        >
+        <TabsList variant="filled" aria-label="Agent Studio">
           {studioTabs.map((item) => (
-            <TabsTrigger
-              key={item.value}
-              value={item.value}
-              className={triggerClass}
-            >
+            <TabsTrigger key={item.value} value={item.value}>
               {item.label}
             </TabsTrigger>
           ))}

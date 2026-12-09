@@ -2,11 +2,10 @@ import { useId, useState } from "react"
 import { Link } from "@tanstack/react-router"
 
 import { StatusLabel } from "@/components/status-label"
-import { Badge } from "@/components/ui/badge"
+import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { importedFilter } from "@/health/health-labels"
 import { isOneOf } from "@/lib/parse"
-import { cn } from "@/lib/utils"
 
 import { BlockList } from "./block-list"
 import {
@@ -21,9 +20,6 @@ import {
 } from "./report"
 
 const filterIds = reportFilters.map((item) => item.id)
-
-const triggerClass =
-  "h-7 flex-none gap-1.5 rounded-control px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:bg-muted data-active:text-foreground dark:data-active:border-transparent dark:data-active:bg-muted"
 
 type Props = {
   report: ImportReport
@@ -64,24 +60,16 @@ export function ReportCard({ report, imported, busy }: Props) {
           <TabsList
             activateOnFocus
             aria-label="Filter panels"
-            className="h-auto max-w-full justify-start gap-1 overflow-x-auto bg-transparent p-0"
+            className="max-w-full flex-wrap narrow:h-auto"
           >
             {reportFilters.map((item) => (
               <TabsTrigger
                 key={item.id}
                 value={item.id}
-                className={triggerClass}
+                className="narrow:min-h-10"
               >
-                {item.label}{" "}
-                <Badge
-                  variant={counts[item.id] === 0 ? "outline" : "secondary"}
-                  className={cn(
-                    "tabular-nums",
-                    counts[item.id] === 0 && "text-muted-foreground"
-                  )}
-                >
-                  {counts[item.id]}
-                </Badge>
+                {item.label}
+                <Count value={counts[item.id]} selected />
               </TabsTrigger>
             ))}
           </TabsList>
@@ -139,7 +127,7 @@ export function ReportCard({ report, imported, busy }: Props) {
         </TabsContent>
       </Tabs>
       {hasBlocks ? (
-        <div className="border-b px-3.5 py-3">
+        <div className="border-b px-3.5 py-3 last:border-b-0">
           <button
             type="button"
             aria-expanded={showBlocks}

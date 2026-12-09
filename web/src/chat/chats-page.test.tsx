@@ -82,9 +82,6 @@ describe("ChatsPage", () => {
     expect(screen.getByText("Checkout")).toBeInTheDocument()
     expect(screen.getByText("No dashboard or observation")).toBeInTheDocument()
     expect(screen.getByText("2 chats.")).toBeInTheDocument()
-    expect(
-      screen.getByText("Only you and Admins can see your chats.")
-    ).toBeVisible()
     expect(screen.queryByRole("group", { name: "Whose chats" })).toBeNull()
     expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
       limit: "30",
@@ -99,7 +96,10 @@ describe("ChatsPage", () => {
     })
 
     expect(await screen.findByText("Grace")).toBeInTheDocument()
-    expect(screen.getByText(/Only admins see this view/)).toBeVisible()
+    expect(screen.getByRole("button", { name: "Everyone" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
     expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
       q: "slow",
       dashboard_id: uuid,

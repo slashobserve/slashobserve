@@ -120,6 +120,7 @@ type ListFilter struct {
 
 type Listing struct {
 	Observations []Observation
+	NextCursor   string
 	Total        int
 }
 

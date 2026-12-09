@@ -7,14 +7,14 @@ import { useWidth } from "@/components/data-grid/use-width"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { Pager } from "@/components/pager"
+import { defaultPageSize, offsetPageState, type PageSize } from "@/lib/paging"
 import { createFieldResolver } from "@/panels/field-config"
 
 import { downloadCsv, formattedCell, framesToTable } from "./csv"
 import { dataColumnWidth, fitColumnWidths } from "./data-columns"
 import type { InspectTarget } from "./inspect-pane"
 import { savePanelPng } from "./png"
-
-const shownRows = 500
 
 type DataRow = { id: string; values: readonly string[] }
 
@@ -53,13 +53,21 @@ export function DataTab({
     () => (frames ? framesToTable(frames, format) : undefined),
     [frames, format]
   )
-  const rows = useMemo(
-    () =>
-      (table?.rows ?? [])
-        .slice(0, shownRows)
-        .map((values, index): DataRow => ({ id: String(index), values })),
-    [table]
+  const [paging, setPaging] = useState<{ page: number; size: PageSize }>({
+    page: 1,
+    size: defaultPageSize,
+  })
+  const total = table?.rows.length ?? 0
+  const page = Math.min(
+    paging.page,
+    Math.max(1, Math.ceil(total / paging.size))
   )
+  const rows = useMemo(() => {
+    const first = (page - 1) * paging.size
+    return (table?.rows ?? [])
+      .slice(first, first + paging.size)
+      .map((values, index): DataRow => ({ id: String(first + index), values }))
+  }, [table, page, paging.size])
   const gridRef = useRef<HTMLDivElement>(null)
   const available = useWidth(gridRef, (table?.columns.length ?? 0) > 0)
   const columns = useMemo(() => {
@@ -116,9 +124,7 @@ export function DataTab({
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        {table.rows.length > shownRows
-          ? `The first ${shownRows} of ${table.rows.length} rows, after the panel's transforms. The CSV has every row.`
-          : `${table.rows.length === 1 ? "1 row" : `${table.rows.length} rows`}, after the panel's transforms.`}
+        {`${table.rows.length === 1 ? "1 row" : `${table.rows.length} rows`}, after the panel's transforms.`}
       </p>
       {table.columns.length > 0 ? (
         <div ref={gridRef}>
@@ -127,6 +133,18 @@ export function DataTab({
             rows={rows}
             columns={columns}
             rowId={dataRowId}
+            pager={
+              <Pager
+                state={offsetPageState({ page, pageSize: paging.size, total })}
+                noun="rows"
+                qualifier=""
+                navigation={{
+                  kind: "buttons",
+                  onPage: (next) => setPaging({ ...paging, page: next }),
+                  onPageSize: (size) => setPaging({ page: 1, size }),
+                }}
+              />
+            }
             compact
             className="tabular-nums [&_.ag-styled-root]:[--ag-scrollbar-thumb-color:var(--muted-foreground)]!"
           />

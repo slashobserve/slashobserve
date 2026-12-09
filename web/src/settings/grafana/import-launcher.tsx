@@ -7,6 +7,7 @@ import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { useDisabledReason } from "@/components/ui/disabled-reason"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
@@ -65,6 +66,10 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
     () => ({ ...prefilledMapping(datasources.data ?? []), ...changes }),
     [datasources.data, changes]
   )
+  const nothingChosen = scope === "some" && chosen.size === 0
+  const chooseReason = useDisabledReason(
+    nothingChosen ? "Tick at least one folder." : null
+  )
   const title = `Import from ${connection.name}`
   const hint = "Choose what to bring over and check the datasource matches."
 
@@ -94,7 +99,6 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
 
   const list = datasources.data
   const open = openMatches(list, picks)
-  const nothingChosen = scope === "some" && chosen.size === 0
 
   function toggle(uid: string, on: boolean) {
     setChosen((current) => {
@@ -150,12 +154,13 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
             </AlertDescription>
           </Alert>
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             disabled={nothingChosen || start.isPending}
             focusableWhenDisabled
             aria-busy={start.isPending}
             onClick={begin}
+            {...chooseReason.props}
           >
             {start.isPending ? (
               <LoaderCircleIcon
@@ -168,6 +173,7 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
           <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
+          {chooseReason.hint}
         </div>
       </div>
     </SettingsCard>
@@ -190,13 +196,14 @@ function FolderChoice({
   const legendId = useId()
   const total = folders.reduce((sum, folder) => sum + folder.dashboards, 0)
   return (
-    <fieldset
+    <div
+      role="group"
       aria-labelledby={legendId}
       className="flex flex-col gap-2 border-b px-4 py-3"
     >
-      <legend id={legendId} className="mb-1 text-[13px] font-medium">
+      <h3 id={legendId} className="mb-1 text-[13px] font-medium">
         Folders
-      </legend>
+      </h3>
       <RadioGroup
         value={scope}
         onValueChange={(next: unknown) => {
@@ -235,7 +242,7 @@ function FolderChoice({
           </ul>
         </div>
       ) : null}
-    </fieldset>
+    </div>
   )
 }
 

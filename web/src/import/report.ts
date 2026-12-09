@@ -28,12 +28,11 @@ export const reportFilters: { id: ReportFilter; label: string }[] = [
 export function filterCounts(
   report: ImportReport
 ): Record<ReportFilter, number> {
-  const { total, imported, partial, placeholder } = report.counts
   return {
-    attention: total - imported,
-    partial,
-    placeholder,
-    all: total,
+    attention: filterLines(report, "attention").length,
+    partial: filterLines(report, "partial").length,
+    placeholder: filterLines(report, "placeholder").length,
+    all: filterLines(report, "all").length,
   }
 }
 
@@ -70,20 +69,22 @@ export function statusLabel(status: Status): {
   }
 }
 
+function showsStatus(filter: ReportFilter, status: Status): boolean {
+  switch (filter) {
+    case "attention":
+      return status !== "imported"
+    case "partial":
+      return status === "partial"
+    case "placeholder":
+      return status === "placeholder"
+    case "all":
+      return true
+  }
+}
+
 function panelLines(report: ImportReport, filter: ReportFilter): ReportLine[] {
   return report.panels
-    .filter((panel) => {
-      switch (filter) {
-        case "attention":
-          return panel.status !== "imported"
-        case "partial":
-          return panel.status === "partial"
-        case "placeholder":
-          return panel.status === "placeholder"
-        case "all":
-          return true
-      }
-    })
+    .filter((panel) => showsStatus(filter, panel.status))
     .map((panel) => {
       const type =
         panel.status === "placeholder" ? panel.source_type : panel.type
@@ -100,16 +101,18 @@ function panelLines(report: ImportReport, filter: ReportFilter): ReportLine[] {
 }
 
 function noteLines(report: ImportReport, filter: ReportFilter): ReportLine[] {
-  if (filter !== "attention" && filter !== "all") return []
-  return report.notes.map((note, index) => ({
-    key: `note:${index}`,
-    kind: "note",
-    title: note.subject,
-    subtitle: null,
-    status: note.status,
-    reasons: [note.reason],
-    paths: note.paths.join(", "),
-  }))
+  return report.notes
+    .map((note, index) => ({ note, index }))
+    .filter(({ note }) => showsStatus(filter, note.status))
+    .map(({ note, index }) => ({
+      key: `note:${index}`,
+      kind: "note",
+      title: note.subject,
+      subtitle: null,
+      status: note.status,
+      reasons: [note.reason],
+      paths: note.paths.join(", "),
+    }))
 }
 
 export function filterLines(

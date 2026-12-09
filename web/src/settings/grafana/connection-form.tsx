@@ -1,6 +1,11 @@
 import { useId, useState, type SubmitEvent, type RefObject } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+} from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
@@ -54,7 +59,10 @@ export function ConnectionForm({
     event.preventDefault()
     const found = connectionProblems(values, stored)
     setProblems(found)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      focusFirstInvalid(event.currentTarget)
+      return
+    }
     onSubmit(trimConnection(values))
   }
 
@@ -87,17 +95,14 @@ export function ConnectionForm({
               }
               className={cn("narrow:h-11", field.key !== "name" && "font-mono")}
               value={values[field.key]}
-              aria-invalid={problem !== undefined}
-              aria-describedby={problem === undefined ? undefined : errorId}
+              {...invalidProps(errorId, problem ?? null)}
               onChange={(event) => {
                 const next = event.target.value
                 setValues((current) => ({ ...current, [field.key]: next }))
               }}
             />
             {problem === undefined ? null : (
-              <p id={errorId} className="text-xs text-destructive">
-                {problem}
-              </p>
+              <FieldError id={errorId}>{problem}</FieldError>
             )}
           </div>
         )

@@ -28,6 +28,9 @@ const maxLegendLength = 200
 const validText =
   "Syntax is valid. The preview runs the query. Errors show under the line that has them."
 
+const emptyText =
+  "This query is empty. The draft cannot be saved until it has one."
+
 function hasCoarsePointer() {
   return window.matchMedia("(pointer: coarse)").matches
 }
@@ -77,6 +80,8 @@ function Diagnostics({
   lint: LintResult | null
   query: string
 }) {
+  if (query.trim() === "")
+    return <p className="text-muted-foreground">{emptyText}</p>
   const current = currentLint(lint, query)
   if (current?.status === "unavailable") {
     return <p className="text-muted-foreground">{current.message}</p>
@@ -97,7 +102,6 @@ function Diagnostics({
       </ul>
     )
   }
-  if (query.trim() === "") return null
   return (
     <p className="flex items-center gap-1.5 text-muted-foreground">
       <CheckIcon
@@ -140,7 +144,7 @@ export function QueryRow({
     () => ({
       focusAt: (from) => editor.current?.focusAt(from),
       closeCompletions: () => editor.current?.closeCompletions(),
-      insertAtCursor: (text) => editor.current?.insertAtCursor(text),
+      editAtCursor: (plan) => editor.current?.editAtCursor(plan),
     }),
     []
   )
@@ -164,7 +168,7 @@ export function QueryRow({
       aria-label={`Query ${refName}`}
       className="flex flex-col gap-1.5"
     >
-      <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
         <span className="font-medium">Query {refName}</span>
         <DatasourceSelect
           compact
@@ -181,7 +185,6 @@ export function QueryRow({
           ) : null}
           {canRemove ? (
             <Button
-              variant="ghost"
               size="icon-xs"
               aria-label={`Remove query ${refName}`}
               onClick={onRemove}

@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router"
 import { MenuIcon } from "lucide-react"
 
 import { Wordmark } from "@/components/brand/wordmark"
+import { Button } from "@/components/ui/button"
 import { PhoneSourceTitle } from "@/datasources/source-menu"
 import { useRouteSource } from "@/datasources/use-sources"
 
@@ -13,9 +14,6 @@ import { useRouteHasPhoneHeader } from "./phone-header"
 import { phoneTitle } from "./phone-title"
 import { SidebarSheet } from "./sidebar-sheet"
 import { useWorkspaceSubtitle } from "./workspace-switcher"
-
-const iconButton =
-  "grid size-11 flex-none place-items-center rounded-control text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 
 export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -42,17 +40,16 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
     )
   return (
     <header className="sticky top-0 z-10 hidden h-14 flex-none items-center gap-0.5 border-b bg-background px-1 narrow:flex">
-      <button
+      <Button
         ref={menuRef}
-        type="button"
+        size="icon-touch"
         aria-label="Menu"
         aria-haspopup="dialog"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(true)}
-        className={iconButton}
       >
         <MenuIcon aria-hidden="true" className="size-5" />
-      </button>
+      </Button>
       <SidebarSheet
         open={menuOpen}
         onOpenChange={setMenuOpen}
@@ -86,10 +83,7 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
         )}
       </div>
       <PaletteButton variant="phone" />
-      <InboxBell
-        className={`${iconButton} [&_svg]:size-5`}
-        badgeClassName="top-1.5 right-1 border-background"
-      />
+      <InboxBell size="icon-touch" className="[&_svg]:size-5" />
     </header>
   )
 }

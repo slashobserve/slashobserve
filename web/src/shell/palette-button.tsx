@@ -1,5 +1,6 @@
 import { SearchIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { modChordLabel } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 
@@ -16,6 +17,17 @@ const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-ring"
 export function PaletteButton(props: Props) {
   const setOpen = usePaletteStore((state) => state.setOpen)
   const onNavigate = props.variant === "sidebar" ? props.onNavigate : undefined
+  if (props.variant === "phone")
+    return (
+      <Button
+        size="icon-touch"
+        aria-label={label}
+        aria-keyshortcuts="Meta+K Control+K"
+        onClick={() => setOpen(true)}
+      >
+        <SearchIcon aria-hidden="true" className="size-5" strokeWidth={2} />
+      </Button>
+    )
   return (
     <button
       type="button"
@@ -28,8 +40,6 @@ export function PaletteButton(props: Props) {
       className={cn(
         "text-muted-foreground hover:text-foreground",
         focusRing,
-        props.variant === "phone" &&
-          "grid size-11 flex-none place-items-center rounded-control text-foreground hover:bg-muted",
         props.variant === "rail" &&
           "grid size-9 place-items-center rounded-control border border-transparent hover:bg-nav-active",
         props.variant === "sidebar" &&
@@ -40,7 +50,6 @@ export function PaletteButton(props: Props) {
         aria-hidden="true"
         className={cn(
           "flex-none",
-          props.variant === "phone" && "size-5",
           props.variant === "rail" && "size-4",
           props.variant === "sidebar" && "size-3.5"
         )}

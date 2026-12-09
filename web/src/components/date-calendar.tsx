@@ -40,7 +40,6 @@ export function DateCalendar({ initial, selection, onPick }: Props) {
       <div className="flex items-center justify-between">
         <Button
           type="button"
-          variant="ghost"
           size="icon-sm"
           aria-label="Previous month"
           onClick={() => setShown(shiftMonth(shown.year, shown.month, -1))}
@@ -52,7 +51,6 @@ export function DateCalendar({ initial, selection, onPick }: Props) {
         </span>
         <Button
           type="button"
-          variant="ghost"
           size="icon-sm"
           aria-label="Next month"
           onClick={() => setShown(shiftMonth(shown.year, shown.month, 1))}

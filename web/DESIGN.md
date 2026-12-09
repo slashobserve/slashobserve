@@ -155,8 +155,9 @@ typography:
 rounded:
   xs: 6px
   sm: 10px
+  segment: 8px
   tile: 11px
-  item: 12px
+  item: 11px
   md: 16px
   full: 9999px
 spacing:
@@ -242,7 +243,7 @@ components:
   tab-active:
     backgroundColor: "{colors.surface-muted}"
     textColor: "{colors.on-surface}"
-    rounded: "{rounded.xs}"
+    rounded: "{rounded.sm}"
     height: "28px"
   mention:
     backgroundColor: "{colors.primary-container}"
@@ -252,12 +253,20 @@ components:
   selection:
     backgroundColor: "{colors.primary-container}"
     textColor: "{colors.on-surface}"
+  count:
+    backgroundColor: "{colors.surface-muted}"
+    textColor: "{colors.on-surface-muted}"
+    typography: "{typography.label-xs}"
+    rounded: "{rounded.full}"
+    height: "18px"
+    padding: "0 5px"
   unread-badge:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
     typography: "{typography.label-xs}"
     rounded: "{rounded.full}"
     height: "18px"
+    padding: "0 5px"
   agent-builtin:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
@@ -416,12 +425,20 @@ components:
   selection-dark:
     backgroundColor: "{colors.primary-container-dark}"
     textColor: "{colors.on-surface-dark}"
+  count-dark:
+    backgroundColor: "{colors.surface-muted-dark}"
+    textColor: "{colors.on-surface-muted-dark}"
+    typography: "{typography.label-xs}"
+    rounded: "{rounded.full}"
+    height: "18px"
+    padding: "0 5px"
   unread-badge-dark:
     backgroundColor: "{colors.primary-dark}"
     textColor: "{colors.on-primary-dark}"
     typography: "{typography.label-xs}"
     rounded: "{rounded.full}"
     height: "18px"
+    padding: "0 5px"
   agent-builtin-dark:
     backgroundColor: "{colors.primary-dark}"
     textColor: "{colors.on-primary-dark}"
@@ -699,16 +716,18 @@ A 4px base. The spacing scale is 4, 8, 12, 16, 24, 32.
 - **Gutters.** The page gutter is `gutter` (24px), and `gutter-phone` (16px) under 900px. The top bar, the page title and the content share that left edge. Inside cards and panels the gutter is `gutter-card` (16px).
 - **Widths.** App pages fill the content width, as the dashboards list does. Home and the chat pages centre a `container-reading` (720px) column. The side panel is always `side-panel` (384px).
 - **Shell.** A grey sidebar (`rail`, 248px) and a white page. The page has a top bar with the breadcrumb on the left and page actions on the right.
-- **Control heights.** 32px for page actions, 28px inside cards and panels, 24px for dense icon buttons, 44px for touch targets on phones.
+- **Page title.** Every page's title sits in one place: the top row, after its parent links, in 14px semibold (`topRowTitleClass`), never repeated as a heading in the content. `PageHeader` puts it there and keeps an `sr-only` `h1`, visible only on a phone when the phone bar does not already show it. The title carries no tag or badge, such as a query language; the sidebar shows those.
+- **Page header.** A page has a title and its actions, and no intro paragraph under the title. `PageHeader` takes no description, so a page cannot add one back. The docs explain the feature; the page shows the data. State the page needs, such as a count or a status, goes in a `Count` or a status label beside the title, the actions or the filter row. Context a person must know before acting, such as who can see the page or that nothing runs until they confirm, goes in one or two sentences in `PageHeader`'s `about`, an info button beside the title that opens on hover, focus or tap; never a description of what the feature is.
+- **Control heights.** 32px for page actions, 28px inside cards and panels, 24px for dense icon buttons, 44px for touch targets on phones. Controls that share a row share one height: the time range, zone and refresh pickers, the health button, Add annotation, Pin, Share, Activity and More in a dashboard toolbar are all 32px, and their text sits on one line. A select inside a panel editor card, such as the datasource select of a query, is 28px.
 
 Breakpoints:
 
-| Width                       | What changes                                                                                                                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1192px of content and wider | The chat page docks its evidence rail as the side panel: the 760px chat column, the page gutters and the 384px side panel fit side by side, which takes a 1440px window with the sidebar open. Narrower, evidence stays inline under each answer |
-| Under 1200px                | The sidebar folds to an icon rail (`rail-collapsed`, 52px)                                                                                                                                                                                       |
-| Under 1100px                | The side panel and margin comments drop below the content. Inbox shows the list alone                                                                                                                                                            |
-| Under 900px                 | The sidebar becomes a top bar. Stat tiles go two across, panels go full width, floating notes sit under their chart. The chat page opens evidence in the phone evidence sheet, from a citation chip or an "Evidence N" button                    |
+| Width                       | What changes                                                                                                                                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1192px of content and wider | The chat page docks its evidence rail as the side panel: the 760px chat column, the page gutters and the 384px side panel fit side by side, which takes a 1440px window with the sidebar open. Narrower, evidence stays inline under each answer and **Evidence** in the top bar opens the same tabs in the side panel |
+| Under 1200px                | The sidebar folds to an icon rail (`rail-collapsed`, 52px)                                                                                                                                                                                                                                                             |
+| Under 1100px                | The side panel and margin comments drop below the content. Inbox shows the list alone                                                                                                                                                                                                                                  |
+| Under 900px                 | The sidebar becomes a top bar. Stat tiles go two across, panels go full width, floating notes sit under their chart. The chat page opens evidence in the phone evidence sheet, from a citation chip or an "Evidence N" button                                                                                          |
 
 No page scrolls sideways at 390px. Tables scroll inside their own container.
 
@@ -720,19 +739,23 @@ Emphasis uses a stronger border: a selected panel or the active composer takes a
 
 ## Shapes
 
-| Token  | Value | CSS               | Use                                                                   |
-| ------ | ----- | ----------------- | --------------------------------------------------------------------- |
-| `xs`   | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions, the active segment of a toggle |
-| `sm`   | 10px  | `rounded-control` | Buttons, inputs, navigation items                                     |
-| `tile` | 11px  | `rounded-tile`    | The Observe Agent mark tile                                           |
-| `item` | 12px  | `rounded-md`      | Items inside a menu or list                                           |
-| `md`   | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                              |
-| `full` | round | `rounded-full`    | People and agent avatars, counts, switches, status dots               |
+| Token     | Value | CSS               | Use                                                                       |
+| --------- | ----- | ----------------- | ------------------------------------------------------------------------- |
+| `xs`      | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions                                     |
+| `sm`      | 10px  | `rounded-control` | Buttons, inputs, navigation items, the track of a segmented control       |
+| `segment` | 8px   | `rounded-segment` | The items of a segmented control: the control radius less its 2px padding |
+| `tile`    | 11px  | `rounded-tile`    | The Observe Agent mark tile                                               |
+| `item`    | 11px  | `rounded-item`    | Items inside a popup: the card radius less its border and padding         |
+| `md`      | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                                  |
+| `full`    | round | `rounded-full`    | People and agent avatars, counts, switches, status dots                   |
 
 Every corner but `full` is a squircle: continuous curvature (`corner-shape: squircle`), so the curve starts gently instead of meeting the edge at a point.
 `src/index.css` applies it to every element with a `rounded-*` class except `rounded-full`, so a component takes it from its radius class and never sets it by hand.
 A browser without `corner-shape` draws the same radius as a plain round corner.
 Corners a panel draws from its Spec, such as a canvas element's radius, keep the round shape the Spec asks for.
+
+Nested rounded shapes are concentric: the inner radius is the outer radius minus the inset between them, so the gap looks even all round.
+A segmented control is a 10px track with 2px padding around 8px items, a popup is a 16px card with 11px items inside its border and padding, and a shape never keeps the outer radius when it sits inside another.
 
 Round means an author (a person or an agent) or a count. A 10px squircle means a control. Do not mix them.
 A dashed 1.5px border means "suggested, not saved yet". A solid border means saved.
@@ -741,7 +764,8 @@ A dashed 1.5px border means "suggested, not saved yet". A solid border means sav
 
 Motion is rare and always has a reason: feedback, showing where something came from, making a state change legible, or bridging a change that would otherwise jump.
 Nothing opened by a key moves, and nothing a person sees a hundred times a day moves.
-Hover may change opacity only, in 120ms or less.
+Hover may change opacity only, in 120ms or less; a hover background appears at once.
+A press scales an icon-only button to 0.96, and sinks a labelled button 1px, in 100ms with `--ease-out`.
 
 There are two curves and two speeds.
 `--ease-out` is `cubic-bezier(0.23, 1, 0.32, 1)` and pairs with `--duration-fast`, 150ms, for things that appear.
@@ -759,17 +783,76 @@ No shadows, no bounce.
 
 ## Components
 
-- **Buttons.** Three types. `button-primary` is the one main action of a page or a card. `button-outline` is every other action. `button-ghost` is for quiet actions in toolbars and rows. `button-danger` is an outline button with error-coloured text. Page actions sit in the top bar on the right.
+- **Buttons.** Three types. `button-primary` is the one main action of a page or a card. `button-outline` is every other action. `button-ghost` is for quiet actions in toolbars and rows. `button-danger` is an outline button with error-coloured text. Page actions sit in the top bar on the right. Actions side by side share one type: Add to dashboard and Add to observation are both `button-outline`, and so are Columns and the line drawer's actions.
+- **Icon-only buttons.** A button that shows only an icon is a `Button` with an `icon` size (`icon` 32px, `icon-sm` 28px, `icon-xs` 24px, `icon-touch` 44px on a phone), which is borderless and unfilled at rest, so it takes no variant.
+  - It shows the `muted` background on hover and on keyboard focus, keeps the solid 2px `ring-ring` focus ring, and presses to `scale(0.96)`.
+  - A pressed toggle or an open menu keeps the `muted` fill and never a border.
+  - It carries the shared tooltip with its label. Its size follows the row it sits in: 32px beside page actions, 28px in a card or a panel, 24px in dense rows.
+  - Where a label collapses to an icon the button becomes a 32px square like its neighbours and loses its border and fill the same way.
+  - A copy button swaps its icon for a check with a short fade and scale. Only the send button keeps an accent fill, through `variant="default"`.
 - **Composer.** One composer everywhere. Plain text is a comment, typing @ picks an agent and starts a run. It always sends with `send-button`, a 28px square accent button with an arrow. When replying, the quoted message sits above the text.
+  - Chips, and the selects in the chip row, are all 24px high.
+  - The one-line field, the @ button and the send button share one height and one centre line, so a one-line placeholder sits level with both.
+  - Nothing in the footer breaks across lines. When the recipient, model and send button do not fit, the footer wraps and the model and send button take the next line.
 - **Avatars and agent marks.** `avatar-*` for people, `agent-builtin` for Observe Agent, `agent-outside` for connected agents. Sizes are 20, 24 and 32. A byline names the person behind an agent: "Observe Agent for Priya", "Ishan (via Claude Code)".
 - **Mentions.** `mention` is the soft accent with accent text, for people and agents alike.
 - **Selection.** A selected chart range or highlighted sentence takes `selection` with an accent edge. A small toolbar appears beside it: Comment, Ask @observe, Snapshot.
 - **Suggestions.** A change proposed by an agent or a person appears in place with a dashed border and two buttons, Keep (primary) and Discard (outline).
 - **Cards and panels.** `card` for content, `card-inset` for code and diffs, `side-panel` for the discussion or an editor beside the page.
-- **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent.
+- **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent. A tab list that does not fit its column wraps onto a second line instead of scrolling out of sight. Logs, Traces and Metrics share one input-mode switch, `InputModeToggle`: icon and word for Builder, the query language and Write a query; a mode that cannot be used says why.
+  - `Tabs` (`src/components/ui/tabs.tsx`) has three looks: `segmented` (the default) for switching a view in place, `line` for a tab list that heads a panel, and `filled` for a row of page tabs with no track.
+  - A segmented control is a `muted` track, 28px high (32px beside the query field, 44px on a phone), with 2px padding and `rounded-control`.
+  - Its items fill the track's height exactly, so the gap above and below is equal, and are `rounded-segment`.
+  - The active item is `background` (`input` at 30% in dark), and nothing in a segmented control transitions or moves.
+  - A `Count` in a tab takes its space from the trigger's gap, never its own margin, and in a segmented control it takes the `surface` fill and `border` edge on every item, because the track is also `surface-muted`.
+  - The two hand-made radio groups, `InputModeToggle` and `EditorViewSwitch`, keep their radio semantics and share the same classes (`src/components/ui/segmented.ts`).
 - **Unread.** An accent dot before the item and `unread-badge` for a count.
-- **Status.** `status-success`, `status-warning` and `status-error`, always with an icon and a word.
-- **Charts.** Lines 1.6px in `chart-series-*`, gridlines in `chart-gridline`, legends in mono `label-sm`.
+- **Chips.** One component, `Badge` (`src/components/ui/badge.tsx`), for every static label on a thing: a run kind, a state, a visibility, a language, an environment note. It is 24px high with a 1px transparent border, `rounded-chip`, 6px side padding, 12px text at weight 500 on a 16px line, and never wraps. It is `inline-flex items-center` with no vertical padding, so the 16px line sits 3px from the inner top and bottom, a whole-pixel offset that keeps the text centred on the box. A chip that is not a `Badge` is one that acts, such as a filter chip, a citation chip or a mention.
+  - The variants are `muted` (the default), `accent` for things in progress or added, `ok`, `warning` and `critical` for status with an icon and a word, and `outline` for a label that needs an edge.
+  - An icon inside is 12px and takes the text colour.
+  - A chip that carries a longer value (an environment variable name, an id) takes `h-auto min-h-6` and keeps its text centred, never a fixed height with padding.
+  - A chip in a dense list row, such as the inbox reason, is `h-5 text-[11px] leading-4`: its 16px line sits 1px from the inner top and bottom. A text size passed to a `Badge` removes its line height, so the line height goes after it.
+  - An evidence citation, the label beside a figure and the button that opens it, is 16px high, 11px mono, from `citeChipClass` and `citeButtonClass` in `src/components/cite-chip.ts`. It is `inline-flex items-center` on a 16px line, never an inline span that takes its height from the font.
+- **Counts.** One component, `Count` (`src/components/ui/count.tsx`), for every count of things: tabs, filter chips, buttons, headings and facets. It is 18px high and at least 18px wide, round, `label-xs` with tabular figures on a 16px line so the digits sit centred on the box, and never wraps.
+  - The tone `neutral` (`count`) is for totals: `surface-muted` fill and `on-surface-muted` text. Inside a selected tab, chip or toggle, whose own fill is also `surface-muted`, it takes the `surface` fill and a `border` edge so it keeps its shape.
+  - The tone `unread` (`unread-badge`) is for things waiting on the person.
+  - Inline, it follows its label with a 6px gap and is centred on the label's line.
+  - As an overlay on an icon button, it sits above and to the right of the icon, its bottom-left corner 4px inside the icon's top-right corner and not the button's, so the glyph stays readable at two digits, behind a 2px ring in the `surface` colour, and it caps at `99+`.
+  - Filter tabs show `0` so the set of filters never shifts. Unread and overlay counts hide at zero. A heading count hides at zero and the empty state speaks instead. One column never mixes `0` and `None`.
+  - A measurement stays text: "71,996" lines, "N views in 30 days", "6 of 8". Numbers over 999 take thousands separators through `countText`. Pins on a canvas mark an author and are not counts.
+- **Status.** `status-success`, `status-warning` and `status-error`, always with an icon and a word. The icon and the text share a baseline, so a status label lines up with the text beside it. A message that wraps keeps its icon on the first line, and one longer than its cell ends in an ellipsis.
+- **Popups.** Select, Combobox, DropdownMenu and Popover share `src/components/ui/popup.ts`.
+  - The popup is a card: 1px `border`, `rounded-card`, `popover` fill, no shadow, opened 4px from its trigger (`sideOffset`).
+  - A list popup has 4px of padding and a 2px gap between items, so a selected or highlighted fill never touches the one below it. A Popover holds free-form content, so it keeps its own 10px padding and no item gap.
+  - An item is 28px tall with `rounded-item` (11px, concentric with the 16px card), 13px text matching the trigger, and the `accent` fill for the highlighted item. A checked item shows a check at the right and no fill of its own.
+  - An open sub-trigger keeps its fill only while its submenu is open, and the submenu closes when another item is highlighted, so one item is filled at a time.
+  - A destructive item takes `text-destructive` and a soft destructive fill.
+  - Motion is a fade plus a scale from 0.96, on opacity and transform only, under `motion-safe:`.
+- **Selects.** A select is never an empty box. `SelectValue` shows its `placeholder`, which names the choice ("Choose a datasource") and defaults to "Select an option", or the absent label when none is a valid answer. A choice whose missing value means a real default shows that option (Graph style shows Area). The trigger truncates a long label with an ellipsis, and a trigger that shares a row with another shrinks (`min-w-0`) while the other sizes to its content. The popup is at least as wide as the trigger and grows to its longest option, up to 32rem; an option that is still cut gets a title with its full text.
+- **Empty states.** One component, `EmptyState` (`src/components/empty-state.tsx`): a 13px medium title, a muted paragraph of at most 44ch, an optional action and an optional docs link, centred. Inside a page with no card of its own it takes `framed` for the card border. A time range in a sentence goes through `rangePhrase`, which carries its own preposition ("in the last hour", "so far today", "yesterday"), so write "No lines {phrase}." and never put "in" before it. A filter that is the only thing set (a state tab) never says "match these filters" and never offers Clear filters; it names what is empty ("No resolved observations yet.").
+- **Bulk actions.** The bar for a selection replaces the list summary in the filter row, so choosing a row never moves the rows below it.
+- **Settings rows.** Every row is at least 44px, so a copy button or a pill does not change the rhythm of a card. A row whose value is a block of content top-aligns its label (`block`). A settings card never shrinks inside a scrolling sheet, and a section description is capped at 600px so a two-button action stays beside it.
+- **Unit inputs.** A unit sits inside the field, in `UnitInput` (`src/components/ui/unit-input.tsx`): an input group with the unit as a no-wrap addon, `prefix` before the number and `suffix` after it. Never a loose span beside an input. The unit leaves the label: "For", not "For (minutes)".
+- **Field errors.** The message sits under its field in `FieldError` (`text-xs text-destructive`, `role="alert"`), and the field takes `invalidProps(id, message)`: `aria-invalid` for the error ring and `aria-describedby` for the message. The error clears the moment the value is valid. On submit, `focusFirstInvalid` moves focus to the first invalid field.
+- **Field states.** Focus on an input, textarea, checkbox, radio or switch is one solid 2px `ring-ring`; the border does not change colour with it. An invalid field takes a `destructive` border and a faint `destructive` ring, and keeps the `ring-ring` focus ring while it has focus. A field never transitions its colours.
+- **Disabled with a reason.** A disabled action says why. `useDisabledReason(reason)` returns the `aria-describedby` and `title` props for the control and a muted `hint` to place beside it; a `null` reason adds nothing. A control that cannot act in a toolbar, such as the Sort select under live tail, says why in its tooltip. In a menu the label stays short and the reason sits on a second muted line under it, at most 14rem wide.
+- **Alerts.** An inline notice is `Alert` (`src/components/ui/alert.tsx`): a 1px border, `rounded-card`, `card` fill, 14px text, an optional `AlertTitle` in medium weight over its `AlertDescription`. `variant="destructive"` is for a problem and colours both lines `destructive`; the default is for a note. An `AlertAction` pins one button to the top right. It has no icon, so the words and the colour carry it.
+- **Toasts and skeletons.** A toast is `sonner`'s, styled in `src/components/ui/sonner.tsx` as a popup: `popover` fill, 1px `border`, `rounded-card`, no shadow. A `Skeleton` stands in for data on its way: `rounded-control`, a faint `foreground` fill, an opacity pulse under `motion-safe:`.
+- **Drop targets.** A card that takes a dragged file shows a dashed `ring` border and a faint `ring` tint while a file is over the page, and its prompt reads "Drop to preview".
+- **Disclosures.** A native `details` hides its marker and draws `ChevronRight`, rotated 90 degrees when open, as a block toggle does.
+- **Search fields.** An input without a visible label has a placeholder naming it, and an optional filter says what empty means ("Any service").
+- **Times.** A time a person reads is written on the clock of the dashboard's zone (a panel's own zone wins), never in UTC or as ISO unless that is the zone chosen. `shownTime`, `shownTimeSpan` and `shownZone` (`src/lib/shown-time.ts`) do it for any label, chip or caption, and a zone is named only when it is not the browser's. The time range fields show an absolute range as `YYYY-MM-DD HH:mm:ss` in that zone; ISO stays in the address.
+- **Cut crumbs.** A breadcrumb that is cut shows its full text as a title, whether the shell or the page draws it (`titleCutCrumb`).
+- **Evidence captions.** In the 384px rail the source and window take their own line under the title, so neither is cut. Inline, the title takes the row and the meta is capped at 40%.
+- **Long attributes.** A name that does not fit its cell wraps at the dots and a value wraps to two lines, then ends in an ellipsis with its full text as a title.
+- **Comboboxes.** Reaching the field selects its text, so typing replaces the shown label instead of appending to it.
+- **Tables.** Tables are `DataGrid` (`src/components/data-grid/`). Action columns pin to the right and draw a 1px `border` line only while the grid scrolls sideways, so an action never clips. A status column is never narrower than 160px. A numeric column aligns its header and its values to the right. A cell that is cut shows its full text as a title (`TruncatedText`; `lines={2}` for names that may wrap once). Rows measure their own height once the data has laid out, never at a fixed 40px. A long table fills the rest of the page but at least 60% of the viewport.
+- **Tables and paging.** Every table is a `DataGrid` with the `Pager` (`src/components/pager.tsx`) in its footer, passed as `pager`. Page sizes are 50, 100 and 250, and pages are numbered from `offset` and `total_count`; a datasource result with no exact total says "about" or "at least". A table on a route links each page through `page` and `page_size` in the address, and any other table uses buttons.
+- **Charts.** Marks keep 3:1 against their card in both themes, and the edge time labels of a strip align inward. Lines 1.6px in `chart-series-*`, gridlines in `chart-gridline`, legends in mono `label-sm`.
+- **Discard confirmations.** The Discard action of every confirmation is `button-danger` (`AlertDialogAction variant="destructive"`), whether it throws away panel edits, layout moves, JSON edits or typed text.
+- **Dialog and sheet close.** The close button is a 28px `icon-sm` Button whose centre sits on the centre of the title's first line: 10px from the top and right of a dialog, 14px in a sheet. A dialog and an alert dialog fade and grow from `scale(0.96)`; a sheet fades and slides 40px; all under `motion-safe:`.
+- **JSON errors.** A syntax error is written in the app's words with its line and column (`jsonSyntaxError`), never the browser's message, and the list sits above the editor so it stays in view.
+- **Stat tiles.** The value is `metric` (28px) in a tile up to 160px tall. In a taller tile, such as a panel in View, it grows by a fifth of the extra height up to 144px, and the sparkline under it grows with it.
 
 Dark components carry the `-dark` suffix and use the `-dark` colours.
 

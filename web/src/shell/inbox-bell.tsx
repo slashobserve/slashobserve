@@ -1,10 +1,10 @@
 import { BellIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { useInboxPanelStore } from "@/inbox/inbox-panel-store"
+import { Count } from "@/components/ui/count"
 import { useInboxCount } from "@/inbox/queries"
-import { cn } from "@/lib/utils"
 
-import { CountBadge } from "./count-badge"
 import { unreadBadge } from "./nav"
 
 function inboxBellLabel(unread: string | null): string {
@@ -12,37 +12,33 @@ function inboxBellLabel(unread: string | null): string {
 }
 
 export function InboxBell({
+  size = "icon",
   className,
-  badgeClassName,
 }: {
-  className: string
-  badgeClassName: string
+  size?: "icon" | "icon-touch"
+  className?: string
 }) {
   const open = useInboxPanelStore((state) => state.open)
   const toggle = useInboxPanelStore((state) => state.toggle)
-  const unread = unreadBadge(useInboxCount())
+  const count = useInboxCount()
+  const unread = unreadBadge(count)
   return (
-    <button
-      type="button"
+    <Button
+      size={size}
       data-inbox-bell=""
       aria-label={inboxBellLabel(unread)}
       aria-expanded={open}
       onClick={toggle}
-      className={cn("relative", className)}
+      className={className}
     >
-      <BellIcon aria-hidden="true" className="size-4" strokeWidth={1.8} />
-      {unread === null ? null : (
-        <CountBadge count={unread} className={badgeClassName} />
-      )}
-    </button>
+      <span className="relative grid">
+        <BellIcon aria-hidden="true" className="size-4" strokeWidth={1.8} />
+        <Count value={count ?? 0} tone="unread" placement="overlay" />
+      </span>
+    </Button>
   )
 }
 
 export function TopRowInboxBell() {
-  return (
-    <InboxBell
-      className="grid size-8 flex-none place-items-center rounded-control text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted narrow:hidden"
-      badgeClassName="-top-0.5 -right-1 border-background"
-    />
-  )
+  return <InboxBell className="narrow:hidden" />
 }

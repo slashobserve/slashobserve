@@ -65,7 +65,6 @@ export function ColumnFilterMenu({ onClear, ...list }: MenuProps) {
       <PopoverTrigger
         render={
           <Button
-            variant="ghost"
             size="icon-xs"
             className={active ? "text-foreground" : "text-muted-foreground"}
             aria-label={

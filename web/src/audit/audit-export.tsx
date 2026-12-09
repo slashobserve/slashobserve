@@ -78,7 +78,6 @@ export function ExportMenu({
       <DropdownMenuContent
         side="left"
         align="start"
-        sideOffset={8}
         className="w-max max-w-[calc(100vw-2rem)] min-w-64"
       >
         <DropdownMenuItem onClick={() => onExport("ndjson")}>
@@ -104,7 +103,6 @@ export function ExportNotice({
       <AlertDescription className="flex items-start justify-between gap-3">
         <p>{notice}</p>
         <Button
-          variant="ghost"
           size="icon-xs"
           aria-label="Dismiss"
           className="text-foreground"

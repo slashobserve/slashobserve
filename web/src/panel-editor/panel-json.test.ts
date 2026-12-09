@@ -6,7 +6,6 @@ import { validateSpecSchema } from "@/spec/validate"
 import { lineDiff } from "./line-diff"
 import {
   formatPanel,
-  jsonErrorLine,
   missingPanelMessage,
   parsePanelJson,
   withPanel,
@@ -148,12 +147,19 @@ describe("editing a panel as JSON", () => {
     expect(JSON.parse(formatPanel(stat))).toEqual(stat)
   })
 
-  it.each([
-    ["Unexpected token at line 3 column 2", "", 3],
-    ["Unexpected end of JSON input at position 5", "ab\ncd\nef", 2],
-    ["Bad", "", undefined],
-  ])("finds the line of %s", (message, text, line) => {
-    expect(jsonErrorLine(message, text)).toBe(line)
+  it("names the line and column of a syntax error in its own words", () => {
+    expect(parse("{\n  b: 1\n}", "s1")).toEqual({
+      ok: false,
+      issues: [
+        {
+          path: "",
+          message:
+            "Unexpected character 'b'. Expected a double-quoted property name. (column 3)",
+          scope: "panel",
+          line: 2,
+        },
+      ],
+    })
   })
 })
 

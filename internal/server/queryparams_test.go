@@ -23,7 +23,7 @@ func TestListRoutesRefuseUnknownOrInvalidQueryParameters(t *testing.T) {
 		body          string
 	}{
 		{"GET", "limit=5&offset=0&var-env=prod", 200, "ok"},
-		{"GET", "limit=0", 400, `{"code":"invalid_request","error":"query parameter \"limit\" must be an integer from 1 to 200"}`},
+		{"GET", "limit=0", 400, `{"code":"invalid_request","error":"query parameter \"limit\" must be an integer from 1 to 250"}`},
 		{"GET", "offset=-1", 400, `{"code":"invalid_request","error":"query parameter \"offset\" must be an integer from 0 to 100000"}`},
 		{"GET", "datasource=", 400, `{"code":"invalid_request","error":"query parameter \"datasource\" must be a valid value of 1 to 64 characters"}`},
 		{"GET", "limit=5;x", 400, `{"code":"invalid_request","error":"the query string is malformed; escape ; and other reserved characters in a value"}`},

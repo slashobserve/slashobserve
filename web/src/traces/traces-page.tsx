@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 
@@ -10,9 +17,11 @@ import { InputModeToggle } from "@/ask/input-mode-toggle"
 import { useAsk } from "@/ask/use-ask"
 import { useInputModeShortcut } from "@/ask/use-input-mode-shortcut"
 import { AgentMark } from "@/components/agent-mark"
-import { PageBar } from "@/components/page-bar"
+import { Pager } from "@/components/pager"
+import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
 import { StatusLabel } from "@/components/status-label"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -36,8 +45,7 @@ import {
 } from "@/lib/paging"
 import { isModEnter } from "@/lib/shortcuts"
 import { tracesLink } from "@/lib/links"
-import { lowerFirst } from "@/lib/text"
-import { describeRange } from "@/lib/time"
+import { rangePhrase } from "@/lib/time"
 import { useAfterMainQuery } from "@/lib/use-after-main-query"
 import { usePageCursors } from "@/lib/use-page-cursors"
 import { cn } from "@/lib/utils"
@@ -386,9 +394,10 @@ function TraceSearchWorkspace({
                     className="flex flex-wrap gap-1.5"
                   >
                     {chips.map((chip) => (
-                      <span
+                      <Badge
                         key={chip.key}
-                        className="inline-flex h-[22px] items-center gap-1.5 rounded-chip border bg-muted/50 px-1.5 text-xs whitespace-nowrap"
+                        variant="outline"
+                        className="gap-1.5 bg-muted/50"
                       >
                         <span className="text-muted-foreground">
                           {chip.label}
@@ -396,7 +405,7 @@ function TraceSearchWorkspace({
                         {chip.value !== "" ? (
                           <span className="font-mono">{chip.value}</span>
                         ) : null}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 ) : null}
@@ -647,37 +656,42 @@ function TraceResults({
     pageSize,
     truncated: meta.truncated,
   })
-  const pageBar = (
-    <PageBar
+  const pager = (
+    <Pager
       state={state}
       noun="traces"
       qualifier=" in range"
       {...(datasource.type === "tempo" ? { note: tempoPagingNote } : {})}
-      label="Trace pages"
       busy={results.isFetching}
-      onPage={(next) => {
-        setLost(null)
-        update({ page: next })
+      navigation={{
+        kind: "buttons",
+        onPage: (next) => {
+          setLost(null)
+          update({ page: next })
+        },
+        onPageSize: (size) =>
+          update({ size: size === defaultPageSize ? undefined : size }),
       }}
-      onPageSize={(size) =>
-        update({ size: size === defaultPageSize ? undefined : size })
-      }
     />
   )
   if (rows.length === 0) {
     return (
       <div className="flex flex-col gap-3">
         {failure}
-        <p
-          role={meta.partial ? "status" : undefined}
-          className="text-[13px] text-muted-foreground"
-        >
-          {noTracesText(
-            meta.partial,
-            lowerFirst(describeRange(range.from, range.to))
-          )}
-        </p>
-        {state.hasPrev ? pageBar : null}
+        <div role={meta.partial ? "status" : undefined}>
+          <EmptyState
+            framed
+            title={noTracesText(
+              meta.partial,
+              rangePhrase(range.from, range.to)
+            )}
+          >
+            {meta.partial
+              ? null
+              : "Widen the time range or loosen the filters."}
+          </EmptyState>
+        </div>
+        {state.hasPrev ? pager : null}
       </div>
     )
   }
@@ -736,19 +750,17 @@ function TraceResults({
           ) : null}
         </div>
       ) : null}
-      <div className="flex flex-col gap-1">
-        <SelectableTraceTable
-          key={`${scope}:${state.page}`}
-          datasource={datasource}
-          search={search}
-          update={update}
-          rows={rows}
-          p95={p95}
-          label={label}
-          fitWindow={limited && order.newest}
-        />
-        {pageBar}
-      </div>
+      <SelectableTraceTable
+        key={`${scope}:${state.page}`}
+        datasource={datasource}
+        search={search}
+        update={update}
+        rows={rows}
+        p95={p95}
+        label={label}
+        fitWindow={limited && order.newest}
+        pager={pager}
+      />
     </div>
   )
 }
@@ -796,6 +808,7 @@ function SelectableTraceTable({
   p95,
   label,
   fitWindow,
+  pager,
 }: {
   datasource: DatasourceStatus
   search: TraceSearch
@@ -804,6 +817,7 @@ function SelectableTraceTable({
   p95: number | null | undefined
   label: string
   fitWindow: boolean
+  pager: ReactElement
 }) {
   const range = searchRange(search)
   const panel = tracesPanelFor({
@@ -839,6 +853,7 @@ function SelectableTraceTable({
       p95Ms={p95}
       p95Label={label}
       fitWindow={fitWindow}
+      pager={pager}
       sortControl={sortControl}
       headerActions={
         <>

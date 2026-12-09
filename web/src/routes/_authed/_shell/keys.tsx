@@ -58,7 +58,7 @@ function KeysContent() {
     <>
       <PageHeader
         title="API keys"
-        description="Keys let Claude Code, OpenCode and the observe CLI use this server over MCP and the API."
+        about="Keys let Claude Code, OpenCode and the observe CLI use this server over MCP and the API."
         actions={
           <Button ref={createButton} onClick={openPanel}>
             <PlusIcon aria-hidden="true" />

@@ -28,6 +28,7 @@ import { isDataPanel, panelTitle, type LayoutPanel } from "@/spec"
 
 import { anchorProps, NewTabMark } from "./dashboard-links"
 import { PanelMoveHandle, PanelMoveHint } from "./edit/panel-move-handle"
+import { hiddenUnderHoverActions } from "./panel-hover-actions"
 import { panelProblem } from "./panel-problem"
 import type { SeriesCap } from "./series-cap"
 import { timeOverrideLabel } from "./time-override"
@@ -207,7 +208,12 @@ export function PanelChrome({
           )}
         </h2>
         {datasourceLabel ? (
-          <span className="min-w-0 flex-1 basis-0 truncate text-xs text-muted-foreground @max-[15rem]/panel:hidden">
+          <span
+            className={cn(
+              "min-w-0 flex-1 basis-0 truncate text-xs text-muted-foreground @max-[15rem]/panel:hidden",
+              hiddenUnderHoverActions
+            )}
+          >
             {datasourceLabel}
           </span>
         ) : null}
@@ -247,7 +253,6 @@ export function PanelChrome({
               <DropdownMenuTrigger
                 render={
                   <Button
-                    variant="ghost"
                     size="icon-xs"
                     className="text-muted-foreground"
                     aria-label={`Panel links: ${title}`}
@@ -275,7 +280,6 @@ export function PanelChrome({
               <TooltipTrigger
                 render={
                   <Button
-                    variant="ghost"
                     size="icon-xs"
                     aria-label={`About ${title}`}
                     title={grabbable ? "" : undefined}

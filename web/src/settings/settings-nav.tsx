@@ -1,4 +1,3 @@
-import { Fragment } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 
 import { RoleNote } from "@/components/role-note"
@@ -36,11 +35,17 @@ export function SettingsNav({
       className="sticky top-0 flex w-[200px] flex-none flex-col gap-0.5 narrow:hidden"
     >
       {groups.map((group, index) => (
-        <Fragment key={group.label}>
+        <div
+          key={group.label}
+          role="group"
+          aria-labelledby={`settings-group-${String(index)}`}
+          className="flex flex-col gap-0.5"
+        >
           <div
+            id={`settings-group-${String(index)}`}
             className={cn(
-              "px-2.5 pb-1 text-xs text-muted-foreground",
-              index > 0 && "pt-3"
+              "px-2.5 pb-1.5 text-xs text-muted-foreground",
+              index > 0 && "pt-4"
             )}
           >
             {group.label}
@@ -53,12 +58,12 @@ export function SettingsNav({
               hash={section.id}
               activeOptions={{ includeHash: true }}
               aria-current={section.id === selected ? "page" : undefined}
-              className="flex h-7 items-center rounded-control px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+              className="ml-2.5 flex h-7 items-center rounded-control px-2.5 text-[13px] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
               {section.label}
             </Link>
           ))}
-        </Fragment>
+        </div>
       ))}
       {member ? (
         <RoleNote className="mx-2.5 mt-3.5 items-start text-xs">

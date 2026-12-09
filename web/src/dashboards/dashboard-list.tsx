@@ -9,6 +9,7 @@ import { dashboardKeys } from "@/api/keys"
 import { DataGrid } from "@/components/data-grid/data-grid"
 import { skeletonRows } from "@/components/data-grid/skeleton-cell"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { RoleGate } from "@/components/role-gate"
 import { StatusLabel } from "@/components/status-label"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -18,6 +19,12 @@ import { foldersQuery } from "@/folders/queries"
 import { importedFilter } from "@/health/health-labels"
 import { ListHealthProvider, useListHealthLoad } from "@/health/list-health"
 import { RepairQueue } from "@/import/repair/repair-page"
+import {
+  defaultPageSize,
+  offsetPageState,
+  searchPageSize,
+  type PageSize,
+} from "@/lib/paging"
 import { roleAtLeast } from "@/lib/roles"
 import { docsPageUrl } from "@/lib/docs"
 import { cn } from "@/lib/utils"
@@ -58,15 +65,7 @@ import {
 import { BulkMoveBar } from "./bulk-move-bar"
 import { useDashboardListLive } from "./live/use-dashboards-live"
 import { ListSelectionProvider, type ListSelection } from "./list-selection"
-import { ListPagination } from "./list-pagination"
-import {
-  listOffset,
-  listPageSize,
-  pageCountOf,
-  pageOutOfRange,
-  pageRange,
-  withOffset,
-} from "./list-pages"
+import { listOffset, pageOutOfRange, withOffset } from "./list-pages"
 import { SortMenu } from "./sort-menu"
 
 const skeletonCount = 5
@@ -91,18 +90,19 @@ const skeleton = skeletonRows(skeletonCount)
 function useDashboardList(
   search: ListSearch,
   page: number,
+  pageSize: PageSize,
   excludeAudit: boolean
 ) {
   const filters = { ...toFilters(search), excludeAudit }
-  const offset = listOffset(page)
+  const offset = listOffset(page, pageSize)
   return useQuery({
-    queryKey: dashboardKeys.filtered(filters, page),
+    queryKey: dashboardKeys.filtered(filters, page, pageSize),
     queryFn: ({ signal }) =>
       api
         .GET("/dashboards", {
           params: {
             query: {
-              limit: listPageSize,
+              limit: pageSize,
               offset,
               ...(filters.q === undefined ? {} : { q: filters.q }),
               ...(filters.madeBy === undefined
@@ -152,6 +152,7 @@ function FilterRow({
   const [text, setText] = useState(search.q ?? "")
   const emitted = useRef(search.q)
   const typed = text.trim() === "" ? undefined : text.trim()
+  const repairQueue = search.kind === importedFilter
 
   useEffect(() => {
     if (search.q === emitted.current) return
@@ -170,30 +171,34 @@ function FilterRow({
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <label className="flex h-8 w-[280px] max-w-full items-center gap-2 rounded-control border bg-background px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
-        <SearchIcon
-          aria-hidden="true"
-          className="size-3.5 flex-none text-muted-foreground"
-        />
-        <span className="sr-only">Filter dashboards</span>
-        <input
-          type="text"
-          value={text}
-          autoComplete="off"
-          placeholder="Filter by title"
-          onChange={(event) => setText(clampQuery(event.target.value))}
-          className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
-        />
-      </label>
-      <MadeByMenu
-        value={search.made_by}
-        onChange={(made_by) => onSearchChange({ ...search, made_by })}
-      />
-      <DatasourceMenu
-        excludeAudit={hideAudit}
-        value={search.datasource}
-        onChange={(datasource) => onSearchChange({ ...search, datasource })}
-      />
+      {repairQueue ? null : (
+        <>
+          <label className="flex h-8 w-[280px] max-w-full items-center gap-2 rounded-control border bg-background px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
+            <SearchIcon
+              aria-hidden="true"
+              className="size-3.5 flex-none text-muted-foreground"
+            />
+            <span className="sr-only">Filter dashboards</span>
+            <input
+              type="text"
+              value={text}
+              autoComplete="off"
+              placeholder="Filter by title"
+              onChange={(event) => setText(clampQuery(event.target.value))}
+              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+          <MadeByMenu
+            value={search.made_by}
+            onChange={(made_by) => onSearchChange({ ...search, made_by })}
+          />
+          <DatasourceMenu
+            excludeAudit={hideAudit}
+            value={search.datasource}
+            onChange={(datasource) => onSearchChange({ ...search, datasource })}
+          />
+        </>
+      )}
       {folderLocked ? null : (
         <FolderMenu
           value={search.folder}
@@ -205,16 +210,18 @@ function FilterRow({
         offerImported={offerImported}
         onChange={(kind) => onSearchChange({ ...search, kind })}
       />
-      <TagsMenu
-        excludeAudit={hideAudit}
-        value={search.tag}
-        onChange={(tag) => onSearchChange({ ...search, tag })}
-      />
-      {search.kind === importedFilter ? null : (
-        <SortMenu
-          value={search.sort}
-          onChange={(sort) => onSearchChange({ ...search, sort })}
-        />
+      {repairQueue ? null : (
+        <>
+          <TagsMenu
+            excludeAudit={hideAudit}
+            value={search.tag}
+            onChange={(tag) => onSearchChange({ ...search, tag })}
+          />
+          <SortMenu
+            value={search.sort}
+            onChange={(sort) => onSearchChange({ ...search, sort })}
+          />
+        </>
       )}
       <span className="ml-auto flex items-center gap-x-2 text-xs text-muted-foreground">
         <span role="status" className="flex items-center gap-x-2">
@@ -314,10 +321,12 @@ export function DashboardList({
   useDashboardListLive()
   const folderLocked = folderId !== undefined
   const page = search.page ?? 1
+  const pageSize = search.page_size ?? defaultPageSize
   const hideAudit = leavesOutAudit(search, folderLocked)
   const query = useDashboardList(
     folderLocked ? { ...search, folder: folderId } : search,
     page,
+    pageSize,
     hideAudit
   )
   const folderResult = useQuery(foldersQuery())
@@ -351,12 +360,13 @@ export function DashboardList({
   const filtered = hasFilters(search)
   const loaded = query.data !== undefined
   const settled = loaded && !query.isPlaceholderData
-  const clampTo = settled ? pageOutOfRange(page, total) : null
+  const clampTo = settled ? pageOutOfRange(page, pageSize, total) : null
   const sections = useMemo(
     () =>
       !flat && loaded && listedFolders !== undefined && clampTo === null
         ? groupPage(listedFolders, dashboards, {
             offset: dataOffset,
+            pageSize,
             total,
             filtered,
           })
@@ -368,6 +378,7 @@ export function DashboardList({
       clampTo,
       dashboards,
       dataOffset,
+      pageSize,
       total,
       filtered,
     ]
@@ -394,7 +405,7 @@ export function DashboardList({
     [ready, sections, dashboards, collapsed, folderLocked]
   )
   const folderRow = useMemo(() => folderRowOf(toggleFolder), [toggleFolder])
-  const selectionScope = JSON.stringify([search, page, folderId])
+  const selectionScope = JSON.stringify([search, page, pageSize, folderId])
   const [chosen, setChosen] = useState<{
     scope: string
     ids: ReadonlySet<string>
@@ -494,15 +505,13 @@ export function DashboardList({
     [onSearchChange]
   )
 
-  const pageCount = pageCountOf(total)
-  const range = pageRange(page, total)
   const summary = query.isPaused
     ? "Offline. The list loads when you are back online."
     : query.isPlaceholderData || !ready
       ? undefined
-      : (folderLocked || flat) && pageCount === 1
+      : folderLocked || flat
         ? dashboardCountText(total)
-        : listSummary(total, sections?.length ?? 0, page)
+        : listSummary(total, pageSize, sections?.length ?? 0)
 
   const offerImported =
     roleAtLeast(principal.role, "editor") || kind === importedFilter
@@ -642,22 +651,27 @@ export function DashboardList({
               columns={columns}
               rowId={dashboardRowId}
               fullWidthRow={folderRow}
-            />
-            {loaded && pageCount > 1 && clampTo === null ? (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {query.isPlaceholderData
-                    ? null
-                    : `${range.first}-${range.last} of ${total}`}
-                </p>
-                <ListPagination
-                  page={page}
-                  pageCount={pageCount}
-                  search={search}
-                  onNavigate={onNavigate}
+              pager={
+                <Pager
+                  state={offsetPageState({ page, pageSize, total })}
+                  noun="dashboards"
+                  qualifier=""
+                  busy={query.isFetching}
+                  navigation={{
+                    kind: "links",
+                    search: (target, size) =>
+                      pageSearch(
+                        {
+                          ...search,
+                          page_size: searchPageSize(size),
+                        },
+                        target
+                      ),
+                    onNavigate,
+                  }}
                 />
-              </div>
-            ) : null}
+              }
+            />
           </ListSelectionProvider>
         ) : null}
       </>

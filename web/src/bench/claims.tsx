@@ -4,8 +4,10 @@ import { CheckIcon, EyeIcon } from "lucide-react"
 import type { components } from "@/api/schema.gen"
 import { useQuery } from "@tanstack/react-query"
 
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { datasourcesQuery } from "@/datasources/queries"
 import { describeRange } from "@/lib/time"
+import { citeButtonClass, citeChipClass } from "@/components/cite-chip"
 import { cn } from "@/lib/utils"
 import type { Panel } from "@/spec"
 
@@ -27,6 +29,7 @@ import { EvidenceActions } from "./evidence-actions"
 import {
   RunEvidenceContext,
   useEvidenceTarget,
+  useEvidenceZone,
   useRailPicked,
 } from "./evidence-context"
 import { evidenceDataPanel, railFigureId } from "./evidence-rail-model"
@@ -87,7 +90,7 @@ function CiteChip({
           : `Evidence ${label}: ${title}`
       }
       onClick={() => onPick(id)}
-      className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      className={cn(citeButtonClass, "ml-1 align-[0.1em]")}
     >
       {evidenceNumeral(label)}
     </button>
@@ -223,16 +226,17 @@ function useCaptionSource(item: EvidenceItem, panel: unknown): string | null {
 
 function EvidenceCaption({
   item,
-  zone,
   panel,
+  stacked,
   children,
 }: {
   item: EvidenceItem
-  zone?: string | undefined
   panel?: Panel | undefined
+  stacked: boolean
   children?: ReactNode
 }) {
   const source = useCaptionSource(item, panel)
+  const zone = useEvidenceZone()
   const window =
     captionWindow(item.from, item.to, zone) ??
     describeRange(item.from, item.to, [], zone)
@@ -240,19 +244,19 @@ function EvidenceCaption({
     .filter((part) => part !== null)
     .join(" · ")
   return (
-    <figcaption className="flex items-center gap-x-2 text-[13px]">
-      <span className="shrink-0 rounded-chip bg-primary-container px-1 font-mono text-[11px] font-semibold text-on-primary-container">
-        {item.label}
-      </span>
-      <span
-        title={item.title}
-        className="min-w-0 flex-[1_1_0] truncate font-medium narrow:min-w-28"
-      >
+    <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
+      <span className={cn(citeChipClass, "shrink-0")}>{item.label}</span>
+      <TruncatedText className="min-w-0 flex-[1_1_0] font-medium narrow:min-w-28">
         {item.title}
-      </span>
-      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+      </TruncatedText>
+      <TruncatedText
+        className={cn(
+          "min-w-0 font-mono text-xs text-muted-foreground",
+          stacked ? "order-last basis-full" : "max-w-[40%]"
+        )}
+      >
         {meta}
-      </span>
+      </TruncatedText>
       {children}
     </figcaption>
   )
@@ -271,7 +275,6 @@ export function EvidenceFigure({
   item,
   requestId,
   selected,
-  zone,
   placement = "inline",
   panel,
   id,
@@ -281,7 +284,6 @@ export function EvidenceFigure({
   item: EvidenceItem
   requestId: string
   selected: boolean
-  zone?: string | undefined
   placement?: "inline" | "rail"
   panel?: Panel | undefined
   id?: string | undefined
@@ -313,7 +315,7 @@ export function EvidenceFigure({
         className
       )}
     >
-      <EvidenceCaption item={item} zone={zone} panel={panel}>
+      <EvidenceCaption item={item} panel={panel} stacked={inRail}>
         {run === null || dataPanel === null ? null : (
           <EvidenceActions
             panel={dataPanel}

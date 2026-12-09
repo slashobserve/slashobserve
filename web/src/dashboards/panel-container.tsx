@@ -16,7 +16,11 @@ import { useDashboardAnnotations, type Annotation } from "@/annotations/queries"
 import type { Selections } from "@/api/keys"
 import { CanvasLayer, useCanvasSurface } from "@/comments/canvas-composer"
 import { AskPins } from "@/comments/ask-pins"
-import { blockSurfaceId, useCanvasHost } from "@/comments/canvas-host"
+import {
+  blockSurfaceId,
+  PanelZoneProvider,
+  useCanvasHost,
+} from "@/comments/canvas-host"
 import { CanvasPins } from "@/comments/canvas-pins"
 import { CanvasSpots } from "@/comments/canvas-spots"
 import { pinView } from "@/comments/canvas-target"
@@ -41,6 +45,7 @@ import type { ReusedFilter } from "@/panels/transforms/ad-hoc-filter"
 import { reusedFilterOf, reusePanel } from "@/panels/transforms/reuse-panel"
 import { useGazetteers } from "@/panels/transforms/use-gazetteers"
 import type { WireFrame } from "@/dashboards/queries"
+import { displayZone } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useAgentInfo } from "@/observe/queries"
 import { useHoveredPanel } from "@/shortcuts/hovered-panel"
@@ -291,7 +296,11 @@ export const PanelContainer = memo(function PanelContainer({
     vars: selections,
     maxDataPoints,
     refreshMs,
-    enabled: dataPanel !== undefined && supported && seen && selectionsReady,
+    enabled:
+      dataPanel !== undefined &&
+      supported &&
+      (seen || inspected) &&
+      selectionsReady,
     inView,
   })
   const inspectKey = useMemo(
@@ -544,155 +553,159 @@ export const PanelContainer = memo(function PanelContainer({
   )
 
   return (
-    <div
-      ref={attachPanel}
-      className={cn(
-        "relative size-full",
-        pointing === "comment" &&
-          "cursor-canvas-comment **:cursor-canvas-comment",
-        pointing === "ask" && "cursor-canvas-ask **:cursor-canvas-ask"
-      )}
-      onPointerEnter={onPointerEnter}
-      onPointerLeave={onPointerLeave}
-      onPointerDownCapture={onPointerDownCapture}
-    >
-      <PanelChrome
-        panel={panel}
-        state={state}
-        error={query.data ? query.error : (blockedError ?? failureOf(query))}
-        refreshing={query.isFetching && query.data !== undefined}
-        notice={notice}
-        onRetry={() => (blockedError ? onRetryBlocked() : void query.refetch())}
-        dragHandle={editable}
-        arrangeable={arrangeable}
-        grabbable={arrangeable && selectTool}
-        highlighted={highlighted}
-        selected={selected}
-        onSelect={viewing ? undefined : selectPanel}
-        editing={editingPanel}
-        repeatOf={repeatOf}
-        datasourceLabel={
-          mixedDatasources
-            ? panelDatasourceUids(dataPanel ?? panel, selections).join(", ")
-            : undefined
-        }
-        seriesCap={seriesCapLabel(query.data?.meta)}
-        links={links}
-        badge={
-          <>
-            {unverifiedReason ? (
-              <UnverifiedLabel
-                title={panelTitle(panel)}
-                reason={unverifiedReason}
-              />
-            ) : null}
-            {health ? (
-              <PanelHealthBadge title={panelTitle(panel)} {...health} />
-            ) : null}
-            <PanelCommentBadge
-              panelId={panel.id}
-              title={panelTitle(panel)}
-              count={openComments}
-              disabled={layoutSession}
-            />
-          </>
-        }
-        menu={panelMenu(false)}
+    <PanelZoneProvider value={displayZone(dataPanel?.timezone, timezone)}>
+      <div
+        ref={attachPanel}
+        className={cn(
+          "relative size-full",
+          pointing === "comment" &&
+            "cursor-canvas-comment **:cursor-canvas-comment",
+          pointing === "ask" && "cursor-canvas-ask **:cursor-canvas-ask"
+        )}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+        onPointerDownCapture={onPointerDownCapture}
       >
-        <AnchorLayoutProvider value={layoutStore}>
-          <div
-            ref={attachSurface}
-            data-canvas-surface=""
-            className="relative size-full"
-          >
-            <div ref={bodyRef} className="size-full">
-              {dataPanel && query.data ? (
-                <PanelBody
-                  panel={dataPanel}
-                  data={query.data}
-                  width={body.width}
-                  height={body.height}
-                  stateScope={stateScope(source)}
-                  cursor={cursor}
-                  onTimeRangeSelect={onTimeRangeSelect}
-                  vars={selections}
-                  timezone={timezone}
-                  from={rangeFrom}
-                  to={rangeTo}
-                  asTable={tableView}
-                  {...(reusedFilter === undefined ? {} : { reusedFilter })}
-                  annotations={annotations}
+        <PanelChrome
+          panel={panel}
+          state={state}
+          error={query.data ? query.error : (blockedError ?? failureOf(query))}
+          refreshing={query.isFetching && query.data !== undefined}
+          notice={notice}
+          onRetry={() =>
+            blockedError ? onRetryBlocked() : void query.refetch()
+          }
+          dragHandle={editable}
+          arrangeable={arrangeable}
+          grabbable={arrangeable && selectTool}
+          highlighted={highlighted}
+          selected={selected}
+          onSelect={viewing ? undefined : selectPanel}
+          editing={editingPanel}
+          repeatOf={repeatOf}
+          datasourceLabel={
+            mixedDatasources
+              ? panelDatasourceUids(dataPanel ?? panel, selections).join(", ")
+              : undefined
+          }
+          seriesCap={seriesCapLabel(query.data?.meta)}
+          links={links}
+          badge={
+            <>
+              {unverifiedReason ? (
+                <UnverifiedLabel
+                  title={panelTitle(panel)}
+                  reason={unverifiedReason}
                 />
               ) : null}
-              {isStaticPanel(panel) && supported ? (
-                <StaticPanelBody
-                  panel={panel}
-                  width={body.width}
-                  height={body.height}
-                  vars={selections}
-                  from={rangeFrom}
-                  to={rangeTo}
+              {health ? (
+                <PanelHealthBadge title={panelTitle(panel)} {...health} />
+              ) : null}
+              <PanelCommentBadge
+                panelId={panel.id}
+                title={panelTitle(panel)}
+                count={openComments}
+                disabled={layoutSession}
+              />
+            </>
+          }
+          menu={panelMenu(false)}
+        >
+          <AnchorLayoutProvider value={layoutStore}>
+            <div
+              ref={attachSurface}
+              data-canvas-surface=""
+              className="relative size-full"
+            >
+              <div ref={bodyRef} className="size-full">
+                {dataPanel && query.data ? (
+                  <PanelBody
+                    panel={dataPanel}
+                    data={query.data}
+                    width={body.width}
+                    height={body.height}
+                    stateScope={stateScope(source)}
+                    cursor={cursor}
+                    onTimeRangeSelect={onTimeRangeSelect}
+                    vars={selections}
+                    timezone={timezone}
+                    from={rangeFrom}
+                    to={rangeTo}
+                    asTable={tableView}
+                    {...(reusedFilter === undefined ? {} : { reusedFilter })}
+                    annotations={annotations}
+                  />
+                ) : null}
+                {isStaticPanel(panel) && supported ? (
+                  <StaticPanelBody
+                    panel={panel}
+                    width={body.width}
+                    height={body.height}
+                    vars={selections}
+                    from={rangeFrom}
+                    to={rangeTo}
+                  />
+                ) : null}
+              </div>
+              {canvas !== null && repeatOf === undefined ? (
+                <CanvasPins
+                  subject={canvas.subject}
+                  ownerId={ownerId}
+                  panelTitle={panelName}
+                  surface={surface}
+                  body={body}
+                  view={pinView(state, tableView)}
+                  gateInput={canvas.gate}
+                />
+              ) : null}
+              {canvas !== null && repeatOf === undefined ? (
+                <AskPins
+                  subject={canvas.subject}
+                  ownerId={ownerId}
+                  panelTitle={panelName}
+                  surfaceId={surfaceId}
+                  surface={surface}
+                  body={body}
+                  view={pinView(state, tableView)}
                 />
               ) : null}
             </div>
-            {canvas !== null && repeatOf === undefined ? (
-              <CanvasPins
-                subject={canvas.subject}
-                ownerId={ownerId}
-                panelTitle={panelName}
-                surface={surface}
-                body={body}
-                view={pinView(state, tableView)}
-                gateInput={canvas.gate}
-              />
-            ) : null}
-            {canvas !== null && repeatOf === undefined ? (
-              <AskPins
-                subject={canvas.subject}
-                ownerId={ownerId}
-                panelTitle={panelName}
-                surfaceId={surfaceId}
-                surface={surface}
-                body={body}
-                view={pinView(state, tableView)}
-              />
-            ) : null}
-          </div>
-        </AnchorLayoutProvider>
-      </PanelChrome>
-      {pointing !== "select" ? (
-        <CanvasLayer
-          containerRef={ref}
-          surfaceRef={spot}
-          store={layoutStore}
-          surfaceId={surfaceId}
-          ownerId={ownerId}
-          tool={pointing}
-          body={body}
-          shownRange={shownWindow}
-          wholePanel={tableView && panel.type !== "table"}
-        />
-      ) : null}
-      {canvas !== null ? (
-        <CanvasSpots
-          owner={{ ownerId, surfaceId, copy: repeatOf !== undefined }}
-          panelTitle={panelName}
-          surfaceRef={spot}
-        />
-      ) : null}
-      {selected && !viewing ? (
-        <PanelToolbar
-          panel={panel}
-          permissions={permissions}
-          composerRef={composerRef}
-          from={rangeFrom}
-          to={rangeTo}
-          idle={!layoutSession}
-          onCanvas={canvas !== null}
-          menu={panelMenu(true)}
-          observationVariables={observationVariables}
-        />
-      ) : null}
-    </div>
+          </AnchorLayoutProvider>
+        </PanelChrome>
+        {pointing !== "select" ? (
+          <CanvasLayer
+            containerRef={ref}
+            surfaceRef={spot}
+            store={layoutStore}
+            surfaceId={surfaceId}
+            ownerId={ownerId}
+            tool={pointing}
+            body={body}
+            shownRange={shownWindow}
+            wholePanel={tableView && panel.type !== "table"}
+          />
+        ) : null}
+        {canvas !== null ? (
+          <CanvasSpots
+            owner={{ ownerId, surfaceId, copy: repeatOf !== undefined }}
+            panelTitle={panelName}
+            surfaceRef={spot}
+          />
+        ) : null}
+        {selected && !viewing ? (
+          <PanelToolbar
+            panel={panel}
+            permissions={permissions}
+            composerRef={composerRef}
+            from={rangeFrom}
+            to={rangeTo}
+            idle={!layoutSession}
+            onCanvas={canvas !== null}
+            menu={panelMenu(true)}
+            observationVariables={observationVariables}
+          />
+        ) : null}
+      </div>
+    </PanelZoneProvider>
   )
 })

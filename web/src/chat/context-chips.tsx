@@ -66,7 +66,6 @@ export function ContextChips({ chips }: { chips: ContextChip[] }) {
           {chip.onRemove !== undefined ? (
             <Button
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="-mr-1.5 size-5 rounded-chip text-muted-foreground hover:text-foreground"
               aria-label={chip.removeLabel ?? `Remove ${chip.label}`}

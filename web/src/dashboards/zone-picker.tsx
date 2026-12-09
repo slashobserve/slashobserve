@@ -7,8 +7,11 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { zoneChoiceLabel, zoneChoices } from "@/lib/time"
+import { cn } from "@/lib/utils"
 
 import { useSetDashboardSearch } from "./search"
+
+const levelWithButtonText = "[&_input]:pt-[3px] [&_input]:pb-[5px]"
 
 type Props = { value: string; dashboardZone: string | undefined }
 
@@ -33,7 +36,7 @@ export function ZonePicker({ value, dashboardZone }: Props) {
       <ComboboxInput
         aria-label={`Time zone: ${zoneChoiceLabel(value)}`}
         placeholder="Search time zones"
-        className="h-[30px] w-40"
+        className={cn("w-40", levelWithButtonText)}
       />
       <ComboboxContent align="end" className="min-w-56">
         <ComboboxEmpty>No time zones found</ComboboxEmpty>

@@ -60,7 +60,6 @@ import {
   moveColumn,
 } from "./line-fields"
 import {
-  patternCountText,
   patternParts,
   patternRegex,
   patternsErrorText,
@@ -107,6 +106,7 @@ import {
   volumeCaption,
   volumeFailureText,
   volumeLabel,
+  tickPlacement,
   volumeTotals,
 } from "./volume"
 import { must } from "@/panels/must"
@@ -294,11 +294,13 @@ describe("volume", () => {
       "The volume query did not finish (x)."
     )
     expect(volumeCaption(1200, "now-1h", "now")).toBe(
-      "1,200 lines in the last 1 hour"
+      "1,200 lines in the last hour"
     )
     expect(
       volumeCaption(3, "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z")
     ).toBe("3 lines in this range")
+    expect(volumeCaption(3, "now-1d/d", "now-1d/d")).toBe("3 lines yesterday")
+    expect(volumeCaption(3, "now/d", "now")).toBe("3 lines so far today")
     expect(volumeCaption(3, "now-1h", "now", "2026-12-01T10:00:00Z")).toMatch(
       /^3 lines since 2026-12-01 \d\d:\d\d$/
     )
@@ -472,10 +474,6 @@ describe("patterns", () => {
     expect(trendChange([{ count: 0 }, { count: 1 }, { count: 4 }])).toBe("new")
     expect(trendChange([{ count: 2 }, { count: 1 }, { count: 3 }])).toBe("+50%")
     expect(trendChange([{ count: 4 }, { count: 1 }, { count: 1 }])).toBe("-75%")
-    expect(
-      patternCountText(result({ patterns: [pattern({})], truncated: true }))
-    ).toBe("1+")
-    expect(patternCountText(result({}))).toBe("0")
     expect(patternsFooter(9, 12, 3)).toBe(
       "9 of 12 patterns shown, 3 cover under 1% each"
     )
@@ -557,6 +555,9 @@ describe("facets", () => {
     )
     expect(fieldsNote("clickhouse", undefined, 2)).toBe(
       "From the table columns, 2 fields"
+    )
+    expect(fieldsNote("clickhouse", undefined, null)).toBe(
+      "From the table columns"
     )
   })
 
@@ -859,5 +860,22 @@ describe("surrounding lines", () => {
     expect(dateFieldNote("elasticsearch", [ns("1000000000")])).toBe(true)
     expect(dateFieldNote("elasticsearch", [ns("1000000001")])).toBe(false)
     expect(dateFieldNote("loki", [ns("1000000000")])).toBe(false)
+  })
+})
+
+describe("tickPlacement", () => {
+  it("keeps the first label inward and ends the last label at the strip's edge", () => {
+    expect(tickPlacement(0, 60)).toEqual({
+      shift: "translate-x-0",
+      edge: { left: "0%" },
+    })
+    expect(tickPlacement(30, 60)).toEqual({
+      shift: "-translate-x-1/2",
+      edge: { left: "50%" },
+    })
+    expect(tickPlacement(59, 60)).toEqual({
+      shift: "translate-x-0",
+      edge: { right: "0%" },
+    })
   })
 })

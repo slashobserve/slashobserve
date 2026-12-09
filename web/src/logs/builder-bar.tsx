@@ -265,7 +265,7 @@ function FilterChip({
   const label = rowLabel(row)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Badge variant="outline" className="h-6 gap-0 pr-0.5 font-mono">
+      <Badge variant="outline" className="gap-0 pr-0.5 font-mono">
         <PopoverTrigger
           render={
             <button

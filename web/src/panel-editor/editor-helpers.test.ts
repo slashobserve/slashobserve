@@ -18,7 +18,9 @@ import {
   optionText,
   parseOptionEntry,
 } from "./field-options/values"
-import { matcherInsert, metricInsert } from "./insert-text"
+import type { EditPlan } from "@/query-editor/edit-plan"
+
+import { matcherInsert, matcherPlan, metricInsert } from "./insert-text"
 import { toggleOrdered } from "./ordered-set"
 import {
   previewBlocksSave,
@@ -139,12 +141,17 @@ describe("threshold rows", () => {
   })
 
   it.each([
-    [rows(["ok", ""], ["warning", "abc"]), valuesError],
-    [rows(["ok", "5"], ["warning", "5"]), valuesError],
-    [rows(["ok", ""], ["warning", ""]), valuesError],
-    [rows(["custom", "", "red"]), hexError],
-  ])("refuses rows %#", (input, error) => {
-    expect(thresholdsFromRows(input)).toEqual({ ok: false, error })
+    [rows(["ok", ""], ["warning", "abc"]), valuesError, 1, "value"],
+    [rows(["ok", "5"], ["warning", "5"]), valuesError, 1, "value"],
+    [rows(["ok", ""], ["warning", ""]), valuesError, 1, "value"],
+    [rows(["custom", "", "red"]), hexError, 0, "hex"],
+  ] as const)("refuses rows %#", (input, error, index, field) => {
+    expect(thresholdsFromRows(input)).toEqual({
+      ok: false,
+      error,
+      key: `k${index}`,
+      field,
+    })
   })
 
   it("adds rows with the next unused color above the highest value, up to ten", () => {
@@ -234,6 +241,10 @@ describe("the preview status", () => {
 
   it.each([
     [{ kind: "invalid" }, "The draft is not valid yet."],
+    [
+      { kind: "invalid", reason: "query B is empty" },
+      "The draft is not valid yet: query B is empty.",
+    ],
     [{ kind: "waiting" }, "Waiting for variables."],
     [{ kind: "running" }, "Running the draft."],
     [{ kind: "error", text: "x" }, "The draft did not run."],
@@ -263,6 +274,35 @@ describe("inserting from the metrics browser", () => {
     ["clickhouse", "Service", "a\\b", "Service = 'a\\\\b'"],
   ])("inserts the matcher %s %s", (type, label, value, text) => {
     expect(matcherInsert(type, label, value)).toBe(text)
+  })
+
+  function applied(plan: EditPlan, doc: string, from = doc.length, to = from) {
+    const edit = plan(doc, from, to)
+    return doc.slice(0, edit.from) + edit.insert + doc.slice(edit.to)
+  }
+
+  it.each([
+    ["", 0, '{job="api"}'],
+    ["up", 2, 'up{job="api"}'],
+    ["up{}", 4, 'up{job="api"}'],
+    ["up{}", 3, 'up{job="api"}'],
+    ["up{}", 2, 'up{job="api"}'],
+    ['up{env="prod"}', 14, 'up{env="prod", job="api"}'],
+    ['up{env="prod",}', 15, 'up{env="prod", job="api"}'],
+    ['up{env="a}b"}', 13, 'up{env="a}b", job="api"}'],
+    ['{"http.requests"}', 17, '{"http.requests", job="api"}'],
+    ["rate(up[5m])", 7, 'rate(up{job="api"}[5m])'],
+    ['sum(rate(up{env="x"}[5m]))', 20, 'sum(rate(up{env="x", job="api"}[5m]))'],
+  ])("adds a Prometheus value to %j at %i", (doc, cursor, expected) => {
+    expect(applied(matcherPlan("prometheus", "job", "api"), doc, cursor)).toBe(
+      expected
+    )
+  })
+
+  it("leaves a ClickHouse condition where the cursor is", () => {
+    expect(applied(matcherPlan("clickhouse", "Service", "api"), "WHERE ")).toBe(
+      "WHERE Service = 'api'"
+    )
   })
 
   it("keeps toggled values in the listed order", () => {

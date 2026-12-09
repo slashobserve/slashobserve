@@ -32,8 +32,8 @@ export const dashboardKeys = {
   all: ["dashboards"] as const,
   one: (id: string) => ["dashboards", id] as const,
   list: () => ["dashboards", "list"] as const,
-  filtered: (filters: DashboardListFilters, page: number) =>
-    ["dashboards", "list", filters, page] as const,
+  filtered: (filters: DashboardListFilters, page: number, pageSize: number) =>
+    ["dashboards", "list", filters, page, pageSize] as const,
   titles: () => ["dashboards", "titles"] as const,
   tags: () => ["dashboards", "tags"] as const,
   tagsFor: (excludeAudit: boolean) =>

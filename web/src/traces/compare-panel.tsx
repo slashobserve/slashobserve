@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { useId, useMemo, useState } from "react"
+import { Fragment, useId, useMemo, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { DatasourceStatus } from "@/datasources/queries"
 import { cn } from "@/lib/utils"
@@ -41,6 +42,19 @@ function ShareBar({ share, className }: { share: number; className: string }) {
   )
 }
 
+function BreakableAttribute({ attribute }: { attribute: string }) {
+  return attribute.split(".").map((part, index, parts) => (
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 ? (
+        <>
+          .<wbr />
+        </>
+      ) : null}
+    </Fragment>
+  ))
+}
+
 function DifferenceRow({
   difference,
   filter,
@@ -53,10 +67,12 @@ function DifferenceRow({
   return (
     <li className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)_52px] items-center gap-x-3 border-t border-border py-[7px]">
       <div className="flex min-w-0 flex-col font-mono text-xs">
-        <span className="truncate text-muted-foreground">
-          {difference.attribute}
-        </span>
-        <span className="truncate font-medium">{difference.value}</span>
+        <TruncatedText lines={2} className="text-muted-foreground">
+          <BreakableAttribute attribute={difference.attribute} />
+        </TruncatedText>
+        <TruncatedText lines={2} className="font-medium">
+          {difference.value}
+        </TruncatedText>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-2.5 gap-y-0.5 text-xs">
         <ShareBar share={difference.selected_share} className="bg-series-1" />

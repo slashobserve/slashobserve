@@ -1,38 +1,36 @@
 import { useRef, useState } from "react"
 import { NotebookTextIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
 import { AddToObservationPanel } from "@/observations/add-to-observation-panel"
 import { useObservationOrigin } from "@/observations/origin"
 import type { DataPanel } from "@/spec"
+
+import { ActionButton } from "./action-button"
 
 export function AddToObservationAction({
   panel,
   range,
   size = "sm",
-  labelClassName,
+  collapses = false,
 }: {
   panel: DataPanel
   range: { from: string; to: string }
   size?: "sm" | "default"
-  labelClassName?: string
+  collapses?: boolean
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const observation = useObservationOrigin()
   return (
     <>
-      <Button
+      <ActionButton
         ref={trigger}
-        type="button"
-        variant="outline"
         size={size}
-        className="narrow:h-11"
+        collapses={collapses}
+        label="Add to observation"
+        icon={<NotebookTextIcon aria-hidden="true" />}
         onClick={() => setOpen(true)}
-      >
-        <NotebookTextIcon aria-hidden="true" />
-        <span className={labelClassName}>Add to observation</span>
-      </Button>
+      />
       {open ? (
         <AddToObservationPanel
           panel={panel}

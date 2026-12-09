@@ -247,7 +247,6 @@ function DomainRow({
       {locked ? null : (
         <Button
           ref={buttonRef}
-          variant="outline"
           size="icon-sm"
           className="narrow:size-11"
           aria-label={`Remove ${entry.domain}`}

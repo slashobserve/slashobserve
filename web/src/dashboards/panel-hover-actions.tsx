@@ -47,6 +47,11 @@ const overlayOnFinePointer = cn(
 
 const hiddenWhileToolbarShown = "group-data-[selected]/panel:hidden"
 
+export const hiddenUnderHoverActions = cn(
+  "[@media(hover:hover)_and_(pointer:fine)]:@max-[22rem]/panel:group-hover/panel:invisible",
+  "[@media(hover:hover)_and_(pointer:fine)]:@max-[22rem]/panel:group-focus-within/panel:invisible"
+)
+
 type Props = {
   panel: LayoutPanel
   ownerId?: string
@@ -75,7 +80,6 @@ function HoverAction({
       <TooltipTrigger
         render={
           <Button
-            variant="ghost"
             size="icon-xs"
             className="text-muted-foreground"
             aria-label={label}

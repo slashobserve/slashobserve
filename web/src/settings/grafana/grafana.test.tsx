@@ -187,6 +187,18 @@ describe("connection problems", () => {
     ).toBe("Grafana did not answer")
     expect(grafanaProblemText(new TypeError("Failed to fetch"))).not.toBe("")
   })
+
+  it("keeps the route out of an unreadable answer", () => {
+    const text = grafanaProblemText(
+      new ApiError(
+        502,
+        "unexpected_response",
+        "Unexpected response from GET /grafana"
+      )
+    )
+    expect(text).not.toContain("/grafana")
+    expect(text).toMatch(/does not understand/)
+  })
 })
 
 describe("datasource mapping", () => {
@@ -312,6 +324,9 @@ describe("Grafana settings", () => {
       within(panel).getByRole("button", { name: "Add connection" })
     )
     expect(within(panel).getByText("Enter a name.")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(panel).getByLabelText("Name")).toHaveFocus()
+    )
     expect(
       within(panel).getByText("Enter a service account token.")
     ).toBeInTheDocument()
@@ -648,7 +663,9 @@ describe("Grafana import", () => {
     expect(await screen.findByText("Finished")).toBeInTheDocument()
     expect(screen.getByText("4 of 4 dashboards")).toBeInTheDocument()
     expect(screen.getByText("Bad JSON")).toBeInTheDocument()
-    expect(screen.getByText("Need repair (1)")).toBeInTheDocument()
+    expect(
+      screen.getByText("Need repair").closest("h3, summary")
+    ).toHaveTextContent("Need repair1")
     expect(screen.getByText("2 unverified, 1 placeholders")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Partly" })).toHaveAttribute(
       "href",
@@ -657,8 +674,12 @@ describe("Grafana import", () => {
     expect(
       screen.getByRole("link", { name: "Open the repair queue" })
     ).toBeInTheDocument()
-    expect(screen.getByText("Imported (1)")).toBeInTheDocument()
-    expect(screen.getByText("Skipped (1)")).toBeInTheDocument()
+    expect(
+      screen.getByText("Imported").closest("h3, summary")
+    ).toHaveTextContent("Imported1")
+    expect(
+      screen.getByText("Skipped").closest("h3, summary")
+    ).toHaveTextContent("Skipped1")
   })
 
   it("imports every folder without a mapping when nothing changes", async () => {
@@ -765,6 +786,44 @@ describe("Grafana import", () => {
     expect(await screen.findByText("Stopped")).toBeInTheDocument()
     expect(screen.getByText("Stopped by Ada")).toBeInTheDocument()
     expect(calls("POST", "/grafana/c1/imports/s1/cancel")).toHaveLength(1)
+  })
+
+  it("shows only the status and the reason when no dashboard was listed", async () => {
+    grafanaPage(
+      {
+        "GET /grafana/c1/imports/s1": sync({
+          status: "failed",
+          state: "failed",
+          total: 0,
+          done: 0,
+          failed: 0,
+          skipped: 0,
+          error: "Could not list dashboards: Grafana answered 502.",
+        }),
+      },
+      "/settings?connection=c1&sync=s1#grafana"
+    )
+    expect(await screen.findByText("Failed")).toBeInTheDocument()
+    expect(
+      screen.getByText("Could not list dashboards: Grafana answered 502.")
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/of 0 dashboards/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/0 failed, 0 skipped/)).not.toBeInTheDocument()
+  })
+
+  it("says why Start import is dimmed until a folder is ticked", async () => {
+    const { user } = importPage()
+    await user.click(
+      await screen.findByRole("button", { name: "Import from Production" })
+    )
+    await user.click(
+      await screen.findByRole("radio", { name: "Choose folders" })
+    )
+    const start = screen.getByRole("button", { name: "Start import" })
+    expect(start).toHaveAccessibleDescription("Tick at least one folder.")
+    await user.click(screen.getByRole("checkbox", { name: /Payments/ }))
+    expect(start).not.toHaveAccessibleDescription("Tick at least one folder.")
+    expect(screen.queryByText("Tick at least one folder.")).toBeNull()
   })
 
   it("says why an import could not be stopped", async () => {

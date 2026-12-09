@@ -39,6 +39,7 @@ import {
 } from "./cell-keys"
 import { DetailRenderContext, DetailRow, detailRowEstimate } from "./detail-row"
 import { tabStaysInHeader } from "./header-keys"
+import { fitColumnsToContent } from "./fit-columns"
 import { gridLines, type GridLine } from "./lines"
 import { legendTableTheme, panelTableTheme } from "./theme"
 
@@ -152,16 +153,6 @@ function cellStyleProp<T>(
     cellStyle: ({ data }) =>
       data === undefined || isFooter(data) ? undefined : style(data.row),
   }
-}
-
-function fitColumnsToContent(api: GridApi, available: number) {
-  if (api.isDestroyed()) return
-  api.autoSizeAllColumns()
-  const total = (api.getColumns() ?? []).reduce(
-    (sum, column) => sum + column.getActualWidth(),
-    0
-  )
-  if (available > 0 && total < available) api.sizeColumnsToFit(available)
 }
 
 export function PanelGrid<T>({
@@ -354,7 +345,7 @@ export function PanelGrid<T>({
             labelGrid()
           }}
           onGridSizeChanged={(event: GridSizeChangedEvent) => {
-            widthRef.current = event.clientWidth
+            if (event.clientWidth > 0) widthRef.current = event.clientWidth
             fit()
             layout()
           }}

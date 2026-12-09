@@ -102,7 +102,6 @@ function BarActions({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="ghost"
             size="icon-xs"
             className="shrink-0 text-muted-foreground"
             aria-label={`Actions for ${bar.name}`}

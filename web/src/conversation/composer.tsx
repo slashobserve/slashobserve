@@ -20,6 +20,7 @@ import {
 import { MentionButton } from "@/comments/mention-button"
 import { RunStarted } from "@/comments/run-started"
 import { SendHint } from "@/comments/send-hint"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
 import { liveRegionText } from "@/lib/live-region"
@@ -35,6 +36,8 @@ import {
   ComposerSendButton,
   composerFrameClass,
   composerFullTextClass,
+  composerLineTextClass,
+  composerMentionClass,
   composerRoundButtonClass,
   composerTextareaClass,
   ModelControl,
@@ -99,9 +102,9 @@ function DeliveryChip({
 }) {
   if (onTurn === null) {
     return (
-      <span className="inline-flex h-6 max-w-full items-center rounded-chip border px-2 text-xs text-muted-foreground">
+      <Badge variant="outline" className="max-w-full text-muted-foreground">
         {text}
-      </span>
+      </Badge>
     )
   }
   return (
@@ -566,11 +569,7 @@ function ComposerBox({
         )}
       </div>
     ) : null
-  const fieldText = cn(
-    full
-      ? composerFullTextClass
-      : "[scrollbar-gutter:stable] px-1.5 py-1 text-sm leading-[1.5] narrow:text-base"
-  )
+  const fieldText = cn(full ? composerFullTextClass : composerLineTextClass)
   const textarea = (
     <textarea
       ref={field}
@@ -654,7 +653,7 @@ function ComposerBox({
           {full ? (
             <>
               {fieldBox}
-              <div className="flex items-center gap-2 pt-1 pr-2 pb-2 pl-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 pr-2 pb-2 pl-3">
                 {model.kinds.length > 1 &&
                 model.kind !== null &&
                 model.command === null ? (
@@ -668,7 +667,7 @@ function ComposerBox({
                     }}
                   />
                 ) : null}
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-1">
                   {narrow ? null : (
                     <RecipientLine
                       recipient={model.recipient}
@@ -702,6 +701,7 @@ function ComposerBox({
                 onOpenChange={model.mention.onOpenChange}
                 replaceFrom={model.mention.replaceFrom}
                 disabled={model.pending || unavailable}
+                className={composerMentionClass}
               />
               {fieldBox}
               {sendOrStop}

@@ -18,7 +18,11 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 )
 
-const maxExceptionMessage = 512
+const (
+	maxExceptionMessage = 512
+	ellipsis            = "…"
+	separatorReach      = 64
+)
 
 // Exceptions a query author can act on and that never carry infrastructure details by themselves.
 var queryErrorCodes = map[int32]bool{
@@ -126,11 +130,14 @@ func truncate(s string) string {
 	if len(s) <= maxExceptionMessage {
 		return s
 	}
-	s = s[:maxExceptionMessage]
+	s = s[:maxExceptionMessage-len(ellipsis)]
 	for !utf8.ValidString(s) {
 		s = s[:len(s)-1]
 	}
-	return s
+	if i := strings.LastIndexAny(s, " ,"); i > 0 && len(s)-i <= separatorReach {
+		s = s[:i]
+	}
+	return strings.TrimRight(s, " ,;:") + ellipsis
 }
 
 func exceptionCode(err error) int32 {

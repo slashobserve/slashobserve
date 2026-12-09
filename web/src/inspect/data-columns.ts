@@ -21,20 +21,46 @@ export function dataColumnWidth(
   )
 }
 
-const squeezedPx = 96
+const shortPx = 180
+const squeezeFloorsPx = [96, minPx]
+
+function total(widths: readonly number[]): number {
+  return widths.reduce((sum, width) => sum + width, 0)
+}
+
+function growLongestFirst(
+  natural: readonly number[],
+  base: readonly number[],
+  spare: number
+): number[] {
+  const widths = [...base]
+  const order = natural
+    .map((_, index) => index)
+    .sort((a, b) => (natural[b] ?? 0) - (natural[a] ?? 0) || b - a)
+  let left = spare
+  for (const index of order) {
+    const give = Math.min(left, (natural[index] ?? 0) - (widths[index] ?? 0))
+    widths[index] = (widths[index] ?? 0) + give
+    left -= give
+  }
+  return widths
+}
 
 export function fitColumnWidths(
   natural: readonly number[],
   available: number
 ): number[] {
-  const total = natural.reduce((sum, width) => sum + width, 0)
-  if (available <= 0 || total <= available) return [...natural]
-  const floors = natural.map((width) => Math.min(width, squeezedPx))
-  const floorTotal = floors.reduce((sum, width) => sum + width, 0)
-  if (floorTotal >= available) return [...natural]
-  const share = (available - floorTotal) / (total - floorTotal)
-  return natural.map((width) => {
-    const floor = Math.min(width, squeezedPx)
-    return Math.floor(floor + (width - floor) * share)
-  })
+  if (available <= 0 || total(natural) <= available) return [...natural]
+  for (const floor of squeezeFloorsPx) {
+    const keepingShort = natural.map((width) =>
+      width <= shortPx ? width : Math.min(width, floor)
+    )
+    const allSqueezed = natural.map((width) => Math.min(width, floor))
+    for (const base of [keepingShort, allSqueezed]) {
+      if (total(base) <= available) {
+        return growLongestFirst(natural, base, available - total(base))
+      }
+    }
+  }
+  return [...natural]
 }

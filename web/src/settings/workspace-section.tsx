@@ -1,12 +1,25 @@
-import { useId, useState, type ReactNode, type SubmitEvent } from "react"
+import {
+  useId,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+  type SubmitEvent,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon, LockIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { loadProblemText, problemText } from "@/api/errors"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+} from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { UnitInput } from "@/components/ui/unit-input"
 
 import { AllowedDomainsCard } from "./outbound-access-card"
 import { SettingsCard, SettingsProblem, SettingsRow } from "./settings-card"
@@ -68,13 +81,13 @@ export function WorkspaceSection() {
 
 function EnvironmentNote({ name }: { name: string | null }) {
   return (
-    <span className="inline-flex min-h-[22px] max-w-full flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
-      <LockIcon aria-hidden="true" className="size-3 flex-none" />
+    <Badge className="h-auto min-h-6 max-w-full">
+      <LockIcon aria-hidden="true" className="flex-none" />
       <span>Set by the server&apos;s environment</span>
       {name === null ? null : (
         <span className="font-mono break-all">{name}</span>
       )}
-    </span>
+    </Badge>
   )
 }
 
@@ -101,7 +114,11 @@ function SettingsForm({ workspace }: { workspace: WorkspaceSettings }) {
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setSubmitted(true)
-    if (change === null || blocked) return
+    if (blocked) {
+      focusFirstInvalid(event.currentTarget)
+      return
+    }
+    if (change === null) return
     save.mutate(change, {
       onSuccess: () => {
         setDraft(null)
@@ -243,6 +260,17 @@ function FieldRow({
 }) {
   const base = useId()
   const describedBy = `${base}-${id}`
+  const control = {
+    "aria-label": label,
+    ...invalidProps(describedBy, problem),
+    value,
+    disabled: locked,
+    inputMode,
+    placeholder,
+    autoComplete: "off",
+    onChange: (event: ChangeEvent<HTMLInputElement>) =>
+      onChange(event.target.value),
+  }
   const note =
     environment !== null ? (
       <EnvironmentNote name={environment} />
@@ -251,38 +279,16 @@ function FieldRow({
     ) : undefined
   return (
     <SettingsRow label={label} note={note}>
-      <span className="flex flex-col gap-1">
-        <span className="flex max-w-[320px] items-center gap-2">
-          {prefix === undefined ? null : (
-            <span aria-hidden="true" className="text-muted-foreground">
-              {prefix}
-            </span>
-          )}
-          <Input
-            aria-label={label}
-            aria-invalid={problem === null ? undefined : true}
-            aria-describedby={problem === null ? undefined : describedBy}
-            value={value}
-            disabled={locked}
-            inputMode={inputMode}
-            placeholder={placeholder}
-            autoComplete="off"
-            onChange={(event) => onChange(event.target.value)}
-          />
-          {suffix === undefined ? null : (
-            <span className="text-muted-foreground">{suffix}</span>
-          )}
-        </span>
-        {problem === null ? null : (
-          <span
-            id={describedBy}
-            role="alert"
-            className="text-xs text-destructive"
-          >
-            {problem}
-          </span>
+      <div className="flex max-w-[320px] flex-col gap-1">
+        {prefix === undefined && suffix === undefined ? (
+          <Input {...control} />
+        ) : (
+          <UnitInput prefix={prefix} suffix={suffix} {...control} />
         )}
-      </span>
+        {problem === null ? null : (
+          <FieldError id={describedBy}>{problem}</FieldError>
+        )}
+      </div>
     </SettingsRow>
   )
 }

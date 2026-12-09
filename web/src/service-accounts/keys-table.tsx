@@ -38,6 +38,9 @@ type KeyColumnContext = {
   revokeFocus: RefObject<HTMLElement | null>
 }
 
+const lastUsedShownFrom = 938
+const createdByShownFrom = 818
+
 function keyColumns({
   now,
   usersPending,
@@ -82,6 +85,7 @@ function keyColumns({
       id: "createdBy",
       header: "Created by",
       minWidth: 130,
+      hideBelow: createdByShownFrom,
       cell: ({ key, account }) =>
         usersPending && !account.provisioned ? (
           <Skeleton className="h-4 w-16" />
@@ -95,6 +99,7 @@ function keyColumns({
       id: "lastUsed",
       header: "Last used",
       width: 120,
+      hideBelow: lastUsedShownFrom,
       cell: ({ key }) => (
         <span className="text-muted-foreground">
           <RelativeTime iso={key.last_used_at} fallback="Never" />
@@ -104,7 +109,8 @@ function keyColumns({
     {
       id: "expires",
       header: "Expires",
-      width: 140,
+      status: true,
+      width: 160,
       cell: ({ key }) => {
         const state = expiryState(key, now)
         return <StatusLabel tone={state.tone}>{state.text}</StatusLabel>

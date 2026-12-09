@@ -170,6 +170,7 @@ function Actions({ agent }: { agent: SavedAgent }) {
     toast.error(problemText(error, savedAgentProblems))
   return (
     <>
+      <SavedAgentStatus state={agent.state} />
       {mayDo(agent, "update") ? (
         <Link
           to="/agents/saved/$savedAgentId/edit"
@@ -261,6 +262,12 @@ function Body({ agent }: { agent: SavedAgent }) {
           this month.
         </Muted>
       </Section>
+      <Section title="Owner">
+        <Muted>
+          Acts as {agent.owner.name}. Created{" "}
+          <RelativeTime iso={agent.created_at} />.
+        </Muted>
+      </Section>
       <Section title="Writes to">
         {agent.observation_id === null ? (
           <Muted>Its observation is made again on the next run.</Muted>
@@ -312,19 +319,7 @@ export function SavedAgentPage({ id }: { id: string }) {
   }
   return (
     <>
-      <PageHeader
-        title={agent.name}
-        description={
-          <span className="flex flex-wrap items-center gap-x-3">
-            <SavedAgentStatus state={agent.state} />
-            <span>Acts as {agent.owner.name}</span>
-            <span>
-              Created <RelativeTime iso={agent.created_at} />
-            </span>
-          </span>
-        }
-        actions={<Actions agent={agent} />}
-      />
+      <PageHeader title={agent.name} actions={<Actions agent={agent} />} />
       <Body agent={agent} />
     </>
   )

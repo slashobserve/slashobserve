@@ -1,8 +1,14 @@
-import { useCallback, useState, type KeyboardEvent, type Ref } from "react"
+import {
+  useCallback,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+  type Ref,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
-import { PageBar } from "@/components/page-bar"
+import { Pager } from "@/components/pager"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -12,8 +18,8 @@ import { languageReference } from "@/datasources/sources"
 import { defaultPageSize, pageStateOf, type PageSize } from "@/lib/paging"
 import { traceLink } from "@/lib/links"
 import { isModEnter, modChordLabel } from "@/lib/shortcuts"
-import { lowerFirst } from "@/lib/text"
-import { describeRange } from "@/lib/time"
+import { EmptyState } from "@/components/empty-state"
+import { rangePhrase } from "@/lib/time"
 import { exploreErrorText, exploreQuery, offlineText } from "@/logs/explore"
 import { ExploreFailure } from "@/logs/explore-failure"
 import { PlainTable } from "@/logs/plain-table"
@@ -124,6 +130,7 @@ function TraceSqlTable({
   from,
   to,
   observation,
+  pager,
 }: {
   frame: WireFrame
   idField: string | undefined
@@ -131,6 +138,7 @@ function TraceSqlTable({
   from: string
   to: string
   observation: TraceSearch["observation"]
+  pager: ReactElement
 }) {
   const renderCell = useCallback(
     (field: string, value: unknown, type: string) => {
@@ -163,6 +171,7 @@ function TraceSqlTable({
       frame={frame}
       note={idField === undefined ? unlinkedNote : linkedNote}
       renderCell={renderCell}
+      pager={pager}
     />
   )
 }
@@ -232,26 +241,28 @@ export function TraceSqlResults({
     pageSize,
     truncated: data.meta.truncated,
   })
-  const pageBar = (
-    <PageBar
+  const pager = (
+    <Pager
       state={state}
       noun="rows"
       qualifier=" in range"
-      label="Result pages"
       busy={results.isFetching}
-      onPage={onPage}
-      onPageSize={(size) =>
-        onPageSize(size === defaultPageSize ? undefined : size)
-      }
+      navigation={{
+        kind: "buttons",
+        onPage,
+        onPageSize: (size) =>
+          onPageSize(size === defaultPageSize ? undefined : size),
+      }}
     />
   )
   if (frame === undefined || rows === 0) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-[13px] text-muted-foreground">
-          No rows in {lowerFirst(describeRange(range.from, range.to))}.
-        </p>
-        {state.hasPrev ? pageBar : null}
+        <EmptyState
+          framed
+          title={`No rows ${rangePhrase(range.from, range.to)}.`}
+        />
+        {state.hasPrev ? pager : null}
       </div>
     )
   }
@@ -264,22 +275,20 @@ export function TraceSqlResults({
     y: 0,
   })
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-col rounded-card border bg-card">
-        <div className="flex flex-wrap items-center justify-end gap-2 border-b px-3 py-2">
-          <AddToDashboardAction panel={panel} />
-          <AddToObservationAction range={range} panel={panel} />
-        </div>
-        <TraceSqlTable
-          frame={frame}
-          idField={idField}
-          datasourceUid={datasource.uid}
-          from={range.from}
-          to={range.to}
-          observation={search.observation}
-        />
+    <div className="flex flex-col rounded-card border bg-card">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-b px-3 py-2">
+        <AddToDashboardAction panel={panel} />
+        <AddToObservationAction range={range} panel={panel} />
       </div>
-      {pageBar}
+      <TraceSqlTable
+        frame={frame}
+        idField={idField}
+        datasourceUid={datasource.uid}
+        from={range.from}
+        to={range.to}
+        observation={search.observation}
+        pager={pager}
+      />
     </div>
   )
 }

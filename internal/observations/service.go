@@ -265,35 +265,27 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (O
 	return o, nil
 }
 
-func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Observation, string, error) {
-	after, ok := httpapi.DecodeTimeCursor(cursor)
+func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, page httpapi.PageRequest) (Listing, error) {
+	after, ok := httpapi.DecodeTimeCursor(page.Cursor)
 	if !ok {
-		return nil, "", ErrInvalidCursor
+		return Listing{}, ErrInvalidCursor
 	}
 	if after != nil && !filter.newestFirst() {
-		return nil, "", ErrCursorOrder
+		return Listing{}, ErrCursorOrder
 	}
-	rows, _, err := s.list(ctx, by, filter, limit+1, 0, after, false)
-	if err != nil {
-		return nil, "", err
-	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		if filter.newestFirst() {
-			last := rows[limit-1]
-			next = httpapi.EncodeTimeCursor(last.UpdatedAt, last.ID)
-		}
-	}
-	return rows, next, nil
-}
-
-func (s *Service) Page(ctx context.Context, by auth.Principal, filter ListFilter, limit, offset int) (Listing, error) {
-	rows, total, err := s.list(ctx, by, filter, limit, offset, nil, true)
+	rows, total, err := s.list(ctx, by, filter, page.Limit+1, page.Offset, after)
 	if err != nil {
 		return Listing{}, err
 	}
-	return Listing{Observations: rows, Total: total}, nil
+	listing := Listing{Observations: rows, Total: total}
+	if len(rows) > page.Limit {
+		listing.Observations = rows[:page.Limit]
+		if filter.newestFirst() {
+			last := listing.Observations[page.Limit-1]
+			listing.NextCursor = httpapi.EncodeTimeCursor(last.UpdatedAt, last.ID)
+		}
+	}
+	return listing, nil
 }
 
 func (f ListFilter) newestFirst() bool {
@@ -323,7 +315,7 @@ func (f ListFilter) where(folderIDs []pgtype.UUID, viewer actor.Actor) (dbsqlc.C
 	return where, nil
 }
 
-func (s *Service) list(ctx context.Context, by auth.Principal, filter ListFilter, limit, offset int, after *httpapi.TimeCursor, counted bool) ([]Observation, int, error) {
+func (s *Service) list(ctx context.Context, by auth.Principal, filter ListFilter, limit, offset int, after *httpapi.TimeCursor) ([]Observation, int, error) {
 	levels, err := s.access.Levels(ctx, by)
 	if errors.Is(err, folders.ErrForbidden) {
 		return nil, 0, nil
@@ -367,16 +359,12 @@ func (s *Service) list(ctx context.Context, by auth.Principal, filter ListFilter
 	if err != nil {
 		return nil, 0, fmt.Errorf("list observations: %w", err)
 	}
-	total := 0
-	if counted {
-		n, err := queries.CountObservations(ctx, where)
-		if err != nil {
-			return nil, 0, fmt.Errorf("count observations: %w", err)
-		}
-		total = int(n)
+	n, err := queries.CountObservations(ctx, where)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count observations: %w", err)
 	}
 	out, err := s.render(ctx, rows, byID, levels, viewer)
-	return out, total, err
+	return out, int(n), err
 }
 
 func (s *Service) render(ctx context.Context, rows []dbsqlc.Observation, byID map[pgtype.UUID]folders.Folder, levels folders.Levels, viewer actor.Actor) ([]Observation, error) {

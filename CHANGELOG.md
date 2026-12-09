@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can change between minor releases.
 
+## [Unreleased]
+
+### Changed
+
+- Every count in the web UI is one `Count` chip: tab, filter, heading and button counts and the inbox bell share one size, colour and position.
+- A scheduled agent's wake summary names its interval in words, "scheduled every 2 minutes" where it said "schedule every 2m0s".
+- The import report's tabs count the lines each tab shows, notes included, so the All count can be higher than the panel total in the header.
+- While the dashboards list shows the repair queue it offers only the Folder and Problem filters, the ones the queue honours.
+- An unsupported Grafana datasource type is named by its product, such as InfluxDB or PostgreSQL.
+- A ClickHouse error longer than 512 bytes ends on a word with an ellipsis.
+- Below the docking width, **Evidence** in the chat top bar opens the evidence panel.
+- Clicking a label value in the metrics browser adds it to the selector at the cursor instead of inserting it as text.
+- Times in comment anchors, chips and evidence captions are written in the dashboard's or the chat scope's time zone.
+- `GET /observations` returns the match count as `total_count`, where it returned `total`, the same name `GET /dashboards` uses. Both take `limit` up to 250, and `offset` with `cursor` together is a 400.
+- Dashboards, Observations, Logs, Traces, Trace SQL and Inspect page through one pager with numbered pages and 50, 100 or 250 rows; Inspect pages every row instead of stopping at 500.
+- Every page shows its title and its actions in the top row at one size, and list pages no longer repeat the title as a heading; the Logs and Traces titles drop the query language tag, which the sidebar shows.
+- Pages have no description under the title; the pages where access or side effects are not obvious have an info button beside it.
+- **Create dashboard** also offers **Import from Grafana**.
+- Tabs and segmented switches share one look, with inner corners that follow the track's, and icon-only buttons have no border.
+- The inbox bell's count shows up to 9+ and stays inside the button.
+- Settings sets its group labels apart from its items and indents the items under them.
+
+### Fixed
+
+- Unit suffixes such as "minutes" sit inside their input, and selects show a placeholder instead of an empty box.
+- Form errors sit under their field, take focus on submit and clear once the value is valid; a disabled action says why.
+- Table action columns stay in view, status columns keep their width, and a cut cell shows its full text on hover.
+- Empty states, breadcrumbs, settings rows, the bulk action bar, the sidebar and page headers keep their layout at narrow widths.
+- The composer's controls share one height and wrap together, and long chat titles, inbox rows and evidence captions clamp on real text.
+- Dashboard toolbar controls share the 32px control height, stat tiles grow with the panel, axis labels stay distinct, and Inspect opens wider for table and logs panels.
+- Time ranges read as "in the last hour" in empty results, and JSON errors give their line and column.
+- The import report's tabs wrap on a narrow screen, its status labels line up, and a failed preview hides the cards that have nothing to act on.
+- Audit facets say how many events the top 8 leave out, and the signed-in person shows as online on the People page.
+
 ## [0.1.7] - 2026-12-07
 
 This release has breaking changes.

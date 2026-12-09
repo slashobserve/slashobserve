@@ -8,6 +8,11 @@ import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+} from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -33,6 +38,8 @@ import {
   triggerProblems,
   updateBody,
   type DraftExtras,
+  type FormField,
+  type FormProblem,
   type FormState,
 } from "./form-state"
 import {
@@ -109,8 +116,9 @@ function CheckList({
     >
       {all.map((choice) => (
         <li key={choice.id}>
-          <Label className="gap-2 py-1 font-normal">
+          <Label className="items-start gap-2 py-1 font-normal">
             <Checkbox
+              className="mt-0.5"
               checked={selected.includes(choice.id)}
               onCheckedChange={() => onChange(toggled(selected, choice.id))}
             />
@@ -164,7 +172,7 @@ function ModelFields({
         }
       >
         <SelectTrigger aria-label="Model" className="min-w-48">
-          <SelectValue />
+          <SelectValue placeholder="Server default" />
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="start">
           {models.map((m) => (
@@ -183,7 +191,7 @@ function ModelFields({
           }
         >
           <SelectTrigger aria-label="Effort" className="min-w-40">
-            <SelectValue />
+            <SelectValue placeholder="Model default" />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} align="start">
             {effortItems.map((e) => (
@@ -215,12 +223,17 @@ export function SavedAgentForm({
   const instructionsId = useId()
   const budgetId = useId()
   const monthlyId = useId()
+  const nameErrorId = useId()
+  const instructionsErrorId = useId()
+  const budgetErrorId = useId()
+  const monthlyErrorId = useId()
   const navigate = useNavigate()
   const create = useCreateSavedAgent()
   const update = useUpdateSavedAgent(agent?.id ?? "")
   const [form, setForm] = useState<FormState>(initial)
   const [triggers, setTriggers] = useState(extras.triggers)
   const [shown, setShown] = useState<string | null>(null)
+  const [fieldProblem, setFieldProblem] = useState<FormProblem | null>(null)
   const pending = create.isPending || update.isPending
 
   const datasources = useQuery(datasourcesQuery()).data
@@ -236,18 +249,29 @@ export function SavedAgentForm({
   function change(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }))
     setShown(null)
+    setFieldProblem(null)
+  }
+
+  function problemOf(field: FormField): string | null {
+    return fieldProblem?.field === field ? fieldProblem.message : null
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
     if (pending) return
-    const problem =
-      formProblem(form) ??
-      (triggerProblems(triggers, form.datasources).some((p) => p !== null)
-        ? "A trigger from your draft reads a datasource this agent does not read. Remove it or add the datasource."
-        : null)
-    if (problem !== null) {
-      setShown(problem)
+    const invalid = formProblem(form)
+    if (invalid !== null) {
+      if (invalid.field === null) setShown(invalid.message)
+      else {
+        setFieldProblem(invalid)
+        focusFirstInvalid(event.currentTarget)
+      }
+      return
+    }
+    if (triggerProblems(triggers, form.datasources).some((p) => p !== null)) {
+      setShown(
+        "A trigger from your draft reads a datasource this agent does not read. Remove it or add the datasource."
+      )
       return
     }
     const failed = (error: unknown) =>
@@ -277,7 +301,6 @@ export function SavedAgentForm({
     <>
       <PageHeader
         title={agent === undefined ? "New agent" : `Edit ${agent.name}`}
-        description="Nothing runs until you press Run now."
       />
       {toggle}
       <form onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
@@ -290,7 +313,11 @@ export function SavedAgentForm({
             autoComplete="off"
             value={form.name}
             onChange={(event) => change({ name: event.target.value })}
+            {...invalidProps(nameErrorId, problemOf("name"))}
           />
+          {problemOf("name") === null ? null : (
+            <FieldError id={nameErrorId}>{problemOf("name")}</FieldError>
+          )}
           <p className="text-xs text-muted-foreground">
             Its observation is named the same.
           </p>
@@ -304,7 +331,13 @@ export function SavedAgentForm({
             rows={6}
             value={form.instructions}
             onChange={(event) => change({ instructions: event.target.value })}
+            {...invalidProps(instructionsErrorId, problemOf("instructions"))}
           />
+          {problemOf("instructions") === null ? null : (
+            <FieldError id={instructionsErrorId}>
+              {problemOf("instructions")}
+            </FieldError>
+          )}
           <p className="text-xs text-muted-foreground">
             The agent reads this before every run.
           </p>
@@ -443,7 +476,11 @@ export function SavedAgentForm({
             className="w-32"
             value={form.budget}
             onChange={(event) => change({ budget: event.target.value })}
+            {...invalidProps(budgetErrorId, problemOf("budget"))}
           />
+          {problemOf("budget") === null ? null : (
+            <FieldError id={budgetErrorId}>{problemOf("budget")}</FieldError>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={monthlyId} className="text-sm font-semibold">
@@ -456,7 +493,13 @@ export function SavedAgentForm({
             className="w-32"
             value={form.monthlyBudget}
             onChange={(event) => change({ monthlyBudget: event.target.value })}
+            {...invalidProps(monthlyErrorId, problemOf("monthlyBudget"))}
           />
+          {problemOf("monthlyBudget") === null ? null : (
+            <FieldError id={monthlyErrorId}>
+              {problemOf("monthlyBudget")}
+            </FieldError>
+          )}
           <p className="text-xs text-muted-foreground">
             When the month&apos;s budget is spent, the agent pauses until the
             1st (UTC) or until someone raises it. The workspace&apos;s daily

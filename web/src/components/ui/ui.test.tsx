@@ -20,9 +20,7 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogMedia,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "./alert-dialog"
 import {
   Combobox,
@@ -43,7 +41,6 @@ import {
 } from "./combobox"
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -66,22 +63,11 @@ import {
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-  InputGroupTextarea,
 } from "./input-group"
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "./pagination"
 import {
   Popover,
   PopoverContent,
   PopoverDescription,
-  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "./popover"
@@ -90,7 +76,6 @@ import {
   SheetClose,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -191,7 +176,7 @@ describe("Combobox", () => {
 })
 
 describe("dialogs", () => {
-  it("opens a dialog with a footer close button", async () => {
+  it("opens a dialog with a close button", async () => {
     const user = userEvent.setup()
     render(
       <Dialog>
@@ -201,8 +186,8 @@ describe("dialogs", () => {
             <DialogTitle>Rename</DialogTitle>
             <DialogDescription>Pick a new name.</DialogDescription>
           </DialogHeader>
-          <DialogFooter showCloseButton>
-            <DialogClose>Done</DialogClose>
+          <DialogFooter>
+            <button type="button">Done</button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -210,9 +195,7 @@ describe("dialogs", () => {
     await user.click(screen.getByRole("button", { name: "Open dialog" }))
     const dialog = await screen.findByRole("dialog", { name: "Rename" })
     expect(dialog).toHaveAccessibleDescription("Pick a new name.")
-    await user.click(
-      within(dialog).getAllByRole("button", { name: "Close" }).at(-1) ?? dialog
-    )
+    await user.click(within(dialog).getByRole("button", { name: "Close" }))
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     })
@@ -221,11 +204,9 @@ describe("dialogs", () => {
   it("asks before a destructive action", async () => {
     const user = userEvent.setup()
     render(
-      <AlertDialog>
-        <AlertDialogTrigger>Delete</AlertDialogTrigger>
-        <AlertDialogContent size="sm">
+      <AlertDialog defaultOpen>
+        <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogMedia>!</AlertDialogMedia>
             <AlertDialogTitle>Delete it?</AlertDialogTitle>
             <AlertDialogDescription>
               It cannot come back.
@@ -238,7 +219,6 @@ describe("dialogs", () => {
         </AlertDialogContent>
       </AlertDialog>
     )
-    await user.click(screen.getByRole("button", { name: "Delete" }))
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete it?",
     })
@@ -258,9 +238,7 @@ describe("dialogs", () => {
             <SheetTitle>Controls</SheetTitle>
             <SheetDescription>Time range and variables.</SheetDescription>
           </SheetHeader>
-          <SheetFooter>
-            <SheetClose>Done</SheetClose>
-          </SheetFooter>
+          <SheetClose>Done</SheetClose>
         </SheetContent>
       </Sheet>
     )
@@ -279,10 +257,8 @@ describe("dialogs", () => {
       <Popover>
         <PopoverTrigger>Details</PopoverTrigger>
         <PopoverContent>
-          <PopoverHeader>
-            <PopoverTitle>About</PopoverTitle>
-            <PopoverDescription>More about this.</PopoverDescription>
-          </PopoverHeader>
+          <PopoverTitle>About</PopoverTitle>
+          <PopoverDescription>More about this.</PopoverDescription>
         </PopoverContent>
       </Popover>
     )
@@ -301,7 +277,7 @@ describe("menus and navigation", () => {
         <DropdownMenuTrigger>Options</DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuGroup>
-            <DropdownMenuLabel inset>View</DropdownMenuLabel>
+            <DropdownMenuLabel>View</DropdownMenuLabel>
             <DropdownMenuCheckboxItem checked>
               Wrap lines
               <DropdownMenuShortcut>W</DropdownMenuShortcut>
@@ -323,67 +299,27 @@ describe("menus and navigation", () => {
       "/docs"
     )
   })
-
-  it("marks the current page among page links", () => {
-    render(
-      <Pagination>
-        <PaginationContent>
-          <PaginationItem>
-            <PaginationPrevious href="#1" />
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationLink href="#2" isActive>
-              2
-            </PaginationLink>
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationEllipsis />
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationNext href="#3" text="Later" />
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
-    )
-    const nav = screen.getByRole("navigation", { name: "pagination" })
-    expect(within(nav).getByText("2").closest("a")).toHaveAttribute(
-      "aria-current",
-      "page"
-    )
-    expect(within(nav).getByLabelText("Go to previous page")).toHaveAttribute(
-      "href",
-      "#1"
-    )
-    expect(within(nav).getByLabelText("Go to next page")).toHaveTextContent(
-      "Later"
-    )
-    expect(within(nav).getByText("More pages")).toBeInTheDocument()
-  })
 })
 
 describe("input group and truncated text", () => {
   it("focuses the input when its addon is clicked", async () => {
     const user = userEvent.setup()
     render(
-      <>
-        <InputGroup>
-          <InputGroupInput aria-label="Search" />
-          <InputGroupAddon>
-            <InputGroupText>in logs</InputGroupText>
-          </InputGroupAddon>
-        </InputGroup>
-        <InputGroup>
-          <InputGroupTextarea aria-label="Note" />
-          <InputGroupAddon align="block-end">
-            <button type="button">Send</button>
-          </InputGroupAddon>
-        </InputGroup>
-      </>
+      <InputGroup>
+        <InputGroupInput aria-label="Search" />
+        <InputGroupAddon>
+          <InputGroupText>in logs</InputGroupText>
+        </InputGroupAddon>
+        <InputGroupAddon align="inline-end">
+          <button type="button">Send</button>
+        </InputGroupAddon>
+      </InputGroup>
     )
     await user.click(screen.getByText("in logs"))
     expect(screen.getByRole("textbox", { name: "Search" })).toHaveFocus()
+    await user.tab()
     await user.click(screen.getByRole("button", { name: "Send" }))
-    expect(screen.getByRole("textbox", { name: "Note" })).not.toHaveFocus()
+    expect(screen.getByRole("textbox", { name: "Search" })).not.toHaveFocus()
   })
 
   it("shows the full text as a title only while it is cut", () => {
@@ -409,5 +345,48 @@ describe("input group and truncated text", () => {
       fireEvent.pointerEnter(text)
     })
     expect(text).not.toHaveAttribute("title")
+  })
+
+  it("shows the full text as a title when a clamped block is cut short", () => {
+    render(
+      <TruncatedText lines={2}>Platform engineering / payments</TruncatedText>
+    )
+    const text = screen.getByText("Platform engineering / payments")
+    expect(text).toHaveClass("line-clamp-2")
+    Object.defineProperty(text, "scrollHeight", {
+      configurable: true,
+      value: 60,
+    })
+    Object.defineProperty(text, "clientHeight", {
+      configurable: true,
+      value: 40,
+    })
+    act(() => {
+      fireEvent.pointerEnter(text)
+    })
+    expect(text).toHaveAttribute("title", "Platform engineering / payments")
+  })
+})
+
+describe("popup items", () => {
+  it("keeps a gap between menu items so fills never touch", async () => {
+    const user = userEvent.setup()
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Options</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>View</DropdownMenuLabel>
+            <DropdownMenuCheckboxItem checked>Wrap</DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>Dense</DropdownMenuCheckboxItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+    await user.click(screen.getByRole("button", { name: "Options" }))
+    const wrap = await screen.findByRole("menuitemcheckbox", { name: "Wrap" })
+    expect(wrap.parentElement).toHaveClass("gap-0.5")
+    expect(wrap.closest("[role=menu]")).toHaveClass("p-1")
+    expect(wrap).toHaveClass("rounded-item")
   })
 })

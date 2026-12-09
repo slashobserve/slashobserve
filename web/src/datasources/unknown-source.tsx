@@ -19,10 +19,10 @@ export function UnknownSource({
   const { page, path } = exploreText[kind]
   return (
     <>
-      <PageHeader
-        title={`No ${page.toLowerCase()} datasource named ${uid}`}
-        description={`${page} opens only on a datasource of its own kind. Check the address, or choose a source from the ${page} page.`}
-      />
+      <PageHeader title={`No ${page.toLowerCase()} datasource named ${uid}`} />
+      <p className="text-[13px] text-muted-foreground">
+        {`${page} opens only on a datasource of its own kind. Check the address, or choose a source from the ${page} page.`}
+      </p>
       {children}
       <div>
         <Link to={path} className={cn(buttonVariants({ variant: "outline" }))}>

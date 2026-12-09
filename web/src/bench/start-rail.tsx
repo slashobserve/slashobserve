@@ -8,11 +8,12 @@ import { useHistoryPanel } from "@/chat/history-store"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDatasources } from "@/datasources/queries"
 import { useInboxPanelOpen } from "@/inbox/inbox-panel-store"
-import { cn } from "@/lib/utils"
 import { Sparkline } from "@/panels/stat/sparkline"
 import { sparklinePoints } from "@/panels/stat/sparkline-points"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
@@ -26,10 +27,10 @@ type SignalMove = components["schemas"]["SignalMove"]
 type Start = (kind: "ask" | "investigate", prompt: string) => void
 type RailTab = "changed" | "datasources"
 
-const toneClass: Record<MoveTone, string> = {
-  critical: "bg-status-critical-container text-status-critical",
-  warning: "bg-status-warning-container text-status-warning",
-  none: "bg-muted text-muted-foreground",
+const toneVariant: Record<MoveTone, BadgeVariant> = {
+  critical: "critical",
+  warning: "warning",
+  none: "muted",
 }
 
 const sparkColumns = 60
@@ -76,14 +77,7 @@ export function MoveCard({
           </span>{" "}
           {move.label}
         </span>
-        <span
-          className={cn(
-            "flex-none rounded-chip px-1.5 py-px text-xs",
-            toneClass[moveTone(move)]
-          )}
-        >
-          {move.change}
-        </span>
+        <Badge variant={toneVariant[moveTone(move)]}>{move.change}</Badge>
       </div>
       <MoveSparkline move={move} />
       <div className="flex gap-1.5">
@@ -151,17 +145,6 @@ function DatasourceList({ scope }: { scope: ScopeDraft }) {
   )
 }
 
-function TabCount({ count }: { count: number }) {
-  return (
-    <span className="text-[11px] font-normal text-muted-foreground">
-      {count}
-    </span>
-  )
-}
-
-const triggerClass =
-  "h-11 flex-none rounded-none px-0 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:text-foreground group-data-horizontal/tabs:after:bottom-0"
-
 function RailPanel({
   scope,
   moves,
@@ -221,17 +204,18 @@ function RailPanel({
           <TabsList
             variant="line"
             aria-label="Scope signals"
-            className="h-11 gap-5 p-0 group-data-horizontal/tabs:h-11"
+            className="h-11 gap-5"
           >
-            <TabsTrigger value="changed" className={triggerClass}>
-              Changed <TabCount count={moves.length} />
+            <TabsTrigger value="changed" className="h-11 pb-0">
+              Changed
+              <Count value={moves.length} />
             </TabsTrigger>
-            <TabsTrigger value="datasources" className={triggerClass}>
-              Datasources <TabCount count={inScope} />
+            <TabsTrigger value="datasources" className="h-11 pb-0">
+              Datasources
+              <Count value={inScope} />
             </TabsTrigger>
           </TabsList>
           <Button
-            variant="ghost"
             size="icon-sm"
             aria-label="Close the rail"
             onClick={() => {

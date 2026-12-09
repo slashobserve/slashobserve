@@ -12,6 +12,7 @@ import { PanelRightIcon, XIcon } from "lucide-react"
 
 import { useViewportWidth } from "@/activity/activity-store"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import {
   Select,
   SelectContent,
@@ -26,6 +27,7 @@ import { privateChatText, runWords } from "@/observe/run-words"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { isOneOf } from "@/lib/parse"
+import { agentZone } from "@/lib/time"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 import { SidePanel } from "@/shell/side-panel"
@@ -69,14 +71,12 @@ import { PinLine } from "./pin-lines"
 import { pinnedEntries } from "./pin-model"
 import { chatPinsQuery, type EvidencePin } from "./pin-queries"
 import { railTabs, useRailStore } from "./rail-store"
+import { draftOf } from "./scope"
 import { StepRows } from "./step-rows"
 
 const runTitleLength = 60
 const noPins: readonly EvidencePin[] = []
 const noItems: readonly EvidenceItem[] = []
-
-const tabTriggerClass =
-  "h-auto flex-none gap-1 rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
 
 type RailTurn = {
   id: string
@@ -164,10 +164,6 @@ function RunPicker({
       </SelectContent>
     </Select>
   )
-}
-
-function TabCount({ count }: { count: number }) {
-  return <span className="font-normal text-muted-foreground">{count}</span>
 }
 
 function PinnedItem({
@@ -402,7 +398,7 @@ function RailTabs({
   })
   const wanted = chosenTab ?? (rows.length > 0 ? "ledger" : "evidence")
   const tab = available.includes(wanted) ? wanted : (available[0] ?? "pinned")
-  const trigger = cn(tabTriggerClass, "h-11 pb-0")
+  const trigger = "h-11 pb-0"
   const picker =
     run === null || runs.length < 2 ? null : (
       <RunPicker runs={runs} value={run.id} />
@@ -478,18 +474,20 @@ function RailTabs({
         {...(sheet ? { [sheetGrabAttribute]: "" } : {})}
         className={
           sheet
-            ? "w-full flex-none touch-none justify-start gap-[18px] border-b p-0 pr-14 pl-4 group-data-horizontal/tabs:h-11"
-            : "sticky top-0 z-10 -mx-4 w-auto flex-none justify-start gap-[18px] border-b bg-background p-0 pr-12 pl-4 group-data-horizontal/tabs:h-11"
+            ? "h-11 w-full flex-none touch-none border-b pr-14 pl-4"
+            : "sticky top-0 z-10 -mx-4 h-11 w-auto flex-none border-b bg-background pr-12 pl-4"
         }
       >
         {run === null ? null : (
           <TabsTrigger value="evidence" className={trigger}>
-            Evidence <TabCount count={count} />
+            Evidence
+            <Count value={count} />
           </TabsTrigger>
         )}
         {rows.length === 0 ? null : (
           <TabsTrigger value="ledger" className={trigger}>
-            Ledger <TabCount count={rows.length} />
+            Ledger
+            <Count value={rows.length} />
           </TabsTrigger>
         )}
         {diff === null ? null : (
@@ -498,12 +496,12 @@ function RailTabs({
           </TabsTrigger>
         )}
         <TabsTrigger value="pinned" className={trigger}>
-          Pinned <TabCount count={pins.length} />
+          Pinned
+          <Count value={pins.length} />
         </TabsTrigger>
       </TabsList>
       {onClose === undefined ? null : (
         <Button
-          variant="ghost"
           size="icon-sm"
           aria-label="Close"
           onClick={onClose}
@@ -622,6 +620,7 @@ function useChatPinsValue(turns: readonly RailTurn[]): ChatPins | null {
     enabled: chatId !== null,
   }).data
   const owner = chat?.read_only === false
+  const zone = draftOf(chat?.scope, agentZone(undefined)).timeZone
   const active = turns.some(
     (turn) =>
       turn.summary.status === "queued" || turn.summary.status === "running"
@@ -645,6 +644,7 @@ function useChatPinsValue(turns: readonly RailTurn[]): ChatPins | null {
       chatId,
       pins: pins ?? noPins,
       canPin: owner,
+      zone,
       ask: askable
         ? async (prompt: string) => {
             sent.current = false
@@ -653,7 +653,7 @@ function useChatPinsValue(turns: readonly RailTurn[]): ChatPins | null {
           }
         : null,
     }
-  }, [chatId, pins, owner, askable])
+  }, [chatId, pins, owner, zone, askable])
 }
 
 function useRailDiffs(): {
@@ -727,6 +727,9 @@ export function EvidenceRail({
   const pickedRun = useRailStore((state) => state.picked?.runId ?? null)
   const pickInStore = useRailStore((state) => state.pick)
   const showInSheet = useRailStore((state) => state.show)
+  const openFloating = useRailStore((state) => state.openTab)
+  const dismissFloating = useRailStore((state) => state.dismiss)
+  const tab = useRailStore((state) => state.tab)
   const holding = useRailStore((state) => state.holds > 0)
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
@@ -745,10 +748,13 @@ export function EvidenceRail({
   const hasContent = run !== null || diff !== null
   const offered = enabled && docks && hasContent
   const docked = offered && !closed
-  const sheet = enabled && hasContent && narrow && !docks
+  const floating = enabled && hasContent && !docks
+  const sheet = floating && narrow
   const showing =
     !sheet && enabled && hasContent && !inboxOpen && (docked || summoned)
   const sheetOpen = sheet && summoned && !inboxOpen
+  const toggled = offered || (floating && !narrow)
+  const floatingShown = floating && showing && !historyOpen
   const hidden = historyOpen || promptOpen || holding
   const pickerRuns = views.filter((view) => view.live || view.evidence > 0)
 
@@ -758,16 +764,16 @@ export function EvidenceRail({
 
   const route = useMemo<RailRoute>(
     () => ({
-      routed: docked || sheet,
+      routed: docked || floating,
       pick: (runId, evidenceId) => {
         setHistoryOpen(false)
         closeInboxIfOpen()
-        if (sheet) showInSheet(runId, evidenceId)
-        else pickInStore(runId, evidenceId)
+        if (docked) pickInStore(runId, evidenceId)
+        else showInSheet(runId, evidenceId)
         revealInRail(railFigureId(runId, evidenceId))
       },
     }),
-    [docked, sheet, setHistoryOpen, pickInStore, showInSheet]
+    [docked, floating, setHistoryOpen, pickInStore, showInSheet]
   )
 
   const slot = useMemo<RailSlot>(
@@ -784,15 +790,26 @@ export function EvidenceRail({
       <ChatPinsContext value={chatPins}>
         <RailSlotContext value={enabled ? slot : null}>
           {children}
-          {offered ? (
+          {toggled ? (
             <TopRowActions>
               <Button
                 ref={trigger}
                 variant="ghost"
                 size="sm"
                 className="h-[30px] gap-1.5 text-[13px]"
-                aria-pressed={!closed && !historyOpen}
+                aria-pressed={
+                  floating ? floatingShown : !closed && !historyOpen
+                }
                 onClick={() => {
+                  if (floating) {
+                    if (floatingShown) {
+                      dismissFloating()
+                      return
+                    }
+                    setHistoryOpen(false)
+                    openFloating(tab ?? "evidence")
+                    return
+                  }
                   if (!closed && historyOpen) {
                     setHistoryOpen(false)
                     return

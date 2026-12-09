@@ -3,7 +3,12 @@ const tileMinWidth = 120
 const tileSqueezedWidth = 96
 const tileMinHeight = 72
 const tileCompactHeight = 56
-const valueBaseSize = 28
+export const valueBaseSize = 28
+const valueCeilingSize = 144
+const growthStartHeight = 160
+const valueGrowth = 0.2
+const sparklineBaseHeight = 32
+const sparklineGrowth = 0.3
 const valueFloorSize = 12
 const valueCharWidth = 0.6
 
@@ -54,10 +59,32 @@ export function isWideTile(
   )
 }
 
-export function fittedValueSize(text: string, available: number): number {
-  if (text.length === 0) return valueBaseSize
+function extraHeight(tileHeight: number): number {
+  return Math.max(0, tileHeight - growthStartHeight)
+}
+
+export function valueCeiling(tileHeight: number): number {
+  return Math.min(
+    valueCeilingSize,
+    Math.round(valueBaseSize + extraHeight(tileHeight) * valueGrowth)
+  )
+}
+
+export function sparklineHeightFor(tileHeight: number): number {
+  return Math.round(
+    sparklineBaseHeight + extraHeight(tileHeight) * sparklineGrowth
+  )
+}
+
+export function fittedValueSize(
+  text: string,
+  available: number,
+  tileHeight: number
+): number {
+  const ceiling = valueCeiling(tileHeight)
+  if (text.length === 0) return ceiling
   const fitting = Math.floor(available / (text.length * valueCharWidth))
-  return Math.max(valueFloorSize, Math.min(valueBaseSize, fitting))
+  return Math.max(valueFloorSize, Math.min(ceiling, fitting))
 }
 
 export function rowMinHeight(height: number, rows: number): number {

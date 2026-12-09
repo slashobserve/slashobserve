@@ -1,3 +1,5 @@
+import { countText } from "@/lib/text"
+
 const units = [
   { ms: 86_400_000, name: "day" },
   { ms: 3_600_000, name: "hour" },
@@ -39,6 +41,11 @@ export function bucketRange(
 
 export function eventCountText(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}`
+}
+
+export function loadedText(loaded: number, total: number | null): string {
+  if (total === null) return `${countText(loaded)} loaded`
+  return `Showing ${countText(loaded)} of ${eventCountText(Math.max(total, loaded))}`
 }
 
 export function tickAlign(

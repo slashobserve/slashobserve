@@ -41,12 +41,7 @@ export function ExternalAgentNote({ dashboardId, title, clientName }: Props) {
         <code className="truncate font-mono text-xs text-foreground">
           {command}
         </code>
-        <CopyButton
-          text={command}
-          label="Copy command"
-          variant="ghost"
-          size="icon-xs"
-        />
+        <CopyButton text={command} label="Copy command" size="icon-xs" />
       </div>
     </section>
   )

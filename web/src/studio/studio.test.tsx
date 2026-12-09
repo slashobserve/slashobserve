@@ -228,7 +228,9 @@ describe("Saved agent page", () => {
       await screen.findByRole("heading", { name: "Checkout watcher" })
     ).toBeInTheDocument()
     expect(screen.getByText("Watch checkout for errors.")).toBeInTheDocument()
-    expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
+    expect(
+      screen.getByText(/^Acts as Ada Lovelace\. Created/)
+    ).toBeInTheDocument()
     expect(screen.getByText("At most $1.50 a run.")).toBeInTheDocument()
     expect(
       screen.getByText("$12.40 of $40.00 spent this month.")
@@ -375,9 +377,15 @@ describe("Saved agent form", () => {
     const { user, calls } = app("/agents/new")
     await openManual(user)
     await user.click(await screen.findByRole("button", { name: "Save agent" }))
-    expect(
-      await screen.findByText("Give the agent a name.")
-    ).toBeInTheDocument()
+    const message = await screen.findByText("Give the agent a name.")
+    const name = screen.getByLabelText("Name")
+    expect(name).toHaveAttribute("aria-invalid", "true")
+    expect(name).toHaveAttribute("aria-describedby", message.id)
+    await waitFor(() => {
+      expect(name).toHaveFocus()
+    })
+    await user.type(name, "W")
+    expect(screen.queryByText("Give the agent a name.")).toBeNull()
     expect(calls("POST", "/saved-agents")).toHaveLength(0)
   })
 

@@ -204,12 +204,10 @@ export function SavedAgentsTab() {
   if (agents.length === 0) {
     if (roleAtLeast(principal.role, "editor")) return <FirstAgent />
     return (
-      <div className="rounded-card border">
-        <EmptyState title="No saved agents yet" action={<NewAgentLink />}>
-          A saved agent watches part of your data and writes what it finds into
-          its own observation. It runs when you press Run now.
-        </EmptyState>
-      </div>
+      <EmptyState framed title="No saved agents yet" action={<NewAgentLink />}>
+        A saved agent watches part of your data and writes what it finds into
+        its own observation. It runs when you press Run now.
+      </EmptyState>
     )
   }
   return (

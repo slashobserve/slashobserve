@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { fieldsWidth, storedWidth } from "@/components/dock/card-width"
 import { ResizeHandle } from "@/components/dock/resize-handle"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -99,7 +100,6 @@ function ValueRow({
           render={
             <Button
               type="button"
-              variant="ghost"
               size="icon-xs"
               className={iconButtonClass}
               aria-label={`Exclude ${field.name} ${value.value}`}
@@ -260,9 +260,9 @@ function FieldGroup({
       aria-label={`${title} fields`}
       className="flex flex-col gap-0.5 py-1"
     >
-      <h3 className="m-0 px-1.5 py-1 text-xs font-medium text-muted-foreground">
+      <h3 className="m-0 flex items-center px-1.5 py-1 text-xs font-medium text-muted-foreground">
         {title}
-        <span className="ml-1.5 font-normal tabular-nums">{rows.length}</span>
+        <Count value={rows.length} />
       </h3>
       <ul className="m-0 flex list-none flex-col gap-px p-0">
         {rows.map((row) => (
@@ -354,6 +354,7 @@ function FieldsPanel({
   }
 
   const problem = facets.isError ? facetsErrorText(facets.error) : null
+  const noFields = rows.length === 0
   const loading =
     !slow && rows.length === 0 && (names.isLoading || base.pending)
   return (
@@ -366,13 +367,16 @@ function FieldsPanel({
               ? "Not loaded"
               : loading
                 ? "Reading the fields"
-                : fieldsNote(type, datasource.index, rows.length)}
+                : fieldsNote(
+                    type,
+                    datasource.index,
+                    noFields && problem !== null ? null : rows.length
+                  )}
           </p>
         </div>
         {onHide === undefined ? null : (
           <Button
             type="button"
-            variant="ghost"
             size="icon-xs"
             aria-label="Hide fields"
             aria-expanded
@@ -439,7 +443,7 @@ function FieldsPanel({
               filter={filter}
               apply={apply}
             />
-            {rows.length === 0 ? (
+            {noFields && problem === null ? (
               <p className="m-0 px-1.5 text-xs text-muted-foreground">
                 No fields in this range.
               </p>

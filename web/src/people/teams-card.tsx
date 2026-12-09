@@ -35,6 +35,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+} from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -62,6 +67,7 @@ function personLabel(person: { name: string; email: string }): string {
 function NewTeamButton() {
   const trigger = useRef<HTMLButtonElement>(null)
   const inputId = useId()
+  const problemId = useId()
   const create = useCreateTeam()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
@@ -79,7 +85,10 @@ function NewTeamButton() {
     if (create.isPending) return
     const found = teamNameProblem(name)
     setProblem(found)
-    if (found !== null) return
+    if (found !== null) {
+      focusFirstInvalid(event.currentTarget)
+      return
+    }
     create.mutate(name, {
       onSuccess: (team) => {
         toast.success(`Created team ${team.name}`)
@@ -119,18 +128,18 @@ function NewTeamButton() {
                 maxLength={100}
                 className="narrow:h-11"
                 value={name}
-                aria-invalid={problem !== null}
+                {...invalidProps(problemId, problem)}
                 onChange={(event) => {
                   setName(event.target.value)
                   setProblem(null)
                 }}
               />
+              <div className="min-h-4">
+                {problem === null ? null : (
+                  <FieldError id={problemId}>{problem}</FieldError>
+                )}
+              </div>
             </div>
-            {problem === null ? null : (
-              <Alert variant="destructive">
-                <AlertDescription>{problem}</AlertDescription>
-              </Alert>
-            )}
             <DialogFooter>
               <Button
                 type="button"
@@ -233,7 +242,6 @@ function Members({ team }: { team: Team }) {
         >
           <span className="wrap-anywhere">{personLabel(person)}</span>
           <Button
-            variant="ghost"
             size="icon-xs"
             className="narrow:size-9"
             disabled={member.isPending}

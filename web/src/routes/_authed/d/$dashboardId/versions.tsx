@@ -115,7 +115,7 @@ function HistoryRoute() {
             >
               /
             </span>
-            <h1 className="min-w-0 text-[17px] font-semibold wrap-anywhere">
+            <h1 className="min-w-0 text-[17px] font-semibold wrap-anywhere narrow:sr-only">
               {title ? `Versions of ${title}` : "Versions"}
             </h1>
           </div>

@@ -41,10 +41,7 @@ export function DockHeader({
           {title}
         </h2>
         {description ? (
-          <p
-            title={description}
-            className="truncate text-[13px] text-muted-foreground group-data-[peek]/dock:hidden"
-          >
+          <p className="text-[13px] text-muted-foreground group-data-[peek]/dock:hidden">
             {description}
           </p>
         ) : null}
@@ -68,7 +65,6 @@ export function DockHeader({
         ) : null}
         {onClose ? (
           <Button
-            variant="ghost"
             size="icon-sm"
             aria-label={closeLabel}
             disabled={closeDisabled}

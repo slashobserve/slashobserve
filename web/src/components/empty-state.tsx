@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { CircleCheckIcon } from "lucide-react"
 
 import { docsPageUrl } from "@/lib/docs"
+import { cn } from "@/lib/utils"
 
 type EmptyStateProps = {
   title: string
@@ -10,6 +11,7 @@ type EmptyStateProps = {
   icon?: ReactNode
   tone?: "default" | "ok"
   docs?: string
+  framed?: boolean
 }
 
 export function EmptyState({
@@ -19,6 +21,7 @@ export function EmptyState({
   icon,
   tone = "default",
   docs,
+  framed = false,
 }: EmptyStateProps) {
   const shownIcon =
     icon ??
@@ -26,7 +29,12 @@ export function EmptyState({
       <CircleCheckIcon aria-hidden className="size-5 text-status-ok" />
     ) : null)
   return (
-    <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
+    <div
+      className={cn(
+        "flex flex-col items-center gap-1.5 px-6 py-10 text-center",
+        framed && "rounded-card border bg-background"
+      )}
+    >
       {shownIcon ? (
         <span className="text-muted-foreground [&_svg]:size-5">
           {shownIcon}

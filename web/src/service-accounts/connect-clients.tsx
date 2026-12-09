@@ -9,9 +9,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CodeSnippet } from "./code-snippet"
 import { claudeSnippet, cliSnippet, openCodeSnippet } from "./snippets"
 
-const triggerClass =
-  "h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
-
 export function ConnectClients({ open }: { open: boolean }) {
   const query = useQuery(instanceQuery())
 
@@ -40,17 +37,11 @@ export function ConnectClients({ open }: { open: boolean }) {
               variant="line"
               activateOnFocus
               aria-label="Client"
-              className="mb-3 h-auto w-full justify-start gap-[18px] border-b p-0"
+              className="mb-3 w-full border-b"
             >
-              <TabsTrigger value="claude" className={triggerClass}>
-                Claude Code
-              </TabsTrigger>
-              <TabsTrigger value="opencode" className={triggerClass}>
-                OpenCode
-              </TabsTrigger>
-              <TabsTrigger value="cli" className={triggerClass}>
-                observe CLI
-              </TabsTrigger>
+              <TabsTrigger value="claude">Claude Code</TabsTrigger>
+              <TabsTrigger value="opencode">OpenCode</TabsTrigger>
+              <TabsTrigger value="cli">observe CLI</TabsTrigger>
             </TabsList>
             <TabsContent value="claude">
               <CodeSnippet

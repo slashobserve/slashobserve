@@ -166,7 +166,6 @@ export function PersonMenu({ user }: { user: User }) {
           render={
             <Button
               ref={trigger}
-              variant="outline"
               size="icon-sm"
               className="narrow:size-11"
               aria-label={`More for ${user.name}`}

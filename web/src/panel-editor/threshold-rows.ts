@@ -11,7 +11,8 @@ export type ThresholdRow = {
 }
 
 export type RowsResult =
-  { ok: true; thresholds: Threshold[] | null } | { ok: false; error: string }
+  | { ok: true; thresholds: Threshold[] | null }
+  | { ok: false; error: string; key: string; field: "value" | "hex" }
 
 export const maxThresholds = 10
 const defaultHex = "#2a78d6"
@@ -80,12 +81,15 @@ export function thresholdsFromRows(rows: readonly ThresholdRow[]): RowsResult {
     const value = parseValue(text)
     const previous = values.findLast((item) => item !== null)
     if (value === null || (previous !== undefined && value <= previous)) {
-      return { ok: false, error: valuesError }
+      return { ok: false, error: valuesError, key: row.key, field: "value" }
     }
     values.push(value)
   }
-  if (rows.some((row) => row.color === "custom" && !hexPattern.test(row.hex))) {
-    return { ok: false, error: hexError }
+  const badHex = rows.find(
+    (row) => row.color === "custom" && !hexPattern.test(row.hex)
+  )
+  if (badHex !== undefined) {
+    return { ok: false, error: hexError, key: badHex.key, field: "hex" }
   }
   if (rows.length === 0) return { ok: true, thresholds: null }
   return {

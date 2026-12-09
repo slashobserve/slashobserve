@@ -66,7 +66,7 @@ function folder(id: string, patch: object = {}) {
 const folders = { folders: [folder("f1"), folder("f2", { personal: true })] }
 
 function list(observations: Observation[], total = observations.length) {
-  return { observations, next_cursor: null, total }
+  return { observations, next_cursor: null, total_count: total }
 }
 
 function render(view: Partial<ObservationListView> = {}, creating = false) {
@@ -106,11 +106,11 @@ describe("ObservationList", () => {
     )
     expect(screen.getAllByText("Resolved")).toHaveLength(2)
     expect(screen.getAllByText("Grace")).toHaveLength(2)
-    expect(screen.getByText("1-2 of 2")).toBeVisible()
+    expect(screen.getByText("1-2 of 2 observations")).toBeVisible()
     expect(
       Object.fromEntries(must(api.sent("GET", "/observations")[0]).search)
     ).toEqual({
-      limit: "20",
+      limit: "50",
       offset: "0",
       sort: "updated",
       order: "desc",
@@ -178,6 +178,15 @@ describe("ObservationList", () => {
     ).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Clear filters" }))
     expect(onChange).toHaveBeenCalledWith(defaultView, false)
+  })
+
+  it("says a resolved tab with nothing in it is empty without offering to clear filters", async () => {
+    fakeApi({ "GET /observations": list([]), "GET /folders": folders })
+    await renderSignedIn(render({ state: "resolved" }).ui)
+    expect(
+      await screen.findByText("No resolved observations yet.")
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
   })
 
   it("retries a list or folders that could not load", async () => {
@@ -324,37 +333,39 @@ describe("ObservationList", () => {
 
   it("pages through a long list and changes the page size", async () => {
     fakeApi({
-      "GET /observations": list([observation("o41")], 45),
+      "GET /observations": list([observation("o101")], 120),
       "GET /folders": folders,
     })
-    const { ui, onChange } = render({ page: 3 })
-    const { user } = await renderSignedIn(ui)
-    expect(await screen.findByText("41-45 of 45")).toBeVisible()
+    const { ui } = render({ page: 3 })
+    const { user, router } = await renderSignedIn(ui)
+    expect(await screen.findByText("101-120 of 120 observations")).toBeVisible()
     expect(screen.getByRole("link", { name: "Page 3" })).toHaveAttribute(
       "aria-current",
       "page"
     )
     expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute(
       "href",
-      "/observations?page=2"
+      expect.stringContaining("page=2")
     )
-    expect(screen.queryByRole("link", { name: "Next page" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }))
     await user.click(
-      screen.getByRole("combobox", { name: "Observations per page" })
+      await screen.findByRole("option", { name: "100 per page" })
     )
-    await user.click(await screen.findByRole("option", { name: "50" }))
-    expect(onChange).toHaveBeenLastCalledWith(
-      { ...defaultView, size: 50 },
-      false
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ page_size: "100" })
     )
   })
 
   it("moves back to the last page when the page asked for is past it", async () => {
-    fakeApi({ "GET /observations": list([], 25), "GET /folders": folders })
+    fakeApi({ "GET /observations": list([], 125), "GET /folders": folders })
     const { ui, onChange } = render({ page: 9 })
     await renderSignedIn(ui)
     await waitFor(() =>
-      expect(onChange).toHaveBeenCalledWith({ ...defaultView, page: 2 }, false)
+      expect(onChange).toHaveBeenCalledWith({ ...defaultView, page: 3 }, false)
     )
   })
 

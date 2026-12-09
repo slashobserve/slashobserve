@@ -7,8 +7,7 @@ import type { PanelDataResponse } from "@/dashboards/queries"
 import type { TimeRangeValue } from "@/dashboards/time-range-picker"
 import { offlineText } from "@/logs/explore"
 import { useElementSize } from "@/lib/use-element-size"
-import { describeRange } from "@/lib/time"
-import { lowerFirst } from "@/lib/text"
+import { rangePhrase } from "@/lib/time"
 import { PanelBody } from "@/panels/panel-body"
 import { createSharedCursor } from "@/panels/shared-cursor"
 
@@ -119,9 +118,8 @@ export function ResultsSection({
     if (empty) {
       return (
         <EmptyState title="No data in this range">
-          The query matched no series in{" "}
-          {lowerFirst(describeRange(range.from, range.to))}. Widen the time
-          range or loosen the label matchers.
+          The query matched no series {rangePhrase(range.from, range.to)}. Widen
+          the time range or loosen the label matchers.
         </EmptyState>
       )
     }
@@ -154,13 +152,9 @@ export function ResultsSection({
           value={mode}
           onValueChange={(next) => onMode(next === "table" ? "table" : "graph")}
         >
-          <TabsList className="h-7! rounded-control p-0.5 narrow:h-11!">
-            <TabsTrigger value="graph" className="rounded-chip text-[13px]">
-              Graph
-            </TabsTrigger>
-            <TabsTrigger value="table" className="rounded-chip text-[13px]">
-              Table
-            </TabsTrigger>
+          <TabsList>
+            <TabsTrigger value="graph">Graph</TabsTrigger>
+            <TabsTrigger value="table">Table</TabsTrigger>
           </TabsList>
         </Tabs>
         {data === undefined ? null : (

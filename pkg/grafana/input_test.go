@@ -176,6 +176,23 @@ func TestDatasourceKindsAreInferredFromTargets(t *testing.T) {
 	}
 }
 
+func TestProductNamesSpellTheKnownTypes(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"mysql":                         "MySQL",
+		"postgres":                      "PostgreSQL",
+		"grafana-postgresql-datasource": "PostgreSQL",
+		"influxdb":                      "InfluxDB",
+		"cloudwatch":                    "CloudWatch",
+		"zabbix":                        "Zabbix",
+	}
+	for typ, want := range cases {
+		if got := (&sourceDS{typ: typ}).label(); got != want {
+			t.Errorf("label of %q = %q, want %q", typ, got, want)
+		}
+	}
+}
+
 func TestDatasourcesAreNamedByWhatTheDashboardSays(t *testing.T) {
 	t.Parallel()
 	adhoc := func(name, ds string) string { return `{"name":"` + name + `","type":"adhoc","datasource":` + ds + `}` }
@@ -190,7 +207,7 @@ func TestDatasourcesAreNamedByWhatTheDashboardSays(t *testing.T) {
 		{name: "variables on datasources that cannot be filtered", raw: varsWith(t, adhoc("a", `{"type":"grafana"}`), adhoc("b", `{"type":"__expr__"}`), adhoc("c", `{"type":"mixed"}`),
 			adhoc("d", `"MyGraphite"`), adhoc("e", `{"uid":"zz"}`), adhoc("f", `{"type":"datasource"}`), adhoc("g", `{"type":"influxdb"}`)),
 			notes: []string{unsupported(0, "a", "Grafana"), unsupported(1, "b", "Server-side expressions"), unsupported(2, "c", "This datasource"), unsupported(3, "d", "MyGraphite"),
-				unsupported(4, "e", "This datasource"), unsupported(5, "f", "Influxdb"), unsupported(6, "g", "Influxdb")}},
+				unsupported(4, "e", "This datasource"), unsupported(5, "f", "InfluxDB"), unsupported(6, "g", "InfluxDB")}},
 		{name: "panel datasources given by type alone", raw: dashboardWith(t, `{"panels":[`+panel(0, `{"type":"grafana"}`)+`,`+panel(1, `{"type":"mixed"}`)+`,`+panel(2, `{"type":"__expr__"}`)+`,`+panel(3, `{"type":"datasource"}`)+`,`+panel(4, `{}`)+`]}`),
 			lines: []string{"panels[0] placeholder placeholder: Grafana is not supported yet.", "panels[1] stat imported", "panels[2] placeholder placeholder: Server-side expressions is not supported yet.", "panels[3] stat imported", "panels[4] stat imported"}},
 		{name: "a default datasource only variables use takes the type of the others", raw: dashboardWith(t, `{"__inputs":[{"name":"X","type":"panel"},{"name":"DS","type":"datasource","pluginId":"prometheus","label":"Prom"}],"templating":{"list":[`+query+`]}}`),

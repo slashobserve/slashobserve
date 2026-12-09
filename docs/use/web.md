@@ -106,7 +106,7 @@ The page reads only the time range, the refresh interval and, on a free link, th
 `/dashboards` lists the dashboards you can see, folder by folder.
 The page has these controls:
 
-- **Create dashboard** is a menu with **Ask the agent**, which opens the chat at `/ask` where you describe the dashboard you want, and **Blank dashboard**; see [Start from a blank dashboard](edit-panel.md#start-from-a-blank-dashboard).
+- **Create dashboard** is a menu with **Ask the agent**, which opens the chat at `/ask` where you describe the dashboard you want, **Blank dashboard** (see [Start from a blank dashboard](edit-panel.md#start-from-a-blank-dashboard)) and **Import from Grafana** (see [Import from Grafana](import-grafana.md)).
 - **New folder**, offered to an Editor or an Admin, asks for a name and creates a folder you own.
   The folder appears in the list as soon as you create it.
 - The box above the list filters by title, and the folder and tag menus narrow it further.
@@ -145,6 +145,9 @@ Opening a dashboard writes once for the page, never for each panel, and a servic
 `order=views` on the list sorts by it, most viewed first and then most recently updated, and it pages with `cursor` and `offset` like the other orders.
 A cursor only works with the order it came from.
 `order=name` sorts every visible dashboard by lower-case title and then by id, across folders, and pages the same way.
+
+`GET /api/v1/dashboards` takes `limit` (1 to 250, 50 by default) and either `cursor` or `offset`, and a request with both is refused with `invalid_request`.
+Every answer has `next_cursor`, which is null at the end, and `total_count`, the number of visible dashboards that match the filters whichever way the list pages.
 
 `list_dashboards` takes `order` (`updated`, `views` or `name`) and returns `view_count`, and `get_dashboard` returns `view_count` and `window_days`.
 `observe dashboards list --order views` sorts the list and `observe dashboards show` prints the views.

@@ -94,6 +94,19 @@ describe("People page", () => {
     expect(screen.getByText(/can sign in through Okta/)).toBeInTheDocument()
   })
 
+  it("keeps the signed-in person online while their last seen time is old", async () => {
+    people({
+      "GET /users": {
+        users: [{ ...me, last_seen_at: "2026-01-01T00:00:00Z" }, grace],
+        next_cursor: null,
+      },
+    })
+    const grid = await screen.findByRole("grid", { name: "People" })
+    await within(grid).findByText("Grace Hopper")
+    expect(within(grid).getAllByText("Online now")).toHaveLength(1)
+    expect(within(grid).queryByText("Never")).toBeNull()
+  })
+
   it("shows a role gate to someone who is not an Admin", async () => {
     renderApp("/people", { principal: asRole("editor") })
     expect(await screen.findByText(/Admin/)).toBeInTheDocument()
@@ -521,9 +534,15 @@ describe("Invites", () => {
     )
     const dialog = await screen.findByRole("dialog", { name: "Invite people" })
     await user.click(within(dialog).getByRole("button", { name: "Invite" }))
-    expect(
-      within(dialog).getByText("Enter an email address.")
-    ).toBeInTheDocument()
+    const email = within(dialog).getByLabelText("Email")
+    expect(email).toHaveAttribute("aria-invalid", "true")
+    await waitFor(() => {
+      expect(email).toHaveFocus()
+    })
+    expect(within(dialog).getByText("Enter an email address.")).toHaveAttribute(
+      "id",
+      email.getAttribute("aria-describedby")
+    )
     await user.type(within(dialog).getByLabelText("Email"), "not an email")
     await user.click(within(dialog).getByRole("button", { name: "Invite" }))
     expect(

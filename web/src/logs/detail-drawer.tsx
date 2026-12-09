@@ -4,7 +4,9 @@ import { AsteriskIcon, FilterIcon, FilterXIcon } from "lucide-react"
 
 import { BreakableName } from "@/components/breakable-name"
 import { CopyButton } from "@/components/copy-button"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
@@ -93,9 +95,9 @@ function entryJson(
 
 function IdChip({ label, value }: { label: string; value: string }) {
   return (
-    <span className="rounded-chip bg-muted px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">
+    <Badge className="h-auto min-h-6 font-mono [overflow-wrap:anywhere]">
       {label} {value}
-    </span>
+    </Badge>
   )
 }
 
@@ -223,7 +225,6 @@ function RowAction({
         render={
           <Button
             type="button"
-            variant="ghost"
             size="icon-xs"
             className="size-5"
             aria-label={label}
@@ -276,7 +277,7 @@ function FieldRow({
     </RowAction>
   )
   return (
-    <div className="group grid min-h-7 grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-start gap-x-3">
+    <div className="group grid min-h-7 grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-start gap-x-3 py-0.5">
       <dt className="font-mono [overflow-wrap:anywhere] text-muted-foreground">
         <BreakableName name={name} />
       </dt>
@@ -331,11 +332,14 @@ function Group({
   const { title, note, rows } = group
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="flex items-baseline gap-2 text-[13px] font-medium">
+      <h3 className="flex items-center text-[13px] font-medium">
         {title}
-        <span className="text-xs font-normal text-muted-foreground">
-          {note === undefined ? rows.length : `${note}, ${rows.length}`}
-        </span>
+        <Count value={rows.length} />
+        {note === undefined ? null : (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            {note}
+          </span>
+        )}
       </h3>
       <dl className="flex flex-col text-xs">
         {rows.map((row, index) => (
@@ -478,7 +482,7 @@ export function DetailDrawer({
             ) : null}
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={blocker !== undefined}
               title={blocker}
@@ -491,7 +495,7 @@ export function DetailDrawer({
             <CopyButton
               text={entry.message}
               label="Copy line"
-              variant="ghost"
+              variant="outline"
               size="sm"
               icon={false}
             >
@@ -500,7 +504,7 @@ export function DetailDrawer({
             <CopyButton
               text={linePermalink(window.location.href, entry)}
               label="Copy link"
-              variant="ghost"
+              variant="outline"
               size="sm"
               icon={false}
             >
@@ -516,16 +520,10 @@ export function DetailDrawer({
           }}
           className="min-h-0 flex-1"
         >
-          <TabsList className="h-7! rounded-control p-0.5">
-            <TabsTrigger value="table" className="rounded-chip text-[13px]">
-              Table
-            </TabsTrigger>
-            <TabsTrigger value="json" className="rounded-chip text-[13px]">
-              JSON
-            </TabsTrigger>
-            <TabsTrigger value="context" className="rounded-chip text-[13px]">
-              Context
-            </TabsTrigger>
+          <TabsList>
+            <TabsTrigger value="table">Table</TabsTrigger>
+            <TabsTrigger value="json">JSON</TabsTrigger>
+            <TabsTrigger value="context">Context</TabsTrigger>
           </TabsList>
           <TabsContent value="table" className="flex flex-col gap-3">
             {groups.map((group) => (
@@ -539,7 +537,7 @@ export function DetailDrawer({
             ))}
           </TabsContent>
           <TabsContent value="json">
-            <pre className="font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap">
+            <pre className="overflow-x-auto font-mono text-xs whitespace-pre">
               {JSON.stringify(entryJson(entry, fields), null, 2)}
             </pre>
           </TabsContent>

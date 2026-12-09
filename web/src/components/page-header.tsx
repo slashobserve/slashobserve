@@ -1,46 +1,56 @@
-import type { ReactNode } from "react"
+import { useContext, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
+import { AboutTip } from "@/components/about-tip"
 import { cn } from "@/lib/utils"
-import { useCrumbs, useHideCrumbWhenHeadingRepeats } from "@/shell/crumbs"
+import { useCrumbs } from "@/shell/crumbs"
 import { headingInPhoneBar } from "@/shell/phone-title"
+import { ActionsHostContext } from "@/shell/top-row-actions"
+import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 
 type Props = {
   title: string
-  description?: ReactNode
   actions?: ReactNode
   headingId?: string
+  about?: string
 }
 
-export function PageHeader({ title, description, actions, headingId }: Props) {
+export function PageHeader({ title, actions, headingId, about }: Props) {
   const { crumbs } = useCrumbs()
+  const actionsHost = useContext(ActionsHostContext)
   const inBar = headingInPhoneBar(title, crumbs)
-  const crumbRepeats = useHideCrumbWhenHeadingRepeats(title)
-  const underCrumbs = crumbs.length > 0 && !crumbRepeats
+  const actionRow = actions ? (
+    <div className="flex flex-wrap items-center gap-2">{actions}</div>
+  ) : null
+  const inlineActions = actionsHost ? null : actionRow
   return (
-    <div
-      className={cn(
-        "mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3",
-        underCrumbs && "-mt-2 narrow:mt-0",
-        inBar && !description && !actions && "narrow:sr-only"
-      )}
-    >
-      <div className="flex min-w-0 flex-col">
+    <>
+      <TopRowTitle>
+        <span aria-current="page" className={topRowTitleClass}>
+          {title}
+        </span>
+        {about ? <AboutTip label={`About ${title}`}>{about}</AboutTip> : null}
+      </TopRowTitle>
+      {actionsHost && actionRow ? createPortal(actionRow, actionsHost) : null}
+      <div
+        className={cn(
+          "mb-4 flex flex-wrap items-center justify-end gap-x-6 gap-y-3",
+          !inlineActions && "sr-only",
+          !inlineActions && !inBar && "narrow:not-sr-only"
+        )}
+      >
         <h1
           id={headingId}
           className={cn(
-            "text-xl/8 font-semibold tracking-[-0.01em]",
-            inBar && "narrow:sr-only"
+            "sr-only",
+            !inBar &&
+              "narrow:not-sr-only narrow:mr-auto narrow:text-xl/8 narrow:font-semibold"
           )}
         >
           {title}
         </h1>
-        {description ? (
-          <p className="text-[13px] text-muted-foreground">{description}</p>
-        ) : null}
+        {inlineActions}
       </div>
-      {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      ) : null}
-    </div>
+    </>
   )
 }

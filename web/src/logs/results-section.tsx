@@ -12,7 +12,7 @@ import {
 
 import { useNarrow } from "@/lib/use-narrow"
 import { EmptyState } from "@/components/empty-state"
-import { PageBar } from "@/components/page-bar"
+import { Pager } from "@/components/pager"
 import { StatusLabel } from "@/components/status-label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -29,7 +29,7 @@ import {
   type PageState,
 } from "@/lib/paging"
 import { lowerFirst } from "@/lib/text"
-import { describeRange } from "@/lib/time"
+import { rangePhrase } from "@/lib/time"
 import type { LogEntry } from "@/panels/logs/logs-model"
 import type { LogSelection } from "@/panels/logs/logs-panel"
 
@@ -551,8 +551,8 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
       return (
         <div className="flex flex-col gap-1 p-3 text-[13px] text-muted-foreground">
           <p>
-            No lines in {lowerFirst(describeRange(range.from, range.to))}. Widen
-            the time range or loosen the query.
+            No lines {rangePhrase(range.from, range.to)}. Widen the time range
+            or loosen the query.
           </p>
           {data?.meta.hint === undefined ? null : <p>{data.meta.hint}</p>}
         </div>
@@ -580,16 +580,13 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
             update({ view: next === "patterns" ? "patterns" : undefined })
           }}
         >
-          <TabsList className="h-7! rounded-control p-0.5 narrow:h-11!">
-            <TabsTrigger value="documents" className="rounded-chip text-[13px]">
-              Documents
-            </TabsTrigger>
-            <span title={q === undefined ? "Run a query first." : undefined}>
-              <TabsTrigger
-                value="patterns"
-                disabled={q === undefined}
-                className="rounded-chip text-[13px]"
-              >
+          <TabsList>
+            <TabsTrigger value="documents">Documents</TabsTrigger>
+            <span
+              title={q === undefined ? "Run a query first." : undefined}
+              className="flex h-full"
+            >
+              <TabsTrigger value="patterns" disabled={q === undefined}>
                 <PatternsTabLabel />
               </TabsTrigger>
             </span>
@@ -668,17 +665,18 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
               </StatusLabel>
             </div>
           ) : null}
-          <PageBar
+          <Pager
             state={pageState}
             noun={isSearchFamily(datasource.type) ? "hits" : "lines"}
             qualifier=" in range"
             {...withNote(pagingNote(datasource.type, pageState))}
-            label="Document pages"
             busy={results.isFetching}
-            onPage={(next) => update({ page: next })}
-            onPageSize={(size) =>
-              update({ size: size === defaultPageSize ? undefined : size })
-            }
+            navigation={{
+              kind: "buttons",
+              onPage: (next) => update({ page: next }),
+              onPageSize: (size) =>
+                update({ size: size === defaultPageSize ? undefined : size }),
+            }}
           />
         </div>
       ) : null}

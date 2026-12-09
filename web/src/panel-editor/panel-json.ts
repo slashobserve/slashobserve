@@ -7,6 +7,7 @@ import {
 } from "@/spec"
 
 import { isEditablePanel, type EditablePanel } from "./draft"
+import { jsonSyntaxError } from "@/lib/json-error"
 import { isRecord } from "@/lib/parse"
 
 export const missingPanelMessage =
@@ -70,18 +71,6 @@ function withPanelJson(
   const children = listAt(row, "panels")
   if (children !== undefined) children[Number(child)] = panel
   return copy
-}
-
-export function jsonErrorLine(
-  message: string,
-  text: string
-): number | undefined {
-  const located = /line (\d+) column \d+/.exec(message)
-  if (located) return Number(located[1])
-  const positioned = /at position (\d+)/.exec(message)
-  if (!positioned) return undefined
-  const before = text.slice(0, Number(positioned[1]))
-  return before.split("\n").length
 }
 
 type PanelKind = "data" | "text" | "dashlist" | "news"
@@ -151,15 +140,19 @@ export function parsePanelJson(
   let value: unknown
   try {
     value = JSON.parse(text)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Invalid JSON"
-    const line = jsonErrorLine(message, text)
+  } catch {
+    const problem = jsonSyntaxError(text)
     return {
       ok: false,
       issues: [
-        line === undefined
-          ? { path: "", message, scope: "panel" }
-          : { path: "", message, scope: "panel", line },
+        problem === null
+          ? { path: "", message: "This is not valid JSON.", scope: "panel" }
+          : {
+              path: "",
+              message: `${problem.message} (column ${problem.column})`,
+              scope: "panel",
+              line: problem.line,
+            },
       ],
     }
   }

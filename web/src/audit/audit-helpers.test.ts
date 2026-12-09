@@ -20,10 +20,11 @@ import {
   barHeight,
   bucketRange,
   eventCountText,
+  loadedText,
   stepText,
   tickAlign,
 } from "./histogram"
-import { liveFacetValues } from "./live-counts"
+import { facetRemainder, liveFacetValues } from "./live-counts"
 import { auditInLogsLink } from "./open-in-logs"
 import {
   AuditQueryError,
@@ -269,6 +270,13 @@ describe("histogram", () => {
     ).toBeNull()
   })
 
+  it("says how many of all the events are loaded", () => {
+    expect(loadedText(100, 35_075)).toBe("Showing 100 of 35,075 events")
+    expect(loadedText(100, 100)).toBe("Showing 100 of 100 events")
+    expect(loadedText(101, 100)).toBe("Showing 101 of 101 events")
+    expect(loadedText(1_200, null)).toBe("1,200 loaded")
+  })
+
   it("counts events and aligns ticks at the edges", () => {
     expect(eventCountText(1)).toBe("1 event")
     expect(eventCountText(12_000)).toBe("12,000 events")
@@ -298,6 +306,23 @@ describe("liveFacetValues", () => {
       { value: "Bob", count: 3 },
     ])
     expect(liveFacetValues(values, [], "actor_name", 1)).toEqual(values)
+  })
+})
+
+describe("facetRemainder", () => {
+  const values = [
+    { value: "Ada", count: 3 },
+    { value: "Bob", count: 1 },
+  ]
+
+  it("counts the events the shown values leave out", () => {
+    expect(facetRemainder(values, 10)).toBe(6)
+    expect(facetRemainder(values, 4)).toBe(0)
+    expect(facetRemainder([], 7)).toBe(7)
+  })
+
+  it("never goes below zero", () => {
+    expect(facetRemainder(values, 2)).toBe(0)
   })
 })
 

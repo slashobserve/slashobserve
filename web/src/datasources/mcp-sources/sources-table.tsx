@@ -4,6 +4,7 @@ import { ChevronRightIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { EmptyState } from "@/components/empty-state"
 import { LoadProblem } from "@/components/load-problem"
 import { StatusLabel } from "@/components/status-label"
 import {
@@ -229,14 +230,10 @@ export function McpSourcesSection({
           ))}
         </div>
       ) : query.data.length === 0 ? (
-        <div className="rounded-card border px-4 py-10 text-center">
-          <h3 className="text-sm font-semibold">No MCP sources yet</h3>
-          <p className="text-[13px] text-muted-foreground">
-            Choose Add source at the top of the page and pick MCP server as the
-            type. Then discover its tools and approve the ones the agent may
-            call.
-          </p>
-        </div>
+        <EmptyState title="No MCP sources yet" framed>
+          Choose Add source at the top of the page and pick MCP server as the
+          type. Then discover its tools and approve the ones the agent may call.
+        </EmptyState>
       ) : (
         <DataGrid
           label="MCP sources"

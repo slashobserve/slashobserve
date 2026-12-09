@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react"
 
 import { Checkbox } from "@/components/ui/checkbox"
+import { cn } from "@/lib/utils"
 
 import type { DashboardSummary } from "./dashboard-columns"
 
@@ -24,6 +25,25 @@ export function ListSelectionProvider({
     <ListSelectionContext.Provider value={value}>
       {children}
     </ListSelectionContext.Provider>
+  )
+}
+
+function useSelectGutter(): boolean {
+  const selection = useContext(ListSelectionContext)
+  return selection !== null && selection.selectable.length > 0
+}
+
+export function RowTitle({ children }: { children: ReactNode }) {
+  const gutter = useSelectGutter()
+  return (
+    <div
+      className={cn(
+        "relative min-w-0 py-2.5",
+        gutter && "pl-[30px] narrow:pl-0"
+      )}
+    >
+      {children}
+    </div>
   )
 }
 
@@ -52,7 +72,7 @@ export function TitleHeader() {
     selection.selected.has(id)
   ).length
   return (
-    <span className="inline-flex items-center gap-2.5">
+    <span className="flex items-center gap-2.5">
       <Checkbox
         aria-label="Select every dashboard on this page"
         checked={chosen === selection.selectable.length}

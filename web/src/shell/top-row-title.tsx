@@ -1,6 +1,8 @@
 import { createContext, useContext, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
+export const topRowTitleClass = "min-w-0 truncate text-sm font-semibold"
+
 export const TitleHostContext = createContext<HTMLElement | null>(null)
 
 export function TopRowTitle({ children }: { children: ReactNode }) {

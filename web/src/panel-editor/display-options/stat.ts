@@ -27,6 +27,7 @@ export const stat: readonly DisplayOption[] = [
     kind: "choice",
     key: "graphStyle",
     label: "Graph style",
+    shownWhenAbsent: "area",
     options: [
       { value: "area", label: "Area" },
       { value: "line", label: "Line" },

@@ -1,12 +1,15 @@
 import { clampQuery } from "@/dashboards/list-filters"
+import {
+  defaultPageSize,
+  searchPageSize,
+  validPageSize,
+  type PageSize,
+  type SearchPageSize,
+} from "@/lib/paging"
 
 export type ObservationStateFilter = "open" | "resolved" | "all"
 type ObservationSort = "updated" | "created" | "title"
 type ObservationOrder = "asc" | "desc"
-
-export const pageSizes = [20, 50, 100] as const
-type ObservationPageSize = (typeof pageSizes)[number]
-const defaultPageSize = 20
 
 const maxPage = 5000
 
@@ -17,7 +20,7 @@ export type ObservationsSearch = {
   sort?: "created" | "title" | undefined
   order?: ObservationOrder | undefined
   page?: number | undefined
-  size?: Exclude<ObservationPageSize, 20> | undefined
+  page_size?: SearchPageSize | undefined
   new?: "1" | undefined
 }
 
@@ -28,7 +31,7 @@ export type ObservationListView = {
   sort: ObservationSort
   order: ObservationOrder
   page: number
-  size: ObservationPageSize
+  size: PageSize
 }
 
 export const defaultView: ObservationListView = {
@@ -64,7 +67,7 @@ export function validateObservationsSearch(
   const sort = firstOf(raw.sort)
   const order = firstOf(raw.order)
   const page = integerOf(raw.page)
-  const size = integerOf(raw.size)
+  const size = validPageSize(raw.page_size)
   const q = firstOf(raw.q)
   const typed = typeof q === "string" ? clampQuery(q.trim()) : ""
   const sortKey = sort === "created" || sort === "title" ? sort : undefined
@@ -79,7 +82,7 @@ export function validateObservationsSearch(
         ? undefined
         : orderKey,
     page: page !== undefined && page > 1 && page <= maxPage ? page : undefined,
-    size: size === 50 || size === 100 ? size : undefined,
+    page_size: searchPageSize(size),
     new: firstOf(raw.new) === "1" ? "1" : undefined,
   }
 }
@@ -93,7 +96,7 @@ export function viewOf(search: ObservationsSearch): ObservationListView {
     sort,
     order: search.order ?? defaultOrder(sort),
     page: search.page ?? defaultView.page,
-    size: search.size ?? defaultView.size,
+    size: search.page_size ?? defaultView.size,
   }
 }
 
@@ -108,29 +111,20 @@ export function searchOf(
     ...(view.sort === "updated" ? {} : { sort: view.sort }),
     ...(view.order === defaultOrder(view.sort) ? {} : { order: view.order }),
     ...(view.page > 1 ? { page: view.page } : {}),
-    ...(view.size === defaultPageSize ? {} : { size: view.size }),
+    page_size: searchPageSize(view.size),
     ...(creating ? { new: "1" as const } : {}),
   }
 }
 
-export function filtersApplied(view: ObservationListView): boolean {
-  return view.state !== "open" || view.q !== "" || view.mine
+export type EmptyReason = "search" | "resolved" | "none"
+
+export function emptyReason(view: ObservationListView): EmptyReason {
+  if (view.q !== "" || view.mine) return "search"
+  return view.state === "resolved" ? "resolved" : "none"
 }
 
 export function pageCountOf(total: number, size: number): number {
   return Math.max(1, Math.ceil(total / size))
-}
-
-export function pageRange(
-  page: number,
-  size: number,
-  total: number
-): { first: number; last: number } {
-  if (total === 0) return { first: 0, last: 0 }
-  return {
-    first: (page - 1) * size + 1,
-    last: Math.min(page * size, total),
-  }
 }
 
 export type SortChoice = {

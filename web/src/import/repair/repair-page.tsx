@@ -27,6 +27,7 @@ import { useAgentInfo } from "@/observe/queries"
 import { repairsQuery, useRequestRepairs, type RepairsQueued } from "./queries"
 import {
   outcomeLines,
+  placeholdersText,
   repairState,
   unverifiedText,
   type RepairItem,
@@ -243,8 +244,8 @@ function repairColumns({
     {
       id: "folder",
       header: "Folder",
-      minWidth: 120,
-      flex: 1,
+      minWidth: 160,
+      flex: 2,
       autoHeight: true,
       cell: (item) => (
         <span className="wrap-anywhere">{item.folder.title}</span>
@@ -253,14 +254,14 @@ function repairColumns({
     {
       id: "unverified",
       header: "Unverified",
-      width: 130,
+      width: 190,
       cell: (item) => unverifiedText(item),
     },
     {
       id: "placeholders",
       header: "Placeholders",
       width: 130,
-      cell: (item) => item.placeholder_panels,
+      cell: (item) => placeholdersText(item),
     },
     {
       id: "imported",

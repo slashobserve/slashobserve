@@ -261,7 +261,7 @@ describe("Triggers on the saved agent page", () => {
     await user.click(await screen.findByRole("button", { name: "Add trigger" }))
     await user.click(screen.getByRole("combobox", { name: "Kind" }))
     await user.click(await screen.findByRole("option", { name: "Schedule" }))
-    const every = screen.getByLabelText("Every (minutes)")
+    const every = screen.getByLabelText("Every")
     await user.clear(every)
     await user.type(every, "10")
     await user.click(screen.getByRole("button", { name: "Backtest" }))
@@ -353,6 +353,18 @@ describe("Triggers on the saved agent page", () => {
     })
   })
 
+  it("shows a prompt in the datasource select and units beside the minutes", async () => {
+    const { user } = app()
+    await user.click(await screen.findByRole("button", { name: "Add trigger" }))
+    await user.click(screen.getByRole("combobox", { name: "Kind" }))
+    await user.click(await screen.findByRole("option", { name: "Rule" }))
+    const datasource = screen.getByRole("combobox", { name: "Datasource" })
+    expect(datasource).toHaveTextContent("Choose a datasource")
+    const hold = screen.getByLabelText("For")
+    expect(hold.parentElement).toHaveTextContent("minutes")
+    expect(screen.getByLabelText("Quiet time after a wake")).toBeInTheDocument()
+  })
+
   it("asks for what a trigger needs before sending it", async () => {
     const { user, calls } = app()
     await user.click(await screen.findByRole("button", { name: "Add trigger" }))
@@ -403,7 +415,7 @@ describe("Wake history", () => {
       outcome: "refused",
       reason: "paused_budget",
       reason_text: "The agent has used its monthly budget.",
-      summary: "schedule every 10m0s",
+      summary: "scheduled every 10 minutes",
       run_id: null,
       trigger_kind: "schedule",
       fired_at: "2026-12-03T10:00:00Z",

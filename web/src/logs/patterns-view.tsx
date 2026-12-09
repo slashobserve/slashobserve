@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { EmptyState } from "@/components/empty-state"
 import {
   Select,
@@ -21,7 +22,6 @@ import {
   defaultPatternLimit,
   logPatternsQuery,
   maxPatternLimit,
-  patternCountText,
   patternParts,
   patternShare,
   patternsErrorText,
@@ -71,9 +71,10 @@ export function PatternsTabLabel() {
     <>
       Patterns
       {cached.data === undefined ? null : (
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {patternCountText(cached.data)}
-        </span>
+        <Count
+          value={cached.data.patterns.length}
+          more={cached.data.truncated}
+        />
       )}
     </>
   )

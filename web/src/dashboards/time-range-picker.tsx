@@ -7,6 +7,7 @@ import { loadProblemText } from "@/api/errors"
 import { dashboardKeys } from "@/api/keys"
 import { DateCalendar } from "@/components/date-calendar"
 import { Button } from "@/components/ui/button"
+import { FieldError, invalidProps } from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -137,7 +138,9 @@ export function TimeRangeControl({
   }
 
   const rangeLabel = describeRange(value.from, value.to, quickRanges, typedZone)
-  const parsed = readDraft(draftFrom, draftTo, typedZone).range
+  const reading = readDraft(draftFrom, draftTo, typedZone)
+  const parsed = reading.range
+  const shownProblem = problem === null ? null : (reading.problem ?? null)
   const alreadyDefault =
     saveDefault !== undefined &&
     parsed !== undefined &&
@@ -145,17 +148,13 @@ export function TimeRangeControl({
     parsed.to === saveDefault.saved.to
 
   const fieldProblem = (field: DraftField) =>
-    problem?.field === field ? problem.message : null
+    shownProblem?.field === field ? shownProblem.message : null
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
         render={
-          <Button
-            variant="outline"
-            className="h-[30px]"
-            aria-label={`Time range: ${rangeLabel}`}
-          />
+          <Button variant="outline" aria-label={`Time range: ${rangeLabel}`} />
         }
       >
         <ClockIcon />
@@ -204,9 +203,11 @@ export function TimeRangeControl({
               problem={fieldProblem("to")}
               onChange={setDraftTo}
             />
-            <PopoverDescription className="text-xs">
-              Use {timeFormatHint(typedZone)}
-            </PopoverDescription>
+            {shownProblem === null ? (
+              <PopoverDescription className="text-xs">
+                Use {timeFormatHint(typedZone)}
+              </PopoverDescription>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -277,13 +278,10 @@ function TimeField({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        aria-invalid={problem !== null}
-        aria-describedby={problem === null ? undefined : errorId}
+        {...invalidProps(errorId, problem)}
       />
       {problem === null ? null : (
-        <p id={errorId} role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
+        <FieldError id={errorId}>{problem}</FieldError>
       )}
     </div>
   )
@@ -351,9 +349,7 @@ export function TimeRangePicker({
         />
       )}
       <Button
-        variant="outline"
         size="icon"
-        className="size-[30px]"
         aria-label="Refresh now"
         onClick={() =>
           void queryClient.invalidateQueries({

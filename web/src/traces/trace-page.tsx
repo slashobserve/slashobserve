@@ -28,8 +28,7 @@ import {
 import { useDatasources, type DatasourceStatus } from "@/datasources/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { tracesLink, traceUrl } from "@/lib/links"
-import { lowerFirst } from "@/lib/text"
-import { describeRange, zonedDateTimeMs } from "@/lib/time"
+import { rangePhrase, zonedDateTimeMs } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { appPath, appUrl } from "@/lib/workspace-base"
 import {
@@ -42,7 +41,7 @@ import { useElementSize } from "@/lib/use-element-size"
 import { currentTraceOrigin } from "@/traces/trace-origin"
 import { SidePanel } from "@/shell/side-panel"
 import { TopRowActions } from "@/shell/top-row-actions"
-import { TopRowTitle } from "@/shell/top-row-title"
+import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 import { foldGroups, foldThreshold } from "@/panels/traces/fold"
 import {
   criticalPath,
@@ -65,6 +64,7 @@ import {
 } from "@/panels/traces/traces-panel"
 import type { DataPanel } from "@/spec"
 
+import { ActionButton } from "./action-button"
 import { AddToDashboardAction } from "./add-to-dashboard-action"
 import { AddToObservationAction } from "./add-to-observation-action"
 import { wholeTrace, type Zoom } from "./minimap"
@@ -123,11 +123,6 @@ function InvalidTraceId() {
   useDocumentTitle("Trace - SlashObserve")
   return (
     <>
-      <TopRowTitle>
-        <span aria-current="page" className="min-w-0 truncate font-medium">
-          Trace
-        </span>
-      </TopRowTitle>
       <PageHeader title="Trace" />
       <p className="text-[13px] text-muted-foreground">
         This is not a trace id. A trace id has 16 or 32 hexadecimal characters.
@@ -147,7 +142,6 @@ function TraceForId({ id }: { id: string }) {
     time: <TimeRangeControl value={range} onChange={update} />,
     share: datasource ? (
       <CopyButton
-        variant="ghost"
         size="icon"
         text={appUrl(traceUrl(id, datasource.uid, range, search.span))}
         label="Copy link"
@@ -197,8 +191,6 @@ function TraceForId({ id }: { id: string }) {
   )
 }
 
-const collapsedLabel = "@max-[1100px]/top:sr-only"
-
 type PageActions = { time: ReactNode; share: ReactNode }
 type TraceActions = {
   logs: ReactNode
@@ -244,7 +236,7 @@ function TraceHeader({
             </span>
           </>
         ) : null}
-        <span aria-current="page" className="min-w-16 truncate font-medium">
+        <span aria-current="page" className={cn(topRowTitleClass, "min-w-16")}>
           {title || "Trace"}
         </span>
       </TopRowTitle>
@@ -269,12 +261,7 @@ function TraceHeader({
         {model ? <ModelStats model={model} /> : null}
         <Stat label="Trace">
           <span className="font-mono text-xs">{id.slice(0, 8)}</span>
-          <CopyButton
-            variant="ghost"
-            size="icon-xs"
-            text={id}
-            label="Copy trace id"
-          />
+          <CopyButton size="icon-xs" text={id} label="Copy trace id" />
         </Stat>
       </div>
     </>
@@ -525,9 +512,8 @@ function TraceMissing({
       <div className="min-h-64 min-w-0 flex-1 rounded-card border border-border">
         <div className="flex flex-col items-start gap-2 p-4 text-[13px] text-muted-foreground">
           <p>
-            No spans for this trace in{" "}
-            {lowerFirst(describeRange(range.from, range.to))}. Widen the time
-            range.
+            No spans for this trace {rangePhrase(range.from, range.to)}. Widen
+            the time range.
           </p>
           <Button
             type="button"
@@ -793,35 +779,32 @@ function TraceExplorer({
         model={model}
         traceActions={{
           logs: (
-            <Button
+            <ActionButton
               ref={logsTrigger}
-              type="button"
-              variant="outline"
+              collapses
+              label="Logs for this trace"
+              icon={<LogsIcon aria-hidden="true" />}
               onClick={openLogs}
-            >
-              <LogsIcon aria-hidden="true" />
-              <span className={collapsedLabel}>Logs for this trace</span>
-            </Button>
+            />
           ),
           keep: (
             <>
               <AddToDashboardAction
                 size="default"
                 panel={keptPanel}
-                labelClassName={collapsedLabel}
+                collapses
               />
               <AddToObservationAction
                 size="default"
                 range={range}
                 panel={keptPanel}
-                labelClassName={collapsedLabel}
+                collapses
               />
             </>
           ),
           download: (
             <Button
               type="button"
-              variant="ghost"
               size="icon"
               aria-label="Download JSON"
               title="Download JSON"

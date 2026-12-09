@@ -20,9 +20,11 @@ import {
   fittedValueSize,
   isWideTile,
   rowMinHeight,
+  sparklineHeightFor,
   tileGap,
   tilesAcross,
   tileSize,
+  valueBaseSize,
 } from "./stat-grid"
 import {
   changeTone,
@@ -152,8 +154,8 @@ const StatPanel: PanelRenderer = ({
     if (display.valueSize) return { fontSize: display.valueSize }
     if (sideBySide) return undefined
     const room = size.width - 24 - (unit ? unit.length * 8 + 6 : 0)
-    const fitted = fittedValueSize(text, room)
-    return fitted < 28 ? { fontSize: fitted } : undefined
+    const fitted = fittedValueSize(text, room, size.height)
+    return fitted === valueBaseSize ? undefined : { fontSize: fitted }
   }
 
   return (
@@ -350,7 +352,10 @@ const StatPanel: PanelRenderer = ({
                 </span>
               ) : null}
               {drawn ? (
-                <div className="mt-auto h-8 min-h-0 shrink">
+                <div
+                  className="mt-auto min-h-0 shrink"
+                  style={{ height: sparklineHeightFor(size.height) }}
+                >
                   <Sparkline
                     line={line}
                     stroke={sparkStroke}

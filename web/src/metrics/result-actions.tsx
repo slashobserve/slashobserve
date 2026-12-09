@@ -44,7 +44,7 @@ export function MetricsResultActions({
       <Button
         ref={dashboardTrigger}
         type="button"
-        variant="ghost"
+        variant="outline"
         size="sm"
         className="narrow:h-11"
         disabled={disabled}

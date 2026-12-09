@@ -19,6 +19,7 @@ import {
   anyActive,
   outcomeLines,
   repairState,
+  placeholdersText,
   unverifiedText,
   type RepairItem,
 } from "./repair/repair-state"
@@ -189,7 +190,7 @@ describe("Import page", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent)
-    ).toEqual(["All 2", "Needs a look 1", "Partial 0", "Placeholders 1"])
+    ).toEqual(["All2", "Needs a look1", "Partial0", "Placeholders1"])
     expect(
       within(tabs).getByRole("tab", { name: "Needs a look 1" })
     ).toHaveAttribute("aria-selected", "true")
@@ -221,16 +222,20 @@ describe("Import page", () => {
     ).toBeInTheDocument()
   })
 
-  it("mutes an empty filter but keeps it selectable", async () => {
+  it("keeps every filter count a pill with an edge on the track, and an empty filter selectable", async () => {
     const { user } = importApp()
     await chooseFile(user)
     const tabs = await screen.findByRole("tablist", { name: "Filter panels" })
     const partial = within(tabs).getByRole("tab", { name: "Partial 0" })
-    const active = within(tabs).getByRole("tab", { name: "Placeholders 1" })
-    expect(within(partial).getByText("0")).toHaveClass("text-muted-foreground")
-    expect(within(active).getByText("1")).not.toHaveClass(
-      "text-muted-foreground"
-    )
+    const selected = within(tabs).getByRole("tab", { name: "Needs a look 1" })
+    const other = within(tabs).getByRole("tab", { name: "Placeholders 1" })
+    expect(within(partial).getByText("0")).toHaveClass("rounded-full")
+    for (const tab of [selected, other]) {
+      expect(within(tab).getByText("1")).toHaveClass(
+        "bg-background",
+        "border-border"
+      )
+    }
     await user.click(partial)
     expect(partial).toHaveAttribute("aria-selected", "true")
     expect(screen.getByText("Nothing in this group.")).toBeInTheDocument()
@@ -486,6 +491,30 @@ describe("Import page", () => {
     expect(
       screen.queryByRole("button", { name: "Try again" })
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Import as new dashboard" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", { name: "Folder" })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Cancel" })).toBeInTheDocument()
+  })
+
+  it("leaves out the datasource card for a dashboard without datasources", async () => {
+    const { user } = importApp({
+      "POST /imports/preview": () =>
+        Response.json({
+          ...preview,
+          datasources: [{ ...prom, kind: null, panels: 0, candidates: [] }],
+        }),
+    })
+    await chooseFile(user)
+    expect(
+      await screen.findByRole("button", { name: "Import as new dashboard" })
+    ).toBeEnabled()
+    expect(
+      screen.queryByRole("heading", { name: "Datasources" })
+    ).not.toBeInTheDocument()
   })
 
   it("offers a retry when the preview fails", async () => {
@@ -501,6 +530,21 @@ describe("Import page", () => {
     expect(
       await screen.findByRole("grid", { name: "Datasources" })
     ).toBeInTheDocument()
+  })
+
+  it("keeps the folder card and the Import button while the preview can be retried", async () => {
+    const { user } = importApp({
+      "POST /imports/preview": () =>
+        problem(503, "unavailable", "Try again shortly"),
+    })
+    await chooseFile(user)
+    expect(
+      await screen.findByRole("button", { name: "Try again" })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Folder" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Import as new dashboard" })
+    ).toBeDisabled()
   })
 
   it("creates a dashboard from an exported Spec as it is", async () => {
@@ -850,6 +894,14 @@ describe("repair queue rules", () => {
     [{ unverified_panels: 0, unverified_variables: 3 }, "3 variables"],
   ])("counts %j", (partial, text) => {
     expect(unverifiedText(repairItem(partial))).toBe(text)
+  })
+
+  it.each([
+    [{ placeholder_panels: 0 }, "None"],
+    [{ placeholder_panels: 1 }, "1 panel"],
+    [{ placeholder_panels: 5 }, "5 panels"],
+  ])("counts placeholders %j", (partial, text) => {
+    expect(placeholdersText(repairItem(partial))).toBe(text)
   })
 
   it.each([

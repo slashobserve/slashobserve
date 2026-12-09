@@ -59,7 +59,9 @@ observations:
       The items carry no blocks; read one observation for them.
       `q` keeps the observations whose title contains it, ignoring case, and `created_by=me` keeps those the caller started.
       `sort` orders by `updated` (the default, newest first), `created` (newest first) or `title` (A to Z), and `order` reverses or sets the direction.
-      Page with `cursor` (the default order only) or with `offset`, which also returns `total`, the number of observations that match the filters, so a client can show page numbers.
+      `limit` is 20 by default.
+      Page with `cursor` (the default order only) or with `offset`; either way `total_count` is the number of observations that match the filters, so a client can show page numbers.
+      A `cursor` works only with the default order.
     parameters:
       - name: folder_id
         in: query
@@ -93,25 +95,9 @@ observations:
         schema:
           type: string
           enum: [asc, desc]
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
-      - name: cursor
-        in: query
-        description: The `next_cursor` of the previous page. It works only with the default order and not with `offset`.
-        schema:
-          type: string
-      - name: offset
-        in: query
-        description: How many matching observations to skip; the response then carries `total`.
-        schema:
-          type: integer
-          minimum: 0
-          maximum: 100000
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
     responses:
       "200":
         description: One page of observations.

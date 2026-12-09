@@ -74,7 +74,7 @@ export function DashboardTopRow({
         aria-label="Breadcrumb"
         className={cn(
           "flex min-w-0 flex-nowrap items-center gap-2 text-[13px]",
-          !narrow && "flex-[1_1_22rem]"
+          !narrow && "flex-[1_1_34rem]"
         )}
       >
         {narrow ? null : (
@@ -122,7 +122,7 @@ export function DashboardTopRow({
         {views ? (
           <span
             title={views}
-            className="min-w-0 shrink-[1000] truncate text-xs text-muted-foreground"
+            className="shrink-0 text-xs text-muted-foreground"
           >
             {views}
           </span>

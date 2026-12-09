@@ -118,7 +118,7 @@ function SuggestBox({
           if (event.key === "Enter" && onEnter !== undefined) onEnter(event)
         }}
       />
-      <ComboboxContent>
+      <ComboboxContent className="min-w-(--anchor-width)">
         <ComboboxEmpty>No suggestions</ComboboxEmpty>
         <ComboboxList>
           {(item: string) => (

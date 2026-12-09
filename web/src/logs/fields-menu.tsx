@@ -141,9 +141,11 @@ export function ColumnsHeader({
   onFlipOrder,
   onSort,
   onColumnsChange,
+  orderLockedReason,
 }: {
   columns: readonly string[]
   levelColumn: boolean
+  orderLockedReason?: string | undefined
   order: "newest" | "oldest"
   sort: ColumnSort | null
   onFlipOrder: () => void
@@ -166,6 +168,8 @@ export function ColumnsHeader({
       <button
         type="button"
         aria-label={`Time, ${order === "newest" ? "newest" : "oldest"} first. Flip the sort`}
+        aria-disabled={orderLockedReason === undefined ? undefined : true}
+        title={orderLockedReason}
         onClick={onFlipOrder}
         className="flex h-6 items-center gap-1 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >

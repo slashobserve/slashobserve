@@ -235,7 +235,7 @@ describe("logs page", () => {
     )
     expect(
       within(panel).getByRole("region", { name: "Labels" })
-    ).toHaveTextContent("Indexed by Loki, 2")
+    ).toHaveTextContent("Labels2Indexed by Loki")
     expect(
       within(panel).getByRole("region", { name: "Structured metadata" })
     ).toHaveTextContent(traceId)
@@ -369,8 +369,15 @@ describe("logs page problems", () => {
   it("says when the range has no lines", async () => {
     open(lokiUrl, { "POST /datasources/loki/query": panelData([]) })
     expect(
-      await screen.findByText(/^No lines in last 1 hour/)
+      await screen.findByText(/^No lines in the last hour/)
     ).toBeInTheDocument()
+  })
+
+  it("words an empty day range so it reads after No lines", async () => {
+    open(`${lokiUrl}&from=now-1d%2Fd&to=now-1d%2Fd`, {
+      "POST /datasources/loki/query": panelData([]),
+    })
+    expect(await screen.findByText(/^No lines yesterday\./)).toBeInTheDocument()
   })
 
   it("checks KQL before Elasticsearch is asked", async () => {
@@ -398,7 +405,7 @@ describe("logs page problems", () => {
     [{}, /not a logs datasource|could not be found|No logs datasource/i],
   ])("explains a page with nothing to show (%#)", async (routes, text) => {
     open("/logs/missing", routes, appAdmin)
-    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0)
   })
 })
 

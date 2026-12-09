@@ -66,10 +66,10 @@ It has one row for each observation with its title, folder, state, who opened it
 - The search box keeps the observations whose title contains the text.
 - **Opened by me** keeps the ones you started.
 - The sort menu orders by last change, creation time or title, in either direction.
-- **Per page** chooses 20, 50 or 100 rows, and the page numbers with **Previous** and **Next** move through the result.
-  The header says which rows show, as "21-40 of 59".
+- The pager under the table chooses 50, 100 or 250 rows per page, and its page numbers with **Previous** and **Next** move through the result.
+  It says which rows show, as "51-100 of 159 observations".
 
-The tab, search, filter, sort, page and page size are in the address, so a link reopens the same view.
+The tab, search, filter, sort, page and page size (`page` and `page_size`) are in the address, so a link reopens the same view.
 The checkbox on a row selects it, and the one in the header selects every row on the page.
 With rows selected, **Resolve** closes them all with one summary and **Delete** removes them.
 Each counts only the rows you can resolve or delete.
@@ -707,12 +707,13 @@ Searching the workspace finds observations too; see [Search](search.md).
 | `created_by` | `me` keeps the ones you started. |
 | `sort` | `updated` (the default), `created` or `title`. |
 | `order` | `asc` or `desc`. |
-| `limit` | 1 to 100, 20 by default. |
+| `limit` | 1 to 250, 20 by default. |
 | `cursor` | The `next_cursor` of the last page. |
-| `offset` | At most 100000, and the answer also has `total`. |
+| `offset` | At most 100000. |
 
 `title` sorts ascending by default, and the other sorts descending.
-The list pages in one of two ways: `cursor` and `next_cursor` for the default order, or `offset`, which also answers `total`, the number of observations that match.
+The list pages in one of two ways: `cursor` and `next_cursor` for the default order, or `offset` for any order.
+Every answer has `total_count`, the number of observations that match the filters, whichever way it pages.
 A cursor cannot be combined with `offset` or with another sort.
 
 ## Reference

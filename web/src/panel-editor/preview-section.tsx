@@ -16,6 +16,7 @@ import { prepareFrames } from "@/panels/transforms"
 import {
   isDataPanel,
   isPanelQuery,
+  queryRef,
   reusesPanel,
   type DataPanel,
   type Dashboard,
@@ -102,19 +103,25 @@ function savedSourceOf(
   }
 }
 
-function draftIsValid(
+type DraftProblem = { reason: string | undefined }
+
+function draftProblem(
   spec: Dashboard,
   draft: DataPanel,
-  validate: SpecValidator
-): boolean {
-  if (
-    draft.queries.some(
-      (query) => isPanelQuery(query) && query.query.trim() === ""
-    )
+  validate: SpecValidator | undefined
+): DraftProblem | null {
+  if (validate === undefined) return { reason: undefined }
+  const emptyAt = draft.queries.findIndex(
+    (query) => isPanelQuery(query) && query.query.trim() === ""
   )
-    return false
+  const empty = draft.queries[emptyAt]
+  if (empty !== undefined) {
+    return { reason: `query ${queryRef(empty, emptyAt)} is empty` }
+  }
   const placed = withPanel(spec, draft.id, draft)
-  return placed !== null && validate(placed).valid
+  if (placed === null) return { reason: undefined }
+  const result = validate(placed)
+  return result.valid ? null : { reason: result.issues[0]?.message }
 }
 
 function StatusIcon({ kind }: { kind: PreviewStatus["kind"] }) {
@@ -183,10 +190,11 @@ function DataPreview({
   const draftJson = stableJson(draft)
   const debounced = useDebouncedValue(draft, draftJson, debounceMs)
   const validate = useSpecValidator()
-  const valid = useMemo(
-    () => validate !== undefined && draftIsValid(spec, debounced, validate),
+  const problem = useMemo(
+    () => draftProblem(spec, debounced, validate),
     [spec, debounced, validate]
   )
+  const valid = problem === null
   const vars = selections ?? noSelections
   const maxDataPoints = maxDataPointsFor(debounced, width)
   const chartHeight = chartHeightFor(width)
@@ -249,7 +257,7 @@ function DataPreview({
 
   const data = preview.data
   const status = useMemo<PreviewStatus>(() => {
-    if (!valid) return { kind: "invalid" }
+    if (problem !== null) return { kind: "invalid", reason: problem.reason }
     if (selections === null) return { kind: "waiting" }
     if (preview.isError) {
       return { kind: "error", text: previewErrorText(preview.error) }
@@ -265,7 +273,7 @@ function DataPreview({
       ),
     }
   }, [
-    valid,
+    problem,
     selections,
     preview.isError,
     preview.error,

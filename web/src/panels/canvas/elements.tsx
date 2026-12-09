@@ -247,7 +247,7 @@ function Surface({
   element,
   reason,
   ...props
-}: ButtonPrimitive.Props & {
+}: Omit<ButtonPrimitive.Props, "className"> & {
   element: CanvasElement
   reason: string | null
 }) {

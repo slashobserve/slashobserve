@@ -205,7 +205,7 @@ export function MentionButton({
         disabled={disabled}
         className={cn("[&>svg:last-child]:hidden", className)}
         onKeyDown={onKeyDown}
-        render={<Button variant="ghost" size="icon-sm" />}
+        render={<Button size="icon-sm" />}
       >
         <AtSignIcon aria-hidden="true" />
       </ComboboxTrigger>

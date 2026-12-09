@@ -23,7 +23,6 @@ export function ArrangeHandle({
     <>
       <Button
         id={handleId(block.id)}
-        variant="ghost"
         size="icon-sm"
         aria-label={`Move or resize ${blockTitle(block)}`}
         aria-describedby={hintId}

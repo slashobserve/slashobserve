@@ -221,7 +221,6 @@ export function ObservationHeader({
               render={
                 <Button
                   ref={moreButtonRef}
-                  variant="ghost"
                   size="icon-sm"
                   aria-label="More actions"
                 />

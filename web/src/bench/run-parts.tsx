@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { components } from "@/api/schema.gen"
 import { AuthorMark } from "@/components/author-mark"
 import { CopyButton } from "@/components/copy-button"
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { isLongPrompt } from "@/chat/prompt-length"
 import { tookText } from "@/chat/turn-model"
@@ -61,19 +62,19 @@ const kindIcons: Record<RunKind, LucideIcon> = {
 export function RunKindChip({ kind }: { kind: RunKind }) {
   const Icon = kindIcons[kind]
   return (
-    <span className="inline-flex h-6 items-center gap-1 rounded-chip bg-muted px-1.5 text-[13px] text-muted-foreground">
-      <Icon aria-hidden="true" className="size-3.5" />
+    <Badge>
+      <Icon aria-hidden="true" />
       {kind}
-    </span>
+    </Badge>
   )
 }
 
-const stateClasses: Record<RunStateView["tone"], string> = {
-  running: "bg-primary-container text-on-primary-container",
-  ok: "bg-status-ok-container text-status-ok",
-  warning: "bg-status-warning-container text-status-warning",
-  critical: "bg-status-critical-container text-status-critical",
-  none: "bg-muted text-muted-foreground",
+const stateVariants: Record<RunStateView["tone"], BadgeVariant> = {
+  running: "accent",
+  ok: "ok",
+  warning: "warning",
+  critical: "critical",
+  none: "muted",
 }
 
 const stateIcons: Partial<Record<RunStateView["tone"], LucideIcon>> = {
@@ -98,18 +99,10 @@ export function RunStateChip({
     waiting === null ? state : { word: waiting, tone: "none" }
   const Icon = waiting === null ? stateIcons[shown.tone] : ClockIcon
   return (
-    <span
-      data-status={shown.tone}
-      className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-chip px-1.5 text-[13px]",
-        stateClasses[shown.tone]
-      )}
-    >
-      {Icon === undefined ? null : (
-        <Icon aria-hidden="true" className="size-3.5" />
-      )}
+    <Badge data-status={shown.tone} variant={stateVariants[shown.tone]}>
+      {Icon === undefined ? null : <Icon aria-hidden="true" />}
       {shown.word}
-    </span>
+    </Badge>
   )
 }
 
@@ -167,8 +160,10 @@ export function RunTitle({ prompt }: { prompt: string | null }) {
         <p
           id={bodyId}
           className={cn(
-            "min-w-0 flex-1 text-base font-semibold wrap-anywhere whitespace-pre-wrap",
-            long && !expanded && "line-clamp-4"
+            "min-w-0 flex-1 text-base font-semibold wrap-anywhere",
+            long && !expanded
+              ? "line-clamp-4 whitespace-normal"
+              : "whitespace-pre-wrap"
           )}
         >
           {prompt}
@@ -176,7 +171,6 @@ export function RunTitle({ prompt }: { prompt: string | null }) {
         <CopyButton
           text={prompt}
           label="Copy message"
-          variant="ghost"
           size="icon-xs"
           className="opacity-0 group-focus-within/title:opacity-100 group-hover/title:opacity-100 [@media(hover:none)]:hidden"
         />

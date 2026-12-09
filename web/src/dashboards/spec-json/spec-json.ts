@@ -1,5 +1,5 @@
 import { sameJson } from "@/lib/json"
-import { jsonErrorLine } from "@/panel-editor/panel-json"
+import { jsonSyntaxError } from "@/lib/json-error"
 import { dataPanelTypes, type Dashboard, type SpecValidator } from "@/spec"
 import { isRecord } from "@/lib/parse"
 
@@ -71,15 +71,14 @@ export function evaluateSpecJson(
   let value: unknown
   try {
     value = JSON.parse(text)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Invalid JSON"
-    const line = jsonErrorLine(message, text)
+  } catch {
+    const problem = jsonSyntaxError(text)
     return {
       kind: "invalid",
       lines: [
-        line === undefined || /line \d+/.test(message)
-          ? message
-          : `Line ${line}: ${message}`,
+        problem === null
+          ? "This is not valid JSON."
+          : `Line ${problem.line}, column ${problem.column}: ${problem.message}`,
       ],
     }
   }

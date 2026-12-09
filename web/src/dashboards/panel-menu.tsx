@@ -22,6 +22,7 @@ import {
 
 import type { Selections } from "@/api/keys"
 import { Button } from "@/components/ui/button"
+import { useDisabledReason } from "@/components/ui/disabled-reason"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +33,7 @@ import {
 import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
 import { closeInboxIfOpen } from "@/inbox/inbox-panel-store"
 import { focusMovedOutOfMenu } from "@/lib/focus"
+import { upperFirst } from "@/lib/text"
 import { isEditablePanel } from "@/panel-editor/draft"
 import { AddToObservationPanel } from "@/observations/add-to-observation-panel"
 import { isRenderable } from "@/panels"
@@ -105,9 +107,45 @@ export type MenuItem = {
   icon: ReactNode
   onSelect: () => void
   disabled?: boolean
+  reason?: string
   destructive?: boolean
   shortcut?: string | undefined
   opensPopup?: boolean
+}
+
+function PanelMenuRow({ item }: { item: MenuItem }) {
+  const { props, hint } = useDisabledReason(item.reason ?? null)
+  return (
+    <DropdownMenuItem
+      {...props}
+      {...(item.disabled === undefined ? {} : { disabled: item.disabled })}
+      {...(item.destructive ? { variant: "destructive" } : {})}
+      onClick={() => {
+        if (item.opensPopup) focusAfterClose = "none"
+        item.onSelect()
+      }}
+    >
+      {item.icon}
+      {item.reason === undefined ? (
+        item.label
+      ) : (
+        <span className="flex max-w-56 flex-col">
+          <span>{item.label}</span>
+          <span aria-hidden="true" className="whitespace-normal">
+            {hint}
+          </span>
+        </span>
+      )}
+      {item.shortcut ? (
+        <DropdownMenuShortcut
+          aria-hidden="true"
+          className="max-sm:hidden pointer-coarse:hidden"
+        >
+          {item.shortcut}
+        </DropdownMenuShortcut>
+      ) : null}
+    </DropdownMenuItem>
+  )
 }
 
 export type BlockMenuHost = {
@@ -166,7 +204,8 @@ export function PanelMenu({
   } else if (onDashboard) {
     items.push({
       id: "comment",
-      label: "Comment (needs Comment access on this folder)",
+      label: "Comment",
+      reason: "Needs Comment access on this folder",
       icon: <MessageSquarePlusIcon aria-hidden="true" />,
       disabled: true,
       onSelect: () => {},
@@ -281,10 +320,10 @@ export function PanelMenu({
     )
     items.push({
       id: "explore",
-      label:
-        "problem" in explore
-          ? `Open in Explore (${exploreProblemText(explore.problem)})`
-          : explore.opening.label,
+      label: "problem" in explore ? "Open in Explore" : explore.opening.label,
+      ...("problem" in explore
+        ? { reason: upperFirst(exploreProblemText(explore.problem)) }
+        : {}),
       icon: <CompassIcon aria-hidden="true" />,
       disabled: "problem" in explore,
       onSelect: () => {
@@ -367,7 +406,6 @@ export function PanelMenu({
             inToolbar ? (
               <Button
                 ref={menuButton}
-                variant="ghost"
                 size="icon-sm"
                 aria-label={`More actions for ${panelTitle(panel)}`}
               />
@@ -399,28 +437,7 @@ export function PanelMenu({
           }}
         >
           {items.map((item) => (
-            <DropdownMenuItem
-              key={item.id}
-              {...(item.disabled === undefined
-                ? {}
-                : { disabled: item.disabled })}
-              {...(item.destructive ? { variant: "destructive" } : {})}
-              onClick={() => {
-                if (item.opensPopup) focusAfterClose = "none"
-                item.onSelect()
-              }}
-            >
-              {item.icon}
-              {item.label}
-              {item.shortcut ? (
-                <DropdownMenuShortcut
-                  aria-hidden="true"
-                  className="max-sm:hidden pointer-coarse:hidden"
-                >
-                  {item.shortcut}
-                </DropdownMenuShortcut>
-              ) : null}
-            </DropdownMenuItem>
+            <PanelMenuRow key={item.id} item={item} />
           ))}
         </DropdownMenuContent>
       </DropdownMenu>

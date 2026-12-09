@@ -108,7 +108,6 @@ function ToolbarButton({
         render={
           <Button
             ref={buttonRef}
-            variant="ghost"
             size="icon-sm"
             aria-label={label}
             disabled={disabled}

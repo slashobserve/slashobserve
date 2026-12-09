@@ -1,11 +1,12 @@
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { LoaderCircleIcon } from "lucide-react"
+import { ChevronRightIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ApiError } from "@/api/errors"
 import { StatusLabel, type StatusTone } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Skeleton } from "@/components/ui/skeleton"
 import { importedFilter } from "@/health/health-labels"
 import { dashboardLink } from "@/lib/links"
@@ -78,6 +79,7 @@ function Progress({
   sync,
 }: Props & { sync: GrafanaImport }) {
   const status = statuses[sync.status]
+  const neverListed = sync.status === "failed" && sync.total === 0
   const cancel = useCancelImport(connectionId, syncId)
   return (
     <div
@@ -85,14 +87,18 @@ function Progress({
       className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 text-[13px]"
     >
       <StatusLabel tone={status.tone}>{status.label}</StatusLabel>
-      <span>
-        {sync.total === 0 && sync.status === "running"
-          ? "Listing dashboards"
-          : `${sync.done} of ${sync.total} dashboards`}
-      </span>
-      <span className="text-muted-foreground">
-        {sync.failed} failed, {sync.skipped} skipped
-      </span>
+      {neverListed ? null : (
+        <>
+          <span>
+            {sync.total === 0 && sync.status === "running"
+              ? "Listing dashboards"
+              : `${sync.done} of ${sync.total} dashboards`}
+          </span>
+          <span className="text-muted-foreground">
+            {sync.failed} failed, {sync.skipped} skipped
+          </span>
+        </>
+      )}
       {sync.error === null ? null : (
         <span className="text-destructive">{sync.error}</span>
       )}
@@ -135,7 +141,12 @@ function Group({
   children: (result: GrafanaImportResult) => ReactNode
 }) {
   if (results.length === 0) return null
-  const summary = `${label} (${results.length})`
+  const summary = (
+    <>
+      {label}
+      <Count value={results.length} />
+    </>
+  )
   const list = (
     <ul className="flex flex-col gap-1.5 pt-1.5">
       {results.map((result) => (
@@ -149,13 +160,19 @@ function Group({
     <div className="border-b px-4 py-3 last:border-b-0">
       {open ? (
         <>
-          <h3 className="text-[13px] font-medium">{summary}</h3>
+          <h3 className="flex items-center text-[13px] font-medium">
+            {summary}
+          </h3>
           {list}
         </>
       ) : (
-        <details>
-          <summary className="cursor-pointer text-[13px] font-medium">
-            {summary}
+        <details className="group/disclosure">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-control text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="size-3.5 flex-none text-muted-foreground group-open/disclosure:rotate-90 motion-safe:transition-transform"
+            />
+            <span>{summary}</span>
           </summary>
           {list}
         </details>
@@ -209,7 +226,7 @@ function Results({ results }: { results: GrafanaImportResult[] }) {
           <Link
             to="/dashboards"
             search={{ kind: importedFilter }}
-            className="text-[13px] font-medium hover:text-muted-foreground"
+            className="text-[13px] font-medium underline underline-offset-2 hover:text-muted-foreground"
           >
             Open the repair queue
           </Link>

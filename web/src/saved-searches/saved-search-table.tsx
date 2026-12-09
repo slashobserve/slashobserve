@@ -230,11 +230,9 @@ export function SavedSearchTable({
           onRetry={() => void query.refetch()}
         />
       ) : searches?.length === 0 ? (
-        <div className="rounded-card border bg-background">
-          <EmptyState title="No saved searches yet">
-            {emptyHint[kind]}
-          </EmptyState>
-        </div>
+        <EmptyState framed title="No saved searches yet">
+          {emptyHint[kind]}
+        </EmptyState>
       ) : folderResult.isError ? (
         <LoadProblem
           title="Could not load folders"

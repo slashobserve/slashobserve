@@ -99,8 +99,7 @@ type DashboardVersionJSON struct {
 
 type dashboardListJSON struct {
 	Dashboards []dashboardListItemJSON `json:"dashboards"`
-	NextCursor *string                 `json:"next_cursor"`
-	TotalCount int                     `json:"total_count"`
+	httpapi.Page
 }
 
 type versionListJSON struct {

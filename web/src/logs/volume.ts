@@ -6,8 +6,7 @@ import { exploreKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { panelRequestLimiter } from "@/dashboards/limiter"
 import type { LogLevelKind } from "@/panels/logs/logs-model"
-import { describeRange, zonedDateTime } from "@/lib/time"
-import { lowerFirst } from "@/lib/text"
+import { rangePhrase, zonedDateTime } from "@/lib/time"
 
 export type LogVolume = components["schemas"]["LogVolume"]
 export type LogVolumeBucket = components["schemas"]["LogVolumeBucket"]
@@ -160,11 +159,23 @@ export function volumeCaption(
   if (countedFrom !== undefined) {
     return `${count(total)} lines since ${zonedDateTime(countedFrom, undefined).slice(0, 16)}`
   }
-  const range = describeRange(from, to)
-  const words = range.startsWith("Last ")
-    ? `in the ${lowerFirst(range)}`
-    : "in this range"
+  const phrase = rangePhrase(from, to)
+  const words = phrase.startsWith("in the range") ? "in this range" : phrase
   return `${count(total)} lines ${words}`
+}
+
+export function tickPlacement(
+  index: number,
+  bucketCount: number
+): { shift: string; edge: { left: string } | { right: string } } {
+  if (index === 0) return { shift: "translate-x-0", edge: { left: "0%" } }
+  if (index === bucketCount - 1) {
+    return { shift: "translate-x-0", edge: { right: "0%" } }
+  }
+  return {
+    shift: "-translate-x-1/2",
+    edge: { left: `${(index / bucketCount) * 100}%` },
+  }
 }
 
 export function uncountedBuckets(

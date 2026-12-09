@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   lastReachablePage,
+  numberedPages,
+  offsetPageState,
   pageCountOf,
   pageItems,
   pagesByOffset,
@@ -166,11 +168,13 @@ describe("rangeText", () => {
     [{ rows: 0 }, "No logs in range"],
     [{}, "1-50 of 120 logs in range"],
     [{ page: 3, rows: 20 }, "101-120 of 120 logs in range"],
+    [{ page: 3, rows: 1, total: 101 }, "101 of 101 logs in range"],
     [
       { totalRelation: "gte", total: 10_000 },
       "1-50 of at least 10,000 logs in range",
     ],
-    [{ totalRelation: "unknown" }, "1-50 logs in range"],
+    [{ totalRelation: "unknown" }, "1-50 of about 120 logs in range"],
+    [{ totalRelation: "unknown", total: undefined }, "1-50 logs in range"],
     [{ total: undefined }, "1-50 logs in range"],
   ])("describes %j as %j", (patch, text) => {
     expect(rangeText({ ...state, ...patch }, "logs")).toBe(text)
@@ -178,5 +182,43 @@ describe("rangeText", () => {
 
   it("takes the caller's qualifier", () => {
     expect(rangeText({ ...state, rows: 0 }, "spans", "")).toBe("No spans")
+  })
+})
+
+describe("offsetPageState", () => {
+  it("knows its ends from the total", () => {
+    const first = offsetPageState({ page: 1, pageSize: 50, total: 120 })
+    expect(first).toMatchObject({
+      rows: 50,
+      hasPrev: false,
+      hasNext: true,
+      byOffset: true,
+    })
+    const last = offsetPageState({ page: 3, pageSize: 50, total: 120 })
+    expect(last).toMatchObject({ rows: 20, hasPrev: true, hasNext: false })
+    expect(offsetPageState({ page: 2, pageSize: 50, total: 100 }).hasNext).toBe(
+      false
+    )
+  })
+})
+
+describe("numberedPages", () => {
+  it("numbers an offset result from its total", () => {
+    expect(numberedPages({ ...state, page: 2, total: 120 })).toEqual([1, 2, 3])
+  })
+
+  it("shows only the current page while the total is unknown", () => {
+    expect(
+      numberedPages({
+        ...state,
+        page: 4,
+        total: undefined,
+        totalRelation: "unknown",
+      })
+    ).toEqual([4])
+  })
+
+  it("shows no numbers for a cursor result", () => {
+    expect(numberedPages({ ...state, byOffset: false })).toEqual([])
   })
 })

@@ -9,7 +9,11 @@ import type { DataPanel, Variable } from "@/spec"
 import { fixture } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
-import { InspectPane, type InspectTarget } from "./inspect-pane"
+import {
+  InspectPane,
+  wantsWideInspect,
+  type InspectTarget,
+} from "./inspect-pane"
 
 const toBlob = vi.fn<() => Promise<Blob | null>>()
 vi.mock("html-to-image", () => ({ toBlob: () => toBlob() }))
@@ -171,7 +175,7 @@ describe("InspectPane", () => {
     )
   })
 
-  it("says how many of many rows it shows", () => {
+  it("pages many rows instead of cutting them", async () => {
     const many = [
       {
         ref: "A",
@@ -184,8 +188,15 @@ describe("InspectPane", () => {
         ],
       },
     ] as PreparedFrame[]
-    mount("data", target({ frames: many }))
-    expect(screen.getByText(/The first 500 of 501 rows/)).toBeInTheDocument()
+    const { user } = mount("data", target({ frames: many }))
+    expect(
+      screen.getByText("501 rows, after the panel's transforms.")
+    ).toBeInTheDocument()
+    expect(screen.getByText("1-50 of 501 rows")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(screen.getByText("51-100 of 501 rows")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Page 11" }))
+    expect(screen.getByText("501 of 501 rows")).toBeInTheDocument()
   })
 
   it("lists each query with its datasource, step, as-run text and variables", () => {
@@ -297,5 +308,28 @@ describe("InspectPane", () => {
     expect(onTabChange).toHaveBeenCalledWith("stats", expect.anything())
     await user.click(screen.getByRole("button", { name: "Close panel" }))
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it("opens wider for the panels whose data is wide", () => {
+    expect(wantsWideInspect({ type: "table" })).toBe(true)
+    expect(wantsWideInspect({ type: "logs" })).toBe(true)
+    expect(wantsWideInspect({ type: "timeseries" })).toBe(false)
+    const dockWidth = () =>
+      screen.getByRole("complementary").style.getPropertyValue("--dock-w")
+    const view = mount("data")
+    const narrow = dockWidth()
+    view.unmount()
+    renderWithProviders(
+      <InspectPane
+        title="Requests"
+        tab="data"
+        target={target()}
+        variables={variables}
+        zone="UTC"
+        onClose={vi.fn()}
+        wide
+      />
+    )
+    expect(parseInt(dockWidth(), 10)).toBeGreaterThan(parseInt(narrow, 10))
   })
 })

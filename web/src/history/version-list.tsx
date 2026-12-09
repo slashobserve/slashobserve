@@ -58,13 +58,13 @@ function versionColumns({
     {
       id: "version",
       header: "Version",
-      width: 190,
+      width: 170,
       autoHeight: true,
       cell: dataCell<Row, "version">("version", "h-5 w-10", ({ meta }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium tabular-nums">v{meta.version}</span>
           {meta.version === latestVersion ? (
-            <Badge variant="secondary">Latest</Badge>
+            <Badge variant="muted">Latest</Badge>
           ) : null}
           {meta.restored_from !== null ? (
             <Badge variant="outline">Restored from v{meta.restored_from}</Badge>
@@ -75,13 +75,18 @@ function versionColumns({
     {
       id: "summary",
       header: "Summary",
-      minWidth: 200,
+      minWidth: 240,
       flex: 2,
       autoHeight: true,
       cell: dataCell<Row, "version">(
         "version",
         "h-5 w-40 max-w-full",
-        ({ meta }) => <span className="wrap-anywhere">{meta.summary}</span>
+        ({ meta }) =>
+          meta.summary === "" ? (
+            <span className="text-muted-foreground">No summary</span>
+          ) : (
+            <span className="wrap-anywhere">{meta.summary}</span>
+          )
       ),
     },
     {
@@ -114,7 +119,7 @@ function versionColumns({
     {
       id: "actions",
       header: "Actions",
-      width: 250,
+      width: 220,
       action: true,
       cell: dataCell<Row, "version">("version", "h-7 w-32", ({ meta }) => {
         const latest = meta.version === latestVersion

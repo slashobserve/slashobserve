@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { must } from "@/test/must"
 
 import { DataGrid, type DataGridColumn } from "./data-grid"
+import { statusMinWidth } from "./layout"
 
 type Row = { id: string; name: string; count: number }
 
@@ -131,6 +132,57 @@ describe("DataGrid", () => {
     expect(
       await screen.findByRole("grid", { name: "Busy services" })
     ).toBeInTheDocument()
+  })
+
+  it("pins action columns to the right and keeps status columns wide", async () => {
+    render(
+      <DataGrid
+        label="Services"
+        rows={rows}
+        columns={[
+          ...columns().slice(0, 2),
+          {
+            id: "status",
+            header: "Status",
+            status: true,
+            width: 80,
+            cell: () => "Healthy",
+          },
+          ...columns().slice(2),
+        ]}
+        rowId={rowId}
+      />
+    )
+    const grid = await screen.findByRole("grid", { name: "Services" })
+    await waitFor(() => {
+      expect(
+        grid.querySelector(".ag-grid-pinned-right-cells [col-id=actions]")
+      ).not.toBeNull()
+    })
+    expect(
+      grid.querySelector(".ag-grid-pinned-right-cells [col-id=status]")
+    ).toBeNull()
+    const status = must(
+      grid.querySelector<HTMLElement>("[role=columnheader][col-id=status]") ??
+        undefined
+    )
+    expect(parseInt(status.style.width, 10)).toBeGreaterThanOrEqual(
+      statusMinWidth
+    )
+  })
+
+  it("lines a numeric header up with its right-aligned values", async () => {
+    render(
+      <DataGrid
+        label="Services"
+        rows={rows}
+        columns={columns()}
+        rowId={rowId}
+      />
+    )
+    const grid = await screen.findByRole("grid", { name: "Services" })
+    const label = within(grid).getByText("Requests")
+    expect(label.parentElement).toHaveClass("justify-end")
   })
 
   it("shows its empty state instead of an empty grid", () => {

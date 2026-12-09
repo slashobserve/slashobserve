@@ -1,5 +1,9 @@
 import { useId, useMemo, useRef, useState } from "react"
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircleIcon, TextSearchIcon } from "lucide-react"
 
@@ -24,7 +28,8 @@ import { AuditFilterBar } from "./audit-filter-bar"
 import { AuditHistogram } from "./audit-histogram"
 import { AuditTable } from "./audit-table"
 import { auditInLogsLink } from "./open-in-logs"
-import { auditEventsQuery } from "./queries"
+import { loadedText } from "./histogram"
+import { auditEventsQuery, auditHistogramQuery } from "./queries"
 import {
   appliedKey,
   appliedOf,
@@ -159,6 +164,10 @@ export function AuditLog({
         : undefined
     },
   })
+  const histogram = useQuery({
+    ...auditHistogramQuery(window ?? emptyWindow),
+    enabled: window !== null,
+  })
   const loaded = useMemo(
     () => events.data?.pages.flatMap((page) => page.events) ?? [],
     [events.data]
@@ -232,7 +241,7 @@ export function AuditLog({
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Audit log"
-        description="Every sign-in, read and change on this server: who did it, through which tool, and how it went. Only Admins can see this."
+        about="Every sign-in, read and change on this server, with who did it and through which tool. Only Admins see this page."
         actions={
           <>
             <TimeRangeControl
@@ -348,33 +357,32 @@ export function AuditLog({
             <Skeleton className="h-5 w-2/3" />
           </div>
         ) : shown.length === 0 ? (
-          <div className="rounded-card border">
-            {filtered ? (
-              <EmptyState
-                title="No audit events match these filters."
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      search({
-                        q: "",
-                        from: defaultFrom,
-                        to: defaultTo,
-                        event: null,
-                      })
-                    }
-                  >
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState title="No audit events in the last 24 hours.">
-                Sign-ins, reads and changes appear here as they happen.
-              </EmptyState>
-            )}
-          </div>
+          filtered ? (
+            <EmptyState
+              framed
+              title="No audit events match these filters."
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    search({
+                      q: "",
+                      from: defaultFrom,
+                      to: defaultTo,
+                      event: null,
+                    })
+                  }
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState framed title="No audit events in the last 24 hours.">
+              Sign-ins, reads and changes appear here as they happen.
+            </EmptyState>
+          )
         ) : (
           <div className="flex flex-col gap-3">
             {view.event === null ? null : (
@@ -398,7 +406,7 @@ export function AuditLog({
               />
             ) : null}
             {events.hasNextPage ? (
-              <div>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
                   variant="outline"
                   className="narrow:h-11"
@@ -415,6 +423,14 @@ export function AuditLog({
                   ) : null}
                   Load older events
                 </Button>
+                <p role="status" className="text-xs text-muted-foreground">
+                  {loadedText(
+                    shown.length,
+                    histogram.data === undefined
+                      ? null
+                      : histogram.data.total + freshLive.length
+                  )}
+                </p>
               </div>
             ) : null}
           </div>

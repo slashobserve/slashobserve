@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select"
 import type { MentionPerson } from "@/comments/mentions"
 import { Composer } from "@/conversation/composer"
+import { composerChipSelectClass } from "@/conversation/composer-parts"
 import {
   threadPlace,
   type GateInput,
@@ -101,7 +102,11 @@ function TargetSelect({
           id={targetId}
           size="sm"
           aria-label="On"
-          className={cn("max-w-[240px]", truncatingTriggerClass)}
+          className={cn(
+            "max-w-[240px]",
+            truncatingTriggerClass,
+            composerChipSelectClass
+          )}
         >
           <SelectValue />
         </SelectTrigger>

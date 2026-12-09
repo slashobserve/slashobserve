@@ -148,24 +148,36 @@ describe("anchors", () => {
       "the title, a to b",
     ],
   ])("describes %j", (anchor, text) => {
-    expect(describeAnchor(anchor)).toBe(text)
+    expect(describeAnchor(anchor, "UTC")).toBe(text)
   })
 
   it("shortens times and drops the article on a chip", () => {
-    expect(chipParts({ kind: "time", pos, from: at })).toEqual({
+    expect(chipParts({ kind: "time", pos, from: at }, "UTC")).toEqual({
       subject: "moment 25 Nov 14:05 UTC",
       shown: null,
       window: null,
     })
     expect(
-      chipParts({ kind: "range", pos, from: at, to: "2026-11-26T01:00:00Z" })
-        .subject
+      chipParts(
+        { kind: "range", pos, from: at, to: "2026-11-26T01:00:00Z" },
+        "UTC"
+      ).subject
     ).toBe("range 25 Nov 14:05 to 26 Nov 01:00 UTC")
-    expect(chipParts({ kind: "range", pos, from: at, to: later }).subject).toBe(
-      "range 25 Nov 14:05 to 14:35:30 UTC"
-    )
-    expect(chipParts({ kind: "position", pos }).subject).toBe(
+    expect(
+      chipParts({ kind: "range", pos, from: at, to: later }, "UTC").subject
+    ).toBe("range 25 Nov 14:05 to 14:35:30 UTC")
+    expect(chipParts({ kind: "position", pos }, "UTC").subject).toBe(
       "spot at 50%, 25%"
+    )
+  })
+
+  it("writes a chip in the zone of the panel and names it only when it is not the browser's", () => {
+    const point: Anchor = { kind: "time", pos, from: at }
+    expect(chipParts(point, "Asia/Kolkata").subject).toBe(
+      "moment 25 Nov 19:35 Asia/Kolkata"
+    )
+    expect(chipParts(point, undefined).subject).toMatch(
+      /^moment \d{1,2} \w{3} \d{2}:\d{2}$/
     )
   })
 

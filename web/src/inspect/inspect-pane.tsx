@@ -29,8 +29,9 @@ export type InspectTarget = {
 
 export const inspectPaneId = "inspect-pane"
 
-const triggerClass =
-  "h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 pb-2 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
+export function wantsWideInspect(panel: { type: string }): boolean {
+  return panel.type === "table" || panel.type === "logs"
+}
 
 type Props = {
   title: string
@@ -41,6 +42,7 @@ type Props = {
   onClose: () => void
   onTabChange?: (tab: InspectTab) => void
   inContainer?: boolean
+  wide?: boolean
 }
 
 export function InspectPane({
@@ -52,11 +54,14 @@ export function InspectPane({
   onClose,
   onTabChange,
   inContainer = false,
+  wide = false,
 }: Props) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const layout = useActivityLayout(false)
-  const setWidth = useActivityStore((state) => state.setWidth)
+  const layout = useActivityLayout(wide)
+  const setWidth = useActivityStore((state) =>
+    wide ? state.setEditWidth : state.setWidth
+  )
   const setSearch = useSetDashboardSearch()
   const timing = useRequestTiming(target?.queryKey)
   const changeTab =
@@ -92,17 +97,11 @@ export function InspectPane({
           variant="line"
           activateOnFocus
           aria-label="Inspect"
-          className="h-auto w-full flex-none justify-start gap-[18px] border-b px-4 pt-3"
+          className="w-full flex-none border-b px-4 pt-3"
         >
-          <TabsTrigger value="data" className={triggerClass}>
-            Data
-          </TabsTrigger>
-          <TabsTrigger value="query" className={triggerClass}>
-            Query
-          </TabsTrigger>
-          <TabsTrigger value="stats" className={triggerClass}>
-            Stats
-          </TabsTrigger>
+          <TabsTrigger value="data">Data</TabsTrigger>
+          <TabsTrigger value="query">Query</TabsTrigger>
+          <TabsTrigger value="stats">Stats</TabsTrigger>
         </TabsList>
         <TabsContent value="data" className="min-h-0 overflow-auto p-4">
           <DataTab target={target} title={title} zone={zone} />

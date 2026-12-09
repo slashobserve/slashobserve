@@ -24,6 +24,7 @@ import { BreakableName } from "@/components/breakable-name"
 import { CopyButton } from "@/components/copy-button"
 import { StatusLabel } from "@/components/status-label"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { traceLink, tracesLink } from "@/lib/links"
 import { zonedDateTimeMs } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -272,7 +273,10 @@ function SpanRow({
           onClick={onOpen}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="min-w-0 flex-1 truncate">
+          <span
+            title={span.service ? `${span.service} ${label}` : label}
+            className="min-w-0 flex-1 truncate"
+          >
             {span.service ? (
               <span className="text-muted-foreground">
                 {highlight
@@ -544,11 +548,9 @@ const kv3Columns = "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto]"
 
 function SectionHeading({ title, count }: { title: string; count: number }) {
   return (
-    <h3 className="m-0 text-xs font-semibold text-foreground">
-      {title}{" "}
-      <span className="font-normal text-muted-foreground">
-        {count.toLocaleString("en")}
-      </span>
+    <h3 className="m-0 flex items-center text-xs font-semibold text-foreground">
+      {title}
+      <Count value={count} />
     </h3>
   )
 }
@@ -664,10 +666,7 @@ function SearchAction({
     <Link
       {...tracesLink(link.uid, { q: link.q })}
       aria-label={label}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "icon-xs" }),
-        "size-5"
-      )}
+      className={cn(buttonVariants({ size: "icon-xs" }), "size-5")}
     >
       {children}
     </Link>
@@ -709,7 +708,6 @@ function AttributeRow({
           </SearchAction>
         ) : null}
         <CopyButton
-          variant="ghost"
           size="icon-xs"
           className="size-5"
           text={attribute.text}

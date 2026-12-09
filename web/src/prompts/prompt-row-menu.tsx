@@ -103,7 +103,6 @@ export function PromptRowMenu({ prompt, headingRef }: Props) {
           render={
             <Button
               id={triggerId}
-              variant="ghost"
               size="icon-sm"
               aria-label={`More for ${prompt.name}`}
             />

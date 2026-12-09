@@ -42,7 +42,6 @@ export function TraceSwitcher({
         <>
           <Button
             type="button"
-            variant="ghost"
             size="icon-xs"
             aria-label="Previous trace"
             disabled={index === 0}
@@ -52,7 +51,6 @@ export function TraceSwitcher({
           </Button>
           <Button
             type="button"
-            variant="ghost"
             size="icon-xs"
             aria-label="Next trace"
             disabled={index === count - 1}

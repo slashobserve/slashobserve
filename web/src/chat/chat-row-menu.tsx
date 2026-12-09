@@ -177,7 +177,6 @@ export function ChatRowMenu({
         <DropdownMenuTrigger
           render={
             <Button
-              variant="ghost"
               size="icon-sm"
               aria-label={`Chat actions: ${request.title}`}
               className={className}

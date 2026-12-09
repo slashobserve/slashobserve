@@ -539,9 +539,10 @@ function HeaderContent({
     <span
       className={cn(
         "flex w-full min-w-0 items-center gap-1 px-2",
-        justifyClasses[view.align],
+        view.align === "right"
+          ? "flex-row-reverse justify-start"
+          : justifyClasses[view.align],
         alignClasses[view.align],
-        view.align === "right" && "flex-row-reverse",
         view.wrapHeader && "py-1"
       )}
     >
@@ -972,7 +973,6 @@ const TablePanel: PanelRenderer = ({
             Page {page.page + 1} of {page.pageCount}
           </p>
           <Button
-            variant="ghost"
             size="icon-xs"
             aria-label="Previous page"
             disabled={page.page === 0}
@@ -981,7 +981,6 @@ const TablePanel: PanelRenderer = ({
             <ChevronLeftIcon aria-hidden="true" />
           </Button>
           <Button
-            variant="ghost"
             size="icon-xs"
             aria-label="Next page"
             disabled={page.page >= page.pageCount - 1}

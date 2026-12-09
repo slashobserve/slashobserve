@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from "react"
 
-import { cn } from "@/lib/utils"
+import { segmentedItem, segmentedTrack } from "@/components/ui/segmented"
 import type { EditorView } from "@/panel-editor/panel-editor"
 
 const views: { view: EditorView; label: string }[] = [
@@ -37,9 +37,9 @@ export function EditorViewSwitch({ view, onChange }: Props) {
       role="radiogroup"
       aria-label="Editor view"
       onKeyDown={onKeyDown}
-      className="flex overflow-hidden rounded-control border"
+      className={segmentedTrack}
     >
-      {views.map((item, index) => {
+      {views.map((item) => {
         const checked = item.view === view
         return (
           <button
@@ -53,11 +53,8 @@ export function EditorViewSwitch({ view, onChange }: Props) {
             aria-checked={checked}
             tabIndex={checked ? 0 : -1}
             onClick={() => onChange(item.view)}
-            className={cn(
-              "h-[26px] px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              index > 0 && "border-l",
-              checked && "bg-muted"
-            )}
+            data-active={checked ? "" : undefined}
+            className={segmentedItem}
           >
             {item.label}
           </button>

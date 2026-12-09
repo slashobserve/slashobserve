@@ -34,8 +34,6 @@ import (
 
 const (
 	defaultLimit = 20
-	maxLimit     = 100
-	maxOffset    = 100000
 
 	maxBodyBytes            = 128 << 10
 	moveIntoPersonalMessage = "an observation cannot move into My Dashboards"
@@ -133,8 +131,7 @@ func confinedOf(c folders.Confinement) *confinedJSON {
 
 type listJSON struct {
 	Observations []ObservationJSON `json:"observations"`
-	NextCursor   *string           `json:"next_cursor"`
-	Total        *int              `json:"total"`
+	httpapi.Page
 }
 
 type blockEnvelopeJSON struct {
@@ -375,7 +372,7 @@ func (h *Handler) create(c *gin.Context) {
 const maxQueryRunes = 200
 
 func (h *Handler) list(c *gin.Context) {
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
+	page, ok := httpapi.PageParams(c, defaultLimit)
 	if !ok {
 		return
 	}
@@ -383,44 +380,16 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if raw, present := c.GetQuery("offset"); present {
-		if c.Query("cursor") != "" {
-			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "cursor and offset cannot be used together")
-			return
-		}
-		offset, err := strconv.Atoi(raw)
-		if err != nil || offset < 0 || offset > maxOffset {
-			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "offset must be an integer from 0 to "+strconv.Itoa(maxOffset))
-			return
-		}
-		listing, err := h.service.Page(c.Request.Context(), httpapi.Caller(c), filter, limit, offset)
-		if err != nil {
-			h.fail(c, "list observations", err)
-			return
-		}
-		body := h.listBody(c.Request.Context(), listing.Observations)
-		body.Total = &listing.Total
-		c.JSON(http.StatusOK, body)
-		return
-	}
-	rows, next, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, limit, c.Query("cursor"))
+	listing, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, page)
 	if err != nil {
 		h.fail(c, "list observations", err)
 		return
 	}
-	body := h.listBody(c.Request.Context(), rows)
-	if next != "" {
-		body.NextCursor = &next
+	body := listJSON{Observations: make([]ObservationJSON, len(listing.Observations)), Page: httpapi.NewPage(listing.NextCursor, listing.Total)}
+	for i, o := range listing.Observations {
+		body.Observations[i] = h.render(c.Request.Context(), o)
 	}
 	c.JSON(http.StatusOK, body)
-}
-
-func (h *Handler) listBody(ctx context.Context, rows []Observation) listJSON {
-	body := listJSON{Observations: make([]ObservationJSON, len(rows))}
-	for i, o := range rows {
-		body.Observations[i] = h.render(ctx, o)
-	}
-	return body
 }
 
 func listFilter(c *gin.Context) (ListFilter, bool) {

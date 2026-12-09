@@ -351,7 +351,6 @@ function RunMenu({
         render={
           <Button
             type="button"
-            variant="ghost"
             size="icon-sm"
             aria-label="Run actions"
             className="text-muted-foreground hover:text-foreground"

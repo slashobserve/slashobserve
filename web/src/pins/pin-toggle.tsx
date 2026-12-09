@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { PinIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { latestDashboardQuery } from "@/dashboards/queries"
 import { cn } from "@/lib/utils"
 
@@ -16,8 +17,8 @@ export function PinToggle({ dashboardId }: { dashboardId: string }) {
   const label = pinned ? "Unpin from sidebar" : "Pin to sidebar"
 
   return (
-    <button
-      type="button"
+    <Button
+      size="icon"
       aria-pressed={pinned}
       aria-label={label}
       title={label}
@@ -34,12 +35,11 @@ export function PinToggle({ dashboardId }: { dashboardId: string }) {
           pinned: !pinned,
         })
       }}
-      className="flex h-[30px] items-center gap-1.5 rounded-control px-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
     >
       <PinIcon
         aria-hidden="true"
         className={cn("size-4", pinned && "fill-current")}
       />
-    </button>
+    </Button>
   )
 }

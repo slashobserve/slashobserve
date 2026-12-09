@@ -11,14 +11,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { DashboardList } from "@/dashboards/dashboard-list"
 import type { ListSearch } from "@/dashboards/list-filters"
 import { useDocumentTitle } from "@/lib/document-title"
-import { TopRowTitle } from "@/shell/top-row-title"
+import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 import { cn } from "@/lib/utils"
 import { SidePanel } from "@/shell/side-panel"
 
 import { FolderObservations } from "./folder-observations"
 import { FolderSavedSearches } from "./folder-saved-searches"
 import { FolderSettingsBody } from "./folder-settings"
-import { folderQuery, type Folder } from "./queries"
+import { folderQuery } from "./queries"
 
 type Props = {
   folderId: string
@@ -27,13 +27,6 @@ type Props = {
   settingsOpen: boolean
   onSettings: (open: boolean) => void
   dashboardsView?: { heading: string; documentTitle: string }
-}
-
-function description(folder: Folder): string {
-  const count = `${folder.dashboard_count} ${folder.dashboard_count === 1 ? "dashboard" : "dashboards"}.`
-  return folder.created_by === null
-    ? count
-    : `${count} Created by ${folder.created_by.name}.`
 }
 
 function isMissing(error: unknown): boolean {
@@ -59,7 +52,7 @@ export function FolderPage({
 
   const crumb = (
     <TopRowTitle>
-      <span aria-current="page" className="min-w-0 truncate font-medium">
+      <span aria-current="page" className={topRowTitleClass}>
         {name}
       </span>
     </TopRowTitle>
@@ -85,18 +78,15 @@ export function FolderPage({
 
   return (
     <>
-      {crumb}
       {folder === undefined ? (
-        <Skeleton className="mb-4 h-12 w-64 max-w-full" />
+        <>
+          {crumb}
+          <Skeleton className="mb-4 h-12 w-64 max-w-full" />
+        </>
       ) : (
         <PageHeader
           headingId={headingId}
           title={dashboardsView?.heading ?? folder.title}
-          description={
-            dashboardsView === undefined
-              ? description(folder)
-              : `${folder.title} folder. ${description(folder)}`
-          }
           actions={
             folder.permissions.manage ? (
               <Button

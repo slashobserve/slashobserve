@@ -100,6 +100,17 @@ describe("the dashboard list", () => {
     expect(screen.getAllByText("Search").length).toBeGreaterThan(0)
   })
 
+  it("writes a large view count with thousands separators", async () => {
+    list({
+      "GET /dashboards": {
+        dashboards: [{ ...item("d1", "Checkout", "f1"), view_count: 12345678 }],
+        next_cursor: null,
+        total_count: 1,
+      },
+    })
+    expect(await screen.findByText("12,345,678")).toBeInTheDocument()
+  })
+
   it("filters by the typed title", async () => {
     const { server, user, router } = list()
     await screen.findByText("Checkout")
@@ -107,6 +118,27 @@ describe("the dashboard list", () => {
     await waitFor(() => expect(lastList(server).get("q")).toBe("Ref"))
     await waitFor(() => expect(screen.queryByText("Checkout")).toBeNull())
     expect(router.state.location.search).toMatchObject({ q: "Ref" })
+  })
+
+  it("offers only the filters the repair queue honours", async () => {
+    list(
+      {
+        "GET /agent": { available: true },
+        "GET /repairs": { dashboards: [], next_cursor: null },
+      },
+      "/dashboards?kind=imported"
+    )
+    expect(
+      await screen.findByText(
+        "No imported dashboard has failing panels or placeholders."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Folder:/ })).toBeVisible()
+    expect(screen.getByRole("button", { name: /^Problem:/ })).toBeVisible()
+    expect(screen.queryByPlaceholderText("Filter by title")).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Made by:/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Datasource:/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Tags:/ })).toBeNull()
   })
 
   it("says no dashboard matches the filters", async () => {
@@ -196,6 +228,17 @@ describe("the dashboard list", () => {
     expect(server.calls("POST", "/dashboards")[0]?.body).toMatchObject({
       spec: { title: "Fresh" },
     })
+  })
+
+  it("opens the Grafana import from the create menu", async () => {
+    const { user, router } = list({})
+    await user.click(
+      await screen.findByRole("button", { name: /Create dashboard/ })
+    )
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Import from Grafana" })
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe("/import"))
   })
 
   it("moves one dashboard from its row menu and says when that fails", async () => {
@@ -288,5 +331,24 @@ describe("the dashboard list", () => {
     await screen.findByText("Dash 0")
     await user.click(screen.getByRole("link", { name: "Next page" }))
     await waitFor(() => expect(lastList(server).get("offset")).toBe("50"))
+  })
+
+  it("asks for the page size the address names", async () => {
+    const many = Array.from({ length: 3 }, (_, index) =>
+      item(`p${index}`, `Dash ${index}`, "f1")
+    )
+    const { server } = list(
+      {
+        "GET /dashboards": {
+          dashboards: many,
+          next_cursor: null,
+          total_count: 3,
+        },
+      },
+      "/dashboards?page_size=250"
+    )
+    await screen.findByText("Dash 0")
+    expect(lastList(server).get("limit")).toBe("250")
+    expect(screen.getByText("1-3 of 3 dashboards")).toBeInTheDocument()
   })
 })

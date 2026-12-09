@@ -19,6 +19,7 @@ import {
   isTimeValue,
   isZoneChoice,
   parseUserTime,
+  rangePhrase,
   readTimeInput,
   refreshToMs,
   relativeTickMs,
@@ -139,6 +140,15 @@ describe("zonedDateTime", () => {
   it("shows an epoch value as a date and leaves an expression alone", () => {
     expect(zonedTimeValue(String(now), "UTC")).toBe("2026-06-17 14:30:45")
     expect(zonedTimeValue("now-1h", "UTC")).toBe("now-1h")
+  })
+
+  it("shows an ISO instant on the clock of the zone, never as ISO", () => {
+    expect(zonedTimeValue("2026-12-08T14:00:29.000Z", "Asia/Kolkata")).toBe(
+      "2026-12-08 19:30:29"
+    )
+    expect(zonedTimeValue("2026-12-08T14:00:29Z", "UTC")).toBe(
+      "2026-12-08 14:00:29"
+    )
   })
 })
 
@@ -288,6 +298,21 @@ describe("range checks", () => {
     ["garbage", "now", false],
   ])("isRangeTooLong(%j, %j) is %s", (from, to, long) => {
     expect(isRangeTooLong(from, to, now)).toBe(long)
+  })
+})
+
+describe("rangePhrase", () => {
+  it.each([
+    ["now-1h", "now", "in the last hour"],
+    ["now-15m", "now", "in the last 15 minutes"],
+    ["now-90m", "now", "in the last 90 minutes"],
+    ["now-1w", "now", "in the last week"],
+    ["now-12h", "now", "in the last 12 hours"],
+    ["now/d", "now", "so far today"],
+    ["now-1d/d", "now-1d/d", "yesterday"],
+    ["now-2h", "now-1h", "in the range 2 hours ago to 1 hour ago"],
+  ])("phrases %j to %j as %j", (from, to, text) => {
+    expect(rangePhrase(from, to)).toBe(text)
   })
 })
 

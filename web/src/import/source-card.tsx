@@ -117,7 +117,9 @@ export function SourceCard({
             >
               {source.name}
             </span>
-            <span className="text-xs text-muted-foreground">{hint}</span>
+            {hint === "" ? null : (
+              <span className="text-xs text-muted-foreground">{hint}</span>
+            )}
           </span>
           <Button
             variant="outline"
@@ -140,7 +142,9 @@ export function SourceCard({
       <div className="flex flex-col items-center gap-3 px-3.5 py-8 text-center">
         <FileTile />
         <p className="text-sm">
-          Drop a Grafana dashboard or an exported Spec JSON file here
+          {dragging
+            ? "Drop to preview"
+            : "Drop a Grafana dashboard or an exported Spec JSON file here"}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" className="font-normal" onClick={choose}>
@@ -164,7 +168,7 @@ export function SourceCard({
       data-dragging={dragging || undefined}
       className={cn(
         "rounded-card border bg-background",
-        dragging && "border-foreground"
+        dragging && "border-dashed border-ring bg-ring/5"
       )}
     >
       <div className="border-b px-3.5 py-3">

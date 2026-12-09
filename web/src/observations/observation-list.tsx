@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state"
 import { FilterToolbar } from "@/components/filter-toolbar"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
@@ -39,14 +40,13 @@ import { clampQuery } from "@/dashboards/list-filters"
 import { foldersQuery, type Folder } from "@/folders/queries"
 import { markOf } from "@/lib/author"
 import { observationLink } from "@/lib/links"
+import { offsetPageState } from "@/lib/paging"
 
 import { DeleteObservationsDialog } from "./delete-dialog"
-import { ObservationsPagination } from "./list-pagination"
 import {
-  filtersApplied,
+  emptyReason,
   pageCountOf,
-  pageRange,
-  pageSizes,
+  searchOf,
   sortChoices,
   sortValue,
   type ObservationListView,
@@ -151,16 +151,15 @@ export function ObservationList({ view, creating, onChange }: Props) {
   )
   const folderResult = useQuery(foldersQuery())
   const items = list.data?.observations ?? emptyList
-  const total = list.data?.total ?? 0
+  const total = list.data?.total_count ?? 0
   const settled = list.data !== undefined && !list.isPlaceholderData
   const pageCount = pageCountOf(total, view.size)
   const clampTo = settled && view.page > pageCount ? pageCount : null
-  const range = pageRange(view.page, view.size, total)
   const folderOf = useMemo(
     () => new Map((folderResult.data ?? []).map((f) => [f.id, f])),
     [folderResult.data]
   )
-  const filtered = filtersApplied(view)
+  const reason = emptyReason(view)
 
   const viewKey = JSON.stringify(view)
   const [selection, setSelection] = useState<{
@@ -277,13 +276,6 @@ export function ObservationList({ view, creating, onChange }: Props) {
     </Button>
   )
 
-  const summary =
-    list.data === undefined || list.isPlaceholderData
-      ? undefined
-      : total === 0
-        ? undefined
-        : `${range.first}-${range.last} of ${total}`
-
   return (
     <>
       <PageHeader title="Observations" actions={newObservation} />
@@ -332,48 +324,42 @@ export function ObservationList({ view, creating, onChange }: Props) {
             ))}
           </SelectContent>
         </Select>
-        <span
-          role="status"
-          className="ml-auto text-xs text-muted-foreground tabular-nums"
-        >
-          {summary}
-        </span>
+        {chosen.length === 0 ? null : (
+          <div
+            role="group"
+            aria-label="Selected observations"
+            className="ml-auto flex flex-wrap items-center gap-2 text-[13px]"
+          >
+            <span className="font-medium tabular-nums">
+              {chosen.length} selected
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={resolvable.length === 0}
+              onClick={() => setResolving(resolvable)}
+            >
+              Resolve {resolvable.length}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={deletable.length === 0}
+              onClick={() => setDeleting(deletable)}
+            >
+              <Trash2Icon aria-hidden="true" />
+              Delete {deletable.length}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelected(new Set())}
+            >
+              Clear selection
+            </Button>
+          </div>
+        )}
       </FilterToolbar>
-      {chosen.length === 0 ? null : (
-        <div
-          role="group"
-          aria-label="Selected observations"
-          className="mb-3 flex flex-wrap items-center gap-2 rounded-card border bg-background px-3.5 py-2 text-[13px]"
-        >
-          <span className="font-medium tabular-nums">
-            {chosen.length} selected
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={resolvable.length === 0}
-            onClick={() => setResolving(resolvable)}
-          >
-            Resolve {resolvable.length}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={deletable.length === 0}
-            onClick={() => setDeleting(deletable)}
-          >
-            <Trash2Icon aria-hidden="true" />
-            Delete {deletable.length}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSelected(new Set())}
-          >
-            Clear selection
-          </Button>
-        </div>
-      )}
       {list.isError && list.data === undefined ? (
         <LoadProblem
           title="Could not load observations"
@@ -384,38 +370,43 @@ export function ObservationList({ view, creating, onChange }: Props) {
       ) : list.data === undefined ? (
         <ObservationSkeleton />
       ) : items.length === 0 && clampTo === null ? (
-        <div className="rounded-card border bg-background">
-          {filtered ? (
-            <EmptyState
-              title="No observations match these filters."
-              action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    onChange(
-                      {
-                        ...view,
-                        state: "open",
-                        q: "",
-                        mine: false,
-                        page: 1,
-                      },
-                      creating
-                    )
-                  }
-                >
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState title="No observations yet" action={newObservation}>
-              An observation is a page of evidence and notes that people and
-              agents build together.
-            </EmptyState>
-          )}
-        </div>
+        reason === "search" ? (
+          <EmptyState
+            framed
+            title="No observations match these filters."
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onChange(
+                    {
+                      ...view,
+                      state: "open",
+                      q: "",
+                      mine: false,
+                      page: 1,
+                    },
+                    creating
+                  )
+                }
+              >
+                Clear filters
+              </Button>
+            }
+          />
+        ) : reason === "resolved" ? (
+          <EmptyState framed title="No resolved observations yet." />
+        ) : (
+          <EmptyState
+            framed
+            title="No observations yet"
+            action={newObservation}
+          >
+            An observation is a page of evidence and notes that people and
+            agents build together.
+          </EmptyState>
+        )
       ) : (
         <>
           {folderResult.isError ? (
@@ -435,39 +426,24 @@ export function ObservationList({ view, creating, onChange }: Props) {
             columns={columns}
             rowId={rowId}
             selectedRowIds={selected}
+            pager={
+              <Pager
+                state={offsetPageState({
+                  page: view.page,
+                  pageSize: view.size,
+                  total,
+                })}
+                noun="observations"
+                qualifier=""
+                busy={list.isFetching}
+                navigation={{
+                  kind: "links",
+                  search: (page, size) =>
+                    searchOf({ ...view, page, size }, false),
+                }}
+              />
+            }
           />
-          {pageCount > 1 || total > pageSizes[0] ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                Per page
-                <Select
-                  items={pageSizes.map((n) => ({
-                    value: String(n),
-                    label: String(n),
-                  }))}
-                  value={String(view.size)}
-                  onValueChange={(next) => {
-                    const size = pageSizes.find((n) => String(n) === next)
-                    if (size !== undefined) change({ size })
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label="Observations per page">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false} align="start">
-                    {pageSizes.map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </span>
-              {pageCount > 1 ? (
-                <ObservationsPagination view={view} pageCount={pageCount} />
-              ) : null}
-            </div>
-          ) : null}
         </>
       )}
       {creating ? (
@@ -645,7 +621,6 @@ function observationColumns({
             <DropdownMenuTrigger
               render={
                 <Button
-                  variant="ghost"
                   size="icon-sm"
                   aria-label={`Actions for ${plainTitle(item.title)}`}
                 />

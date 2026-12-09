@@ -2,6 +2,7 @@ import { useId, useState, type Dispatch } from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { FieldError, invalidProps } from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -45,6 +46,7 @@ export function ThresholdsEditor({
   readOnly: boolean
 }) {
   const headingId = useId()
+  const errorId = useId()
   const [rows, setRows] = useState(() => rowsFromThresholds(thresholds))
   const [synced, setSynced] = useState(thresholds)
   if (!sameJson(thresholds, synced)) {
@@ -53,6 +55,13 @@ export function ThresholdsEditor({
   }
 
   const result = thresholdsFromRows(rows)
+  const invalid = (key: string, field: "value" | "hex") =>
+    invalidProps(
+      errorId,
+      !result.ok && result.key === key && result.field === field
+        ? result.error
+        : null
+    )
 
   const update = (next: ThresholdRow[]) => {
     setRows(next)
@@ -114,6 +123,7 @@ export function ThresholdsEditor({
               value={row.value}
               placeholder={index === 0 ? "Base" : undefined}
               readOnly={readOnly}
+              {...invalid(row.key, "value")}
               className="w-16 px-1.5 font-mono"
               onChange={(event) =>
                 edit(row.key, (current) => ({
@@ -123,7 +133,6 @@ export function ThresholdsEditor({
               }
             />
             <Button
-              variant="ghost"
               size="icon-xs"
               aria-label={`Remove ${word} threshold`}
               disabled={readOnly}
@@ -145,6 +154,7 @@ export function ThresholdsEditor({
                   value={row.hex}
                   maxLength={7}
                   readOnly={readOnly}
+                  {...invalid(row.key, "hex")}
                   className="w-[72px] px-1.5 font-mono"
                   onChange={(event) =>
                     edit(row.key, (current) => ({
@@ -158,11 +168,7 @@ export function ThresholdsEditor({
           </div>
         )
       })}
-      {result.ok ? null : (
-        <p role="alert" className="text-xs text-status-critical">
-          {result.error}
-        </p>
-      )}
+      {result.ok ? null : <FieldError id={errorId}>{result.error}</FieldError>}
       <Button
         variant="outline"
         size="xs"

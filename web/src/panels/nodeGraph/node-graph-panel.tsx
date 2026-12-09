@@ -568,7 +568,6 @@ function Graph({ nodes, edges, note, display, width, height }: GraphProps) {
         className="absolute top-2 left-2 flex gap-1"
       >
         <Button
-          variant="outline"
           size="icon-xs"
           aria-label="Zoom in"
           disabled={view.zoom >= maxZoom}
@@ -577,7 +576,6 @@ function Graph({ nodes, edges, note, display, width, height }: GraphProps) {
           <ZoomInIcon />
         </Button>
         <Button
-          variant="outline"
           size="icon-xs"
           aria-label="Zoom out"
           disabled={view.zoom <= minZoom}
@@ -586,7 +584,6 @@ function Graph({ nodes, edges, note, display, width, height }: GraphProps) {
           <ZoomOutIcon />
         </Button>
         <Button
-          variant="outline"
           size="icon-xs"
           aria-label="Reset zoom"
           onClick={() => setView(initialView)}

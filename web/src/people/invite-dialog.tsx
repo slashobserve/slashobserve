@@ -3,7 +3,6 @@ import { LoaderCircleIcon, UserPlusIcon } from "lucide-react"
 
 import { problemText } from "@/api/errors"
 import { CopyButton } from "@/components/copy-button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -13,6 +12,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  FieldError,
+  focusFirstInvalid,
+  invalidProps,
+} from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { roleLabels, type Role } from "@/lib/roles"
@@ -58,6 +62,7 @@ export function InviteButton() {
   const trigger = useRef<HTMLButtonElement>(null)
   const emailId = useId()
   const roleId = useId()
+  const problemId = useId()
   const save = useSaveInvite()
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState("")
@@ -80,7 +85,10 @@ export function InviteButton() {
     if (save.isPending) return
     const found = inviteEmailProblem(email)
     setProblem(found)
-    if (found !== null) return
+    if (found !== null) {
+      focusFirstInvalid(event.currentTarget)
+      return
+    }
     save.mutate(
       { email, role },
       {
@@ -128,12 +136,17 @@ export function InviteButton() {
                   placeholder="name@example.com"
                   className="narrow:h-11"
                   value={email}
-                  aria-invalid={problem !== null}
+                  {...invalidProps(problemId, problem)}
                   onChange={(event) => {
                     setEmail(event.target.value)
                     setProblem(null)
                   }}
                 />
+                <div className="min-h-4">
+                  {problem === null ? null : (
+                    <FieldError id={problemId}>{problem}</FieldError>
+                  )}
+                </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={roleId}>Role</Label>
@@ -144,11 +157,6 @@ export function InviteButton() {
                   onValueChange={setRole}
                 />
               </div>
-              {problem === null ? null : (
-                <Alert variant="destructive">
-                  <AlertDescription>{problem}</AlertDescription>
-                </Alert>
-              )}
               <DialogFooter>
                 <Button
                   type="button"

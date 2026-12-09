@@ -123,7 +123,8 @@ export function zonedTimeValue(
   value: string,
   zone: string | undefined
 ): string {
-  return epochMillis.test(value) ? zonedDateTime(Number(value), zone) : value
+  if (epochMillis.test(value)) return zonedDateTime(Number(value), zone)
+  return rfc3339.test(value) ? zonedDateTime(value, zone) : value
 }
 
 export function formatDateTime(value: string | number | Date): string {
@@ -241,6 +242,19 @@ export function describeRange(
     describeInstantRange(from, to, zone) ??
     `${zonedTimeValue(from, zone)} to ${zonedTimeValue(to, zone)}`
   )
+}
+
+const lastPhrase = /^Last (?:1 )?(.+)$/
+const dayPhrases = new Map([
+  ["Today so far", "so far today"],
+  ["Yesterday", "yesterday"],
+])
+
+export function rangePhrase(from: string, to: string, zone?: string): string {
+  const label = describeRange(from, to, quickRanges, zone)
+  const last = lastPhrase.exec(label)?.[1]
+  if (last !== undefined) return `in the last ${last}`
+  return dayPhrases.get(label) ?? `in the range ${label}`
 }
 
 const monthNames = [

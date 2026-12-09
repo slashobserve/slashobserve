@@ -13,6 +13,7 @@ import type { components } from "@/api/schema.gen"
 import { useOpenSent } from "@/chat/open-sent"
 import type { Example } from "@/chat/examples"
 import { useViewportWidth } from "@/activity/activity-store"
+import { Badge } from "@/components/ui/badge"
 import { useDatasources } from "@/datasources/queries"
 import { askLink } from "@/lib/links"
 import { useNarrow } from "@/lib/use-narrow"
@@ -109,10 +110,10 @@ function KindIcon({
 
 function KindChip({ kind }: { kind: StartKind }) {
   return (
-    <span className="inline-flex h-[22px] flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
+    <Badge className="min-w-24">
       <KindIcon kind={kind} />
       {startKindWords[kind]}
-    </span>
+    </Badge>
   )
 }
 

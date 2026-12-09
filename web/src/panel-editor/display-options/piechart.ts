@@ -32,6 +32,7 @@ export const piechart: readonly DisplayOption[] = [
     kind: "choice",
     key: "sort",
     label: "Slice order",
+    shownWhenAbsent: "desc",
     options: [
       { value: "desc", label: "Largest first" },
       { value: "asc", label: "Smallest first" },

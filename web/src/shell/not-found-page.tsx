@@ -10,15 +10,11 @@ export function NotFoundPage() {
   const pathname = useLocation({ select: (location) => location.pathname })
   return (
     <>
-      <PageHeader
-        title="Page not found"
-        description={
-          <>
-            There is nothing at <code className="font-mono">{pathname}</code>.
-            Check the address, or start from Home or the dashboards.
-          </>
-        }
-      />
+      <PageHeader title="Page not found" />
+      <p className="mb-4 text-[13px] text-muted-foreground">
+        There is nothing at <code className="font-mono">{pathname}</code>. Check
+        the address, or start from Home or the dashboards.
+      </p>
       <div className="flex flex-wrap gap-2">
         <Link to="/" className={cn(buttonVariants({ variant: "outline" }))}>
           Back to home

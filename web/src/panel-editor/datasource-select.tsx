@@ -89,7 +89,7 @@ export function DatasourceSelect({
         id={id}
         aria-label={ariaLabel}
         size={compact ? "sm" : "default"}
-        className={compact ? "max-w-[220px] data-[size=sm]:h-6" : undefined}
+        className={compact ? "max-w-[220px]" : undefined}
       >
         <SelectValue placeholder="Choose a datasource" />
       </SelectTrigger>
