@@ -4528,7 +4528,7 @@ export interface paths {
         };
         /**
          * List the Grafana folders and how many dashboards each holds.
-         * @description Only Admins can call this endpoint. Nested folders are titled `Parent / Child`, and dashboards outside any folder are counted under the uid `general`. Counts cover the folder itself, not its subfolders. `limit` is 250 by default; `total_count` counts every folder Grafana lists, regardless of the page, and `cursor` carries only the next offset.
+         * @description Only Admins can call this endpoint. Nested folders are titled `Parent / Child`, and dashboards outside any folder are counted under the uid `general`. Counts cover the folder itself, not its subfolders. Every folder comes in one response, because Grafana's own list has no paging: `next_cursor` is always null and `total_count` is the number of folders. `limit`, `offset` and `cursor` are checked and then ignored, so a client that follows `next_cursor` stops after one request.
          */
         get: operations["listGrafanaFolders"];
         put?: never;

@@ -287,7 +287,7 @@ Alternatively, add the Grafana uid to `grafanaUids` in the [datasources file](..
 An import ignores a mapping entry that a dashboard doesn't use, for that dashboard.
 
 The `GET /api/v1/grafana/{id}/folders` request lists Grafana's folders, sorted by title, with how many dashboards each holds.
-It answers an object with the `folders`, a `next_cursor` and a `total_count`, and takes `limit` (1 to 250) and `cursor`.
+It answers an object with every folder in `folders`, a `next_cursor` that is always null and a `total_count`, so one request reads them all.
 The value `general` stands for the dashboards outside any folder.
 
 ### Start, follow, and stop an import

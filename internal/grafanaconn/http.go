@@ -18,7 +18,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
-	"github.com/slashobserve/slashobserve/internal/paging"
 )
 
 const (
@@ -295,8 +294,7 @@ func (h *Handler) folders(c *gin.Context) {
 	if !ok {
 		return
 	}
-	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
-	if !ok {
+	if _, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit); !ok {
 		return
 	}
 	list, err := h.svc.Folders(c.Request.Context(), id)
@@ -304,12 +302,11 @@ func (h *Handler) folders(c *gin.Context) {
 		h.fail(c, "list grafana folders", err)
 		return
 	}
-	shown := paging.Slice(list, window)
-	out := make([]folderJSON, 0, len(shown))
-	for _, f := range shown {
+	out := make([]folderJSON, 0, len(list))
+	for _, f := range list {
 		out = append(out, folderJSON(f))
 	}
-	c.JSON(http.StatusOK, folderListJSON{Folders: out, Page: window.Page(len(list))})
+	c.JSON(http.StatusOK, folderListJSON{Folders: out, Page: httpapi.NewPage("", len(list))})
 }
 
 func (h *Handler) datasources(c *gin.Context) {
