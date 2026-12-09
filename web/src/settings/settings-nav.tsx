@@ -58,7 +58,7 @@ export function SettingsNav({
               hash={section.id}
               activeOptions={{ includeHash: true }}
               aria-current={section.id === selected ? "page" : undefined}
-              className="flex h-7 items-center rounded-control px-2.5 text-[13px] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+              className="ml-2.5 flex h-7 items-center rounded-control px-2.5 text-[13px] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
               {section.label}
             </Link>
