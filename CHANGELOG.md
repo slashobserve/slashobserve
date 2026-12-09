@@ -47,6 +47,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Audit facets say how many events the top 8 leave out, and the signed-in person shows as online on the People page.
 - The composer's chip row is one 24px height: the **On** and run-kind selects no longer stand 4px taller than the **To** and **Visible to** chips.
 - On Home the section headings and suggestion rows start on the same left edge as the title and scope controls, and a row's hover fill reaches past that edge instead of pushing its text in.
+- On a phone the rows-per-page select under a table and the sort select in the logs results are 44px high, and a dashboard's variable selects are the same 28px as its text and interval variables.
 
 ## [0.1.7] - 2026-12-07
 
