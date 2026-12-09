@@ -159,7 +159,7 @@ func (s *stack) stream(p person, path string) *sseStream {
 	}
 	req.Header = p.header(s)
 	req.Header.Set("Accept", "text/event-stream")
-	resp, err := (&http.Client{}).Do(req)
+	resp, err := (&http.Client{}).Do(req) //nolint:bodyclose // the reading goroutine closes it when the stream ends
 	if err != nil {
 		s.t.Fatal(err)
 	}

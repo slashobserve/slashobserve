@@ -103,7 +103,7 @@ func TestWriteTheConversationsFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(fixturePath(), []byte(dump), 0o644); err != nil {
+	if err := os.WriteFile(fixturePath(), []byte(dump), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -52,15 +52,15 @@ func (s *stack) golden(name string, raw []byte) {
 	got := s.normalized(raw)
 	path := filepath.Join("testdata", "golden", name+".json")
 	if *updateGoldens {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			s.t.Fatal(err)
 		}
-		if err := os.WriteFile(path, got, 0o644); err != nil {
+		if err := os.WriteFile(path, got, 0o600); err != nil {
 			s.t.Fatal(err)
 		}
 		return
 	}
-	want, err := os.ReadFile(path)
+	want, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		s.t.Fatalf("%s: %v (run with -update to write it)", name, err)
 	}

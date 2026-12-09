@@ -79,12 +79,12 @@ func TestEveryRecordedMCPToolStillAnswersForSomeCredential(t *testing.T) {
 
 	path := filepath.Join("testdata", toolNamesFile)
 	if *updateGoldens {
-		if err := os.WriteFile(path, []byte(strings.Join(union, "\n")+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(strings.Join(union, "\n")+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		t.Fatalf("%v (run with -update to write it)", err)
 	}

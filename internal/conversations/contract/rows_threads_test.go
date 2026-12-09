@@ -50,7 +50,7 @@ func TestAThreadMessageAsksWhoTheRecipientRuleSays(t *testing.T) {
 		if refusal := pathOf(got, "message", "run_refusal"); refusal != nil {
 			t.Errorf("%s: run_refusal = %v", s.name, refusal)
 		}
-		if kind := pathOf(got, "thread", "agent", "kind"); kind != s.agent && !(kind == nil && s.agent == "") {
+		if kind := pathOf(got, "thread", "agent", "kind"); kind != s.agent && (kind != nil || s.agent != "") {
 			t.Errorf("%s: thread agent = %v, want %q", s.name, kind, s.agent)
 		}
 		if pathOf(got, "thread", "agent_off") != s.off {

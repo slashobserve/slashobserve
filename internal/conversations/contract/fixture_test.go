@@ -84,7 +84,7 @@ func dumpFixture(ctx context.Context, conn *sql.DB) (string, error) {
 	fmt.Fprintf(&b, "SELECT set_config('%s', '%s', true);\n", fixtureClock, at.UTC().Format(time.RFC3339Nano))
 	for _, t := range tables {
 		var rows sql.NullString
-		query := fmt.Sprintf(`SELECT '[' || E'\n' || string_agg(row_to_json(r)::text, E',\n' ORDER BY row_to_json(r)::text) || E'\n' || ']' FROM (SELECT %s FROM %q) r`, quoted(t.columns), t.name)
+		query := fmt.Sprintf(`SELECT '[' || E'\n' || string_agg(row_to_json(r)::text, E',\n' ORDER BY row_to_json(r)::text) || E'\n' || ']' FROM (SELECT %s FROM %q) r`, quoted(t.columns), t.name) //nolint:gosec // table and column names come from the catalogue and are quoted
 		if err := conn.QueryRowContext(ctx, query).Scan(&rows); err != nil {
 			return "", fmt.Errorf("dump %s: %w", t.name, err)
 		}

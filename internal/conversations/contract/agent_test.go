@@ -61,18 +61,3 @@ func (s *stack) run(p person, id string) map[string]any {
 	s.t.Helper()
 	return s.want(p, "GET", "/observe/"+id, nil, 200)
 }
-
-func (s *stack) waitRun(p person, id string, done func(map[string]any) bool) map[string]any {
-	s.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		r := s.run(p, id)
-		if done(r) {
-			return r
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("run %s never reached the wanted state: %v", id, r)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}

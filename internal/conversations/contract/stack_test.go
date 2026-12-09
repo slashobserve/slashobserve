@@ -51,7 +51,7 @@ func stubHarness(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	script := "#!/bin/sh\nprintf '%s' \"$HARNESS_TOKEN\" > \"$(dirname \"$0\")/token.tmp\"\nmv \"$(dirname \"$0\")/token.tmp\" \"$(dirname \"$0\")/token\"\nexec sleep 3600\n"
-	if err := os.WriteFile(filepath.Join(dir, harnessBinary), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, harnessBinary), []byte(script), 0o700); err != nil { //nolint:gosec // the stub harness must be executable
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -102,7 +102,7 @@ func boot(t *testing.T, d *dbtest.Database) *stack {
 			t.Fatalf("server exited while starting: %v", err)
 		default:
 		}
-		token, _ := os.ReadFile(tokenFile)
+		token, _ := os.ReadFile(filepath.Clean(tokenFile))
 		if resp, err := s.client.Get(base + "/readyz"); err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK && len(token) > 0 {
