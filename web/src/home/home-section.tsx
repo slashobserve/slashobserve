@@ -39,13 +39,13 @@ export function HomeSection({ title, action, children }: Props) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="flex flex-col gap-0.5">
-      <div className="flex min-h-8 items-center px-3 narrow:px-0">
+      <div className="flex min-h-8 items-center">
         <h2 id={id} className="flex-1 text-[13px] font-medium">
           {title}
         </h2>
         {action}
       </div>
-      {children}
+      <div className="-mx-3 narrow:mx-0">{children}</div>
     </section>
   )
 }

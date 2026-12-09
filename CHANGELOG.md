@@ -29,8 +29,9 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Pages have no description under the title; the pages where access or side effects are not obvious have an info button beside it.
 - **Create dashboard** also offers **Import from Grafana**.
 - Tabs and segmented switches share one look, with inner corners that follow the track's, and icon-only buttons have no border.
-- The inbox bell's count shows up to 9+ and stays inside the button.
+- The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
+- A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
 
 ### Fixed
 
@@ -44,6 +45,9 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Time ranges read as "in the last hour" in empty results, and JSON errors give their line and column.
 - The import report's tabs wrap on a narrow screen, its status labels line up, and a failed preview hides the cards that have nothing to act on.
 - Audit facets say how many events the top 8 leave out, and the signed-in person shows as online on the People page.
+- The composer's chip row is one 24px height: the **On** and run-kind selects no longer stand 4px taller than the **To** and **Visible to** chips.
+- On Home the section headings and suggestion rows start on the same left edge as the title and scope controls, and a row's hover fill reaches past that edge instead of pushing its text in.
+- On a phone the rows-per-page select under a table and the sort select in the logs results are 44px high, and a dashboard's variable selects are the same 28px as its text and interval variables.
 
 ## [0.1.7] - 2026-12-07
 

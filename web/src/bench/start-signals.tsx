@@ -140,7 +140,7 @@ function StartRows({
   const headingId = useId()
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
-      <p className="flex flex-wrap items-baseline gap-x-2 px-3 narrow:px-0">
+      <p className="flex flex-wrap items-baseline gap-x-2">
         <span id={headingId} className="text-[13px] font-medium">
           {heading}
         </span>
@@ -151,7 +151,7 @@ function StartRows({
       <ul
         role="group"
         aria-label={label}
-        className="flex flex-col gap-1 narrow:gap-0"
+        className="-mx-3 flex flex-col gap-1 narrow:mx-0 narrow:gap-0"
       >
         {rows.map((row) => (
           <li key={row.key} className="narrow:border-b">
@@ -268,7 +268,7 @@ export function StartSignals({
       ) : null}
       {(docks && !railClosed) || moves.length === 0 ? null : (
         <section aria-label="What changed" className="flex flex-col gap-1.5">
-          <p className="flex flex-col gap-0.5 px-3 narrow:px-0">
+          <p className="flex flex-col gap-0.5">
             <span className="text-[13px] font-medium">What changed</span>
             <span className="text-xs text-muted-foreground">{caption}</span>
           </p>

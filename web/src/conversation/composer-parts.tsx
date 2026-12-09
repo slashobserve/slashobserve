@@ -44,7 +44,7 @@ import { EffortSlider } from "./effort-slider"
 import { choiceText, providerGroups, useModelChoice } from "./model-choice"
 
 export const composerFrameClass =
-  "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring"
+  "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:ring-destructive"
 
 export const composerTextareaClass =
   "relative block field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
@@ -59,7 +59,7 @@ export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
 
 export const composerMentionClass = "size-8 narrow:size-11"
 
-export const composerChipSelectClass = "py-0 text-xs data-[size=sm]:h-6"
+export const composerChipSelectClass = "h-6 py-0 text-xs"
 
 export function ComposerSendButton({
   label,
@@ -158,7 +158,10 @@ export function RunKindChip({
             ? "The kind you chose for this message"
             : "Inferred from your words. Choose another kind."
         }
-        className="w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 py-0 text-xs font-medium text-on-primary-container data-[size=sm]:h-6 data-[size=sm]:rounded-chip narrow:data-[size=sm]:h-7 [&_svg:not([class*='size-'])]:size-3"
+        className={cn(
+          composerChipSelectClass,
+          "w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 font-medium text-on-primary-container narrow:h-7 [&_svg:not([class*='size-'])]:size-3"
+        )}
       >
         <SelectValue />
       </SelectTrigger>

@@ -294,7 +294,7 @@ function SizeSelect({
       <SelectTrigger
         size="sm"
         aria-label="Rows per page"
-        className="narrow:data-[size=sm]:h-11"
+        className="narrow:h-11"
       >
         <SelectValue />
       </SelectTrigger>

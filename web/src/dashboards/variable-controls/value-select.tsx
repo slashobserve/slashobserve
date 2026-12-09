@@ -43,7 +43,7 @@ export function ValueSelect({
         id={id}
         aria-label={label}
         aria-busy={refreshing || undefined}
-        className="min-w-24 gap-1.5 rounded-none border-0 px-[9px] py-0 focus-visible:ring-0 data-[size=default]:h-auto"
+        className="h-auto min-w-24 gap-1.5 rounded-none border-0 px-[9px] py-0 focus-visible:ring-0"
         icon={
           refreshing ? (
             <LoaderCircleIcon
