@@ -1,6 +1,7 @@
 import { clampQuery } from "@/dashboards/list-filters"
 import {
   defaultPageSize,
+  lastOffsetPage,
   searchPageSize,
   validPageSize,
   type PageSize,
@@ -10,8 +11,6 @@ import {
 export type ObservationStateFilter = "open" | "resolved" | "all"
 type ObservationSort = "updated" | "created" | "title"
 type ObservationOrder = "asc" | "desc"
-
-const maxPage = 5000
 
 export type ObservationsSearch = {
   state?: "resolved" | "all" | undefined
@@ -81,7 +80,12 @@ export function validateObservationsSearch(
       orderKey === undefined || orderKey === defaultOrder(sortKey ?? "updated")
         ? undefined
         : orderKey,
-    page: page !== undefined && page > 1 && page <= maxPage ? page : undefined,
+    page:
+      page !== undefined &&
+      page > 1 &&
+      page <= lastOffsetPage(size ?? defaultPageSize)
+        ? page
+        : undefined,
     page_size: searchPageSize(size),
     new: firstOf(raw.new) === "1" ? "1" : undefined,
   }

@@ -46,6 +46,11 @@ export function searchPageSize(
 }
 
 const maxPage = 100_000
+const maxPageOffset = 100_000
+
+export function lastOffsetPage(pageSize: number): number {
+  return Math.floor(maxPageOffset / pageSize) + 1
+}
 
 export type PageState = {
   page: number

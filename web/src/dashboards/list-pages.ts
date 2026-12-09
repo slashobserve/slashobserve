@@ -1,5 +1,3 @@
-export const maxListPage = 2000
-
 export function pageCountOf(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize))
 }
