@@ -15,7 +15,7 @@ export function HomeDashboardNotice() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13px] text-muted-foreground"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-13 text-muted-foreground"
     >
       <p className="min-w-0 flex-1">{reasons[home.status]}</p>
       <Button

@@ -40,7 +40,7 @@ export function ImportProgress({ connectionId, syncId }: Props) {
     return (
       <SettingsCard title={title} hint={hint}>
         {forgotten ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">
+          <p className="px-4 py-3 text-13 text-muted-foreground">
             This import is no longer tracked, because 20 newer imports ran on
             this connection. The connection shows the last finished one.
           </p>
@@ -84,7 +84,7 @@ function Progress({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 text-[13px]"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 text-13"
     >
       <StatusLabel tone={status.tone}>{status.label}</StatusLabel>
       {neverListed ? null : (
@@ -150,7 +150,7 @@ function Group({
   const list = (
     <ul className="flex flex-col gap-1.5 pt-1.5">
       {results.map((result) => (
-        <li key={result.uid} className="text-[13px]">
+        <li key={result.uid} className="text-13">
           {children(result)}
         </li>
       ))}
@@ -160,14 +160,12 @@ function Group({
     <div className="border-b px-4 py-3 last:border-b-0">
       {open ? (
         <>
-          <h3 className="flex items-center text-[13px] font-medium">
-            {summary}
-          </h3>
+          <h3 className="flex items-center text-13 font-medium">{summary}</h3>
           {list}
         </>
       ) : (
         <details className="group/disclosure">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-control text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-control text-13 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             <ChevronRightIcon
               aria-hidden="true"
               className="size-3.5 flex-none text-muted-foreground group-open/disclosure:rotate-90 motion-safe:transition-transform"
@@ -222,11 +220,11 @@ function Results({ results }: { results: GrafanaImportResult[] }) {
         )}
       </Group>
       {groups.needsRepair.length === 0 ? null : (
-        <div className="border-b px-4 py-3 text-[13px]">
+        <div className="border-b px-4 py-3 text-13">
           <Link
             to="/dashboards"
             search={{ kind: importedFilter }}
-            className="text-[13px] font-medium underline underline-offset-2 hover:text-muted-foreground"
+            className="text-13 font-medium underline underline-offset-2 hover:text-muted-foreground"
           >
             Open the repair queue
           </Link>

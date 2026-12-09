@@ -146,7 +146,7 @@ function BrushBar({
     <div
       role="toolbar"
       aria-label="Selected range"
-      className="absolute top-0 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-control border bg-popover p-0.5 text-[13px] text-popover-foreground"
+      className="absolute top-0 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-control border bg-popover p-0.5 text-13 text-popover-foreground"
     >
       <Button
         ref={askRef}
@@ -252,7 +252,7 @@ function ChartBody({
             annotations={annotations}
           />
         ) : (
-          <div className="flex h-full items-center justify-center gap-3 text-[13px] text-muted-foreground">
+          <div className="flex h-full items-center justify-center gap-3 text-13 text-muted-foreground">
             {query.data !== undefined ? (
               "No data in this window."
             ) : query.isError ? (

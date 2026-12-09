@@ -288,7 +288,7 @@ const HorizontalRow = memo(function HorizontalRow(props: BarProps) {
     ? { minHeight: limits.minHeight, maxHeight: limits.maxHeight }
     : undefined
   const rowClass = cn(
-    "flex text-[13px]",
+    "flex text-13",
     grows ? "flex-1 basis-0 justify-center" : "shrink-0"
   )
   if (placement === "left") {
@@ -342,7 +342,7 @@ const VerticalColumn = memo(function VerticalColumn(props: BarProps) {
       data-value-key={bar.key}
       {...interactionOf(props).oneClick}
       className={cn(
-        "flex min-w-8 flex-1 basis-0 flex-col gap-1 text-[13px]",
+        "flex min-w-8 flex-1 basis-0 flex-col gap-1 text-13",
         oneClickClass
       )}
       style={{

@@ -40,7 +40,7 @@ export function HomeSection({ title, action, children }: Props) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-0.5">
       <div className="flex min-h-8 items-center">
-        <h2 id={id} className="flex-1 text-[13px] font-medium">
+        <h2 id={id} className="flex-1 text-13 font-medium">
           {title}
         </h2>
         {action}

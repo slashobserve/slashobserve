@@ -72,7 +72,7 @@ export function PublishSection({
       className="flex flex-col gap-2"
       aria-busy={folders.isPending}
     >
-      <h3 id={headingId} className="text-[13px] font-semibold">
+      <h3 id={headingId} className="text-13 font-semibold">
         Only you can see this dashboard
       </h3>
       {folders.isError ? (

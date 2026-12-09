@@ -45,9 +45,7 @@ function OptionLines({ lines }: { lines: ImportOptionLine[] }) {
             key={`${line.path}:${index}`}
             className="col-span-3 grid grid-cols-subgrid items-baseline py-1 narrow:flex narrow:flex-wrap narrow:gap-x-3 narrow:gap-y-0.5"
           >
-            <span className="font-mono text-[11px] wrap-anywhere">
-              {line.path}
-            </span>
+            <span className="font-mono text-11 wrap-anywhere">{line.path}</span>
             <span className="text-xs">
               <StatusLabel tone={label.tone}>{label.text}</StatusLabel>
             </span>
@@ -56,7 +54,7 @@ function OptionLines({ lines }: { lines: ImportOptionLine[] }) {
                 className={cn(
                   "wrap-anywhere",
                   line.outcome === "mapped"
-                    ? "font-mono text-[11px]"
+                    ? "font-mono text-11"
                     : "text-xs text-muted-foreground"
                 )}
               >
@@ -153,7 +151,7 @@ function BlockItem({
   const title = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span>
-        <span className="text-[13px] font-medium wrap-anywhere">
+        <span className="text-13 font-medium wrap-anywhere">
           {heading.title}
         </span>
         {heading.subtitle ? (

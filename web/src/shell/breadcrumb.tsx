@@ -31,7 +31,7 @@ export function Breadcrumb({
     <nav
       ref={nav}
       aria-label="Breadcrumb"
-      className="flex min-w-0 items-center gap-2 text-[13px] has-[[data-slot=top-row-title]:not(:empty)]:[&>[data-slot=crumb-current]]:hidden"
+      className="flex min-w-0 items-center gap-2 text-13 has-[[data-slot=top-row-title]:not(:empty)]:[&>[data-slot=crumb-current]]:hidden"
     >
       {crumbs.map((crumb, index) =>
         index === last && !pageTitle ? (

@@ -79,7 +79,7 @@ export function ConnectionForm({
         const problem = problems[field.key]
         return (
           <div key={field.key} className="flex flex-col gap-1.5">
-            <Label htmlFor={inputId} className="text-[13px] font-medium">
+            <Label htmlFor={inputId} className="text-13 font-medium">
               {field.label}
             </Label>
             <Input

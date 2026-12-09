@@ -87,7 +87,7 @@ const NewsPanel: StaticPanelRenderer = ({ panel }) => {
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer nofollow"
-                  className={`${linkClass} text-[13px] no-underline`}
+                  className={`${linkClass} text-13 no-underline`}
                 >
                   {item.title}
                   <ExternalLinkIcon

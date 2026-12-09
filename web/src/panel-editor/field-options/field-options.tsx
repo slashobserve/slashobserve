@@ -152,7 +152,7 @@ function GroupSection({
   const count = setCount(group, fields)
   return (
     <details open={open} className="group/options">
-      <summary className="flex cursor-pointer list-none items-center gap-1 rounded-control py-1 text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-1 rounded-control py-1 text-13 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <ChevronRightIcon
           aria-hidden="true"
           className="size-3.5 shrink-0 text-muted-foreground group-open/options:rotate-90"

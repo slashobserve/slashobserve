@@ -30,7 +30,7 @@ export function UnsavedBar({ dashboardId }: { dashboardId: string }) {
       aria-label="Unsaved layout"
       className="fixed bottom-16 left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-control border border-border bg-popover px-3 py-2 text-popover-foreground narrow:bottom-4"
     >
-      <p className="text-[13px]">Your layout changes are not saved</p>
+      <p className="text-13">Your layout changes are not saved</p>
       <div className="flex items-center gap-2">
         <Button
           variant="outline"

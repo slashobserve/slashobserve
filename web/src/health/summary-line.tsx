@@ -21,7 +21,7 @@ export function SummaryLine({
   return (
     <div
       role="status"
-      className="mb-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]"
+      className="mb-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-13"
     >
       {(summary === null ? [] : summaryLabels(summary)).map((label) => (
         <span key={label.label} className="font-medium">

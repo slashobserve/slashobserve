@@ -207,7 +207,7 @@ export function AccountsTable({
         <h2 id={headingId} className="text-sm font-semibold">
           Service accounts
         </h2>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           Every key acts as its account. Deleting an account stops all its keys,
           including an account with no keys left.
         </p>

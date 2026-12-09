@@ -58,7 +58,7 @@ export function PublicLinksSection({ dashboardId, variables, vars }: Props) {
   const links = useQuery(publicLinksQuery(dashboardId))
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
-      <h3 id={headingId} className="text-[13px] font-semibold">
+      <h3 id={headingId} className="text-13 font-semibold">
         Public links
       </h3>
       <p className="text-xs text-muted-foreground">
@@ -276,7 +276,7 @@ function PublicLinkRow({
   const status = linkStatus(link)
   const frozen = frozenValuesText(link)
   return (
-    <li className="flex items-start justify-between gap-3 border-b px-3 py-2 text-[13px] last:border-b-0">
+    <li className="flex items-start justify-between gap-3 border-b px-3 py-2 text-13 last:border-b-0">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-2">
           {link.label === "" ? null : (

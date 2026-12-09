@@ -112,7 +112,7 @@ export function SourcePanel({
     >
       {onPickNative === undefined ? null : (
         <div className="mb-4 flex flex-col gap-1.5">
-          <Label htmlFor={kindId} className="text-[13px] font-medium">
+          <Label htmlFor={kindId} className="text-13 font-medium">
             Type
           </Label>
           <SourceKindSelect

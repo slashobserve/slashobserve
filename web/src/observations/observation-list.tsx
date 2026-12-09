@@ -130,7 +130,7 @@ function TitleSearch({
         autoComplete="off"
         placeholder="Search by title"
         onChange={(event) => setText(clampQuery(event.target.value))}
-        className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 border-0 bg-transparent text-13 outline-none placeholder:text-muted-foreground"
       />
     </label>
   )
@@ -328,7 +328,7 @@ export function ObservationList({ view, creating, onChange }: Props) {
           <div
             role="group"
             aria-label="Selected observations"
-            className="ml-auto flex flex-wrap items-center gap-2 text-[13px]"
+            className="ml-auto flex flex-wrap items-center gap-2 text-13"
           >
             <span className="font-medium tabular-nums">
               {chosen.length} selected

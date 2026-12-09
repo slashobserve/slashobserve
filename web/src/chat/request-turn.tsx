@@ -661,9 +661,7 @@ export function RequestTurn({
               }
             />
             {reconnecting ? (
-              <p className="text-[13px] text-muted-foreground">
-                Reconnecting...
-              </p>
+              <p className="text-13 text-muted-foreground">Reconnecting...</p>
             ) : null}
             {stalled ? (
               <Stalled
@@ -713,7 +711,7 @@ export function RequestTurn({
                 </Band>
               )}
               <Band>
-                <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
+                <p className="flex items-start gap-2 text-13 text-muted-foreground">
                   <ClockIcon
                     aria-hidden="true"
                     className="mt-0.5 size-3.5 flex-none"
@@ -738,7 +736,7 @@ export function RequestTurn({
               askAdmin={askAdmin}
             />
           ) : query.isError ? (
-            <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 text-13 text-muted-foreground">
               <span>Steps could not be loaded.</span>
               <RetryButton
                 busy={query.isFetching}
@@ -748,9 +746,7 @@ export function RequestTurn({
               </RetryButton>
             </div>
           ) : (
-            <p className="text-[13px] text-muted-foreground">
-              Loading steps...
-            </p>
+            <p className="text-13 text-muted-foreground">Loading steps...</p>
           )}
         </Band>
       ) : null}
@@ -776,7 +772,7 @@ export function RequestTurn({
               compact={buildOnScreen}
             />
           ) : (
-            <span className="flex items-center gap-2 text-[13px]">
+            <span className="flex items-center gap-2 text-13">
               <StatusIcon tone="running" />
               {queuedText ?? workingText(request, dashboardTitle)}
             </span>
@@ -802,7 +798,7 @@ export function RequestTurn({
       ) : null}
       {!active && !bench ? (
         <details onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
-          <summary className="cursor-pointer text-[13px] text-muted-foreground">
+          <summary className="cursor-pointer text-13 text-muted-foreground">
             {detail === undefined
               ? "Show steps"
               : stepSummary(
@@ -823,7 +819,7 @@ export function RequestTurn({
                 answer={answerTarget}
               />
             ) : query.isError ? (
-              <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-3 text-13 text-muted-foreground">
                 <span>Steps could not be loaded.</span>
                 <RetryButton
                   busy={query.isFetching}
@@ -833,18 +829,16 @@ export function RequestTurn({
                 </RetryButton>
               </div>
             ) : (
-              <p className="text-[13px] text-muted-foreground">
-                Loading steps...
-              </p>
+              <p className="text-13 text-muted-foreground">Loading steps...</p>
             )}
           </div>
         </details>
       ) : null}
       {!active && planChange !== null ? (
-        <p className="text-[13px] text-muted-foreground">{planChange}</p>
+        <p className="text-13 text-muted-foreground">{planChange}</p>
       ) : null}
       {savedBuild ? (
-        <p className="text-[13px]">
+        <p className="text-13">
           {own ? "You" : request.requested_by.name} saved what was built as
           version {request.result_version}.
         </p>
@@ -891,7 +885,7 @@ export function RequestTurn({
           </RunEvidence>
         ) : detail !== undefined &&
           (request.result_kind === "none" || !query.isFetching) ? (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             {noFindingText(detail)}
           </p>
         ) : null

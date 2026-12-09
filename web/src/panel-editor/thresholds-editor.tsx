@@ -80,7 +80,7 @@ export function ThresholdsEditor({
       aria-labelledby={headingId}
       className="flex flex-col gap-1.5"
     >
-      <span id={headingId} className="text-[13px] font-medium">
+      <span id={headingId} className="text-13 font-medium">
         Thresholds
       </span>
       {rows.map((row, index) => {

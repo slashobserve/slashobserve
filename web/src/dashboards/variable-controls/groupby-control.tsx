@@ -143,7 +143,7 @@ export function GroupByControl({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-5 rounded-control px-1.5 text-[13px] font-normal"
+                className="h-5 rounded-control px-1.5 text-13 font-normal"
               />
             }
           >

@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-const controlButton = "h-auto rounded-none px-[9px] text-[13px]"
+const controlButton = "h-auto rounded-none px-[9px] text-13"
 
 type SelectProps = {
   id: string

@@ -76,7 +76,7 @@ export function QueuedTurnRow({
   return (
     <section
       aria-label="Queued follow-up"
-      className="flex min-w-0 flex-col gap-2 rounded-card border border-dashed px-3.5 py-2.5 text-[13px]"
+      className="flex min-w-0 flex-col gap-2 rounded-card border border-dashed px-3.5 py-2.5 text-13"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <RunKindChip kind={view.kind} />

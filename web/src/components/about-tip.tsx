@@ -23,10 +23,7 @@ export function AboutTip({
       >
         <InfoIcon />
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="text-[13px] text-muted-foreground"
-      >
+      <PopoverContent align="start" className="text-13 text-muted-foreground">
         {children}
       </PopoverContent>
     </Popover>

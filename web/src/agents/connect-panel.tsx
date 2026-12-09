@@ -68,7 +68,7 @@ export function ConnectPanel({ onClose, trigger }: Props) {
         )
       }
     >
-      <p className="text-[13px] font-medium">{client.label}</p>
+      <p className="text-13 font-medium">{client.label}</p>
       {instance.isPending ? (
         <Skeleton className="h-20 w-full" />
       ) : instance.data === undefined ? (
@@ -91,7 +91,7 @@ export function ConnectPanel({ onClose, trigger }: Props) {
       )}
       <p
         role="status"
-        className="flex items-center gap-2 text-[13px] text-muted-foreground"
+        className="flex items-center gap-2 text-13 text-muted-foreground"
       >
         {added === undefined ? (
           <>

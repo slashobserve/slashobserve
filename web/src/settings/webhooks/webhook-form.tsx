@@ -163,7 +163,7 @@ export function WebhookForm({
         <ServerProblem error={serverError} alertRef={alertBox} />
       )}
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={nameId} className="text-[13px] font-medium">
+        <Label htmlFor={nameId} className="text-13 font-medium">
           Name
         </Label>
         <Input
@@ -186,7 +186,7 @@ export function WebhookForm({
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={urlId} className="text-[13px] font-medium">
+        <Label htmlFor={urlId} className="text-13 font-medium">
           Address
         </Label>
         <Input
@@ -209,7 +209,7 @@ export function WebhookForm({
         )}
       </div>
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-[13px] font-medium">Message</legend>
+        <legend className="mb-1.5 text-13 font-medium">Message</legend>
         <RadioGroup
           value={values.format}
           onValueChange={(next) => {
@@ -224,7 +224,7 @@ export function WebhookForm({
             >
               <RadioGroupItem value={format.value} className="mt-0.5" />
               <span className="flex flex-col">
-                <span className="text-[13px]">{format.label}</span>
+                <span className="text-13">{format.label}</span>
                 <span className="text-xs text-muted-foreground">
                   {format.hint}
                 </span>
@@ -243,9 +243,7 @@ export function WebhookForm({
         }
         className="flex flex-col"
       >
-        <legend className="mb-1.5 text-[13px] font-medium">
-          Events to send
-        </legend>
+        <legend className="mb-1.5 text-13 font-medium">Events to send</legend>
         <div className="flex flex-col divide-y rounded-control border">
           {eventTypeGroups.map((group) => {
             const chosen = group.types.filter((type) =>
@@ -267,7 +265,7 @@ export function WebhookForm({
                   />
                   <Label
                     htmlFor={`${baseId}-group-${group.prefix}`}
-                    className="text-[13px] font-medium"
+                    className="text-13 font-medium"
                   >
                     {group.label}
                   </Label>
@@ -310,7 +308,7 @@ export function WebhookForm({
                         />
                         <Label
                           htmlFor={`${baseId}-${type}`}
-                          className="text-[13px]"
+                          className="text-13"
                         >
                           {eventTypeLabels[type]}
                         </Label>

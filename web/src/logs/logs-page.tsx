@@ -116,14 +116,14 @@ export function LogsPage({ uid }: { uid: string }) {
     return (
       <>
         <h1 className="sr-only">Logs</h1>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No logs datasource is configured. An Admin adds an Elasticsearch,
           OpenSearch, Loki or ClickHouse datasource in the datasources file.
         </p>
         {roleAtLeast(principal.role, "admin") ? (
           <Link
             to="/datasources"
-            className="mt-2 inline-block text-[13px] underline underline-offset-3"
+            className="mt-2 inline-block text-13 underline underline-offset-3"
           >
             Open datasources
           </Link>

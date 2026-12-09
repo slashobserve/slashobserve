@@ -63,7 +63,7 @@ function TextField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id} className="text-13">
         {label}
       </Label>
       <Input
@@ -112,7 +112,7 @@ function ServiceCombobox({
   )
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id} className="text-13">
         {traceFilterLabels.service}
       </Label>
       <Combobox<string>
@@ -286,7 +286,7 @@ export function TraceSearchForm({
           disabled={queryReplacesFields}
         />
       </div>
-      <Label className="gap-2 text-[13px] font-normal">
+      <Label className="gap-2 text-13 font-normal">
         <Checkbox
           checked={errors}
           disabled={queryReplacesFields}
@@ -296,7 +296,7 @@ export function TraceSearchForm({
       </Label>
       {queryText ? (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${ids}-q`} className="text-[13px]">
+          <Label htmlFor={`${ids}-q`} className="text-13">
             {queryLabel(type)}
           </Label>
           <Textarea

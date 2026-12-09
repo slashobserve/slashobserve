@@ -217,7 +217,7 @@ export function McpSourcesSection({
         >
           MCP sources
         </h2>
-        <p className="text-[13px] text-muted-foreground">{mcpSourcesCaption}</p>
+        <p className="text-13 text-muted-foreground">{mcpSourcesCaption}</p>
       </div>
       {query.isError && query.data === undefined ? (
         <LoadProblem
@@ -297,7 +297,7 @@ export function McpSourcesSection({
             </AlertDialogDescription>
           </AlertDialogHeader>
           {remove.isError ? (
-            <p role="alert" className="text-[13px] text-destructive">
+            <p role="alert" className="text-13 text-destructive">
               {contextProblemText(remove.error)}
             </p>
           ) : null}
@@ -357,7 +357,7 @@ function SourceName({
           {source.uid}
         </span>
         {source.description === null ? null : (
-          <span className="mt-0.5 text-[13px] font-normal wrap-anywhere">
+          <span className="mt-0.5 text-13 font-normal wrap-anywhere">
             {source.description}
           </span>
         )}

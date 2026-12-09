@@ -74,7 +74,7 @@ export function BacktestResult({ result }: { result: TriggerBacktest }) {
   return (
     <div
       role="status"
-      className="flex flex-col gap-1.5 rounded-card border p-3 text-[13px]"
+      className="flex flex-col gap-1.5 rounded-card border p-3 text-13"
     >
       <p className="font-semibold">
         Would have woken the agent {timesText(result.would_wake)} in the last 7

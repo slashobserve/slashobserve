@@ -72,7 +72,7 @@ function WakeDetail({ wake }: { wake: SavedAgentWake }) {
 
 function LastFiring({ wake }: { wake: SavedAgentWake }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px]">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-13">
       <WakeOutcome wake={wake} />
       <RelativeTime iso={wake.fired_at} />
       <WakeDetail wake={wake} />
@@ -184,7 +184,7 @@ function TriggerRow({
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 text-[13px]">
+        <p className="min-w-0 text-13">
           <span className="text-muted-foreground">
             {kindText[trigger.kind]}
           </span>{" "}
@@ -224,7 +224,7 @@ function TriggerRow({
           </span>
         ) : null}
       </div>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px]">
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-13">
         <StatusLabel tone={paused ? "none" : "ok"}>
           {paused ? "Paused" : "Active"}
         </StatusLabel>
@@ -330,7 +330,7 @@ export function WakeHistory({ agentId }: { agentId: string }) {
           {wakes.map((wake) => (
             <li
               key={wake.id}
-              className="flex flex-col gap-0.5 px-3 py-2 text-[13px]"
+              className="flex flex-col gap-0.5 px-3 py-2 text-13"
             >
               <span className="flex flex-wrap items-center justify-between gap-x-4">
                 <span className="flex items-center gap-3">

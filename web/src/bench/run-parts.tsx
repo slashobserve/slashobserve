@@ -131,7 +131,7 @@ export function RunHeaderLine({
           window: kind === "Revise" ? null : windowText(detail),
         })
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
       <RunKindChip kind={kind} />
       {shownState(kind, state) ? (
         <RunStateChip state={state} proposalId={detail?.proposal_id} />
@@ -228,7 +228,7 @@ export function StageTrack({
   return (
     <ol
       aria-label="Investigation stages"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13"
     >
       {stages.map((item, index) => {
         const mark = marks[index] ?? "todo"
@@ -293,7 +293,7 @@ export function BudgetTrack({
   const growth = withGrowth ? lastBudgetStep(steps) : null
   const used = Math.min(budget.used, budget.limit)
   return (
-    <div className="flex flex-col gap-2 text-[13px]">
+    <div className="flex flex-col gap-2 text-13">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-muted-foreground">Budget</span>
         <span
@@ -347,14 +347,14 @@ export function LeadingHypothesisBlock({
   const counts = ledgerCountsText(usage, false)
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[13px] text-muted-foreground">Leading hypothesis</p>
+      <p className="text-13 text-muted-foreground">Leading hypothesis</p>
       <p className="flex items-baseline gap-2 text-[15px]">
         <span className="font-mono text-xs text-muted-foreground">
           {lead.label}
         </span>
         <span className="min-w-0 wrap-anywhere">{lead.text}</span>
       </p>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-muted-foreground">
         {counts.map((count) => (
           <span key={count}>{count}</span>
         ))}

@@ -39,7 +39,7 @@ function BenchRow({ chat }: { chat: Chat }) {
       <span className="min-w-0 flex-1 truncate text-sm">{chat.title}</span>
       <span className="flex flex-none items-center gap-3 text-xs text-muted-foreground narrow:basis-full narrow:pl-[26px]">
         {window === null ? null : (
-          <span className="font-mono text-[11px]">{window}</span>
+          <span className="font-mono text-11">{window}</span>
         )}
         {state === null ? null : (
           <span className="w-[86px] narrow:w-auto">
@@ -68,7 +68,7 @@ export function RecentChats() {
       className="-ml-3 flex flex-col gap-0.5 narrow:ml-0"
     >
       <div className="flex items-center px-3 narrow:px-0">
-        <h2 id={headingId} className="flex-1 text-[13px] font-medium">
+        <h2 id={headingId} className="flex-1 text-13 font-medium">
           Your recent chats
         </h2>
         <Link

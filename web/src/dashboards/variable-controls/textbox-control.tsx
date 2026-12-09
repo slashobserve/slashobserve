@@ -41,7 +41,7 @@ export function TextboxControl({ variable, state, onChange }: Props) {
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) commit()
         }}
-        className="w-40 min-w-0 bg-transparent px-[9px] text-[13px] outline-none"
+        className="w-40 min-w-0 bg-transparent px-[9px] text-13 outline-none"
       />
     </VariableBox>
   )

@@ -137,7 +137,7 @@ function ManageLink({ name }: { name: string }) {
       to="/preferences"
       hash="connected-agents"
       aria-label={`Manage ${name} in Preferences`}
-      className="text-[13px] underline underline-offset-4"
+      className="text-13 underline underline-offset-4"
     >
       Manage in Preferences
     </Link>
@@ -147,9 +147,7 @@ function ManageLink({ name }: { name: string }) {
 function EmptyConnected({ onConnect }: Pick<Props, "onConnect">) {
   return (
     <div className="flex flex-col items-start gap-2 rounded-card border p-4">
-      <p className="text-[13px] text-muted-foreground">
-        No connected agents yet.
-      </p>
+      <p className="text-13 text-muted-foreground">No connected agents yet.</p>
       <Button variant="outline" size="sm" onClick={onConnect}>
         Connect an agent
       </Button>

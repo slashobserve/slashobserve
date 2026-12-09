@@ -37,7 +37,7 @@ function peopleColumns(now: number, selfId: string): DataGridColumn<User>[] {
         <span className="flex min-w-0 items-center gap-2.5 py-2">
           <span
             aria-hidden="true"
-            className="grid size-[26px] flex-none place-items-center rounded-full border text-[11px] font-semibold"
+            className="grid size-[26px] flex-none place-items-center rounded-full border text-11 font-semibold"
           >
             {initials(user.name, user.email)}
           </span>

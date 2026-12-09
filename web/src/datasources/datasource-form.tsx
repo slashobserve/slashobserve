@@ -54,7 +54,7 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px] font-medium">
+      <Label htmlFor={id} className="text-13 font-medium">
         {label}
       </Label>
       {children}
@@ -230,7 +230,7 @@ export function DatasourceForm({
           />
         </Field>
       ) : (
-        <div className="flex flex-col gap-0.5 text-[13px]">
+        <div className="flex flex-col gap-0.5 text-13">
           <span className="font-medium">
             {datasourceTypes.find((type) => type.value === values.type)?.label}
           </span>
@@ -287,7 +287,7 @@ export function DatasourceForm({
             path="database"
             placeholder="otel"
           />
-          <label className="flex min-h-7 items-center gap-2 text-[13px] narrow:min-h-11">
+          <label className="flex min-h-7 items-center gap-2 text-13 narrow:min-h-11">
             <Checkbox
               checked={values.tls}
               onCheckedChange={(tls) => onChange({ tls })}
@@ -346,9 +346,7 @@ export function DatasourceForm({
       ) : null}
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-[13px] font-semibold">
-          Who can use it
-        </legend>
+        <legend className="mb-1 text-13 font-semibold">Who can use it</legend>
         <RadioGroup
           value={values.audience}
           onValueChange={(pick) => {
@@ -358,7 +356,7 @@ export function DatasourceForm({
           {audienceChoices.map((choice) => (
             <label
               key={choice.value}
-              className="flex min-h-7 items-center gap-2 text-[13px] narrow:min-h-11"
+              className="flex min-h-7 items-center gap-2 text-13 narrow:min-h-11"
             >
               <RadioGroupItem value={choice.value} />
               {choice.label}
@@ -373,7 +371,7 @@ export function DatasourceForm({
       </fieldset>
 
       <fieldset className="flex flex-col gap-4">
-        <legend className="mb-2 text-[13px] font-semibold">Credentials</legend>
+        <legend className="mb-2 text-13 font-semibold">Credentials</legend>
         <p className="-mt-1 text-xs text-muted-foreground">
           Stored encrypted and never shown again.
         </p>
@@ -440,7 +438,7 @@ export function DatasourceForm({
         ) : null}
         {fields.headers ? (
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-medium">Request headers</span>
+            <span className="text-13 font-medium">Request headers</span>
             <p className="text-xs text-muted-foreground">
               Values are credentials: stored encrypted and never shown again.
             </p>

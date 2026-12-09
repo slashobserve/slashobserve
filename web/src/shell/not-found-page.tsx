@@ -11,7 +11,7 @@ export function NotFoundPage() {
   return (
     <>
       <PageHeader title="Page not found" />
-      <p className="mb-4 text-[13px] text-muted-foreground">
+      <p className="mb-4 text-13 text-muted-foreground">
         There is nothing at <code className="font-mono">{pathname}</code>. Check
         the address, or start from Home or the dashboards.
       </p>

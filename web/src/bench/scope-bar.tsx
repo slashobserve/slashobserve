@@ -69,7 +69,7 @@ const pillClass =
   "h-7 max-w-full flex-none gap-1.5 px-2 font-normal narrow:h-8 [&_svg:not([class*='size-'])]:size-3.5"
 
 const staticPillClass =
-  "inline-flex h-7 max-w-full flex-none items-center gap-1.5 rounded-control border px-2 text-[13px] whitespace-nowrap narrow:h-8 [&_svg:not([class*='size-'])]:size-3.5"
+  "inline-flex h-7 max-w-full flex-none items-center gap-1.5 rounded-control border px-2 text-13 whitespace-nowrap narrow:h-8 [&_svg:not([class*='size-'])]:size-3.5"
 
 const amberClass =
   "border-status-warning text-status-warning hover:text-status-warning aria-expanded:text-status-warning"
@@ -146,7 +146,7 @@ function ChoiceList({
     >
       {items.map((item) => (
         <li key={item.id}>
-          <Label className="gap-2 text-[13px] font-normal">
+          <Label className="gap-2 text-13 font-normal">
             <Checkbox
               checked={chosen.includes(item.id)}
               disabled={disabled}
@@ -217,7 +217,7 @@ function DatasourceList({
     return (
       <ul aria-label="Datasources" className="flex flex-col gap-1.5">
         {datasourcesInScope(value, all).map((datasource) => (
-          <li key={datasource.uid} className="text-[13px]">
+          <li key={datasource.uid} className="text-13">
             <HealthLine datasource={datasource} />
           </li>
         ))}
@@ -388,13 +388,13 @@ function ServicePill({
           question needs them.
         </PopoverDescription>
         {services.data === undefined && value.services.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             {services.isError
               ? "The services could not be read."
               : "Reading the services your datasources hold..."}
           </p>
         ) : items.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             No services were seen in this window.
           </p>
         ) : (
@@ -433,7 +433,7 @@ function AsOfForm({ value, onChange, pending }: Props) {
 
   return (
     <form onSubmit={replay} className="flex flex-col gap-2 border-t pt-2.5">
-      <Label htmlFor={inputId} className="text-[13px]">
+      <Label htmlFor={inputId} className="text-13">
         Replay as of a time in {value.timeZone}
       </Label>
       <p id={hintId} className="text-xs text-muted-foreground">
@@ -588,7 +588,7 @@ export function ReplayBanner({
     <div
       role="note"
       className={cn(
-        "flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-control bg-status-warning-container px-3 py-2 text-[13px] text-status-warning",
+        "flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-control bg-status-warning-container px-3 py-2 text-13 text-status-warning",
         className
       )}
     >

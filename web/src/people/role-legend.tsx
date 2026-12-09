@@ -5,7 +5,7 @@ export function RoleLegend() {
     <>
       <dl
         aria-label="Roles"
-        className="mb-4 grid grid-cols-4 gap-4 rounded-card border px-3.5 py-3 text-[13px] narrow:grid-cols-2"
+        className="mb-4 grid grid-cols-4 gap-4 rounded-card border px-3.5 py-3 text-13 narrow:grid-cols-2"
       >
         {roles.map((role) => (
           <div key={role} className="min-w-0">

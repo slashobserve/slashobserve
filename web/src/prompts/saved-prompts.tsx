@@ -41,7 +41,7 @@ export function SavedPrompts() {
           id={headingId}
           ref={heading}
           tabIndex={-1}
-          className="text-[13px] font-medium text-muted-foreground outline-none"
+          className="text-13 font-medium text-muted-foreground outline-none"
         >
           Saved prompts
         </h2>
@@ -87,7 +87,7 @@ export function SavedPrompts() {
                     className="flex items-center gap-3 border-b py-[9px] pr-2.5 pl-3.5 last:border-b-0"
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[13px] font-medium">
+                      <span className="truncate text-13 font-medium">
                         {prompt.name}
                       </span>
                       <span

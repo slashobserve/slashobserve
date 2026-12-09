@@ -709,6 +709,10 @@ Geist for everything, Geist Mono for queries, JSON, ids and log lines.
 
 Sentence case everywhere. No uppercase labels. Weight carries hierarchy: 600 for titles and names, 500 for controls, 400 for the rest.
 
+The 13, 11 and 10 px sizes are the theme classes `text-13`, `text-11` and `text-10`, never an arbitrary `text-[13px]`, and 12 px is `text-xs`.
+Each carries a line height of the same parity as the font's 13, 11 and 10 px content height (19, 16 and 15 px), because Chrome drops a fractional half-leading and the text then sits up to a pixel above the middle of a button, tab or chip.
+`src/source-rules.test.ts` fails on an arbitrary size from 10 to 13 px.
+
 ## Layout
 
 A 4px base. The spacing scale is 4, 8, 12, 16, 24, 32.
@@ -811,7 +815,7 @@ No shadows, no bounce.
   - The variants are `muted` (the default), `accent` for things in progress or added, `ok`, `warning` and `critical` for status with an icon and a word, and `outline` for a label that needs an edge.
   - An icon inside is 12px and takes the text colour.
   - A chip that carries a longer value (an environment variable name, an id) takes `h-auto min-h-6` and keeps its text centred, never a fixed height with padding.
-  - A chip in a dense list row, such as the inbox reason, is `h-5 text-[11px] leading-4`: its 16px line sits 1px from the inner top and bottom. A text size passed to a `Badge` removes its line height, so the line height goes after it.
+  - A chip in a dense list row, such as the inbox reason, is `h-5 text-11 leading-4`: its 16px line sits 1px from the inner top and bottom. A text size passed to a `Badge` removes its line height, so the line height goes after it.
   - An evidence citation, the label beside a figure and the button that opens it, is 16px high, 11px mono, from `citeChipClass` and `citeButtonClass` in `src/components/cite-chip.ts`. It is `inline-flex items-center` on a 16px line, never an inline span that takes its height from the font.
 - **Counts.** One component, `Count` (`src/components/ui/count.tsx`), for every count of things: tabs, filter chips, buttons, headings and facets. It is 18px high and at least 18px wide, round, `label-xs` with tabular figures on a 16px line so the digits sit centred on the box, and never wraps.
   - The tone `neutral` (`count`) is for totals: `surface-muted` fill and `on-surface-muted` text. Inside a selected tab, chip or toggle, whose own fill is also `surface-muted`, it takes the `surface` fill and a `border` edge so it keeps its shape.

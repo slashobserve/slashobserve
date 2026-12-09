@@ -372,7 +372,7 @@ function createTitle(type: FormValues["type"]) {
 function TestResult({ outcome }: { outcome: TestOutcome }) {
   if (outcome.kind === "healthy") {
     return (
-      <p className="text-[13px] text-status-ok">
+      <p className="text-13 text-status-ok">
         Connected. Save to keep these settings.
       </p>
     )

@@ -133,7 +133,7 @@ function FrozenPanel({
           </PanelChrome>
         ) : null}
       </div>
-      <p className="px-0.5 text-[12px] text-muted-foreground">{caption}</p>
+      <p className="px-0.5 text-xs text-muted-foreground">{caption}</p>
     </div>
   )
 }
@@ -175,18 +175,18 @@ export function RcaDocument({
           <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.01em]">
             {rca.title}
           </h1>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             Revision {rca.revision}, published by {rca.publishedBy},{" "}
             {formatDateTime(rca.created_at)}{" "}
             {zoneLabel(Date.parse(rca.created_at))}
           </p>
           {rca.supersededBy === null ? null : (
-            <p role="note" className="text-[13px] font-medium">
+            <p role="note" className="text-13 font-medium">
               Revision {rca.supersededBy} is newer, so this one may be out of
               date. {newerLink}
             </p>
           )}
-          <p className="text-[13px] font-medium">
+          <p className="text-13 font-medium">
             {rca.observation_state === "resolved"
               ? "Resolved"
               : "Open at publish time"}

@@ -297,7 +297,7 @@ function Feedback({
   const startedRun = model.started?.sent.run ?? null
   const startedShown = startedRun !== null && runShown?.(startedRun.id) === true
   return (
-    <div className="flex flex-col gap-1 text-[13px]">
+    <div className="flex flex-col gap-1 text-13">
       {model.holding ? (
         <p role="status" className="text-xs text-muted-foreground">
           {holdingText}

@@ -277,7 +277,7 @@ export function TurnFailure({
   return (
     <div
       role={stopped ? "status" : "alert"}
-      className="flex flex-col gap-2 text-[13px]"
+      className="flex flex-col gap-2 text-13"
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <p className="min-w-0 flex-1 basis-[300px] wrap-anywhere">
@@ -390,7 +390,7 @@ export function Stalled({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-destructive"
+      className="flex flex-wrap items-center justify-between gap-3 text-13 text-destructive"
     >
       <p className="min-w-0 wrap-anywhere">
         Progress stopped updating. {sentence(message)}

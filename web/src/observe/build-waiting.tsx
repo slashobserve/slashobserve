@@ -20,7 +20,7 @@ export function BuildWaiting() {
           />
         ))}
       </div>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         The first panel appears here when the agent saves it.
       </p>
     </div>

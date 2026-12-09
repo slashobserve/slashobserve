@@ -361,7 +361,7 @@ function FieldsPanel({
     <>
       <div className="flex items-start justify-between gap-1 px-4 pt-3 pb-2">
         <div className="flex min-w-0 flex-col">
-          <h2 className="m-0 text-[13px] font-medium">Fields</h2>
+          <h2 className="m-0 text-13 font-medium">Fields</h2>
           <p className="m-0 text-xs text-muted-foreground">
             {slow
               ? "Not loaded"
@@ -502,7 +502,7 @@ export function FieldsAside() {
   return (
     <aside
       aria-label="Fields"
-      className="relative flex min-h-0 shrink-0 flex-col border-r border-border text-[13px]"
+      className="relative flex min-h-0 shrink-0 flex-col border-r border-border text-13"
       style={{ width }}
     >
       <FieldsPanel onHide={() => toggle(false)} />
@@ -538,11 +538,7 @@ export function FieldsDrawer() {
         <ListTreeIcon aria-hidden="true" />
         Fields
       </SheetTrigger>
-      <SheetContent
-        side="left"
-        aria-label="Fields"
-        className="gap-0 text-[13px]"
-      >
+      <SheetContent side="left" aria-label="Fields" className="gap-0 text-13">
         <FieldsPanel onApplied={() => setOpen(false)} />
       </SheetContent>
     </Sheet>

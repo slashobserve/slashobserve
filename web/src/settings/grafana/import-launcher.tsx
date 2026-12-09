@@ -201,7 +201,7 @@ function FolderChoice({
       aria-labelledby={legendId}
       className="flex flex-col gap-2 border-b px-4 py-3"
     >
-      <h3 id={legendId} className="mb-1 text-[13px] font-medium">
+      <h3 id={legendId} className="mb-1 text-13 font-medium">
         Folders
       </h3>
       <RadioGroup
@@ -210,11 +210,11 @@ function FolderChoice({
           if (next === "all" || next === "some") onScope(next)
         }}
       >
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-13">
           <RadioGroupItem value="all" />
           All folders ({plural(total, "dashboard", "dashboards")})
         </label>
-        <label className="flex items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-2 text-13">
           <RadioGroupItem value="some" />
           Choose folders
         </label>
@@ -227,7 +227,7 @@ function FolderChoice({
           <ul className="flex flex-col gap-1.5">
             {folders.map((folder) => (
               <li key={folder.uid}>
-                <label className="flex items-center gap-2 text-[13px]">
+                <label className="flex items-center gap-2 text-13">
                   <Checkbox
                     checked={chosen.has(folder.uid)}
                     onCheckedChange={(on) => onToggle(folder.uid, on)}
@@ -342,7 +342,7 @@ function DatasourceChoice({
   const others = unsupported(datasources).length
   return (
     <div className="flex flex-col gap-2 border-b px-4 py-3">
-      <h3 className="text-[13px] font-medium">Datasources</h3>
+      <h3 className="text-13 font-medium">Datasources</h3>
       {matchable.length > 0 ? (
         <DataGrid
           label="Datasources"
@@ -351,7 +351,7 @@ function DatasourceChoice({
           rowId={datasourceId}
         />
       ) : (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           This Grafana has no datasource of a type SlashObserve queries.
         </p>
       )}

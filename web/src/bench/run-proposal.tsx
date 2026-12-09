@@ -132,7 +132,7 @@ function Tile({ tile }: { tile: PreviewTile }) {
         )}
       </div>
       {tile.note === null ? null : (
-        <span className="mt-auto text-[11px] wrap-anywhere text-muted-foreground">
+        <span className="mt-auto text-11 wrap-anywhere text-muted-foreground">
           {tile.note}
         </span>
       )}
@@ -144,7 +144,7 @@ function Preview({ proposal }: { proposal: Proposal }) {
   const preview = useMemo(() => proposalPreview(proposal), [proposal])
   if (preview.tiles.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         No panel changes; only settings or variables change.
       </p>
     )
@@ -173,7 +173,7 @@ function Removals({ proposal }: { proposal: Proposal }) {
   )
   if (removed.length === 0) return null
   return (
-    <div className="flex items-start gap-2.5 rounded-md bg-status-warning-container px-3 py-2.5 text-[13px] text-status-warning">
+    <div className="flex items-start gap-2.5 rounded-md bg-status-warning-container px-3 py-2.5 text-13 text-status-warning">
       <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-3.5" />
       <div className="flex min-w-0 flex-col gap-0.5">
         {removed.map((change) => (
@@ -213,7 +213,7 @@ function SpecDiff({
   if (groups.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           The proposal leaves the Spec of version {proposal.base_version} as it
           is.
         </p>
@@ -279,7 +279,7 @@ function ConfirmClose({
     <div
       role="group"
       aria-label={`${verb} the proposal`}
-      className="flex flex-wrap items-center gap-2 text-[13px]"
+      className="flex flex-wrap items-center gap-2 text-13"
     >
       <span>{verb} it? Nothing it changes is saved.</span>
       <Button
@@ -420,7 +420,7 @@ function ViewToggle({
   onDiff: () => void
 }) {
   const item =
-    "h-6 rounded-chip border px-2 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    "h-6 rounded-chip border px-2 text-13 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
   const on = "border-border bg-background text-foreground"
   const off = "border-transparent text-muted-foreground hover:text-foreground"
   return (
@@ -466,7 +466,7 @@ function ReadyProposal({
   const diffInline = view === "diff" && !inRail
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-13">
         <Counts proposal={proposal} />
         <DashboardStep proposal={proposal} dashboardTitle={dashboardTitle} />
         <span className="ml-auto">
@@ -538,7 +538,7 @@ function WaitingProposal({
             <StatusLabel tone={view.tone}>{view.status}</StatusLabel>
           </span>
         ) : (
-          <p className="flex min-w-[min(100%,16rem)] flex-1 items-start gap-1.5 text-[13px]">
+          <p className="flex min-w-[min(100%,16rem)] flex-1 items-start gap-1.5 text-13">
             {editor === null ? null : (
               <AuthorMark mark={markOfAuthor(editor)} size={20} />
             )}
@@ -590,11 +590,11 @@ function ClosedProposal({
   const view = proposalView(proposal, viewerId, dashboardTitle)
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
         <StatusLabel tone={view.tone}>{view.status}</StatusLabel>
         <DashboardStep proposal={proposal} dashboardTitle={dashboardTitle} />
       </div>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-13">
         <Counts proposal={proposal} />
         {view.note === null ? null : (
           <span className="text-muted-foreground">{view.note}</span>
@@ -659,7 +659,7 @@ export function RunProposal({
   const proposal = query.data
   if (proposal === undefined) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         {query.isError
           ? loadProblemText(query.error)
           : "Loading the proposal..."}

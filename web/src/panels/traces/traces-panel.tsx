@@ -773,7 +773,7 @@ function SpanAttributes({
       id={id}
       className={cn("flex flex-col gap-2 text-xs", className)}
     >
-      <p className="text-[13px] font-medium text-foreground">
+      <p className="text-13 font-medium text-foreground">
         {span.operation || span.id}
       </p>
       {span.kind !== null ? (

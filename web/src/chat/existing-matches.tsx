@@ -70,7 +70,7 @@ export function ExistingMatches({
   const busy = create.isPending || create.isSuccess
   if (matches.length === 0) return null
   return (
-    <div className="flex flex-col gap-2 rounded-card border px-3.5 py-3 text-[13px]">
+    <div className="flex flex-col gap-2 rounded-card border px-3.5 py-3 text-13">
       <p>
         {matches.some((match) => match.grade === "same")
           ? "This already exists, so nothing new was built."

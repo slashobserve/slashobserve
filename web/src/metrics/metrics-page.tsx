@@ -73,7 +73,7 @@ export function MetricsPage({ uid }: { uid: string }) {
     return (
       <>
         <h1 className="sr-only">Metrics</h1>
-        <p role="status" className="text-[13px] text-muted-foreground">
+        <p role="status" className="text-13 text-muted-foreground">
           Loading the datasources.
         </p>
       </>
@@ -96,14 +96,14 @@ export function MetricsPage({ uid }: { uid: string }) {
     return (
       <>
         <h1 className="sr-only">Metrics</h1>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No metrics datasource is configured. An Admin adds a Prometheus
           datasource in the datasources file.
         </p>
         {roleAtLeast(principal.role, "admin") ? (
           <Link
             to="/datasources"
-            className="mt-2 inline-block text-[13px] underline underline-offset-3"
+            className="mt-2 inline-block text-13 underline underline-offset-3"
           >
             Open datasources
           </Link>

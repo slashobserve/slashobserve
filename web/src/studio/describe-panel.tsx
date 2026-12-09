@@ -35,7 +35,7 @@ function ExistingAgents({
             ? "A saved agent already watches this"
             : "Saved agents already watch this"}
         </h2>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           No new draft was made, because one of these has the same{" "}
           {existing.agents.some((a) => a.trigger_kind === "rule")
             ? "rule"
@@ -51,7 +51,7 @@ function ExistingAgents({
           >
             <Link
               {...savedAgentLink(agent.id)}
-              className="text-[13px] font-medium wrap-anywhere no-underline hover:underline"
+              className="text-13 font-medium wrap-anywhere no-underline hover:underline"
             >
               {agent.name}
             </Link>
@@ -104,7 +104,7 @@ export function DescribePanel({
       {intro === undefined || turns.length > 0 ? null : intro}
       {turns.map((turn) => (
         <div key={turn.draft.number} className="flex flex-col gap-3">
-          <p className="max-w-[60ch] self-end rounded-card bg-muted px-3 py-2 text-[13px] whitespace-pre-wrap">
+          <p className="max-w-[60ch] self-end rounded-card bg-muted px-3 py-2 text-13 whitespace-pre-wrap">
             {turn.request}
           </p>
           {turn.draft === latest ? (
@@ -120,7 +120,7 @@ export function DescribePanel({
               }}
             />
           ) : (
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-13 text-muted-foreground">
               Draft {turn.draft.number}: {turn.draft.name}
             </p>
           )}
@@ -128,7 +128,7 @@ export function DescribePanel({
       ))}
       {existing === null ? null : (
         <>
-          <p className="max-w-[60ch] self-end rounded-card bg-muted px-3 py-2 text-[13px] whitespace-pre-wrap">
+          <p className="max-w-[60ch] self-end rounded-card bg-muted px-3 py-2 text-13 whitespace-pre-wrap">
             {existing.request}
           </p>
           <ExistingAgents

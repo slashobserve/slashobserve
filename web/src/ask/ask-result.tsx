@@ -13,7 +13,7 @@ export function AskAnswer({
   return (
     <div className="flex flex-col gap-1">
       {answer.explanation !== "" ? (
-        <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
+        <p className="flex items-start gap-2 text-13 text-muted-foreground">
           <AgentMark size={20} className="text-primary" />
           <span className="min-w-0">{answer.explanation}</span>
         </p>

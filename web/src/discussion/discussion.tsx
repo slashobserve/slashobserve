@@ -270,9 +270,9 @@ export function DiscussionFeed({
     )
   } else if (entries.length === 0) {
     body = !isFiltered(filter) ? (
-      <p className="px-4 py-3 text-[13px] text-muted-foreground">{emptyText}</p>
+      <p className="px-4 py-3 text-13 text-muted-foreground">{emptyText}</p>
     ) : (
-      <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
+      <div className="px-4 py-8 text-center text-13 text-muted-foreground">
         <p>No entries match these filters.</p>
         <Button
           type="button"
@@ -323,7 +323,7 @@ export function DiscussionFeed({
                 }
               >
                 {message.reply_to === null ? null : (
-                  <p className="border-l-2 pl-2 text-[13px] wrap-anywhere text-muted-foreground">
+                  <p className="border-l-2 pl-2 text-13 wrap-anywhere text-muted-foreground">
                     {quotedText(message.reply_to.excerpt)}
                   </p>
                 )}
@@ -490,7 +490,7 @@ export function Discussion({ className, ...feed }: DiscussionProps) {
       )}
     >
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <h2 className="text-[13px] font-semibold">Discussion</h2>
+        <h2 className="text-13 font-semibold">Discussion</h2>
         <DiscussionParticipants target={feed.target} />
       </header>
       <DiscussionFeed {...feed} />

@@ -88,7 +88,7 @@ function Message({ children, role }: { children: ReactNode; role?: "alert" }) {
   return (
     <div
       role={role}
-      className="px-4 py-8 text-center text-[13px] text-muted-foreground"
+      className="px-4 py-8 text-center text-13 text-muted-foreground"
     >
       {children}
     </div>

@@ -68,7 +68,7 @@ export function AccessRequestsSection({
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5"
             >
               <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="text-[13px]">
+                <p className="text-13">
                   <span className="font-medium">
                     {row.request.requested_by.name}
                   </span>{" "}

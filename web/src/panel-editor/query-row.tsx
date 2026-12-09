@@ -168,7 +168,7 @@ export function QueryRow({
       aria-label={`Query ${refName}`}
       className="flex flex-col gap-1.5"
     >
-      <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-13">
         <span className="font-medium">Query {refName}</span>
         <DatasourceSelect
           compact
@@ -237,7 +237,7 @@ export function QueryRow({
         />
       ) : null}
       <div className="mt-1 flex flex-col gap-1.5">
-        <Label htmlFor={legendId} className="text-[13px]">
+        <Label htmlFor={legendId} className="text-13">
           Legend
         </Label>
         <Input

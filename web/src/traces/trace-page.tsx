@@ -124,7 +124,7 @@ function InvalidTraceId() {
   return (
     <>
       <PageHeader title="Trace" />
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         This is not a trace id. A trace id has 16 or 32 hexadecimal characters.
       </p>
     </>
@@ -179,7 +179,7 @@ function TraceForId({ id }: { id: string }) {
               onChange={(ds) => update({ ds })}
               label="Datasource"
             />
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-13 text-muted-foreground">
               {eligible.length === 0
                 ? "No traces datasource is configured. An Admin adds a Tempo, Jaeger or ClickHouse datasource in the datasources file."
                 : "Pick a Tempo, Jaeger or ClickHouse datasource to open this trace."}
@@ -257,7 +257,7 @@ function TraceHeader({
       <h1 className="sr-only text-xl font-semibold tracking-[-0.01em] narrow:not-sr-only">
         {title || "Trace"}
       </h1>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-13">
         {model ? <ModelStats model={model} /> : null}
         <Stat label="Trace">
           <span className="font-mono text-xs">{id.slice(0, 8)}</span>
@@ -444,7 +444,7 @@ function TraceResult({
     return (
       <>
         <TraceHeader id={id} datasource={datasource} actions={actions} />
-        <p className="text-[13px] text-muted-foreground">{offlineText}</p>
+        <p className="text-13 text-muted-foreground">{offlineText}</p>
       </>
     )
   }
@@ -510,7 +510,7 @@ function TraceMissing({
     <>
       <TraceHeader id={id} datasource={datasource} actions={actions} />
       <div className="min-h-64 min-w-0 flex-1 rounded-card border border-border">
-        <div className="flex flex-col items-start gap-2 p-4 text-[13px] text-muted-foreground">
+        <div className="flex flex-col items-start gap-2 p-4 text-13 text-muted-foreground">
           <p>
             No spans for this trace {rangePhrase(range.from, range.to)}. Widen
             the time range.
@@ -819,7 +819,7 @@ function TraceExplorer({
       {notice !== null ? (
         <p
           role="status"
-          className="rounded-card border border-border p-3 text-[13px]"
+          className="rounded-card border border-border p-3 text-13"
         >
           <StatusLabel tone="warning">{notice}</StatusLabel>
         </p>

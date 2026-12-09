@@ -271,7 +271,7 @@ export function AddToObservationPanel({
       }
     >
       <div className="flex flex-col gap-2">
-        <p id={`${ids}-where`} className="text-[13px] font-medium">
+        <p id={`${ids}-where`} className="text-13 font-medium">
           Where
         </p>
         <RadioGroup
@@ -282,16 +282,16 @@ export function AddToObservationPanel({
             if (isOneOf(wheres, next)) setWhere(next)
           }}
         >
-          <label className="flex items-center gap-2 text-[13px]">
+          <label className="flex items-center gap-2 text-13">
             <RadioGroupItem value="open" disabled={noOpen} />
             An open observation
           </label>
-          <label className="flex items-center gap-2 text-[13px]">
+          <label className="flex items-center gap-2 text-13">
             <RadioGroupItem value="new" />A new observation
           </label>
         </RadioGroup>
         {noOpen ? (
-          <p className="text-[13px] text-muted-foreground">{emptyListText}</p>
+          <p className="text-13 text-muted-foreground">{emptyListText}</p>
         ) : null}
       </div>
       {mode === "open" ? openField : newFields}

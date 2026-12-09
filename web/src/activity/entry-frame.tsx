@@ -26,7 +26,7 @@ type Props = {
   children?: ReactNode
 }
 
-export const boxClass = "rounded-control border px-2.5 py-2 text-[13px]"
+export const boxClass = "rounded-control border px-2.5 py-2 text-13"
 
 export const panelLinkClass =
   "rounded-sm text-left font-medium wrap-anywhere text-foreground underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -69,7 +69,7 @@ export function EntryFrame({
       )}
       <AuthorMark mark={avatar} size={nested ? 20 : 24} />
       <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
-        <div className="flex items-baseline gap-2 text-[13px]">
+        <div className="flex items-baseline gap-2 text-13">
           <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-1">
             {unread === undefined ? null : (
               <button
@@ -115,7 +115,7 @@ export function EntryBody({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground",
+        "text-13 leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground",
         className
       )}
       {...props}

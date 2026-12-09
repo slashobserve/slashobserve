@@ -104,13 +104,13 @@ export function ServiceAccountsTable({
           Service accounts that take runs
         </h2>
         {roleAtLeast(principal.role, "admin") ? (
-          <Link to="/keys" className="text-[13px] underline underline-offset-4">
+          <Link to="/keys" className="text-13 underline underline-offset-4">
             API keys
           </Link>
         ) : null}
       </div>
       {empty ? (
-        <p className="rounded-card border p-4 text-[13px] text-muted-foreground">
+        <p className="rounded-card border p-4 text-13 text-muted-foreground">
           No service accounts take runs.
         </p>
       ) : (

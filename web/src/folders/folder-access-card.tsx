@@ -222,7 +222,7 @@ function AccessCard({
   return (
     <SettingsCard title={title} hint={intro}>
       {readOnly ? (
-        <p className="border-b px-4 py-3 text-[13px]">
+        <p className="border-b px-4 py-3 text-13">
           {adminsOnly
             ? "Admins only"
             : listed
@@ -239,7 +239,7 @@ function AccessCard({
               if (isAccess(next)) chooseAccess(next)
             }}
           >
-            <label className="flex items-start gap-2 text-[13px]">
+            <label className="flex items-start gap-2 text-13">
               <RadioGroupItem value="everyone" className="mt-0.5" />
               <span>
                 Everyone, by role
@@ -248,7 +248,7 @@ function AccessCard({
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2 text-[13px]">
+            <label className="flex items-start gap-2 text-13">
               <RadioGroupItem value="listed" className="mt-0.5" />
               <span>
                 Only the people and groups below
@@ -259,7 +259,7 @@ function AccessCard({
               </span>
             </label>
             {mayChooseAdminsOnly ? (
-              <label className="flex items-start gap-2 text-[13px]">
+              <label className="flex items-start gap-2 text-13">
                 <RadioGroupItem value="admins" className="mt-0.5" />
                 <span>
                   Admins only
@@ -288,7 +288,7 @@ function AccessCard({
         />
       ) : null}
       {listed && entries.length === 0 ? (
-        <p role="status" className="border-b px-4 py-3 text-[13px]">
+        <p role="status" className="border-b px-4 py-3 text-13">
           Nobody is listed yet, so everyone still sees this folder by role.
           {readOnly ? "" : " Add a person or group to restrict it."}
         </p>
@@ -385,7 +385,7 @@ function GrantTable({
             </div>
             <div className="flex items-center gap-2">
               {readOnly ? (
-                <span className="text-[13px]">{levelLabels[entry.level]}</span>
+                <span className="text-13">{levelLabels[entry.level]}</span>
               ) : (
                 <>
                   <LevelSelect
@@ -412,7 +412,7 @@ function GrantTable({
           </li>
         )
       })}
-      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-[13px] text-muted-foreground">
+      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-13 text-muted-foreground">
         <span className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
           <Mark text="A" round={false} />
           Instance admins
@@ -432,7 +432,7 @@ function Mark({ text, round }: { text: string; round: boolean }) {
     <span
       aria-hidden="true"
       className={cn(
-        "grid size-[26px] flex-none place-items-center border text-[11px] font-semibold",
+        "grid size-[26px] flex-none place-items-center border text-11 font-semibold",
         round ? "rounded-full" : "rounded-control"
       )}
     >

@@ -73,7 +73,7 @@ export function GrafanaSettings({
             <Skeleton className="h-16 w-full" />
           </div>
         ) : query.data.total_count === 0 ? (
-          <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+          <p className="border-t px-4 py-3 text-13 text-muted-foreground">
             No connections yet.
           </p>
         ) : (
@@ -96,7 +96,7 @@ export function GrafanaSettings({
             }}
           />
         )}
-        <p className="flex items-center gap-2 border-t px-4 py-3 text-[13px] text-muted-foreground">
+        <p className="flex items-center gap-2 border-t px-4 py-3 text-13 text-muted-foreground">
           <LockIcon aria-hidden="true" className="size-3.5 flex-none" />
           The token is stored encrypted and is never shown again.
         </p>

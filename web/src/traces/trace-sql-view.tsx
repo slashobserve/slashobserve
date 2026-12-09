@@ -206,7 +206,7 @@ export function TraceSqlResults({
 
   if (future) {
     return (
-      <p role="status" className="text-[13px]">
+      <p role="status" className="text-13">
         <StatusLabel tone="warning">
           This time range starts in the future, so no row can match. Pick an
           earlier range.
@@ -215,7 +215,7 @@ export function TraceSqlResults({
     )
   }
   if (results.fetchStatus === "paused" && !data) {
-    return <p className="text-[13px] text-muted-foreground">{offlineText}</p>
+    return <p className="text-13 text-muted-foreground">{offlineText}</p>
   }
   if (results.isError) {
     return (

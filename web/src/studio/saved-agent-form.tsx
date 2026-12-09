@@ -106,7 +106,7 @@ function CheckList({
     })),
   ]
   if (all.length === 0) {
-    return <p className="text-[13px] text-muted-foreground">{empty}</p>
+    return <p className="text-13 text-muted-foreground">{empty}</p>
   }
   return (
     <ul
@@ -146,7 +146,7 @@ function ModelFields({
   const catalogue = useModelCatalogue().data
   if (catalogue === undefined || catalogue.models.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         The server picks the model.
       </p>
     )
@@ -338,7 +338,7 @@ export function SavedAgentForm({
             The agent reads this before every run.
           </p>
         </div>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           Acts as{" "}
           <span className="text-foreground">
             {agent === undefined ? "you" : agent.owner.name}
@@ -420,7 +420,7 @@ export function SavedAgentForm({
             title="Wakes on"
             hint="From your draft. Remove any you do not want; they are saved with the agent, and you change the rest on its page."
           >
-            <ul className="flex flex-col gap-2 text-[13px]">
+            <ul className="flex flex-col gap-2 text-13">
               {triggers.map((trigger, index) => (
                 <li
                   key={index}

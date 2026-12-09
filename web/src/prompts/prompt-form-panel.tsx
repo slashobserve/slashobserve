@@ -373,9 +373,7 @@ function PromptForm({
           <FieldError id={bodyErrorId} text={bodyText} />
         </div>
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-[13px] font-medium">
-            Who can use it
-          </legend>
+          <legend className="mb-2 text-13 font-medium">Who can use it</legend>
           <RadioGroup
             value={scope}
             disabled={pending}
@@ -383,12 +381,12 @@ function PromptForm({
               if (next === "private" || next === "shared") setScope(next)
             }}
           >
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-13">
               <RadioGroupItem value="private" />
               Only me
             </label>
             <div className="flex flex-col gap-0.5">
-              <label className="flex items-center gap-2 text-[13px]">
+              <label className="flex items-center gap-2 text-13">
                 <RadioGroupItem
                   value="shared"
                   aria-describedby={sharedHintId}

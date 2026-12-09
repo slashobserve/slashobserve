@@ -75,16 +75,16 @@ function RunRow({ run, showPerson }: { run: AgentRun; showPerson: boolean }) {
           <Link
             to="/c/$requestId"
             params={{ requestId: run.id }}
-            className="min-w-0 text-[13px] font-medium wrap-anywhere underline-offset-4 hover:underline"
+            className="min-w-0 text-13 font-medium wrap-anywhere underline-offset-4 hover:underline"
           >
             {run.title}
           </Link>
         ) : (
-          <span className="min-w-0 text-[13px] font-medium wrap-anywhere">
+          <span className="min-w-0 text-13 font-medium wrap-anywhere">
             {run.title}
           </span>
         )}
-        <span className="shrink-0 text-[13px]">{stateWords[run.state]}</span>
+        <span className="shrink-0 text-13">{stateWords[run.state]}</span>
       </div>
       <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
         <RelativeTime iso={run.created_at} />
@@ -136,7 +136,7 @@ export function RecentWork({ agentRef }: { agentRef: AgentRef }) {
       </div>
     )
   } else if (runs.length === 0) {
-    body = <p className="text-[13px] text-muted-foreground">No runs yet.</p>
+    body = <p className="text-13 text-muted-foreground">No runs yet.</p>
   } else {
     body = (
       <>

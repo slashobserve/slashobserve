@@ -90,11 +90,11 @@ function VersionRows({
       closeOnClick
       className="items-start gap-2.5 px-2 py-2 pr-2 data-checked:bg-muted [&_[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
     >
-      <span className="w-6 flex-none text-[13px] font-semibold">
+      <span className="w-6 flex-none text-13 font-semibold">
         v{item.version}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
-        <span className="text-[13px]">{item.summary || "No summary"}</span>
+        <span className="text-13">{item.summary || "No summary"}</span>
         <span className="text-xs text-muted-foreground">
           {versionActor(item).who} · <RelativeTime iso={item.created_at} />
         </span>

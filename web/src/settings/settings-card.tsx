@@ -74,12 +74,12 @@ export function SettingsRow({
         block ? "items-start" : "items-center"
       )}
     >
-      <span className="w-[200px] flex-none text-[13px] text-muted-foreground narrow:w-full">
+      <span className="w-[200px] flex-none text-13 text-muted-foreground narrow:w-full">
         {label}
       </span>
       <span
         className={cn(
-          "min-w-[180px] flex-1 text-[13px] wrap-anywhere",
+          "min-w-[180px] flex-1 text-13 wrap-anywhere",
           mono && "font-mono"
         )}
       >

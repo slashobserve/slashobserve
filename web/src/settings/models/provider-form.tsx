@@ -60,7 +60,7 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px] font-medium">
+      <Label htmlFor={id} className="text-13 font-medium">
         {label}
       </Label>
       {children}
@@ -131,7 +131,7 @@ export function ProviderForm({
             </SelectContent>
           </Select>
         ) : (
-          <p id={`${baseId}-kind`} className="text-[13px]">
+          <p id={`${baseId}-kind`} className="text-13">
             {kindLabel(stored.kind)}
           </p>
         )}
@@ -208,7 +208,7 @@ export function ProviderForm({
               })
             }
           />
-          <Label htmlFor={`${baseId}-clear`} className="text-[13px]">
+          <Label htmlFor={`${baseId}-clear`} className="text-13">
             Remove the stored key
           </Label>
         </div>

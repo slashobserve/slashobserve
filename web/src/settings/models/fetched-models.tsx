@@ -96,7 +96,7 @@ function FetchedModelRow({
       />
       <Label
         htmlFor={inputId}
-        className="min-w-0 flex-1 flex-wrap gap-x-2 text-[13px] font-normal"
+        className="min-w-0 flex-1 flex-wrap gap-x-2 text-13 font-normal"
       >
         <span className="wrap-anywhere">{label}</span>
         {label === id ? null : (

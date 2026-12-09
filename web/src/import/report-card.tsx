@@ -102,11 +102,11 @@ export function ReportCard({ report, imported, busy }: Props) {
                     key={line.key}
                     className="flex gap-3 border-b px-3.5 py-3"
                   >
-                    <span className="w-28 flex-none text-[13px]">
+                    <span className="w-28 flex-none text-13">
                       <StatusLabel tone={label.tone}>{label.text}</StatusLabel>
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                      <span className="text-[13px] font-medium">
+                      <span className="text-13 font-medium">
                         {line.title}
                         {line.subtitle ? (
                           <span className="ml-1 text-xs font-normal text-muted-foreground">
@@ -123,7 +123,7 @@ export function ReportCard({ report, imported, busy }: Props) {
                         </span>
                       ))}
                       {line.paths ? (
-                        <span className="font-mono text-[11px] break-words text-muted-foreground">
+                        <span className="font-mono text-11 break-words text-muted-foreground">
                           {line.paths}
                         </span>
                       ) : null}
@@ -175,7 +175,7 @@ export function ReportCard({ report, imported, busy }: Props) {
           <Link
             to="/dashboards"
             search={{ kind: importedFilter }}
-            className="text-[13px] font-medium text-foreground hover:text-muted-foreground"
+            className="text-13 font-medium text-foreground hover:text-muted-foreground"
           >
             Open the repair queue
           </Link>

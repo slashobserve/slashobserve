@@ -1136,7 +1136,7 @@ function DashboardView({
                   {rangeTooLong && !kiosk ? (
                     <p
                       role="alert"
-                      className="pr-2.5 pb-2.5 pl-4 text-[13px] text-destructive"
+                      className="pr-2.5 pb-2.5 pl-4 text-13 text-destructive"
                     >
                       The time range is longer than {maxRangeDays} days, so
                       panels cannot load. Choose a shorter range.

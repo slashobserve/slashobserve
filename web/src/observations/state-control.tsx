@@ -31,7 +31,7 @@ export function StateControl({ observation, folder }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-13">
         <span className="inline-flex items-center gap-1.5 font-medium">
           <span
             aria-hidden="true"

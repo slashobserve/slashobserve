@@ -21,5 +21,5 @@ export function Section({
 }
 
 export function Muted({ children }: { children: ReactNode }) {
-  return <p className="text-[13px] text-muted-foreground">{children}</p>
+  return <p className="text-13 text-muted-foreground">{children}</p>
 }

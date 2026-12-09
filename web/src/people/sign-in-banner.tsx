@@ -21,7 +21,7 @@ export function SignInBanner({ action }: { action: ReactNode }) {
   const neutral = !allowAll && domains.length === 0
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5 rounded-card border px-3.5 py-3 text-[13px]">
+    <div className="flex flex-wrap items-center gap-2.5 rounded-card border px-3.5 py-3 text-13">
       {neutral ? null : (
         <StatusLabel tone={allowAll ? "warning" : "ok"}>{null}</StatusLabel>
       )}

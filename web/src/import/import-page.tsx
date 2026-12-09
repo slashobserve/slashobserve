@@ -277,11 +277,7 @@ export function ImportPage({ admin }: { admin: boolean }) {
   let status
   if (created) {
     status = (
-      <div
-        id={statusId}
-        role="status"
-        className="flex flex-col gap-1 text-[13px]"
-      >
+      <div id={statusId} role="status" className="flex flex-col gap-1 text-13">
         <p>
           <StatusLabel tone="ok">
             {specSource ? "Created" : "Imported"} as {created.dashboard.title},
@@ -297,7 +293,7 @@ export function ImportPage({ admin }: { admin: boolean }) {
     status = (
       <div className="flex flex-col gap-1">
         {importError ? (
-          <p role="alert" className="flex items-start gap-2 text-[13px]">
+          <p role="alert" className="flex items-start gap-2 text-13">
             <CircleAlertIcon
               aria-hidden="true"
               className="mt-0.5 size-3.5 flex-none text-status-critical"
@@ -310,7 +306,7 @@ export function ImportPage({ admin }: { admin: boolean }) {
             {notReadyReason}
           </p>
         ) : existing ? (
-          <p className="text-[13px]">
+          <p className="text-13">
             Already imported as{" "}
             <Link
               {...dashboardLink(existing.dashboard_id, existing.title)}

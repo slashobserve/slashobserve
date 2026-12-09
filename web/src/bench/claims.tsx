@@ -51,7 +51,7 @@ export function revealEvidence(requestId: string, evidenceId: string) {
 export function RichText({ parts }: { parts: readonly TextPart[] }) {
   return parts.map((part, index) =>
     part.kind === "figure" ? (
-      <strong key={index} className="font-mono text-[13px] font-semibold">
+      <strong key={index} className="font-mono text-13 font-semibold">
         {part.text}
       </strong>
     ) : part.kind === "code" ? (
@@ -244,7 +244,7 @@ function EvidenceCaption({
     .filter((part) => part !== null)
     .join(" · ")
   return (
-    <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
+    <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-13">
       <span className={cn(citeChipClass, "shrink-0")}>{item.label}</span>
       <TruncatedText className="min-w-0 flex-[1_1_0] font-medium narrow:min-w-28">
         {item.title}
@@ -370,7 +370,7 @@ export function Coverage({
         "flex flex-col gap-1 bg-canvas",
         band
           ? "-mx-4 border-t px-4 py-2.5 text-xs"
-          : "rounded-control px-2.5 py-1.5 text-[13px]"
+          : "rounded-control px-2.5 py-1.5 text-13"
       )}
     >
       <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 narrow:flex-nowrap narrow:gap-x-3">

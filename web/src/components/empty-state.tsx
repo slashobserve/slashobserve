@@ -40,9 +40,9 @@ export function EmptyState({
           {shownIcon}
         </span>
       ) : null}
-      <p className="text-[13px] font-medium">{title}</p>
+      <p className="text-13 font-medium">{title}</p>
       {children ? (
-        <div className="max-w-[44ch] text-[13px] text-muted-foreground">
+        <div className="max-w-[44ch] text-13 text-muted-foreground">
           {children}
         </div>
       ) : null}

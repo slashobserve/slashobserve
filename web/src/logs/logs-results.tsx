@@ -414,7 +414,7 @@ export function LogsResults({
       <div
         role="toolbar"
         aria-label="Results view"
-        className="@container/toolbar flex h-8 shrink-0 items-center gap-3 px-4 text-[13px] narrow:h-11 narrow:border-b narrow:border-border"
+        className="@container/toolbar flex h-8 shrink-0 items-center gap-3 px-4 text-13 narrow:h-11 narrow:border-b narrow:border-border"
       >
         <div className="flex items-center gap-2">
           <Label htmlFor={sortId} className="text-xs font-normal">

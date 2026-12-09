@@ -475,7 +475,7 @@ function Members({
               <WorkspaceState state={workspace.state} />
             </span>
           </h1>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             /w/{workspace.slug},{" "}
             {workspace.member_count === 1
               ? "1 member"
@@ -579,7 +579,7 @@ export function WorkspaceMembersPage({
     <>
       <nav
         aria-label="Breadcrumb"
-        className="mb-2 flex h-8 items-center gap-1.5 text-[13px] text-muted-foreground"
+        className="mb-2 flex h-8 items-center gap-1.5 text-13 text-muted-foreground"
       >
         <Link
           to="/workspaces"

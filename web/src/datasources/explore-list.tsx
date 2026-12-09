@@ -195,7 +195,7 @@ export function ExploreList({ kind }: { kind: ExploreKind }) {
             columns={sourceColumns(kind, signal, services)}
             rowId={sourceId}
             empty={
-              <p className="rounded-card border px-3.5 py-3 text-[13px] text-muted-foreground">
+              <p className="rounded-card border px-3.5 py-3 text-13 text-muted-foreground">
                 No source or service matches the filter.
               </p>
             }

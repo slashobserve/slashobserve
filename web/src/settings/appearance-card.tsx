@@ -15,7 +15,7 @@ import { SettingsCard } from "./settings-card"
 import { SettingsSection } from "./settings-section"
 
 const radioRowClass =
-  "flex min-h-9 cursor-pointer items-center gap-2.5 px-4 text-[13px] hover:bg-canvas narrow:min-h-11"
+  "flex min-h-9 cursor-pointer items-center gap-2.5 px-4 text-13 hover:bg-canvas narrow:min-h-11"
 
 export function AppearanceSection() {
   const { preference, setPreference } = useTheme()

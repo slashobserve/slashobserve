@@ -120,7 +120,7 @@ export function TraceToolbar({ searchRef, ...props }: TraceToolbarProps) {
     <div
       role="toolbar"
       aria-label="Trace tools"
-      className="flex flex-wrap items-center gap-2 text-[13px]"
+      className="flex flex-wrap items-center gap-2 text-13"
     >
       <div className="flex min-w-0 items-center gap-1">
         <div className="relative w-60 max-w-full">

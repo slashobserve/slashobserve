@@ -576,7 +576,7 @@ export function AnswerCard({
         </div>
       )}
       {change === null ? null : (
-        <p className="text-[13px] wrap-anywhere text-muted-foreground">
+        <p className="text-13 wrap-anywhere text-muted-foreground">
           Suggested change: {change}
         </p>
       )}

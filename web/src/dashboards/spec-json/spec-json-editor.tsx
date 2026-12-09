@@ -113,7 +113,7 @@ export default function SpecJsonEditor({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3.5">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           Variables, links, time settings and every panel live here. A valid
           edit saves as the next version after version {base.version}; a version
           saved meanwhile is merged when it changed other things.
@@ -125,7 +125,7 @@ export default function SpecJsonEditor({
           ariaLabel="Dashboard Spec JSON"
         />
         {result?.kind === "invalid" ? (
-          <div role="status" className="text-[13px] text-destructive">
+          <div role="status" className="text-13 text-destructive">
             <ul className="list-disc pl-4 wrap-anywhere">
               {result.lines.map((line) => (
                 <li key={line}>{line}</li>
@@ -159,7 +159,7 @@ export default function SpecJsonEditor({
           </Alert>
         ) : null}
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={noteId} className="text-[13px]">
+          <Label htmlFor={noteId} className="text-13">
             Note for the timeline
           </Label>
           <Input

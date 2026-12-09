@@ -33,10 +33,10 @@ describe("Badge", () => {
 
   it("keeps the 16px line when a caller sets a smaller font size", () => {
     render(
-      <Badge className="h-5 text-[11px] leading-4 font-semibold">Failed</Badge>
+      <Badge className="h-5 text-11 leading-4 font-semibold">Failed</Badge>
     )
     const chip = screen.getByText("Failed")
-    expect(chip.className).toContain("text-[11px]")
+    expect(chip.className).toContain("text-11")
     expect(chip.className).toContain("leading-4")
   })
 })

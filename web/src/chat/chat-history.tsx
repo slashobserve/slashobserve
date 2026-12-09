@@ -51,7 +51,7 @@ export function ChatHistory({
             ref={trigger}
             variant="ghost"
             size="sm"
-            className="h-[30px] gap-1.5 text-[13px]"
+            className="h-[30px] gap-1.5 text-13"
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen(!open)}
@@ -209,7 +209,7 @@ function HistoryResults({
   if (query.data === undefined) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           Could not load your requests.
         </p>
         <Button
@@ -228,7 +228,7 @@ function HistoryResults({
 
   if (requests.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         {q === undefined
           ? "No requests yet. Ask for a dashboard to start one."
           : `No chats match "${q}".`}
@@ -337,7 +337,7 @@ function HistoryRow({
           })
         }
       >
-        <span id={titleId} className="line-clamp-2 text-[13px] wrap-anywhere">
+        <span id={titleId} className="line-clamp-2 text-13 wrap-anywhere">
           {request.title}
         </span>
         <HistoryMeta request={request} />

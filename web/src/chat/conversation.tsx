@@ -392,7 +392,7 @@ function ConversationView({
         )}
       >
         {historyFailed ? (
-          <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-3 text-13 text-muted-foreground">
             <span>Earlier messages could not be loaded.</span>
             <RetryButton busy={historyBusy} onClick={retryHistory}>
               Retry

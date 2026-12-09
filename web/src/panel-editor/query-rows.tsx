@@ -66,7 +66,7 @@ function ContentField({
   const id = useId()
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id} className="text-13">
         Content
       </Label>
       <Textarea

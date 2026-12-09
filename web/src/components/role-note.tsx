@@ -13,7 +13,7 @@ export function RoleNote({
   return (
     <p
       className={cn(
-        "flex items-center gap-2 text-[13px] text-muted-foreground",
+        "flex items-center gap-2 text-13 text-muted-foreground",
         className
       )}
     >

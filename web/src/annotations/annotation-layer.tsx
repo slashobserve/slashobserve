@@ -80,7 +80,7 @@ function MarkerKey({ plural }: { plural: boolean }) {
     <div
       aria-hidden="true"
       data-annotation-key=""
-      className="absolute top-0 right-0 flex items-center gap-1 px-1 text-[11px] leading-4 text-muted-foreground"
+      className="absolute top-0 right-0 flex items-center gap-1 px-1 text-11 leading-4 text-muted-foreground"
     >
       <span
         className="inline-block bg-threshold-info"
@@ -256,7 +256,7 @@ function Entry({
         {annotation.actor?.label ?? "Unknown"}
         {annotation.dashboard_id === null ? " · Every dashboard" : null}
       </div>
-      <p className="text-[13px] break-words whitespace-pre-wrap">
+      <p className="text-13 break-words whitespace-pre-wrap">
         {parts.map((part, i) =>
           part.href === undefined ? (
             <span key={i}>{part.text}</span>

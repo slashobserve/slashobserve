@@ -189,7 +189,7 @@ function EnvironmentCard({
   if (environment === null) {
     return (
       <SettingsCard title="Server provider" hint={hint}>
-        <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+        <p className="border-t px-4 py-3 text-13 text-muted-foreground">
           Not configured. Set SLASHOBSERVE_LLM_PROVIDER and restart. Providers
           can be added once it is set.
         </p>
@@ -309,7 +309,7 @@ function ProvidersCard({
       hint="Models of these providers are listed as provider/model."
     >
       {providers.length === 0 ? (
-        <p className="border-t px-4 py-3 text-[13px] text-muted-foreground">
+        <p className="border-t px-4 py-3 text-13 text-muted-foreground">
           {addable
             ? "No providers added yet."
             : "No providers added. The server needs a provider of its own first."}
@@ -322,7 +322,7 @@ function ProvidersCard({
               className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3"
             >
               <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-[13px] font-medium wrap-anywhere">
+                <span className="text-13 font-medium wrap-anywhere">
                   {provider.label}
                 </span>
                 <span className="text-xs text-muted-foreground">

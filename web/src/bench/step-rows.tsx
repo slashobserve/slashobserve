@@ -69,7 +69,7 @@ export function StepTicks({
 }) {
   const ticks = tally.ticks.slice(-shownTicks)
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-13 text-muted-foreground">
       <span aria-hidden="true" className="flex flex-wrap gap-[3px]">
         {ticks.map((tick, index) => (
           <span
@@ -108,7 +108,7 @@ export function CurrentStep({
 }) {
   const elapsed = useElapsed(since)
   return (
-    <div className="flex items-center gap-2.5 rounded-control bg-muted px-3 py-2.5 text-[13px]">
+    <div className="flex items-center gap-2.5 rounded-control bg-muted px-3 py-2.5 text-13">
       <span
         aria-hidden="true"
         className="size-2 flex-none rounded-full bg-primary"
@@ -242,7 +242,7 @@ function ProblemLine({
       ? null
       : actionWindow(problem.action, rerun)
   return (
-    <div className="flex min-h-7 flex-wrap items-center gap-2.5 pl-6 font-sans text-[13px]">
+    <div className="flex min-h-7 flex-wrap items-center gap-2.5 pl-6 font-sans text-13">
       <ProblemIcon tone={problem.tone} />
       <span className="min-w-0 flex-1 wrap-anywhere">{problem.text}</span>
       {action === null || rerun === null ? null : (
@@ -301,7 +301,7 @@ function StepRow({ step, context }: { step: AgentStep; context: RowContext }) {
     title.label === null ? title.action : `${title.action} · ${title.label}`
   return (
     <li className="flex flex-col gap-1.5">
-      <div className="flex min-w-0 items-baseline gap-2.5 font-mono text-[13px]">
+      <div className="flex min-w-0 items-baseline gap-2.5 font-mono text-13">
         <span className="flex h-[1.45em] items-center">
           <RowIcon step={step} problem={problem} />
         </span>
@@ -432,7 +432,7 @@ export function StepRows({
   return (
     <div className="flex flex-col gap-2">
       {heading === undefined ? null : (
-        <p className="text-[13px] text-muted-foreground">{heading}</p>
+        <p className="text-13 text-muted-foreground">{heading}</p>
       )}
       <ol id={listId} aria-label="Steps" className="flex flex-col gap-2">
         {shown.map((step, index) => (
@@ -445,7 +445,7 @@ export function StepRows({
           aria-expanded={all}
           aria-controls={listId}
           onClick={() => setAll((value) => !value)}
-          className="inline-flex items-center gap-1.5 self-start rounded-sm pl-0.5 text-[13px] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex items-center gap-1.5 self-start rounded-sm pl-0.5 text-13 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDownIcon
             aria-hidden="true"

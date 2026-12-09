@@ -57,7 +57,7 @@ function ItemLine({ item, full }: { item: InboxItem; full: boolean }) {
   return (
     <ClampedLine
       clamped={!full}
-      className={cn("text-[13px] leading-snug", item.unread && "font-medium")}
+      className={cn("text-13 leading-snug", item.unread && "font-medium")}
     >
       {actor === "" ? null : `${actor} `}
       {verb} <span className="font-semibold">{object}</span>

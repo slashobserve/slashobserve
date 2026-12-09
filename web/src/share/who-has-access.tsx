@@ -49,7 +49,7 @@ export function WhoHasAccess({ folder, canManage, headingId }: Props) {
       aria-busy={rows === null && !failed}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <h3 id={headingId} className="text-[13px] font-semibold">
+        <h3 id={headingId} className="text-13 font-semibold">
           Who has access
         </h3>
         <span className="text-xs text-muted-foreground">
@@ -105,11 +105,11 @@ export function WhoHasAccess({ folder, canManage, headingId }: Props) {
 
 function AccessItem({ row }: { row: AccessRow }) {
   return (
-    <li className="flex items-center gap-2.5 border-b px-3 py-2 text-[13px] last:border-b-0">
+    <li className="flex items-center gap-2.5 border-b px-3 py-2 text-13 last:border-b-0">
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-6 flex-none place-items-center border text-[11px] font-semibold",
+          "grid size-6 flex-none place-items-center border text-11 font-semibold",
           row.person ? "rounded-full" : "rounded-control"
         )}
       >

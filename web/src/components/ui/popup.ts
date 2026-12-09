@@ -8,7 +8,7 @@ export const popupListClass = "flex flex-col gap-0.5 p-1"
 export const popupGroupClass = "flex flex-col gap-0.5"
 
 export const popupItemClass =
-  "relative flex min-h-7 w-full shrink-0 cursor-default items-center gap-2 rounded-item px-1.5 py-1 text-[13px] outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative flex min-h-7 w-full shrink-0 cursor-default items-center gap-2 rounded-item px-1.5 py-1 text-13 outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 export const popupCheckableItemClass = `${popupItemClass} pr-8`
 

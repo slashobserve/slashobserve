@@ -70,7 +70,7 @@ function AskAdmin({ uid }: { uid: string }) {
 
   if (sent !== null) {
     return (
-      <span role="status" className="text-[13px] text-muted-foreground">
+      <span role="status" className="text-13 text-muted-foreground">
         {sentText[sent]}
       </span>
     )

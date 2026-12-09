@@ -114,7 +114,7 @@ export function DatasourceTable({ search, onEdit }: Props) {
     return (
       <div className="rounded-card border px-4 py-10 text-center">
         <h2 className="text-sm font-semibold">No datasources yet</h2>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-13 text-muted-foreground">
           Add one to let dashboards and the agent query your data.
         </p>
       </div>

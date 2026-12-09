@@ -182,7 +182,7 @@ export function KeysTable({ onCreate, revokeFocus }: Props) {
       <div className="flex flex-col items-center gap-3 rounded-card border px-4 py-10 text-center">
         <div className="flex flex-col gap-1">
           <h2 className="text-sm font-semibold">No keys yet</h2>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-13 text-muted-foreground">
             Create a key to connect Claude Code, OpenCode or the observe CLI.
           </p>
         </div>

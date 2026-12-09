@@ -15,11 +15,11 @@ const sizeClasses = { 20: "size-5", 24: "size-6" } as const
 function kindClasses(mark: AuthorMarkModel): string {
   switch (mark.kind) {
     case "observe-agent":
-      return "bg-primary text-primary-foreground text-[12px] font-bold"
+      return "bg-primary text-primary-foreground text-xs font-bold"
     case "outside-agent":
       return "border-[1.5px] border-foreground bg-card text-foreground text-[9px] font-semibold"
     case "person":
-      return cn("text-[10px] font-semibold", personClasses[mark.tint ?? 1])
+      return cn("text-10 font-semibold", personClasses[mark.tint ?? 1])
   }
 }
 
@@ -65,7 +65,7 @@ export function AuthorStack({ marks, label, max = 5 }: AuthorStackProps) {
         <AuthorMark key={entry.key} mark={entry.mark} />
       ))}
       {hidden > 0 ? (
-        <span className="text-[12px] text-muted-foreground">+{hidden}</span>
+        <span className="text-xs text-muted-foreground">+{hidden}</span>
       ) : null}
     </span>
   )

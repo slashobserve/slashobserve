@@ -43,7 +43,7 @@ export function PaletteButton(props: Props) {
         props.variant === "rail" &&
           "grid size-9 place-items-center rounded-control border border-transparent hover:bg-nav-active",
         props.variant === "sidebar" &&
-          "flex h-8 w-full items-center gap-2 rounded-control border bg-background px-2.5 text-left text-[13px]"
+          "flex h-8 w-full items-center gap-2 rounded-control border bg-background px-2.5 text-left text-13"
       )}
     >
       <SearchIcon

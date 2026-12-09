@@ -20,7 +20,7 @@ import {
 import { proposalQuery, type Proposal } from "./queries"
 
 const linkClass =
-  "w-fit rounded-control text-[13px] underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  "w-fit rounded-control text-13 underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 function LoadedPreview({ proposal }: { proposal: Proposal }) {
   useDocumentTitle(`${proposal.title} - Preview - SlashObserve`)
@@ -43,7 +43,7 @@ function LoadedPreview({ proposal }: { proposal: Proposal }) {
           {proposal.title}
         </h1>
         {note.map((line) => (
-          <p key={line} className="text-[13px] text-muted-foreground">
+          <p key={line} className="text-13 text-muted-foreground">
             {line}
           </p>
         ))}

@@ -41,7 +41,7 @@ export function DashboardsSection() {
       <div className="flex items-center justify-between px-0.5 pb-2">
         <h2
           id={headingId}
-          className="text-[13px] font-medium text-muted-foreground"
+          className="text-13 font-medium text-muted-foreground"
         >
           Dashboards
         </h2>
@@ -113,7 +113,7 @@ function DashboardRows({ label, rows }: { label: string; rows: Row[] }) {
               {...dashboardLink(row.id, row.title)}
               className="flex w-full items-center gap-3 px-3.5 py-2.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
-              <span className="min-w-0 flex-1 truncate text-[13px]">
+              <span className="min-w-0 flex-1 truncate text-13">
                 {row.title}
               </span>
               <span className="max-w-[200px] flex-none truncate text-right text-xs text-muted-foreground">

@@ -37,7 +37,7 @@ export function DockToggle({
         if (yielded && closeInboxIfOpen()) return
         onToggle()
       }}
-      className="flex h-8 items-center gap-1.5 rounded-control px-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
+      className="flex h-8 items-center gap-1.5 rounded-control px-2 text-13 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-muted"
     >
       <MessageSquareIcon aria-hidden="true" className="size-4" />
       {count > 0 ? (

@@ -119,7 +119,7 @@ function headerOf(found: FoundAgent, personName: string): Header {
             <Link
               to="/preferences"
               hash="connected-agents"
-              className="text-[13px] underline underline-offset-4"
+              className="text-13 underline underline-offset-4"
             >
               Manage in Preferences
             </Link>
@@ -190,16 +190,12 @@ function LoadedAgent({ found }: { found: FoundAgent }) {
             <h1 className="text-xl font-semibold wrap-anywhere">
               {header.name}
             </h1>
-            <p className="text-[13px] text-muted-foreground">
-              {header.subtitle}
-            </p>
+            <p className="text-13 text-muted-foreground">{header.subtitle}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {header.controls}
-          <span className="text-[13px] text-muted-foreground">
-            {header.status}
-          </span>
+          <span className="text-13 text-muted-foreground">{header.status}</span>
         </div>
       </header>
       <Details found={found} />
@@ -237,7 +233,7 @@ export function AgentDetailPage({ agentRef }: { agentRef: AgentRef | null }) {
   }
   if (query.error instanceof ApiError && query.error.status === 403) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         The Agents page is for signed-in people.
       </p>
     )

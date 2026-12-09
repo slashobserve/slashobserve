@@ -80,7 +80,7 @@ export function BulkMoveBar({ selected, folders, onMoved, onClear }: Props) {
       aria-label="Selected dashboards"
       className="mb-3 flex flex-wrap items-center gap-2 rounded-card border bg-muted/40 px-3 py-2"
     >
-      <span role="status" className="text-[13px] font-medium tabular-nums">
+      <span role="status" className="text-13 font-medium tabular-nums">
         {`${selected.length} selected`}
       </span>
       <span id={labelId} className="sr-only">

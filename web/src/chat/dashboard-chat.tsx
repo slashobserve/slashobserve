@@ -225,7 +225,7 @@ function NewChat({
   const things = usePanelThings(dashboardId)
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 pb-1">
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         Ask the agent about {dashboardTitle}. When a change fits, the answer
         offers it with Revise the dashboard.
       </p>
@@ -249,7 +249,7 @@ function NewChat({
 
 function ElsewhereNote({ chatId }: { chatId: string }) {
   return (
-    <p className="flex-none border-t py-3 text-[13px] text-muted-foreground">
+    <p className="flex-none border-t py-3 text-13 text-muted-foreground">
       This chat is not about this dashboard.{" "}
       <Link
         to="/c/$requestId"

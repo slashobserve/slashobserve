@@ -208,7 +208,7 @@ function CauseList({ causes }: { causes: readonly Cause[] }) {
 
 function UnverifiedLine({ finding }: { finding: RunFinding }) {
   const line = unverifiedLine(finding)
-  return <p className="text-[12px] text-muted-foreground">{line}</p>
+  return <p className="text-xs text-muted-foreground">{line}</p>
 }
 
 export function FindingHeader({ finding }: { finding: RunFinding }) {
@@ -225,7 +225,7 @@ function FindingSummary({ finding }: { finding: RunFinding }) {
   return (
     <section
       aria-label="Finding summary"
-      className="flex flex-col gap-1 rounded-card border border-border px-3 py-2 text-[13px]"
+      className="flex flex-col gap-1 rounded-card border border-border px-3 py-2 text-13"
     >
       {finding.no_incident ? (
         <p className="font-medium">No incident found</p>
