@@ -103,6 +103,38 @@ describe("Folder page", () => {
     expect(document.title).toBe("Payments - SlashObserve")
   })
 
+  it("pages the folder's observations by offset", async () => {
+    const calls: URLSearchParams[] = []
+    const { user } = folderPage("/f/f1", {
+      "GET /observations": (request: { search: URLSearchParams }) => {
+        calls.push(request.search)
+        const second = request.search.get("offset") === "50"
+        return {
+          observations: [
+            second
+              ? { ...observation, id: "o51", title: "Page two" }
+              : observation,
+          ],
+          next_cursor: null,
+          total_count: 120,
+        }
+      },
+    })
+    await screen.findByText("1-50 of 120 observations")
+    const listing = calls.find((call) => call.get("folder_id") === "f1")
+    expect(listing?.get("limit")).toBe("50")
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(
+      await screen.findByRole("link", { name: "Page two" })
+    ).toBeInTheDocument()
+    expect(screen.getByText("51-100 of 120 observations")).toBeInTheDocument()
+    expect(
+      calls.some(
+        (call) => call.get("folder_id") === "f1" && call.get("offset") === "50"
+      )
+    ).toBe(true)
+  })
+
   it("says when the folder does not exist", async () => {
     folderPage("/f/f1", { "GET /folders/f1": problem(404, "not_found") })
     expect(

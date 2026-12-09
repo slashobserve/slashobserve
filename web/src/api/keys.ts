@@ -494,6 +494,8 @@ export const observationKeys = {
     ["observations", "list", "page", params] as const,
   list: (filters: ObservationListFilters, limit: number) =>
     ["observations", "list", filters, limit] as const,
+  folderPage: (folderId: string, page: number, pageSize: number) =>
+    ["observations", "list", "folder", folderId, page, pageSize] as const,
   one: (id: string) => ["observations", id] as const,
   blockData: (blockId: string, version: number, params: PanelDataParams) =>
     ["observations", "blocks", blockId, version, "data", params] as const,

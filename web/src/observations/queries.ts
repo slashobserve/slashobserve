@@ -147,6 +147,30 @@ export function observationsInfiniteQuery(
   })
 }
 
+export function folderObservationsQuery(
+  folderId: string,
+  page: number,
+  pageSize: number
+) {
+  return queryOptions({
+    queryKey: observationKeys.folderPage(folderId, page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/observations", {
+          params: {
+            query: {
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
+              folder_id: folderId,
+            },
+          },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
+  })
+}
+
 export function observationsPageQuery(params: ObservationPageParams) {
   return queryOptions({
     queryKey: observationKeys.page(params),

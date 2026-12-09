@@ -176,7 +176,7 @@ An Editor, Commenter, or Viewer who opens one of its pages sees a note that only
 
 - **Log**, at `/audit`, searches the trail.
 - **Dashboards**, at `/audit/dashboards`, lists what [the Audit folder](#audit-folder) holds, including its saved searches, and keeps the folder's settings button.
-- **Observations**, at `/audit/observations`, lists the observations in that folder.
+- **Observations**, at `/audit/observations`, lists the observations in that folder, 50 at a time, with a pager under the table.
 
 **Log** shows the trail that [Audit queries](../reference/audit-queries.md) describes, not this activity log.
 The trail holds every sign-in, read, change, agent tool call, and refusal, admin changes among them.
