@@ -38,7 +38,6 @@ import {
   shouldLabelQueries,
   type ValueBlock,
 } from "./diff-values"
-import { useVersionHistory } from "./use-version-history"
 
 type Props = {
   dashboardId: string
@@ -76,6 +75,13 @@ function useVersionTitles(dashboardId: string, from: number, to: number) {
   )
   const pending = (from > 0 && fromQuery.isPending) || toQuery.isPending
   return { titles, pending }
+}
+
+const comparableVersions = 50
+
+function newestVersions(latest: number): number[] {
+  const count = Math.min(latest, comparableVersions)
+  return Array.from({ length: count }, (_, i) => latest - i)
 }
 
 function optionList(loaded: number[], selected: number, withEmpty: boolean) {
@@ -423,7 +429,6 @@ export function VersionDiff({
   onChange,
 }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const history = useVersionHistory(dashboardId)
   const to = toSearch ?? latestVersion
   const from = fromSearch ?? Math.max(to - 1, 0)
 
@@ -435,13 +440,7 @@ export function VersionDiff({
     onFocused()
   }, [focusRequest, from, to, onFocused])
 
-  const loaded = useMemo(
-    () =>
-      history.data?.pages.flatMap((page) =>
-        page.versions.map((meta) => meta.version)
-      ) ?? [],
-    [history.data]
-  )
+  const loaded = useMemo(() => newestVersions(latestVersion), [latestVersion])
   const fromItems = useMemo(
     () => optionList(loaded, from, true),
     [loaded, from]

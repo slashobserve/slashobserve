@@ -1,15 +1,9 @@
-import {
-  queryOptions,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
+import { queryOptions, useInfiniteQuery } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { dashboardKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
-import { latestDashboardQuery } from "@/dashboards/queries"
 
 import { noCursor } from "@/lib/paging"
 
@@ -55,14 +49,4 @@ export function versionPageQuery(id: string, page: number, size: number) {
     placeholderData: (previous) => previous,
     staleTime: 15_000,
   })
-}
-
-export function useKnownLatestVersion(id: string): number {
-  const queryClient = useQueryClient()
-  const latest = useQuery(latestDashboardQuery(queryClient, id))
-  const history = useVersionHistory(id)
-  return Math.max(
-    latest.data?.dashboard.latest_version ?? 0,
-    history.data?.pages[0]?.versions[0]?.version ?? 0
-  )
 }

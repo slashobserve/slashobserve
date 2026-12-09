@@ -172,6 +172,16 @@ describe("the version history page", () => {
     )
   })
 
+  it("asks for the versions once and offers the latest ones to compare", async () => {
+    const { server, user } = history()
+    await screen.findByText("1-3 of 3 versions")
+    expect(server.calls("GET", "/dashboards/dash1/versions")).toHaveLength(1)
+    await user.click(screen.getByRole("combobox", { name: "From" }))
+    expect(
+      (await screen.findAllByRole("option")).map((option) => option.textContent)
+    ).toEqual(["v3", "v2", "v1", "Empty dashboard"])
+  })
+
   it("says when a page has no versions and links to the last one", async () => {
     history(
       {
