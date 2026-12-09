@@ -55,7 +55,7 @@ const environment = {
 }
 
 function modelsPage(routes: Routes = {}) {
-  return renderApp("/settings#models", {
+  return renderApp("/settings#agents-and-models", {
     routes: {
       "GET /model-providers": { environment, providers: [provider()] },
       ...routes,

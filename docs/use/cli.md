@@ -438,7 +438,7 @@ Replace `PROVIDER_ID` with the ID of the model provider.
 - `remove` deletes the provider and its key, and the server refuses it while a saved agent, a trigger or a queued run or chat turn names its models.
 
 The calls are `GET`, `POST`, `PATCH` and `DELETE` on `/api/v1/model-providers`, `POST /api/v1/model-providers/refresh` and `PUT /api/v1/model-providers/{id}/hidden-models`, audited as `model_provider.create`, `model_provider.update` and `model_provider.delete`.
-Hiding a fetched model is done in **Settings**, **Models**, and there is no command for it.
+Hiding a fetched model is done in **Settings**, **Agents and models**, and there is no command for it.
 
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 

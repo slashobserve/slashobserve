@@ -107,9 +107,9 @@ describe("Agents page", () => {
     expect(within(connected).getByText("Listening")).toBeInTheDocument()
     expect(
       within(connected).getByRole("link", {
-        name: "Manage Claude Code in Settings",
+        name: "Manage Claude Code in Preferences",
       })
-    ).toHaveAttribute("href", "/settings#connected-agents")
+    ).toHaveAttribute("href", "/preferences#connected-agents")
     await user.click(screen.getByRole("tab", { name: "Service accounts" }))
     const accounts = await screen.findByRole("grid", {
       name: "Service accounts that take runs",
@@ -320,7 +320,7 @@ describe("Agent page", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("Writes in 7 days")).toBeInTheDocument()
     expect(
-      screen.getByRole("link", { name: "Manage in Settings" })
+      screen.getByRole("link", { name: "Manage in Preferences" })
     ).toBeInTheDocument()
     await waitFor(() => {
       expect(calls("GET", "/agents/runs")[0]?.search.get("id")).toBe(grantId)

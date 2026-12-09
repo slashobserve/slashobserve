@@ -560,7 +560,7 @@ A run you stopped shows "You stopped this run." instead.
 | `run_timeout` | The run reached the server's time limit. | Try again with a narrower prompt, or continue the build. |
 | `call_timeout` | A model call took too long to answer. | Try again. |
 | `rate_limited` | The model provider is limiting requests from this server. | Wait a minute, then try again. |
-| `provider_auth` | The model provider refused the server's API key; it might have expired or been revoked. | An Admin replaces the key in **Settings**, **Models** for a provider added there, or in the server's `SLASHOBSERVE_LLM_*` environment for the server's own provider; the card says which, and names both when the run has no recorded model; an Admin also gets **Open settings** unless the key is in the environment. Then try again. |
+| `provider_auth` | The model provider refused the server's API key; it might have expired or been revoked. | An Admin replaces the key in **Settings**, **Agents and models** for a provider added there, or in the server's `SLASHOBSERVE_LLM_*` environment for the server's own provider; the card says which, and names both when the run has no recorded model; an Admin also gets **Open settings** unless the key is in the environment. Then try again. |
 | `provider_error` | The model provider answered with an error. | Try again, and ask an admin to check the provider if it keeps failing. |
 | `output_limit` | The model's answer was cut off at its output limit. | Try again and ask for fewer panels. |
 | `no_tool_call`, `no_progress` | The agent stopped making progress. | Try again and name the metric, service or table you want. |

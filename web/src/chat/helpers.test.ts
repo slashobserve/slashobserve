@@ -785,13 +785,13 @@ describe("failure texts", () => {
     expect(failureAdminLink("daily_spend_limit", true)).toEqual({
       label: "Open settings",
       to: "/settings",
-      hash: "workspace",
+      hash: "agents-and-models",
     })
     expect(failureAdminLink("daily_spend_limit", false)).toBeNull()
     expect(failureAdminLink("daily_run_limit", true)).toEqual({
       label: "Open settings",
       to: "/settings",
-      hash: "workspace",
+      hash: "agents-and-models",
     })
     expect(failureAdminLink("daily_run_limit", false)).toBeNull()
     expect(failureAdminLink(null, true)).toBeNull()
@@ -801,7 +801,11 @@ describe("failure texts", () => {
   it("links an admin to Models only when the refused key is in Settings", () => {
     expect(
       failureAdminLink("provider_auth", true, "prov-k3m2x7qa/gpt-5")
-    ).toEqual({ label: "Open settings", to: "/settings", hash: "models" })
+    ).toEqual({
+      label: "Open settings",
+      to: "/settings",
+      hash: "agents-and-models",
+    })
     expect(
       failureAdminLink("provider_auth", false, "prov-k3m2x7qa/gpt-5")
     ).toBeNull()
@@ -815,7 +819,11 @@ describe("failure texts", () => {
   })
 
   it("links an admin to Models when the run's model is unknown", () => {
-    const models = { label: "Open settings", to: "/settings", hash: "models" }
+    const models = {
+      label: "Open settings",
+      to: "/settings",
+      hash: "agents-and-models",
+    }
     expect(failureAdminLink("provider_auth", true, null)).toEqual(models)
     expect(failureAdminLink("provider_auth", true)).toEqual(models)
     expect(failureAdminLink("provider_auth", false, null)).toBeNull()
@@ -907,7 +915,7 @@ describe("failure texts", () => {
       {
         where:
           "The model provider refused the server's API key; it may have expired or been revoked.",
-        next: "Replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_* environment, then try again.",
+        next: "Replace the key in Settings > Agents and models, or the server's SLASHOBSERVE_LLM_* environment, then try again.",
       },
     ],
     [
@@ -915,7 +923,7 @@ describe("failure texts", () => {
       {
         where:
           "The model provider refused the server's API key; it may have expired or been revoked.",
-        next: "Ask an admin to replace the key in Settings > Models, or the server's SLASHOBSERVE_LLM_* environment, then try again.",
+        next: "Ask an admin to replace the key in Settings > Agents and models, or the server's SLASHOBSERVE_LLM_* environment, then try again.",
       },
     ],
     [
@@ -936,7 +944,7 @@ describe("failure texts", () => {
       {
         where:
           "The model provider refused the server's API key; it may have expired or been revoked.",
-        next: "Replace the key in Settings > Models, then try again.",
+        next: "Replace the key in Settings > Agents and models, then try again.",
       },
     ],
     [
@@ -944,7 +952,7 @@ describe("failure texts", () => {
       {
         where:
           "The model provider refused the server's API key; it may have expired or been revoked.",
-        next: "Ask an admin to replace the key in Settings > Models, then try again.",
+        next: "Ask an admin to replace the key in Settings > Agents and models, then try again.",
       },
     ],
     [

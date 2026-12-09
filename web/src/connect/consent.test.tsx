@@ -360,10 +360,9 @@ describe("Consent page", () => {
     expect(
       await screen.findByText("You have 20 connected agents.")
     ).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
-      "href",
-      "/settings#connected-agents"
-    )
+    expect(
+      screen.getByRole("link", { name: "Open Preferences" })
+    ).toHaveAttribute("href", "/preferences#connected-agents")
   })
 
   it("shows any other answer problem", async () => {

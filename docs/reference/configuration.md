@@ -380,7 +380,7 @@ All LLM settings are optional.
 Unset `SLASHOBSERVE_LLM_PROVIDER` turns the built-in agent off.
 See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 The provider these variables define is the default provider of every workspace and is not stored; the Settings page shows it read only as "Set by the server's environment".
-An Admin adds more providers to a workspace in **Settings**, **Models**, and their models are listed as `provider/model` after the server's own; see [Models and providers](../operate/models-and-providers.md).
+An Admin adds more providers to a workspace in **Settings**, **Agents and models**, and their models are listed as `provider/model` after the server's own; see [Models and providers](../operate/models-and-providers.md).
 A model name without a provider always means the provider these variables define.
 These variables set the provider, its limits and the agent's budgets:
 
@@ -505,7 +505,7 @@ When the server cannot read the limit itself, the request goes back to the queue
 A run already started is not stopped, so a day can pass the limit by what the running runs go on to cost.
 A retry or continue is a new request and is checked the same way; a run handed back after a lost lease is not checked again.
 A run with no price counts as nothing, which is why the server does not start when the value is set and the configured model has no price for every token class.
-Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`) and as **Daily spend** in the Agent card of **Settings**, **Server**.
+Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`) and as **Spent today** on the **Server provider** card of **Settings**, **Agents and models**.
 Runs of connected agents are not counted in the spend, and they bring their own limits and are not stopped.
 
 ### Details of `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`

@@ -38,7 +38,7 @@ Under the counts, "Last 7 days, everyone" shows for an Admin and "Last 7 days, y
 Each row has the agent name, its **Mode**, its status, and its writes in the last 7 days.
 The status is "Working", "Listening", "Offline, last seen" with a time, or "Never seen".
 With no connection, the page says "No connected agents yet."
-**Manage in Settings** opens the Connected agents section, where you disconnect an agent.
+**Manage in Preferences** opens Connected agents in Preferences, where you disconnect an agent.
 
 **Service accounts that take runs** lists each account with its status.
 An Admin also sees each account's runs and failures for the last 7 days, and an **API keys** link that opens the page that creates keys (`/keys`).

@@ -130,12 +130,12 @@ export function ConnectedTable({ rows, onConnect }: Props) {
 function ManageLink({ name }: { name: string }) {
   return (
     <Link
-      to="/settings"
+      to="/preferences"
       hash="connected-agents"
-      aria-label={`Manage ${name} in Settings`}
+      aria-label={`Manage ${name} in Preferences`}
       className="text-[13px] underline underline-offset-4"
     >
-      Manage in Settings
+      Manage in Preferences
     </Link>
   )
 }

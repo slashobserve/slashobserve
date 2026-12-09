@@ -94,6 +94,13 @@ const fieldIds: readonly FieldId[] = [
   "runTimeout",
 ]
 
+export type FormPart = "general" | "agents"
+
+export const partFields: Record<FormPart, readonly FieldId[]> = {
+  general: ["name", "retention"],
+  agents: ["dailySpend", "runSpend", "modelCalls", "runTimeout"],
+}
+
 const modelCallsRange = { min: 20, max: 2000 }
 const retentionDaysRange = { min: 1, max: 3650 }
 const runSpendCeiling = 10000
@@ -233,11 +240,12 @@ function fieldProblem(
 
 export function problemsOf(
   workspace: WorkspaceSettings,
-  form: Form
+  form: Form,
+  ids: readonly FieldId[] = fieldIds
 ): Partial<Record<FieldId, string>> {
   const fields = fieldsOf(workspace)
   const out: Partial<Record<FieldId, string>> = {}
-  for (const id of fieldIds) {
+  for (const id of ids) {
     if (fields[id].locked) continue
     const problem = fieldProblem(workspace, id, form[id])
     if (problem !== null) out[id] = problem
@@ -259,12 +267,13 @@ function wireValue(id: Exclude<FieldId, "name">, text: string): string | null {
 
 export function changeOf(
   workspace: WorkspaceSettings,
-  form: Form
+  form: Form,
+  ids: readonly FieldId[] = fieldIds
 ): SettingsChange | null {
   const fields = fieldsOf(workspace)
   const settings: Record<string, string | null> = {}
   let name: string | null = null
-  for (const id of fieldIds) {
+  for (const id of ids) {
     const field = fields[id]
     const text = form[id].trim()
     if (field.locked || text === field.value.trim()) continue
