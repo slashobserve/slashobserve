@@ -18,7 +18,11 @@ type PageRequest struct {
 }
 
 func PageParams(c *gin.Context, fallback int) (PageRequest, bool) {
-	limit, ok := LimitParam(c, fallback, MaxPageLimit)
+	return PageParamsUpTo(c, fallback, MaxPageLimit)
+}
+
+func PageParamsUpTo(c *gin.Context, fallback, ceiling int) (PageRequest, bool) {
+	limit, ok := LimitParam(c, fallback, ceiling)
 	if !ok {
 		return PageRequest{}, false
 	}

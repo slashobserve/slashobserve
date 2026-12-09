@@ -97,3 +97,20 @@ func TestPageEmbedsNextCursorAndTotalCountInAResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestPageParamsUpToRaisesTheLimitCeiling(t *testing.T) {
+	t.Parallel()
+	c, rec := contextFor(http.MethodGet, "/?limit=1000&offset=40", "")
+	got, ok := httpapi.PageParamsUpTo(c, 100, 1000)
+	if !ok || got != (httpapi.PageRequest{Limit: 1000, Offset: 40}) || rec.Body.Len() != 0 {
+		t.Fatalf("got %+v %v %s", got, ok, rec.Body)
+	}
+	c, rec = contextFor(http.MethodGet, "/?limit=1001", "")
+	if _, ok := httpapi.PageParamsUpTo(c, 100, 1000); ok || bodyOf(t, rec)["error"] != "limit must be an integer from 1 to 1000" {
+		t.Fatalf("limit 1001: %v %s", ok, rec.Body)
+	}
+	c, rec = contextFor(http.MethodGet, "/?cursor=abc&offset=1", "")
+	if _, ok := httpapi.PageParamsUpTo(c, 100, 1000); ok || rec.Code != http.StatusBadRequest {
+		t.Fatalf("cursor with offset: %v %d", ok, rec.Code)
+	}
+}
