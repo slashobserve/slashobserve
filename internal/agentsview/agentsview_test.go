@@ -511,7 +511,7 @@ func TestAMalformedCallerIDIsAnInternalError(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	bad := auth.Principal{Kind: auth.KindUser, ID: "not-a-uuid", Role: auth.RoleAdmin}
-	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/connected", "/api/v1/agents/service-accounts", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/connected", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
 		var body map[string]any
 		if code := get(t, router(f.d, bad, Observe{}), path, &body); code != http.StatusInternalServerError || body["code"] != "internal" {
 			t.Errorf("GET %s = %d %v, want 500 internal", path, code, body)

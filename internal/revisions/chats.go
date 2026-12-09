@@ -117,22 +117,7 @@ type ChatListing struct {
 	Total      int
 }
 
-func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, page httpapi.PageRequest) (ChatListing, error) {
-	reader, err := readerOf(by)
-	if err != nil {
-		return ChatListing{}, err
-	}
-	if f.Everyone && !reader.admin {
-		return ChatListing{}, ErrForbidden
-	}
-	afterPinned, after, ok := decodeListCursor(page.Cursor)
-	if !ok {
-		return ChatListing{}, ErrInvalidCursor
-	}
-	visible, err := s.visibleFolders(ctx, by)
-	if err != nil {
-		return ChatListing{}, err
-	}
+func chatListParams(reader chatReader, f ChatFilter, visible []pgtype.UUID, page httpapi.PageRequest, afterPinned bool, after *httpapi.TimeCursor) dbsqlc.ListChatsParams {
 	pinnedFirst := !f.Everyone
 	ownerKind, ownerID := reader.only(!f.Everyone)
 	params := dbsqlc.ListChatsParams{
@@ -154,6 +139,27 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 		params.CursorAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
+	return params
+}
+
+func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, page httpapi.PageRequest) (ChatListing, error) {
+	reader, err := readerOf(by)
+	if err != nil {
+		return ChatListing{}, err
+	}
+	if f.Everyone && !reader.admin {
+		return ChatListing{}, ErrForbidden
+	}
+	afterPinned, after, ok := decodeListCursor(page.Cursor)
+	if !ok {
+		return ChatListing{}, ErrInvalidCursor
+	}
+	visible, err := s.visibleFolders(ctx, by)
+	if err != nil {
+		return ChatListing{}, err
+	}
+	pinnedFirst := !f.Everyone
+	params := chatListParams(reader, f, visible, page, afterPinned, after)
 	rows, err := s.db.Queries().ListChats(ctx, params)
 	if err != nil {
 		return ChatListing{}, fmt.Errorf("list chats: %w", err)

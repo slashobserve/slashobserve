@@ -115,8 +115,9 @@ func TestTheChatListPagesByOffsetAndCountsWhatMatches(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada, grace := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor)
-	for _, prompt := range []string{"alpha one", "alpha two", "alpha three", "beta"} {
-		w.start(ada, map[string]any{"prompt": prompt})
+	w.failWith(w.ask(ada, "alpha one"), FailureRunTimeout)
+	for _, prompt := range []string{"alpha two", "alpha three", "beta"} {
+		w.ask(ada, prompt)
 	}
 	w.start(grace, map[string]any{"prompt": "alpha grace"})
 
