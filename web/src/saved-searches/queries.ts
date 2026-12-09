@@ -8,12 +8,45 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { savedSearchKeys, type SavedSearchListParams } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { pageOffset, type PageSize } from "@/lib/paging"
 
 export type SavedSearch = components["schemas"]["SavedSearch"]
 export type CreateSavedSearch =
   components["schemas"]["CreateSavedSearchRequest"]
 
-export const savedSearchesPage = 100
+const pickerLimit = 100
+
+function listQuery(params: SavedSearchListParams) {
+  return {
+    ...(params.kind === undefined ? {} : { kind: params.kind }),
+    ...(params.folderId === undefined ? {} : { folder_id: params.folderId }),
+  }
+}
+
+export function savedSearchesPageQuery(
+  params: SavedSearchListParams,
+  page: number,
+  pageSize: PageSize
+) {
+  return queryOptions({
+    queryKey: savedSearchKeys.page(params, page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/saved-searches", {
+          params: {
+            query: {
+              ...listQuery(params),
+              limit: pageSize,
+              offset: pageOffset(page, pageSize),
+            },
+          },
+          signal,
+        })
+        .then(unwrap),
+    staleTime: 15_000,
+    placeholderData: (previous) => previous,
+  })
+}
 
 export function savedSearchesQuery(params: SavedSearchListParams) {
   return queryOptions({
@@ -22,13 +55,7 @@ export function savedSearchesQuery(params: SavedSearchListParams) {
       api
         .GET("/saved-searches", {
           params: {
-            query: {
-              ...(params.kind === undefined ? {} : { kind: params.kind }),
-              ...(params.folderId === undefined
-                ? {}
-                : { folder_id: params.folderId }),
-              limit: savedSearchesPage,
-            },
+            query: { ...listQuery(params), limit: pickerLimit },
           },
           signal,
         })

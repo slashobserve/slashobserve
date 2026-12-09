@@ -57,6 +57,7 @@ function logsList(routes: Routes = {}) {
           savedSearch("s3", "Read only", platform, false),
         ],
         next_cursor: null,
+        total_count: 3,
       },
       ...routes,
     },
@@ -118,6 +119,7 @@ describe("Saved searches table", () => {
       "GET /saved-searches": {
         saved_searches: [savedSearch("s1", "Checkout errors")],
         next_cursor: "more",
+        total_count: 120,
       },
     })
     const grid = await savedGrid()
@@ -130,12 +132,43 @@ describe("Saved searches table", () => {
     await savedGrid()
     const listed = calls("GET", "/saved-searches")
     expect(listed[0]?.search.get("kind")).toBe("logs")
-    expect(listed[0]?.search.get("limit")).toBe("100")
+    expect(listed[0]?.search.get("limit")).toBe("50")
+    expect(listed[0]?.search.get("offset")).toBe("0")
+  })
+
+  it("pages the saved searches with the pager", async () => {
+    const everyone = Array.from({ length: 120 }, (_, index) =>
+      savedSearch(`p${index}`, `Search ${String(index).padStart(3, "0")}`)
+    )
+    const { user, calls } = logsList({
+      "GET /saved-searches": (request: { search: URLSearchParams }) => {
+        const limit = Number(request.search.get("limit"))
+        const offset = Number(request.search.get("offset"))
+        return {
+          saved_searches: everyone.slice(offset, offset + limit),
+          next_cursor: null,
+          total_count: everyone.length,
+        }
+      },
+    })
+    const grid = await savedGrid()
+    await within(grid).findByRole("link", { name: "Search 000" })
+    expect(screen.getByText(/1-50 of 120 saved searches/)).toBeInTheDocument()
+    expect(within(grid).queryByText("120 saved searches")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Page 2" }))
+    await within(grid).findByRole("link", { name: "Search 050" })
+    expect(screen.getByText(/51-100 of 120 saved searches/)).toBeInTheDocument()
+    const listed = calls("GET", "/saved-searches")
+    expect(listed.at(-1)?.search.get("offset")).toBe("50")
   })
 
   it("explains how to save a search when there are none", async () => {
     logsList({
-      "GET /saved-searches": { saved_searches: [], next_cursor: null },
+      "GET /saved-searches": {
+        saved_searches: [],
+        next_cursor: null,
+        total_count: 0,
+      },
     })
     expect(await screen.findByText("No saved searches yet")).toBeInTheDocument()
     expect(
@@ -198,6 +231,7 @@ describe("Saved search row menu", () => {
       "GET /saved-searches": {
         saved_searches: [savedSearch("s9", "Mine", mine)],
         next_cursor: null,
+        total_count: 1,
       },
       "PATCH /saved-searches/s9": savedSearch("s9", "Mine", payments),
     })

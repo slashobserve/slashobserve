@@ -5,11 +5,13 @@ import { Link } from "@tanstack/react-router"
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
+import { useButtonPaging } from "@/components/use-button-paging"
+import { offsetPageState } from "@/lib/paging"
 import { savedSearchLocation } from "@/saved-searches/links"
 import {
-  savedSearchesPage,
-  savedSearchesQuery,
+  savedSearchesPageQuery,
   type SavedSearch,
 } from "@/saved-searches/queries"
 import { SavedSearchRowMenu } from "@/saved-searches/saved-search-row-menu"
@@ -79,7 +81,8 @@ const savedSearchId = (saved: SavedSearch) => saved.id
 
 export function FolderSavedSearches({ folderId }: { folderId: string }) {
   const headingId = useId()
-  const query = useQuery(savedSearchesQuery({ folderId }))
+  const { page, pageSize, navigation } = useButtonPaging()
+  const query = useQuery(savedSearchesPageQuery({ folderId }, page, pageSize))
 
   if (query.isError) {
     return (
@@ -92,7 +95,8 @@ export function FolderSavedSearches({ folderId }: { folderId: string }) {
     )
   }
   const searches = query.data?.saved_searches ?? []
-  if (searches.length === 0) return null
+  const total = query.data?.total_count ?? 0
+  if (total === 0) return null
 
   return (
     <div className="mt-6">
@@ -104,12 +108,16 @@ export function FolderSavedSearches({ folderId }: { folderId: string }) {
         rows={searches}
         columns={columns}
         rowId={savedSearchId}
+        pager={
+          <Pager
+            state={offsetPageState({ page, pageSize, total })}
+            noun="saved searches"
+            qualifier=""
+            busy={query.isFetching}
+            navigation={navigation}
+          />
+        }
       />
-      {query.data?.next_cursor != null ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Showing the {savedSearchesPage} most recently changed saved searches.
-        </p>
-      ) : null}
     </div>
   )
 }

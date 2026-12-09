@@ -1060,10 +1060,10 @@ To someone with Edit on the search it offers **Update saved search**, which repl
 **Save search** still saves a new search.
 Someone without Edit sees only that **Save search** saves a new search, and the open one stays as it was saved.
 
-The Logs and Traces lists show the saved searches of their kind, up to the 100 most recently changed.
+The Logs and Traces lists show the saved searches of their kind, most recently changed first, 50 per page, and the pager under the list sets 50, 100 or 250.
 They are grouped under their folders the way the dashboards list is.
 Your My Dashboards comes first, then the other folders you can view, each with its access and a chevron that collapses it.
-A folder with no saved search of that kind is not listed, and a folder's header counts its searches unless the list is cut at 100.
+A folder with no saved search of that kind is not listed, and a folder's header counts its searches only when the whole list fits on one page.
 Each row's menu offers **Rename...**, **Move to folder** and **Delete...** to those with Edit on it.
 
 ### Who can save and change one

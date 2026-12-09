@@ -82,7 +82,11 @@ function explore(url: string, routes: AppRoutes = {}, principal = appAdmin) {
       "GET /datasources/es/services": services({}),
       "GET /datasources/tempo/services": services({ tempo: [] }),
       "GET /datasources/jaeger/services": services({ jaeger: ["frontend"] }),
-      "GET /saved-searches": { saved_searches: [], next_cursor: null },
+      "GET /saved-searches": {
+        saved_searches: [],
+        next_cursor: null,
+        total_count: 0,
+      },
       ...routes,
     },
   })
