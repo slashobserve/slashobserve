@@ -163,7 +163,10 @@ func countKind(refs []ContextRef, kind string) int {
 	return n
 }
 
-var errLeftOut = errors.New("a context reference the requester cannot read or that no longer exists is left out")
+var (
+	errLeftOut   = errors.New("a context reference the requester cannot read or that no longer exists is left out")
+	errNoObjects = errors.New("context references need the object registry; call ObjectsWith")
+)
 
 func (s *Service) ObjectsWith(r *objects.Registry) {
 	s.objects = r
@@ -183,9 +186,9 @@ func (s *Service) checkRef(ctx context.Context, by auth.Principal, ref ContextRe
 		return ContextRef{}, err
 	}
 	if s.objects == nil {
-		return ContextRef{}, errLeftOut
+		return ContextRef{}, errNoObjects
 	}
-	card, err := s.objects.Card(ctx, by, object, objects.MinBudget)
+	card, err := s.objects.Card(ctx, by, object, objects.MaxBudget)
 	switch {
 	case errors.Is(err, objects.ErrNotFound):
 		return ContextRef{}, errLeftOut
