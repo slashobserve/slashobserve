@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button"
 import { useInboxPanelStore } from "@/inbox/inbox-panel-store"
 import { Count } from "@/components/ui/count"
 import { useInboxCount } from "@/inbox/queries"
+import { cn } from "@/lib/utils"
 
-import { unreadBadge } from "./nav"
+import { unreadBadge, unreadLabelCap } from "./nav"
 
 function inboxBellLabel(unread: string | null): string {
   return unread === null ? "Inbox" : `Inbox, ${unread} unread`
@@ -29,12 +30,15 @@ export function InboxBell({
       aria-label={inboxBellLabel(unread)}
       aria-expanded={open}
       onClick={toggle}
-      className={className}
+      className={cn(unread !== null && "w-auto px-2", className)}
     >
-      <span className="relative grid">
-        <BellIcon aria-hidden="true" className="size-4" strokeWidth={1.8} />
-        <Count value={count ?? 0} tone="unread" placement="overlay" />
-      </span>
+      <BellIcon aria-hidden="true" className="size-4" strokeWidth={1.8} />
+      <Count
+        value={count ?? 0}
+        tone="unread"
+        cap={unreadLabelCap}
+        className="ml-1"
+      />
     </Button>
   )
 }
