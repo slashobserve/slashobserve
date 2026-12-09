@@ -10,7 +10,7 @@ export function nameParts(name: string): string[] {
   return name.split(/(?<=[._])|(?<=[a-z0-9])(?=[A-Z])/)
 }
 
-export const overlayCountCap = 99
+export const overlayCountCap = 9
 
 export function countText(
   value: number,

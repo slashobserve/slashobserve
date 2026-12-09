@@ -1,7 +1,7 @@
 import { auditDatasourceUid } from "@/audit/audit-source"
 import { logsPath } from "@/lib/links"
 import { roleAtLeast, type Role } from "@/lib/roles"
-import { countText, overlayCountCap } from "@/lib/text"
+import { countText } from "@/lib/text"
 
 export type NavPath =
   | "/"
@@ -88,9 +88,11 @@ export function subNavState(
   }
 }
 
+const unreadLabelCap = 99
+
 export function unreadBadge(count: number | null): string | null {
   if (count === null || count <= 0) return null
-  return countText(count, { cap: overlayCountCap })
+  return countText(count, { cap: unreadLabelCap })
 }
 
 export function countLabel(shown: number, more: boolean): string | null {
