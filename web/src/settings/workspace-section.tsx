@@ -32,12 +32,12 @@ import {
   useSaveWorkspaceSettings,
   workspaceSettingsProblems,
   workspaceSettingsQuery,
+  partFields,
   type FieldId,
   type Form,
+  type FormPart,
   type WorkspaceSettings,
 } from "./workspace-settings"
-
-type FormPart = "general" | "agents"
 
 const partCard: Record<FormPart, { title: string; hint: string }> = {
   general: { title: "Workspace", hint: "Name and retention." },
@@ -113,8 +113,8 @@ function SettingsForm({
   const saved = formOf(workspace)
   const form = draft ?? saved
   const fields = fieldsOf(workspace)
-  const problems = problemsOf(workspace, form)
-  const change = changeOf(workspace, form)
+  const problems = problemsOf(workspace, form, partFields[part])
+  const change = changeOf(workspace, form, partFields[part])
   const blocked = Object.keys(problems).length > 0
 
   function edit(id: FieldId, value: string) {

@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { loadProblemText } from "@/api/errors"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -230,7 +231,18 @@ function EnvironmentCard({
 }
 
 function AgentRows() {
-  const agent = useAgentInfo().data
+  const query = useAgentInfo()
+  const agent = query.data
+  if (query.isError && agent === undefined) {
+    return (
+      <SettingsProblem
+        title="Could not load the agent settings"
+        detail={loadProblemText(query.error)}
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    )
+  }
   const spend = agent === undefined ? null : dailySpendText(agent)
   return (
     <>

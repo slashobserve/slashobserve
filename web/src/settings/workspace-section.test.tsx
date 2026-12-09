@@ -5,7 +5,7 @@ import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
-import type { SettingEntry } from "./workspace-settings"
+import { workspaceSettingsQuery, type SettingEntry } from "./workspace-settings"
 
 function entry(
   key: SettingEntry["key"],
@@ -204,6 +204,64 @@ describe("Workspace settings", () => {
       )
     ).toBeInTheDocument()
     expect(spend).toHaveValue("3")
+  })
+
+  it("saves General when a hidden agent limit is over the install Admin's cap", async () => {
+    const { user, calls } = open(
+      {
+        "GET /workspace/settings": {
+          ...acme,
+          limits: { ...acme.limits, daily_spend_usd: 40 },
+        },
+        "PATCH /workspace": { ...acme, name: "Acme prod" },
+      },
+      "general"
+    )
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.type(name, "Acme prod")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => expect(calls("PATCH", "/workspace")).toHaveLength(1))
+    expect(calls("PATCH", "/workspace/settings")).toHaveLength(0)
+  })
+
+  it("never sends the name from the agent limits after someone renames the workspace", async () => {
+    const { user, calls, queryClient } = open({
+      "PATCH /workspace/settings": acme,
+    })
+    const spend = await screen.findByLabelText("Spend a day")
+    await user.clear(spend)
+    await user.type(spend, "75")
+    queryClient.setQueryData(workspaceSettingsQuery().queryKey, {
+      ...acme,
+      name: "Acme prod",
+    })
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() =>
+      expect(calls("PATCH", "/workspace/settings")).toHaveLength(1)
+    )
+    expect(calls("PATCH", "/workspace")).toHaveLength(0)
+  })
+
+  it("renames only after the settings were saved", async () => {
+    const { user, calls } = open(
+      {
+        "PATCH /workspace": { ...acme, name: "Acme prod" },
+        "PATCH /workspace/settings": problem(422, "over_limit", "Above"),
+      },
+      "general"
+    )
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.type(name, "Acme prod")
+    const retention = screen.getByLabelText("Activity log")
+    await user.clear(retention)
+    await user.type(retention, "30")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await screen.findByText(
+      "The daily spend is above the limit set for this workspace."
+    )
+    expect(calls("PATCH", "/workspace")).toHaveLength(0)
   })
 
   it("says when the settings cannot be loaded", async () => {

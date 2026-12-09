@@ -152,6 +152,17 @@ describe("Settings page", () => {
       ).toHaveAttribute("href", "/keys")
     })
 
+    it("says when the agent settings cannot be loaded", async () => {
+      settings("/settings#agents-and-models", {
+        "GET /model-providers": environment,
+        "GET /agent": problem(500, "internal", "Down"),
+        "GET /grants": { grants: [], next_cursor: null },
+      })
+      expect(
+        await screen.findByText("Could not load the agent settings")
+      ).toBeInTheDocument()
+    })
+
     it("names the environment variable when it sets the daily limit", async () => {
       settings("/settings#agents-and-models", {
         "GET /model-providers": modelProviders,
