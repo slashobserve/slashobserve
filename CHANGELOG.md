@@ -44,6 +44,14 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - Time ranges read as "in the last hour" in empty results, and JSON errors give their line and column.
 - The import report's tabs wrap on a narrow screen, its status labels line up, and a failed preview hides the cards that have nothing to act on.
 - Audit facets say how many events the top 8 leave out, and the signed-in person shows as online on the People page.
+- A cut table header shows its full text on hover.
+- A log field name that wraps keeps the same gap before the next field.
+- The trace page keeps the datasource crumb whole, and a cut crumb shows its full text on hover.
+- The datasources table shows each status on one line, so an unavailable row is no taller than a healthy one.
+- The repair queue clamps long dashboard and folder names to two lines.
+- The dashboards list shows the dashboard count once.
+- Every row in trace compare has a Filter button, disabled with a reason where the source cannot filter on that attribute.
+- Table rows no longer change height just after they first appear.
 
 ## [0.1.7] - 2026-12-07
 
