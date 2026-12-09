@@ -9,10 +9,16 @@ import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { TruncatedText } from "@/components/data-grid/truncated-text"
 import { useWidth } from "@/components/data-grid/use-width"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Pager } from "@/components/pager"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   defaultPageSize,
   offsetPageState,
@@ -29,6 +35,7 @@ import {
   exploreTargets,
   rowLabel,
   sourceLabel,
+  statusExplanation,
   statusOf,
   typeLabel,
   usageLabel,
@@ -183,26 +190,20 @@ function DatasourceGrid({
       header: "Status",
       status: true,
       minWidth: 240,
-      flex: 2,
+      flex: 4,
       autoHeight: true,
       cell: (datasource) => {
         const { tone, text, advice } = statusOf(datasource)
+        const explanation = statusExplanation(datasource.detail, advice)
         return (
-          <div className="flex flex-col gap-0.5 py-2">
-            <div className="flex">
-              <StatusLabel tone={tone} title={text}>
-                <span className="max-w-[360px] wrap-anywhere">{text}</span>
+          <div className="flex min-w-0 flex-col gap-0.5 py-2">
+            <div className="flex min-w-0">
+              <StatusLabel tone={tone}>
+                <TruncatedText>{text}</TruncatedText>
               </StatusLabel>
             </div>
-            {datasource.detail ? (
-              <span className="pl-[19px] text-xs text-muted-foreground">
-                {datasource.detail}
-              </span>
-            ) : null}
-            {advice === undefined ? null : (
-              <span className="pl-[19px] text-xs text-muted-foreground">
-                {advice}
-              </span>
+            {explanation === "" ? null : (
+              <StatusExplanation text={explanation} />
             )}
           </div>
         )
@@ -280,6 +281,24 @@ function DatasourceGrid({
       rowAttributes={(datasource) => ({ "data-uid": datasource.uid })}
       pager={pager}
     />
+  )
+}
+
+function StatusExplanation({ text }: { text: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            className="line-clamp-2 rounded-control pl-[19px] text-xs wrap-anywhere text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring narrow:line-clamp-none"
+          />
+        }
+      >
+        {text}
+      </TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
   )
 }
 

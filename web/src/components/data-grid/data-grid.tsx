@@ -169,7 +169,7 @@ function SortHeader({
         )}
       >
         {headerCell === undefined ? (
-          <span className="truncate">{displayName}</span>
+          <TruncatedText>{displayName}</TruncatedText>
         ) : (
           headerCell()
         )}
@@ -183,14 +183,14 @@ function SortHeader({
       tabIndex={-1}
       onClick={onSort}
       className={cn(
-        "flex h-full w-full items-center gap-1 text-left hover:text-foreground",
+        "flex h-full w-full min-w-0 items-center gap-1 text-left hover:text-foreground",
         align === "right" && "flex-row-reverse text-right",
         direction !== null && "text-foreground"
       )}
     >
-      {headerCell?.() ?? displayName}
+      {headerCell?.() ?? <TruncatedText>{displayName}</TruncatedText>}
       {direction !== null ? (
-        <Arrow className="size-3" aria-hidden="true" />
+        <Arrow className="size-3 shrink-0" aria-hidden="true" />
       ) : null}
     </button>
   )

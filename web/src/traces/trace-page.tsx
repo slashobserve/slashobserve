@@ -227,7 +227,7 @@ function TraceHeader({
           <>
             <Link
               {...tracesLink(datasource.uid)}
-              className="min-w-0 truncate rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="max-w-[40%] shrink-0 truncate rounded-control text-muted-foreground no-underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               {datasource.name}
             </Link>

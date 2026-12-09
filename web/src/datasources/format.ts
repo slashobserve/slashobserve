@@ -104,3 +104,15 @@ export function statusOf(datasource: DatasourceStatus): {
     advice: failureAdvice(datasource.failure_kind),
   }
 }
+
+const closingPunctuation = /[.!?]$/
+
+export function statusExplanation(
+  detail: string | undefined,
+  advice: string | undefined
+): string {
+  return [detail, advice]
+    .filter((part): part is string => part !== undefined && part !== "")
+    .map((part) => (closingPunctuation.test(part) ? part : `${part}.`))
+    .join(" ")
+}

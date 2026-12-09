@@ -30,6 +30,7 @@ import {
   failureAdvice,
   rowLabel,
   sourceLabel,
+  statusExplanation,
   statusOf,
   typeLabel,
   usageLabel,
@@ -1064,5 +1065,24 @@ describe("MCP sources", () => {
       ])
     ).toBe(false)
     expect(hasReadOnlyToApprove([tool()])).toBe(true)
+  })
+})
+
+describe("statusExplanation", () => {
+  it("closes a detail that has no punctuation before the advice", () => {
+    expect(
+      statusExplanation("The server refused the secret", "Check the token.")
+    ).toBe("The server refused the secret. Check the token.")
+  })
+
+  it("keeps a detail that already ends a sentence", () => {
+    expect(statusExplanation("The server is down.", "Try later.")).toBe(
+      "The server is down. Try later."
+    )
+  })
+
+  it("is empty when there is neither", () => {
+    expect(statusExplanation(undefined, undefined)).toBe("")
+    expect(statusExplanation("", undefined)).toBe("")
   })
 })

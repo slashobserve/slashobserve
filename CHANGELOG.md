@@ -48,6 +48,14 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - The composer's chip row is one 24px height: the **On** and run-kind selects no longer stand 4px taller than the **To** and **Visible to** chips.
 - On Home the section headings and suggestion rows start on the same left edge as the title and scope controls, and a row's hover fill reaches past that edge instead of pushing its text in.
 - On a phone the rows-per-page select under a table and the sort select in the logs results are 44px high, and a dashboard's variable selects are the same 28px as its text and interval variables.
+- A cut table header shows its full text on hover.
+- A log field name that wraps keeps the same gap before the next field.
+- The trace page keeps the datasource crumb whole, and a cut crumb shows its full text on hover.
+- The datasources table shows each status on one line, and a failure's detail and advice clamp to two lines, with the full text on hover or focus and in full on a phone.
+- The repair queue clamps long dashboard and folder names to two lines.
+- The dashboards list shows the dashboard count once.
+- Every row in trace compare has a Filter button, disabled with a reason where the source cannot filter on that attribute.
+- Table rows no longer change height just after they first appear.
 
 ## [0.1.7] - 2026-12-07
 

@@ -4,6 +4,7 @@ import { Fragment, useId, useMemo, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { TruncatedText } from "@/components/data-grid/truncated-text"
+import { useDisabledReason } from "@/components/ui/disabled-reason"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { DatasourceStatus } from "@/datasources/queries"
 import { cn } from "@/lib/utils"
@@ -27,6 +28,8 @@ import type { TraceRow } from "./trace-rows"
 
 const skeletonRows = [0, 1, 2]
 const heading = "What is different about the selected traces"
+const unfilterableReason =
+  "This source cannot narrow the search by this attribute."
 
 function ShareBar({ share, className }: { share: number; className: string }) {
   return (
@@ -64,6 +67,7 @@ function DifferenceRow({
   filter: Partial<TraceSearch> | null
   onFilter: (next: Partial<TraceSearch>) => void
 }) {
+  const reason = useDisabledReason(filter === null ? unfilterableReason : null)
   return (
     <li className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)_52px] items-center gap-x-3 border-t border-border py-[7px]">
       <div className="flex min-w-0 flex-col font-mono text-xs">
@@ -98,7 +102,22 @@ function DifferenceRow({
         >
           Filter
         </Button>
-      ) : null}
+      ) : (
+        <span title={reason.props.title} className="inline-flex">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled
+            focusableWhenDisabled
+            aria-describedby={reason.props["aria-describedby"]}
+            aria-label={`Filter the search to ${attributeKey(difference.attribute)} = ${difference.value}`}
+          >
+            Filter
+          </Button>
+          <span className="sr-only">{reason.hint}</span>
+        </span>
+      )}
     </li>
   )
 }

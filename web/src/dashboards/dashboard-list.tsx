@@ -510,7 +510,7 @@ export function DashboardList({
     : query.isPlaceholderData || !ready
       ? undefined
       : folderLocked || flat
-        ? dashboardCountText(total)
+        ? undefined
         : listSummary(total, pageSize, sections?.length ?? 0)
 
   const offerImported =
