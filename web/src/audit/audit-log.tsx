@@ -241,6 +241,7 @@ export function AuditLog({
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Audit log"
+        about="Every sign-in, read and change on this server, with who did it and through which tool. Only Admins see this page."
         actions={
           <>
             <TimeRangeControl

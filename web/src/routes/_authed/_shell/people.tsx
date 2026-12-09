@@ -21,7 +21,11 @@ function PeoplePage() {
   useDocumentTitle("People - SlashObserve")
   return (
     <RoleGate min="admin">
-      <PageHeader title="People" actions={<InviteButton />} />
+      <PageHeader
+        title="People"
+        about="Your identity provider still decides who can sign in. An invite only sets the role for a first sign-in."
+        actions={<InviteButton />}
+      />
       <div className="mb-4">
         <SignInBanner
           action={

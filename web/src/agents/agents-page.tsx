@@ -103,6 +103,7 @@ export function AgentsPage({
     <>
       <PageHeader
         title="Agent Studio"
+        about="Each saved agent acts as its owner and reads only what its owner can."
         actions={
           tab === "saved" ? (
             <NewAgentLink />

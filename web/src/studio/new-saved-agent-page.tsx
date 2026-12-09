@@ -87,7 +87,10 @@ export function NewSavedAgentPage() {
   return (
     <>
       <div hidden={mode !== "describe"}>
-        <PageHeader title="New agent" />
+        <PageHeader
+          title="New agent"
+          about="You get a draft and a backtest to check. Nothing runs until you press Run now."
+        />
         <div className="mb-4">{toggle}</div>
         <DescribePanel session={session} examples onEdit={editInManual} />
       </div>
