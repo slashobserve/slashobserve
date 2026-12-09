@@ -353,6 +353,18 @@ describe("Saved agent form", () => {
     })
   })
 
+  it("names the page once in the top row in either mode", async () => {
+    const { user } = app("/agents/new")
+    const breadcrumb = await screen.findByRole("navigation", {
+      name: "Breadcrumb",
+    })
+    const titles = () =>
+      breadcrumb.querySelectorAll("[data-slot=top-row-title] [aria-current]")
+    await waitFor(() => expect(titles()).toHaveLength(1))
+    await openManual(user)
+    expect(titles()).toHaveLength(1)
+  })
+
   it("refuses a run budget above the month's", async () => {
     const { user, calls } = app("/agents/new")
     await openManual(user)
