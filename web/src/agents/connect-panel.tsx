@@ -11,7 +11,7 @@ import { CodeSnippet } from "@/service-accounts/code-snippet"
 import { SidePanel } from "@/shell/side-panel"
 
 import { connectClients, isNewConnection } from "./connect-clients"
-import { agentsQuery, type AgentsOverview } from "./queries"
+import { connectedQuery, type ConnectedRow } from "./queries"
 
 type Props = {
   onClose: () => void
@@ -20,8 +20,8 @@ type Props = {
 
 const pollMs = 5000
 
-function grantIds(overview: AgentsOverview | undefined): string[] | undefined {
-  return overview?.connected.map((row) => row.grant_id)
+function grantIds(rows: readonly ConnectedRow[] | undefined) {
+  return rows?.map((row) => row.grant_id)
 }
 
 export function ConnectPanel({ onClose, trigger }: Props) {
@@ -29,7 +29,7 @@ export function ConnectPanel({ onClose, trigger }: Props) {
   const instance = useQuery(instanceQuery())
   const [baseline, setBaseline] = useState<string[] | null>(null)
   const agents = useQuery({
-    ...agentsQuery(),
+    ...connectedQuery(),
     refetchInterval: (query) => {
       const ids = grantIds(query.state.data)
       return baseline !== null &&
@@ -48,7 +48,7 @@ export function ConnectPanel({ onClose, trigger }: Props) {
   const added =
     addedId === null
       ? undefined
-      : agents.data?.connected.find((row) => row.grant_id === addedId)
+      : agents.data?.find((row) => row.grant_id === addedId)
 
   return (
     <SidePanel

@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useActivityStore } from "@/activity/activity-store"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
+import { pageOf } from "@/test/paged"
 import { problem, serveApi, type Routes } from "@/test/api-routes"
 import { renderAuthed } from "@/test/authed-render"
 import { testQueryClient } from "@/test/render"
@@ -451,10 +452,10 @@ describe("thread requests", () => {
       "POST /threads/t1/reopen": problem(500, "internal"),
       "POST /threads/t1/read": null,
       "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {
+      "GET /agents/connected": fixture(componentSchemas.AgentConnectedList, {
         connected: [{ grant_id: "g1", client_name: "Cursor" }],
-        service_accounts: [],
       }),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
     })
     await waitFor(() => expect(result.current.threads.threads).toHaveLength(2))
     expect(result.current.threads.canComment).toBe(true)

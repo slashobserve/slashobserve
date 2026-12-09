@@ -511,6 +511,10 @@ paths:
     $ref: "./paths/grants.yaml#/grants-id"
   /agents:
     $ref: "./paths/agents.yaml#/agents"
+  /agents/connected:
+    $ref: "./paths/agents.yaml#/agents-connected"
+  /agents/service-accounts:
+    $ref: "./paths/agents.yaml#/agents-service-accounts"
   /agents/runs:
     $ref: "./paths/agents.yaml#/agent-runs"
   /agents/working:
@@ -1452,7 +1456,7 @@ components:
     AgentsOverview:
       type: object
       additionalProperties: false
-      required: [observe_agent, connected, service_accounts]
+      required: [observe_agent]
       properties:
         observe_agent:
           type: object
@@ -1475,9 +1479,14 @@ components:
               enum: [workspace, you]
             last_7_days:
               $ref: "#/components/schemas/AgentRunStats"
+    AgentConnectedList:
+      type: object
+      additionalProperties: false
+      required: [connected, next_cursor, total_count]
+      properties:
         connected:
           type: array
-          maxItems: 100
+          maxItems: 250
           items:
             type: object
             additionalProperties: false
@@ -1510,9 +1519,18 @@ components:
                 type: integer
               last_7_days:
                 $ref: "#/components/schemas/AgentRunStats"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    AgentServiceAccountList:
+      type: object
+      additionalProperties: false
+      required: [service_accounts, next_cursor, total_count]
+      properties:
         service_accounts:
           type: array
-          maxItems: 100
+          maxItems: 250
           items:
             type: object
             additionalProperties: false
@@ -1539,6 +1557,10 @@ components:
                 allOf:
                   - $ref: "#/components/schemas/AgentRunStats"
                 description: Null unless the caller is an Admin.
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     UpdatePersonRequest:
       type: object
       additionalProperties: false

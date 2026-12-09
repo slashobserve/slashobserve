@@ -9,6 +9,7 @@ import { useCanvasTool } from "@/dashboards/canvas-tools"
 import type { Anchor } from "@/panels/anchors"
 import { createAnchorLayoutStore } from "@/panels/anchor-layout"
 import { fixture } from "@/test/api-fixtures"
+import { pageOf } from "@/test/paged"
 import { serveApi, type Routes } from "@/test/api-routes"
 import { me, renderAuthed } from "@/test/authed-render"
 
@@ -76,10 +77,8 @@ function threadPage(
 
 const baseRoutes: Routes = {
   "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
-  "GET /agents": fixture(componentSchemas.AgentsOverview, {
-    connected: [],
-    service_accounts: [],
-  }),
+  "GET /agents/connected": pageOf("connected", []),
+  "GET /agents/service-accounts": pageOf("service_accounts", []),
   "GET /threads/mentionable": { more: false, people: [] },
   "GET /observe": { requests: [], next_cursor: null, summary: null },
 }

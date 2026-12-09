@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { Toaster } from "@/components/ui/sonner"
 import { fixture } from "@/test/api-fixtures"
+import { pageOf } from "@/test/paged"
 import {
   editor,
   failing,
@@ -747,7 +748,8 @@ describe("the one-line composer", () => {
   it("comments for everyone and flips to asking the agent", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
       "POST /threads": threadSent(),
     })
     const onSent = vi.fn()
@@ -778,7 +780,8 @@ describe("the one-line composer", () => {
   it("sends an @observe mention to the agent as a reference, and sends none to everyone", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
       "POST /threads": threadSent({ to: "agent", run: true }),
     })
     const { user } = await renderSignedIn(
@@ -795,7 +798,8 @@ describe("the one-line composer", () => {
   it("shows the agent's run once a reply asks it", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
       "POST /threads/t1/messages": threadSent({ to: "agent", run: true }),
     })
     const { user } = await renderSignedIn(
@@ -834,7 +838,8 @@ describe("the one-line composer", () => {
   ])("explains a message that was not sent %#", async (answer, text) => {
     fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
       "POST /threads": answer,
     })
     const { user } = await renderSignedIn(
@@ -848,7 +853,8 @@ describe("the one-line composer", () => {
   it("asks for a second send when a replayed message had other text", async () => {
     fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
       "POST /threads": (request: { body: unknown }) =>
         JSON.stringify(request.body).includes("there")
           ? threadSent({ replayed: true })
@@ -870,7 +876,8 @@ describe("the one-line composer", () => {
   it("blocks sending to the agent while the layout is edited", async () => {
     fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
     })
     const { user } = await renderSignedIn(
       <Harness
@@ -893,7 +900,8 @@ describe("the one-line composer", () => {
   it("refuses a message naming two agents", async () => {
     fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
     })
     await renderSignedIn(
       <Harness
@@ -931,7 +939,8 @@ describe("the one-line composer", () => {
   it("explains why it cannot be used", async () => {
     fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
     })
     await renderSignedIn(
       <Harness
@@ -962,7 +971,8 @@ describe("both sizes", () => {
   ])("lays out the %s size", async (size, place) => {
     fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
     })
     await renderSignedIn(
       <Harness place={place} subject={dashboard} size={size} />
@@ -979,7 +989,10 @@ describe("both sizes", () => {
   })
 
   it("turns the send button teal once there is text", async () => {
-    fakeApi({ "GET /agents": fixture(componentSchemas.AgentsOverview, {}) })
+    fakeApi({
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
+    })
     const { user } = await renderSignedIn(
       <Harness place={threadPlace(null)} subject={dashboard} size="line" />
     )
@@ -1007,7 +1020,8 @@ describe("both sizes", () => {
     async (size) => {
       fakeApi({
         "GET /agent": agentOn,
-        "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+        "GET /agents/connected": pageOf("connected", []),
+        "GET /agents/service-accounts": pageOf("service_accounts", []),
         "GET /observe/r1": running,
       })
       const { user } = await renderSignedIn(
@@ -1042,7 +1056,8 @@ describe("both sizes", () => {
     async (size) => {
       fakeApi({
         "GET /agent": agentOn,
-        "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+        "GET /agents/connected": pageOf("connected", []),
+        "GET /agents/service-accounts": pageOf("service_accounts", []),
         "GET /observe/r1": {
           request: { ...running.request, can_cancel: false },
         },
@@ -1274,7 +1289,8 @@ describe("tokens", () => {
   it("sends no context with a comment to the team", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
       "POST /threads": threadSent(),
     })
     const { user } = await renderSignedIn(

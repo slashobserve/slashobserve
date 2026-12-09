@@ -591,6 +591,14 @@ export const inboxKeys = {
 export const agentKeys = {
   all: ["agents"] as const,
   list: () => ["agents", "list"] as const,
+  connected: () => ["agents", "connected"] as const,
+  connectedPage: (page: number, pageSize: number) =>
+    ["agents", "connected", "page", page, pageSize] as const,
+  connectedEvery: () => ["agents", "connected", "every"] as const,
+  serviceAccounts: () => ["agents", "service-accounts"] as const,
+  serviceAccountsPage: (page: number, pageSize: number) =>
+    ["agents", "service-accounts", "page", page, pageSize] as const,
+  serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
 }
 
 export const savedAgentKeys = {

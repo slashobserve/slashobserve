@@ -5,6 +5,7 @@ import { agentKeys } from "@/api/keys"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { must } from "@/test/must"
+import { pageOf } from "@/test/paged"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
 const grantId = "0a1b2c3d-0000-4000-8000-0000000000a1"
@@ -26,6 +27,9 @@ const overview = fixture(componentSchemas.AgentsOverview, {
     scope: "workspace",
     last_7_days: stats,
   },
+})
+
+const connectedList = fixture(componentSchemas.AgentConnectedList, {
   connected: [
     {
       grant_id: grantId,
@@ -36,6 +40,10 @@ const overview = fixture(componentSchemas.AgentsOverview, {
       last_7_days: stats,
     },
   ],
+  total_count: 1,
+})
+
+const accountsList = fixture(componentSchemas.AgentServiceAccountList, {
   service_accounts: [
     {
       id: accountId,
@@ -45,6 +53,7 @@ const overview = fixture(componentSchemas.AgentsOverview, {
       last_7_days: stats,
     },
   ],
+  total_count: 1,
 })
 
 function run(id: string, title: string, openable = true) {
@@ -69,6 +78,8 @@ function agentsApp(
     principal: role,
     routes: {
       "GET /agents": overview,
+      "GET /agents/connected": connectedList,
+      "GET /agents/service-accounts": accountsList,
       "GET /instance": fixture(componentSchemas.Instance, {
         mcp_url: "https://observe.example.com/mcp",
       }),
@@ -135,9 +146,9 @@ describe("Agents page", () => {
             enabled: false,
             model: null,
           },
-          connected: [],
-          service_accounts: [],
         },
+        "GET /agents/connected": pageOf("connected", []),
+        "GET /agents/service-accounts": pageOf("service_accounts", []),
       },
       asRole("viewer")
     )
@@ -176,8 +187,54 @@ describe("Agents page", () => {
       })
     })
     await waitFor(() => {
-      expect(calls("GET", "/agents").length).toBeGreaterThan(1)
+      expect(calls("GET", "/agents/connected").length).toBeGreaterThan(1)
     })
+  })
+
+  it("pages the connected agents and the service accounts by offset", async () => {
+    const { user, calls } = agentsApp("/agents?tab=connected", {
+      "GET /agents/connected": (request: { search: URLSearchParams }) => ({
+        ...connectedList,
+        total_count: 120,
+        connected: [
+          {
+            ...must(connectedList.connected[0]),
+            client_name:
+              request.search.get("offset") === "0"
+                ? "First agent"
+                : "Next agent",
+          },
+        ],
+      }),
+      "GET /agents/service-accounts": (request: {
+        search: URLSearchParams
+      }) => ({
+        ...accountsList,
+        total_count: 120,
+        service_accounts: [
+          {
+            ...must(accountsList.service_accounts[0]),
+            name:
+              request.search.get("offset") === "0" ? "first-bot" : "next-bot",
+          },
+        ],
+      }),
+    })
+    expect(await screen.findByText("First agent")).toBeInTheDocument()
+    expect(screen.getByText("1-50 of 120 connected agents")).toBeInTheDocument()
+    expect(calls("GET", "/agents/connected")[0]?.search.get("limit")).toBe("50")
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(await screen.findByText("Next agent")).toBeInTheDocument()
+    expect(
+      screen.getByText("51-100 of 120 connected agents")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "Service accounts" }))
+    expect(await screen.findByText("first-bot")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(await screen.findByText("next-bot")).toBeInTheDocument()
+    expect(
+      screen.getByText("51-100 of 120 service accounts")
+    ).toBeInTheDocument()
   })
 
   it("tells a service account the page is for people", async () => {
@@ -226,7 +283,7 @@ describe("Agents page", () => {
 
   it("opens the connect panel from the empty connected list", async () => {
     const { user, router } = agentsApp("/agents?tab=connected", {
-      "GET /agents": { ...overview, connected: [] },
+      "GET /agents/connected": pageOf("connected", []),
     })
     await screen.findByText("No connected agents yet.")
     const buttons = screen.getAllByRole("button", { name: "Connect an agent" })
@@ -249,17 +306,21 @@ describe("Agents page", () => {
   })
 
   it("names a client as soon as it connects", async () => {
-    let connected = overview.connected
+    let connected = connectedList.connected
     const { user, router, queryClient } = agentsApp("/agents?connect=1", {
-      "GET /agents": () => ({ ...overview, connected }),
+      "GET /agents/connected": () => ({ ...connectedList, connected }),
     })
     const panel = await screen.findByRole("complementary", {
       name: "Connect an agent",
     })
     await within(panel).findByText("Waiting for Claude Code to connect")
     connected = [
-      ...overview.connected,
-      { ...must(overview.connected[0]), grant_id: "g2", client_name: "Cursor" },
+      ...connectedList.connected,
+      {
+        ...must(connectedList.connected[0]),
+        grant_id: "g2",
+        client_name: "Cursor",
+      },
     ]
     await act(() => queryClient.invalidateQueries({ queryKey: agentKeys.all }))
     expect(

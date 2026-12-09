@@ -49,7 +49,7 @@ export function useDeleteServiceAccount() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: serviceAccountKeys.all }),
         queryClient.invalidateQueries({
-          queryKey: agentKeys.list(),
+          queryKey: agentKeys.serviceAccounts(),
         }),
       ]),
   })

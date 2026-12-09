@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 
-import { agentsQuery } from "@/agents/queries"
+import { connectedQuery, runTakingAccountsQuery } from "@/agents/queries"
 import { useAgentInfo } from "@/observe/queries"
 
 import { observeAgent, type MentionAgent } from "./mentions"
@@ -32,10 +32,11 @@ export function mentionableAgents(input: {
 
 export function useMentionableAgents(enabled = true): MentionAgent[] {
   const info = useAgentInfo()
-  const agents = useQuery({ ...agentsQuery(), enabled })
+  const grants = useQuery({ ...connectedQuery(), enabled })
+  const accounts = useQuery({ ...runTakingAccountsQuery(), enabled })
   const available = info.data?.available === true
-  const connected = agents.data?.connected
-  const serviceAccounts = agents.data?.service_accounts
+  const connected = grants.data
+  const serviceAccounts = accounts.data
   return useMemo(
     () =>
       mentionableAgents({

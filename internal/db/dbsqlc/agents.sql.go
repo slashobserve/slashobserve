@@ -75,8 +75,14 @@ LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
 WHERE g.user_id = $1
   AND oauth_grant_live(g)
 ORDER BY g.created_at DESC, g.id DESC
-LIMIT 100
+LIMIT $3::int OFFSET $2::int
 `
+
+type ConnectedGrantsOfParams struct {
+	UserID    pgtype.UUID
+	RowOffset int32
+	Lim       pgtype.Int4
+}
 
 type ConnectedGrantsOfRow struct {
 	ID            pgtype.UUID
@@ -89,8 +95,8 @@ type ConnectedGrantsOfRow struct {
 	CheckedAt     pgtype.Timestamptz
 }
 
-func (q *Queries) ConnectedGrantsOf(ctx context.Context, userID pgtype.UUID) ([]ConnectedGrantsOfRow, error) {
-	rows, err := q.db.Query(ctx, connectedGrantsOf, userID)
+func (q *Queries) ConnectedGrantsOf(ctx context.Context, arg ConnectedGrantsOfParams) ([]ConnectedGrantsOfRow, error) {
+	rows, err := q.db.Query(ctx, connectedGrantsOf, arg.UserID, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +122,17 @@ func (q *Queries) ConnectedGrantsOf(ctx context.Context, userID pgtype.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const countRunTakingServiceAccounts = `-- name: CountRunTakingServiceAccounts :one
+SELECT count(*) FROM service_accounts WHERE takes_runs
+`
+
+func (q *Queries) CountRunTakingServiceAccounts(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countRunTakingServiceAccounts)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const grantOwnedBy = `-- name: GrantOwnedBy :one
@@ -383,8 +400,13 @@ FROM service_accounts s
 LEFT JOIN agent_workers w ON w.id = 'service_account:' || s.id::text
 WHERE s.takes_runs
 ORDER BY s.name, s.id
-LIMIT 100
+LIMIT $2::int OFFSET $1::int
 `
+
+type RunTakingServiceAccountsParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
 
 type RunTakingServiceAccountsRow struct {
 	ID            pgtype.UUID
@@ -394,8 +416,8 @@ type RunTakingServiceAccountsRow struct {
 	CheckedAt     pgtype.Timestamptz
 }
 
-func (q *Queries) RunTakingServiceAccounts(ctx context.Context) ([]RunTakingServiceAccountsRow, error) {
-	rows, err := q.db.Query(ctx, runTakingServiceAccounts)
+func (q *Queries) RunTakingServiceAccounts(ctx context.Context, arg RunTakingServiceAccountsParams) ([]RunTakingServiceAccountsRow, error) {
+	rows, err := q.db.Query(ctx, runTakingServiceAccounts, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

@@ -30,7 +30,7 @@ LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
 WHERE g.user_id = @user_id
   AND oauth_grant_live(g)
 ORDER BY g.created_at DESC, g.id DESC
-LIMIT 100;
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 
 -- name: RunTakingServiceAccounts :many
 SELECT s.id, s.name,
@@ -44,7 +44,10 @@ FROM service_accounts s
 LEFT JOIN agent_workers w ON w.id = 'service_account:' || s.id::text
 WHERE s.takes_runs
 ORDER BY s.name, s.id
-LIMIT 100;
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountRunTakingServiceAccounts :one
+SELECT count(*) FROM service_accounts WHERE takes_runs;
 
 -- name: ListAgentRuns :many
 SELECT r.id, r.intent, r.investigation, r.title, r.prompt, r.state, r.result_kind, r.failure_code,

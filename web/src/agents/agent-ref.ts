@@ -45,19 +45,29 @@ export function parseAgentRef(text: string): AgentRef | null {
   return null
 }
 
+export type AgentSources = {
+  observe?: AgentsOverview["observe_agent"] | undefined
+  connected?: readonly ConnectedRow[] | undefined
+  serviceAccounts?: readonly ServiceAccountRow[] | undefined
+}
+
 export function findAgent(
-  overview: AgentsOverview,
-  ref: AgentRef
-): FoundAgent | null {
+  ref: AgentRef,
+  sources: AgentSources
+): FoundAgent | null | undefined {
   switch (ref.kind) {
     case "observe":
-      return { kind: "observe", row: overview.observe_agent }
+      return sources.observe === undefined
+        ? undefined
+        : { kind: "observe", row: sources.observe }
     case "grant": {
-      const row = overview.connected.find((item) => item.grant_id === ref.id)
+      if (sources.connected === undefined) return undefined
+      const row = sources.connected.find((item) => item.grant_id === ref.id)
       return row === undefined ? null : { kind: "grant", row }
     }
     case "service_account": {
-      const row = overview.service_accounts.find((item) => item.id === ref.id)
+      if (sources.serviceAccounts === undefined) return undefined
+      const row = sources.serviceAccounts.find((item) => item.id === ref.id)
       return row === undefined ? null : { kind: "service_account", row }
     }
   }

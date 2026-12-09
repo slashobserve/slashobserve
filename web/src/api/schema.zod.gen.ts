@@ -41,7 +41,9 @@ const schemaRunResultKind = z.enum(["none","version","partial_version","proposal
 const schemaAgentRun = z.strictObject({ id: z.string(), intent: z.enum(["ask","apply"]), investigation: z.boolean(), title: z.string(), state: schemaRunState, result_kind: schemaRunResultKind, failure_code: z.nullable(z.string()), created_at: z.string(), started_at: z.nullable(z.string()), finished_at: z.nullable(z.string()), cost_usd: z.nullable(z.number()), requested_by: z.strictObject({ kind: z.string(), name: z.string() }), openable: z.boolean(), dashboard: z.nullable(z.strictObject({ id: z.string(), title: z.string() })), observation: z.nullable(z.strictObject({ id: z.string(), title: z.string() })) })
 const schemaAgentRunPage = z.strictObject({ scope: z.enum(["workspace","you"]), items: z.array(schemaAgentRun), next_cursor: z.nullable(z.string()) })
 const schemaWorkingRuns = z.strictObject({ items: z.array(z.strictObject({ id: z.string(), intent: z.enum(["ask","apply"]), investigation: z.boolean(), state: z.enum(["queued","running","canceling"]), created_at: z.string(), started_at: z.nullable(z.string()), mine: z.boolean(), title: z.nullable(z.string()), agent: z.strictObject({ kind: z.enum(["builtin","grant","service_account"]), name: z.string() }), requested_by: z.strictObject({ kind: z.string(), name: z.string() }), dashboard: z.nullable(z.strictObject({ id: z.string(), title: z.string() })), observation: z.nullable(z.strictObject({ id: z.string(), title: z.string() })) })), truncated: z.boolean() })
-const schemaAgentsOverview = z.strictObject({ observe_agent: z.strictObject({ enabled: z.boolean(), provider: z.nullable(z.string()), model: z.nullable(z.string()), runtime: z.literal("sidecar"), scope: z.enum(["workspace","you"]), last_7_days: schemaAgentRunStats }), connected: z.array(z.strictObject({ grant_id: z.string(), client_name: z.string(), mode: z.enum(["direct","propose"]), present: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()), connected_at: z.string(), writes_7d: z.number(), last_7_days: schemaAgentRunStats })), service_accounts: z.array(z.strictObject({ id: z.string(), name: z.string(), present: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()), last_7_days: z.nullable(schemaAgentRunStats) })) })
+const schemaAgentsOverview = z.strictObject({ observe_agent: z.strictObject({ enabled: z.boolean(), provider: z.nullable(z.string()), model: z.nullable(z.string()), runtime: z.literal("sidecar"), scope: z.enum(["workspace","you"]), last_7_days: schemaAgentRunStats }) })
+const schemaAgentConnectedList = z.strictObject({ connected: z.array(z.strictObject({ grant_id: z.string(), client_name: z.string(), mode: z.enum(["direct","propose"]), present: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()), connected_at: z.string(), writes_7d: z.number(), last_7_days: schemaAgentRunStats })), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
+const schemaAgentServiceAccountList = z.strictObject({ service_accounts: z.array(z.strictObject({ id: z.string(), name: z.string(), present: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()), last_7_days: z.nullable(schemaAgentRunStats) })), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaUpdatePersonRequest = z.strictObject({ role: z.nullable(schemaRole) })
 const schemaOutboundDomain = z.strictObject({ domain: z.string(), from_connection: z.boolean(), used_by: z.array(z.strictObject({ kind: z.enum(["webhook","grafana_connection","datasource","mcp_source","model_provider"]), name: z.string() })), added_at: z.nullable(z.string()), added_by: z.nullable(z.string()) })
 const schemaOutboundDomainList = z.strictObject({ managed_by: z.enum(["settings","config"]), domains: z.array(schemaOutboundDomain) })
@@ -449,6 +451,8 @@ export const componentSchemas = {
   AgentRunPage: schemaAgentRunPage,
   WorkingRuns: schemaWorkingRuns,
   AgentsOverview: schemaAgentsOverview,
+  AgentConnectedList: schemaAgentConnectedList,
+  AgentServiceAccountList: schemaAgentServiceAccountList,
   UpdatePersonRequest: schemaUpdatePersonRequest,
   OutboundDomain: schemaOutboundDomain,
   OutboundDomainList: schemaOutboundDomainList,
@@ -1065,6 +1069,8 @@ export const responseSchemas = {
   "/grants": { get: { 200: schemaConnectedAgentList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/grants/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/agents": { get: { 200: schemaAgentsOverview, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/agents/connected": { get: { 200: schemaAgentConnectedList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/agents/service-accounts": { get: { 200: schemaAgentServiceAccountList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/agents/runs": { get: { 200: schemaAgentRunPage, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/agents/working": { get: { 200: schemaWorkingRuns, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/inbox": { get: { 200: schemaInboxList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

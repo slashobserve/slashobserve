@@ -39,11 +39,13 @@ Each row has the agent name, its **Mode**, its status, and its writes in the las
 The status is "Working", "Listening", "Offline, last seen" with a time, or "Never seen".
 With no connection, the page says "No connected agents yet."
 **Manage in Preferences** opens Connected agents in Preferences, where you disconnect an agent.
+The table shows 50 connections at a time, and the pager under it sets 50, 100 or 250.
 
 **Service accounts that take runs** lists each account with its status.
 An Admin also sees each account's runs and failures for the last 7 days, and an **API keys** link that opens the page that creates keys (`/keys`).
+The table pages like the connected agents.
 
-The page and `GET /api/v1/agents` need a signed-in person.
+The page, `GET /api/v1/agents`, `GET /api/v1/agents/connected` and `GET /api/v1/agents/service-accounts` need a signed-in person.
 
 ## Connect an agent
 
@@ -157,15 +159,19 @@ The page follows these rules:
 
 ## Reference
 
-### What the agents list holds
+### What the agents routes hold
 
-`GET /api/v1/agents` has the three parts in the following table.
+The agents page reads the three routes in the following table.
 
-| Part | Shows |
+| Route | Shows |
 | --- | --- |
-| `observe_agent` | Whether the built-in agent is on, the provider and model names, its `runtime`, and its runs of the last seven days. |
-| `connected` | Your own live connections, newest first. |
-| `service_accounts` | Every service account that [takes runs](../operate/service-account-keys.md). |
+| `GET /api/v1/agents` | `observe_agent`: whether the built-in agent is on, the provider and model names, its `runtime`, and its runs of the last seven days. |
+| `GET /api/v1/agents/connected` | `connected`: your own live connections, newest first. |
+| `GET /api/v1/agents/service-accounts` | `service_accounts`: every service account that [takes runs](../operate/service-account-keys.md), by name. |
+
+The two lists take `limit` (1 to 250, 250 by default), `offset` or `cursor`, and answer a `next_cursor` and a `total_count`.
+Send `cursor` or `offset`, not both.
+`GET /api/v1/agents` no longer carries the `connected` and `service_accounts` arrays that it carried before.
 
 The `observe_agent` part follows these rules:
 
