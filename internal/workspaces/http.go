@@ -73,6 +73,7 @@ type workspaceJSON struct {
 
 type workspaceListJSON struct {
 	Workspaces []workspaceJSON `json:"workspaces"`
+	httpapi.Page
 }
 
 func newWorkspaceJSON(row dbsqlc.ListWorkspacesForAdminRow) workspaceJSON {
@@ -102,12 +103,16 @@ func AllowedActions(state State, first bool) []Action {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	rows, err := h.service.List(c.Request.Context())
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
+	}
+	rows, total, err := h.service.Page(c.Request.Context(), window)
 	if err != nil {
 		h.fail(c, "list workspaces", err)
 		return
 	}
-	out := workspaceListJSON{Workspaces: make([]workspaceJSON, 0, len(rows))}
+	out := workspaceListJSON{Workspaces: make([]workspaceJSON, 0, len(rows)), Page: window.Page(total)}
 	for _, row := range rows {
 		out.Workspaces = append(out.Workspaces, newWorkspaceJSON(row))
 	}

@@ -13,7 +13,7 @@ const schemaInvite = z.strictObject({ id: z.string(), email: z.string(), role: s
 const schemaInviteList = z.strictObject({ invites: z.array(schemaInvite), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaTeamMember = z.strictObject({ id: z.string(), name: z.string(), email: z.string() })
 const schemaTeam = z.strictObject({ id: z.string(), name: z.string(), created_by: z.string(), created_at: z.string(), members: z.array(schemaTeamMember) })
-const schemaTeamList = z.strictObject({ teams: z.array(schemaTeam) })
+const schemaTeamList = z.strictObject({ teams: z.array(schemaTeam), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateTeamRequest = z.strictObject({ name: z.string() })
 const schemaCreateInviteRequest = z.strictObject({ email: z.string(), role: schemaRole })
 const schemaRoleSource = z.enum(["admin_emails","first_user","group","manual","default"])
@@ -24,11 +24,11 @@ const schemaMemberWorkspaces = z.strictObject({ workspaces: z.array(schemaMember
 const schemaInstance = z.strictObject({ public_url: z.string(), mcp_url: z.string(), oidc_issuer_url: z.string(), oidc_provider_name: z.string(), allowed_email_domains: z.array(z.string()), any_email_domain: z.boolean(), session_ttl_seconds: z.number(), version: z.string(), workspace_mode: z.enum(["single","multi"]) })
 const schemaSessionState = z.strictObject({ authenticated: z.boolean(), principal: z.exactOptional(schemaPrincipal) })
 const schemaServiceAccount = z.strictObject({ id: z.string(), name: z.string(), description: z.string(), created_by: z.nullable(z.string()), created_at: z.string(), role: schemaRole, provisioned: z.boolean(), takes_runs: z.boolean(), presence: z.enum(["working","listening","offline"]), last_seen_at: z.nullable(z.string()) })
-const schemaServiceAccountList = z.strictObject({ items: z.array(schemaServiceAccount) })
+const schemaServiceAccountList = z.strictObject({ items: z.array(schemaServiceAccount), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateServiceAccountRequest = z.strictObject({ name: z.string(), description: z.exactOptional(z.string()), role: z.exactOptional(schemaRole) })
 const schemaUpdateServiceAccountRequest = z.strictObject({ role: z.exactOptional(schemaRole), takes_runs: z.exactOptional(z.boolean()) })
 const schemaServiceAccountKey = z.strictObject({ id: z.string(), service_account_id: z.string(), name: z.string(), display_prefix: z.string(), created_by: z.nullable(z.string()), created_at: z.string(), expires_at: z.nullable(z.string()), last_used_at: z.nullable(z.string()), revoked_at: z.nullable(z.string()), state: z.enum(["revoked","expired","expiring","active"]) })
-const schemaServiceAccountKeyList = z.strictObject({ items: z.array(schemaServiceAccountKey) })
+const schemaServiceAccountKeyList = z.strictObject({ items: z.array(schemaServiceAccountKey), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateServiceAccountKeyRequest = z.strictObject({ name: z.string(), expires_at: z.exactOptional(z.nullable(z.string())) })
 const schemaIssuedServiceAccountKey = z.strictObject({ key: schemaServiceAccountKey, token: z.string() })
 const schemaPerson = z.strictObject({ state: z.enum(["active","deactivated"]), allowed_actions: z.array(z.enum(["invite","withdraw","set_role","sign_out","deactivate","reactivate","remove"])), id: z.string(), name: z.string(), email: z.string(), created_at: z.string(), last_login_at: z.string(), last_seen_at: z.string(), dashboard_count: z.number(), key_count: z.number(), session_count: z.number(), role: schemaRole, role_source: schemaRoleSource, role_group: z.nullable(z.string()), role_set_by: z.nullable(z.string()), role_locked: z.boolean(), deactivated_at: z.nullable(z.string()), deactivated_by: z.nullable(z.string()), personal_items: z.nullable(z.strictObject({ dashboards: z.number(), observations: z.number(), saved_searches: z.number() })) })
@@ -63,7 +63,7 @@ const schemaActionResult = z.strictObject({ status: z.number(), ok: z.boolean() 
 const schemaActionError = z.strictObject({ error: z.string(), code: z.string(), host: z.exactOptional(z.string()) })
 const schemaNewsFeed = z.strictObject({ title: z.string(), items: z.array(schemaNewsItem), fetched_at: z.string() })
 const schemaDatasourceStatus = z.strictObject({ uid: z.string(), type: z.string(), name: z.string(), source: z.enum(["file","app","builtin"]), index: z.exactOptional(z.string()), time_field: z.exactOptional(z.string()), spans: z.exactOptional(z.literal("jaeger")), trace_search: z.exactOptional(z.boolean()), audience: z.exactOptional(z.enum(["everyone","admins"])), healthy: z.boolean(), health_state: z.enum(["unchecked","healthy","failing","rechecking"]), failure_kind: z.exactOptional(z.enum(["transient","credentials","configuration","unsupported","unknown"])), message: z.exactOptional(z.string()), detail: z.exactOptional(z.string()), checked_at: z.string(), latency_ms: z.exactOptional(z.number()), slow: z.exactOptional(z.boolean()), dashboard_count: z.number() })
-const schemaDatasourceList = z.strictObject({ datasources: z.array(schemaDatasourceStatus) })
+const schemaDatasourceList = z.strictObject({ datasources: z.array(schemaDatasourceStatus), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaSignalUnavailable = z.strictObject({ datasource: z.string(), signal: z.exactOptional(z.enum(["logs","traces","metrics"])), code: z.enum(["busy","timeout","unavailable","credentials","refused","failed","no_span_data","unsupported"]), message: z.string() })
 const schemaSignalServices = z.strictObject({ window_seconds: z.number(), services: z.array(z.strictObject({ name: z.string(), signals: z.array(z.enum(["logs","traces","metrics"])), sources: z.array(z.strictObject({ datasource: z.string(), signal: z.enum(["logs","traces","metrics"]) })) })), truncated: z.boolean(), read: z.array(z.strictObject({ datasource: z.string(), type: z.string(), signal: z.enum(["logs","traces","metrics"]), field: z.string(), truncated: z.boolean() })), unavailable: z.array(schemaSignalUnavailable) })
 const schemaSignalPoint = z.strictObject({ at: z.string(), value: z.number() })
@@ -79,7 +79,7 @@ const schemaDatasourceTestResult = z.strictObject({ healthy: z.boolean(), messag
 const schemaInvalidDatasourceError = z.strictObject({ error: z.string(), code: z.literal("invalid_datasource"), fields: z.array(z.strictObject({ field: z.string(), message: z.string() })) })
 const schemaMCPSourceToolCounts = z.strictObject({ offered: z.number(), approved: z.number(), changed: z.number(), gone: z.number(), refused: z.number() })
 const schemaMCPSource = z.strictObject({ uid: z.string(), name: z.string(), description: z.nullable(z.string()), url: z.string(), audience: z.enum(["everyone","admins"]), secret_header: z.nullable(z.string()), secret_set: z.boolean(), provisioned: z.boolean(), private: z.boolean(), state: z.enum(["unchecked","unreachable","ready"]), failure: z.nullable(z.string()), checked_at: z.nullable(z.string()), tools: schemaMCPSourceToolCounts, created_at: z.string(), updated_at: z.string() })
-const schemaMCPSourceList = z.strictObject({ mcp_sources: z.array(schemaMCPSource) })
+const schemaMCPSourceList = z.strictObject({ mcp_sources: z.array(schemaMCPSource), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateMCPSourceRequest = z.strictObject({ uid: z.string(), name: z.exactOptional(z.string()), description: z.exactOptional(z.string()), url: z.string(), audience: z.exactOptional(z.enum(["everyone","admins"])), secret_header: z.exactOptional(z.string()), secret: z.exactOptional(z.string()) })
 const schemaUpdateMCPSourceRequest = z.strictObject({ name: z.exactOptional(z.string()), description: z.exactOptional(z.string()), url: z.exactOptional(z.string()), audience: z.exactOptional(z.enum(["everyone","admins"])), secret_header: z.exactOptional(z.string()), secret: z.exactOptional(z.string()), clear_secret: z.exactOptional(z.boolean()) })
 const schemaInvalidMCPSourceError = z.strictObject({ error: z.string(), code: z.literal("invalid_mcp_source"), fields: z.array(z.strictObject({ field: z.string(), message: z.string() })) })
@@ -298,10 +298,10 @@ const schemaGrafanaImport = z.strictObject({ id: z.string(), connection_id: z.st
 const schemaGrafanaConnection = z.strictObject({ id: z.string(), name: z.string(), url: z.string(), created_by: z.nullable(z.string()), created_at: z.string(), updated_at: z.string(), last_test: z.nullable(schemaGrafanaConnectionTest), test: schemaGrafanaConnectionTestState, last_sync: z.nullable(schemaGrafanaImportSummary) })
 const schemaWebhookFormat = z.enum(["generic","slack","teams"])
 const schemaWebhook = z.strictObject({ id: z.string(), name: z.string(), url: z.string(), format: schemaWebhookFormat, event_types: z.array(schemaActivityType), owner: schemaActor, enabled: z.boolean(), state: z.enum(["disabled","retrying","sending"]), disabled_reason: z.nullable(z.enum(["manual","gone","failing","owner","secret_unreadable"])), disabled_at: z.nullable(z.string()), consecutive_failures: z.number(), next_attempt_at: z.string(), waiting_events: z.nullable(z.strictObject({ count: z.number(), more: z.boolean() })), created_at: z.string(), updated_at: z.string() })
-const schemaWebhookList = z.strictObject({ webhooks: z.array(schemaWebhook) })
+const schemaWebhookList = z.strictObject({ webhooks: z.array(schemaWebhook), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaWebhookWithSecret = z.strictObject({ webhook: schemaWebhook, secret: z.string() })
 const schemaWorkspace = z.strictObject({ id: z.string(), slug: z.string(), name: z.string(), state: z.enum(["active","suspended","deleting"]), first: z.boolean(), member_count: z.number(), created_at: z.string(), state_changed_at: z.string(), allowed_actions: z.array(z.enum(["rename","suspend","resume","delete"])) })
-const schemaWorkspaceList = z.strictObject({ workspaces: z.array(schemaWorkspace) })
+const schemaWorkspaceList = z.strictObject({ workspaces: z.array(schemaWorkspace), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateWorkspaceRequest = z.strictObject({ slug: z.string(), name: z.string() })
 const schemaUpdateWorkspaceRequest = z.strictObject({ name: z.exactOptional(z.string()), state: z.exactOptional(z.enum(["active","suspended"])) })
 const schemaWorkspaceMember = z.strictObject({ id: z.string(), name: z.string(), email: z.string(), role: schemaRole, role_source: schemaRoleSource, role_group: z.nullable(z.string()), role_locked: z.boolean(), state: z.enum(["active","deactivated"]), install_admin: z.boolean(), joined_at: z.string() })
@@ -324,11 +324,12 @@ const schemaWebhookDelivery = z.strictObject({ id: z.string(), delivery_id: z.st
 const schemaWebhookSkipResult = z.strictObject({ webhook: schemaWebhook, skipped: schemaWebhookDelivery })
 const schemaWebhookTestResult = z.strictObject({ delivery: schemaWebhookDelivery })
 const schemaWebhookDeliveryList = z.strictObject({ deliveries: z.array(schemaWebhookDelivery), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
-const schemaGrafanaConnectionList = z.strictObject({ connections: z.array(schemaGrafanaConnection) })
+const schemaGrafanaConnectionList = z.strictObject({ connections: z.array(schemaGrafanaConnection), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateGrafanaConnectionRequest = z.strictObject({ name: z.string(), url: z.string(), token: z.string() })
 const schemaUpdateGrafanaConnectionRequest = z.strictObject({ name: z.exactOptional(z.string()), url: z.exactOptional(z.string()), token: z.exactOptional(z.string()) })
 const schemaStartGrafanaImportRequest = z.strictObject({ folders: z.union([z.literal("all"), z.array(z.string())]), mapping: z.exactOptional(z.record(z.string(), z.string())) })
 const schemaGrafanaFolder = z.strictObject({ uid: z.string(), title: z.string(), dashboards: z.number() })
+const schemaGrafanaFolderList = z.strictObject({ folders: z.array(schemaGrafanaFolder), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaGrafanaDatasource = z.strictObject({ uid: z.string(), name: z.string(), type: z.string(), kind: z.nullable(z.string()), candidates: z.array(z.string()), matched_uid: z.nullable(z.string()) })
 const schemaRepairStatus = z.strictObject({ id: z.string(), status: schemaRunStatus, finished_at: z.nullable(z.string()) })
 const schemaRepairItem = z.strictObject({ id: z.string(), title: z.string(), url: z.string(), folder: schemaDashboardFolder, unverified_panels: z.number(), unverified_variables: z.number(), placeholder_panels: z.number(), last_import_at: z.nullable(z.string()), repair: z.nullable(schemaRepairStatus) })
@@ -735,6 +736,7 @@ export const componentSchemas = {
   UpdateGrafanaConnectionRequest: schemaUpdateGrafanaConnectionRequest,
   StartGrafanaImportRequest: schemaStartGrafanaImportRequest,
   GrafanaFolder: schemaGrafanaFolder,
+  GrafanaFolderList: schemaGrafanaFolderList,
   GrafanaDatasource: schemaGrafanaDatasource,
   RepairStatus: schemaRepairStatus,
   RepairItem: schemaRepairItem,
@@ -1017,7 +1019,7 @@ export const responseSchemas = {
   "/grafana": { get: { 200: schemaGrafanaConnectionList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaGrafanaConnection, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/grafana/{id}": { get: { 200: schemaGrafanaConnection, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaGrafanaConnection, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/grafana/{id}/test": { post: { 200: schemaGrafanaConnection, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
-  "/grafana/{id}/folders": { get: { 200: z.array(schemaGrafanaFolder), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError, 502: schemaError } },
+  "/grafana/{id}/folders": { get: { 200: schemaGrafanaFolderList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError, 502: schemaError } },
   "/grafana/{id}/datasources": { get: { 200: z.array(schemaGrafanaDatasource), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError, 502: schemaError } },
   "/grafana/{id}/imports": { post: { 202: schemaGrafanaImport, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError } },
   "/grafana/{id}/imports/{sync_id}": { get: { 200: schemaGrafanaImport, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

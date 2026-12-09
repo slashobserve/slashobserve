@@ -10,6 +10,11 @@ workspaces:
     description: >-
       Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi.
       Workspaces are sorted by when they were created, the first workspace first, and include suspended and deleting ones.
+      `limit` is 250 by default; `total_count` counts every workspace of the install, regardless of the page, and `cursor` carries only the next offset.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: Every workspace that is not purged.

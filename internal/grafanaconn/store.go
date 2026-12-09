@@ -112,8 +112,16 @@ func (s store) get(ctx context.Context, id pgtype.UUID) (stored, error) {
 	return s.one(ctx, row)
 }
 
-func (s store) list(ctx context.Context) ([]Connection, error) {
-	rows, err := s.db.Queries().ListGrafanaConnections(ctx)
+func (s store) count(ctx context.Context) (int, error) {
+	n, err := s.db.Queries().CountGrafanaConnections(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("count grafana connections: %w", err)
+	}
+	return int(n), nil
+}
+
+func (s store) list(ctx context.Context, window dbsqlc.ListGrafanaConnectionsParams) ([]Connection, error) {
+	rows, err := s.db.Queries().ListGrafanaConnections(ctx, window)
 	if err != nil {
 		return nil, fmt.Errorf("list grafana connections: %w", err)
 	}

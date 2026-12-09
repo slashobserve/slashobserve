@@ -8,6 +8,11 @@ teams:
     description: >-
       Only Admins can call this endpoint, and an Admin service-account key can too.
       Teams are sorted by name; at most 200 exist.
+      `limit` is 250 by default; `total_count` counts every team, regardless of the page, and `cursor` carries only the next offset.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: Every team.

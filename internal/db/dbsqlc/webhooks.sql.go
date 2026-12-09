@@ -478,7 +478,13 @@ FROM webhooks w
 LEFT JOIN users u ON w.owner_kind = 'user' AND u.id = w.owner_id
 LEFT JOIN service_accounts sa ON w.owner_kind = 'service_account' AND sa.id = w.owner_id
 ORDER BY w.created_at, w.id
+LIMIT $2::int OFFSET $1::int
 `
+
+type ListWebhooksParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
 
 type ListWebhooksRow struct {
 	ID                  pgtype.UUID
@@ -504,8 +510,8 @@ type ListWebhooksRow struct {
 	OwnerName           string
 }
 
-func (q *Queries) ListWebhooks(ctx context.Context) ([]ListWebhooksRow, error) {
-	rows, err := q.db.Query(ctx, listWebhooks)
+func (q *Queries) ListWebhooks(ctx context.Context, arg ListWebhooksParams) ([]ListWebhooksRow, error) {
+	rows, err := q.db.Query(ctx, listWebhooks, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

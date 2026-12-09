@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/paging"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -224,8 +225,22 @@ func (s *Service) row(ctx context.Context, uid string) (dbsqlc.McpSource, error)
 }
 
 func (s *Service) List(ctx context.Context) ([]Source, error) {
+	return s.sources(ctx, dbsqlc.ListMCPSourcesParams{})
+}
+
+func (s *Service) Page(ctx context.Context, w paging.Window) ([]Source, int, error) {
+	lim, offset := w.SQL()
+	out, err := s.sources(ctx, dbsqlc.ListMCPSourcesParams{Lim: lim, RowOffset: offset})
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := s.db.Queries().CountMCPSources(ctx)
+	return out, int(total), err
+}
+
+func (s *Service) sources(ctx context.Context, window dbsqlc.ListMCPSourcesParams) ([]Source, error) {
 	q := s.db.Queries()
-	rows, err := q.ListMCPSources(ctx)
+	rows, err := q.ListMCPSources(ctx, window)
 	if err != nil {
 		return nil, err
 	}

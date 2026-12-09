@@ -8,6 +8,11 @@ webhooks-list:
     description: >-
       Only Admins can call this endpoint, and an Admin service-account key can too.
       Webhooks are sorted by creation time; a response never carries a signing secret.
+      `limit` is 250 by default; `total_count` counts every webhook, regardless of the page, and `cursor` carries only the next offset.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: The webhooks.

@@ -14,7 +14,8 @@ SELECT w.*, coalesce(u.name, sa.name, '')::text AS owner_name
 FROM webhooks w
 LEFT JOIN users u ON w.owner_kind = 'user' AND u.id = w.owner_id
 LEFT JOIN service_accounts sa ON w.owner_kind = 'service_account' AND sa.id = w.owner_id
-ORDER BY w.created_at, w.id;
+ORDER BY w.created_at, w.id
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 
 -- name: GetWebhook :one
 SELECT w.*, coalesce(u.name, sa.name, '')::text AS owner_name

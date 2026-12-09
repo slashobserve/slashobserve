@@ -48,7 +48,11 @@ SELECT pg_notify('workspaces_changed', '');
 -- name: ListWorkspacesForAdmin :many
 SELECT w.id, w.slug, w.name, w.state, w.created_at, w.state_changed_at,
   (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = w.id)::integer AS member_count
-FROM workspaces w ORDER BY w.created_at, w.id;
+FROM workspaces w ORDER BY w.created_at, w.id
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountWorkspaces :one
+SELECT count(*) FROM workspaces;
 
 -- name: GetWorkspaceForAdmin :one
 SELECT w.id, w.slug, w.name, w.state, w.created_at, w.state_changed_at,

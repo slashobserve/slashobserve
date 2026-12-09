@@ -31,6 +31,17 @@ func (q *Queries) CopyFirstWorkspaceSettings(ctx context.Context, workspaceID pg
 	return err
 }
 
+const countWorkspaces = `-- name: CountWorkspaces :one
+SELECT count(*) FROM workspaces
+`
+
+func (q *Queries) CountWorkspaces(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countWorkspaces)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createGeneralFolder = `-- name: CreateGeneralFolder :exec
 INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)
 `
@@ -201,7 +212,13 @@ const listWorkspacesForAdmin = `-- name: ListWorkspacesForAdmin :many
 SELECT w.id, w.slug, w.name, w.state, w.created_at, w.state_changed_at,
   (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = w.id)::integer AS member_count
 FROM workspaces w ORDER BY w.created_at, w.id
+LIMIT $2::int OFFSET $1::int
 `
+
+type ListWorkspacesForAdminParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
 
 type ListWorkspacesForAdminRow struct {
 	ID             pgtype.UUID
@@ -213,8 +230,8 @@ type ListWorkspacesForAdminRow struct {
 	MemberCount    int32
 }
 
-func (q *Queries) ListWorkspacesForAdmin(ctx context.Context) ([]ListWorkspacesForAdminRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspacesForAdmin)
+func (q *Queries) ListWorkspacesForAdmin(ctx context.Context, arg ListWorkspacesForAdminParams) ([]ListWorkspacesForAdminRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspacesForAdmin, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

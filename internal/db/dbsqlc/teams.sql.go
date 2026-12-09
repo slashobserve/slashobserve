@@ -143,11 +143,16 @@ func (q *Queries) ListTeamMembers(ctx context.Context, teamIds []pgtype.UUID) ([
 }
 
 const listTeams = `-- name: ListTeams :many
-SELECT id, name, created_by_name, created_at, workspace_id FROM teams ORDER BY lower(name), id
+SELECT id, name, created_by_name, created_at, workspace_id FROM teams ORDER BY lower(name), id LIMIT $2::int OFFSET $1::int
 `
 
-func (q *Queries) ListTeams(ctx context.Context) ([]Team, error) {
-	rows, err := q.db.Query(ctx, listTeams)
+type ListTeamsParams struct {
+	RowOffset int32
+	Lim       pgtype.Int4
+}
+
+func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]Team, error) {
+	rows, err := q.db.Query(ctx, listTeams, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

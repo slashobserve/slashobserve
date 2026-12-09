@@ -47,11 +47,11 @@ func TestTheContractCheckPassesDocumentedExchangesAndRefusesTheRest(t *testing.T
 	g.GET("/datasources", func(c *gin.Context) {
 		switch c.GetHeader("X-Answer") {
 		case "extra":
-			respond(200, jsonType, `{"datasources":[],"zeta":1,"alpha":2}`)(c)
+			respond(200, jsonType, `{"datasources":[],"next_cursor":null,"total_count":0,"zeta":1,"alpha":2}`)(c)
 		case "refuse":
 			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "no")
 		default:
-			respond(200, jsonType, `{"datasources":[]}`)(c)
+			respond(200, jsonType, `{"datasources":[],"next_cursor":null,"total_count":0}`)(c)
 		}
 	})
 	g.GET("/undocumented", respond(200, jsonType, `{}`))
@@ -67,7 +67,7 @@ func TestTheContractCheckPassesDocumentedExchangesAndRefusesTheRest(t *testing.T
 		response             string
 		reason               string
 	}{
-		{"documented", "GET", "/api/v1/datasources", "", nil, 200, `{"datasources":[]}`, ""},
+		{"documented", "GET", "/api/v1/datasources", "", nil, 200, `{"datasources":[],"next_cursor":null,"total_count":0}`, ""},
 		{"undocumented fields", "GET", "/api/v1/datasources", "extra", nil, 500, violation, "response body doesn't match schema ../openapi.yaml#/components/schemas/DatasourceList: /: properties: undocumented fields alpha, zeta"},
 		{"no operation", "GET", "/api/v1/undocumented", "", nil, 500, violation, "no documented operation"},
 		{"body on a GET", "GET", "/api/v1/datasources", "", strings.NewReader("{}"), 500, violation, "request breaks the document but was accepted with status 200: request does not match the document"},

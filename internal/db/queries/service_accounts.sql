@@ -3,7 +3,10 @@ INSERT INTO service_accounts (name, description, created_by, role) VALUES (@name
 RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id;
 
 -- name: ListServiceAccounts :many
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts ORDER BY name;
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts ORDER BY name LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountServiceAccounts :one
+SELECT count(*) FROM service_accounts;
 
 -- name: GetServiceAccount :one
 SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts WHERE id = $1;
@@ -33,7 +36,11 @@ RETURNING id, service_account_id, name, display_prefix, created_by, created_at, 
 
 -- name: ListServiceAccountKeys :many
 SELECT id, service_account_id, name, display_prefix, created_by, created_at, expires_at, last_used_at, revoked_at
-FROM service_account_keys WHERE service_account_id = $1 ORDER BY created_at DESC;
+FROM service_account_keys WHERE service_account_id = @service_account_id ORDER BY created_at DESC, id
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountServiceAccountKeys :one
+SELECT count(*) FROM service_account_keys WHERE service_account_id = @service_account_id;
 
 -- name: RevokeServiceAccountKey :one
 WITH old AS (

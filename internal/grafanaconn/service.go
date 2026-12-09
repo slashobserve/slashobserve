@@ -27,6 +27,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/imports"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/paging"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/grafana"
@@ -355,8 +356,14 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	return nil
 }
 
-func (s *Service) List(ctx context.Context) ([]Connection, error) {
-	return s.store.list(ctx)
+func (s *Service) Page(ctx context.Context, w paging.Window) ([]Connection, int, error) {
+	lim, offset := w.SQL()
+	list, err := s.store.list(ctx, dbsqlc.ListGrafanaConnectionsParams{Lim: lim, RowOffset: offset})
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := s.store.count(ctx)
+	return list, total, err
 }
 
 func (s *Service) Get(ctx context.Context, id pgtype.UUID) (Connection, error) {

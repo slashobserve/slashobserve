@@ -745,13 +745,17 @@ components:
     TeamList:
       type: object
       additionalProperties: false
-      required: [teams]
+      required: [teams, next_cursor, total_count]
       properties:
         teams:
           type: array
           maxItems: 200
           items:
             $ref: "#/components/schemas/Team"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateTeamRequest:
       type: object
       additionalProperties: false
@@ -933,12 +937,16 @@ components:
     ServiceAccountList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, next_cursor, total_count]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/ServiceAccount"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateServiceAccountRequest:
       type: object
       additionalProperties: false
@@ -1014,12 +1022,16 @@ components:
     ServiceAccountKeyList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, next_cursor, total_count]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/ServiceAccountKey"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateServiceAccountKeyRequest:
       type: object
       additionalProperties: false
@@ -1973,12 +1985,16 @@ components:
     DatasourceList:
       type: object
       additionalProperties: false
-      required: [datasources]
+      required: [datasources, next_cursor, total_count]
       properties:
         datasources:
           type: array
           items:
             $ref: "#/components/schemas/DatasourceStatus"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     SignalUnavailable:
       type: object
       additionalProperties: false
@@ -2520,12 +2536,16 @@ components:
     MCPSourceList:
       type: object
       additionalProperties: false
-      required: [mcp_sources]
+      required: [mcp_sources, next_cursor, total_count]
       properties:
         mcp_sources:
           type: array
           items:
             $ref: "#/components/schemas/MCPSource"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateMCPSourceRequest:
       type: object
       additionalProperties: false
@@ -9907,13 +9927,17 @@ components:
     WebhookList:
       type: object
       additionalProperties: false
-      required: [webhooks]
+      required: [webhooks, next_cursor, total_count]
       properties:
         webhooks:
           type: array
           maxItems: 20
           items:
             $ref: "#/components/schemas/Webhook"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     WebhookWithSecret:
       type: object
       additionalProperties: false
@@ -9964,12 +9988,16 @@ components:
     WorkspaceList:
       type: object
       additionalProperties: false
-      required: [workspaces]
+      required: [workspaces, next_cursor, total_count]
       properties:
         workspaces:
           type: array
           items:
             $ref: "#/components/schemas/Workspace"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateWorkspaceRequest:
       type: object
       additionalProperties: false
@@ -10405,12 +10433,16 @@ components:
     GrafanaConnectionList:
       type: object
       additionalProperties: false
-      required: [connections]
+      required: [connections, next_cursor, total_count]
       properties:
         connections:
           type: array
           items:
             $ref: "#/components/schemas/GrafanaConnection"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     CreateGrafanaConnectionRequest:
       type: object
       additionalProperties: false
@@ -10483,6 +10515,19 @@ components:
           type: string
         dashboards:
           type: integer
+    GrafanaFolderList:
+      type: object
+      additionalProperties: false
+      required: [folders, next_cursor, total_count]
+      properties:
+        folders:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrafanaFolder"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
     GrafanaDatasource:
       type: object
       additionalProperties: false

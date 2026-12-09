@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/paging"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -255,10 +256,16 @@ func wrapStore(action string, err error) error {
 	return fmt.Errorf("%s: %w", action, err)
 }
 
-func (s *Service) List(ctx context.Context) ([]Webhook, error) {
-	rows, err := s.db.Queries().ListWebhooks(ctx)
+func (s *Service) Page(ctx context.Context, w paging.Window) ([]Webhook, int, error) {
+	q := s.db.Queries()
+	lim, offset := w.SQL()
+	rows, err := q.ListWebhooks(ctx, dbsqlc.ListWebhooksParams{Lim: lim, RowOffset: offset})
 	if err != nil {
-		return nil, fmt.Errorf("list webhooks: %w", err)
+		return nil, 0, fmt.Errorf("list webhooks: %w", err)
+	}
+	total, err := q.CountWebhooks(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count webhooks: %w", err)
 	}
 	out := make([]Webhook, 0, len(rows))
 	for _, r := range rows {
@@ -268,7 +275,7 @@ func (s *Service) List(ctx context.Context) ([]Webhook, error) {
 		}
 		out = append(out, w)
 	}
-	return out, nil
+	return out, int(total), nil
 }
 
 func (s *Service) pending(ctx context.Context, ownerKind, ownerID string, types []string, from cursor, limit int) ([]activity.Event, error) {

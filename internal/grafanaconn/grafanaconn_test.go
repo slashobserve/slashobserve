@@ -644,11 +644,23 @@ func TestFoldersAndDatasourcesShowWhatAnImportCanChoose(t *testing.T) {
 	e := newEnv(t)
 	id := e.connect(e.svc, "Prod")
 	got := e.do(e.svc, http.MethodGet, "/"+id+"/folders", "")
-	want := `[{"uid":"general","title":"General","dashboards":1},{"uid":"misc","title":"misc","dashboards":1},` +
-		`{"uid":"ops","title":"Ops","dashboards":1},{"uid":"pay","title":"Ops / Payments","dashboards":1}]`
+	want := `{"folders":[{"uid":"general","title":"General","dashboards":1},{"uid":"misc","title":"misc","dashboards":1},` +
+		`{"uid":"ops","title":"Ops","dashboards":1},{"uid":"pay","title":"Ops / Payments","dashboards":1}],"next_cursor":null,"total_count":4}`
 	if got.status != http.StatusOK || got.raw != want {
 		t.Errorf("folders = %d %s", got.status, got.raw)
 	}
+	first := e.do(e.svc, http.MethodGet, "/"+id+"/folders?limit=3", "")
+	cursor, _ := first.body["next_cursor"].(string)
+	if len(first.body["folders"].([]any)) != 3 || cursor == "" || first.body["total_count"] != 4.0 {
+		t.Fatalf("first page of folders = %d %s", first.status, first.raw)
+	}
+	followed := e.do(e.svc, http.MethodGet, "/"+id+"/folders?limit=3&cursor="+cursor, "")
+	jumped := e.do(e.svc, http.MethodGet, "/"+id+"/folders?limit=3&offset=3", "")
+	wantLast := `{"folders":[{"uid":"pay","title":"Ops / Payments","dashboards":1}],"next_cursor":null,"total_count":4}`
+	if followed.raw != wantLast || jumped.raw != wantLast {
+		t.Errorf("last page of folders: followed %s, jumped %s", followed.raw, jumped.raw)
+	}
+	e.problem(e.do(e.svc, http.MethodGet, "/"+id+"/folders?offset=1&cursor="+cursor, ""), http.StatusBadRequest, "invalid_request", "use cursor or offset, not both")
 	sources := e.do(e.svc, http.MethodGet, "/"+id+"/datasources", "")
 	want = `[{"uid":"mystery","name":"Mystery","type":"prometheus","kind":"prometheus","candidates":["prom","prom-b"],"matched_uid":null},` +
 		`{"uid":"prom","name":"Prometheus","type":"prometheus","kind":"prometheus","candidates":["prom","prom-b"],"matched_uid":"prom"}]`

@@ -116,8 +116,17 @@ func newDeliveryJSON(d Delivery) deliveryJSON {
 	}
 }
 
+type webhookListJSON struct {
+	Webhooks []webhookJSON `json:"webhooks"`
+	httpapi.Page
+}
+
 func (h *Handler) list(c *gin.Context) {
-	list, err := h.svc.List(c.Request.Context())
+	window, ok := httpapi.OffsetPageParams(c, httpapi.MaxPageLimit)
+	if !ok {
+		return
+	}
+	list, total, err := h.svc.Page(c.Request.Context(), window)
 	if err != nil {
 		h.fail(c, "list webhooks", err)
 		return
@@ -126,7 +135,7 @@ func (h *Handler) list(c *gin.Context) {
 	for _, w := range list {
 		out = append(out, newWebhookJSON(w))
 	}
-	c.JSON(http.StatusOK, gin.H{"webhooks": out})
+	c.JSON(http.StatusOK, webhookListJSON{Webhooks: out, Page: window.Page(total)})
 }
 
 func (h *Handler) create(c *gin.Context) {

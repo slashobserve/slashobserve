@@ -15,6 +15,7 @@ func TestListRoutesRefuseUnknownOrInvalidQueryParameters(t *testing.T) {
 	t.Parallel()
 	h := newServer(t, Options{Auth: as(auth.RoleViewer), API: []Registrar{routesFunc(func(r auth.Routes) {
 		r.GET("/dashboards", auth.RoleViewer, ok)
+		r.GET("/agents", auth.RoleViewer, ok)
 	})}})
 	takes := "cursor, datasource, "
 	cases := []struct {
@@ -40,9 +41,9 @@ func TestListRoutesRefuseUnknownOrInvalidQueryParameters(t *testing.T) {
 		t.Errorf("unknown = %d %v", rec.Code, body)
 	}
 
-	none := serve(h, http.MethodGet, "/api/v1/datasources?q=1")
+	none := serve(h, http.MethodGet, "/api/v1/agents?q=1")
 	if none.Code != 400 || none.Body.String() != `{"code":"invalid_request","error":"unknown query parameter q; this route takes no query parameters"}` {
-		t.Errorf("datasources = %d %s", none.Code, none.Body)
+		t.Errorf("agents = %d %s", none.Code, none.Body)
 	}
 }
 

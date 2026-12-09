@@ -277,7 +277,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List service accounts. */
+        /**
+         * List service accounts.
+         * @description `limit` is 250 by default; `total_count` counts every service account, regardless of the page, and `cursor` carries only the next offset.
+         */
         get: operations["listServiceAccounts"];
         put?: never;
         /** Create a service account. */
@@ -323,7 +326,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List the keys of a service account without their secrets. */
+        /**
+         * List the keys of a service account without their secrets.
+         * @description `limit` is 250 by default; `total_count` counts every key of the account, revoked and expired ones too, regardless of the page, and `cursor` carries only the next offset.
+         */
         get: operations["listServiceAccountKeys"];
         put?: never;
         /** Issue a key for a service account. */
@@ -566,7 +572,7 @@ export interface paths {
         };
         /**
          * List the teams with their members.
-         * @description Only Admins can call this endpoint, and an Admin service-account key can too. Teams are sorted by name; at most 200 exist.
+         * @description Only Admins can call this endpoint, and an Admin service-account key can too. Teams are sorted by name; at most 200 exist. `limit` is 250 by default; `total_count` counts every team, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listTeams"];
         put?: never;
@@ -1007,7 +1013,7 @@ export interface paths {
         };
         /**
          * Report the health and dashboard usage of every configured datasource, never its connection details.
-         * @description Each datasource carries `health_state` and, when its last check failed, `failure_kind`, so a client can tell a failure to wait out from one that needs the credentials or the settings changed without reading `message`. A failing datasource is answered from the last check at once and checked again in the background once that check is 2 seconds old, which the state `rechecking` says.
+         * @description Each datasource carries `health_state` and, when its last check failed, `failure_kind`, so a client can tell a failure to wait out from one that needs the credentials or the settings changed without reading `message`. A failing datasource is answered from the last check at once and checked again in the background once that check is 2 seconds old, which the state `rechecking` says. `limit` is 250 by default; `total_count` counts every datasource the caller can see, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listDatasources"];
         put?: never;
@@ -1819,7 +1825,7 @@ export interface paths {
         };
         /**
          * List the registered MCP sources.
-         * @description Only Admins can call this endpoint. A response never carries a secret; `secret_set` says whether one is stored.
+         * @description Only Admins can call this endpoint. A response never carries a secret; `secret_set` says whether one is stored. `limit` is 250 by default; `total_count` counts every MCP source, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listMCPSources"];
         put?: never;
@@ -4444,7 +4450,7 @@ export interface paths {
         };
         /**
          * List the stored Grafana connections.
-         * @description Only Admins can call this endpoint. Connections are sorted by creation time; a response never carries the token.
+         * @description Only Admins can call this endpoint. Connections are sorted by creation time; a response never carries the token. `limit` is 250 by default; `total_count` counts every connection, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listGrafanaConnections"];
         put?: never;
@@ -4522,7 +4528,7 @@ export interface paths {
         };
         /**
          * List the Grafana folders and how many dashboards each holds.
-         * @description Only Admins can call this endpoint. Nested folders are titled `Parent / Child`, and dashboards outside any folder are counted under the uid `general`. Counts cover the folder itself, not its subfolders.
+         * @description Only Admins can call this endpoint. Nested folders are titled `Parent / Child`, and dashboards outside any folder are counted under the uid `general`. Counts cover the folder itself, not its subfolders. `limit` is 250 by default; `total_count` counts every folder Grafana lists, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listGrafanaFolders"];
         put?: never;
@@ -4674,7 +4680,7 @@ export interface paths {
         };
         /**
          * List the webhooks.
-         * @description Only Admins can call this endpoint, and an Admin service-account key can too. Webhooks are sorted by creation time; a response never carries a signing secret.
+         * @description Only Admins can call this endpoint, and an Admin service-account key can too. Webhooks are sorted by creation time; a response never carries a signing secret. `limit` is 250 by default; `total_count` counts every webhook, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listWebhooks"];
         put?: never;
@@ -4876,7 +4882,7 @@ export interface paths {
         };
         /**
          * List the install's workspaces.
-         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Workspaces are sorted by when they were created, the first workspace first, and include suspended and deleting ones.
+         * @description Only install Admins can call this endpoint, signed in; it exists only when SLASHOBSERVE_WORKSPACES is multi. Workspaces are sorted by when they were created, the first workspace first, and include suspended and deleting ones. `limit` is 250 by default; `total_count` counts every workspace of the install, regardless of the page, and `cursor` carries only the next offset.
          */
         get: operations["listWorkspaces"];
         put?: never;
@@ -5771,6 +5777,8 @@ export interface components {
         };
         TeamList: {
             teams: components["schemas"]["Team"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateTeamRequest: {
             name: string;
@@ -5872,6 +5880,8 @@ export interface components {
         };
         ServiceAccountList: {
             items: components["schemas"]["ServiceAccount"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateServiceAccountRequest: {
             name: string;
@@ -5908,6 +5918,8 @@ export interface components {
         };
         ServiceAccountKeyList: {
             items: components["schemas"]["ServiceAccountKey"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateServiceAccountKeyRequest: {
             name: string;
@@ -6429,6 +6441,8 @@ export interface components {
         };
         DatasourceList: {
             datasources: components["schemas"]["DatasourceStatus"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         SignalUnavailable: {
             datasource: string;
@@ -6743,6 +6757,8 @@ export interface components {
         };
         MCPSourceList: {
             mcp_sources: components["schemas"]["MCPSource"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateMCPSourceRequest: {
             uid: string;
@@ -10580,6 +10596,8 @@ export interface components {
         WebhookFormat: "generic" | "slack" | "teams";
         WebhookList: {
             webhooks: components["schemas"]["Webhook"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         WebhookWithSecret: {
             webhook: components["schemas"]["Webhook"];
@@ -10609,6 +10627,8 @@ export interface components {
         };
         WorkspaceList: {
             workspaces: components["schemas"]["Workspace"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateWorkspaceRequest: {
             slug: string;
@@ -10817,6 +10837,8 @@ export interface components {
         };
         GrafanaConnectionList: {
             connections: components["schemas"]["GrafanaConnection"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         CreateGrafanaConnectionRequest: {
             name: string;
@@ -10843,6 +10865,11 @@ export interface components {
             uid: string;
             title: string;
             dashboards: number;
+        };
+        GrafanaFolderList: {
+            folders: components["schemas"]["GrafanaFolder"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
         };
         GrafanaDatasource: {
             uid: string;
@@ -12466,7 +12493,14 @@ export interface operations {
     };
     listServiceAccounts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12595,7 +12629,14 @@ export interface operations {
     };
     listServiceAccountKeys: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path: {
                 id: string;
@@ -13058,7 +13099,14 @@ export interface operations {
     };
     listTeams: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14293,7 +14341,14 @@ export interface operations {
     };
     listDatasources: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16523,7 +16578,14 @@ export interface operations {
     };
     listMCPSources: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23322,7 +23384,14 @@ export interface operations {
     };
     listGrafanaConnections: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23550,7 +23619,14 @@ export interface operations {
     };
     listGrafanaFolders: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path: {
                 id: string;
@@ -23565,7 +23641,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GrafanaFolder"][];
+                    "application/json": components["schemas"]["GrafanaFolderList"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -23862,7 +23938,14 @@ export interface operations {
     };
     listWebhooks: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -24294,7 +24377,14 @@ export interface operations {
     };
     listWorkspaces: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
