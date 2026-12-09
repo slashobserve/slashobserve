@@ -107,8 +107,8 @@ export function listSummary(
   total: number,
   pageSize: number,
   folderCount: number
-): string {
+): string | undefined {
   return pageCountOf(total, pageSize) === 1
-    ? `${plural(total, "dashboard")} in ${plural(folderCount, "folder")}`
-    : dashboardCountText(total)
+    ? plural(folderCount, "folder")
+    : undefined
 }

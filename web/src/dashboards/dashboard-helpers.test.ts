@@ -6,6 +6,7 @@ import { appendPanel, freePanelId, gridBottom } from "./append-panel"
 import { bulkMoveResult, splitByFolder } from "./bulk-move"
 import { pickDashboard, targetFor, validateByTitleSearch } from "./by-title"
 import { columnsFor, fitLayout, pixelWidth } from "./fit-layout"
+import { listSummary } from "./folder-groups"
 import { createLimiter } from "./limiter"
 import { requestTags, taggedLinks } from "./tag-links"
 
@@ -281,5 +282,16 @@ describe("links to tagged dashboards", () => {
       10
     )
     expect(requestTags({ type: "dashboards", title: "x" })).toEqual([])
+  })
+})
+
+describe("the summary beside the filters", () => {
+  it("names the folders on one page and leaves the dashboard count to the pager", () => {
+    expect(listSummary(3, 50, 2)).toBe("2 folders")
+    expect(listSummary(3, 50, 1)).toBe("1 folder")
+  })
+
+  it("says nothing when the list spans pages", () => {
+    expect(listSummary(120, 50, 4)).toBeUndefined()
   })
 })
