@@ -91,7 +91,7 @@ The item is missing when no datasource is configured, and disabled while you are
 
 ## Start from a blank dashboard
 
-On the Dashboards page, **Create dashboard** offers **Ask the agent** and **Blank dashboard**.
+On the Dashboards page, **Create dashboard** offers **Ask the agent**, **Blank dashboard** and **Import from Grafana**, which opens the import page at `/import`.
 **Ask the agent** opens the chat, and the menu marks it "needs a model" when the server has no model provider.
 **Blank dashboard** asks for a title and a folder, starting in My Dashboards, and creates a dashboard holding one text panel that says how to add panels.
 Remove that note from its panel menu once you have added your own panels.

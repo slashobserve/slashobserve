@@ -230,6 +230,17 @@ describe("the dashboard list", () => {
     })
   })
 
+  it("opens the Grafana import from the create menu", async () => {
+    const { user, router } = list({})
+    await user.click(
+      await screen.findByRole("button", { name: /Create dashboard/ })
+    )
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Import from Grafana" })
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe("/import"))
+  })
+
   it("moves one dashboard from its row menu and says when that fails", async () => {
     let attempts = 0
     const { server, user } = list({

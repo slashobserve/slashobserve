@@ -106,7 +106,7 @@ The page reads only the time range, the refresh interval and, on a free link, th
 `/dashboards` lists the dashboards you can see, folder by folder.
 The page has these controls:
 
-- **Create dashboard** is a menu with **Ask the agent**, which opens the chat at `/ask` where you describe the dashboard you want, and **Blank dashboard**; see [Start from a blank dashboard](edit-panel.md#start-from-a-blank-dashboard).
+- **Create dashboard** is a menu with **Ask the agent**, which opens the chat at `/ask` where you describe the dashboard you want, **Blank dashboard** (see [Start from a blank dashboard](edit-panel.md#start-from-a-blank-dashboard)) and **Import from Grafana** (see [Import from Grafana](import-grafana.md)).
 - **New folder**, offered to an Editor or an Admin, asks for a name and creates a folder you own.
   The folder appears in the list as soon as you create it.
 - The box above the list filters by title, and the folder and tag menus narrow it further.
