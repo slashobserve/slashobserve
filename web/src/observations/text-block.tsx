@@ -206,7 +206,7 @@ export function TextBlock({
           ref={editButton}
           variant="outline"
           size="sm"
-          className="absolute -top-3 right-9 z-10 opacity-0 group-focus-within/block:opacity-100 group-hover/block:opacity-100 focus-visible:opacity-100"
+          className="absolute top-1.5 right-[4.75rem] z-10 opacity-0 group-focus-within/block:opacity-100 group-hover/block:opacity-100 focus-visible:opacity-100"
           onClick={() => setEditing(true)}
         >
           <PencilIcon aria-hidden="true" />

@@ -155,13 +155,7 @@ function BlockMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              aria-label="Block actions"
-              className="absolute -top-6 right-0 z-10 bg-background opacity-0 group-focus-within/block:opacity-100 group-hover/block:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
-            />
-          }
+          render={<Button size="icon-sm" aria-label="Block actions" />}
         >
           <MoreHorizontalIcon aria-hidden="true" />
         </DropdownMenuTrigger>
@@ -317,20 +311,22 @@ function BlockSection({
       tabIndex={onCanvas && block.kind !== "panel" ? 0 : -1}
       className={`group/block relative min-w-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring ${spanClass[block.width]} ${dragged ? "opacity-60" : ""}`}
     >
-      {arrange === null ? null : (
-        <ArrangeHandle block={block} arrange={arrange} />
-      )}
       {arrange?.dragging?.drop?.id === block.id ? (
         <DropBar drop={arrange.dragging.drop} />
       ) : null}
-      <BlockMenu
-        observation={observation}
-        block={block}
-        arrange={arrange}
-        canAdd={canAdd}
-        nextId={nextId}
-        onAdded={onAdded}
-      />
+      <div className={blockToolbarClass}>
+        {arrange === null ? null : (
+          <ArrangeHandle block={block} arrange={arrange} />
+        )}
+        <BlockMenu
+          observation={observation}
+          block={block}
+          arrange={arrange}
+          canAdd={canAdd}
+          nextId={nextId}
+          onAdded={onAdded}
+        />
+      </div>
       {block.state === "requested" ? (
         <RequestedBlock
           block={block}
@@ -347,6 +343,9 @@ function BlockSection({
     </section>
   )
 }
+
+const blockToolbarClass =
+  "pointer-events-none absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded-control border border-border bg-background p-0.5 opacity-0 empty:hidden group-focus-within/block:pointer-events-auto group-focus-within/block:opacity-100 group-hover/block:pointer-events-auto group-hover/block:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100"
 
 export function BlockList({
   observation,

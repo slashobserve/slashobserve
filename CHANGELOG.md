@@ -31,6 +31,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Fixed
 
+- On an observation page the drag handle, block menu and Edit sit inside each block, so the gap between blocks stays empty on hover.
 - Unit suffixes such as "minutes" sit inside their input, and selects show a placeholder instead of an empty box.
 - Form errors sit under their field, take focus on submit and clear once the value is valid; a disabled action says why.
 - Table action columns stay in view, status columns keep their width, and a cut cell shows its full text on hover.
