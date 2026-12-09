@@ -152,7 +152,7 @@ func TestTeamsAndPeople(t *testing.T) {
 			args:  []string{"people", "list", "--limit", "2"},
 			calls: []call{{req: "GET users?limit=2", reply: `{"users":[{"id":"` + id2 + `","name":"Ada","email":"ada@example.com","role":"admin","last_seen_at":"` + at1 + `","deactivated_at":null},{"id":"` + id3 + `","name":"Bo","email":"bo@example.com","role":"viewer","last_seen_at":"` + at1 + `","deactivated_at":"` + at1 + `"}],"next_cursor":"n","total_count":3}`}},
 			out:   tab("ID\tNAME\tEMAIL\tROLE\tSTATUS\tLAST ACTIVE", id2+"\tAda\tada@example.com\tadmin\tactive\t2026-01-02T03:04Z", id3+"\tBo\tbo@example.com\tviewer\tdeactivated\t2026-01-02T03:04Z"),
-			err:   "Page 1 of 2 (3 total)\n",
+			err:   "Page 1 of 2 (3 total). Next: --page 2.\n",
 		},
 		{name: "people list says when nobody has signed in", args: []string{"people", "list"}, calls: []call{{req: "GET users?limit=50", reply: `{"users":[],"next_cursor":null}`}}, err: "Nobody has signed in yet\n"},
 		{name: "people list refuses a bad limit", args: []string{"people", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 250\n"},

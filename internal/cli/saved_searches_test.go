@@ -16,7 +16,7 @@ func TestSavedSearches(t *testing.T) {
 			args:  []string{"saved-searches", "list", "--kind", "logs", "--folder", id2, "--limit", "1"},
 			calls: []call{{req: "GET saved-searches?folder_id=" + id2 + "&kind=logs&limit=1", reply: `{"saved_searches":[` + saved("") + `],"next_cursor":"n","total_count":2}`}},
 			out:   tab("ID\tKIND\tTITLE\tFOLDER\tDATASOURCE\tUPDATED", id1+"\tlogs\tErrors\tOps\tloki\t2026-01-02T03:04Z"),
-			err:   "Page 1 of 2 (2 total)\n",
+			err:   "Page 1 of 2 (2 total). Next: --page 2.\n",
 		},
 		{name: "list refuses an unknown kind", args: []string{"saved-searches", "list", "--kind", "x"}, code: 2, err: "--kind must be logs, traces or metrics, not \"x\"\n"},
 		{name: "list refuses a bad folder", args: []string{"saved-searches", "list", "--folder", "f"}, code: 2, err: "\"f\" is not a valid id\n"},

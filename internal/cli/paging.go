@@ -9,6 +9,9 @@ import (
 	"strconv"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/slashobserve/slashobserve/internal/paging"
 )
 
 const (
@@ -33,7 +36,7 @@ type pageOptions struct {
 	cursor    string
 	all       bool
 	page      int
-	pageGiven func() bool
+	pageFlags []*pflag.FlagSet
 }
 
 func addPageFlags(cmd *cobra.Command, opts *pageOptions, maxLimit int) {
@@ -50,7 +53,16 @@ func addNumberedPageFlags(cmd *cobra.Command, opts *pageOptions, maxLimit int) {
 	addPageFlags(cmd, opts, maxLimit)
 	flags := cmd.Flags()
 	flags.IntVar(&opts.page, "page", 0, "page number from 1, counted in --limit rows; cannot be combined with --cursor or --all")
-	opts.pageGiven = func() bool { return flags.Changed("page") }
+	opts.pageFlags = append(opts.pageFlags, flags)
+}
+
+func (o pageOptions) pageGiven() bool {
+	for _, flags := range o.pageFlags {
+		if flags.Changed("page") {
+			return true
+		}
+	}
+	return false
 }
 
 func (o pageOptions) query() url.Values {
@@ -71,12 +83,15 @@ func (o pageOptions) check() error {
 	if o.all && o.cursor != "" {
 		return usagef("--all reads every page from the start, so it cannot be combined with --cursor")
 	}
-	if o.pageGiven != nil && o.pageGiven() {
+	if o.pageGiven() {
 		if o.page < 1 {
 			return usagef("--page must be 1 or more")
 		}
 		if o.cursor != "" || o.all {
 			return usagef("--page counts from the first row, so it cannot be combined with --cursor or --all")
+		}
+		if last := paging.MaxOffset/o.limit + 1; o.page > last {
+			return usagef("--page can be at most %d at --limit %d", last, o.limit)
 		}
 	}
 	return nil
@@ -87,7 +102,17 @@ func (o pageOptions) footer(out *output, shown int, total *int, next *string) {
 		pageFooter(out, shown, total, next)
 		return
 	}
-	out.notice("Page %d of %d (%d total)", max(o.page, 1), max(1, (*total+o.limit-1)/o.limit), *total)
+	page, pages := max(o.page, 1), max(1, (*total+o.limit-1)/o.limit)
+	switch {
+	case *total > 0 && page > pages:
+		out.notice("Page %d is past the last page, %d (%d total).", page, pages, *total)
+	case page < pages:
+		out.notice("Page %d of %d (%d total). Next: --page %d.", page, pages, *total, page+1)
+	case next != nil && *next != "":
+		pageFooter(out, shown, total, next)
+	default:
+		out.notice("Page %d of %d (%d total)", page, pages, *total)
+	}
 }
 
 func (c *client) getEveryPage(ctx context.Context, path string) ([]byte, error) {

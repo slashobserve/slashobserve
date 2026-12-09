@@ -25,7 +25,7 @@ func TestAudit(t *testing.T) {
 			args:  []string{"audit", "search", "--query", "outcome:denied", "--from", "now-7d", "--to", "now", "--limit", "2"},
 			calls: []call{{req: "GET audit/events?limit=2&q=outcome%3Adenied&since=now-7d&until=now", reply: `{"events":[` + full + `,` + byID + `,` + bare + `],"next_cursor":"n","total_count":3,"warnings":["slow"]}`}},
 			out:   tab(headers, fullRow, byIDRow, bareRow),
-			err:   "warning: slow\nPage 1 of 2 (3 total)\n",
+			err:   "warning: slow\nPage 1 of 2 (3 total). Next: --page 2.\n",
 		},
 		{name: "search says when nothing matches", args: []string{"audit", "search"}, calls: []call{{req: "GET audit/events?limit=50", reply: `{"events":[],"next_cursor":null}`}}, err: "No audit events match in the window.\n"},
 		{name: "search --json prints the page", args: []string{"audit", "search", "--json"}, calls: []call{{req: "GET audit/events?limit=50", reply: `{"events":[],"next_cursor":null}`}}, out: "{reply:0}\n"},

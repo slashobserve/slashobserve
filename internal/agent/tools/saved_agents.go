@@ -336,7 +336,7 @@ func (r *Registry) listSavedAgents(ctx context.Context, input json.RawMessage) (
 		if listing.NextCursor != "" {
 			out.NextCursor = &listing.NextCursor
 		}
-		kept, cut := fit(out.SavedAgents, listBudget-jsonSize(savedAgentListOut{SavedAgents: []studio.AgentJSON{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.SavedAgents, listBudget-jsonSize(savedAgentListOut{SavedAgents: []studio.AgentJSON{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(list) == 1 {
 			return success("Listed "+plural(len(list), "saved agent", "saved agents"), out), nil
 		}

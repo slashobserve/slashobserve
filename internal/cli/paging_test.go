@@ -26,14 +26,14 @@ func TestNumberedPages(t *testing.T) {
 			args:  []string{"dashboards", "list", "--limit", "2"},
 			calls: []call{{req: "GET dashboards?limit=2", reply: page(5, `"n"`)}},
 			out:   tab(header, line),
-			err:   "Page 1 of 3 (5 total)\n",
+			err:   "Page 1 of 3 (5 total). Next: --page 2.\n",
 		},
 		{
 			name:  "a total that fills a page exactly has no extra page",
 			args:  []string{"dashboards", "list", "--limit", "2"},
 			calls: []call{{req: "GET dashboards?limit=2", reply: page(4, `"n"`)}},
 			out:   tab(header, line),
-			err:   "Page 1 of 2 (4 total)\n",
+			err:   "Page 1 of 2 (4 total). Next: --page 2.\n",
 		},
 		{
 			name:  "no rows still count as one page",
@@ -73,6 +73,16 @@ func TestNumberedPages(t *testing.T) {
 		{name: "--page cannot meet --cursor", args: []string{"dashboards", "list", "--page", "2", "--cursor", "c"}, code: 2, err: "--page counts from the first row, so it cannot be combined with --cursor or --all\n"},
 		{name: "--page cannot meet --all", args: []string{"dashboards", "list", "--page", "2", "--all"}, code: 2, err: "--page counts from the first row, so it cannot be combined with --cursor or --all\n"},
 		{name: "--page 0 is refused", args: []string{"dashboards", "list", "--page", "0"}, code: 2, err: "--page must be 1 or more\n"},
+		{name: "people list checks its own --page beside invites", args: []string{"people", "list", "--page", "0"}, code: 2, err: "--page must be 1 or more\n"},
+		{name: "members list checks its own --page beside install admins", args: []string{"members", "list", "w1", "--page", "2", "--cursor", "c"}, code: 2, err: "--page counts from the first row, so it cannot be combined with --cursor or --all\n"},
+		{name: "a page past the offset limit is refused", args: []string{"dashboards", "list", "--page", "2002"}, code: 2, err: "--page can be at most 2001 at --limit 50\n"},
+		{
+			name:  "a page past the last one says so",
+			args:  []string{"dashboards", "list", "--page", "5", "--limit", "20"},
+			calls: []call{{req: "GET dashboards?limit=20&offset=80", reply: `{"dashboards":[],"next_cursor":null,"total_count":30}`}},
+			out:   tab(header),
+			err:   "Page 5 is past the last page, 2 (30 total).\n",
+		},
 		{name: "a negative --page is refused", args: []string{"dashboards", "list", "--page", "-2"}, code: 2, err: "--page must be 1 or more\n"},
 		{name: "--page cannot meet --follow", args: []string{"audit", "search", "--follow", "--page", "2"}, code: 2, err: "--follow prints the events recorded from now on, so it cannot be combined with --all, --cursor, --page, --limit, --from or --to\n"},
 		{

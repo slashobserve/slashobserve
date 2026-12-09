@@ -19,7 +19,7 @@ func TestChatsAndRequests(t *testing.T) {
 			args:  []string{"chats", "list", "--scope", "all"},
 			calls: []call{{req: "GET chats?limit=50&scope=all", reply: `{"chats":[` + chat + `],"next_cursor":"n","total_count":3}`}},
 			out:   tab("ID\tOWNER\tPINNED\tLAST TURN\tTURNS\tASKED\tDASHBOARD\tTITLE", id1+"\tAda\tyes\tFailed\t2\t2026-01-02T03:04Z\tCheckout\tWhy"),
-			err:   "Page 1 of 1 (3 total)\n",
+			err:   "Showing 1 of 3. More: --cursor n, or --all for every page.\n",
 		},
 		{name: "chats list refuses an unknown scope", args: []string{"chats", "list", "--scope", "x"}, code: 2, err: "--scope must be one of mine, all\n"},
 		{name: "chats list refuses a bad dashboard", args: []string{"chats", "list", "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},

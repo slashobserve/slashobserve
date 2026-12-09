@@ -321,7 +321,7 @@ func (r *Registry) listSavedSearches(ctx context.Context, input json.RawMessage)
 		if next != "" {
 			out.NextCursor = &next
 		}
-		kept, cut := fit(out.SavedSearches, listBudget-jsonSize(savedSearchListOut{SavedSearches: []savedSearchItemOut{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.SavedSearches, listBudget-jsonSize(savedSearchListOut{SavedSearches: []savedSearchItemOut{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(list) == 1 {
 			titles.done(ctx)
 			return success("Listed "+plural(len(list), "saved search", "saved searches"), out), nil

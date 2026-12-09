@@ -115,7 +115,7 @@ func (r *Registry) listDashboardVersions(ctx context.Context, input json.RawMess
 		if page.NextCursor != "" {
 			out.NextCursor = &page.NextCursor
 		}
-		kept, cut := fit(out.Versions, listBudget-jsonSize(versionListOut{Versions: []versionItemOut{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.Versions, listBudget-jsonSize(versionListOut{Versions: []versionItemOut{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(out.Versions) == 1 {
 			return success("Listed "+plural(len(out.Versions), "version", "versions"), out), nil
 		}

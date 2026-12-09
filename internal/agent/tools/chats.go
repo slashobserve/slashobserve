@@ -127,7 +127,7 @@ func (r *Registry) listChats(ctx context.Context, input json.RawMessage) (Result
 		if out.Chats == nil {
 			out.Chats = []json.RawMessage{}
 		}
-		kept, cut := fit(out.Chats, listBudget-jsonSize(chatListOut{Chats: []json.RawMessage{}, NextCursor: out.NextCursor}))
+		kept, cut := fit(out.Chats, listBudget-jsonSize(chatListOut{Chats: []json.RawMessage{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
 		if !cut || len(out.Chats) == 1 {
 			return success("Listed "+plural(len(out.Chats), "chat", "chats"), out), nil
 		}

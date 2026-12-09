@@ -58,7 +58,7 @@ func TestWorkspacesMembersAndInstallAdmins(t *testing.T) {
 			args:  []string{"members", "list", id1, "--limit", "1"},
 			calls: []call{{req: "GET workspaces/" + id1 + "/members?limit=1", reply: `{"members":[` + member + `],"next_cursor":"n","total_count":2}`}},
 			out:   tab("ID\tNAME\tEMAIL\tROLE\tSTATE\tJOINED", id2+"\tAda\tada@example.com\tadmin (manual)\tactive\t2026-01-02T03:04Z"),
-			err:   "Page 1 of 2 (2 total)\n",
+			err:   "Page 1 of 2 (2 total). Next: --page 2.\n",
 		},
 		{
 			name:  "members list marks a locked role",
