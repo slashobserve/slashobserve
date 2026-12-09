@@ -9,34 +9,15 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/objects"
 )
 
-type titleRule int
-
-const (
-	listEveryTitle titleRule = iota
-	leaveOutRestrictedTitles
-	listRestrictedTitles
-	refuseRestrictedTitles
-)
-
-func titleRuleFor(run Run, inRun, include bool) titleRule {
-	a := run.Access
-	switch {
-	case !inRun:
-		return listEveryTitle
-	case a.Audience == datasource.AudienceEveryone && include:
-		return refuseRestrictedTitles
-	case !a.Reads(datasource.AudienceAdmins):
-		return listEveryTitle
-	case include:
-		return listRestrictedTitles
-	}
-	return leaveOutRestrictedTitles
+func readerOf(run Run, inRun bool) objects.Reader {
+	return objects.Reader{InRun: inRun, Everyone: run.Access.Audience == datasource.AudienceEveryone, ReadsAdmins: run.Access.Reads(datasource.AudienceAdmins)}
 }
 
 type restrictedTitles struct {
-	rule       titleRule
+	rule       objects.TitleRule
 	run        Run
 	adminsOnly map[pgtype.UUID]bool
 	builtIn    map[string]bool
@@ -46,11 +27,11 @@ type restrictedTitles struct {
 
 func (r *Registry) restrictedTitles(ctx context.Context, include bool) (*restrictedTitles, Result, bool, error) {
 	run, inRun := RunFrom(ctx)
-	t := &restrictedTitles{rule: titleRuleFor(run, inRun, include), run: run}
+	t := &restrictedTitles{rule: readerOf(run, inRun).TitleRule(include), run: run}
 	switch t.rule {
-	case refuseRestrictedTitles:
+	case objects.RefuseRestrictedTitles:
 		return nil, invalid("include_restricted is refused here. %s", datasource.WithheldNote), false, nil
-	case listEveryTitle:
+	case objects.ListEveryTitle:
 		return t, Result{}, true, nil
 	}
 	if r.deps.Folders == nil {
@@ -76,16 +57,26 @@ func (r *Registry) restrictedTitles(ctx context.Context, include bool) (*restric
 	return t, Result{}, true, nil
 }
 
+func (t *restrictedTitles) exempt(folder pgtype.UUID, id string) bool {
+	return t.builtIn[id] || t.run.about(id) || slices.Contains(t.run.WriteFolders, folder)
+}
+
 func (t *restrictedTitles) keep(folder pgtype.UUID, id string) bool {
-	if t.rule == listEveryTitle || !t.adminsOnly[folder] || t.builtIn[id] || t.run.about(id) || slices.Contains(t.run.WriteFolders, folder) {
-		return true
-	}
-	if t.rule == leaveOutRestrictedTitles {
+	switch t.rule.Show(t.adminsOnly[folder], t.exempt(folder, id)) {
+	case objects.LeftOut:
 		t.leftOut++
 		return false
+	case objects.ShownRestricted:
+		t.listed = true
 	}
-	t.listed = true
 	return true
+}
+
+func (t *restrictedTitles) cards() objects.Titles {
+	return objects.Titles{Rule: t.rule, Exempt: func(folderID string, ref objects.Ref) bool {
+		folder, _ := db.ParseUUID(folderID)
+		return t.exempt(folder, ref.ID) || t.run.about(ref.Parent)
+	}}
 }
 
 func (t *restrictedTitles) keepIn(folderID, id string) bool {
@@ -94,7 +85,7 @@ func (t *restrictedTitles) keepIn(folderID, id string) bool {
 }
 
 func (t *restrictedTitles) keepAdminsOnly() bool {
-	if t.rule != leaveOutRestrictedTitles {
+	if t.rule.Show(true, false) != objects.LeftOut {
 		return true
 	}
 	t.leftOut++

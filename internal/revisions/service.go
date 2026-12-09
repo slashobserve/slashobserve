@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -41,6 +42,7 @@ type Service struct {
 	logger       *slog.Logger
 	panels       PanelChecker
 	mentionables Mentionables
+	objects      *objects.Registry
 	specs        SpecReader
 	builds       Builds
 	threads      Threads

@@ -360,6 +360,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Home dashboard: `get_home_dashboard`, `set_home_dashboard` and `clear_home_dashboard`.
 - Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
+- Objects: `describe` reads the card of one dashboard, panel, observation, block, proposal, answer, saved search, datasource, service or saved agent; see [`describe`](#describe).
 - Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
 - Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
 - Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
@@ -636,6 +637,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `create_observation` | Viewer |
 | `create_public_link` | Viewer |
 | `create_saved_agent` | Viewer |
+| `describe` | Viewer |
 | `diff_dashboard_versions` | Viewer |
 | `discard_block` | Viewer |
 | `discard_proposal` | Viewer |
@@ -786,7 +788,7 @@ Each tool carries MCP annotations that say what it does.
 Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
-`list_datasources`, `list_dashboards`, `get_dashboard`, `query_range` and `query_instant` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
+`list_datasources`, `list_dashboards`, `get_dashboard`, `query_range`, `query_instant` and `describe` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
 The schema accepts the `{code, message}` body a failed call answers with, because a client that validates results checks a failed one too.
 Every other tool publishes none.
 
@@ -2041,6 +2043,21 @@ A private investigation, started in a chat with no observation, shares its findi
   The person who asked uses `observe comments withdraw` or `DELETE /threads/{id}/share`.
 
 ### Workspace tools
+
+#### `describe`
+
+Reads the card of one object by its `kind` and `id`: a `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
+A datasource's id is its uid and a service's id is its name.
+A panel also takes its `dashboard_id` and a block its `observation_id`.
+A service may take the `datasource_uid` it is seen through, and is then found only if that datasource lists it in the last hour; without one, any sound service name has a card.
+
+- A card has the object's `title`, a short `text`, `links` to related objects to describe next, and its `state` with the `allowed_actions` the key may take.
+- The card is read with the same access as the object's own page, so an object the key cannot read answers `not_found`, the same as an unknown id.
+- In a run limited to some datasources, a datasource outside them, or a service on one, answers `out_of_scope_datasource`.
+- Reading an answer that is not saved records the read, as opening it in the app does.
+- `budget` (200 to 16000, default 2000) caps the bytes of title, text and links; the title is kept first, then the text, and the links fill what is left, at most 20 of each kind.
+- Inside a run that leaves out titles only Admins can read, an object in a folder only Admins can read keeps its reference, has no title, and its text says it was left out, unless the run is about it or about its dashboard or observation.
+- `observe describe <kind> <id>` and `GET /api/v1/objects/{kind}/card?id=<id>` read the same card.
 
 #### `list_folders`
 

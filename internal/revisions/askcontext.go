@@ -8,13 +8,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/objects"
 )
 
 const MaxContextRefs = 20
@@ -164,30 +163,74 @@ func countKind(refs []ContextRef, kind string) int {
 	return n
 }
 
-var errLeftOut = errors.New("a context reference the requester cannot read or that no longer exists is left out")
+var (
+	errLeftOut   = errors.New("a context reference the requester cannot read or that no longer exists is left out")
+	errNoObjects = errors.New("context references need the object registry; call ObjectsWith")
+)
+
+func (s *Service) ObjectsWith(r *objects.Registry) {
+	s.objects = r
+}
 
 func (s *Service) checkRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
 	switch ref.Kind {
-	case ContextDashboard:
-		return s.checkDashboardRef(ctx, by, ref)
-	case ContextPanel:
-		return s.checkPanelRef(ctx, by, ref)
-	case ContextObservation:
-		return s.checkObservationRef(ctx, by, ref)
-	case ContextSavedSearch:
-		return s.checkSavedSearchRef(ctx, by, ref)
-	case ContextDatasource:
-		return s.checkDatasourceRef(ctx, by, ref)
-	case ContextService:
-		return s.checkServiceRef(ctx, by, ref)
 	case ContextTimeRange:
 		return checkTimeRangeRef(ctx, ref)
 	case ContextPerson:
 		return s.checkPersonRef(ctx, by, ref)
 	case ContextAgent:
 		return s.checkAgentRef(ctx, by, ref)
+	case ContextService:
+		return s.checkServiceRef(ctx, by, ref)
 	}
-	return ContextRef{}, refused("context: kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent")
+	object, err := objectRefOf(ref)
+	if err != nil {
+		return ContextRef{}, err
+	}
+	if s.objects == nil {
+		return ContextRef{}, errNoObjects
+	}
+	card, err := s.objects.Card(ctx, by, object, objects.MaxBudget)
+	switch {
+	case errors.Is(err, objects.ErrNotFound):
+		return ContextRef{}, errLeftOut
+	case err != nil:
+		return ContextRef{}, fmt.Errorf("read the %s of a context reference: %w", strings.ReplaceAll(ref.Kind, "_", " "), err)
+	}
+	return ContextRef{Kind: ref.Kind, ID: card.Ref.ID, ParentID: card.Ref.Parent, Name: contextName(card)}, nil
+}
+
+func objectRefOf(ref ContextRef) (objects.Ref, error) {
+	switch ref.Kind {
+	case ContextDashboard, ContextObservation, ContextSavedSearch:
+		id, err := contextUUID(ref, ref.ID)
+		return objects.Ref{Kind: ref.Kind, ID: id.String()}, err
+	case ContextPanel:
+		if ref.ID == "" || len(ref.ID) > 64 || ref.ParentID == "" {
+			return objects.Ref{}, refused("context: a panel needs its id and its dashboard as parent_id")
+		}
+		dashboard, err := contextUUID(ref, ref.ParentID)
+		return objects.Ref{Kind: ref.Kind, ID: ref.ID, Parent: dashboard.String()}, err
+	case ContextDatasource:
+		uid, err := contextDatasource(ref.ID)
+		return objects.Ref{Kind: ref.Kind, ID: uid}, err
+	}
+	return objects.Ref{}, refused("context: kind must be dashboard, panel, observation, saved_search, datasource, service, time_range, person or agent")
+}
+
+func contextDatasource(raw string) (string, error) {
+	uids, err := checkNames("datasource_uids", []string{raw}, MaxScopeDatasources)
+	if err != nil {
+		return "", errLeftOut
+	}
+	return uids[0], nil
+}
+
+func contextName(card objects.Card) string {
+	if card.Ref.Kind == ContextDatasource {
+		return card.Ref.ID
+	}
+	return card.Title
 }
 
 func contextUUID(ref ContextRef, id string) (pgtype.UUID, error) {
@@ -196,109 +239,6 @@ func contextUUID(ref ContextRef, id string) (pgtype.UUID, error) {
 		return pgtype.UUID{}, refused("context: %s id must be a UUID", strings.ReplaceAll(ref.Kind, "_", " "))
 	}
 	return parsed, nil
-}
-
-func (s *Service) dashboardTitle(ctx context.Context, by auth.Principal, ref ContextRef, id pgtype.UUID) (string, error) {
-	if _, err := s.dashboardAccess(ctx, id, by); err != nil {
-		if errors.Is(err, ErrDashboardNotFound) || errors.Is(err, ErrForbidden) {
-			return "", errLeftOut
-		}
-		return "", err
-	}
-	row, err := s.db.Queries().GetDashboard(ctx, id)
-	if err != nil {
-		return "", fmt.Errorf("read the dashboard of a context reference: %w", err)
-	}
-	return row.Dashboard.Title, nil
-}
-
-func (s *Service) checkDashboardRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
-	id, err := contextUUID(ref, ref.ID)
-	if err != nil {
-		return ContextRef{}, err
-	}
-	title, err := s.dashboardTitle(ctx, by, ref, id)
-	if err != nil {
-		return ContextRef{}, err
-	}
-	return ContextRef{Kind: ref.Kind, ID: id.String(), Name: title}, nil
-}
-
-func (s *Service) checkPanelRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
-	if ref.ID == "" || len(ref.ID) > 64 || ref.ParentID == "" {
-		return ContextRef{}, refused("context: a panel needs its id and its dashboard as parent_id")
-	}
-	dashboard, err := contextUUID(ref, ref.ParentID)
-	if err != nil {
-		return ContextRef{}, err
-	}
-	if _, err := s.dashboardTitle(ctx, by, ref, dashboard); err != nil {
-		return ContextRef{}, err
-	}
-	latest, _, err := s.baseVersionFor(ctx, dashboard, nil)
-	if err != nil {
-		return ContextRef{}, err
-	}
-	dash, err := s.specs.VersionSpec(ctx, dashboard, latest)
-	if err != nil {
-		return ContextRef{}, fmt.Errorf("read the dashboard of a context reference: %w", err)
-	}
-	entry, ok := dash.FindPanel(ref.ID)
-	if !ok {
-		return ContextRef{}, errLeftOut
-	}
-	name := entry.Panel.Title
-	if name == "" {
-		name = ref.ID
-	}
-	return ContextRef{Kind: ref.Kind, ID: ref.ID, ParentID: dashboard.String(), Name: name}, nil
-}
-
-func (s *Service) checkObservationRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
-	id, err := contextUUID(ref, ref.ID)
-	if err != nil {
-		return ContextRef{}, err
-	}
-	if _, _, err := s.observationAccess(ctx, id, by); err != nil {
-		if errors.Is(err, ErrObservationNotFound) || errors.Is(err, ErrForbidden) {
-			return ContextRef{}, errLeftOut
-		}
-		return ContextRef{}, err
-	}
-	row, err := s.db.Queries().ObservationByID(ctx, id)
-	if err != nil {
-		return ContextRef{}, fmt.Errorf("read the observation of a context reference: %w", err)
-	}
-	return ContextRef{Kind: ref.Kind, ID: id.String(), Name: row.Title}, nil
-}
-
-func (s *Service) checkSavedSearchRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
-	id, err := contextUUID(ref, ref.ID)
-	if err != nil {
-		return ContextRef{}, err
-	}
-	row, err := s.db.Queries().GetSavedSearch(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ContextRef{}, errLeftOut
-	}
-	if err != nil {
-		return ContextRef{}, fmt.Errorf("read the saved search of a context reference: %w", err)
-	}
-	if _, abilities, err := s.access.Folder(ctx, by, row.FolderID); err != nil || !abilities.View {
-		if err == nil || errors.Is(err, folders.ErrNotFound) || errors.Is(err, folders.ErrNoAccess) || errors.Is(err, folders.ErrForbidden) {
-			return ContextRef{}, errLeftOut
-		}
-		return ContextRef{}, err
-	}
-	return ContextRef{Kind: ref.Kind, ID: id.String(), Name: row.Title}, nil
-}
-
-func (s *Service) checkDatasourceRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {
-	uids, err := s.checkDatasources(ctx, by, []string{ref.ID})
-	if err != nil {
-		return ContextRef{}, errLeftOut
-	}
-	return ContextRef{Kind: ref.Kind, ID: uids[0], Name: uids[0]}, nil
 }
 
 func (s *Service) checkServiceRef(ctx context.Context, by auth.Principal, ref ContextRef) (ContextRef, error) {

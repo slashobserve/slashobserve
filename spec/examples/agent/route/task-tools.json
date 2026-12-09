@@ -10,6 +10,7 @@
     "create_annotation",
     "create_folder",
     "create_observation",
+    "describe",
     "diff_dashboard_versions",
     "discard_block",
     "discard_proposal",
@@ -115,6 +116,7 @@
         "create_annotation",
         "create_folder",
         "create_observation",
+        "describe",
         "diff_dashboard_versions",
         "discard_block",
         "discard_proposal",
@@ -219,6 +221,7 @@
         "create_annotation",
         "create_folder",
         "create_observation",
+        "describe",
         "diff_dashboard_versions",
         "discard_block",
         "discard_proposal",
@@ -522,6 +525,7 @@
       },
       "want": [
         "call_mcp_tool",
+        "describe",
         "find_mcp_tools",
         "list_dashboards",
         "list_datasources",
@@ -545,6 +549,7 @@
       },
       "want": [
         "call_mcp_tool",
+        "describe",
         "find_mcp_tools",
         "get_observation",
         "get_panels",
@@ -570,6 +575,7 @@
       },
       "want": [
         "call_mcp_tool",
+        "describe",
         "find_mcp_tools",
         "get_dashboard",
         "get_observation",
@@ -596,6 +602,7 @@
       },
       "want": [
         "call_mcp_tool",
+        "describe",
         "find_mcp_tools",
         "get_dashboard",
         "get_observation",

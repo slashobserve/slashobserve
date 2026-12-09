@@ -35,6 +35,8 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
+- `objects`: the one registry of object kinds, each described by the package that owns it (`Objects()`) and registered in `internal/app/app.go`; a card is read with the same access check as the object's own route, answers `ErrNotFound` alike for a hidden, unknown or malformed id, and is cut to the caller's budget by the registry.
+  `objects.Titles` is the one rule for titles in folders only Admins can read, used by the list tools and by cards.
 
 ## Import boundaries
 

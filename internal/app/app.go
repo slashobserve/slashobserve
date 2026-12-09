@@ -67,6 +67,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
 	"github.com/slashobserve/slashobserve/internal/news"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/pins"
 	"github.com/slashobserve/slashobserve/internal/placement"
@@ -609,6 +610,11 @@ func Run(ctx context.Context, set extension.Set) error {
 		Logger:              logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	objectKinds := objects.New(slices.Concat(
+		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
+		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
+	)...)
+	revisionsService.ObjectsWith(objectKinds)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
@@ -646,6 +652,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Observations:   observationsService,
 		SavedSearches:  savedSearchesService,
 		SavedAgents:    savedAgentsService,
+		Objects:        objectKinds,
 		Health:         healthService,
 		Annotations:    annotationsService,
 		Activity:       activityStore,
@@ -836,6 +843,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			stars.NewHandler(stars.New(database, folderAccess), folderAccess.RequireDashboard(folders.NeedView), logger),
 			viewers.NewHandler(viewersService, folderAccess, logger),
 			homedash.NewHandler(homedash.New(database, folderAccess), logger),
+			objects.NewHandler(objectKinds, logger),
 			publicLinksHandler,
 			dashprovision.NewApplyHandler(dashprovision.NewApplier(database, dashboardsService, folderAccess), logger),
 			healthHandler,

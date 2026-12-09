@@ -5158,6 +5158,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/objects/{kind}/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the card of one object.
+         * @description A card is a short description of one object for an agent or a person: its `title`, a `text`, `links` to related objects, and its `state` with the `allowed_actions` the caller may take. `kind` is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`; a datasource's id is its uid and a service's id is its name. A panel needs `dashboard_id` and a block `observation_id`; a service may take `datasource_uid`, and then must be a service that datasource lists in the last hour. No other kind takes them. The card is read with the same access as the object's own route, so an object the caller cannot read answers 404 `not_found`, the same as an unknown or malformed id. `budget` caps the bytes of the title, text and links; the title is kept first, then the text, and the links fill what is left, at most 20 of each kind.
+         */
+        get: operations["getObjectCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/public-links": {
         parameters: {
             query?: never;
@@ -25148,6 +25168,59 @@ export interface operations {
                 };
             };
             404: components["responses"]["WorkspaceNotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    getObjectCard: {
+        parameters: {
+            query: {
+                /** @description The object's id, a datasource's uid or a service's name; a query parameter, so a service name with a slash is read whole. */
+                id: string;
+                /** @description The dashboard of a panel. */
+                dashboard_id?: string;
+                /** @description The observation of a block. */
+                observation_id?: string;
+                /** @description The datasource of a service. */
+                datasource_uid?: string;
+                /** @description Most bytes of title, text and links. Default 2000. */
+                budget?: number;
+            };
+            header?: never;
+            path: {
+                kind: "answer" | "block" | "dashboard" | "datasource" | "observation" | "panel" | "proposal" | "saved_agent" | "saved_search" | "service";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kind: string;
+                        id: string;
+                        /** @description The dashboard of a panel, the observation of a block, or the datasource of a service. */
+                        parent_id: string | null;
+                        title: string;
+                        text: string;
+                        links: {
+                            kind: string;
+                            id: string;
+                            parent_id: string | null;
+                        }[];
+                        state: {
+                            name: string;
+                            allowed_actions: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };

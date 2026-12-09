@@ -36,6 +36,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/public"
@@ -188,6 +189,7 @@ type Deps struct {
 	Observations   *observations.Service
 	SavedSearches  *savedsearches.Service
 	SavedAgents    *studio.Service
+	Objects        *objects.Registry
 	Health         *health.Service
 	StartHealthRun func(context.Context)
 	Annotations    *annotations.Service

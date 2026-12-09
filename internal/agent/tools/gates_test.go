@@ -73,7 +73,7 @@ func TestTheRegistryRefusesCallsItMustNotRun(t *testing.T) {
 		{"a write that names no target", person(auth.RoleViewer), &Run{Mode: ModeCreate, RequestID: runID}, "keep_block", `{}`, codeOutOfScope,
 			"keep_block cannot run here: it names no target: block_id is empty, and inside a run a write names what it changes. A person does this with Keep on the block", "Refused keep_block: out_of_scope"},
 		{"a tool outside the task type", person(auth.RoleViewer), &Run{Mode: ModeInvestigate, RequestID: runID, Task: route.Inventory}, "get_trace", `{}`, codeUnknownTool,
-			"unknown tool \"get_trace\".\nThis run is a inventory question and offers call_mcp_tool, find_mcp_tools, list_dashboards, list_datasources, list_label_values, list_labels, list_mcp_sources, list_metrics, list_more_tools, list_observations, list_services, note_hypotheses, save_finding, search_workspace; call list_more_tools to offer every investigation tool for the rest of the run.",
+			"unknown tool \"get_trace\".\nThis run is a inventory question and offers call_mcp_tool, describe, find_mcp_tools, list_dashboards, list_datasources, list_label_values, list_labels, list_mcp_sources, list_metrics, list_more_tools, list_observations, list_services, note_hypotheses, save_finding, search_workspace; call list_more_tools to offer every investigation tool for the rest of the run.",
 			"Refused get_trace: not a tool of the inventory task type"},
 		{"list_more_tools in a run with no task type", person(auth.RoleViewer), investigate, "list_more_tools", `{}`, codeUnknownTool,
 			"unknown tool \"list_more_tools\".\nThis run is a full question and offers", "Refused list_more_tools: not a tool of the full task type"},
