@@ -7,7 +7,7 @@ SELECT d.id, d.title, d.created_at, d.folder_id,
   (h.version >= d.latest_version AND coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"query_failed"}]'::jsonb)::boolean AS query_failed,
   (h.version >= d.latest_version AND coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"no_data"}]'::jsonb)::boolean AS no_data,
   (h.version >= d.latest_version AND coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"variable_failed"}]'::jsonb)::boolean AS variable_failed,
-  (SELECT max(dv.viewed_at) FROM dashboard_views dv WHERE dv.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND dv.dashboard_id = d.id)::timestamptz AS last_viewed_at,
+  (SELECT max(dv.last_viewed_at) FROM dashboard_views dv WHERE dv.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND dv.dashboard_id = d.id)::timestamptz AS last_viewed_at,
   EXISTS (
     SELECT 1 FROM dashboards o
     WHERE o.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND o.folder_id = d.folder_id AND o.id <> d.id AND lower(o.title) = lower(d.title)
@@ -32,7 +32,7 @@ SELECT d.id, d.title, d.created_at, d.folder_id,
   (h.version >= d.latest_version AND coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"query_failed"}]'::jsonb)::boolean AS query_failed,
   (h.version >= d.latest_version AND coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"no_data"}]'::jsonb)::boolean AS no_data,
   (h.version >= d.latest_version AND coalesce(h.issues, '[]'::jsonb) @> '[{"kind":"variable_failed"}]'::jsonb)::boolean AS variable_failed,
-  (SELECT max(dv.viewed_at) FROM dashboard_views dv WHERE dv.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND dv.dashboard_id = d.id)::timestamptz AS last_viewed_at,
+  (SELECT max(dv.last_viewed_at) FROM dashboard_views dv WHERE dv.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND dv.dashboard_id = d.id)::timestamptz AS last_viewed_at,
   EXISTS (
     SELECT 1 FROM dashboards o
     WHERE o.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND o.folder_id = d.folder_id AND o.id <> d.id AND lower(o.title) = lower(d.title)
