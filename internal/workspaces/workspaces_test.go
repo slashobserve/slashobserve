@@ -109,6 +109,19 @@ func TestANewWorkspaceStartsWithWhatAFreshFirstWorkspaceHasAndItsSettings(t *tes
 	}
 }
 
+func TestANewWorkspaceDoesNotInheritTheFirstWorkspacesModelList(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value, source) VALUES ('00000000-0000-0000-0000-000000000001', 'model_list.environment', '{"hidden": ["m"]}', 'workspace'), ('00000000-0000-0000-0000-000000000001', 'theme', 'dark', 'workspace')`)
+	w, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.one(`SELECT string_agg(key, ' ' ORDER BY key) FROM workspace_settings WHERE workspace_id = $1`, w.ID); got != "theme" {
+		t.Errorf("the new workspace holds %s, want only the setting", got)
+	}
+}
+
 func TestCreatingRefusesABadSlugABadNameAndATakenSlug(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
