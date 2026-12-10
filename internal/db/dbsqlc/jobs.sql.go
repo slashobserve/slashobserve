@@ -89,7 +89,7 @@ func (q *Queries) FinishJob(ctx context.Context, arg FinishJobParams) (int64, er
 }
 
 const getJob = `-- name: GetJob :one
-SELECT name, every_seconds, next_run_at, leased_by, lease_until, last_started_at, last_finished_at, last_outcome, last_error
+SELECT name, every_seconds, next_run_at, leased_by, lease_until, last_started_at, last_finished_at, last_outcome, last_error, state
 FROM jobs
 WHERE name = $1
 `
@@ -107,6 +107,7 @@ func (q *Queries) GetJob(ctx context.Context, name string) (Job, error) {
 		&i.LastFinishedAt,
 		&i.LastOutcome,
 		&i.LastError,
+		&i.State,
 	)
 	return i, err
 }

@@ -104,7 +104,7 @@ func (s *store) insertParams(owner auth.Principal, in checked) (dbsqlc.InsertSav
 	params := dbsqlc.InsertSavedAgentParams{
 		Name:           in.name,
 		OwnerKind:      string(owner.Kind),
-		Instructions:   in.instructions,
+		Instructions:   pgtype.Text{String: in.instructions, Valid: true},
 		DatasourceUids: in.datasources,
 		FolderIds:      in.folders,
 		Tools:          in.tools,
@@ -188,7 +188,7 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify ver
 		in := c.in
 		var err error
 		row, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
-			ID: id, Name: in.name, Instructions: in.instructions, DatasourceUids: in.datasources, FolderIds: in.folders,
+			ID: id, Name: in.name, Instructions: pgtype.Text{String: in.instructions, Valid: true}, DatasourceUids: in.datasources, FolderIds: in.folders,
 			Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
 			CostCapUsd: in.costCap, MonthlyCapUsd: in.monthlyCap,
 		})
