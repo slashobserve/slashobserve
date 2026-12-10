@@ -165,7 +165,7 @@ func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claime
 	}, true, nil
 }
 
-func (s *Service) openSession(ctx context.Context, c Claimer, row dbsqlc.AgentRequest, runTimeout time.Duration) (RunSession, error) {
+func (s *Service) openSession(ctx context.Context, c Claimer, row revisions.Run, runTimeout time.Duration) (RunSession, error) {
 	secret, hash, err := opaquetoken.New(tokenPrefix)
 	if err != nil {
 		return RunSession{}, err

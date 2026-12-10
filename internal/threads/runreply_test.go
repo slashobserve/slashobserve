@@ -10,13 +10,14 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/findings"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
 )
 
 func (w *world) ended(t *testing.T, run pgtype.UUID) {
 	t.Helper()
 	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
-		row, err := q.GetAgentRequestByID(t.Context(), run)
+		row, err := revisions.RunResult(q.GetAgentRequestByID(t.Context(), run))
 		if err != nil {
 			return err
 		}

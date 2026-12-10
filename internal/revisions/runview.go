@@ -79,7 +79,7 @@ func (r *RunDesk) update(ctx context.Context, id pgtype.UUID, caller auth.Princi
 	}
 	var shared SharedTitle
 	if (title != nil || clearTitle) && r.opts.ShareTitle != nil {
-		if shared, err = r.opts.ShareTitle(ctx, caller, row.ID, requestTitle(row.Title, row.Prompt)); err != nil {
+		if shared, err = r.opts.ShareTitle(ctx, caller, row.ID, requestTitle(row.Title, row.Input.Prompt)); err != nil {
 			return agentRequestJSON{}, fmt.Errorf("share the chat title with its observation: %w", err)
 		}
 	}
@@ -159,7 +159,7 @@ func (r *RunDesk) Start(ctx context.Context, caller auth.Principal, req StartReq
 }
 
 func (r *RunDesk) renderStarted(ctx context.Context, started Started, caller auth.Principal) (agentRequestJSON, error) {
-	out, err := r.render(ctx, started.AgentRequest, caller, false)
+	out, err := r.render(ctx, started.Run, caller, false)
 	out.Replayed = started.Replayed
 	out.ContextDropped = started.ContextDropped
 	return out, err
@@ -191,7 +191,7 @@ func (r *RunDesk) Build(ctx context.Context, id pgtype.UUID, caller auth.Princip
 	return raw, nil
 }
 
-func (r *RunDesk) answer(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, err error) (json.RawMessage, error) {
+func (r *RunDesk) answer(ctx context.Context, row Run, caller auth.Principal, err error) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +206,7 @@ func (r *RunDesk) answer(ctx context.Context, row dbsqlc.AgentRequest, caller au
 	return raw, nil
 }
 
-func (r *RunDesk) render(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, readOnly bool) (agentRequestJSON, error) {
+func (r *RunDesk) render(ctx context.Context, row Run, caller auth.Principal, readOnly bool) (agentRequestJSON, error) {
 	out, err := r.renderStored(ctx, row, caller, readOnly)
 	if err != nil {
 		return agentRequestJSON{}, err
@@ -219,7 +219,7 @@ func (r *RunDesk) render(ctx context.Context, row dbsqlc.AgentRequest, caller au
 	return out, err
 }
 
-func (r *RunDesk) renderStored(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, readOnly bool) (agentRequestJSON, error) {
+func (r *RunDesk) renderStored(ctx context.Context, row Run, caller auth.Principal, readOnly bool) (agentRequestJSON, error) {
 	view := r.service.viewOf(ctx, row, caller)
 	if view == viewNone {
 		return agentRequestJSON{}, ErrRequestNotFound
@@ -250,7 +250,7 @@ func (r *RunDesk) renderStored(ctx context.Context, row dbsqlc.AgentRequest, cal
 	if out.ObservationID, err = r.shownObservation(ctx, caller, out.ObservationID, row.ObservationID); err != nil {
 		return agentRequestJSON{}, err
 	}
-	if out.SubjectID, err = r.shownObservation(ctx, caller, out.SubjectID, row.SubjectObservationID); err != nil {
+	if out.SubjectID, err = r.shownObservation(ctx, caller, out.SubjectID, row.Input.SubjectObservationID); err != nil {
 		return agentRequestJSON{}, err
 	}
 	if out.AssignedTo, err = r.service.assignee(ctx, row); err != nil {
@@ -271,7 +271,7 @@ func holdsSession(state State) bool {
 	return state == StateRunning || state == StateCanceling
 }
 
-func (s *Service) settled(ctx context.Context, row dbsqlc.AgentRequest) (*string, error) {
+func (s *Service) settled(ctx context.Context, row Run) (*string, error) {
 	if !holdsSession(State(row.State)) {
 		return nil, nil
 	}
@@ -282,7 +282,7 @@ func (s *Service) settled(ctx context.Context, row dbsqlc.AgentRequest) (*string
 	return httpapi.OptionalString(kind), nil
 }
 
-func (s *Service) assignee(ctx context.Context, row dbsqlc.AgentRequest) (*assigneeJSON, error) {
+func (s *Service) assignee(ctx context.Context, row Run) (*assigneeJSON, error) {
 	kind := AssigneeKind(row.AssignedKind)
 	if kind == AssignBuiltin {
 		return nil, nil
@@ -294,7 +294,7 @@ func (s *Service) assignee(ctx context.Context, row dbsqlc.AgentRequest) (*assig
 	return &assigneeJSON{Kind: kind, ID: row.AssignedID.String(), Name: httpapi.OptionalString(name)}, nil
 }
 
-func (s *Service) sharedThreadShownTo(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal) (*string, error) {
+func (s *Service) sharedThreadShownTo(ctx context.Context, row Run, caller auth.Principal) (*string, error) {
 	if !row.ChatID.Valid || !row.ThreadMessageID.Valid || !sameActor(requesterOf(row), caller) {
 		return nil, nil
 	}
@@ -308,15 +308,15 @@ func (s *Service) sharedThreadShownTo(ctx context.Context, row dbsqlc.AgentReque
 	return optionalUUID(thread.ID), nil
 }
 
-func mayHaveFinding(row dbsqlc.AgentRequest) bool {
+func mayHaveFinding(row Run) bool {
 	return SourceOf(row) != SourceSuggest && !row.ResultVersion.Valid
 }
 
-func findingShown(view runView, row dbsqlc.AgentRequest) bool {
+func findingShown(view runView, row Run) bool {
 	return view != viewNone && mayHaveFinding(row)
 }
 
-func (r *RunDesk) attachFinding(ctx context.Context, caller auth.Principal, row dbsqlc.AgentRequest, out *agentRequestJSON) error {
+func (r *RunDesk) attachFinding(ctx context.Context, caller auth.Principal, row Run, out *agentRequestJSON) error {
 	raw, found, err := r.opts.Finding(ctx, caller, row.ID)
 	if err != nil || !found {
 		return err
@@ -344,7 +344,7 @@ func (r *RunDesk) shownObservation(ctx context.Context, caller auth.Principal, s
 	return shown, nil
 }
 
-func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, state buildState, allowed []Action, position *int) agentRequestJSON {
+func (r *RunDesk) view(ctx context.Context, row Run, caller auth.Principal, state buildState, allowed []Action, position *int) agentRequestJSON {
 	out := agentRequestJSON{
 		ID:            row.ID.String(),
 		Kind:          Kind(SourceOf(row)),
@@ -352,7 +352,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		Investigation: row.Investigation,
 		Trigger:       row.Trigger,
 		Title:         titleShownTo(row, caller),
-		Prompt:        row.Prompt,
+		Prompt:        row.Input.Prompt,
 		Status:        State(row.State).Status(),
 		State:         State(row.State),
 		ResultKind:    ReportedResultKind(row.ResultKind, row.ObservationID),
@@ -365,8 +365,8 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		RequestedBy: authorJSON{
 			Kind: row.RequestedByKind, ID: row.RequestedByID.String(), Name: row.RequestedByName, Email: row.RequestedByEmail.String,
 		},
-		Origin:       httpapi.OptionalString(row.Origin.String),
-		OriginClient: httpapi.OptionalString(row.OriginClient.String),
+		Origin:       httpapi.OptionalString(row.Input.Origin.String),
+		OriginClient: httpapi.OptionalString(row.Input.OriginClient.String),
 		CreatedAt:    httpapi.FormatTime(row.CreatedAt.Time),
 		StartedAt:    httpapi.FormatOptionalTime(optionalTime(row.StartedAt)),
 		FinishedAt:   httpapi.FormatOptionalTime(optionalTime(row.FinishedAt)),
@@ -383,26 +383,26 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		CanCancel:           slices.Contains(allowed, ActionCancel),
 		AllowedActions:      actionStrings(allowed),
 		ContinuesID:         optionalUUID(row.ContinuesID),
-		ContinueNote:        httpapi.OptionalString(row.ContinueNote.String),
-		ExtraCalls:          int(row.ExtraCalls),
+		ContinueNote:        httpapi.OptionalString(row.Input.ContinueNote.String),
+		ExtraCalls:          int(row.Input.ExtraCalls),
 		ContinuedBy:         state.continuedBy,
 		RetriedBy:           state.retriedBy,
 		ProposalID:          state.proposalID,
 
 		PinnedAt:   httpapi.FormatOptionalTime(optionalTime(row.PinnedAt)),
 		ArchivedAt: httpapi.FormatOptionalTime(optionalTime(row.ArchivedAt)),
-		From:       httpapi.FormatOptionalTime(optionalTime(row.ContextFrom)),
-		To:         httpapi.FormatOptionalTime(optionalTime(row.ContextTo)),
-		AsOf:       httpapi.FormatOptionalTime(optionalTime(row.AsOf)),
+		From:       httpapi.FormatOptionalTime(optionalTime(row.Input.ContextFrom)),
+		To:         httpapi.FormatOptionalTime(optionalTime(row.Input.ContextTo)),
+		AsOf:       httpapi.FormatOptionalTime(optionalTime(row.Input.AsOf)),
 		Scope:      newScopeJSON(RunScopeOf(row)),
-		Context:    newContextJSON(decodeContext(row.Context)),
+		Context:    newContextJSON(decodeContext(row.Input.Context)),
 		RerunOf:    optionalUUID(row.RerunOf),
 
 		ObservationID: optionalUUID(row.ObservationID),
-		SubjectID:     optionalUUID(row.SubjectObservationID),
+		SubjectID:     optionalUUID(row.Input.SubjectObservationID),
 		ChatID:        chatShownTo(row, caller),
 	}
-	out.Anchor, out.BlockID = pointShownTo(row.RequestedByKind, row.RequestedByID, row.Anchor, row.BlockID, caller)
+	out.Anchor, out.BlockID = pointShownTo(row.RequestedByKind, row.RequestedByID, row.Input.Anchor, row.Input.BlockID, caller)
 	if row.CanceledByKind.Valid {
 		out.CanceledBy = &authorJSON{Kind: row.CanceledByKind.String, ID: row.CanceledByID.String(), Name: row.CanceledByName.String}
 	}
@@ -414,12 +414,12 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 			out.URL = &url
 		}
 	}
-	if row.BaseVersion.Valid {
-		n := int(row.BaseVersion.Int32)
+	if row.Input.BaseVersion.Valid {
+		n := int(row.Input.BaseVersion.Int32)
 		out.BaseVersion = &n
 	}
-	if row.PanelID.Valid {
-		out.PanelID = &row.PanelID.String
+	if row.Input.PanelID.Valid {
+		out.PanelID = &row.Input.PanelID.String
 	}
 	if row.CommentID.Valid {
 		id := row.CommentID.String()
@@ -429,12 +429,12 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		n := int(row.ResultVersion.Int32)
 		out.ResultVersion = &n
 	}
-	if err := json.Unmarshal(row.Steps, &out.Steps); err != nil || out.Steps == nil {
-		if err != nil {
-			r.service.logger.ErrorContext(ctx, "decode agent request steps", logattrs.Failure("agent_request_steps_decode_failed", err, slog.String("agent_request_id", out.ID))...)
-		}
-		out.Steps = []Step{}
+	steps, err := row.Steps()
+	if err != nil {
+		r.service.logger.ErrorContext(ctx, "decode agent request steps", logattrs.Failure("agent_request_steps_decode_failed", err, slog.String("agent_request_id", out.ID))...)
+		steps = []Step{}
 	}
+	out.Steps = steps
 	if !readsTheChat(row, caller) {
 		hideStepHypotheses(out.Steps)
 	}
@@ -476,7 +476,7 @@ type runAudience struct {
 	investigation bool
 }
 
-func audienceOf(row dbsqlc.AgentRequest) runAudience {
+func audienceOf(row Run) runAudience {
 	return runAudience{
 		requester:     requesterOf(row),
 		chat:          row.ChatID.Valid,
@@ -486,7 +486,7 @@ func audienceOf(row dbsqlc.AgentRequest) runAudience {
 	}
 }
 
-func (s *Service) viewOf(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal) runView {
+func (s *Service) viewOf(ctx context.Context, row Run, caller auth.Principal) runView {
 	return s.viewFor(ctx, audienceOf(row), caller)
 }
 
@@ -512,11 +512,11 @@ func (a runAudience) viewFor(caller auth.Principal, readsThread func() bool) run
 	return viewRedacted
 }
 
-func readsTheChat(row dbsqlc.AgentRequest, caller auth.Principal) bool {
+func readsTheChat(row Run, caller auth.Principal) bool {
 	return audienceOf(row).readsTheChat(caller)
 }
 
-func chatShownTo(row dbsqlc.AgentRequest, caller auth.Principal) *string {
+func chatShownTo(row Run, caller auth.Principal) *string {
 	if !row.ChatID.Valid || !readsTheChat(row, caller) {
 		return nil
 	}
@@ -524,14 +524,14 @@ func chatShownTo(row dbsqlc.AgentRequest, caller auth.Principal) *string {
 	return &chat
 }
 
-func (s *Service) orLiveUsage(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, stored *Usage) *Usage {
+func (s *Service) orLiveUsage(ctx context.Context, row Run, caller auth.Principal, stored *Usage) *Usage {
 	if stored != nil {
 		return stored
 	}
 	return usageShownTo(s.liveUsage(ctx, row), row, caller)
 }
 
-func (s *Service) liveUsage(ctx context.Context, row dbsqlc.AgentRequest) *Usage {
+func (s *Service) liveUsage(ctx context.Context, row Run) *Usage {
 	if len(row.RunUsage) > 0 || !holdsSession(State(row.State)) {
 		return nil
 	}
@@ -558,7 +558,7 @@ func hideStepHypotheses(steps []Step) {
 	}
 }
 
-func usageShownTo(usage *Usage, row dbsqlc.AgentRequest, caller auth.Principal) *Usage {
+func usageShownTo(usage *Usage, row Run, caller auth.Principal) *Usage {
 	if usage == nil || (len(usage.Hypotheses) == 0 && usage.Focus == "") || readsTheChat(row, caller) {
 		return usage
 	}
@@ -567,14 +567,14 @@ func usageShownTo(usage *Usage, row dbsqlc.AgentRequest, caller auth.Principal) 
 	return &shown
 }
 
-func titleShownTo(row dbsqlc.AgentRequest, caller auth.Principal) string {
+func titleShownTo(row Run, caller auth.Principal) string {
 	if row.ChatID == row.ID && !readsTheChat(row, caller) {
-		return requestTitle(pgtype.Text{}, row.Prompt)
+		return requestTitle(pgtype.Text{}, row.Input.Prompt)
 	}
-	return requestTitle(row.Title, row.Prompt)
+	return requestTitle(row.Title, row.Input.Prompt)
 }
 
-func (r *RunDesk) liveText(ctx context.Context, row dbsqlc.AgentRequest) *string {
+func (r *RunDesk) liveText(ctx context.Context, row Run) *string {
 	if State(row.State) != StateRunning || r.opts.LiveText == nil {
 		return nil
 	}

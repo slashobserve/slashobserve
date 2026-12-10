@@ -14,7 +14,7 @@ func TestBuildNewIsStoredClaimedAndKeptByRetryAndRerun(t *testing.T) {
 	ada := w.user("Ada", auth.RoleEditor)
 
 	plain := w.ask(ada, "Show checkout latency")
-	if w.row(plain).BuildNew {
+	if w.row(plain).Input.BuildNew {
 		t.Error("a request that did not choose build_new has it set")
 	}
 	w.failWith(plain, FailureProviderError)
@@ -29,18 +29,18 @@ func TestBuildNewIsStoredClaimedAndKeptByRetryAndRerun(t *testing.T) {
 	}
 
 	retried := w.want(ada, http.MethodPost, "/observe/"+chosen+"/retry", nil, http.StatusAccepted)["request"].(map[string]any)["id"].(string)
-	if !w.row(retried).BuildNew {
+	if !w.row(retried).Input.BuildNew {
 		t.Error("a retry dropped build_new")
 	}
 	w.failWith(retried, FailureProviderError)
 
 	rerun := w.want(ada, http.MethodPost, "/observe/"+retried+"/rerun", map[string]any{"time_zone": "UTC"}, http.StatusAccepted)["request"].(map[string]any)["id"].(string)
-	if !w.row(rerun).BuildNew {
+	if !w.row(rerun).Input.BuildNew {
 		t.Error("a rerun dropped build_new")
 	}
 
 	retriedPlain := w.want(ada, http.MethodPost, "/observe/"+plain+"/retry", nil, http.StatusAccepted)["request"].(map[string]any)["id"].(string)
-	if w.row(retriedPlain).BuildNew {
+	if w.row(retriedPlain).Input.BuildNew {
 		t.Error("a retry set build_new")
 	}
 }

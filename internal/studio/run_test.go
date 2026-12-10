@@ -42,7 +42,7 @@ func (f *fakeRuns) Start(ctx context.Context, by auth.Principal, req revisions.S
 	f.scopes = append(f.scopes, agent)
 	var id pgtype.UUID
 	_ = id.Scan("0190a5c0-0000-7000-8000-000000000001")
-	return revisions.Started{AgentRequest: dbsqlc.AgentRequest{ID: id, State: string(revisions.StateQueued)}}, nil
+	return revisions.Started{Run: revisions.Run{ID: id, State: string(revisions.StateQueued)}}, nil
 }
 
 func (f *fakeRuns) count() int {

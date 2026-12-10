@@ -31,7 +31,7 @@ var (
 
 type suggestion struct {
 	finding  pgtype.UUID
-	answered dbsqlc.AgentRequest
+	answered revisions.Run
 	change   string
 }
 
@@ -103,7 +103,7 @@ func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID
 	case !found.Finding.SuggestedChange.Valid:
 		return suggestion{}, errNoSuggestedChange
 	}
-	answered, err := q.GetAgentRequestByID(ctx, found.Finding.AgentRequestID)
+	answered, err := revisions.RunResult(q.GetAgentRequestByID(ctx, found.Finding.AgentRequestID))
 	if err != nil {
 		return suggestion{}, fmt.Errorf("read the run that answered: %w", err)
 	}
@@ -137,7 +137,7 @@ func (ap *applying) hook(q *dbsqlc.Queries, thread Thread, message Message) erro
 	return ap.record(q, asked.thread, row)
 }
 
-func (ap *applying) record(q *dbsqlc.Queries, threadID pgtype.UUID, run dbsqlc.AgentRequest) error {
+func (ap *applying) record(q *dbsqlc.Queries, threadID pgtype.UUID, run revisions.Run) error {
 	cols, err := actorOf(ap.ctx, ap.by).Columns()
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func (ap *applying) record(q *dbsqlc.Queries, threadID pgtype.UUID, run dbsqlc.A
 	})
 }
 
-func (a *Asks) appliedBefore(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest) (Sent, error) {
+func (a *Asks) appliedBefore(ctx context.Context, by auth.Principal, run revisions.Run) (Sent, error) {
 	if !run.ThreadMessageID.Valid {
 		return Sent{}, revisions.ErrFindingApplied
 	}

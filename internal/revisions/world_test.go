@@ -178,7 +178,7 @@ func (w *world) ask(p auth.Principal, prompt string) string {
 	return w.start(p, map[string]any{"prompt": prompt})["id"].(string)
 }
 
-func (w *world) row(id string) dbsqlc.AgentRequest {
+func (w *world) row(id string) Run {
 	w.t.Helper()
 	row, err := w.svc.GetByID(w.t.Context(), mustUUID(w.t, id))
 	if err != nil {

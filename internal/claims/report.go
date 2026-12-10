@@ -120,14 +120,14 @@ func (s *Service) ClaimedRun(ctx context.Context, c Claimer, runID string, attem
 	return ctx, req, nil
 }
 
-func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (context.Context, dbsqlc.AgentRequest, error) {
+func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attempt, claimEpoch int) (context.Context, revisions.Run, error) {
 	id, err := db.ParseUUID(runID)
 	if err != nil || attempt < 1 || attempt > math.MaxInt32 || claimEpoch < 0 || claimEpoch > math.MaxInt32 {
-		return ctx, dbsqlc.AgentRequest{}, ErrNotYourRun
+		return ctx, revisions.Run{}, ErrNotYourRun
 	}
 	params := dbsqlc.GetClaimedAgentRequestParams{ID: id, Attempts: int32(attempt), ClaimedBy: textOf(c.claimant().Key()), ClaimEpoch: int32(claimEpoch)}
-	walk := firstFound(s.logger, "claimed_run_lookup_failed", s.placesOf(ctx, c, id), func(in context.Context) (dbsqlc.AgentRequest, bool, error) {
-		row, err := s.db.Queries().GetClaimedAgentRequest(in, params)
+	walk := firstFound(s.logger, "claimed_run_lookup_failed", s.placesOf(ctx, c, id), func(in context.Context) (revisions.Run, bool, error) {
+		row, err := revisions.RunResult(s.db.Queries().GetClaimedAgentRequest(in, params))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return row, false, nil
 		}
@@ -138,9 +138,9 @@ func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attem
 		s.runPlaces.remember(walk.in, id)
 		return walk.in, walk.value, nil
 	case len(walk.failures) > 0:
-		return ctx, dbsqlc.AgentRequest{}, walk.err()
+		return ctx, revisions.Run{}, walk.err()
 	}
-	return ctx, dbsqlc.AgentRequest{}, ErrNotYourRun
+	return ctx, revisions.Run{}, ErrNotYourRun
 }
 
 type runDeadline struct {
@@ -152,7 +152,7 @@ func (d runDeadline) passed() bool {
 	return !d.at.Valid || d.limited && !d.at.Time.After(time.Now())
 }
 
-func (s *Service) runDeadline(ctx context.Context, row dbsqlc.AgentRequest) (runDeadline, error) {
+func (s *Service) runDeadline(ctx context.Context, row revisions.Run) (runDeadline, error) {
 	got, err := s.db.Queries().GetRunTokenDeadline(ctx, dbsqlc.GetRunTokenDeadlineParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
 	if err != nil {
 		return runDeadline{}, err
@@ -160,13 +160,13 @@ func (s *Service) runDeadline(ctx context.Context, row dbsqlc.AgentRequest) (run
 	return runDeadline{at: got.Deadline, limited: got.TimeLimited}, nil
 }
 
-func (s *Service) renewTokens(ctx context.Context, row dbsqlc.AgentRequest) error {
+func (s *Service) renewTokens(ctx context.Context, row revisions.Run) error {
 	return s.db.Queries().RenewRunTokens(ctx, dbsqlc.RenewRunTokensParams{
 		AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch, ExpiresAt: pgtype.Timestamptz{Time: tokenExpiry(0), Valid: true},
 	})
 }
 
-func (s *Service) timeOut(ctx context.Context, row dbsqlc.AgentRequest) (ReportAnswer, error) {
+func (s *Service) timeOut(ctx context.Context, row revisions.Run) (ReportAnswer, error) {
 	ended, err := s.runs.End(ctx, row, revisions.Ending{Failure: revisions.FailureRunTimeout, Message: timeLimitMessage})
 	if errors.Is(err, revisions.ErrLeaseLost) {
 		return s.stopped(ctx, row)
@@ -178,7 +178,7 @@ func (s *Service) timeOut(ctx context.Context, row dbsqlc.AgentRequest) (ReportA
 	return ReportAnswer{State: ended.State, Stop: true}, nil
 }
 
-func (s *Service) stopped(ctx context.Context, row dbsqlc.AgentRequest) (ReportAnswer, error) {
+func (s *Service) stopped(ctx context.Context, row revisions.Run) (ReportAnswer, error) {
 	stored, err := s.runs.GetByID(ctx, row.ID)
 	if err != nil {
 		return ReportAnswer{}, err
@@ -186,13 +186,13 @@ func (s *Service) stopped(ctx context.Context, row dbsqlc.AgentRequest) (ReportA
 	return ReportAnswer{State: stored.State, Stop: true}, nil
 }
 
-func (s *Service) DropTokens(ctx context.Context, row dbsqlc.AgentRequest) {
+func (s *Service) DropTokens(ctx context.Context, row revisions.Run) {
 	if err := s.db.Queries().DeleteRunTokens(ctx, row.ID); err != nil {
 		s.logger.WarnContext(ctx, "delete run sessions; prune will remove them", logattrs.Failure("run_session_delete_failed", err, slog.String("agent_request_id", row.ID.String()))...)
 	}
 }
 
-func (s *Service) recordNote(ctx context.Context, row dbsqlc.AgentRequest, note string) {
+func (s *Service) recordNote(ctx context.Context, row revisions.Run, note string) {
 	note = CleanText(note, maxNoteRunes)
 	if note == "" {
 		return

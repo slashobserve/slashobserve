@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
@@ -22,7 +21,7 @@ const (
 	dashboardRunsScope = "dashboard"
 )
 
-func (s *Service) recordRunView(ctx context.Context, row dbsqlc.AgentRequest) {
+func (s *Service) recordRunView(ctx context.Context, row Run) {
 	s.recordFirstRead(ctx, row.ID.String(), audit.Event{
 		Action: actionRunView,
 		Target: audit.Target{Kind: "run", ID: row.ID.String(), DashboardID: nullUUID(row.DashboardID), ObservationID: nullUUID(row.ObservationID)},

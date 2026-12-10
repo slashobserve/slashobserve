@@ -43,22 +43,22 @@ func (r RunShape) Source() Source {
 	return SourceObserve
 }
 
-func shapeOfRow(row dbsqlc.AgentRequest) RunShape {
+func shapeOfRow(row Run) RunShape {
 	return RunShape{
 		Intent:          Intent(row.Intent),
 		Kind:            row.Kind,
-		BaseVersion:     row.BaseVersion,
+		BaseVersion:     row.Input.BaseVersion,
 		CommentID:       row.CommentID,
 		ThreadMessageID: row.ThreadMessageID,
 		DashboardID:     row.DashboardID,
 		ObservationID:   row.ObservationID,
-		SubjectID:       row.SubjectObservationID,
+		SubjectID:       row.Input.SubjectObservationID,
 		Investigation:   row.Investigation,
 		InChat:          row.ChatID.Valid,
 	}
 }
 
-func SourceOf(row dbsqlc.AgentRequest) Source {
+func SourceOf(row Run) Source {
 	return shapeOfRow(row).Source()
 }
 
@@ -81,23 +81,23 @@ func listedShape(row dbsqlc.ListAgentRequestsByRow) RunShape {
 	}
 }
 
-func PrivateAsk(row dbsqlc.AgentRequest) bool {
+func PrivateAsk(row Run) bool {
 	return chatAsk(row) && !row.ObservationID.Valid
 }
 
-func AskedPrivately(row dbsqlc.AgentRequest) bool {
+func AskedPrivately(row Run) bool {
 	return chatAsk(row) && !row.Investigation
 }
 
 // SharedPrivately is a chat answer its requester shares into a thread (ShareRun): a chat ask that is not an investigation, or a private investigation.
-func SharedPrivately(row dbsqlc.AgentRequest) bool {
+func SharedPrivately(row Run) bool {
 	return AskedPrivately(row) || PrivateAsk(row)
 }
 
-func chatAsk(row dbsqlc.AgentRequest) bool {
+func chatAsk(row Run) bool {
 	return Intent(row.Intent) == IntentAsk && row.ChatID.Valid
 }
 
-func InvestigatesWithoutObservation(row dbsqlc.AgentRequest) bool {
-	return row.Kind == KindInvestigate && !row.ObservationID.Valid && !row.SubjectObservationID.Valid && !row.ThreadMessageID.Valid && !row.ChatID.Valid
+func InvestigatesWithoutObservation(row Run) bool {
+	return row.Kind == KindInvestigate && !row.ObservationID.Valid && !row.Input.SubjectObservationID.Valid && !row.ThreadMessageID.Valid && !row.ChatID.Valid
 }

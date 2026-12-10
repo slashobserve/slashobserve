@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 )
@@ -28,7 +27,7 @@ func (t RunTarget) needsCreate() bool {
 	return !t.DashboardID.Valid && !t.ObservationID.Valid && !t.Files && !t.Private
 }
 
-func targetOf(row dbsqlc.AgentRequest) RunTarget {
+func targetOf(row Run) RunTarget {
 	return shapeOfRow(row).target()
 }
 

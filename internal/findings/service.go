@@ -22,7 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
-	"github.com/slashobserve/slashobserve/internal/placement"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -137,11 +137,11 @@ func inheritingRestricted(ctx context.Context, runID pgtype.UUID, next conclude)
 		return next
 	}
 	return func(q *dbsqlc.Queries) (pgtype.UUID, bool, error) {
-		row, err := q.GetAgentRequestByID(ctx, runID)
+		row, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
 		if err != nil {
 			return pgtype.UUID{}, false, fmt.Errorf("read the run of the answer: %w", err)
 		}
-		if _, err := placement.InheritRestricted(ctx, q, row); err != nil {
+		if _, err := revisions.InheritRestricted(ctx, q, row); err != nil {
 			return pgtype.UUID{}, false, err
 		}
 		return next(q)

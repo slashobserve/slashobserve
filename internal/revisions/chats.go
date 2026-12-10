@@ -211,7 +211,7 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
 }
 
-func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (Chat, []dbsqlc.AgentRequest, error) {
+func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (Chat, []Run, error) {
 	reader, err := readerOf(by)
 	if err != nil {
 		return Chat{}, nil, err
@@ -231,7 +231,7 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	case row.ArchivedAt.Valid:
 		return Chat{}, nil, ErrChatNotFound
 	}
-	turns, err := q.ListChatRequests(ctx, id)
+	turns, err := RunsResult(q.ListChatRequests(ctx, id))
 	if err != nil {
 		return Chat{}, nil, fmt.Errorf("list chat turns: %w", err)
 	}
@@ -255,10 +255,10 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	}
 	first := ""
 	if len(turns) > 0 {
-		first = turns[0].Prompt
+		first = turns[0].Input.Prompt
 		last := turns[len(turns)-1]
-		chat.LastTurn = &ChatTurn{ID: last.ID, State: State(last.State), Prompt: last.Prompt, Investigation: last.Investigation, Subject: last.SubjectObservationID}
-		chat.LastTurn.Anchor, chat.LastTurn.BlockID = pointShownTo(last.RequestedByKind, last.RequestedByID, last.Anchor, last.BlockID, by)
+		chat.LastTurn = &ChatTurn{ID: last.ID, State: State(last.State), Prompt: last.Input.Prompt, Investigation: last.Investigation, Subject: last.Input.SubjectObservationID}
+		chat.LastTurn.Anchor, chat.LastTurn.BlockID = pointShownTo(last.RequestedByKind, last.RequestedByID, last.Input.Anchor, last.Input.BlockID, by)
 	}
 	chat.Title = chatTitle(row.Title, first)
 	s.recordChatView(ctx, chat)
