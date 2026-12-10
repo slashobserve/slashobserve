@@ -65,8 +65,8 @@ export function actingLine(
       return person === null ? null : `Asked by ${person}`
     case "saved":
       return person === null ? "Saved agent" : `${person}'s saved agent`
-    case "connected":
-      return person === null ? "Connected agent" : `${person}'s agent`
+    case "service_account":
+      return "Service account"
     case "a2a":
       return "A2A agent"
     case "mcp":

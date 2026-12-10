@@ -7050,10 +7050,10 @@ export interface components {
             /** @description The agent that acted for `acting_for`; null when a person or key acted themselves. */
             agent: {
                 /**
-                 * @description `builtin` is Observer, `saved` a saved agent, `connected` a connected agent, `mcp` an MCP client a person or key worked through and `a2a` an A2A agent; the server sends only `builtin` and `mcp` until runs record their agent.
+                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. The server sends only `builtin` and `mcp` until runs record their agent.
                  * @enum {string}
                  */
-                kind: "builtin" | "saved" | "connected" | "mcp" | "a2a";
+                kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
                 name: string;
                 /** @description The MCP client's display name, when the client named itself; else null. */
                 client: string | null;

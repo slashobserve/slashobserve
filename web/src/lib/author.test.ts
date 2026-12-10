@@ -11,12 +11,8 @@ describe("actingLine", () => {
       "Asked by Priya",
     ],
     [
-      {
-        kind: "connected" as const,
-        name: "Claude Code",
-        client: "Claude Code",
-      },
-      "Priya's agent",
+      { kind: "service_account" as const, name: "Pager", client: null },
+      "Service account",
     ],
     [
       { kind: "saved" as const, name: "Checkout watcher", client: null },
