@@ -97,6 +97,8 @@ spec:
               value: {{ .Values.logFormat | quote }}
             - name: SLASHOBSERVE_METRICS
               value: {{ .Values.metrics.enabled | quote }}
+            - name: SLASHOBSERVE_BUILTIN_AGENT
+              value: {{ ternary "on" "off" .Values.builtinAgent | quote }}
             {{- with .Values.llm.provider }}
             - name: SLASHOBSERVE_LLM_PROVIDER
               value: {{ . | quote }}

@@ -217,6 +217,8 @@ type Deps struct {
 	Logger         *slog.Logger
 
 	LedgerTool bool
+
+	BuiltinAgentOff bool
 }
 
 type Mode string
@@ -455,6 +457,9 @@ func New(d Deps) *Registry {
 	r := &Registry{deps: d, entries: map[string]entry{}, fields: map[string]surfaceFields{}, aliases: map[string]map[string]string{}}
 	all := r.baseEntries()
 	for _, e := range all {
+		if d.BuiltinAgentOff && e.tool.Module() {
+			continue
+		}
 		if e.tool.MinRole == "" {
 			panic("tools: " + e.tool.Name + " has no MinRole")
 		}

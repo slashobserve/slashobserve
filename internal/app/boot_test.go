@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -223,4 +224,105 @@ func mustHostname(t *testing.T) string {
 		return "server"
 	}
 	return host
+}
+
+func toolNamesOf(t *testing.T, b booted, bearer string) []string {
+	t.Helper()
+	status, body := b.do(http.MethodPost, "/mcp", bearer, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)
+	if raw, ok := body["raw"].(string); ok {
+		for line := range strings.SplitSeq(raw, "\n") {
+			if data, found := strings.CutPrefix(line, "data: "); found {
+				body = map[string]any{}
+				_ = json.Unmarshal([]byte(data), &body)
+			}
+		}
+	}
+	result, _ := body["result"].(map[string]any)
+	listed, _ := result["tools"].([]any)
+	if status != http.StatusOK || len(listed) == 0 {
+		t.Fatalf("tools/list = %d %v", status, body)
+	}
+	names := make([]string, len(listed))
+	for i, tool := range listed {
+		names[i], _ = tool.(map[string]any)["name"].(string)
+	}
+	return names
+}
+
+func TestTheServerBootsWithTheBuiltInAgentOffAndServesTheCore(t *testing.T) {
+	d := dbtest.NewUnmigrated(t)
+	dir := t.TempDir()
+	key, _, err := opaquetoken.New("sok_")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := writeFile(t, dir, "ci.key", key, 0o600)
+	accounts := writeFile(t, dir, "accounts.yaml", "serviceAccounts:\n  - name: ci-bot\n    role: admin\n    keyFile: "+keyFile+"\n", 0o600)
+	t.Setenv("PATH", t.TempDir())
+	addr := freeAddr(t)
+	setSettings(t, map[string]string{
+		"SLASHOBSERVE_DATABASE_URL":               d.URL(),
+		"SLASHOBSERVE_PUBLIC_URL":                 "http://" + addr,
+		"SLASHOBSERVE_HTTP_ADDR":                  addr,
+		"SLASHOBSERVE_SECRET_KEY":                 strings.Repeat("ab", 32),
+		"SLASHOBSERVE_BUILTIN_AGENT":              "off",
+		"SLASHOBSERVE_LLM_PROVIDER":               "anthropic",
+		"SLASHOBSERVE_SERVICE_ACCOUNTS_FILE":      accounts,
+		"SLASHOBSERVE_API_CONTRACT_CHECK":         "true",
+		"SLASHOBSERVE_OIDC_ISSUER_URL":            "http://127.0.0.1:1",
+		"SLASHOBSERVE_OIDC_CLIENT_ID":             "slashobserve",
+		"SLASHOBSERVE_OIDC_CLIENT_SECRET":         "client-secret-value",
+		"SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS": "example.com",
+	})
+
+	done := make(chan error, 1)
+	go func() { done <- Run(t.Context(), extension.Set{}) }()
+	b := booted{t: t, base: "http://" + addr, key: key}
+	eventually(t, "readiness", done, func() bool {
+		resp, err := http.Get(b.base + "/readyz") //nolint:noctx // a probe loop
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == http.StatusOK
+	})
+
+	for _, path := range []string{"/api/v1/me", "/api/v1/dashboards", "/api/v1/observe", "/api/v1/agent"} {
+		if status, body := b.do(http.MethodGet, path, key, ""); status != http.StatusOK {
+			t.Errorf("GET %s = %d %v", path, status, body)
+		}
+	}
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v1/models", ""},
+		{http.MethodGet, "/api/v1/model-providers", ""},
+		{http.MethodPost, "/api/v1/model-providers", `{}`},
+		{http.MethodPost, "/api/v1/model-providers/refresh", ""},
+		{http.MethodPost, "/api/v1/datasources/vault/draft-query", `{}`},
+		{http.MethodPost, "/api/v1/saved-agents/draft", `{}`},
+	} {
+		if status, body := b.do(tc.method, tc.path, key, tc.body); status != http.StatusNotFound || body["code"] != "agent_off" {
+			t.Errorf("%s %s = %d %v", tc.method, tc.path, status, body)
+		}
+	}
+	names := toolNamesOf(t, b, key)
+	for _, module := range []string{"draft_agent", "claim_model_list", "finish_model_list", "list_models"} {
+		if slices.Contains(names, module) {
+			t.Errorf("tools/list offers %s with the built-in agent off", module)
+		}
+	}
+	if !slices.Contains(names, "get_dashboard") {
+		t.Errorf("tools/list lost a core tool: %v", names)
+	}
+
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run = %v", err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the server did not stop")
+	}
 }
