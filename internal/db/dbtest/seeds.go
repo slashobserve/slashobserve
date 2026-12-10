@@ -138,6 +138,7 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("conversations") + `, 'user', ` + person + `, 'Seed', 'Seed')`},
 	{"runs", `INSERT INTO runs (workspace_id, conversation_id, message_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin)
 		VALUES (` + ws + `, ` + its("conversations") + `, ` + its("messages") + `, 'ask', 'ask', 'user', ` + person + `, 'Seed', 'person')`},
+	{"thread_id_map", `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES (` + ws + `, gen_random_uuid(), ` + its("conversations") + `, ` + its("messages") + `)`},
 	{"run_events", `INSERT INTO run_events (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'step')`},
 	{"run_outputs", `INSERT INTO run_outputs (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'answer')`},
 	{"message_reactions", `INSERT INTO message_reactions (workspace_id, message_id, actor_kind, actor_id, actor_name, emoji)
