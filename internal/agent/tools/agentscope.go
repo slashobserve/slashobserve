@@ -79,7 +79,7 @@ func (r *Registry) ownerReadsASource(ctx context.Context, owner auth.Principal) 
 }
 
 func (r *Registry) CheckAllowlist(ctx context.Context, owner auth.Principal, names []string) error {
-	for _, name := range names {
+	for _, name := range currentNames(names) {
 		e, ok := r.entries[name]
 		switch {
 		case !ok:

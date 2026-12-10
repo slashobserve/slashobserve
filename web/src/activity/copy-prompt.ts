@@ -21,7 +21,7 @@ export function claudeCodePrompt(input: {
 }): string {
   return [
     `Work through the open comments on the SlashObserve dashboard "${plainTitle(input.title)}" (${input.url}).`,
-    `List them with the SlashObserve MCP tool list_comments, or run: ${commentsListCommand(input.dashboardId)}`,
-    "For each one, change the dashboard with update_dashboard, reply with reply_to_comment, and resolve it with resolve_comment, passing the version you saved.",
+    `List them with the SlashObserve MCP tool list_threads, or run: ${commentsListCommand(input.dashboardId)}`,
+    "For each one, change the dashboard with update_dashboard, reply with reply_to_comment, and resolve it with resolve_thread, passing the version you saved.",
   ].join("\n")
 }

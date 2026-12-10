@@ -211,8 +211,8 @@ func TestAnImportSavesTheConvertedDashboardAndNeverReturnsTheOriginal(t *testing
 		t.Errorf("GET import = %d %s", got.code, got.raw)
 	}
 
-	if stored := e.one(`SELECT convert_from(original, 'UTF8') FROM imports`); stored != raw {
-		t.Errorf("original = %s, want the uploaded JSON", stored)
+	if stored := e.one(`SELECT d.import::text FROM dashboards d WHERE d.import IS NOT NULL`); strings.Contains(stored, "kept-only-in-the-original") || strings.Contains(stored, `"original"`) {
+		t.Errorf("the stored import keeps the uploaded JSON: %s", stored)
 	}
 	for _, b := range bodies {
 		if strings.Contains(b, "kept-only-in-the-original") || strings.Contains(b, `"original"`) {
@@ -346,7 +346,7 @@ func TestAnAlreadyImportedDashboardIsNamedOnlyToThoseWhoCanSeeIt(t *testing.T) {
 	if path(second, "dashboard", "id") == dashID {
 		t.Errorf("nina's import reused a dashboard she cannot see")
 	}
-	if got := e.one(`SELECT string_agg(grafana_uid, ',' ORDER BY created_at) FROM imports`); got != "g1," || path(second, "import", "grafana_uid") != "" {
+	if got := e.one(`SELECT string_agg(coalesce(import->>'grafana_uid', ''), ',' ORDER BY import->>'created_at') FROM dashboards WHERE import IS NOT NULL`); got != "g1," || path(second, "import", "grafana_uid") != "" {
 		t.Errorf("grafana uids = %q, want only the first import to hold g1", got)
 	}
 }
@@ -370,7 +370,7 @@ func TestAnUpdateReplacesTheImportOfTheSameGrafanaDashboard(t *testing.T) {
 		path(up.body, "import", "title") != "Checkout v2" || path(up.body, "import", "id") != path(first, "import", "id") {
 		t.Fatalf("update = %d %s", up.code, up.raw)
 	}
-	if got := e.one(`SELECT version || ' ' || title || ' ' || (convert_from(original, 'UTF8')::jsonb->>'title') FROM imports`); got != "2 Checkout v2 Checkout v2" {
+	if got := e.one(`SELECT (import->>'version') || ' ' || (import->>'title') FROM dashboards WHERE import IS NOT NULL`); got != "2 Checkout v2" {
 		t.Errorf("stored import = %s", got)
 	}
 
@@ -552,7 +552,7 @@ func TestARepeatedRequestReplaysTheFirstImport(t *testing.T) {
 	if err != nil || !again.Replayed || again.Dashboard.ID != first.Dashboard.ID || again.Record.ID != first.Record.ID {
 		t.Errorf("again = %+v, %v", again, err)
 	}
-	if got := e.one(`SELECT count(*) || ' ' || (SELECT count(*) FROM dashboards) FROM imports`); got != "1 1" {
+	if got := e.one(`SELECT count(*) || ' ' || (SELECT count(*) FROM dashboards) FROM dashboards WHERE import IS NOT NULL`); got != "1 1" {
 		t.Errorf("imports and dashboards = %s", got)
 	}
 	held, found, err := e.svc.DashboardByGrafanaUID(e.ctx(eddie), "g1")
