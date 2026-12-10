@@ -14,6 +14,96 @@ WHERE r.assigned_kind = @assigned_kind::text
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND r.created_at >= now() - interval '7 days';
 
+-- name: ListAgents :many
+WITH listed AS (
+  SELECT a.id, a.name, a.kind, a.state, a.updated_at, a.grant_id, a.service_account_id,
+         coalesce(a.owner_id, g.user_id) AS owner_id,
+         (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL THEN 'user' END)::text AS owner_kind
+  FROM (SELECT x.*, CASE
+        WHEN x.protocol = 'a2a' THEN 'a2a'
+        WHEN x.grant_id IS NOT NULL THEN 'mcp'
+        WHEN x.service_account_id IS NOT NULL THEN 'service_account'
+        WHEN x.builtin AND x.owner_id IS NULL THEN 'builtin'
+        WHEN x.owner_id IS NOT NULL THEN 'saved'
+        ELSE 'mcp' END::text AS kind FROM agents x) a
+  LEFT JOIN observations o ON o.id = a.observation_id
+  LEFT JOIN oauth_grants g ON g.id = a.grant_id
+  LEFT JOIN service_accounts sa ON sa.id = a.service_account_id
+  WHERE (a.kind = 'builtin'
+      OR (a.kind = 'service_account' AND sa.takes_runs)
+      OR (a.kind = 'mcp' AND g.user_id = @caller_id::uuid AND oauth_grant_live(g))
+      OR (a.kind IN ('saved', 'a2a') AND (@sees_all::boolean
+        OR (a.owner_kind = 'user' AND a.owner_id = @caller_id::uuid)
+        OR o.folder_id = ANY(@folders::uuid[]))))
+    AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
+    AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text)
+    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+  ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
+  LIMIT @row_limit OFFSET @row_offset
+)
+SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
+       coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
+       lr.id AS last_run_id, coalesce(lr.state, '')::text AS last_run_state, lr.created_at AS last_run_created_at,
+       coalesce(sp.cost_usd, 0)::float8 AS month_cost_usd,
+       coalesce(sp.unpriced, 0)::int AS month_unpriced,
+       coalesce(sp.priced, 0)::int AS month_priced,
+       w.seen_at AS worker_seen_at,
+       EXISTS (
+         SELECT 1 FROM runs r
+         WHERE r.state IN ('running', 'canceling') AND r.agent_id = l.id AND r.lease_until > clock_timestamp()
+       ) AS worker_working,
+       clock_timestamp()::timestamptz AS checked_at
+FROM listed l
+LEFT JOIN users ou ON ou.id = l.owner_id AND l.owner_kind = 'user'
+LEFT JOIN service_accounts osa ON osa.id = l.owner_id AND l.owner_kind = 'service_account'
+LEFT JOIN agent_workers w ON w.id = CASE l.kind
+  WHEN 'mcp' THEN 'grant:' || l.grant_id::text
+  WHEN 'service_account' THEN 'service_account:' || l.service_account_id::text END
+LEFT JOIN LATERAL (
+  SELECT r.id, r.state, r.created_at FROM runs r
+  WHERE r.origin <> 'system'
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
+          AND (@sees_all::boolean OR (r.requested_by_kind = 'user' AND r.requested_by_id = @caller_id::uuid)))
+        OR (l.kind = 'service_account' AND @sees_all::boolean AND r.agent_id = l.id)
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
+  ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+) lr ON true
+LEFT JOIN LATERAL (
+  SELECT sum((r.usage->>'cost_usd')::float8) AS cost_usd,
+         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.usage->>'cost_usd') IS NULL)) AS unpriced,
+         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.usage->>'cost_usd') IS NOT NULL)) AS priced
+  FROM runs r
+  WHERE r.origin <> 'system'
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
+          AND (@sees_all::boolean OR (r.requested_by_kind = 'user' AND r.requested_by_id = @caller_id::uuid)))
+        OR (l.kind = 'service_account' AND @sees_all::boolean AND r.agent_id = l.id)
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
+    AND coalesce(r.finished_at, r.created_at) >= @month_start::timestamptz
+) sp ON true
+ORDER BY (l.kind = 'builtin') DESC, l.updated_at DESC, l.id DESC;
+
+-- name: CountAgents :one
+SELECT count(*)::int
+FROM (SELECT x.*, CASE
+        WHEN x.protocol = 'a2a' THEN 'a2a'
+        WHEN x.grant_id IS NOT NULL THEN 'mcp'
+        WHEN x.service_account_id IS NOT NULL THEN 'service_account'
+        WHEN x.builtin AND x.owner_id IS NULL THEN 'builtin'
+        WHEN x.owner_id IS NOT NULL THEN 'saved'
+        ELSE 'mcp' END::text AS kind FROM agents x) a
+  LEFT JOIN observations o ON o.id = a.observation_id
+  LEFT JOIN oauth_grants g ON g.id = a.grant_id
+  LEFT JOIN service_accounts sa ON sa.id = a.service_account_id
+  WHERE (a.kind = 'builtin'
+      OR (a.kind = 'service_account' AND sa.takes_runs)
+      OR (a.kind = 'mcp' AND g.user_id = @caller_id::uuid AND oauth_grant_live(g))
+      OR (a.kind IN ('saved', 'a2a') AND (@sees_all::boolean
+        OR (a.owner_kind = 'user' AND a.owner_id = @caller_id::uuid)
+        OR o.folder_id = ANY(@folders::uuid[]))))
+    AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
+    AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text)
+    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid);
+
 -- name: ConnectedGrantsOf :many
 SELECT g.id, c.name AS client_name, g.mode, g.created_at,
        w.seen_at AS worker_seen_at,

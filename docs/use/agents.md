@@ -165,13 +165,21 @@ The agents page reads the three routes in the following table.
 
 | Route | Shows |
 | --- | --- |
-| `GET /api/v1/agents` | `observe_agent`: whether the built-in agent is on, the provider and model names, its `runtime`, and its runs of the last seven days. |
+| `GET /api/v1/agents` | `observe_agent`: whether the built-in agent is on, the provider and model names, its `runtime`, and its runs of the last seven days. `agents`: one list of every agent you can see, described after this table. |
 | `GET /api/v1/agents/connected` | `connected`: your own live connections, newest first. |
 | `GET /api/v1/agents/service-accounts` | `service_accounts`: every service account that [takes runs](../operate/service-account-keys.md), by name. |
 
 The two lists take `limit` (1 to 250, 250 by default), `offset` or `cursor`, and answer a `next_cursor` and a `total_count`.
 Send `cursor` or `offset`, not both.
 `GET /api/v1/agents` no longer carries the `connected` and `service_accounts` arrays that it carried before.
+
+The `agents` list of `GET /api/v1/agents` holds Observer, saved agents, your connected agents, the service accounts that take runs and A2A agents.
+Each has a `kind` (`builtin`, `saved`, `mcp`, `service_account` or `a2a`), an `owner`, a `state`, its `last_run` and `month_cost_usd`, the cost of this calendar month (UTC).
+`month_cost_usd` is null when finished runs exist and none has a recorded cost, and `month_unpriced_runs` counts them, because an unknown price is never counted as zero.
+Everyone sees Observer and the service accounts; you see a saved or A2A agent when you own it, when you are an Admin or when you can see its observation's folder; and you see only the connected agents you connected.
+The list takes `kind`, `owner` and `state` filters, and `limit` (50 by default), `offset` or `cursor`, and answers a `next_cursor` and a `total_count`.
+The same list is the MCP tool `list_agents` and the command `observe agents list`.
+Observer's `last_run` and `month_cost_usd` count only the runs a person or a mention started, yours unless you are an Admin, and a service account's are shown to Admins only.
 
 The `observe_agent` part follows these rules:
 

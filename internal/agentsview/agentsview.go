@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -29,6 +30,8 @@ const (
 	anonymousName  = "MCP"
 
 	runtimeSidecar = "sidecar"
+
+	defaultListLimit = 50
 )
 
 type Observe struct {
@@ -84,6 +87,7 @@ type serviceAccountJSON struct {
 
 type overviewJSON struct {
 	ObserveAgent observeJSON `json:"observe_agent"`
+	Listing
 }
 
 type connectedListJSON struct {
@@ -117,9 +121,13 @@ func requireSession(c *gin.Context) {
 }
 
 func (h *Handler) list(c *gin.Context) {
+	filter, window, ok := parseListQuery(c)
+	if !ok {
+		return
+	}
 	caller := httpapi.Caller(c)
 	ctx := c.Request.Context()
-	body, err := h.overview(ctx, caller)
+	body, err := h.overview(ctx, caller, filter, window)
 	if err != nil {
 		if clientgone.Handle(c, h.logger, "list agents", err) {
 			return
@@ -131,7 +139,25 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, body)
 }
 
-func (h *Handler) overview(ctx context.Context, caller auth.Principal) (overviewJSON, error) {
+func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
+	f := Filter{Kind: c.Query("kind"), State: c.Query("state")}
+	if !f.valid() {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind must be one of "+strings.Join(Kinds, ", ")+" and state one of "+strings.Join(States, ", "))
+		return f, httpapi.OffsetPage{}, false
+	}
+	if raw := c.Query("owner"); raw != "" {
+		owner, err := db.ParseUUID(raw)
+		if err != nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "owner must be a uuid")
+			return f, httpapi.OffsetPage{}, false
+		}
+		f.Owner = owner
+	}
+	window, ok := httpapi.OffsetPageParams(c, defaultListLimit)
+	return f, window, ok
+}
+
+func (h *Handler) overview(ctx context.Context, caller auth.Principal, filter Filter, window httpapi.OffsetPage) (overviewJSON, error) {
 	userID, err := db.ParseUUID(caller.ID)
 	if err != nil {
 		return overviewJSON{}, fmt.Errorf("caller id: %w", err)
@@ -151,6 +177,9 @@ func (h *Handler) overview(ctx context.Context, caller auth.Principal) (overview
 		out.ObserveAgent.Scope = scopeWorkspace
 	}
 	if out.ObserveAgent.Last7Days, err = h.stats(ctx, observeScope); err != nil {
+		return overviewJSON{}, err
+	}
+	if out.Listing, err = h.List(ctx, caller, filter, window); err != nil {
 		return overviewJSON{}, err
 	}
 	return out, nil
