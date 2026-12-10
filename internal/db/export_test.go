@@ -16,6 +16,10 @@ func BarePool(d *DB) *pgxpool.Pool {
 	return d.pool
 }
 
+func DirectPool(d *DB) *pgxpool.Pool {
+	return d.direct
+}
+
 func MigrateTo(ctx context.Context, d *DB, version int64) error {
 	_, err := d.migrator.UpTo(ctx, version)
 	return err

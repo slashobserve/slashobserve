@@ -297,7 +297,9 @@ func TestAnInstallWithNothingSkippedHasNoNotes(t *testing.T) {
 	}
 }
 
-func TestAnInstallThatBackfilledEarlierOnlyWarnsAboutRowsItsWritersAddedSince(t *testing.T) {
+const staleStar = "person_state star rows and dashboard_stars differ"
+
+func TestARetryLongAfterTheBackfillStillStopsTheUpgrade(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
@@ -306,16 +308,66 @@ func TestAnInstallThatBackfilledEarlierOnlyWarnsAboutRowsItsWritersAddedSince(t 
 	}
 	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
 	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
-	if _, err := d.Migrate(t.Context()); err == nil || !strings.Contains(err.Error(), "person_state star rows and dashboard_stars differ") {
-		t.Fatalf("migrating on the day the backfill ran = %v, want the upgrade to stop on the star", err)
+	for attempt := range 2 {
+		_, err := d.Migrate(t.Context())
+		if err == nil || !strings.Contains(err.Error(), staleStar) || !strings.Contains(err.Error(), "SLASHOBSERVE_BACKFILL_CHECK=warn") {
+			t.Fatalf("attempt %d = %v, want the upgrade to stop on the star and name the variable", attempt, err)
+		}
+		raw.Exec(t, `UPDATE slashobserve_migrations SET tstamp = tstamp - interval '2 hours' WHERE version_id BETWEEN 61 AND 71`)
 	}
+}
 
-	raw.Exec(t, `UPDATE slashobserve_migrations SET tstamp = now() - interval '2 hours' WHERE version_id = 61`)
-	if _, err := d.Migrate(t.Context()); err != nil {
-		t.Fatalf("migrating over a star added after the backfill ran earlier: %v", err)
+func TestABackfillThatTookOverAnHourStillStopsTheUpgrade(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, 61); err != nil {
+		t.Fatal(err)
 	}
-	if got := schemaProblems(t, raw); !strings.Contains(got, "person_state star rows and dashboard_stars differ") {
+	raw.Exec(t, `UPDATE slashobserve_migrations SET tstamp = now() - interval '2 hours' WHERE version_id = 61`)
+	if err := db.MigrateTo(t.Context(), d, beforeVerification); err != nil {
+		t.Fatal(err)
+	}
+	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
+	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
+	if _, err := d.Migrate(t.Context()); err == nil || !strings.Contains(err.Error(), staleStar) {
+		t.Fatalf("migrating after a slow backfill = %v, want the upgrade to stop on the star", err)
+	}
+}
+
+func TestADevelopmentDatabaseContinuesOnlyWhenTheCheckIsSetToWarn(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL(), BackfillCheckWarns: true})
+	if err := db.MigrateTo(t.Context(), d, beforeVerification); err != nil {
+		t.Fatal(err)
+	}
+	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
+	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating with the check set to warn: %v", err)
+	}
+	if got := schemaProblems(t, raw); !strings.Contains(got, staleStar) {
 		t.Errorf("the check no longer names the star after the warning:\n%s", got)
+	}
+}
+
+func TestTheBackfillCheckSettingReachesTheMigrationSession(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	for name, cfg := range map[string]db.Config{
+		"no direct url":     {URL: raw.URL(), BackfillCheckWarns: true},
+		"with a direct url": {URL: raw.URL(), DirectURL: raw.URL(), BackfillCheckWarns: true},
+		"unset":             {URL: raw.URL(), DirectURL: raw.URL()},
+	} {
+		d := open(t, cfg)
+		var got string
+		if err := db.DirectPool(d).QueryRow(t.Context(), `SELECT COALESCE(current_setting('slashobserve.backfill_check', true), '')`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[bool]string{true: "warn", false: ""}[cfg.BackfillCheckWarns]; got != want {
+			t.Errorf("%s: the migration session holds %q, want %q", name, got, want)
+		}
 	}
 }
 

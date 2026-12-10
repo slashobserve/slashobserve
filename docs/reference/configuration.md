@@ -70,6 +70,7 @@ These variables set the listen address, the database, logging and the workspace 
 | `SLASHOBSERVE_HTTP_ADDR` | `:8080` | Listen address as `host:port`. |
 | `SLASHOBSERVE_DATABASE_URL` | none | Required. Postgres connection string. |
 | `SLASHOBSERVE_DATABASE_DIRECT_URL` | unset | Connection string straight to Postgres, for use behind a pooler. |
+| `SLASHOBSERVE_BACKFILL_CHECK` | `stop` | `stop` or `warn`. `warn` lets an upgrade to v0.1.8 continue when its check finds rows the data move left behind. |
 | `SLASHOBSERVE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `SLASHOBSERVE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to standard error. |
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
@@ -98,6 +99,16 @@ Set it when `SLASHOBSERVE_DATABASE_URL` goes through a transaction-mode pooler.
 Live updates (`LISTEN`) and migrations with their lock use this URL, and everything else uses the pooled one.
 Both must reach the same database, or the server refuses to start.
 Unset, everything uses `SLASHOBSERVE_DATABASE_URL`.
+
+### Details of `SLASHOBSERVE_BACKFILL_CHECK`
+
+The upgrade to v0.1.8 copies rows into new tables, and its last migration checks that every row arrived.
+By default a missing row stops the upgrade and the error names the problems, on every start until they are repaired.
+On a development database that ran an older build after the data move, the old build may have written rows the check cannot match.
+Set `warn` there to log the problems and continue.
+`observe doctor` keeps listing them either way.
+The value is sent to Postgres as the `slashobserve.backfill_check` setting of the migration connection, which `SLASHOBSERVE_DATABASE_DIRECT_URL` names when it is set.
+A pooler that refuses unknown startup parameters needs the direct URL for `warn` to work.
 
 ### Details of `SLASHOBSERVE_TRUSTED_PROXIES`
 

@@ -380,11 +380,11 @@ BEGIN
     IF problems IS NULL THEN
         RETURN;
     END IF;
-    -- Servers of the previous release still write the old tables, so a database that ran the backfill some time ago only warns.
-    IF EXISTS (SELECT 1 FROM slashobserve_migrations WHERE version_id = 61 AND is_applied AND tstamp > now() - interval '1 hour') THEN
-        RAISE EXCEPTION 'the v0.1.8 backfill left rows behind, so the upgrade stops: %', problems;
+    IF current_setting('slashobserve.backfill_check', true) = 'warn' THEN
+        RAISE WARNING 'the v0.1.8 backfill left rows behind and SLASHOBSERVE_BACKFILL_CHECK=warn lets the upgrade continue: %', problems;
+        RETURN;
     END IF;
-    RAISE WARNING 'the v0.1.8 backfill ran earlier and the tables now differ: %', problems;
+    RAISE EXCEPTION 'the v0.1.8 backfill left rows behind, so the upgrade stops: %. On a development database that ran an older build after the backfill, set SLASHOBSERVE_BACKFILL_CHECK=warn to continue; observe doctor keeps listing the problems', problems;
 END
 $$;
 -- +goose StatementEnd
