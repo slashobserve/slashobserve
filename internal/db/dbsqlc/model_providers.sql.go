@@ -60,7 +60,7 @@ func (q *Queries) DeleteModelProviderList(ctx context.Context, provider string) 
 }
 
 const getModelProvider = `-- name: GetModelProvider :one
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers WHERE id = $1
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models FROM model_providers WHERE id = $1
 `
 
 func (q *Queries) GetModelProvider(ctx context.Context, id pgtype.UUID) (ModelProvider, error) {
@@ -79,12 +79,16 @@ func (q *Queries) GetModelProvider(ctx context.Context, id pgtype.UUID) (ModelPr
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
 	)
 	return i, err
 }
 
 const getModelProviderByUID = `-- name: GetModelProviderByUID :one
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers WHERE uid = $1
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models FROM model_providers WHERE uid = $1
 `
 
 func (q *Queries) GetModelProviderByUID(ctx context.Context, uid string) (ModelProvider, error) {
@@ -103,12 +107,16 @@ func (q *Queries) GetModelProviderByUID(ctx context.Context, uid string) (ModelP
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
 	)
 	return i, err
 }
 
 const getModelProviderForUpdate = `-- name: GetModelProviderForUpdate :one
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers WHERE id = $1 FOR UPDATE
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models FROM model_providers WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetModelProviderForUpdate(ctx context.Context, id pgtype.UUID) (ModelProvider, error) {
@@ -127,6 +135,10 @@ func (q *Queries) GetModelProviderForUpdate(ctx context.Context, id pgtype.UUID)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
 	)
 	return i, err
 }
@@ -153,7 +165,7 @@ func (q *Queries) GetModelProviderListForUpdate(ctx context.Context, provider st
 const insertModelProvider = `-- name: InsertModelProvider :one
 INSERT INTO model_providers (id, uid, kind, label, base_url, key_ciphertext, models, default_effort, provisioned)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned
+RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models
 `
 
 type InsertModelProviderParams struct {
@@ -194,6 +206,10 @@ func (q *Queries) InsertModelProvider(ctx context.Context, arg InsertModelProvid
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
 	)
 	return i, err
 }
@@ -231,7 +247,7 @@ func (q *Queries) ListModelProviderLists(ctx context.Context) ([]ModelProviderLi
 }
 
 const listModelProviders = `-- name: ListModelProviders :many
-SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned FROM model_providers ORDER BY created_at, id
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models FROM model_providers ORDER BY created_at, id
 `
 
 func (q *Queries) ListModelProviders(ctx context.Context) ([]ModelProvider, error) {
@@ -256,6 +272,10 @@ func (q *Queries) ListModelProviders(ctx context.Context) ([]ModelProvider, erro
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Provisioned,
+			&i.ListedModels,
+			&i.ListedAt,
+			&i.ListFailure,
+			&i.HiddenModels,
 		); err != nil {
 			return nil, err
 		}
@@ -426,7 +446,7 @@ SET label = $1,
   key_ciphertext = CASE WHEN $5::boolean THEN $6 ELSE key_ciphertext END,
   updated_at = now()
 WHERE id = $7
-RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned
+RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models
 `
 
 type UpdateModelProviderParams struct {
@@ -463,6 +483,10 @@ func (q *Queries) UpdateModelProvider(ctx context.Context, arg UpdateModelProvid
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
 	)
 	return i, err
 }
@@ -477,7 +501,7 @@ SET kind = $1,
   key_ciphertext = $6,
   updated_at = now()
 WHERE id = $7 AND provisioned
-RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned
+RETURNING workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models
 `
 
 type UpdateProvisionedModelProviderParams struct {
@@ -514,6 +538,10 @@ func (q *Queries) UpdateProvisionedModelProvider(ctx context.Context, arg Update
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
 	)
 	return i, err
 }

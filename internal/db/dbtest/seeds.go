@@ -105,6 +105,8 @@ var coreSeeds = []Seed{
 	{"provision_errors", `INSERT INTO provision_errors (workspace_id, path, message, seen_at) VALUES (` + ws + `, 'seed.json', 'Seed', now())`},
 	{"provisioned_dashboards", `INSERT INTO provisioned_dashboards (workspace_id, path, dashboard_id, content_sha256, folder_title)
 		VALUES (` + ws + `, 'seed.json', ` + its("dashboards") + `, ` + hex64 + `, 'Seed')`},
+	{"provisioned_files", `INSERT INTO provisioned_files (workspace_id, path, kind, dashboard_id, content_sha256, folder_title)
+		VALUES (` + ws + `, 'seed.json', 'provisioned', ` + its("dashboards") + `, ` + hex64 + `, 'Seed')`},
 	{"public_links", `INSERT INTO public_links (workspace_id, dashboard_id, token_hash, display_prefix, variables, created_by_kind, created_by_id)
 		VALUES (` + ws + `, ` + its("dashboards") + `, ` + digest + `, 'seed', 'frozen', 'user', ` + person + `)`},
 	{"query_terms", `INSERT INTO query_terms (workspace_id, dashboard_id, subject_kind, version, extractor, datasource_uids, datasource_types, metrics, metric_prefixes, selectors, services, tables, data_panels, unparsed, truncated)
