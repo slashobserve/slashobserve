@@ -128,6 +128,9 @@ func TestAMentionIsCutFromThePromptOnlyWhereItIsAWholeHandle(t *testing.T) {
 		{grant + " check " + grant, grantMention, "check"},
 		{grant + " and @observe", grantMention, "and @observe"},
 		{"@observe", Mention{Agent: AgentObserve}, ""},
+		{"@observer why is it slow?", Mention{Agent: AgentObserve}, "why is it slow?"},
+		{"ask @observer, then @observe again", Mention{Agent: AgentObserve}, "ask , then  again"},
+		{"@observers and @observer-bot are not handles", Mention{Agent: AgentObserve}, "@observers and @observer-bot are not handles"},
 	} {
 		if got := withoutMention(tc.body, tc.target); got != tc.want {
 			t.Errorf("withoutMention(%q) = %q, want %q", tc.body, got, tc.want)
@@ -135,6 +138,13 @@ func TestAMentionIsCutFromThePromptOnlyWhereItIsAWholeHandle(t *testing.T) {
 	}
 	if got := withoutMentionSyntax("Ask @observe and @[Ed](user:66666666-6666-4666-8666-666666666666) to check @observed"); got != "Ask observe and Ed to check @observed" {
 		t.Errorf("withoutMentionSyntax = %q", got)
+	}
+	if got := withoutMentionSyntax("Ask @observer, not @observers"); got != "Ask observer, not @observers" {
+		t.Errorf("withoutMentionSyntax(observer) = %q", got)
+	}
+	both, err := ParseMentions("@observer and @observe")
+	if err != nil || len(both) != 1 || both[0].Agent != AgentObserve {
+		t.Errorf("both spellings = %+v %v", both, err)
 	}
 	parsed, err := ParseMentions("@[A](user:66666666-6666-4666-8666-666666666666) @[A again](user:66666666-6666-4666-8666-666666666666) @[B](service_account:77777777-7777-4777-8777-777777777777) @observe @observe")
 	if err != nil || len(parsed) != 3 || len(parsed.Agents()) != 2 || parsed[0].Name != "A" {
