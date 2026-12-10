@@ -395,7 +395,7 @@ describe("paletteGroups", () => {
     expect(groups["Recent observations"]).toEqual(["Slow checkout"])
     expect(groups.Actions).toEqual([
       "New observation",
-      "Ask Observe Agent",
+      "Ask Observer",
       "Import a dashboard",
     ])
     expect(groups.Help).toEqual(["Help and docs", "Keyboard shortcuts"])

@@ -258,7 +258,7 @@ The toolbar shows only what you can do:
 
 - **Comment**, when you can comment, opens the composer on the whole panel, as `c`, the panel menu's **Comment** and the **Comment** button in the panel's header do.
   In the full-size view and TV mode it starts the comment in the activity pane instead.
-- **Ask @observe**, when you can comment on the dashboard and a model is connected, opens the [ask box](ask-and-comment.md#ask-mode) on the whole panel, on a data panel, as `a`, the panel menu's **Ask** and the **Ask** button in the panel's header do.
+- **Ask @observer**, when you can comment on the dashboard and a model is connected, opens the [ask box](ask-and-comment.md#ask-mode) on the whole panel, on a data panel, as `a`, the panel menu's **Ask** and the **Ask** button in the panel's header do.
   In the full-size view and TV mode it opens the dashboard's Chat tab instead, with the cursor in its box and a chip naming the panel, so the question is about that panel until you remove the chip.
 - **Edit query** opens the panel editor on its query when you can edit the dashboard, and reads **Suggest an edit** when you can only comment.
 - **Add to observation** is described in [Add to an observation](#add-to-an-observation).
@@ -529,7 +529,7 @@ To review and end connections, follow these steps:
 
 A note under the list explains the two modes: Direct saves change dashboards, and Propose saves become proposals an editor merges.
 The API behind it also returns each connection's presence (working, listening or offline) and when it last asked for work; this section does not show them yet.
-The **Agents** page in the sidebar lists the same connections next to the Observe Agent and the service accounts, and each can switch between direct and propose mode there.
+The **Agents** page in the sidebar lists the same connections next to Observer and the service accounts, and each can switch between direct and propose mode there.
 An Admin finds **Everyone's connected agents** in Settings under **Agents and models**, with the person each belongs to, and can disconnect any of them there.
 **Agents and models** also links to API keys.
 [Connect your own agent](mcp.md#connect-your-own-agent) describes how a client is approved.
@@ -582,15 +582,15 @@ This table lists every address and what it opens:
 
 | Address | Opens |
 | --- | --- |
-| `/` | [Home](home.md): ask Observe Agent about a scope, start an observation, and see what needs you. |
+| `/` | [Home](home.md): ask Observer about a scope, start an observation, and see what needs you. |
 | `/inbox` | Home with the [Inbox](inbox.md) panel open. |
-| `/ask` | The chat: ask the Observe Agent for a dashboard. |
-| `/chats` | Your chats with the Observe Agent. |
+| `/ask` | The chat: ask Observer for a dashboard. |
+| `/chats` | Your chats with Observer. |
 | `/observations` | The list of [observations](observations.md). |
 | `/o/<observation id>` | One observation, its blocks and its discussion. |
 | `/o/<observation id>/rca/<revision>` | A stored RCA revision inside the app. |
 | `/proposals/<proposal id>` | One [proposal](../concepts/proposals.md) with its changes, Merge and Discard. |
-| `/agents` | The Observe Agent, your connected agents and the service accounts that take runs. |
+| `/agents` | Observer, your connected agents and the service accounts that take runs. |
 | `/agents/<ref>` | One of them. |
 | `/dashboards` | The dashboards list. |
 | `/d/<dashboard id>/<slug>` | A dashboard. |

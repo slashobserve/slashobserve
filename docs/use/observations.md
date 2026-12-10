@@ -34,7 +34,7 @@ To work a question on a page from the web app, follow these steps:
 4. Choose **Add a block**, then **Panel**, then **From a dashboard**, and pick a data panel.
    The block is a live copy of the panel on the page's time range.
 5. Write in the **Discussion** pane on the right.
-   Mention `@observe` to ask the agent a question about the page.
+   Mention `@observer` to ask the agent a question about the page.
 6. Choose **Resolve** and enter a one-line summary.
 7. Choose **Publish as RCA**, then **Publish revision 1**, to freeze the page.
 
@@ -127,7 +127,7 @@ A person who can only comment suggests that snapshot, as with any other block.
 An editor's block goes on the page as `live`.
 A commenter's block is `requested`.
 It shows with a dashed border and the caption "`<name>` suggests this block".
-When an agent run wrote it, the caption names the agent and the person it ran for, and the time of the run once the run loads, such as "Requested by Observe Agent for Ishan · from the run at 20:53".
+When an agent run wrote it, the caption names the agent and the person it ran for, and the time of the run once the run loads, such as "Requested by Ishan · from the run at 20:53".
 
 **Keep** makes it live and **Discard** removes it.
 Both show to an editor, and only **Discard** shows to the person who asked for the block.
@@ -338,7 +338,7 @@ Deleting the first message deletes the whole discussion only while nobody else h
 ### Ask an agent from the discussion
 
 A message that mentions one agent asks that agent a read-only question about this observation.
-The agent can be `@observe`, one of your connected agents or a service account that takes runs.
+The agent can be `@observer`, one of your connected agents or a service account that takes runs.
 The message needs Comment on the observation.
 On a message about the whole page, the agent is told which observation it was asked on, so "this" means that page, and it reads the page first.
 
@@ -628,7 +628,7 @@ An investigation that names an observation with 100 blocks already gets no run b
 
 When a retry of an investigation cannot write into the original's observation, such as a retry by someone who cannot see it, the server makes a new observation:
 
-- Its title is the first non-empty line of the prompt without `@observe`, cut at a word to about 60 characters with "...", or "Investigation" when no line is left or the first line has fewer than 3 characters.
+- Its title is the first non-empty line of the prompt without `@observer`, cut at a word to about 60 characters with "...", or "Investigation" when no line is left or the first line has fewer than 3 characters.
 - Its range is the window of the investigation, and it has none when the investigation was given no `from` and `to`.
 - It goes in the folder of the dashboard the investigation is about when you can edit that folder.
   Otherwise it goes in your My Dashboards when you can create there, and otherwise in General when you can create there.

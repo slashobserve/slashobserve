@@ -240,7 +240,7 @@ describe("ThreadView", () => {
       screen.getByRole("img", { name: "Steps: 2 steps, working on the next" })
     ).toBeInTheDocument()
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Observe Agent is working on it · View the run"
+      "Observer is working on it · View the run"
     )
     expect(screen.getByRole("link", { name: "View the run" })).toHaveAttribute(
       "href",
@@ -289,7 +289,7 @@ describe("ThreadView", () => {
         message({
           id: "m3",
           body: "Answered.",
-          actor: actor({ run_id: "r2", label: "Observe Agent" }),
+          actor: actor({ run_id: "r2", label: "Observer" }),
         }),
       ])
     )
@@ -318,7 +318,7 @@ describe("ThreadView", () => {
         message({
           id: "m2",
           body: "Answered.",
-          actor: actor({ run_id: "r1", label: "Observe Agent" }),
+          actor: actor({ run_id: "r1", label: "Observer" }),
           answer: {
             finding: finding({
               evidence: [evidence],

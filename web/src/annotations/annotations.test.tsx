@@ -60,6 +60,8 @@ function annotation(partial: Partial<Annotation>): Annotation {
       label: "Ada",
       origin: null,
       client: null,
+      acting_for: null,
+      agent: null,
       run_id: null,
     },
     created_at: "2026-12-04T10:00:00Z",

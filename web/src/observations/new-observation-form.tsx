@@ -145,7 +145,7 @@ function useStartFollowUps() {
       })
     } catch (error) {
       toast.error(
-        `The observation was created, but Observe Agent did not start. ${loadProblemText(error)}`
+        `The observation was created, but Observer did not start. ${loadProblemText(error)}`
       )
     }
   }
@@ -167,7 +167,7 @@ function AgentStartField({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={id}>Ask Observe Agent to start</Label>
+        <Label htmlFor={id}>Ask Observer to start</Label>
         <Switch
           id={id}
           checked={checked}

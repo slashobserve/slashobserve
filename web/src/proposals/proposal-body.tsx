@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
 import { AuthorMark } from "@/components/author-mark"
+import { BylineName } from "@/components/byline-name"
 import { RelativeTime } from "@/components/relative-time"
 import {
   dashboardVersionQuery,
@@ -11,7 +12,7 @@ import {
 import { groupChanges, panelTitles } from "@/history/diff-groups"
 import { DiffGroupList } from "@/history/version-diff"
 import { Skeleton } from "@/components/ui/skeleton"
-import { markOf } from "@/lib/author"
+import { actingLine, markOf } from "@/lib/author"
 import { dashboardLink, proposalPreviewLink } from "@/lib/links"
 
 import { ConflictChoices, type Side } from "./conflict-choices"
@@ -108,7 +109,11 @@ export function ProposalBody({
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 text-13">
           <AuthorMark mark={markOf(actor)} size={24} />
-          <span className="font-medium">{actor.label}</span>
+          <BylineName
+            name={actor.label}
+            acting={actingLine(actor)}
+            className="font-medium"
+          />
           <span className="text-muted-foreground">
             <RelativeTime iso={proposal.created_at} />
           </span>

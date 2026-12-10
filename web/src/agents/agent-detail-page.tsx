@@ -99,7 +99,7 @@ function headerOf(found: FoundAgent, personName: string): Header {
     case "observe":
       return {
         mark: observeAgentMark,
-        name: "Observe Agent",
+        name: "Observer",
         subtitle: "Runs for anyone who asks",
         controls: null,
         status: <PowerState enabled={found.row.enabled} />,
