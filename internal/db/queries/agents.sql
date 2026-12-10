@@ -10,7 +10,6 @@ FROM run_rows r
 WHERE r.assigned_kind = @assigned_kind::text AND r.run_origin <> 'system'
   AND r.assigned_id IS NOT DISTINCT FROM sqlc.narg('assigned_id')::uuid
   AND (sqlc.narg('requested_by')::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = sqlc.narg('requested_by')::uuid))
-  AND r.run_origin <> 'system'
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND r.created_at >= now() - interval '7 days';
 
@@ -69,7 +68,6 @@ LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_i
 WHERE r.assigned_kind = @assigned_kind::text AND r.run_origin <> 'system'
   AND (sqlc.narg('assigned_id')::uuid IS NULL OR r.assigned_id = sqlc.narg('assigned_id')::uuid)
   AND r.intent <> 'suggest'
-  AND r.run_origin <> 'system'
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND (sqlc.narg('requested_by')::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = sqlc.narg('requested_by')::uuid))
   AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
@@ -88,8 +86,7 @@ FROM run_rows r
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(@folders::uuid[])
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY(@folders::uuid[])
 WHERE r.state IN ('queued', 'running', 'canceling')
-  AND r.intent <> 'suggest' AND r.archived_at IS NULL
-  AND r.run_origin <> 'system'
+  AND r.intent <> 'suggest' AND r.archived_at IS NULL AND r.run_origin <> 'system'
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND (
     (r.requested_by_kind = @caller_kind AND r.requested_by_id = @caller_id)

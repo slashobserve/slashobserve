@@ -23,7 +23,6 @@ FROM run_rows r
 WHERE r.assigned_kind = $1::text AND r.run_origin <> 'system'
   AND r.assigned_id IS NOT DISTINCT FROM $2::uuid
   AND ($3::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = $3::uuid))
-  AND r.run_origin <> 'system'
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND r.created_at >= now() - interval '7 days'
 `
@@ -171,7 +170,6 @@ LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_i
 WHERE r.assigned_kind = $2::text AND r.run_origin <> 'system'
   AND ($3::uuid IS NULL OR r.assigned_id = $3::uuid)
   AND r.intent <> 'suggest'
-  AND r.run_origin <> 'system'
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND ($4::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = $4::uuid))
   AND ($5::timestamptz IS NULL
@@ -295,8 +293,7 @@ FROM run_rows r
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY($1::uuid[])
 WHERE r.state IN ('queued', 'running', 'canceling')
-  AND r.intent <> 'suggest' AND r.archived_at IS NULL
-  AND r.run_origin <> 'system'
+  AND r.intent <> 'suggest' AND r.archived_at IS NULL AND r.run_origin <> 'system'
   AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND (
     (r.requested_by_kind = $2 AND r.requested_by_id = $3)
