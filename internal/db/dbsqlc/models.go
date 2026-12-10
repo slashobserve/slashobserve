@@ -50,27 +50,45 @@ type Activity struct {
 }
 
 type Agent struct {
-	ID             pgtype.UUID
-	WorkspaceID    pgtype.UUID
-	Name           string
-	OwnerKind      string
-	OwnerID        pgtype.UUID
-	Instructions   string
-	DatasourceUids []string
-	FolderIds      []pgtype.UUID
-	Tools          []string
-	TellUserIds    []pgtype.UUID
-	TellTeamIds    []pgtype.UUID
-	Model          pgtype.Text
-	Effort         pgtype.Text
-	Activation     string
-	CostCapUsd     float64
-	State          string
-	ObservationID  pgtype.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	MonthlyCapUsd  float64
-	StateChangedAt pgtype.Timestamptz
+	ID               pgtype.UUID
+	WorkspaceID      pgtype.UUID
+	Name             string
+	OwnerKind        string
+	OwnerID          pgtype.UUID
+	Instructions     pgtype.Text
+	DatasourceUids   []string
+	FolderIds        []pgtype.UUID
+	Tools            []string
+	TellUserIds      []pgtype.UUID
+	TellTeamIds      []pgtype.UUID
+	Model            pgtype.Text
+	Effort           pgtype.Text
+	Activation       string
+	CostCapUsd       float64
+	State            string
+	ObservationID    pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	MonthlyCapUsd    float64
+	StateChangedAt   pgtype.Timestamptz
+	Version          int32
+	SeenXid          pgtype.Uint64
+	SeenSeq          pgtype.Int8
+	Protocol         string
+	Builtin          bool
+	GrantID          pgtype.UUID
+	ServiceAccountID pgtype.UUID
+	Role             pgtype.Text
+	WriteMode        pgtype.Text
+	AllowPrivate     bool
+	CardUrl          pgtype.Text
+	Card             []byte
+	CardFetchedAt    pgtype.Timestamptz
+	Skills           []byte
+	Binding          pgtype.Text
+	EndpointUrl      pgtype.Text
+	AuthKind         pgtype.Text
+	Secret           []byte
 }
 
 type AgentRequest struct {
@@ -359,6 +377,8 @@ type Dashboard struct {
 	CreatedRunID           pgtype.UUID
 	CopiedRestrictedAnswer bool
 	WorkspaceID            pgtype.UUID
+	Health                 []byte
+	Import                 []byte
 }
 
 type DashboardHealth struct {
