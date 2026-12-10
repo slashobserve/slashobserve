@@ -36,7 +36,6 @@ The page shows these settings in the following table.
 | **Allowed domains** | None | The [outbound access](outbound-access.md) list, in its own card on the page. |
 
 An emptied field returns the setting to its default.
-The `run_event_retention` setting, how long to keep a run's events, has no field on the page; set it with `observe workspace settings set` or the API, and read [Run events](../reference/configuration.md#run-events).
 The page shows **Audit trail** as read-only, because retention for the audit log belongs to the whole install and stays in the server's environment.
 Sign-in has its own section.
 The page leaves out the workspace's address and the install Admin's controls over limits, which come with several workspaces on one server.
