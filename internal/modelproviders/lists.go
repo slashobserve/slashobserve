@@ -23,7 +23,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
-	"github.com/slashobserve/slashobserve/internal/modellists"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -65,7 +64,7 @@ func modelListOf(row dbsqlc.ModelProvider) ModelList {
 	return list
 }
 
-func environmentListOf(stored modellists.Environment) ModelList {
+func environmentListOf(stored storedEnvironmentList) ModelList {
 	list := ModelList{Models: stored.Models, Hidden: slices.Clone(stored.Hidden), Failure: stored.Failure}
 	if stored.ListedAt != nil {
 		list.FetchedAt = *stored.ListedAt
@@ -83,7 +82,7 @@ func (s *Service) lists(ctx context.Context) (map[string]ModelList, error) {
 		out[row.Uid] = modelListOf(row)
 	}
 	if s.env.Provider != "" {
-		stored, err := modellists.LoadEnvironment(ctx, s.db.Queries())
+		stored, err := loadEnvironmentList(ctx, s.db.Queries())
 		if err != nil {
 			return nil, err
 		}
@@ -196,16 +195,16 @@ func (s *Service) saveList(ctx context.Context, t listTarget, models []listing.M
 }
 
 func (s *Service) saveEnvironmentList(ctx context.Context, q *dbsqlc.Queries, t listTarget, models []listing.Model, failure string) error {
-	if err := modellists.LockEnvironment(ctx, q); err != nil {
+	if err := lockEnvironmentList(ctx, q); err != nil {
 		return err
 	}
-	stored, err := modellists.LoadEnvironment(ctx, q)
+	stored, err := loadEnvironmentList(ctx, q)
 	if err != nil {
 		return err
 	}
 	if failure != "" {
 		stored.Failure = failure
-		return modellists.SaveEnvironment(ctx, q, stored)
+		return saveEnvironmentList(ctx, q, stored)
 	}
 	kept, err := s.stillNamed(ctx, q, t, stored.Models, models)
 	if err != nil {
@@ -213,7 +212,7 @@ func (s *Service) saveEnvironmentList(ctx context.Context, q *dbsqlc.Queries, t 
 	}
 	listedAt := s.now()
 	stored.Models, stored.ListedAt, stored.Failure = slices.Concat(models, kept), &listedAt, ""
-	return modellists.SaveEnvironment(ctx, q, stored)
+	return saveEnvironmentList(ctx, q, stored)
 }
 
 func stillAsFetched(ctx context.Context, q *dbsqlc.Queries, fetched dbsqlc.ModelProvider) bool {
@@ -366,16 +365,16 @@ type hiddenTarget struct {
 }
 
 func openEnvironmentHidden(ctx context.Context, q *dbsqlc.Queries) (hiddenList, error) {
-	if err := modellists.LockEnvironment(ctx, q); err != nil {
+	if err := lockEnvironmentList(ctx, q); err != nil {
 		return hiddenList{}, err
 	}
-	stored, err := modellists.LoadEnvironment(ctx, q)
+	stored, err := loadEnvironmentList(ctx, q)
 	if err != nil {
 		return hiddenList{}, err
 	}
 	return hiddenList{before: stored.Hidden, save: func(hidden []string) error {
 		stored.Hidden = hidden
-		return modellists.SaveEnvironment(ctx, q, stored)
+		return saveEnvironmentList(ctx, q, stored)
 	}}, nil
 }
 

@@ -16,7 +16,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
@@ -75,7 +74,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name stri
 		if err := q.CreateObserverAgent(ctx, id); err != nil {
 			return err
 		}
-		if err := q.CopyFirstWorkspaceSettings(ctx, dbsqlc.CopyFirstWorkspaceSettingsParams{WorkspaceID: id, InternalPrefix: config.InternalSettingPrefix}); err != nil {
+		if err := q.CopyFirstWorkspaceSettings(ctx, dbsqlc.CopyFirstWorkspaceSettingsParams{WorkspaceID: id, ReservedKeys: workspacesettings.ReservedKeys()}); err != nil {
 			return err
 		}
 		return q.AnnounceWorkspaces(ctx)

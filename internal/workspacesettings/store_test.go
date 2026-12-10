@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -230,14 +229,14 @@ func TestEveryWorkspaceSettingIsReadFromItsStoredRow(t *testing.T) {
 func TestAnInternalKeyIsNeitherListedReadNorChangedThroughSettings(t *testing.T) {
 	d := dbtest.New(t)
 	store, _ := storeFor(t, d, loadEnv(t, nil))
-	storeRow(t, d, workspace.DefaultID, config.KeyModelListEnvironment, `{"failure": "down"}`, "workspace")
+	storeRow(t, d, workspace.DefaultID, workspacesettings.EnvironmentModelListKey, `{"failure": "down"}`, "workspace")
 	ctx := defaultCtx(t)
 	entries, err := store.Entries(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Key, config.InternalSettingPrefix) {
+		if workspacesettings.IsReservedKey(e.Key) {
 			t.Errorf("the settings list shows %s", e.Key)
 		}
 	}
@@ -245,14 +244,14 @@ func TestAnInternalKeyIsNeitherListedReadNorChangedThroughSettings(t *testing.T)
 		t.Errorf("settings = %+v, %v", got, err)
 	}
 	value := "{}"
-	for _, c := range []workspacesettings.Change{{Key: config.KeyModelListEnvironment, Value: &value}, {Key: config.KeyModelListEnvironment}} {
+	for _, c := range []workspacesettings.Change{{Key: workspacesettings.EnvironmentModelListKey, Value: &value}, {Key: workspacesettings.EnvironmentModelListKey}} {
 		var unknown *workspacesettings.UnknownSettingError
 		if _, err := store.Apply(ctx, []workspacesettings.Change{c}, nil); !errors.As(err, &unknown) {
 			t.Errorf("changing %s = %v, want an unknown setting", c.Key, err)
 		}
 	}
 	var stored string
-	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT value FROM workspace_settings WHERE key = $1`, config.KeyModelListEnvironment).Scan(&stored); err != nil || stored != `{"failure": "down"}` {
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT value FROM workspace_settings WHERE key = $1`, workspacesettings.EnvironmentModelListKey).Scan(&stored); err != nil || stored != `{"failure": "down"}` {
 		t.Errorf("the stored list is %q (%v)", stored, err)
 	}
 }
