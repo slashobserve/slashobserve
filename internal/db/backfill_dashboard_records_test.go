@@ -13,7 +13,6 @@ const (
 
 const dashboardExtras = `
 SET session_replication_role = replica;
-UPDATE agents SET builtin = true WHERE owner_id IS NOT NULL AND grant_id IS NULL AND service_account_id IS NULL;
 INSERT INTO dashboard_health (dashboard_id, version, checked_at, skipped, issues, workspace_id) VALUES
   ('${checkout}', 1, '2026-12-09 10:00:00+00', '', '[{"code": "slow"}]', '00000000-0000-0000-0000-000000000001');
 INSERT INTO imports (id, dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report, title, created_by_kind, created_by_id, created_by_name, grafana_uid, workspace_id) VALUES
@@ -28,6 +27,9 @@ func TestTheDashboardRecordBackfillMovesHealthImportsAndStarters(t *testing.T) {
 	t.Parallel()
 	raw, d := fixtureBefore(t, "backfill_dashboard_records")
 	raw.Exec(t, strings.NewReplacer("${checkout}", checkoutBoard, "${dataAccess}", dataAccessBoard, "${ada}", adaID, "${principal}", provisioningID).Replace(dashboardExtras))
+
+	_, agentsStep := stepFile(t, "backfill_agents")
+	raw.Exec(t, agentsStep)
 
 	runStep(t, raw, d, "backfill_dashboard_records", "dashboards")
 

@@ -227,6 +227,60 @@ CREATE FUNCTION schema_problems() RETURNS SETOF text
               AND p.target_kind = CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END
               AND p.target_id = COALESCE(mp.message_id, mp.conversation_id))
         UNION ALL
+        SELECT d.workspace_id, 'dashboards with a dashboard_health row but no health'
+        FROM dashboards d
+        JOIN dashboard_health h ON h.workspace_id = d.workspace_id AND h.dashboard_id = d.id
+        WHERE d.health IS NULL
+        UNION ALL
+        SELECT d.workspace_id, 'dashboards with an imports row but no import'
+        FROM dashboards d
+        JOIN imports i ON i.workspace_id = d.workspace_id AND i.dashboard_id = d.id
+        WHERE d.import IS NULL
+        UNION ALL
+        SELECT d.workspace_id, 'dashboards of the starter content that are not created_via starter'
+        FROM dashboards d
+        WHERE d.created_via <> 'starter'
+          AND (d.id IN (SELECT s.ref FROM starter_content s WHERE s.workspace_id = d.workspace_id AND s.key LIKE 'audit/dashboards/%')
+            OR (d.created_by_kind = 'service_account' AND d.created_by_id = '6f1e0c52-7072-4f76-8973-696f6e696e67'
+                AND EXISTS (SELECT 1 FROM folders f
+                    WHERE f.workspace_id = d.workspace_id AND f.id = d.folder_id AND f.admins_only
+                      AND f.created_by_kind = 'service_account' AND f.created_by_id = '6f1e0c52-7072-4f76-8973-696f6e696e67')))
+        UNION ALL
+        SELECT m.workspace_id, 'messages whose mentions differ from their thread_mentions rows'
+        FROM messages m
+        JOIN (SELECT workspace_id, message_id, count(*) AS n FROM thread_mentions GROUP BY workspace_id, message_id) x ON x.workspace_id = m.workspace_id AND x.message_id = m.id
+        WHERE COALESCE(jsonb_array_length(m.refs -> 'mentions'), 0) <> x.n
+        UNION ALL
+        SELECT n.workspace_id, 'runs whose session is not the state of the latest run_sessions row of their request'
+        FROM runs n
+        WHERE EXISTS (SELECT 1 FROM run_sessions s WHERE s.agent_request_id = n.id)
+          AND n.session IS DISTINCT FROM (SELECT s.state FROM run_sessions s WHERE s.agent_request_id = n.id ORDER BY s.attempt DESC LIMIT 1)
+        UNION ALL
+        SELECT w.id, 'workspaces without exactly one Observer agent'
+        FROM workspaces w
+        WHERE (SELECT count(*) FROM agents a WHERE a.workspace_id = w.id AND a.builtin AND a.owner_id IS NULL) <> 1
+        UNION ALL
+        SELECT u.workspace_id, 'grants and service accounts that requests, mentions, threads or chats use with no agent row'
+        FROM (
+            WITH used AS (
+                SELECT workspace_id, 'grant' AS kind, assigned_id AS id FROM agent_requests WHERE assigned_kind = 'grant'
+                UNION SELECT workspace_id, 'grant', agent_grant_id FROM thread_mentions WHERE agent_grant_id IS NOT NULL
+                UNION SELECT workspace_id, 'grant', agent_id FROM threads WHERE agent_kind = 'grant'
+                UNION SELECT workspace_id, 'service_account', assigned_id FROM agent_requests WHERE assigned_kind = 'service_account'
+                UNION SELECT workspace_id, 'service_account', agent_service_account_id FROM thread_mentions WHERE agent_service_account_id IS NOT NULL
+                UNION SELECT workspace_id, 'service_account', agent_id FROM threads WHERE agent_kind = 'service_account'
+                UNION SELECT workspace_id, 'service_account', owner_id FROM chats WHERE owner_kind = 'service_account'
+                UNION SELECT workspace_id, 'service_account', id FROM service_accounts WHERE takes_runs
+            )
+            SELECT g.workspace_id FROM oauth_grants g
+            JOIN used x ON x.kind = 'grant' AND x.workspace_id = g.workspace_id AND x.id = g.id
+            WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = g.workspace_id AND a.grant_id = g.id)
+            UNION ALL
+            SELECT s.workspace_id FROM service_accounts s
+            JOIN used x ON x.kind = 'service_account' AND x.workspace_id = s.workspace_id AND x.id = s.id
+            WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = s.workspace_id AND a.service_account_id = s.id)
+        ) u
+        UNION ALL
         SELECT t.workspace_id, 'run_tokens whose run_id is not their agent_request_id'
         FROM run_tokens t
         WHERE t.run_id IS DISTINCT FROM t.agent_request_id AND EXISTS (SELECT 1 FROM runs n WHERE n.id = t.agent_request_id)

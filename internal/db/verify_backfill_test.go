@@ -357,3 +357,31 @@ INSERT INTO chat_queued_turns (chat_id, prompt, kind, client_id, requested_by_na
 		t.Errorf("the notes lack the started queued turn:\n%s", notes)
 	}
 }
+
+func TestEveryDashboardRecordMessageSessionAndAgentRuleNamesWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases)
+	if got := schemaProblems(t, raw); got != "" {
+		t.Fatalf("the backfilled fixture has problems:\n%s", got)
+	}
+	for _, c := range []struct {
+		name       string
+		statements []string
+		want       string
+	}{
+		{"a health row a dashboard did not take", []string{`INSERT INTO dashboard_health (dashboard_id, version, checked_at, skipped, issues, workspace_id) VALUES ('` + checkoutBoard + `', 1, now(), '', '[]', '00000000-0000-0000-0000-000000000001')`, `UPDATE dashboards SET health = NULL WHERE id = '` + checkoutBoard + `'`}, "holds 1 dashboards with a dashboard_health row but no health"},
+		{"an import a dashboard did not take", []string{`INSERT INTO imports (id, dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report, title, created_by_kind, created_by_id, created_by_name, grafana_uid, workspace_id) VALUES (gen_random_uuid(), '` + checkoutBoard + `', 1, 'grafana', 1, '\x7b7d', '{}', '{}', '[]', '{}', 'Import', 'user', gen_random_uuid(), 'Ada', '', '00000000-0000-0000-0000-000000000001')`, `UPDATE dashboards SET import = NULL WHERE id = '` + checkoutBoard + `'`}, "holds 1 dashboards with an imports row but no import"},
+		{"a starter dashboard that is not marked", []string{`INSERT INTO starter_content (key, ref, workspace_id) VALUES ('audit/dashboards/x', '` + checkoutBoard + `', '00000000-0000-0000-0000-000000000001')`}, "holds 1 dashboards of the starter content that are not created_via starter"},
+		{"a message that lost its mentions", []string{`UPDATE messages SET refs = refs - 'mentions' WHERE id = (SELECT message_id FROM thread_mentions ORDER BY message_id LIMIT 1)`}, "holds 1 messages whose mentions differ from their thread_mentions rows"},
+		{"a run that lost its session", []string{`UPDATE runs SET session = NULL WHERE id = (SELECT agent_request_id FROM run_sessions ORDER BY agent_request_id LIMIT 1)`}, "holds 1 runs whose session is not the state of the latest run_sessions row of their request"},
+		{"a workspace with no Observer", []string{`DELETE FROM agents WHERE builtin AND owner_id IS NULL`}, "holds 1 workspaces without exactly one Observer agent"},
+		{"a grant that has no agent row", []string{`DELETE FROM agents WHERE grant_id IS NOT NULL`}, "that requests, mentions, threads or chats use with no agent row"},
+		{"a service account that has no agent row", []string{`DELETE FROM agents WHERE service_account_id IS NOT NULL`}, "that requests, mentions, threads or chats use with no agent row"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := problemsAfter(t, raw, c.statements...); !strings.Contains(got, c.want) {
+				t.Errorf("the problems lack %q:\n%s", c.want, got)
+			}
+		})
+	}
+}
