@@ -271,7 +271,7 @@ Only you see the two share choices; anyone else who reads the chat gets **Copy a
 **Share** in the chat page's top bar does the same for your latest answer in the chat, to a question or an investigation.
 Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there read.
 **Share into** names the place, such as "Observation: Checkout errors after 20:41".
-**What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
+**What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observer".
 **Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
 **Note (optional)** takes one line for the thread, up to 500 characters, posted before your question in the same message.
 **Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
@@ -855,7 +855,7 @@ The box's context, its chips and tokens together, is read to a screen reader aft
 
 The box has these controls:
 
-- The row under the text reads "Observe Agent · Only you", and beside the send button a quiet control names the model and its effort, for example "Sonnet 5.5 · High".
+- The row under the text reads "Observer · Only you", and beside the send button a quiet control names the model and its effort, for example "Sonnet 5.5 · High".
   It is a menu labelled "Model" with the current model and effort in its name, such as "Model: Sonnet 5.5, effort High".
   The menu groups the models by provider and, under them, shows an **Effort** slider with one stop for each effort the chosen model takes, named as Settings names them, such as "Low", "Medium", "High", "Extra high" and "Max".
   The chosen effort is named at the top right of the slider, the lowest and highest efforts under its ends, and a line under it says what the chosen effort means, such as "Balanced speed and depth.".
@@ -1158,7 +1158,7 @@ You can also send a follow-up from the dashboard's activity pane.
 To send a follow-up from the activity pane, follow these steps:
 
 1. Write the change in "Comment or request".
-2. Either mention `@observe`, or choose the "To: everyone here" chip at the top of the box so it reads "To: Observe Agent".
+2. Either mention `@observer`, or choose the "To: everyone here" chip at the top of the box so it reads "To: Observer".
 3. Send.
 
 To ask inside a comment thread, choose **Reply** on it.

@@ -18,6 +18,7 @@ const (
 	AgentObserve = "observe"
 
 	agentHandle           = "@" + AgentObserve
+	observerHandle        = "@observer"
 	maxNameRunes          = 256
 	mentionUser           = "user"
 	mentionAgent          = "agent"
@@ -165,6 +166,9 @@ func handleSpans(text string) [][2]int {
 		}
 		start := offset + at
 		end := start + len(agentHandle)
+		if strings.HasPrefix(text[start:], observerHandle) && wordBoundaryAfter(text[start+len(observerHandle):]) {
+			end = start + len(observerHandle)
+		}
 		if wordBoundaryBefore(text[:start]) && wordBoundaryAfter(text[end:]) {
 			spans = append(spans, [2]int{start, end})
 		}

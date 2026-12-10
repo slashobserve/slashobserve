@@ -38,7 +38,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { clampQuery } from "@/dashboards/list-filters"
 import { foldersQuery, type Folder } from "@/folders/queries"
-import { markOf } from "@/lib/author"
+import { actorText, markOf } from "@/lib/author"
 import { observationLink } from "@/lib/links"
 import { offsetPageState } from "@/lib/paging"
 
@@ -586,7 +586,7 @@ function observationColumns({
         ({ item }) => (
           <span className="inline-flex max-w-full items-center gap-2">
             <AuthorMark mark={markOf(item.created_by)} size={20} />
-            <TruncatedText>{item.created_by.label}</TruncatedText>
+            <TruncatedText>{actorText(item.created_by)}</TruncatedText>
           </span>
         )
       ),

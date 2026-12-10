@@ -183,8 +183,8 @@ The label depends on who saved the version:
 | Saved by | Label |
 | --- | --- |
 | A person or a service account | Their name, such as `Ishan`. |
-| An MCP client outside a run | The name and the client, such as `Ishan (via Claude Code)`, or `Ishan (via MCP)` when the client sent no name. |
-| An agent run | `Observe Agent for` and whoever asked, such as `Observe Agent for Ishan`. |
+| An MCP client outside a run | The name, such as `Ishan`; the web app's tooltip on the name adds `Via Claude Code`, or `Via MCP` when the client sent no name. |
+| An agent run | `Observer`; the web app's tooltip on the name adds whoever asked, such as `Asked by Ishan`. |
 
 The version menu, the History page, and the activity feed show that label.
 Versions and dashboards in the API carry the label as `actor.label`.

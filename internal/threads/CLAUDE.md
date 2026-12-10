@@ -18,7 +18,7 @@
 - A refused ask stores its `run_refusal` on the message row, so a resend answers it again.
 - A thread agent no longer mentionable is cleared and answers `agent_unavailable`; someone else's live grant answers `agent_not_yours`.
 - `to` defaults to the recipient rule over HTTP and to `everyone` over MCP and the CLI.
-- Only an `@observe` (`builtin`) ask needs the model provider.
+- Only an `@observer` (`builtin`) ask needs the model provider.
 - A message's `model` and `effort` are checked by `revisions.WithRequestedChoice` in the handler before anything is written, and only a built-in run records it.
 - A message's `context` is checked by `revisions.WithRequestedContext` in the same handler step and recorded on the run it starts, never parsed from the text.
 - `ShareRun` writes the question and the run's reply in one transaction and checks the evidence against the thread folder's placement rule.

@@ -8,12 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
-
-const observeAgentName = "Observe Agent"
 
 func (s *Service) ReadablePerson(ctx context.Context, by auth.Principal, user pgtype.UUID, on revisions.ContextSubject) (string, bool, error) {
 	target := Target{Kind: Kind(on.Kind), ID: on.ID}
@@ -27,7 +26,7 @@ func (s *Service) ReadablePerson(ctx context.Context, by auth.Principal, user pg
 
 func (s *Service) ReadableAgent(ctx context.Context, by auth.Principal, id string) (string, bool, error) {
 	if id == AgentObserve {
-		return observeAgentName, true, nil
+		return actor.ObserverName, true, nil
 	}
 	uuid, err := db.ParseUUID(id)
 	if err != nil {

@@ -22,7 +22,7 @@ import { ThreadView } from "@/conversation/thread-view"
 import { threadTargetOf } from "@/conversation/send-plan"
 import { useComposer } from "@/conversation/use-composer"
 import { useCanvasTool } from "@/dashboards/canvas-tools"
-import { markOf } from "@/lib/author"
+import { actorText, markOf } from "@/lib/author"
 import { plainText } from "@/search/plain-text"
 import { cn } from "@/lib/utils"
 import type { Point, Size } from "@/panels/anchors"
@@ -124,7 +124,7 @@ export function stackLabel(stack: PinStack): string {
 export function pinLabel(pin: PanelPin): string {
   const { root } = pin
   const excerpt = plainText(plainTitle(root.body)).slice(0, 80)
-  const parts = [`Comment by ${root.actor.label}: ${excerpt}`]
+  const parts = [`Comment by ${actorText(root.actor)}: ${excerpt}`]
   if (pin.entry.thread.status === "resolved") parts.push("resolved")
   if (pin.placement.gone) {
     parts.push(

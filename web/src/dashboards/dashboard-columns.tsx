@@ -19,6 +19,7 @@ import { dashboardLink } from "@/lib/links"
 
 import { RowSelectBox, RowTitle, TitleHeader } from "./list-selection"
 import { DashboardRowMenu } from "./row-menu"
+import { actorText } from "@/lib/author"
 
 export type DashboardSummary =
   paths["/dashboards"]["get"]["responses"][200]["content"]["application/json"]["dashboards"][number]
@@ -154,12 +155,12 @@ export const dashboardColumns: DataGridColumn<DashboardRow>[] = [
         <div
           title={
             detail === ""
-              ? creator.actor.label
-              : `${creator.actor.label} · ${detail}`
+              ? actorText(creator.actor)
+              : `${actorText(creator.actor)} · ${detail}`
           }
           className="max-w-56 truncate"
         >
-          {creator.actor.label}
+          {actorText(creator.actor)}
           {channel === null ? null : (
             <span className="text-muted-foreground">{` · ${channel}`}</span>
           )}

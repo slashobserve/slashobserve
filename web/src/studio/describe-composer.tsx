@@ -34,7 +34,7 @@ type Props = {
 
 const startPlaceholder = "Watch checkout for errors and slow requests…"
 const revisePlaceholder = 'Ask for a change, like "only during business hours"'
-const helperText = "Observe Agent drafts it. Nothing runs until you save."
+const helperText = "Observer drafts it. Nothing runs until you save."
 const toTheAgent: Delivery = { to: "agent", visibleTo: "me" }
 
 export function DescribeComposer({

@@ -57,8 +57,8 @@ Pressing that button, or selecting **Inspect** again, closes the Inbox and shows
 
 Each row names who did what and the real title of the dashboard, observation, or proposal.
 A mention or a reply shows the start of the comment, and a row has a dot while it's unread.
-A reply that the agent wrote reads "Observe Agent answered" followed by the question that it answered, in place of "replied on" and the title.
-A connected agent keeps its own name, such as "Ada (via Claude Code)".
+A reply that the agent wrote reads "Observer answered" followed by the question that it answered, in place of "replied on" and the title.
+A connected agent's reply shows the person it acts for and its client, such as "Ada, via Claude Code".
 
 The list refreshes when new activity arrives.
 Scrolling to the end fetches the next page, and the arrow keys move through the rows.

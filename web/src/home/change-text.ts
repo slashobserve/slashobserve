@@ -1,5 +1,6 @@
 import { dayLabel } from "@/activity/day-label"
 import type { components } from "@/api/schema.gen"
+import { actorText } from "@/lib/author"
 
 type ActivityEvent = components["schemas"]["ActivityEvent"]
 
@@ -27,7 +28,7 @@ export function changeText(
 ): string | null {
   const words = changeWords[event.type]
   if (words === undefined) return null
-  const who = event.actor.id === me ? "you" : event.actor.label
+  const who = event.actor.id === me ? "you" : actorText(event.actor)
   return [who, words, dayWords(event.created_at, now)]
     .filter((part) => part !== "")
     .join(" ")

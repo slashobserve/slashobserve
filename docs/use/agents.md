@@ -1,11 +1,11 @@
 ---
 title: Agents
-description: See and direct everyone who can do work for you, the Observe Agent, your connected agents and the service accounts that take runs, choose whether a connected agent saves directly or proposes, and hand it a run by mentioning it.
+description: See and direct everyone who can do work for you, Observer, your connected agents and the service accounts that take runs, choose whether a connected agent saves directly or proposes, and hand it a run by mentioning it.
 ---
 
 Three kinds of agent can do work in a workspace:
 
-- The Observe Agent is the built-in agent and needs a model on the server.
+- Observer is the built-in agent and needs a model on the server.
 - A connected agent is an MCP client that you approved to act as you, such as Claude Code.
 - A service account that takes runs is a bot with its own key.
 
@@ -18,7 +18,7 @@ Before you use the Agents page, check the following:
 
 - You have the Viewer role or higher and you're a signed-in person.
   A service-account key gets 403 `user_session_required`.
-- For the Observe Agent to show On, the server has a model, as [LLM providers](../connect/llm-providers.md) describes.
+- For Observer to show On, the server has a model, as [LLM providers](../connect/llm-providers.md) describes.
 - To connect an agent, you installed an MCP client such as Claude Code.
 
 ## See your agents
@@ -28,7 +28,7 @@ To see your agents, follow these steps:
 1. In the sidebar, select **Agents**, which opens `/agents`.
 2. Read the three parts of the page.
 
-**Observe Agent** shows whether the agent is On or Off, and the provider and model that it uses, or "No model configured".
+**Observer** shows whether the agent is On or Off, and the provider and model that it uses, or "No model configured".
 The part also shows four counts for the last seven days: Runs, Failed, Cost, and Median wait.
 Cost adds up the runs that recorded a cost.
 When some finished runs recorded none, Cost reads "at least" that sum, and a note under it says how many.
@@ -68,7 +68,7 @@ To connect another client, see [Connect your own agent](mcp.md#connect-your-own-
 ## Open one agent's page
 
 Select an agent's name to open `/agents/REF`, which shows the same counts for that one agent.
-Replace `REF` with `observe` for the Observe Agent, `grant-ID` for a connected agent, or `sa-ID` for a service account, where `ID` is the ID of the grant or the service account.
+Replace `REF` with `observe` for Observer, `grant-ID` for a connected agent, or `sa-ID` for a service account, where `ID` is the ID of the grant or the service account.
 
 The page ends with a **Recent work** list of the runs behind its seven-day counts, newest first.
 Each row shows the following:
@@ -104,9 +104,9 @@ A comment that mentions an agent hands it work.
 To hand a run to an agent, follow these steps:
 
 1. In the web app, open a comment composer and enter `@`.
-   The picker lists the Observe Agent first, then your connected agents and the service accounts that take runs, and then people.
+   The picker lists Observer first, then your connected agents and the service accounts that take runs, and then people.
 2. Keep entering text to filter the list.
-   The list closes at the first space or when nobody matches, so `@observe add a stat panel` entered straight through is a comment that asks the Observe Agent.
+   The list closes at the first space or when nobody matches, so `@observer add a stat panel` entered straight through is a comment that asks Observer.
    `Enter` selects the highlighted match.
    After a bare `@`, or while names are still loading, `Enter` sends nothing until you move to a match or press `Esc`.
    `Shift+Enter` still starts a new line.
@@ -126,7 +126,7 @@ In the mentions, replace `Name`, `GRANT_ID`, and `ID` with the agent's name and 
 
 | Agent | Mention |
 | --- | --- |
-| The Observe Agent | `@observe` |
+| Observer | `@observer` |
 | A connected agent | `@[Name](grant:GRANT_ID)` |
 | A service account | `@[Name](service_account:ID)` |
 
@@ -148,7 +148,7 @@ The retry returns `assignee_unavailable` when that agent was disconnected or no 
 
 The page follows these rules:
 
-- An Admin sees every run of the Observe Agent or of a service account, and the rows then say who asked.
+- An Admin sees every run of Observer or of a service account, and the rows then say who asked.
 - Anyone else sees only the runs that they asked for.
 - The page lists a connected agent's runs only to the person who connected it, even after the connection was revoked or expired.
   Anyone else, an Admin included, gets 404 `not_found` for its ID.
@@ -236,5 +236,5 @@ The route follows these rules:
 
 - [MCP](mcp.md) connects clients and lists the tools that an agent can call.
 - [Agent Studio](studio.md) saves agents that watch part of your data.
-- [Chat and follow-ups](chat.md) asks the Observe Agent for a dashboard or an answer.
+- [Chat and follow-ups](chat.md) asks Observer for a dashboard or an answer.
 - [Service-account keys](../operate/service-account-keys.md) creates the keys that a bot uses.

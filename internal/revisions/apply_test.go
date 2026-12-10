@@ -126,7 +126,7 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	if held.Request.ID != next {
 		t.Fatalf("claimed %s", held.Request.ID)
 	}
-	if !strings.HasPrefix(held.Request.ThreadContext, "You: Why is checkout slow?\nObserve Agent: Checkout is slow because the cache is cold.\nYou: Is it the cache?") {
+	if !strings.HasPrefix(held.Request.ThreadContext, "You: Why is checkout slow?\nObserver: Checkout is slow because the cache is cold.\nYou: Is it the cache?") {
 		t.Errorf("transcript = %q", held.Request.ThreadContext)
 	}
 }

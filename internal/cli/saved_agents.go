@@ -86,7 +86,7 @@ func (a *app) agentsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agents",
 		Short: "List, save, change, pause, resume, run and delete saved agents",
-		Long:  "agents manages the saved agents of the Agent Studio: standing instructions that the Observe Agent follows when someone runs them.\nA saved agent has one observation, where its findings land, and runs only when you run it.",
+		Long:  "agents manages the saved agents of the Agent Studio: standing instructions that the Observer follows when someone runs them.\nA saved agent has one observation, where its findings land, and runs only when you run it.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}

@@ -177,7 +177,7 @@ func chatTranscript(turns []chatTurn) string {
 		if answer == "" {
 			answer = "No answer or dashboard was saved."
 		}
-		entry := "You: " + clipRunes(turns[i].prompt, maxContextPromptRunes) + "\nObserve Agent: " + clipRunes(answer, maxContextAnswerRunes)
+		entry := "You: " + clipRunes(turns[i].prompt, maxContextPromptRunes) + "\nObserver: " + clipRunes(answer, maxContextAnswerRunes)
 		size := utf8.RuneCountInString(entry) + 1
 		if used+size > maxThreadContextRunes {
 			break
