@@ -230,6 +230,7 @@ The route follows these rules:
 
 `GET /api/v1/agents/working` lists the runs that are queued, running, or canceling and that you started.
 It also lists the runs that any agent is doing on dashboards and observations that you created, newest first.
+Each run has an `origin` (`person`, `mention`, `agent` or `a2a`), so a run a saved agent started is told apart from one a person started; the server's own system runs are left out.
 The route follows these rules:
 
 - It returns 20 runs by default and at most 50 with `limit`, and has no cursor.

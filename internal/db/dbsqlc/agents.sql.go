@@ -216,7 +216,7 @@ LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_i
 WHERE r.assigned_kind = $2::text AND r.run_origin <> 'system'
   AND ($3::uuid IS NULL OR r.assigned_id = $3::uuid)
   AND r.intent <> 'suggest'
-  AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
+  AND (r.assigned_kind <> 'builtin' OR r.run_origin <> 'agent')
   AND ($4::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = $4::uuid))
   AND ($5::timestamptz IS NULL
     OR (r.created_at, r.id) < ($5::timestamptz, $6::uuid))
@@ -480,7 +480,7 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListA
 const listWorkingRuns = `-- name: ListWorkingRuns :many
 SELECT r.id, r.intent, r.investigation, r.title, r.prompt, r.state, r.created_at, r.started_at,
        r.base_version, r.comment_id, r.thread_message_id, r.dashboard_id, r.observation_id, r.subject_observation_id,
-       r.assigned_kind, r.assigned_id,
+       r.assigned_kind, r.assigned_id, r.run_origin,
        r.requested_by_kind, r.requested_by_id, r.requested_by_name,
        d.id AS visible_dashboard_id, d.title AS dashboard_title,
        o.id AS visible_observation_id, o.title AS observation_title
@@ -489,7 +489,6 @@ LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[]
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY($1::uuid[])
 WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.intent <> 'suggest' AND r.archived_at IS NULL AND r.run_origin <> 'system'
-  AND (r.assigned_kind <> 'builtin' OR r.run_origin IN ('person', 'mention'))
   AND (
     (r.requested_by_kind = $2 AND r.requested_by_id = $3)
     OR (d.id IS NOT NULL AND d.created_by_kind = $2 AND d.created_by_id = $3
@@ -527,6 +526,7 @@ type ListWorkingRunsRow struct {
 	SubjectObservationID pgtype.UUID
 	AssignedKind         string
 	AssignedID           pgtype.UUID
+	RunOrigin            string
 	RequestedByKind      string
 	RequestedByID        pgtype.UUID
 	RequestedByName      string
@@ -568,6 +568,7 @@ func (q *Queries) ListWorkingRuns(ctx context.Context, arg ListWorkingRunsParams
 			&i.SubjectObservationID,
 			&i.AssignedKind,
 			&i.AssignedID,
+			&i.RunOrigin,
 			&i.RequestedByKind,
 			&i.RequestedByID,
 			&i.RequestedByName,
