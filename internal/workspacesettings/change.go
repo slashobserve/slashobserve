@@ -117,7 +117,7 @@ func (s *Store) Apply(ctx context.Context, settings, limits []Change) (Applied, 
 
 func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]dbsqlc.ListWorkspaceSettingsRow, change Change, limits bool, done *Changed) error {
 	env, known := environmentOf(change.Key, limits)
-	if !known {
+	if !known || IsReservedKey(change.Key) {
 		return &UnknownSettingError{Key: change.Key}
 	}
 	if row, ok := stored[change.Key]; ok && row.Source == SourceEnvironment {
