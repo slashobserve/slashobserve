@@ -1,4 +1,4 @@
-package findings_test
+package answers_test
 
 import (
 	"errors"
@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 )
@@ -21,7 +21,7 @@ func TestAnAnswerSavedWithoutARunGetsASystemRunAnApplyCanName(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	board := w.dashboard(t, ed, w.general, "Checkout")
 
-	f := w.save(t, ed, findings.SaveInput{DashboardID: board, SuggestedChange: "raise the limit"})
+	f := w.save(t, ed, answers.SaveInput{DashboardID: board, SuggestedChange: "raise the limit"})
 
 	if got := w.text(t, `SELECT concat_ws('|', origin, state, kind, requested_by_name, dashboard_id = $2, title) FROM runs WHERE id = $1`, f.ID, board); got != "system|succeeded|ask|ed|t|Checkout errors" {
 		t.Errorf("the answer's run reads %q", got)
@@ -39,7 +39,7 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	shop := foldertest.Open(t, w.db, "Shop")
 
-	f := w.save(t, ed, findings.SaveInput{FolderID: shop, Evidence: evidence(t, 1), SuggestedChange: "raise the limit", ObserveWorthy: true})
+	f := w.save(t, ed, answers.SaveInput{FolderID: shop, Evidence: evidence(t, 1), SuggestedChange: "raise the limit", ObserveWorthy: true})
 
 	if !f.Saved() || f.ID != f.ObservationID || f.FolderID != shop.String() {
 		t.Fatalf("finding = %+v, want it saved as its own observation in Shop", f)
@@ -66,9 +66,9 @@ func TestASaveInAnUnknownFolderIsRefused(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 
-	_, _, err := w.svc.Save(ctxAs(t, ed), ed, findings.SaveInput{FolderID: id(t, unknownID), Title: "t", Markdown: "m", From: from, To: to})
+	_, _, err := w.svc.Save(ctxAs(t, ed), ed, answers.SaveInput{FolderID: id(t, unknownID), Title: "t", Markdown: "m", From: from, To: to})
 
-	if !errors.Is(err, findings.ErrFolderNotFound) {
+	if !errors.Is(err, answers.ErrFolderNotFound) {
 		t.Fatalf("err = %v, want ErrFolderNotFound", err)
 	}
 	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
@@ -82,7 +82,7 @@ func TestAnAnswerFromARunWithNoObservationIsChatOnly(t *testing.T) {
 	vi := w.user(t, "vi", auth.RoleViewer)
 	run := w.chatRun(t, vi)
 
-	f := w.save(t, vi, findings.SaveInput{AgentRequestID: run, Evidence: evidence(t, 2)})
+	f := w.save(t, vi, answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 2)})
 
 	if f.Saved() || f.ObservationID != "" || f.AgentRequestID != run.String() {
 		t.Fatalf("finding = %+v, want an unsaved answer of the run", f)
@@ -100,9 +100,9 @@ func TestSavingTheSameRunTwiceReturnsTheFirstAnswer(t *testing.T) {
 	w := newWorld(t)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	run := w.chatRun(t, vi)
-	first := w.save(t, vi, findings.SaveInput{AgentRequestID: run, Title: "First"})
+	first := w.save(t, vi, answers.SaveInput{AgentRequestID: run, Title: "First"})
 
-	again, existed, err := w.svc.Save(ctxAs(t, vi), vi, findings.SaveInput{AgentRequestID: run, Title: "Second", Markdown: "m", From: from, To: to})
+	again, existed, err := w.svc.Save(ctxAs(t, vi), vi, answers.SaveInput{AgentRequestID: run, Title: "Second", Markdown: "m", From: from, To: to})
 
 	if err != nil || !existed || again.ID != first.ID || again.Title != "First" {
 		t.Fatalf("again = %+v %v %v, want the first answer", again, existed, err)
@@ -119,11 +119,11 @@ func TestASaveRefusesPlacementsThatContradictEachOther(t *testing.T) {
 	board := w.dashboard(t, ed, w.general, "Board")
 	for _, tc := range []struct {
 		name string
-		in   findings.SaveInput
+		in   answers.SaveInput
 		want error
 	}{
-		{"dashboard and folder", findings.SaveInput{DashboardID: board, FolderID: w.general}, findings.ErrPlacement},
-		{"dashboard and ask dashboard", findings.SaveInput{DashboardID: board, AskDashboardID: board}, findings.ErrAskPlacement},
+		{"dashboard and folder", answers.SaveInput{DashboardID: board, FolderID: w.general}, answers.ErrPlacement},
+		{"dashboard and ask dashboard", answers.SaveInput{DashboardID: board, AskDashboardID: board}, answers.ErrAskPlacement},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := w.svc.Save(ctxAs(t, ed), ed, tc.in)
@@ -143,16 +143,16 @@ func TestASaveAboutADashboardTheCallerCannotSeeIsNotFound(t *testing.T) {
 	run := w.chatRun(t, vi)
 	for _, tc := range []struct {
 		name string
-		in   findings.SaveInput
+		in   answers.SaveInput
 	}{
-		{"about it", findings.SaveInput{DashboardID: hidden}},
-		{"asked on it", findings.SaveInput{AgentRequestID: run, AskDashboardID: hidden}},
-		{"unknown", findings.SaveInput{DashboardID: id(t, unknownID)}},
+		{"about it", answers.SaveInput{DashboardID: hidden}},
+		{"asked on it", answers.SaveInput{AgentRequestID: run, AskDashboardID: hidden}},
+		{"unknown", answers.SaveInput{DashboardID: id(t, unknownID)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.in.Title, tc.in.Markdown, tc.in.From, tc.in.To = "t", "m", from, to
 			_, _, err := w.svc.Save(ctxAs(t, vi), vi, tc.in)
-			if !errors.Is(err, findings.ErrNotFound) {
+			if !errors.Is(err, answers.ErrNotFound) {
 				t.Errorf("err = %v, want ErrNotFound", err)
 			}
 		})
@@ -166,15 +166,15 @@ func TestASaveFromALostClaimLeavesNothing(t *testing.T) {
 	run := w.chatRun(t, vi)
 	w.exec(t, `UPDATE runs SET state = 'running', claim_epoch = 2 WHERE id = $1`, run)
 
-	_, _, err := w.svc.Save(ctxAs(t, vi), vi, findings.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to, ClaimEpoch: 1})
-	if !errors.Is(err, findings.ErrRunLost) {
+	_, _, err := w.svc.Save(ctxAs(t, vi), vi, answers.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to, ClaimEpoch: 1})
+	if !errors.Is(err, answers.ErrRunLost) {
 		t.Fatalf("err = %v, want ErrRunLost", err)
 	}
 	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
 		t.Fatalf("findings = %d, want 0", n)
 	}
 
-	w.save(t, vi, findings.SaveInput{AgentRequestID: run, ClaimEpoch: 2})
+	w.save(t, vi, answers.SaveInput{AgentRequestID: run, ClaimEpoch: 2})
 	if got := w.text(t, `SELECT committed_kind FROM run_rows WHERE id = $1`, run); got != "finding" {
 		t.Errorf("committed_kind = %q, want finding", got)
 	}
@@ -189,8 +189,8 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	w.exec(t, `UPDATE runs SET kind = 'investigate' WHERE id = $1`, run)
 	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
 		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
-	in := findings.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1), Structured: findings.Structured{Causes: []findings.Cause{{
-		Component: findings.Component{Kind: "pod", Name: "checkout"}, Kind: "resource", Mechanism: "ran out of memory", Stated: true,
+	in := answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1), Structured: answers.Structured{Causes: []answers.Cause{{
+		Component: answers.Component{Kind: "pod", Name: "checkout"}, Kind: "resource", Mechanism: "ran out of memory", Stated: true,
 	}}}}
 
 	f := w.save(t, ed, in)
@@ -220,7 +220,7 @@ func TestAConclusionTheObservationRefusesRollsBackTheAnswer(t *testing.T) {
 	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
 		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
 
-	_, _, err := w.svc.Save(ctxAs(t, vi), vi, findings.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to})
+	_, _, err := w.svc.Save(ctxAs(t, vi), vi, answers.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to})
 
 	if err == nil {
 		t.Fatal("a viewer wrote a conclusion into an observation they cannot comment on")
@@ -234,29 +234,29 @@ func TestAnAnswerKeepsItsStructuredFieldsClaimsAndCoverage(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
-	structured, err := findings.StructuredInput{
+	structured, err := answers.StructuredInput{
 		Onset: "2026-11-20T10:05:00Z", Impact: "Checkout failed", Confidence: "high", NextSteps: []string{"Raise the limit"},
-		Causes: []findings.CauseInput{{
-			Component: findings.ComponentInput{Kind: "pod", Name: "checkout", Namespace: "shop"}, Kind: "resource", Mechanism: "Out of memory",
-			Evidence: findings.EvidenceInput{Panels: []string{"evidence-1"}},
+		Causes: []answers.CauseInput{{
+			Component: answers.ComponentInput{Kind: "pod", Name: "checkout", Namespace: "shop"}, Kind: "resource", Mechanism: "Out of memory",
+			Evidence: answers.EvidenceInput{Panels: []string{"evidence-1"}},
 		}},
-		Hypotheses: []findings.HypothesisInput{{Text: "Bad deploy", Status: findings.HypothesisRuledOut, Evidence: []string{"evidence-1"}}},
+		Hypotheses: []answers.HypothesisInput{{Text: "Bad deploy", Status: answers.HypothesisRuledOut, Evidence: []string{"evidence-1"}}},
 	}.Check()
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := findings.CheckClaims([]findings.ClaimInput{{Text: "Errors rose to 12%", Figures: []findings.FigureInput{{Text: "12%", Unit: "percent"}}, Evidence: []string{"evidence-1"}}})
+	claims, err := answers.CheckClaims([]answers.ClaimInput{{Text: "Errors rose to 12%", Figures: []answers.FigureInput{{Text: "12%", Unit: "percent"}}, Evidence: []string{"evidence-1"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	coverage, err := findings.CheckCoverage([]string{"prom"}, []findings.NotCheckedInput{{Name: "payment logs", Reason: findings.NotCheckedNoAccess}})
+	coverage, err := answers.CheckCoverage([]string{"prom"}, []answers.NotCheckedInput{{Name: "payment logs", Reason: answers.NotCheckedNoAccess}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := findings.SaveInput{
+	in := answers.SaveInput{
 		FolderID: w.general, Evidence: evidence(t, 1), Structured: structured, Claims: claims, Coverage: coverage, AsOf: &to,
-		Unverified: []findings.Unverified{{Kind: findings.UnverifiedFigure, Text: "40%"}},
-		Windows:    map[string]findings.Window{"evidence-1": {From: from.Add(-30 * time.Minute), To: to}},
+		Unverified: []answers.Unverified{{Kind: answers.UnverifiedFigure, Text: "40%"}},
+		Windows:    map[string]answers.Window{"evidence-1": {From: from.Add(-30 * time.Minute), To: to}},
 	}
 	in.SettleReads()
 
@@ -292,7 +292,7 @@ func TestANoIncidentAnswerIsStoredAsSuch(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 
-	f := w.save(t, ed, findings.SaveInput{FolderID: w.general, Structured: findings.Structured{NoIncident: true}})
+	f := w.save(t, ed, answers.SaveInput{FolderID: w.general, Structured: answers.Structured{NoIncident: true}})
 
 	if !f.Structured.NoIncident || f.Structured.RootCause != nil || len(f.Structured.Causes) != 0 {
 		t.Errorf("structured = %+v", f.Structured)
@@ -304,10 +304,10 @@ func TestSaveAsObservationTurnsAChatAnswerIntoAnObservationOnce(t *testing.T) {
 	w := newWorld(t)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	run := w.chatRun(t, vi)
-	answer := w.save(t, vi, findings.SaveInput{AgentRequestID: run, Title: "Why checkout failed", Evidence: evidence(t, 1)})
+	answer := w.save(t, vi, answers.SaveInput{AgentRequestID: run, Title: "Why checkout failed", Evidence: evidence(t, 1)})
 
 	f, outcome, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
-	if err != nil || outcome != findings.SaveCreated || !f.Saved() || f.ID != answer.ID || f.Folder == nil || !f.Folder.Personal {
+	if err != nil || outcome != answers.SaveCreated || !f.Saved() || f.ID != answer.ID || f.Folder == nil || !f.Folder.Personal {
 		t.Fatalf("first save = %+v %q %v, want created in the personal folder", f, outcome, err)
 	}
 	if got := w.text(t, `SELECT title FROM observations WHERE id = $1`, f.ObservationID); got != "Why checkout failed" {
@@ -315,7 +315,7 @@ func TestSaveAsObservationTurnsAChatAnswerIntoAnObservationOnce(t *testing.T) {
 	}
 
 	again, outcome, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
-	if err != nil || outcome != findings.SaveUnchanged || again.ObservationID != f.ObservationID {
+	if err != nil || outcome != answers.SaveUnchanged || again.ObservationID != f.ObservationID {
 		t.Fatalf("second save = %+v %q %v, want unchanged", again, outcome, err)
 	}
 	if n := w.count(t, `SELECT count(*) FROM observations`); n != 1 {
@@ -330,16 +330,16 @@ func TestOnlyTheRequesterSavesAnUnsavedAnswer(t *testing.T) {
 	admin := w.user(t, "admin", auth.RoleAdmin)
 	other := w.user(t, "other", auth.RoleEditor)
 	run := w.chatRun(t, vi)
-	w.save(t, vi, findings.SaveInput{AgentRequestID: run})
+	w.save(t, vi, answers.SaveInput{AgentRequestID: run})
 	for _, tc := range []struct {
 		name string
 		by   auth.Principal
 		run  pgtype.UUID
 		want error
 	}{
-		{"an admin", admin, run, findings.ErrRequesterOnly},
-		{"another person", other, run, findings.ErrNotFound},
-		{"an unknown run", vi, id(t, unknownID), findings.ErrNotFound},
+		{"an admin", admin, run, answers.ErrRequesterOnly},
+		{"another person", other, run, answers.ErrNotFound},
+		{"an unknown run", vi, id(t, unknownID), answers.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := w.svc.SaveAsObservation(ctxAs(t, tc.by), tc.by, tc.run)
@@ -362,11 +362,11 @@ func TestAnotherReaderOfASavedAnswerGetsItUnchanged(t *testing.T) {
 	obs := w.observation(t, ed, w.general, "Shared")
 	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
 		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
-	w.save(t, ed, findings.SaveInput{AgentRequestID: run})
+	w.save(t, ed, answers.SaveInput{AgentRequestID: run})
 
 	f, outcome, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
 
-	if err != nil || outcome != findings.SaveUnchanged || f.ObservationID != obs.String() {
+	if err != nil || outcome != answers.SaveUnchanged || f.ObservationID != obs.String() {
 		t.Fatalf("save = %+v %q %v, want unchanged", f, outcome, err)
 	}
 }
@@ -376,7 +376,7 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.chatRun(t, ed)
-	f := w.save(t, ed, findings.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
+	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
 	obs := w.observation(t, ed, w.general, "Incident")
 
 	show := func() error {
@@ -396,7 +396,7 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	}
 
 	saved, outcome, err := w.svc.SaveAsObservation(ctxAs(t, ed), ed, run)
-	if err != nil || outcome != findings.SaveKept || saved.ObservationID != obs.String() {
+	if err != nil || outcome != answers.SaveKept || saved.ObservationID != obs.String() {
 		t.Fatalf("save = %+v %q %v, want kept", saved, outcome, err)
 	}
 	if err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, obs) }); err != nil {
@@ -412,7 +412,7 @@ func TestHidingAnUnkeptAnswerTakesItBackFromTheObservation(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.chatRun(t, ed)
-	f := w.save(t, ed, findings.SaveInput{AgentRequestID: run})
+	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run})
 	first := w.observation(t, ed, w.general, "First")
 	second := w.observation(t, ed, w.general, "Second")
 	inTx := func(fn func(q *dbsqlc.Queries) error) {
@@ -444,7 +444,7 @@ func TestShowingAnUnknownAnswerIsNotFound(t *testing.T) {
 
 	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, w.run(t, ed, nil), obs) })
 
-	if !errors.Is(err, findings.ErrNotFound) {
+	if !errors.Is(err, answers.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -454,7 +454,7 @@ func TestSavingAnAnswerThatReadAdminOnlyDataNeedsAnAdminsOnlyFolder(t *testing.T
 	w := newWorld(t)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	run := w.chatRun(t, vi)
-	w.save(t, vi, findings.SaveInput{AgentRequestID: run})
+	w.save(t, vi, answers.SaveInput{AgentRequestID: run})
 	w.exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, run)
 
 	_, _, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
@@ -466,7 +466,7 @@ func TestSavingAnAnswerThatReadAdminOnlyDataNeedsAnAdminsOnlyFolder(t *testing.T
 
 func TestNewNeedsAnObservationService(t *testing.T) {
 	t.Parallel()
-	if _, err := findings.New(nil, nil, nil, nil, nil); !errors.Is(err, findings.ErrNoObservations) {
+	if _, err := answers.New(nil, nil, nil, nil, nil); !errors.Is(err, answers.ErrNoObservations) {
 		t.Errorf("err = %v, want ErrNoObservations", err)
 	}
 }

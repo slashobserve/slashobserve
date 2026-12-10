@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"context"
@@ -60,16 +60,16 @@ func (k answerObjects) State(ctx context.Context, p auth.Principal, ref objects.
 
 const cardTime = "2006-01-02 15:04 UTC"
 
-type findingRead func(ctx context.Context, by auth.Principal, id pgtype.UUID) (Finding, error)
+type answerRead func(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error)
 
-func (s *Service) readable(ctx context.Context, p auth.Principal, rawID string, read findingRead) (Finding, error) {
+func (s *Service) readable(ctx context.Context, p auth.Principal, rawID string, read answerRead) (Answer, error) {
 	id, err := db.ParseUUID(rawID)
 	if err != nil {
-		return Finding{}, objects.ErrNotFound
+		return Answer{}, objects.ErrNotFound
 	}
 	f, err := read(ctx, p, id)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, folders.ErrNoAccess) || errors.Is(err, folders.ErrForbidden) {
-		return Finding{}, objects.ErrNotFound
+		return Answer{}, objects.ErrNotFound
 	}
 	return f, err
 }

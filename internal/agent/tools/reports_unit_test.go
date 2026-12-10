@@ -12,8 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/health/healthrule"
 	"github.com/slashobserve/slashobserve/internal/search"
@@ -189,9 +189,9 @@ func TestAFindingsExtrasAreCheckedForTheRunTheyCameFrom(t *testing.T) {
 		{"ask on from Home", findingInput{AskOn: sweepID}, home, "ok ask on"},
 		{"a suggestion on Home", findingInput{SuggestedChange: "Add a unit."}, home, "suggested_change applies only to a question about a dashboard; leave it out here"},
 		{"a suggestion on a dashboard", findingInput{SuggestedChange: " Add a unit. "}, question, "ok Add a unit."},
-		{"structured fields outside an investigation", findingInput{StructuredInput: findings.StructuredInput{Impact: "Checkout failed."}}, question, "ok dropped"},
-		{"a bad confidence", findingInput{StructuredInput: findings.StructuredInput{Confidence: "sure"}}, investigation, "confidence must be one of"},
-		{"structured fields in an investigation", findingInput{StructuredInput: findings.StructuredInput{Impact: "Checkout failed."}}, investigation, "ok Checkout failed."},
+		{"structured fields outside an investigation", findingInput{StructuredInput: answers.StructuredInput{Impact: "Checkout failed."}}, question, "ok dropped"},
+		{"a bad confidence", findingInput{StructuredInput: answers.StructuredInput{Confidence: "sure"}}, investigation, "confidence must be one of"},
+		{"structured fields in an investigation", findingInput{StructuredInput: answers.StructuredInput{Impact: "Checkout failed."}}, investigation, "ok Checkout failed."},
 	} {
 		out, res, ok := checkedExtras(tc.in, tc.run)
 		got := messageOf(res)

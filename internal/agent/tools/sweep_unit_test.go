@@ -14,11 +14,11 @@ import (
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/homedash"
@@ -93,7 +93,7 @@ func brokenDeps() Deps {
 	return Deps{
 		Datasources: &datasource.Registry{}, Runner: &queryproxy.Runner{}, Dashboards: &dashboards.Service{}, Threads: &threads.Service{},
 		Asks: &threads.Asks{}, Proposals: &proposals.Service{}, Imports: &imports.Service{}, Folders: &folders.Access{},
-		Findings: &findings.Service{}, Observations: &observations.Service{}, SavedSearches: &savedsearches.Service{},
+		Findings: &answers.Service{}, Observations: &observations.Service{}, SavedSearches: &savedsearches.Service{},
 		Health: &health.Service{}, Annotations: &annotations.Service{},
 		Activity: &activity.Store{}, Audit: &trail.Reader{},
 		Search: &search.Service{}, Stars: &stars.Service{}, AccessRequests: &accessrequests.Service{}, Viewers: &viewers.Service{},
