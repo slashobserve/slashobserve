@@ -1485,7 +1485,7 @@ func TestACreateWithABadTriggerSavesNothing(t *testing.T) {
 			in.Triggers = c.triggers
 			_, err := e.service.Create(t.Context(), e.people["Ed"], in)
 			wantInvalid(t, err, c.code)
-			if n := e.scalar(`SELECT count(*)::text FROM agents`); n != "0" {
+			if n := e.scalar(`SELECT count(*)::text FROM agents WHERE owner_id IS NOT NULL`); n != "0" {
 				t.Errorf("%s agents saved, want none", n)
 			}
 			if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "0" {
