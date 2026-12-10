@@ -2,9 +2,12 @@ package workspacesettings
 
 import "slices"
 
-const StarterImportKey = "starter_import"
+const (
+	EnvironmentModelListKey = "model_list.environment"
+	StarterImportKey        = "starter_import"
+)
 
-var reservedKeys = []string{StarterImportKey}
+var reservedKeys = []string{EnvironmentModelListKey, StarterImportKey}
 
 func ReservedKeys() []string { return slices.Clone(reservedKeys) }
 

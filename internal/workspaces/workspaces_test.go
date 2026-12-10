@@ -109,10 +109,10 @@ func TestANewWorkspaceStartsWithWhatAFreshFirstWorkspaceHasAndItsSettings(t *tes
 	}
 }
 
-func TestANewWorkspaceDoesNotInheritTheFirstWorkspacesStarterImport(t *testing.T) {
+func TestANewWorkspaceDoesNotInheritTheFirstWorkspacesInternalKeys(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value, source) VALUES ('00000000-0000-0000-0000-000000000001', 'starter_import', '{"folder_id": "x"}', 'workspace'), ('00000000-0000-0000-0000-000000000001', 'theme', 'dark', 'workspace')`)
+	e.d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value, source) VALUES ('00000000-0000-0000-0000-000000000001', 'model_list.environment', '{"hidden": ["m"]}', 'workspace'), ('00000000-0000-0000-0000-000000000001', 'starter_import', '{"folder_id": "x"}', 'workspace'), ('00000000-0000-0000-0000-000000000001', 'theme', 'dark', 'workspace')`)
 	w, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
 	if err != nil {
 		t.Fatal(err)
