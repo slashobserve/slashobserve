@@ -24,8 +24,8 @@ func (s *Service) SavedAgentsWith(g SavedAgents) {
 
 const savedAgentRefusedCode = "saved_agent_refused"
 
-func (s *Service) admitSavedAgent(ctx context.Context, row dbsqlc.AgentRequest) (refused *outcome, retry error) {
-	agent := decodeScope(row.Scope).Agent
+func (s *Service) admitSavedAgent(ctx context.Context, row Run) (refused *outcome, retry error) {
+	agent := decodeScope(row.Input.Scope).Agent
 	if agent == nil || s.savedAgents == nil {
 		return nil, nil
 	}

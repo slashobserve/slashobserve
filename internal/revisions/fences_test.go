@@ -88,7 +88,7 @@ func TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
-			var next dbsqlc.AgentRequest
+			var next Run
 			var err error
 			if i%2 == 0 {
 				next, err = w.svc.Retry(t.Context(), held.ID, ada)
@@ -145,9 +145,9 @@ func TestAHolderWriteIsFencedOnTheClaimEpochAndAReleasedAttemptIsReusedUnderAHig
 		runs = append(runs, w.ask(w.user(fmt.Sprint("user", i), auth.RoleEditor), "question"))
 	}
 	epochs := map[string]int32{}
-	claimAll := func() map[string]dbsqlc.AgentRequest {
+	claimAll := func() map[string]Run {
 		var mu sync.Mutex
-		got := map[string]dbsqlc.AgentRequest{}
+		got := map[string]Run{}
 		var wg sync.WaitGroup
 		for range 6 {
 			wg.Go(func() {
@@ -173,7 +173,7 @@ func TestAHolderWriteIsFencedOnTheClaimEpochAndAReleasedAttemptIsReusedUnderAHig
 		}
 		return got
 	}
-	var previous map[string]dbsqlc.AgentRequest
+	var previous map[string]Run
 	for round := range 3 {
 		held := claimAll()
 		for id, row := range held {
@@ -193,8 +193,13 @@ func TestAHolderWriteIsFencedOnTheClaimEpochAndAReleasedAttemptIsReusedUnderAHig
 				if _, err := w.svc.End(t.Context(), old, Ending{Failure: FailureProviderError}); !errors.Is(err, ErrLeaseLost) {
 					t.Errorf("an old holder ended the run: %v", err)
 				}
-				if now := w.row(id); now.State != "running" || now.ClaimEpoch != row.ClaimEpoch || len(now.Steps) > 2 {
-					t.Errorf("an old holder's writes landed: %s epoch %d steps %s", now.State, now.ClaimEpoch, now.Steps)
+				now := w.row(id)
+				events, err := now.Events()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if now.State != "running" || now.ClaimEpoch != row.ClaimEpoch || len(events) > 0 {
+					t.Errorf("an old holder's writes landed: %s epoch %d events %d", now.State, now.ClaimEpoch, len(events))
 				}
 			}
 			if _, err := w.svc.RenewLease(t.Context(), row); err != nil {

@@ -12,11 +12,12 @@ import (
 )
 
 const deleteObservationDashboard = `-- name: DeleteObservationDashboard :exec
-DELETE FROM observation_dashboards
-WHERE observation_id = $1
+DELETE FROM observation_links
+WHERE kind = 'link'
+  AND observation_id = $1
   AND block_id IS NOT DISTINCT FROM $2::uuid
-  AND created_by_kind = $3
-  AND created_by_id = $4
+  AND created_by_kind = $3::text
+  AND created_by_id = $4::uuid
 `
 
 type DeleteObservationDashboardParams struct {
@@ -38,11 +39,12 @@ func (q *Queries) DeleteObservationDashboard(ctx context.Context, arg DeleteObse
 
 const getObservationDashboard = `-- name: GetObservationDashboard :one
 SELECT dashboard_id
-FROM observation_dashboards
-WHERE observation_id = $1
+FROM observation_links
+WHERE kind = 'link'
+  AND observation_id = $1
   AND block_id IS NOT DISTINCT FROM $2::uuid
-  AND created_by_kind = $3
-  AND created_by_id = $4
+  AND created_by_kind = $3::text
+  AND created_by_id = $4::uuid
 `
 
 type GetObservationDashboardParams struct {
@@ -66,8 +68,8 @@ func (q *Queries) GetObservationDashboard(ctx context.Context, arg GetObservatio
 
 const getObservationPin = `-- name: GetObservationPin :one
 SELECT annotation_id, created_at
-FROM observation_pins
-WHERE observation_id = $1 AND dashboard_id = $2
+FROM observation_links
+WHERE kind = 'pin' AND observation_id = $1 AND dashboard_id = $2
 `
 
 type GetObservationPinParams struct {
@@ -102,8 +104,8 @@ func (q *Queries) GetObservationRunDashboard(ctx context.Context, id pgtype.UUID
 }
 
 const insertObservationDashboard = `-- name: InsertObservationDashboard :exec
-INSERT INTO observation_dashboards (observation_id, block_id, dashboard_id, created_by_kind, created_by_id)
-VALUES ($1, $2::uuid, $3, $4, $5)
+INSERT INTO observation_links (kind, observation_id, block_id, dashboard_id, created_by_kind, created_by_id)
+VALUES ('link', $1, $2::uuid, $3, $4::text, $5::uuid)
 `
 
 type InsertObservationDashboardParams struct {
@@ -126,8 +128,8 @@ func (q *Queries) InsertObservationDashboard(ctx context.Context, arg InsertObse
 }
 
 const insertObservationPin = `-- name: InsertObservationPin :exec
-INSERT INTO observation_pins (observation_id, dashboard_id, annotation_id)
-VALUES ($1, $2, $3)
+INSERT INTO observation_links (kind, observation_id, dashboard_id, annotation_id)
+VALUES ('pin', $1, $2, $3)
 `
 
 type InsertObservationPinParams struct {
@@ -142,7 +144,7 @@ func (q *Queries) InsertObservationPin(ctx context.Context, arg InsertObservatio
 }
 
 const listObservationPinAnnotations = `-- name: ListObservationPinAnnotations :many
-SELECT annotation_id FROM observation_pins WHERE observation_id = $1
+SELECT annotation_id FROM observation_links WHERE kind = 'pin' AND observation_id = $1
 `
 
 func (q *Queries) ListObservationPinAnnotations(ctx context.Context, observationID pgtype.UUID) ([]pgtype.UUID, error) {

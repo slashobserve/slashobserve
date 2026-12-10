@@ -12,9 +12,9 @@ import (
 )
 
 const approveCLILoginRequest = `-- name: ApproveCLILoginRequest :one
-UPDATE cli_login_requests SET code_hash = $1, expires_at = now() + make_interval(secs => $2::double precision)
-WHERE id = $3 AND user_id = $4 AND browser_hash = $5 AND code_hash IS NULL AND expires_at > now()
-RETURNING redirect_uri, state
+UPDATE login_states SET code_hash = $1, expires_at = now() + make_interval(secs => $2::double precision)
+WHERE kind = 'cli' AND id = $3 AND user_id = $4 AND browser_hash = $5 AND code_hash IS NULL AND expires_at > now()
+RETURNING redirect_uri::text AS redirect_uri, coalesce(data->>'state', '')::text AS state
 `
 
 type ApproveCLILoginRequestParams struct {
@@ -44,15 +44,15 @@ func (q *Queries) ApproveCLILoginRequest(ctx context.Context, arg ApproveCLILogi
 }
 
 const consumeCLILoginCode = `-- name: ConsumeCLILoginCode :one
-DELETE FROM cli_login_requests WHERE code_hash = $1
-RETURNING user_id, redirect_uri, code_challenge, label, expires_at > now() AS live
+DELETE FROM login_states WHERE kind = 'cli' AND code_hash = $1
+RETURNING user_id::uuid AS user_id, redirect_uri::text AS redirect_uri, code_challenge::text AS code_challenge, coalesce(data->>'label', '')::text AS label, expires_at > now() AS live
 `
 
 type ConsumeCLILoginCodeRow struct {
 	UserID        pgtype.UUID
 	RedirectUri   string
 	CodeChallenge string
-	Label         pgtype.Text
+	Label         string
 	Live          bool
 }
 
@@ -70,19 +70,21 @@ func (q *Queries) ConsumeCLILoginCode(ctx context.Context, codeHash []byte) (Con
 }
 
 const createCLILoginRequest = `-- name: CreateCLILoginRequest :one
-INSERT INTO cli_login_requests (user_id, redirect_uri, state, code_challenge, label, browser_hash, expires_at)
-SELECT $1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7::double precision)
-WHERE (SELECT count(*) FROM cli_login_requests WHERE user_id = $1 AND code_hash IS NULL AND expires_at > now()) < $8::bigint
+INSERT INTO login_states (kind, user_id, redirect_uri, code_challenge, browser_hash, data, expires_at)
+SELECT 'cli', $1::uuid, $2::text, $3::text, $4::bytea,
+  jsonb_strip_nulls(jsonb_build_object('state', $5::text, 'label', $6::text)),
+  now() + make_interval(secs => $7::double precision)
+WHERE (SELECT count(*) FROM login_states WHERE kind = 'cli' AND user_id = $1 AND code_hash IS NULL AND expires_at > now()) < $8::bigint
 RETURNING id
 `
 
 type CreateCLILoginRequestParams struct {
 	UserID        pgtype.UUID
 	RedirectUri   string
-	State         string
 	CodeChallenge string
-	Label         pgtype.Text
 	BrowserHash   []byte
+	State         string
+	Label         pgtype.Text
 	TtlSeconds    float64
 	MaxPending    int64
 }
@@ -91,10 +93,10 @@ func (q *Queries) CreateCLILoginRequest(ctx context.Context, arg CreateCLILoginR
 	row := q.db.QueryRow(ctx, createCLILoginRequest,
 		arg.UserID,
 		arg.RedirectUri,
-		arg.State,
 		arg.CodeChallenge,
-		arg.Label,
 		arg.BrowserHash,
+		arg.State,
+		arg.Label,
 		arg.TtlSeconds,
 		arg.MaxPending,
 	)
@@ -132,19 +134,10 @@ func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionPara
 	return i, err
 }
 
-const deleteExpiredCLILoginRequests = `-- name: DeleteExpiredCLILoginRequests :exec
-DELETE FROM cli_login_requests WHERE expires_at <= now()
-`
-
-func (q *Queries) DeleteExpiredCLILoginRequests(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredCLILoginRequests)
-	return err
-}
-
 const denyCLILoginRequest = `-- name: DenyCLILoginRequest :one
-DELETE FROM cli_login_requests
-WHERE id = $1 AND user_id = $2 AND browser_hash = $3 AND code_hash IS NULL AND expires_at > now()
-RETURNING redirect_uri, state
+DELETE FROM login_states
+WHERE kind = 'cli' AND id = $1 AND user_id = $2 AND browser_hash = $3 AND code_hash IS NULL AND expires_at > now()
+RETURNING redirect_uri::text AS redirect_uri, coalesce(data->>'state', '')::text AS state
 `
 
 type DenyCLILoginRequestParams struct {
@@ -200,15 +193,15 @@ func (q *Queries) EndOldestCLISessions(ctx context.Context, arg EndOldestCLISess
 }
 
 const getCLILoginRequest = `-- name: GetCLILoginRequest :one
-SELECT id, user_id, redirect_uri, label, browser_hash, expires_at FROM cli_login_requests
-WHERE id = $1 AND code_hash IS NULL AND expires_at > now()
+SELECT id, user_id::uuid AS user_id, redirect_uri::text AS redirect_uri, coalesce(data->>'label', '')::text AS label, browser_hash::bytea AS browser_hash, expires_at FROM login_states
+WHERE kind = 'cli' AND id = $1 AND code_hash IS NULL AND expires_at > now()
 `
 
 type GetCLILoginRequestRow struct {
 	ID          pgtype.UUID
 	UserID      pgtype.UUID
 	RedirectUri string
-	Label       pgtype.Text
+	Label       string
 	BrowserHash []byte
 	ExpiresAt   pgtype.Timestamptz
 }

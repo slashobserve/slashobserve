@@ -10,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -146,20 +145,20 @@ func draftOf(raw json.RawMessage) (json.RawMessage, bool) {
 	return nil, false
 }
 
-func (s *Service) newSuggestionJSON(c *gin.Context, row dbsqlc.AgentRequest) suggestionJSON {
+func (s *Service) newSuggestionJSON(c *gin.Context, row Run) suggestionJSON {
 	out := suggestionJSON{
 		ID:           row.ID.String(),
 		DashboardID:  row.DashboardID.String(),
-		PanelID:      row.PanelID.String,
-		BaseVersion:  int(row.BaseVersion.Int32),
-		Prompt:       row.Prompt,
+		PanelID:      row.Input.PanelID.String,
+		BaseVersion:  int(row.Input.BaseVersion.Int32),
+		Prompt:       row.Input.Prompt,
 		Status:       State(row.State).Status(),
 		State:        State(row.State),
 		Steps:        []Step{},
 		FailureCode:  httpapi.OptionalString(row.FailureCode.String),
 		RequestedBy:  authorJSON{Kind: row.RequestedByKind, ID: row.RequestedByID.String(), Name: row.RequestedByName, Email: row.RequestedByEmail.String},
-		Origin:       httpapi.OptionalString(row.Origin.String),
-		OriginClient: httpapi.OptionalString(row.OriginClient.String),
+		Origin:       httpapi.OptionalString(row.Input.Origin.String),
+		OriginClient: httpapi.OptionalString(row.Input.OriginClient.String),
 		CreatedAt:    httpapi.FormatTime(row.CreatedAt.Time),
 		StartedAt:    httpapi.FormatOptionalTime(optionalTime(row.StartedAt)),
 		FinishedAt:   httpapi.FormatOptionalTime(optionalTime(row.FinishedAt)),
@@ -171,11 +170,11 @@ func (s *Service) newSuggestionJSON(c *gin.Context, row dbsqlc.AgentRequest) sug
 	case StateFailed, StateCanceled:
 		out.Error = httpapi.OptionalString(row.Error.String)
 	}
-	if err := json.Unmarshal(row.Steps, &out.Steps); err != nil || out.Steps == nil {
-		if err != nil {
-			s.logger.ErrorContext(c.Request.Context(), "decode agent request steps", logattrs.Failure("agent_request_steps_decode_failed", err, slog.String("agent_request_id", out.ID))...)
-		}
-		out.Steps = []Step{}
+	steps, err := row.Steps()
+	if err != nil {
+		s.logger.ErrorContext(c.Request.Context(), "decode agent request steps", logattrs.Failure("agent_request_steps_decode_failed", err, slog.String("agent_request_id", out.ID))...)
+		steps = []Step{}
 	}
+	out.Steps = steps
 	return out
 }

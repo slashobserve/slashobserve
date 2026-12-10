@@ -6,12 +6,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 func TestANewBuiltInRunNamesTheAgentObserver(t *testing.T) {
 	t.Parallel()
-	row := dbsqlc.AgentRequest{ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, AssignedKind: string(AssignBuiltin), RequestedByKind: "user", RequestedByName: "Ada"}
+	row := Run{ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, AssignedKind: string(AssignBuiltin), RequestedByKind: "user", RequestedByName: "Ada"}
 	if got := AssignedAgent(row, ""); got != (audit.Agent{Name: "Observer"}) {
 		t.Errorf("AssignedAgent(builtin) = %+v, want Observer", got)
 	}

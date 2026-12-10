@@ -1,32 +1,31 @@
 -- name: LockActiveUser :one
 SELECT name FROM users WHERE id = @id AND deactivated_at IS NULL FOR UPDATE;
 
--- name: DeleteExpiredCLILoginRequests :exec
-DELETE FROM cli_login_requests WHERE expires_at <= now();
-
 -- name: CreateCLILoginRequest :one
-INSERT INTO cli_login_requests (user_id, redirect_uri, state, code_challenge, label, browser_hash, expires_at)
-SELECT @user_id, @redirect_uri, @state, @code_challenge, @label, @browser_hash, now() + make_interval(secs => @ttl_seconds::double precision)
-WHERE (SELECT count(*) FROM cli_login_requests WHERE user_id = @user_id AND code_hash IS NULL AND expires_at > now()) < @max_pending::bigint
+INSERT INTO login_states (kind, user_id, redirect_uri, code_challenge, browser_hash, data, expires_at)
+SELECT 'cli', @user_id::uuid, @redirect_uri::text, @code_challenge::text, @browser_hash::bytea,
+  jsonb_strip_nulls(jsonb_build_object('state', @state::text, 'label', sqlc.narg('label')::text)),
+  now() + make_interval(secs => @ttl_seconds::double precision)
+WHERE (SELECT count(*) FROM login_states WHERE kind = 'cli' AND user_id = @user_id AND code_hash IS NULL AND expires_at > now()) < @max_pending::bigint
 RETURNING id;
 
 -- name: GetCLILoginRequest :one
-SELECT id, user_id, redirect_uri, label, browser_hash, expires_at FROM cli_login_requests
-WHERE id = @id AND code_hash IS NULL AND expires_at > now();
+SELECT id, user_id::uuid AS user_id, redirect_uri::text AS redirect_uri, coalesce(data->>'label', '')::text AS label, browser_hash::bytea AS browser_hash, expires_at FROM login_states
+WHERE kind = 'cli' AND id = @id AND code_hash IS NULL AND expires_at > now();
 
 -- name: ApproveCLILoginRequest :one
-UPDATE cli_login_requests SET code_hash = @code_hash, expires_at = now() + make_interval(secs => @ttl_seconds::double precision)
-WHERE id = @id AND user_id = @user_id AND browser_hash = @browser_hash AND code_hash IS NULL AND expires_at > now()
-RETURNING redirect_uri, state;
+UPDATE login_states SET code_hash = @code_hash, expires_at = now() + make_interval(secs => @ttl_seconds::double precision)
+WHERE kind = 'cli' AND id = @id AND user_id = @user_id AND browser_hash = @browser_hash AND code_hash IS NULL AND expires_at > now()
+RETURNING redirect_uri::text AS redirect_uri, coalesce(data->>'state', '')::text AS state;
 
 -- name: DenyCLILoginRequest :one
-DELETE FROM cli_login_requests
-WHERE id = @id AND user_id = @user_id AND browser_hash = @browser_hash AND code_hash IS NULL AND expires_at > now()
-RETURNING redirect_uri, state;
+DELETE FROM login_states
+WHERE kind = 'cli' AND id = @id AND user_id = @user_id AND browser_hash = @browser_hash AND code_hash IS NULL AND expires_at > now()
+RETURNING redirect_uri::text AS redirect_uri, coalesce(data->>'state', '')::text AS state;
 
 -- name: ConsumeCLILoginCode :one
-DELETE FROM cli_login_requests WHERE code_hash = @code_hash
-RETURNING user_id, redirect_uri, code_challenge, label, expires_at > now() AS live;
+DELETE FROM login_states WHERE kind = 'cli' AND code_hash = @code_hash
+RETURNING user_id::uuid AS user_id, redirect_uri::text AS redirect_uri, code_challenge::text AS code_challenge, coalesce(data->>'label', '')::text AS label, expires_at > now() AS live;
 
 -- name: EndOldestCLISessions :exec
 DELETE FROM sessions WHERE id IN (

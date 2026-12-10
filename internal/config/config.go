@@ -196,9 +196,10 @@ const (
 
 	envWorkspaces = "SLASHOBSERVE_WORKSPACES"
 
-	envProvisionDir = "SLASHOBSERVE_PROVISION_DIR"
-	envMetrics      = "SLASHOBSERVE_METRICS"
-	envSecretKey    = "SLASHOBSERVE_SECRET_KEY"
+	envProvisionDir  = "SLASHOBSERVE_PROVISION_DIR"
+	envMetrics       = "SLASHOBSERVE_METRICS"
+	envBackfillCheck = "SLASHOBSERVE_BACKFILL_CHECK"
+	envSecretKey     = "SLASHOBSERVE_SECRET_KEY"
 )
 
 var serverEnvNames = []string{
@@ -209,7 +210,7 @@ var serverEnvNames = []string{
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
-	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile, envWorkspaces,
+	envProvisionDir, envMetrics, envBackfillCheck, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile, envWorkspaces,
 }
 
 type GroupRoleSetting struct {
@@ -297,7 +298,20 @@ type Config struct {
 	Metrics      bool
 	SecretKey    datasource.Secret
 
+	BackfillCheckWarns bool
+
 	Workspaces WorkspacesMode
+}
+
+func loadBackfillCheck(lookup func(string) (string, bool), cfg *Config) []error {
+	switch mode := get(lookup, envBackfillCheck); mode {
+	case "", "stop":
+	case "warn":
+		cfg.BackfillCheckWarns = true
+	default:
+		return []error{fmt.Errorf("%s: must be stop or warn, got %q", envBackfillCheck, mode)}
+	}
+	return nil
 }
 
 func loadWorkspacesMode(lookup func(string) (string, bool), cfg *Config) []error {
@@ -392,6 +406,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	errs = append(errs, loadOutboundDomains(lookup, &cfg)...)
 	errs = append(errs, loadTrustedProxies(lookup, &cfg)...)
 	errs = append(errs, loadSecretKey(lookup, &cfg)...)
+	errs = append(errs, loadBackfillCheck(lookup, &cfg)...)
 
 	cfg.ProvisionDir = get(lookup, envProvisionDir)
 	cfg.Metrics, err = loadBool(lookup, envMetrics, true)

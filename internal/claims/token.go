@@ -44,16 +44,17 @@ func (s *Service) Authenticate(ctx context.Context, header string) (RunAccess, b
 }
 
 func (s *Service) accessOf(ctx context.Context, w workspace.Workspace, held dbsqlc.GetRunTokenRunRow) (RunAccess, bool, error) {
-	requester, err := s.runs.Requester(ctx, held.AgentRequest)
+	requester, err := s.runs.Requester(ctx, revisions.RunOf(held.AgentRequest))
 	if errors.Is(err, auth.ErrPrincipalGone) {
 		return RunAccess{}, false, nil
 	}
 	if err != nil {
 		return RunAccess{}, false, err
 	}
-	req := revisions.RequestOf(held.AgentRequest)
+	run := revisions.RunOf(held.AgentRequest)
+	req := revisions.RequestOf(run)
 	req.RequestedBy = requester
-	return RunAccess{Request: req, Mode: grantmode.Parse(held.GrantMode), Agent: revisions.AssignedAgent(held.AgentRequest, held.AssigneeName), Workspace: w}, true, nil
+	return RunAccess{Request: req, Mode: grantmode.Parse(held.GrantMode), Agent: revisions.AssignedAgent(run, held.AssigneeName), Workspace: w}, true, nil
 }
 
 func (s *Service) RecordStep(ctx context.Context, req revisions.Request, st revisions.Step) {

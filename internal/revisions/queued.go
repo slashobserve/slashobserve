@@ -242,7 +242,7 @@ func (s *Service) queuedTurnsOfChats(ctx context.Context, chats []dbsqlc.ListCha
 }
 
 // Marking the turn due in the ending transaction holds its row lock until that commit, so the kicked start waits for it.
-func (s *Service) queuedTurnDue(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) error {
+func (s *Service) queuedTurnDue(ctx context.Context, q *dbsqlc.Queries, row Run) error {
 	if !row.ChatID.Valid || !State(row.State).Terminal() {
 		return nil
 	}
@@ -466,7 +466,7 @@ func (s *Service) refuseQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTu
 		if deleted == 0 {
 			return nil
 		}
-		row, err := q.InsertRefusedChatTurn(ctx, refusedTurnParams(turn, chat, refusal))
+		row, err := RunResult(q.InsertRefusedChatTurn(ctx, refusedTurnParams(turn, chat, refusal)))
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return nil

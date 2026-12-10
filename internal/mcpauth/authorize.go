@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/loginstates"
 	"github.com/slashobserve/slashobserve/internal/pkce"
 )
 
@@ -61,13 +62,12 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		s.redirectFailure(w, r, redirectURI, params.state, err)
 		return
 	}
-	if err := s.db.Queries().DeleteExpiredOAuthRequests(ctx); err != nil {
-		s.refused(ctx, audit.ActionOAuthAuthorize, audit.OutcomeFailed, "server_error", target, nil)
-		s.redirectFailure(w, r, redirectURI, params.state, err)
-		return
-	}
 	var id pgtype.UUID
 	err = s.db.InTx(ctx, func(tx *dbsqlc.Queries) error {
+		draft := loginstates.Draft{Kind: loginstates.KindOAuth, ClientID: client.ID, RedirectURI: redirectURI, CodeChallenge: params.codeChallenge, BrowserHash: browserHash, State: params.state}
+		if err := draft.Check(); err != nil {
+			return err
+		}
 		var err error
 		id, err = tx.CreateOAuthRequest(ctx, dbsqlc.CreateOAuthRequestParams{
 			ClientID:       client.ID,
