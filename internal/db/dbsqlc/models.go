@@ -222,6 +222,7 @@ type AgentTriggerFiring struct {
 	RunID        pgtype.UUID
 	BlockID      pgtype.UUID
 	BlockVersion pgtype.Int4
+	MessageID    pgtype.UUID
 }
 
 type AgentWorker struct {
@@ -303,6 +304,7 @@ type AuditEvent struct {
 	ServerID      string
 	ServerVersion string
 	WorkspaceID   pgtype.UUID
+	Scope         string
 }
 
 type AuditExportCursor struct {
@@ -356,6 +358,26 @@ type CliLoginRequest struct {
 	BrowserHash   []byte
 	CodeHash      []byte
 	ExpiresAt     pgtype.Timestamptz
+}
+
+type Conversation struct {
+	ID            pgtype.UUID
+	WorkspaceID   pgtype.UUID
+	SubjectKind   string
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	ProposalID    pgtype.UUID
+	AgentID       pgtype.UUID
+	Visibility    string
+	OwnerKind     pgtype.Text
+	OwnerID       pgtype.UUID
+	Title         pgtype.Text
+	ResponderID   pgtype.UUID
+	Scope         []byte
+	SeenXid       pgtype.Uint64
+	SeenSeq       pgtype.Int8
+	CreatedAt     pgtype.Timestamptz
+	LastMessageAt pgtype.Timestamptz
 }
 
 type Dashboard struct {
@@ -436,6 +458,7 @@ type DashboardVersion struct {
 	Unverified       []byte
 	MergedProposalID pgtype.UUID
 	WorkspaceID      pgtype.UUID
+	RunID            pgtype.UUID
 }
 
 type DashboardView struct {
@@ -744,6 +767,21 @@ type Job struct {
 	LastFinishedAt pgtype.Timestamptz
 	LastOutcome    string
 	LastError      string
+	State          []byte
+}
+
+type LoginState struct {
+	ID            pgtype.UUID
+	Kind          string
+	StateHash     []byte
+	ClientID      pgtype.Text
+	UserID        pgtype.UUID
+	RedirectUri   pgtype.Text
+	CodeChallenge pgtype.Text
+	BrowserHash   []byte
+	CodeHash      []byte
+	Data          []byte
+	ExpiresAt     pgtype.Timestamptz
 }
 
 type McpSource struct {
@@ -785,6 +823,55 @@ type McpSourceTool struct {
 	WorkspaceID     pgtype.UUID
 	DatasourceID    pgtype.UUID
 	DatasourceKind  string
+}
+
+type Message struct {
+	ID                pgtype.UUID
+	WorkspaceID       pgtype.UUID
+	ConversationID    pgtype.UUID
+	ThreadID          pgtype.UUID
+	ReplyToID         pgtype.UUID
+	RunID             pgtype.UUID
+	Kind              string
+	State             string
+	AuthorKind        string
+	AuthorID          pgtype.UUID
+	AuthorName        string
+	AuthorEmail       pgtype.Text
+	Origin            pgtype.Text
+	OriginClient      pgtype.Text
+	Body              string
+	Refs              []byte
+	DashboardID       pgtype.UUID
+	DashboardVersion  pgtype.Int4
+	ResolvedByVersion pgtype.Int4
+	ResolvedAt        pgtype.Timestamptz
+	ResolvedByKind    pgtype.Text
+	ResolvedByID      pgtype.UUID
+	ResolvedByName    pgtype.Text
+	ResolvedRunID     pgtype.UUID
+	Digest            []byte
+	LastReplyAt       pgtype.Timestamptz
+	AgentID           pgtype.UUID
+	AgentOff          bool
+	DueAt             pgtype.Timestamptz
+	StartAttempts     int32
+	StartingUntil     pgtype.Timestamptz
+	Model             pgtype.Text
+	Effort            pgtype.Text
+	ClientID          pgtype.Text
+	CreatedAt         pgtype.Timestamptz
+	EditedAt          pgtype.Timestamptz
+}
+
+type MessageReaction struct {
+	WorkspaceID pgtype.UUID
+	MessageID   pgtype.UUID
+	ActorKind   string
+	ActorID     pgtype.UUID
+	ActorName   string
+	Emoji       string
+	CreatedAt   pgtype.Timestamptz
 }
 
 type ModelProvider struct {
@@ -970,6 +1057,17 @@ type OutboundDomain struct {
 	WorkspaceID   pgtype.UUID
 }
 
+type Presence struct {
+	ID            string
+	Kind          string
+	Version       string
+	PrincipalKind pgtype.Text
+	PrincipalID   pgtype.UUID
+	Client        string
+	StartedAt     pgtype.Timestamptz
+	SeenAt        pgtype.Timestamptz
+}
+
 type Proposal struct {
 	ID           pgtype.UUID
 	DashboardID  pgtype.UUID
@@ -1073,6 +1171,69 @@ type QueryTerm struct {
 	IndexedAt       pgtype.Timestamptz
 }
 
+type Run struct {
+	ID                  pgtype.UUID
+	WorkspaceID         pgtype.UUID
+	ConversationID      pgtype.UUID
+	MessageID           pgtype.UUID
+	Kind                string
+	Intent              string
+	Title               pgtype.Text
+	AgentID             pgtype.UUID
+	RequestedByKind     string
+	RequestedByID       pgtype.UUID
+	RequestedByName     string
+	Origin              string
+	State               string
+	FailureCode         pgtype.Text
+	DashboardID         pgtype.UUID
+	AppliesRunID        pgtype.UUID
+	ContinuesID         pgtype.UUID
+	ReadRestricted      bool
+	Model               pgtype.Text
+	Effort              pgtype.Text
+	Input               []byte
+	Session             []byte
+	PushConfig          []byte
+	Attempt             int32
+	ClaimEpoch          int32
+	LeaseUntil          pgtype.Timestamptz
+	StartedAt           pgtype.Timestamptz
+	CancelRequestedAt   pgtype.Timestamptz
+	ConcludeRequestedAt pgtype.Timestamptz
+	Error               pgtype.Text
+	Usage               []byte
+	LastEventSeq        int64
+	RerunOf             pgtype.UUID
+	CreatedAt           pgtype.Timestamptz
+	FinishedAt          pgtype.Timestamptz
+}
+
+type RunEvent struct {
+	WorkspaceID pgtype.UUID
+	RunID       pgtype.UUID
+	Seq         int64
+	Kind        string
+	Tool        pgtype.Text
+	Status      pgtype.Text
+	Data        []byte
+	At          pgtype.Timestamptz
+}
+
+type RunOutput struct {
+	WorkspaceID pgtype.UUID
+	RunID       pgtype.UUID
+	Seq         int32
+	Kind        string
+	RefKind     pgtype.Text
+	RefID       pgtype.UUID
+	RefVersion  pgtype.Int4
+	Body        []byte
+	PlacedByID  pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type RunSession struct {
 	AgentRequestID pgtype.UUID
 	Attempt        int32
@@ -1089,6 +1250,7 @@ type RunToken struct {
 	ClaimEpoch     int32
 	TimeLimited    bool
 	WorkspaceID    pgtype.UUID
+	RunID          pgtype.UUID
 }
 
 type SavedPrompt struct {
