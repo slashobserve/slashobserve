@@ -18,28 +18,40 @@ func TestTheFirstSupportedInterfaceIsChosen(t *testing.T) {
 		binding a2a.Binding
 		url     string
 		err     error
+		private bool
 	}{
 		{
 			"gRPC first is skipped",
 			`{"name":"A","supportedInterfaces":[{"url":"https://a.example/grpc","protocolBinding":"GRPC","protocolVersion":"1.0"},{"url":"https://a.example/rest","protocolBinding":"HTTP+JSON","protocolVersion":"1.0"},{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`,
-			a2a.BindingHTTPJSON, "https://a.example/rest", nil,
+			a2a.BindingHTTPJSON, "https://a.example/rest", nil, false,
 		},
 		{
 			"an older protocol version is skipped",
 			`{"name":"A","supportedInterfaces":[{"url":"https://a.example/old","protocolBinding":"JSONRPC","protocolVersion":"0.3"},{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0.2"}]}`,
-			a2a.BindingJSONRPC, "https://a.example/rpc", nil,
+			a2a.BindingJSONRPC, "https://a.example/rpc", nil, false,
 		},
 		{
 			"an interface without a usable URL is skipped",
 			`{"name":"A","supportedInterfaces":[{"url":"ftp://a.example/x","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{"url":"https:///x","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"v1"}]}`,
-			a2a.BindingJSONRPC, "https://a.example/rpc", nil,
+			a2a.BindingJSONRPC, "https://a.example/rpc", nil, false,
 		},
-		{"gRPC only", `{"name":"A","supportedInterfaces":[{"url":"https://a.example/grpc","protocolBinding":"GRPC","protocolVersion":"1.0"}]}`, "", "", a2a.ErrNoSupportedBinding},
-		{"no interfaces", `{"name":"A","supportedInterfaces":[]}`, "", "", a2a.ErrNoSupportedBinding},
-		{"not JSON", `<html>`, "", "", a2a.ErrInvalidCard},
+		{"gRPC only", `{"name":"A","supportedInterfaces":[{"url":"https://a.example/grpc","protocolBinding":"GRPC","protocolVersion":"1.0"}]}`, "", "", a2a.ErrNoSupportedBinding, false},
+		{
+			"plain http is skipped unless private addresses are allowed",
+			`{"name":"A","supportedInterfaces":[{"url":"http://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{"url":"https://a.example/rest","protocolBinding":"HTTP+JSON","protocolVersion":"1.0"}]}`,
+			a2a.BindingHTTPJSON, "https://a.example/rest", nil, false,
+		},
+		{
+			"plain http is used when private addresses are allowed",
+			`{"name":"A","supportedInterfaces":[{"url":"http://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{"url":"https://a.example/rest","protocolBinding":"HTTP+JSON","protocolVersion":"1.0"}]}`,
+			a2a.BindingJSONRPC, "http://a.example/rpc", nil, true,
+		},
+		{"plain http only", `{"name":"A","supportedInterfaces":[{"url":"http://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`, "", "", a2a.ErrNoSupportedBinding, false},
+		{"no interfaces", `{"name":"A","supportedInterfaces":[]}`, "", "", a2a.ErrNoSupportedBinding, false},
+		{"not JSON", `<html>`, "", "", a2a.ErrInvalidCard, false},
 	}
 	for _, tc := range cases {
-		card, err := a2a.ParseCard([]byte(tc.card))
+		card, err := a2a.ParseCard([]byte(tc.card), tc.private)
 		if !errors.Is(err, tc.err) {
 			t.Errorf("%s: got %v, want %v", tc.name, err, tc.err)
 			continue
@@ -135,7 +147,7 @@ func TestAnAgentRedirectIsNotFollowed(t *testing.T) {
 		}
 	})
 	out := egresstest.NewClient(t, allowing(t, "a.example"), handler, "a.example")
-	card, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`))
+	card, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`), false)
 	if err != nil {
 		t.Fatal(err)
 	}

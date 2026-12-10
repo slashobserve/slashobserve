@@ -32,7 +32,7 @@ func dialServed(t *testing.T, tasks serve.Tasks, preferred a2a.Binding) (a2a.Age
 		t.Fatal(err)
 	}
 	if preferred == a2a.BindingHTTPJSON {
-		card, err = a2a.ParseCard(restOnly(t, card))
+		card, err = a2a.ParseCard(restOnly(t, card), true)
 		if err != nil {
 			t.Fatal(err)
 		}

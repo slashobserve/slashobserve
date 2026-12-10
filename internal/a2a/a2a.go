@@ -1,3 +1,4 @@
+// Package a2a sends an agent's credentials only to its card's endpoint and token hosts, both gated by the egress allowlist.
 package a2a
 
 import (
@@ -78,4 +79,6 @@ var (
 	ErrUnreachable        = errors.New("a2a: agent unreachable")
 	ErrFailed             = errors.New("a2a: agent call failed")
 	ErrInvalidPush        = errors.New("a2a: invalid push delivery")
+	ErrInsecureURL        = errors.New("a2a: credentials go over https unless the agent allows private addresses")
+	ErrTooLarge           = errors.New("a2a: agent response too large")
 )
