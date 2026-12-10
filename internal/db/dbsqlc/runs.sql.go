@@ -1392,28 +1392,33 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (pgtype.UU
 }
 
 const insertRunOutput = `-- name: InsertRunOutput :exec
+WITH next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = $6
+  RETURNING id, last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-VALUES ($1, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1), $2::text,
-  $3::text, $4::uuid, $5::integer, $6::jsonb)
+SELECT n.id, n.last_output_seq, $1::text, $2::text, $3::uuid, $4::integer, $5::jsonb
+FROM next n
 `
 
 type InsertRunOutputParams struct {
-	RunID      pgtype.UUID
 	Kind       string
 	RefKind    pgtype.Text
 	RefID      pgtype.UUID
 	RefVersion pgtype.Int4
 	Body       []byte
+	RunID      pgtype.UUID
 }
 
 func (q *Queries) InsertRunOutput(ctx context.Context, arg InsertRunOutputParams) error {
 	_, err := q.db.Exec(ctx, insertRunOutput,
-		arg.RunID,
 		arg.Kind,
 		arg.RefKind,
 		arg.RefID,
 		arg.RefVersion,
 		arg.Body,
+		arg.RunID,
 	)
 	return err
 }
@@ -2609,18 +2614,23 @@ func (q *Queries) SeedRunStep(ctx context.Context, arg SeedRunStepParams) (int64
 }
 
 const setRunObservation = `-- name: SetRunObservation :exec
+WITH next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = $2 AND o.kind = 'block' AND o.ref_id = $1::uuid)
+  RETURNING id, last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body)
-SELECT $1, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1), 'block', 'observation', $2::uuid, '{}'::jsonb
-WHERE NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = $1 AND o.kind = 'block' AND o.ref_id = $2::uuid)
+SELECT n.id, n.last_output_seq, 'block', 'observation', $1::uuid, '{}'::jsonb
+FROM next n
 `
 
 type SetRunObservationParams struct {
-	ID            pgtype.UUID
 	ObservationID pgtype.UUID
+	ID            pgtype.UUID
 }
 
 func (q *Queries) SetRunObservation(ctx context.Context, arg SetRunObservationParams) error {
-	_, err := q.db.Exec(ctx, setRunObservation, arg.ID, arg.ObservationID)
+	_, err := q.db.Exec(ctx, setRunObservation, arg.ObservationID, arg.ID)
 	return err
 }
 
@@ -2827,12 +2837,13 @@ WITH done AS (
   SET state = 'succeeded',
     usage = $1::jsonb,
     lease_until = NULL,
-    finished_at = clock_timestamp()
+    finished_at = clock_timestamp(),
+    last_output_seq = last_output_seq + 1
   WHERE id = $2 AND state = ANY($3::text[]) AND claim_epoch = $4
-  RETURNING id, dashboard_id, (input ->> 'base_version')::integer AS base_version, input ->> 'panel_id' AS panel_id
+  RETURNING id, dashboard_id, last_output_seq, (input ->> 'base_version')::integer AS base_version, input ->> 'panel_id' AS panel_id
 ), proposed AS (
   INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT d.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = d.id), 'proposal', 'dashboard', d.dashboard_id, d.base_version,
+  SELECT d.id, d.last_output_seq, 'proposal', 'dashboard', d.dashboard_id, d.base_version,
     jsonb_strip_nulls(jsonb_build_object('panel_id', d.panel_id, 'suggestion', $5::jsonb))
   FROM done d
 )

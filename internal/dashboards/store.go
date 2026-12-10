@@ -29,8 +29,9 @@ import (
 )
 
 const (
-	viaDirect = "direct"
-	viaAgent  = "agent"
+	viaDirect  = "direct"
+	viaAgent   = "agent"
+	viaStarter = "starter"
 
 	uniqueViolation          = "23505"
 	requestVersionConstraint = "dashboard_versions_run_id_key"
@@ -108,6 +109,7 @@ type newVersion struct {
 	summary        string
 	author         Author
 	requestID      pgtype.UUID
+	starter        bool
 	answerOf       pgtype.UUID
 	copyOf         placement.Copied
 	origin         origin.Origin
@@ -181,7 +183,10 @@ func (st store) createIn(ctx context.Context, q *dbsqlc.Queries, in newVersion) 
 	}
 	originKind, originClient := in.origin.Columns()
 	via := viaDirect
-	if in.requestID.Valid {
+	switch {
+	case in.starter:
+		via = viaStarter
+	case in.requestID.Valid:
 		via = viaAgent
 	}
 	row, err := q.CreateDashboard(ctx, dbsqlc.CreateDashboardParams{
@@ -820,10 +825,17 @@ func dashboardFromRow(row dbsqlc.Dashboard, updatedBy Author) Dashboard {
 			Author:       authorFromRow(row.CreatedByKind, row.CreatedByID, row.CreatedByName, row.CreatedByEmail),
 			Origin:       row.CreatedOrigin.String,
 			OriginClient: row.CreatedOriginClient.String,
-			Via:          row.CreatedVia,
+			Via:          creatorVia(row.CreatedVia),
 			RunID:        row.CreatedRunID.String(),
 		},
 	}
+}
+
+func creatorVia(createdVia string) string {
+	if createdVia == viaStarter {
+		return viaDirect
+	}
+	return createdVia
 }
 
 func versionFromRow(row dbsqlc.DashboardVersion) (Version, error) {

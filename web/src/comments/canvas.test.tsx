@@ -154,6 +154,27 @@ describe("CanvasPins", () => {
     )
   })
 
+  it("resizes an open thread and remembers its size apart from the comment box", async () => {
+    serveApi({
+      ...baseRoutes,
+      "GET /threads": threadPage([{ id: "t1", anchor: at(0.5, 0.5) }]),
+    })
+    const { user } = renderPins()
+    await user.click(
+      await screen.findByRole("button", { name: "Comment by Ada: Note t1" })
+    )
+    const popup = await screen.findByRole("dialog", { name: "Thread on CPU" })
+    const grip = within(popup).getByRole("button", { name: "Resize this box" })
+    fireEvent.keyDown(grip, { key: "ArrowDown" })
+    expect(JSON.parse(localStorage.getItem(boxSizeKey) ?? "{}")).toEqual({
+      thread: { width: 280, height: 280 },
+    })
+    expect(popup).toHaveAttribute("data-sized")
+    fireEvent.doubleClick(grip)
+    expect(localStorage.getItem(boxSizeKey)).toBeNull()
+    expect(popup).not.toHaveAttribute("data-sized")
+  })
+
   it("marks a pin whose data is gone and focuses a pin just posted", async () => {
     serveApi({
       ...baseRoutes,

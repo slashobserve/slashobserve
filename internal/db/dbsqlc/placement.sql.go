@@ -540,17 +540,17 @@ SELECT COALESCE(
     JOIN folders f ON f.id = subject.folder_id
     WHERE r.id = $1 AND f.admins_only
     ORDER BY subject.rank LIMIT 1),
-  (SELECT f.id FROM starter_content s JOIN folders f ON f.id = s.ref WHERE s.key = $2 AND f.admins_only)
+  (SELECT f.id FROM folders f WHERE f.id = $2::uuid AND f.admins_only)
 )::uuid AS folder_id
 `
 
 type RestrictedAnswerFolderParams struct {
-	RunID          pgtype.UUID
-	AuditFolderKey string
+	RunID         pgtype.UUID
+	AuditFolderID pgtype.UUID
 }
 
 func (q *Queries) RestrictedAnswerFolder(ctx context.Context, arg RestrictedAnswerFolderParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, restrictedAnswerFolder, arg.RunID, arg.AuditFolderKey)
+	row := q.db.QueryRow(ctx, restrictedAnswerFolder, arg.RunID, arg.AuditFolderID)
 	var folder_id pgtype.UUID
 	err := row.Scan(&folder_id)
 	return folder_id, err

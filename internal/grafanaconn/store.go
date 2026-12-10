@@ -2,6 +2,7 @@ package grafanaconn
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
@@ -43,27 +45,41 @@ type store struct {
 	db *db.DB
 }
 
-func storedOf(row dbsqlc.GrafanaConnection) (stored, error) {
+type connectionConfig struct {
+	URL string `json:"url"`
+}
+
+func connectionURL(row dbsqlc.Datasource) string {
+	var cfg connectionConfig
+	_ = json.Unmarshal(row.Config, &cfg)
+	return cfg.URL
+}
+
+func storedOf(row dbsqlc.Datasource) (stored, error) {
+	var cfg connectionConfig
+	if err := json.Unmarshal(row.Config, &cfg); err != nil {
+		return stored{}, fmt.Errorf("read the config of grafana connection %s: %w", row.ID.String(), err)
+	}
 	c := Connection{
 		ID:        row.ID.String(),
 		Name:      row.Name,
-		URL:       row.Url,
+		URL:       cfg.URL,
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}
 	if row.CreatedBy.Valid {
 		c.CreatedBy = row.CreatedBy.String()
 	}
-	if row.LastTestAt.Valid {
-		c.LastTest = &TestResult{At: row.LastTestAt.Time.UTC(), OK: row.LastTestOk, Message: row.LastTestMessage, FailureKind: FailureKind(row.LastTestFailureKind.String)}
+	if row.CheckedAt.Valid {
+		c.LastTest = &TestResult{At: row.CheckedAt.Time.UTC(), OK: row.CheckOk.Bool, Message: row.CheckMessage.String, FailureKind: FailureKind(row.CheckFailureKind.String)}
 	}
-	return stored{Connection: c, id: row.ID, sealed: row.TokenCiphertext}, nil
+	return stored{Connection: c, id: row.ID, sealed: row.Secrets}, nil
 }
 
-func (s store) insert(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertGrafanaConnectionParams) (dbsqlc.GrafanaConnection, error) {
+func (s store) insert(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertGrafanaConnectionParams) (dbsqlc.Datasource, error) {
 	row, err := q.InsertGrafanaConnection(ctx, params)
 	if err != nil {
-		return dbsqlc.GrafanaConnection{}, fmt.Errorf("insert grafana connection: %w", err)
+		return dbsqlc.Datasource{}, fmt.Errorf("insert grafana connection: %w", err)
 	}
 	return row, nil
 }
@@ -92,7 +108,7 @@ func (s store) withLastSyncs(ctx context.Context, list []stored) error {
 	return nil
 }
 
-func (s store) one(ctx context.Context, row dbsqlc.GrafanaConnection) (stored, error) {
+func (s store) one(ctx context.Context, row dbsqlc.Datasource) (stored, error) {
 	c, err := storedOf(row)
 	if err != nil {
 		return stored{}, err
@@ -146,17 +162,17 @@ func (s store) list(ctx context.Context, window dbsqlc.ListGrafanaConnectionsPar
 	return out, nil
 }
 
-func (s store) update(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.UpdateGrafanaConnectionParams, record updateRecorder) (dbsqlc.GrafanaConnection, error) {
+func (s store) update(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.UpdateGrafanaConnectionParams, record updateRecorder) (dbsqlc.Datasource, error) {
 	before, err := q.GetGrafanaConnectionForUpdate(ctx, params.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.GrafanaConnection{}, ErrNotFound
+		return dbsqlc.Datasource{}, ErrNotFound
 	}
 	if err != nil {
-		return dbsqlc.GrafanaConnection{}, fmt.Errorf("update grafana connection: %w", err)
+		return dbsqlc.Datasource{}, fmt.Errorf("update grafana connection: %w", err)
 	}
 	row, err := q.UpdateGrafanaConnection(ctx, params)
 	if err != nil {
-		return dbsqlc.GrafanaConnection{}, fmt.Errorf("update grafana connection: %w", err)
+		return dbsqlc.Datasource{}, fmt.Errorf("update grafana connection: %w", err)
 	}
 	return row, record(ctx, q, before)
 }
@@ -182,6 +198,10 @@ func (s store) delete(ctx context.Context, id pgtype.UUID, record recorder) erro
 }
 
 func (s store) setTest(ctx context.Context, id pgtype.UUID, outcome testOutcome) (stored, error) {
+	ok := outcome.failure == nil
+	if err := datasource.ValidCheck(ok, outcome.kind().String); err != nil {
+		return stored{}, fmt.Errorf("record grafana connection test: %w", err)
+	}
 	row, err := s.db.Queries().SetGrafanaConnectionTest(ctx, dbsqlc.SetGrafanaConnectionTestParams{
 		ID: id, Ok: outcome.failure == nil, Message: outcome.message(), FailureKind: outcome.kind(),
 	})

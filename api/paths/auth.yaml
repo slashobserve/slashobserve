@@ -92,14 +92,16 @@ me:
     x-audit: { none: "reads the caller's own account" }
     x-surfaces:
       cli: [observe login, observe doctor]
-    summary: Return the authenticated caller.
+    summary: Return the authenticated caller and what this server offers.
+    description: >-
+      `builtin_agent` and `studio` are false when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`.
     responses:
       "200":
         description: The caller.
         content:
           application/json:
             schema:
-              $ref: "../openapi.yaml#/components/schemas/Principal"
+              $ref: "../openapi.yaml#/components/schemas/Me"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "404":

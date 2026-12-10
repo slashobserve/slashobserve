@@ -442,9 +442,14 @@ WHERE intent = 'suggest' AND state IN ('queued', 'running', 'canceling') AND req
 SELECT count(*) FROM runs WHERE intent = 'suggest' AND state IN ('queued', 'running', 'canceling');
 
 -- name: InsertRunOutput :exec
+WITH next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = @run_id
+  RETURNING id, last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-VALUES (@run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = @run_id), @kind::text,
-  sqlc.narg('ref_kind')::text, sqlc.narg('ref_id')::uuid, sqlc.narg('ref_version')::integer, @body::jsonb);
+SELECT n.id, n.last_output_seq, @kind::text, sqlc.narg('ref_kind')::text, sqlc.narg('ref_id')::uuid, sqlc.narg('ref_version')::integer, @body::jsonb
+FROM next n;
 
 -- name: SucceedSuggestRun :one
 WITH done AS (
@@ -452,12 +457,13 @@ WITH done AS (
   SET state = 'succeeded',
     usage = sqlc.narg('usage')::jsonb,
     lease_until = NULL,
-    finished_at = clock_timestamp()
+    finished_at = clock_timestamp(),
+    last_output_seq = last_output_seq + 1
   WHERE id = @id AND state = ANY(@from_states::text[]) AND claim_epoch = @claim_epoch
-  RETURNING id, dashboard_id, (input ->> 'base_version')::integer AS base_version, input ->> 'panel_id' AS panel_id
+  RETURNING id, dashboard_id, last_output_seq, (input ->> 'base_version')::integer AS base_version, input ->> 'panel_id' AS panel_id
 ), proposed AS (
   INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT d.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = d.id), 'proposal', 'dashboard', d.dashboard_id, d.base_version,
+  SELECT d.id, d.last_output_seq, 'proposal', 'dashboard', d.dashboard_id, d.base_version,
     jsonb_strip_nulls(jsonb_build_object('panel_id', d.panel_id, 'suggestion', @suggestion::jsonb))
   FROM done d
 )
@@ -549,9 +555,14 @@ SELECT coalesce(
 )::text AS name;
 
 -- name: SetRunObservation :exec
+WITH next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = @id AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = @id AND o.kind = 'block' AND o.ref_id = @observation_id::uuid)
+  RETURNING id, last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body)
-SELECT @id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = @id), 'block', 'observation', @observation_id::uuid, '{}'::jsonb
-WHERE NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = @id AND o.kind = 'block' AND o.ref_id = @observation_id::uuid);
+SELECT n.id, n.last_output_seq, 'block', 'observation', @observation_id::uuid, '{}'::jsonb
+FROM next n;
 
 -- name: ListRunsAwaitingReply :many
 SELECT r.* FROM run_rows r

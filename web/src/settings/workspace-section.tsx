@@ -42,6 +42,7 @@ import {
 const partCard: Record<FormPart, { title: string; hint: string }> = {
   general: { title: "Workspace", hint: "Name and retention." },
   agents: { title: "Limits", hint: "Spend, model calls and run time." },
+  runs: { title: "Limits", hint: "Run time." },
 }
 
 export function GeneralSection() {
@@ -177,7 +178,13 @@ function SettingsForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-label={part === "general" ? "Workspace settings" : "Agent limits"}
+      aria-label={
+        part === "general"
+          ? "Workspace settings"
+          : part === "agents"
+            ? "Agent limits"
+            : "Run limits"
+      }
       className="flex flex-col gap-4"
     >
       {part === "general" ? (
@@ -207,23 +214,33 @@ function SettingsForm({
       ) : (
         <SettingsCard
           title="Limits"
-          hint="Applies to Observer and every saved agent here. Leave a field empty for no limit."
+          hint={
+            part === "agents"
+              ? "Applies to Observer and every saved agent here. Leave a field empty for no limit."
+              : "Applies to every run an agent takes here, whichever agent takes it. Leave the field empty for no limit."
+          }
         >
-          {field("dailySpend", "Spend a day", {
-            prefix: "$",
-            inputMode: "decimal",
-            placeholder: "No limit",
-            hint: dailySpendHint(workspace),
-          })}
-          {field("runSpend", "Spend a run", {
-            prefix: "$",
-            inputMode: "decimal",
-            placeholder: "No limit",
-          })}
-          {field("modelCalls", "Model calls an investigation may grow to", {
-            inputMode: "numeric",
-            placeholder: "Default",
-          })}
+          {part === "agents"
+            ? field("dailySpend", "Spend a day", {
+                prefix: "$",
+                inputMode: "decimal",
+                placeholder: "No limit",
+                hint: dailySpendHint(workspace),
+              })
+            : null}
+          {part === "agents"
+            ? field("runSpend", "Spend a run", {
+                prefix: "$",
+                inputMode: "decimal",
+                placeholder: "No limit",
+              })
+            : null}
+          {part === "agents"
+            ? field("modelCalls", "Model calls an investigation may grow to", {
+                inputMode: "numeric",
+                placeholder: "Default",
+              })
+            : null}
           {field("runTimeout", "Run time limit", {
             suffix: "minutes",
             inputMode: "numeric",

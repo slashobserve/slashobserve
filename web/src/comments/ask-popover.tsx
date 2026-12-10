@@ -46,12 +46,8 @@ import {
   spotLabel,
   spotTurnIds,
 } from "./ask-spot"
-import {
-  CanvasPopover,
-  keepsTyping,
-  panelTitleOf,
-  useBoxSized,
-} from "./canvas-composer"
+import { CanvasPopover, keepsTyping, panelTitleOf } from "./canvas-composer"
+import { useBoxSized } from "./canvas-box-grip"
 import {
   isAbout,
   ownerOf,

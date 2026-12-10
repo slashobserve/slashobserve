@@ -200,4 +200,23 @@ describe("NoAgentNote", () => {
     ).toBeVisible()
     expect(screen.getByText("SLASHOBSERVE_LLM_PROVIDER").tagName).toBe("CODE")
   })
+
+  it("says the built-in agent is off and links to connecting one, with no provider advice", async () => {
+    fakeApi({
+      "GET /me": fixture(componentSchemas.Me, {
+        ...editor,
+        builtin_agent: false,
+        studio: false,
+      }),
+    })
+    await renderSignedIn(<NoAgentNote />)
+    expect(await screen.findByText("The built-in agent is off.")).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Connect an agent" })
+    ).toHaveAttribute("href", "/agents?connect=1")
+    expect(screen.queryByText("SLASHOBSERVE_LLM_PROVIDER")).toBeNull()
+    expect(
+      screen.queryByText("No model is connected to this server.")
+    ).toBeNull()
+  })
 })

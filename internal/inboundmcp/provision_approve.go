@@ -93,7 +93,7 @@ func (s *Service) approveListedOf(ctx context.Context, e config.MCPSource) error
 	var approvedNames []string
 	var skipped []skippedTool
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		source, err := q.LockMCPSource(ctx, e.UID)
+		source, err := lockSource(ctx, q, e.UID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

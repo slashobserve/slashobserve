@@ -14,8 +14,8 @@ SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 SELECT count(*) FROM datasources WHERE kind = 'query';
 
 -- name: InsertDatasource :one
-INSERT INTO datasources (id, uid, type, name, audience, config, secrets, secret_names, created_by)
-VALUES (@id, @uid, @type, @name, @audience, @config, @secrets, @secret_names, @created_by)
+INSERT INTO datasources (id, uid, kind, type, name, audience, config, secrets, secret_names, created_by)
+VALUES (@id, @uid, 'query', @type, @name, @audience, @config, @secrets, @secret_names, @created_by)
 RETURNING *;
 
 -- name: UpdateDatasource :one

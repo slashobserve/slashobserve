@@ -13,7 +13,7 @@ func (s *Service) Provision(ctx context.Context, entries []config.MCPSource) err
 		if err := lockCount(ctx, q); err != nil {
 			return err
 		}
-		rows, err := q.ListMCPSources(ctx, dbsqlc.ListMCPSourcesParams{})
+		rows, err := listSources(ctx, q, dbsqlc.ListMCPSourcesParams{})
 		if err != nil {
 			return err
 		}
@@ -21,11 +21,11 @@ func (s *Service) Provision(ctx context.Context, entries []config.MCPSource) err
 		for _, e := range entries {
 			wanted[e.UID] = true
 		}
-		stored := make(map[string]dbsqlc.McpSource, len(rows))
+		stored := make(map[string]sourceRow, len(rows))
 		count := len(rows)
 		for _, r := range rows {
-			if r.Provisioned && !wanted[r.Uid] {
-				if _, err := q.DeleteMCPSource(ctx, r.Uid); err != nil {
+			if r.Provisioned && !wanted[r.UID] {
+				if _, err := q.DeleteMCPSource(ctx, r.UID); err != nil {
 					return err
 				}
 				if err := recordDeleted(ctx, q, r); err != nil {
@@ -34,7 +34,7 @@ func (s *Service) Provision(ctx context.Context, entries []config.MCPSource) err
 				count--
 				continue
 			}
-			stored[r.Uid] = r
+			stored[r.UID] = r
 		}
 		for _, e := range entries {
 			created, err := s.provisionOne(ctx, q, e, stored[e.UID], count)
@@ -49,7 +49,7 @@ func (s *Service) Provision(ctx context.Context, entries []config.MCPSource) err
 	})
 }
 
-func (s *Service) provisionOne(ctx context.Context, q *dbsqlc.Queries, e config.MCPSource, row dbsqlc.McpSource, count int) (bool, error) {
+func (s *Service) provisionOne(ctx context.Context, q *dbsqlc.Queries, e config.MCPSource, row sourceRow, count int) (bool, error) {
 	in := Input{UID: e.UID, Name: e.Name, Description: e.Description, URL: e.URL, Audience: e.Audience, SecretHeader: e.SecretHeader, Secret: e.Secret.Reveal(), AllowPrivate: e.AllowPrivate}.normalized()
 	host, err := in.check()
 	if err != nil {
@@ -76,21 +76,21 @@ func (s *Service) provisionNew(ctx context.Context, q *dbsqlc.Queries, in Input,
 			return err
 		}
 	}
-	row, err := q.InsertMCPSource(ctx, params)
+	row, err := insertSource(ctx, q, params)
 	if err != nil {
 		return err
 	}
 	return recordCreated(ctx, q, row, host)
 }
 
-func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, in Input, host string, row dbsqlc.McpSource) error {
+func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, in Input, host string, row sourceRow) error {
 	current, _, err := s.open(ctx, row)
 	if err != nil {
 		return err
 	}
 	credentials := current.Reveal() != in.Secret || row.SecretHeader.String != in.SecretHeader
 	next := revision{host: host, credentials: credentials, params: dbsqlc.UpdateMCPSourceParams{
-		Uid: row.Uid, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Secret: row.Secret, Provisioned: true, AllowPrivate: in.AllowPrivate,
+		Uid: row.UID, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Secret: row.Secret, Provisioned: true, AllowPrivate: in.AllowPrivate,
 	}}
 	if credentials {
 		next.params.Secret = nil
@@ -104,20 +104,20 @@ func (s *Service) provisionExisting(ctx context.Context, q *dbsqlc.Queries, in I
 	if !credentials && sameEntry(in, row) {
 		return nil
 	}
-	next.params.ResetCheck = in.URL != row.Url || credentials || in.AllowPrivate != row.AllowPrivate
-	updated, err := q.UpdateMCPSource(ctx, next.params)
+	next.params.ResetCheck = in.URL != row.URL || credentials || in.AllowPrivate != row.AllowPrivate
+	updated, err := updateSource(ctx, q, next.params)
 	if err != nil {
 		return err
 	}
-	if in.URL != row.Url {
+	if in.URL != row.URL {
 		if err := q.DeleteMCPSourceTools(ctx, row.ID); err != nil {
 			return err
 		}
 	}
-	return recordUpdated(ctx, q, row, updated, next, hostOfURL(row.Url))
+	return recordUpdated(ctx, q, row, updated, next, hostOfURL(row.URL))
 }
 
-func sameEntry(in Input, row dbsqlc.McpSource) bool {
-	return in.Name == row.Name && in.Description == row.Description.String && in.URL == row.Url &&
+func sameEntry(in Input, row sourceRow) bool {
+	return in.Name == row.Name && in.Description == row.Description.String && in.URL == row.URL &&
 		string(in.Audience) == row.Audience && in.AllowPrivate == row.AllowPrivate && row.Provisioned
 }
