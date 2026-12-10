@@ -91,22 +91,19 @@ WHERE s.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('folder')::uuid IS NULL OR s.folder_id = sqlc.narg('folder')::uuid);
 
 -- name: RecordDashboardView :exec
-WITH day AS (
-  INSERT INTO dashboard_view_days (dashboard_id, user_id, day)
-  VALUES (@dashboard_id, @user_id, (now() AT TIME ZONE 'utc')::date)
-  ON CONFLICT DO NOTHING
-)
-INSERT INTO dashboard_views (user_id, dashboard_id, viewed_at)
-VALUES (@user_id, @dashboard_id, now())
-ON CONFLICT (user_id, dashboard_id) DO UPDATE SET viewed_at = EXCLUDED.viewed_at
-WHERE dashboard_views.viewed_at < now() - interval '10 minutes';
+INSERT INTO dashboard_views (dashboard_id, user_id, day, views, last_viewed_at)
+VALUES (@dashboard_id, @user_id, (now() AT TIME ZONE 'utc')::date, 1, now())
+ON CONFLICT (dashboard_id, user_id, day) DO UPDATE SET views = dashboard_views.views + 1, last_viewed_at = EXCLUDED.last_viewed_at
+WHERE dashboard_views.last_viewed_at < now() - interval '10 minutes';
 
 -- name: CountDashboardViews :one
-SELECT count(*)::integer FROM dashboard_view_days
+SELECT count(*)::integer FROM dashboard_views
 WHERE dashboard_id = @dashboard_id AND day >= @views_since::date;
 
 -- name: PruneDashboardViewDays :execrows
-DELETE FROM dashboard_view_days WHERE day < @kept_since::date;
+DELETE FROM dashboard_views v
+WHERE v.day < @kept_since::date
+  AND EXISTS (SELECT 1 FROM dashboard_views n WHERE n.dashboard_id = v.dashboard_id AND n.user_id = v.user_id AND n.day > v.day);
 
 -- name: HealthRepairTarget :one
 SELECT d.folder_id, d.latest_version, coalesce(h.version, 0)::integer AS checked_version, coalesce(h.issues, '[]'::jsonb)::jsonb AS issues,
