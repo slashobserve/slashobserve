@@ -571,7 +571,7 @@ func TestAListThatCannotBeReadIsAnInternalError(t *testing.T) {
 	}
 }
 
-func TestTheObserversRunsAndStatsCountOnlyPersonAndMentionRuns(t *testing.T) {
+func TestTheObserversStatsCountOnlyPersonAndMentionRunsAndItsListsLeaveOutOnlyAgentAndSystemRuns(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ada := f.user("ada", auth.RoleAdmin)
@@ -579,9 +579,9 @@ func TestTheObserversRunsAndStatsCountOnlyPersonAndMentionRuns(t *testing.T) {
 	ci := f.serviceAccount("ci", true)
 	person := f.run(run{by: ada, state: "queued", cost: "0.5", prompt: "typed"})
 	mention := f.run(run{by: ada, state: "queued", origin: "mention", prompt: "mentioned"})
-	f.run(run{by: ada, state: "queued", origin: "agent", saved: saved, prompt: "scheduled"})
+	scheduled := f.run(run{by: ada, state: "queued", origin: "agent", saved: saved, prompt: "scheduled"})
 	f.run(run{by: ada, state: "queued", origin: "system", prompt: "repair"})
-	f.run(run{by: ada, state: "queued", origin: "a2a", prompt: "remote"})
+	remote := f.run(run{by: ada, state: "queued", origin: "a2a", prompt: "remote"})
 	onAccount := f.run(run{by: ada, state: "queued", origin: "person", assigned: "service_account", agentID: ci})
 	f.run(run{by: ada, state: "queued", origin: "system", assigned: "service_account", agentID: ci})
 	h := router(f.d, ada, Observe{})
@@ -598,8 +598,8 @@ func TestTheObserversRunsAndStatsCountOnlyPersonAndMentionRuns(t *testing.T) {
 	for _, it := range list.Items {
 		ids[it.ID] = true
 	}
-	if len(list.Items) != 2 || !ids[person] || !ids[mention] {
-		t.Errorf("the Observer's runs = %s, want the person and the mention run", js(list))
+	if len(list.Items) != 3 || !ids[person] || !ids[mention] || !ids[remote] {
+		t.Errorf("the Observer's runs = %s, want the person, mention and a2a runs and not the saved agent's or the system's", js(list))
 	}
 
 	var onCI runPageJSON
@@ -610,11 +610,11 @@ func TestTheObserversRunsAndStatsCountOnlyPersonAndMentionRuns(t *testing.T) {
 
 	var working workingPageJSON
 	get(t, h, "/api/v1/agents/working", &working)
-	seen := map[string]bool{}
+	seen := map[string]workingRunJSON{}
 	for _, it := range working.Items {
-		seen[it.ID] = true
+		seen[it.ID] = it
 	}
-	if len(working.Items) != 3 || !seen[person] || !seen[mention] || !seen[onAccount] {
-		t.Errorf("working = %s, want the person, mention and service account runs", js(working))
+	if len(working.Items) != 5 || seen[person].Origin != "person" || seen[mention].Origin != "mention" || seen[remote].Origin != "a2a" || seen[onAccount].ID == "" || seen[scheduled].Origin != "agent" {
+		t.Errorf("working = %s, want every run but the system ones, each with its origin", js(working))
 	}
 }
