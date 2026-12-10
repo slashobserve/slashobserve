@@ -302,15 +302,16 @@ observe doctor
 The output has one row per check:
 
 ```text
-CHECK       STATUS  DETAIL
-server      ok      https://observe.example.com is ready
-key         ok      ci-deploy (service_account)
-role        ok      editor
-version     ok      CLI 0.2.0, server 0.2.0
-datasource  ok      prom (prometheus)
-datasource  fail    logs (loki): The datasource is not answering (The server could not connect to the datasource's address)
-model       ok      anthropic claude-haiku-5-5, effort low
-schema      ok      every row is in its final table and every stored secret opens
+CHECK          STATUS  DETAIL
+server         ok      https://observe.example.com is ready
+key            ok      ci-deploy (service_account)
+role           ok      editor
+version        ok      CLI 0.2.0, server 0.2.0
+datasource     ok      prom (prometheus)
+datasource     fail    logs (loki): The datasource is not answering (The server could not connect to the datasource's address)
+builtin_agent  ok      on
+model          ok      anthropic claude-haiku-5-5, effort low
+schema         ok      every row is in its final table and every stored secret opens
 ```
 
 `doctor` exits 1 when any check fails and 0 otherwise, since a warning never fails it.
@@ -333,7 +334,11 @@ Details of the checks:
 - `version` warns when the CLI and the server are different releases.
   A local build such as `dev` never warns.
 - `datasource` is one row per datasource with its health, and a warning when there are none.
+- `builtin_agent` says `on`, or `off` when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+  It never fails.
+  An older server that does not report it counts as `on`.
 - `model` fails when the server has no model configured, because prompts cannot run.
+  With the built-in agent off it is `skip`.
   Otherwise it names the provider, the default model and its effort, and the other models `--model` takes, if any.
   `observe models` lists them with the efforts each takes.
 
