@@ -69,35 +69,33 @@ SELECT id, key_ciphertext FROM model_providers WHERE key_ciphertext IS NOT NULL 
 -- name: ResealModelProviderKey :exec
 UPDATE model_providers SET key_ciphertext = @key_ciphertext WHERE id = @id;
 
--- name: ListModelProviderLists :many
-SELECT * FROM model_provider_lists;
+-- name: SaveFetchedModels :execrows
+UPDATE model_providers
+SET listed_models = @models, listed_at = @fetched_at, list_failure = NULL
+WHERE uid = @uid;
 
--- name: SaveFetchedModels :exec
-INSERT INTO model_provider_lists (provider, models, fetched_at, failure)
-VALUES (@provider, @models, @fetched_at, NULL)
-ON CONFLICT (workspace_id, provider) DO UPDATE
-SET models = EXCLUDED.models, fetched_at = EXCLUDED.fetched_at, failure = NULL, updated_at = now();
+-- name: SaveModelListFailure :execrows
+UPDATE model_providers SET list_failure = @failure WHERE uid = @uid;
 
--- name: SaveModelListFailure :exec
-INSERT INTO model_provider_lists (provider, failure)
-VALUES (@provider, @failure)
-ON CONFLICT (workspace_id, provider) DO UPDATE
-SET failure = EXCLUDED.failure, updated_at = now();
-
--- name: SaveHiddenModels :exec
-INSERT INTO model_provider_lists (provider, hidden)
-VALUES (@provider, @hidden)
-ON CONFLICT (workspace_id, provider) DO UPDATE
-SET hidden = EXCLUDED.hidden, updated_at = now();
-
--- name: DeleteModelProviderList :exec
-DELETE FROM model_provider_lists WHERE provider = @provider;
+-- name: SaveHiddenModels :execrows
+UPDATE model_providers SET hidden_models = @hidden WHERE uid = @uid;
 
 -- name: LockModelProviderForList :one
 SELECT base_url, key_ciphertext FROM model_providers WHERE uid = @uid FOR SHARE;
 
--- name: GetModelProviderListForUpdate :one
-SELECT * FROM model_provider_lists WHERE provider = @provider FOR UPDATE;
+-- name: GetModelProviderByUIDForUpdate :one
+SELECT * FROM model_providers WHERE uid = @uid FOR UPDATE;
 
 -- name: ClearModelList :exec
-UPDATE model_provider_lists SET models = '[]'::jsonb, fetched_at = NULL, failure = NULL, updated_at = now() WHERE provider = @provider;
+UPDATE model_providers SET listed_models = '[]'::jsonb, listed_at = NULL, list_failure = NULL WHERE uid = @uid;
+
+-- name: LockEnvironmentModelList :exec
+SELECT pg_advisory_xact_lock(hashtextextended('model_list:environment:' || current_setting('slashobserve.workspace_id'), 0));
+
+-- name: GetEnvironmentModelList :one
+SELECT value FROM workspace_settings WHERE key = @key::text;
+
+-- name: SaveEnvironmentModelList :exec
+INSERT INTO workspace_settings (workspace_id, key, value, source)
+VALUES (current_setting('slashobserve.workspace_id')::uuid, @key::text, @value::text, 'workspace')
+ON CONFLICT (workspace_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();

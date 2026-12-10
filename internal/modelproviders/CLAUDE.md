@@ -1,6 +1,7 @@
 # Model providers
 
-The one writer of `model_providers` and `model_provider_lists`: an Admin's extra model providers per workspace, and the model list fetched for each (for the environment provider under the key `environment`).
+The one writer of `model_providers`: an Admin's extra model providers per workspace, and the model list fetched for each, kept in the row's `listed_models`, `listed_at`, `list_failure` and `hidden_models`.
+The environment provider has no row, so its list lives in the `workspace_settings` row `model_list.environment`, read and written only through `modellists.LoadEnvironment` and `SaveEnvironment` under `LockEnvironment`; that key is internal (`config.InternalSettingPrefix`), so the settings list and API never show or change it and a new workspace does not copy it.
 The `SLASHOBSERVE_LLM_*` provider is never stored and stays every workspace's default.
 
 - Lists are fetched only through the `modellists` queue and the harness, never by the server.

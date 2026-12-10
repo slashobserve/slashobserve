@@ -252,7 +252,7 @@ func TestAProviderKeyNeverLeavesTheServer(t *testing.T) {
 	e.do(http.MethodPost, "/refresh", "")
 	e.do(http.MethodPatch, "/"+id, `{"api_key":"`+leakyKey+`-last"}`)
 	lister.echoKey = false
-	stored := e.oneID(`SELECT coalesce(string_agg(models::text || coalesce(failure, '') || array_to_string(hidden, ','), ' '), '') FROM model_provider_lists`)
+	stored := e.oneID(`SELECT coalesce((SELECT string_agg(listed_models::text || coalesce(list_failure, '') || array_to_string(hidden_models, ','), ' ') FROM model_providers), '') || coalesce((SELECT string_agg(value, ' ') FROM workspace_settings WHERE key = 'model_list.environment'), '')`)
 	e.do(http.MethodDelete, "/"+id, "")
 
 	rotated, again, last := leakyKey+"-rotated", leakyKey+"-again", leakyKey+"-last"
