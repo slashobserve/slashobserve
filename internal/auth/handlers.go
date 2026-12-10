@@ -442,9 +442,15 @@ func (s *Service) session(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"authenticated": true, "principal": p})
 }
 
+type meResponse struct {
+	Principal
+	BuiltinAgent bool `json:"builtin_agent"`
+	Studio       bool `json:"studio"`
+}
+
 func (s *Service) me(c *gin.Context) {
 	p, _ := FromContext(c.Request.Context())
-	c.JSON(http.StatusOK, p)
+	c.JSON(http.StatusOK, meResponse{Principal: p, BuiltinAgent: s.cfg.BuiltinAgent, Studio: s.cfg.BuiltinAgent})
 }
 
 func (s *Service) setCookie(c *gin.Context, name, value string, maxAge int) {

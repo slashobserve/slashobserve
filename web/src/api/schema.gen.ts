@@ -75,7 +75,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return the authenticated caller. */
+        /**
+         * Return the authenticated caller and what this server offers.
+         * @description `builtin_agent` and `studio` are false when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -5882,6 +5885,21 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
             install_admin?: boolean;
+        };
+        Me: {
+            /** @enum {string} */
+            kind: "user" | "service_account";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email?: string;
+            role: components["schemas"]["Role"];
+            /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
+            install_admin?: boolean;
+            /** @description False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`; the built-in agent, its models and its providers are then not available, and clients hide them. */
+            builtin_agent: boolean;
+            /** @description False when Agent Studio is not available on this server; clients hide it. Today it follows `builtin_agent`. */
+            studio: boolean;
         };
         MemberWorkspaces: {
             workspaces: components["schemas"]["MemberWorkspace"][];
@@ -12340,7 +12358,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Principal"];
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             401: components["responses"]["Unauthorized"];
