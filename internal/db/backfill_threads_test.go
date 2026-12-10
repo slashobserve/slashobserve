@@ -22,6 +22,9 @@ INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, aut
 INSERT INTO chat_queued_turns (chat_id, prompt, kind, client_id, requested_by_name, origin, workspace_id, created_at, updated_at, due_at) VALUES
     ('eef1842d-12ca-41d9-b087-4c1d55c2b7e9', 'And in eu-west?', 'investigate', '9c000000-0000-4000-8000-000000000001', 'Ada', 'web', '00000000-0000-0000-0000-000000000001', '2026-12-09T22:10:00Z', '2026-12-09T22:10:00Z', '2026-12-09T22:11:00Z');
 UPDATE agent_requests SET comment_id = 'e2f57687-b3be-443d-a5b6-a0caea87ca4b', chat_id = NULL WHERE id = 'a0000000-0000-4000-8000-000000000003';
+INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
+    'id', 'a0000000-0000-4000-8000-000000000004', 'investigation', true, 'prompt', 'Investigate the checkout errors'))).*
+FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7';
 INSERT INTO thread_reads (user_id, thread_id, read_at, workspace_id) VALUES ('495d5279-a4d0-4baa-abaa-b42f15e89e91', '633da596-86b7-4b2a-8b84-eefff4cf4a92', '2026-12-09T22:30:00Z', '00000000-0000-0000-0000-000000000001')`
 )
 
@@ -47,9 +50,9 @@ func TestEveryTurnThreadAndQueuedTurnBecomesAMessage(t *testing.T) {
 		{"a mention or comment run starts from its thread message", `SELECT string_agg(id || '=' || coalesce(message_id::text, '-'), ',' ORDER BY id) FROM runs WHERE id IN ('9613729f-0b77-4eca-81b7-3863335b1139', 'a0000000-0000-4000-8000-000000000003', 'b0161a08-7d31-418b-889e-36bd2e0d8d55')`, "9613729f-0b77-4eca-81b7-3863335b1139=633da596-86b7-4b2a-8b84-eefff4cf4a92,a0000000-0000-4000-8000-000000000003=e2f57687-b3be-443d-a5b6-a0caea87ca4b,b0161a08-7d31-418b-889e-36bd2e0d8d55=11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa"},
 		{"a run answers in its message's conversation", `SELECT bool_and(n.conversation_id = m.conversation_id)::text FROM runs n JOIN messages m ON m.id = n.message_id`, "true"},
 		{"every old thread id maps to its root or, for a page thread, its conversation", `SELECT count(*) FILTER (WHERE mp.thread_id IS NULL) || '/' || count(*) || '/' || string_agg(CASE WHEN mp.message_id IS NULL THEN t.id::text END, ',') FROM threads t LEFT JOIN thread_id_map mp ON mp.thread_id = t.id`, "0/8/b8426432-b895-49a1-9d6a-1ea5512f5c14"},
-		{"every chat turn is a message by its requester with its prompt", `SELECT count(*) FILTER (WHERE m.id IS NULL OR m.body <> r.prompt OR m.author_kind <> r.requested_by_kind OR m.author_id <> r.requested_by_id OR m.created_at <> r.created_at
-    OR m.thread_id IS NOT NULL OR m.kind <> 'message' OR m.conversation_id <> r.chat_id) || '/' || count(*) FROM agent_requests r JOIN runs n USING (id) LEFT JOIN messages m ON m.id = n.message_id WHERE r.chat_id IS NOT NULL`, "0/5"},
-		{"a turn other than an ask answers in a thread under its message", `SELECT string_agg(n.id::text, ',' ORDER BY n.id) FROM runs n JOIN messages m ON m.run_id = n.id AND m.kind = 'run' AND m.thread_id = n.message_id`, "09d66d9c-5bd6-44e4-8485-60be18e1864f,b0161a08-7d31-418b-889e-36bd2e0d8d55,e4659762-4915-41e1-ab02-3abda9a838d8"},
+		{"every chat turn not woken by a saved agent is a message by its requester with its prompt", `SELECT count(*) FILTER (WHERE m.id IS NULL OR m.body <> r.prompt OR m.author_kind <> r.requested_by_kind OR m.author_id <> r.requested_by_id OR m.created_at <> r.created_at
+    OR m.thread_id IS NOT NULL OR m.kind <> 'message' OR m.conversation_id <> r.chat_id) || '/' || count(*) FROM agent_requests r JOIN runs n USING (id) LEFT JOIN messages m ON m.id = n.message_id WHERE r.chat_id IS NOT NULL AND r.scope IS NULL`, "0/3"},
+		{"a turn other than an ask answers in a thread under its message", `SELECT string_agg(n.id::text, ',' ORDER BY n.id) FROM runs n JOIN messages m ON m.run_id = n.id AND m.kind = 'run' AND m.thread_id = n.message_id`, "a0000000-0000-4000-8000-000000000004,b0161a08-7d31-418b-889e-36bd2e0d8d55"},
 		{"a queued turn is a queued message by the chat's owner", `SELECT m.state || '/' || m.body || '/' || (m.refs->>'run_kind') || '/' || m.author_id || '/' || (m.due_at = q.due_at AND m.client_id = q.client_id::text AND m.conversation_id = q.chat_id)::text
     FROM messages m JOIN chat_queued_turns q ON q.client_id::text = m.client_id WHERE m.state = 'queued'`, "queued/And in eu-west?/investigate/e3c85218-b35f-43a4-9e67-ec2baf17d4c4/true"},
 		{"thread reads are reads of the root or the page thread's conversation", `SELECT string_agg(r.thread_id || '=' || p.target_kind, ',' ORDER BY r.thread_id) FROM thread_reads r JOIN thread_id_map mp ON mp.thread_id = r.thread_id
