@@ -333,7 +333,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 		if inUse {
 			return &InUseError{Label: row.Label}
 		}
-		if err := deleteProvider(ctx, q, row); err != nil {
+		if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
 			return err
 		}
 		removed = row
@@ -345,13 +345,6 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	s.releaseHost(ctx, by, removed.BaseUrl.String)
 	s.logger.InfoContext(ctx, "model provider removed", slog.String("actor_id", by.ID), slog.String("uid", removed.Uid))
 	return nil
-}
-
-func deleteProvider(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ModelProvider) error {
-	if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
-		return err
-	}
-	return q.DeleteModelProviderList(ctx, row.Uid)
 }
 
 func (s *Service) replacementKey(ctx context.Context, id pgtype.UUID, kind string, key *string) ([]byte, error) {

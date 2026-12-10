@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -84,6 +85,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/runsession"
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/scheduler"
+	"github.com/slashobserve/slashobserve/internal/schemacheck"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
@@ -370,6 +372,9 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 	if err := resealStoredSecrets(ctx, keyring, served, logger); err != nil {
 		return workspaceFiles{}, err
 	}
+	if err := verifyDatasourceSecrets(ctx, keyring, served); err != nil {
+		return workspaceFiles{}, err
+	}
 	if err := authService.ReconcileRoles(ctx); err != nil {
 		return workspaceFiles{}, withheld("role_reconcile_failed", err)
 	}
@@ -467,7 +472,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	context.AfterFunc(ctx, stop)
 
 	connectCtx, cancelConnect := context.WithTimeout(ctx, connectTimeout)
-	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers), MigrationSets: set.Migrations}, logger)
+	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers), MigrationSets: set.Migrations, BackfillCheckWarns: cfg.BackfillCheckWarns}, logger)
 	cancelConnect()
 	if err != nil {
 		return databaseExit(cfg, err)
@@ -816,6 +821,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			grafanaconn.NewHandler(grafanaService, linkBase),
 			webhooks.NewHandler(webhooksService, logger),
 			secretkeys.NewHandler(keyring, logger),
+			schemacheck.NewHandler(schemacheck.New(database, keyring), logger),
 			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, Links: linkBase, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
@@ -1357,6 +1363,26 @@ func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, serve
 		if done.Unreadable > 0 {
 			logger.WarnContext(wctx, "stored secrets cannot be read with SLASHOBSERVE_SECRET_KEY and were left as they are", slog.Int("count", done.Unreadable))
 		}
+	}
+	return nil
+}
+
+const unreadableListed = 5
+
+func verifyDatasourceSecrets(ctx context.Context, keyring *secretkeys.Keyring, served *workspace.Served) error {
+	for _, w := range served.All() {
+		unreadable, err := keyring.UnreadableDatasourceSecrets(workspace.With(ctx, w))
+		if err != nil {
+			return withheld("secret_keys_failed", err)
+		}
+		if len(unreadable) == 0 {
+			continue
+		}
+		listed := make([]string, 0, unreadableListed)
+		for _, u := range unreadable[:min(len(unreadable), unreadableListed)] {
+			listed = append(listed, u.String())
+		}
+		return described("sealed_secrets_unreadable", fmt.Errorf("workspace %s holds %d datasource secrets that SLASHOBSERVE_SECRET_KEY cannot open, such as %s; start with the key the install was sealed with", w.ID, len(unreadable), strings.Join(listed, ", ")))
 	}
 	return nil
 }

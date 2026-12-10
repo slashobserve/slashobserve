@@ -14,7 +14,7 @@ const (
 	directUnlockTimeout = 5 * time.Second
 )
 
-func openDirect(ctx context.Context, pool *pgxpool.Pool, directURL string) (*pgxpool.Pool, error) {
+func openDirect(ctx context.Context, pool *pgxpool.Pool, directURL string, backfillCheckWarns bool) (*pgxpool.Pool, error) {
 	if directURL == "" {
 		return pool, nil
 	}
@@ -22,6 +22,7 @@ func openDirect(ctx context.Context, pool *pgxpool.Pool, directURL string) (*pgx
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDirectURL, err)
 	}
+	withBackfillCheck(cfg, backfillCheckWarns)
 	direct, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDirectURL, err)
