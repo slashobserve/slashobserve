@@ -126,7 +126,9 @@ CREATE FUNCTION schema_problems() RETURNS SETOF text
         SELECT q.workspace_id, 'queued chat turns without exactly one queued message carrying their client id'
         FROM chat_queued_turns q
         JOIN conversations v ON v.workspace_id = q.workspace_id AND v.id = q.chat_id
-        WHERE (SELECT count(*) FROM messages m WHERE m.workspace_id = q.workspace_id AND m.conversation_id = q.chat_id AND m.state = 'queued' AND m.client_id = q.client_id::text) <> 1
+        WHERE NOT (EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = q.workspace_id AND m.conversation_id = q.chat_id AND m.state <> 'queued' AND m.client_id = q.client_id::text)
+            OR EXISTS (SELECT 1 FROM agent_requests r WHERE r.workspace_id = q.workspace_id AND r.chat_id = q.chat_id AND r.client_id = q.client_id))
+          AND (SELECT count(*) FROM messages m WHERE m.workspace_id = q.workspace_id AND m.conversation_id = q.chat_id AND m.state = 'queued' AND m.client_id = q.client_id::text) <> 1
         UNION ALL
         SELECT n.workspace_id, 'saved agent runs outside their agent conversation or not started from a top-level wake or system message'
         FROM runs n
@@ -243,7 +245,10 @@ CREATE FUNCTION schema_problems() RETURNS SETOF text
     UNION ALL
     SELECT format('workspace %s holds %s access requests with no decision that are no longer open', workspace_id, count(*))
     FROM access_requests r
-    WHERE (dashboard_id IS NOT NULL OR observation_id IS NOT NULL) AND decision IS NULL AND NOT access_request_open(r)
+    WHERE (dashboard_id IS NOT NULL OR observation_id IS NOT NULL) AND decision IS NULL
+      AND NOT (r.granted_at IS NULL
+           AND r.created_at >= COALESCE((SELECT tstamp FROM slashobserve_migrations WHERE version_id = 65 AND is_applied ORDER BY id DESC LIMIT 1), now()) - interval '30 days'
+           AND NOT EXISTS (SELECT 1 FROM inbox_item_states s WHERE s.seq = r.activity_seq AND s.done AND s.user_id = ANY(r.granters)))
     GROUP BY workspace_id
     UNION ALL
     SELECT format('workspace %s holds %s dashboard_views rows without day, views or last_viewed_at', workspace_id, count(*))
@@ -301,6 +306,13 @@ CREATE FUNCTION schema_notes() RETURNS SETOF text
     FROM runs
     WHERE failure_code = 'interrupted_by_upgrade'
     HAVING count(*) > 0
+    UNION ALL
+    SELECT format('%s queued turns that had already started were left out', count(*))
+    FROM chat_queued_turns q
+    JOIN conversations v ON v.workspace_id = q.workspace_id AND v.id = q.chat_id
+    WHERE (EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = q.workspace_id AND m.conversation_id = q.chat_id AND m.state <> 'queued' AND m.client_id = q.client_id::text)
+          OR EXISTS (SELECT 1 FROM agent_requests r WHERE r.workspace_id = q.workspace_id AND r.chat_id = q.chat_id AND r.client_id = q.client_id))
+    HAVING count(*) > 0
 $$;
 -- +goose StatementEnd
 
@@ -310,9 +322,14 @@ DECLARE
     problems text;
 BEGIN
     SELECT string_agg(problem, '; ' ORDER BY problem) INTO problems FROM schema_problems() AS problem;
-    IF problems IS NOT NULL THEN
+    IF problems IS NULL THEN
+        RETURN;
+    END IF;
+    -- Servers of the previous release still write the old tables, so a database that ran the backfill some time ago only warns.
+    IF EXISTS (SELECT 1 FROM slashobserve_migrations WHERE version_id = 61 AND is_applied AND tstamp > now() - interval '1 hour') THEN
         RAISE EXCEPTION 'the v0.1.8 backfill left rows behind, so the upgrade stops: %', problems;
     END IF;
+    RAISE WARNING 'the v0.1.8 backfill ran earlier and the tables now differ: %', problems;
 END
 $$;
 -- +goose StatementEnd

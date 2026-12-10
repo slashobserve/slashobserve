@@ -3,6 +3,7 @@ package db_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -293,5 +294,66 @@ func TestAnInstallWithNothingSkippedHasNoNotes(t *testing.T) {
 	raw := dbtest.New(t)
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM schema_notes()`); n != 0 {
 		t.Errorf("%d notes on an empty install", n)
+	}
+}
+
+func TestAnInstallThatBackfilledEarlierOnlyWarnsAboutRowsItsWritersAddedSince(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, beforeVerification); err != nil {
+		t.Fatal(err)
+	}
+	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
+	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
+	if _, err := d.Migrate(t.Context()); err == nil || !strings.Contains(err.Error(), "person_state star rows and dashboard_stars differ") {
+		t.Fatalf("migrating on the day the backfill ran = %v, want the upgrade to stop on the star", err)
+	}
+
+	raw.Exec(t, `UPDATE slashobserve_migrations SET tstamp = now() - interval '2 hours' WHERE version_id = 61`)
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating over a star added after the backfill ran earlier: %v", err)
+	}
+	if got := schemaProblems(t, raw); !strings.Contains(got, "person_state star rows and dashboard_stars differ") {
+		t.Errorf("the check no longer names the star after the warning:\n%s", got)
+	}
+}
+
+func TestARequestThatAgesOutAfterTheBackfillDoesNotStopTheUpgrade(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, beforeVerification-6); err != nil {
+		t.Fatal(err)
+	}
+	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
+	execWithoutKeys(t, raw, map[string][]any{
+		`INSERT INTO access_requests (id, workspace_id, dashboard_id, requester_kind, requester_id, requester_name, granters, created_at) VALUES (gen_random_uuid(), $1, $2, 'user', $3, 'Ada', '{}', now() - interval '30 days' + interval '3 seconds')`: {ws, dash, user},
+	})
+	if err := db.MigrateTo(t.Context(), d, beforeVerification); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM access_requests WHERE decision IS NULL`); got != 1 {
+		t.Fatalf("%d requests were left open by the backfill, want the 1 that had 3 seconds left", got)
+	}
+	time.Sleep(4 * time.Second)
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating after the request aged past 30 days: %v", err)
+	}
+}
+
+func TestAQueuedTurnThatHadAlreadyStartedIsCountedNotFailed(t *testing.T) {
+	t.Parallel()
+	started := `UPDATE agent_requests SET client_id = '9c000000-0000-4000-8000-0000000000aa' WHERE id = 'eef1842d-12ca-41d9-b087-4c1d55c2b7e9';
+INSERT INTO chat_queued_turns (chat_id, prompt, kind, client_id, requested_by_name, origin, workspace_id) VALUES
+    ('eef1842d-12ca-41d9-b087-4c1d55c2b7e9', 'Already started', 'ask', '9c000000-0000-4000-8000-0000000000aa', 'Ada', 'web', '00000000-0000-0000-0000-000000000001')`
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, started)
+	if got := schemaProblems(t, raw); got != "" {
+		t.Errorf("a queued turn that had started is a problem:\n%s", got)
+	}
+	notes := rawScalar[string](t, raw, `SELECT COALESCE(string_agg(n, E'\n'), '') FROM schema_notes() n`)
+	if !strings.Contains(notes, "1 queued turns that had already started") {
+		t.Errorf("the notes lack the started queued turn:\n%s", notes)
 	}
 }
