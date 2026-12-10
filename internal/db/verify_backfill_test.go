@@ -12,7 +12,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const beforeVerification = 70
+const beforeVerification = 71
 
 func TestTheUpgradeStopsWithTheProblemsWhenTheBackfillLeftARowBehind(t *testing.T) {
 	t.Parallel()
@@ -323,7 +323,7 @@ func TestARequestThatAgesOutAfterTheBackfillDoesNotStopTheUpgrade(t *testing.T) 
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, beforeVerification-6); err != nil {
+	if err := db.MigrateTo(t.Context(), d, beforePersonStateBackfill); err != nil {
 		t.Fatal(err)
 	}
 	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
