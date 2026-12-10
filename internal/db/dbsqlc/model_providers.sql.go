@@ -304,22 +304,6 @@ func (q *Queries) LockEnvironmentModelList(ctx context.Context) error {
 	return err
 }
 
-const lockModelProviderForList = `-- name: LockModelProviderForList :one
-SELECT base_url, key_ciphertext FROM model_providers WHERE uid = $1 FOR SHARE
-`
-
-type LockModelProviderForListRow struct {
-	BaseUrl       pgtype.Text
-	KeyCiphertext []byte
-}
-
-func (q *Queries) LockModelProviderForList(ctx context.Context, uid string) (LockModelProviderForListRow, error) {
-	row := q.db.QueryRow(ctx, lockModelProviderForList, uid)
-	var i LockModelProviderForListRow
-	err := row.Scan(&i.BaseUrl, &i.KeyCiphertext)
-	return i, err
-}
-
 const lockModelProviders = `-- name: LockModelProviders :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `

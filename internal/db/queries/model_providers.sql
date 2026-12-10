@@ -80,9 +80,6 @@ UPDATE model_providers SET list_failure = @failure WHERE uid = @uid;
 -- name: SaveHiddenModels :execrows
 UPDATE model_providers SET hidden_models = @hidden WHERE uid = @uid;
 
--- name: LockModelProviderForList :one
-SELECT base_url, key_ciphertext FROM model_providers WHERE uid = @uid FOR SHARE;
-
 -- name: GetModelProviderByUIDForUpdate :one
 SELECT * FROM model_providers WHERE uid = @uid FOR UPDATE;
 

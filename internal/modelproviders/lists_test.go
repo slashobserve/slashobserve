@@ -778,3 +778,34 @@ func TestTheRefreshLoopRetriesAfterATimeoutAndStopsOnceItWorks(t *testing.T) {
 		t.Errorf("%d more attempts after a good answer", after-settled)
 	}
 }
+
+func TestTwoRefreshesSavingOneProvidersListAtOnceNeitherAbort(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	row, err := e.svc.db.Queries().GetModelProviderByUID(e.ctx(), uidOf(e, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := e.svc.recordTarget(e.ctx(), row)
+	models := []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	errs := make(chan error, 64)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 8 {
+				if err := e.svc.saveList(e.ctx(), target, models, ""); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("a concurrent save failed: %v", err)
+	}
+	if list, err := e.svc.listFor(e.ctx(), row.Uid); err != nil || len(list.Models) != 1 {
+		t.Errorf("the saved list is %+v, %v", list, err)
+	}
+}

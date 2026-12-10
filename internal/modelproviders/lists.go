@@ -168,12 +168,15 @@ func (s *Service) saveList(ctx context.Context, t listTarget, models []listing.M
 		if t.row == nil {
 			return s.saveEnvironmentList(ctx, q, t, models, failure)
 		}
-		if !stillAsFetched(ctx, q, *t.row) {
+		current, err := q.GetModelProviderByUIDForUpdate(ctx, t.key)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		current, err := q.GetModelProviderByUIDForUpdate(ctx, t.key)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil {
 			return err
+		}
+		if !sameEndpoint(current, *t.row) {
+			return nil
 		}
 		if failure != "" {
 			_, err := q.SaveModelListFailure(ctx, dbsqlc.SaveModelListFailureParams{Uid: t.key, Failure: pgtype.Text{String: failure, Valid: true}})
@@ -215,9 +218,8 @@ func (s *Service) saveEnvironmentList(ctx context.Context, q *dbsqlc.Queries, t 
 	return saveEnvironmentList(ctx, q, stored)
 }
 
-func stillAsFetched(ctx context.Context, q *dbsqlc.Queries, fetched dbsqlc.ModelProvider) bool {
-	locked, err := q.LockModelProviderForList(ctx, fetched.Uid)
-	return err == nil && locked.BaseUrl == fetched.BaseUrl && bytes.Equal(locked.KeyCiphertext, fetched.KeyCiphertext)
+func sameEndpoint(locked, fetched dbsqlc.ModelProvider) bool {
+	return locked.BaseUrl == fetched.BaseUrl && bytes.Equal(locked.KeyCiphertext, fetched.KeyCiphertext)
 }
 
 func (s *Service) stillNamed(ctx context.Context, q *dbsqlc.Queries, t listTarget, before, fetched []listing.Model) ([]listing.Model, error) {
