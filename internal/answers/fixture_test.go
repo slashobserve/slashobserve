@@ -1,4 +1,4 @@
-package findings_test
+package answers_test
 
 import (
 	"context"
@@ -21,6 +21,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -28,7 +29,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logtest"
@@ -92,7 +92,7 @@ type world struct {
 	access  *folders.Access
 	dash    *dashboards.Service
 	obs     *observations.Service
-	svc     *findings.Service
+	svc     *answers.Service
 	logs    *logtest.Capture
 	api     *client
 	general pgtype.UUID
@@ -116,14 +116,14 @@ func newWorld(t *testing.T) *world {
 	w.dash = dashboards.New(d.DB, queryproxy.NewRunner(registry, slog.New(slog.DiscardHandler)), access, slog.New(slog.DiscardHandler))
 	w.obs = observations.New(d.DB, access, freezer{}, links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false), logger,
 		observations.WithOutputs(w.dash, annotations.New(d.DB, access)), observations.WithPlacement(w.dash.Placement()))
-	w.svc, err = findings.New(d.DB, access, w.dash, w.obs, logger)
+	w.svc, err = answers.New(d.DB, access, w.dash, w.obs, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.svc.ResolveExistingWith(search.New(d.DB, access, links.NewBase(&url.URL{Scheme: "https", Host: "observe.example.com"}, nil, false)))
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(func(api auth.Routes) {
-		findings.NewHandler(w.svc, func(_ context.Context, f findings.Finding) string {
+		answers.NewHandler(w.svc, func(_ context.Context, f answers.Answer) string {
 			if !f.Saved() {
 				return ""
 			}
@@ -216,7 +216,7 @@ func (w *world) observation(t *testing.T, by auth.Principal, folder pgtype.UUID,
 	return id(t, o.ID)
 }
 
-func (w *world) save(t *testing.T, by auth.Principal, in findings.SaveInput) findings.Finding {
+func (w *world) save(t *testing.T, by auth.Principal, in answers.SaveInput) answers.Answer {
 	t.Helper()
 	if in.Title == "" {
 		in.Title = "Checkout errors"
@@ -243,7 +243,7 @@ func evidence(t *testing.T, n int) []spec.Panel {
 	for i := range raw {
 		raw[i] = json.RawMessage(fmt.Sprintf(`{"type":"timeseries","title":"Errors %d","datasource":"prom","queries":[{"query":"vector(%d)"}]}`, i+1, i+1))
 	}
-	d, err := findings.EvidenceSpecWith("e", from, to, raw, nil)
+	d, err := answers.EvidenceSpecWith("e", from, to, raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

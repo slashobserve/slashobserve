@@ -22,6 +22,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
@@ -30,7 +31,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
@@ -92,16 +92,16 @@ func (freezer) Freeze(context.Context, auth.Principal, *spec.Dashboard, string, 
 	return observations.Frozen{Data: json.RawMessage(`{"frames":[]}`)}, nil
 }
 
-type answers struct {
-	findings *findings.Service
+type threadAnswers struct {
+	findings *answers.Service
 }
 
-func (a answers) RunAnswer(ctx context.Context, by auth.Principal, run pgtype.UUID) (conversations.Answer, bool, error) {
+func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgtype.UUID) (conversations.Answer, bool, error) {
 	f, found, err := a.findings.ForRequest(ctx, by, run)
 	if err != nil || !found {
 		return conversations.Answer{}, false, err
 	}
-	raw, err := json.Marshal(findings.JSONOf(f, ""))
+	raw, err := json.Marshal(answers.JSONOf(f, ""))
 	if err != nil {
 		return conversations.Answer{}, false, err
 	}
@@ -115,7 +115,7 @@ type world struct {
 	ann     *annotations.Service
 	obs     *observations.Service
 	props   *proposals.Service
-	answers *findings.Service
+	answers *answers.Service
 	svc     *conversations.Service
 	queue   *revisions.Service
 	asks    *conversations.Asks
@@ -150,7 +150,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 		observations.WithOutputs(w.dash, w.ann), observations.WithPlacement(w.dash.Placement()))
 	w.props = proposals.New(d.DB, access, w.dash, quiet)
 	w.dash.SetProposer(w.props.Propose)
-	if w.answers, err = findings.New(d.DB, access, w.dash, w.obs, quiet); err != nil {
+	if w.answers, err = answers.New(d.DB, access, w.dash, w.obs, quiet); err != nil {
 		t.Fatal(err)
 	}
 	w.svc = conversations.NewService(d.DB, access, w.dash, w.ann, w.obs, w.props)
@@ -170,7 +170,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 		_, err := w.svc.ReadMessage(ctx, by, messageID)
 		return err
 	})
-	w.svc.ReadAnswersWith(w.queue, answers{findings: w.answers})
+	w.svc.ReadAnswersWith(w.queue, threadAnswers{findings: w.answers})
 	w.asks = conversations.NewAsks(w.svc, w.queue, builtin)
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(conversations.NewThreads(w.svc, w.asks).Register)

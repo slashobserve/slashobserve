@@ -15,12 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -68,8 +68,8 @@ type ObservationJSON struct {
 
 type RunFindingJSON struct {
 	RunID string `json:"run_id"`
-	findings.StructuredJSON
-	Unverified []findings.Unverified `json:"unverified"`
+	answers.StructuredJSON
+	Unverified []answers.Unverified `json:"unverified"`
 }
 
 type BlockJSON struct {
@@ -183,7 +183,7 @@ func ObservationOf(o Observation, url string) ObservationJSON {
 		ChatRename:     o.ChatRename,
 	}
 	for _, f := range o.Findings {
-		body.Findings = append(body.Findings, RunFindingJSON{RunID: f.RunID, StructuredJSON: findings.StructuredJSONOf(f.Fields), Unverified: append([]findings.Unverified{}, f.Unverified...)})
+		body.Findings = append(body.Findings, RunFindingJSON{RunID: f.RunID, StructuredJSON: answers.StructuredJSONOf(f.Fields), Unverified: append([]answers.Unverified{}, f.Unverified...)})
 	}
 	if o.Blocks != nil {
 		blocks := make([]BlockJSON, len(o.Blocks))

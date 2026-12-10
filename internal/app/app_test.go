@@ -22,6 +22,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/conversations"
@@ -30,7 +31,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
@@ -264,8 +264,8 @@ func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 		got  error
 		want error
 	}{
-		{"no finding", saveAnswerError(findings.ErrNotFound), revisions.ErrNoAnswer},
-		{"not the requester", saveAnswerError(findings.ErrRequesterOnly), revisions.ErrNotRequester},
+		{"no finding", saveAnswerError(answers.ErrNotFound), revisions.ErrNoAnswer},
+		{"not the requester", saveAnswerError(answers.ErrRequesterOnly), revisions.ErrNotRequester},
 		{"already shared", shareAnswerError(conversations.ErrAlreadyShared), revisions.ErrAlreadyShared},
 		{"wrong thread", shareAnswerError(wrongThread), revisions.ErrShareThread},
 		{"wrong thread that is gone", shareAnswerError(&conversations.InvalidInputError{Code: conversations.CodeWrongThread, Cause: conversations.ErrNotFound}), revisions.ErrShareThread},
@@ -459,14 +459,14 @@ func TestOnlySavedFindingsHaveAURLAndNamesComeFromReadableDatasources(t *testing
 	served := workspace.NewServed()
 	served.Serve(payments, "payments")
 	inPayments := workspace.With(t.Context(), payments)
-	if got := savedFindingURL(links.NewBase(public, served, false))(inPayments, findings.Finding{ObservationID: "o1"}); got != "https://so.test/o/o1" {
+	if got := savedFindingURL(links.NewBase(public, served, false))(inPayments, answers.Answer{ObservationID: "o1"}); got != "https://so.test/o/o1" {
 		t.Errorf("saved in single mode = %q", got)
 	}
 	link := savedFindingURL(links.NewBase(public, served, true))
-	if got := link(inPayments, findings.Finding{ObservationID: "o1"}); got != "https://so.test/w/payments/o/o1" {
+	if got := link(inPayments, answers.Answer{ObservationID: "o1"}); got != "https://so.test/w/payments/o/o1" {
 		t.Errorf("saved in multi mode = %q", got)
 	}
-	if got := link(inPayments, findings.Finding{}); got != "" {
+	if got := link(inPayments, answers.Answer{}); got != "" {
 		t.Errorf("unsaved = %q", got)
 	}
 	reg, err := datasource.NewRegistry(slog.New(slog.DiscardHandler),

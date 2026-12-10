@@ -9,15 +9,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 )
 
 const findingSessionRequiredMessage = "the evidence data of a finding is for signed-in users; MCP clients and scripts use query_range"
 
 type FindingSpecs interface {
-	EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (findings.Evidence, error)
+	EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (answers.Evidence, error)
 }
 
 type FindingData struct {
@@ -34,7 +34,7 @@ func (d *FindingData) Register(api auth.Routes) {
 }
 
 func (d *FindingData) data(c *gin.Context) {
-	findings.MarkDeprecated(c)
+	answers.MarkDeprecated(c)
 	query, ok := d.h.readQuery(c)
 	if !ok {
 		return
@@ -65,18 +65,18 @@ func (d *FindingData) data(c *gin.Context) {
 	d.h.serveData(c, p, loadedVersion{dashboard: evidence.Dashboard}, panelID, nil)
 }
 
-func (d *FindingData) load(c *gin.Context, principal auth.Principal) (findings.Evidence, bool) {
+func (d *FindingData) load(c *gin.Context, principal auth.Principal) (answers.Evidence, bool) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c.Param("id"))
 	if !ok {
 		d.h.fail(c, invalidf("id must be a UUID"))
-		return findings.Evidence{}, false
+		return answers.Evidence{}, false
 	}
 	evidence, err := d.findings.EvidenceDashboard(ctx, principal, id)
 	switch {
 	case err == nil:
 		return evidence, true
-	case errors.Is(err, findings.ErrNotFound):
+	case errors.Is(err, answers.ErrNotFound):
 		abortError(c, http.StatusNotFound, string(queryproxy.CodeNotFound), "finding not found")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		d.h.fail(c, err)
@@ -84,5 +84,5 @@ func (d *FindingData) load(c *gin.Context, principal auth.Principal) (findings.E
 		d.h.logger.ErrorContext(ctx, "load finding evidence", failureAttrs(err)...)
 		d.h.fail(c, errInternal)
 	}
-	return findings.Evidence{}, false
+	return answers.Evidence{}, false
 }

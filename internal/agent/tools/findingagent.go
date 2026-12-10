@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/slashobserve/slashobserve/internal/findings"
+	"github.com/slashobserve/slashobserve/internal/answers"
 )
 
 const (
@@ -30,8 +30,8 @@ const (
 )
 
 var unverifiedKinds = []string{
-	findings.UnverifiedFigure, findings.UnverifiedComponent, findings.UnverifiedOnset, findings.UnverifiedFact,
-	findings.UnverifiedTraceID, findings.UnverifiedTrigger, findings.UnverifiedCandidate,
+	answers.UnverifiedFigure, answers.UnverifiedComponent, answers.UnverifiedOnset, answers.UnverifiedFact,
+	answers.UnverifiedTraceID, answers.UnverifiedTrigger, answers.UnverifiedCandidate,
 }
 
 type givenUnchecked struct {
@@ -40,21 +40,21 @@ type givenUnchecked struct {
 }
 
 type agentFinding struct {
-	Unverified   *[]findings.Unverified `json:"unverified"`
-	ReadsRefused *int                   `json:"reads_refused"`
-	Unchecked    *[]givenUnchecked      `json:"unchecked"`
+	Unverified   *[]answers.Unverified `json:"unverified"`
+	ReadsRefused *int                  `json:"reads_refused"`
+	Unchecked    *[]givenUnchecked     `json:"unchecked"`
 }
 
 type agentFindingFields struct {
 	given        bool
-	unverified   []findings.Unverified
+	unverified   []answers.Unverified
 	hasUnverify  bool
 	readsRefused *int
 	unchecked    *[]Unchecked
-	causes       []findings.CauseGiven
+	causes       []answers.CauseGiven
 }
 
-func agentFindingOf(in agentFinding, causes []findings.CauseInput, run Run) agentFindingFields {
+func agentFindingOf(in agentFinding, causes []answers.CauseInput, run Run) agentFindingFields {
 	if !run.BuiltIn {
 		return agentFindingFields{}
 	}
@@ -66,8 +66,8 @@ func agentFindingOf(in agentFinding, causes []findings.CauseInput, run Run) agen
 			if utf8.RuneCountInString(text) > maxUnverifiedRunes {
 				text = string([]rune(text)[:maxUnverifiedRunes])
 			}
-			if text != "" && slices.Contains(unverifiedKinds, item.Kind) && len(out.unverified) < findings.MaxUnverified {
-				out.unverified = append(out.unverified, findings.Unverified{Kind: item.Kind, Text: text})
+			if text != "" && slices.Contains(unverifiedKinds, item.Kind) && len(out.unverified) < answers.MaxUnverified {
+				out.unverified = append(out.unverified, answers.Unverified{Kind: item.Kind, Text: text})
 			}
 		}
 	}
@@ -100,13 +100,13 @@ func (f agentFindingFields) into(ctx context.Context) context.Context {
 	return ctx
 }
 
-func (f agentFindingFields) scoring(s *findings.Structured) ([]findings.Signals, []findings.GivenScore, bool) {
+func (f agentFindingFields) scoring(s *answers.Structured) ([]answers.Signals, []answers.GivenScore, bool) {
 	if !f.given || len(f.causes) == 0 {
 		return nil, nil, false
 	}
-	merged := make([]findings.Signals, len(s.Causes))
+	merged := make([]answers.Signals, len(s.Causes))
 	scored := false
-	given := make([]findings.GivenScore, len(s.Causes))
+	given := make([]answers.GivenScore, len(s.Causes))
 	for i := range s.Causes {
 		if i >= len(f.causes) {
 			break
@@ -116,7 +116,7 @@ func (f agentFindingFields) scoring(s *findings.Structured) ([]findings.Signals,
 			merged[i], scored = c.Signals.Signals(), true
 		}
 		if c.Score != nil {
-			given[i], scored = findings.GivenScore{Score: c.Score, Band: c.Band}, true
+			given[i], scored = answers.GivenScore{Score: c.Score, Band: c.Band}, true
 		}
 		if len(c.Queries) > 0 {
 			s.GiveQueries(i, c.Queries)

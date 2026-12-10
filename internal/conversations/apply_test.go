@@ -6,15 +6,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func (w *world) suggest(t *testing.T, by auth.Principal, board, run pgtype.UUID, change string) string {
 	t.Helper()
 	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
-	f, _, err := w.answers.Save(ctxAs(t, by), by, findings.SaveInput{AgentRequestID: run, AskDashboardID: board, Title: "Cache", Markdown: "Cold.", From: from, To: to, SuggestedChange: change})
+	f, _, err := w.answers.Save(ctxAs(t, by), by, answers.SaveInput{AgentRequestID: run, AskDashboardID: board, Title: "Cache", Markdown: "Cold.", From: from, To: to, SuggestedChange: change})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
-# Findings
+# Answers
 
-A finding is an adapter over an observation (see the root guide's product rules).
+An answer is an adapter over an observation (see the root guide's product rules).
 
 - A save in a run with an observation writes the conclusion through `observations.Service.WriteConclusion` in the finding's own transaction, so a failure leaves neither.
 - A save in a run without one is a chat-only answer: `observation_id` is NULL, and no observation or `finding.created` event exists.

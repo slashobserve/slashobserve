@@ -7,10 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -154,7 +154,7 @@ func TestAnAnsweredRunShowsItsAnswerToTheReadersTheRunReadShowsItTo(t *testing.T
 	board := w.dashboard(t, ed, w.general, "Checkout")
 	thread, run := w.asked(t, "ed", board, "@observe why")
 	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
-	if _, _, err := w.answers.Save(ctxAs(t, ed), ed, findings.SaveInput{AgentRequestID: run, AskDashboardID: board, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, SuggestedChange: "Add a cache panel"}); err != nil {
+	if _, _, err := w.answers.Save(ctxAs(t, ed), ed, answers.SaveInput{AgentRequestID: run, AskDashboardID: board, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, SuggestedChange: "Add a cache panel"}); err != nil {
 		t.Fatal(err)
 	}
 

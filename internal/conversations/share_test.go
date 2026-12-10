@@ -9,16 +9,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
 func evidenceOn(t *testing.T, datasource string) []spec.Panel {
 	t.Helper()
-	d, err := findings.EvidenceSpecWith("e", from, to, []json.RawMessage{json.RawMessage(`{"type":"timeseries","title":"Errors","datasource":"` + datasource + `","queries":[{"query":"vector(1)"}]}`)}, nil)
+	d, err := answers.EvidenceSpecWith("e", from, to, []json.RawMessage{json.RawMessage(`{"type":"timeseries","title":"Errors","datasource":"` + datasource + `","queries":[{"query":"vector(1)"}]}`)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,10 +36,10 @@ func (w *world) chatAsk(t *testing.T, by auth.Principal, dashboard, subject any)
 	return run
 }
 
-func (w *world) answered(t *testing.T, by auth.Principal, run pgtype.UUID, dashboard pgtype.UUID, evidence []spec.Panel) findings.Finding {
+func (w *world) answered(t *testing.T, by auth.Principal, run pgtype.UUID, dashboard pgtype.UUID, evidence []spec.Panel) answers.Answer {
 	t.Helper()
 	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
-	f, _, err := w.answers.Save(ctxAs(t, by), by, findings.SaveInput{AgentRequestID: run, AskDashboardID: dashboard, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, Evidence: evidence})
+	f, _, err := w.answers.Save(ctxAs(t, by), by, answers.SaveInput{AgentRequestID: run, AskDashboardID: dashboard, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, Evidence: evidence})
 	if err != nil {
 		t.Fatal(err)
 	}
