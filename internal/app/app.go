@@ -742,8 +742,8 @@ func Run(ctx context.Context, set extension.Set) error {
 		healthHandler.Wait()
 	}()
 
-	auditSeeder := auditfolder.New(database, dashboardsService, folderAccess, dashprovision.Principal, logger)
-	workspacesService.OnCreated(auditSeeder.Import)
+	auditSeeder := auditfolder.New(database, dashboardsService, folderAccess, served, dashprovision.Principal, logger)
+	workspacesService.OnCreated(auditSeeder.Seed)
 	stopAuditFolder := startInBackground(ctx, auditSeeder.Start)
 	defer stopAuditFolder()
 

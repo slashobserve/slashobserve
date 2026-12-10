@@ -2,6 +2,7 @@ package auditfolder
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"slices"
@@ -27,10 +28,11 @@ func TestMain(m *testing.M) {
 }
 
 type env struct {
-	t    *testing.T
-	d    *dbtest.Database
-	seed *Seeder
-	logs *logtest.Capture
+	t      *testing.T
+	d      *dbtest.Database
+	seed   *Seeder
+	served *workspace.Served
+	logs   *logtest.Capture
 }
 
 func newEnv(t *testing.T) env {
@@ -50,7 +52,8 @@ func newEnv(t *testing.T) env {
 	}
 	access := folders.NewAccess(d.DB)
 	dash := dashboards.New(d.DB, queryproxy.NewRunner(reg, logger), access, logger)
-	return env{t: t, d: d, seed: New(d.DB, dash, access, provision.Principal, logger), logs: logs}
+	served := workspace.NewServed(workspace.Default())
+	return env{t: t, d: d, seed: New(d.DB, dash, access, served, provision.Principal, logger), served: served, logs: logs}
 }
 
 func (e env) strings(query string, args ...any) []string {
@@ -212,15 +215,18 @@ func TestAPersonsDashboardWithAStartersTitleIsNeverTakenOver(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.mustSeed()
-	e.d.Exec(t, `UPDATE dashboards SET created_via = 'direct' WHERE title = 'Audit overview'`)
+	e.d.Exec(t, `INSERT INTO dashboards SELECT (jsonb_populate_record(NULL::dashboards, to_jsonb(d) || jsonb_build_object('id', 'f0000000-0000-0000-0000-000000000002', 'created_via', 'direct', 'folder_id', (SELECT id FROM folders WHERE general)))).* FROM dashboards d WHERE d.title = 'Audit overview'`)
 	starters, err := Starters()
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.seed.shipped = newRelease(starters)
 	e.mustSeed()
-	if got := e.strings(`SELECT 'Audit overview v' || latest_version FROM dashboards WHERE title = 'Audit overview'`); !slices.Equal(got, []string{"Audit overview v1"}) {
+	if got := e.strings(`SELECT 'Audit overview v' || latest_version FROM dashboards WHERE id = 'f0000000-0000-0000-0000-000000000002'`); !slices.Equal(got, []string{"Audit overview v1"}) {
 		t.Errorf("a person's dashboard became %v", got)
+	}
+	if got := e.strings(`SELECT 'Audit overview v' || latest_version FROM dashboards WHERE title = 'Audit overview' AND created_via = 'starter'`); !slices.Equal(got, []string{"Audit overview v2"}) {
+		t.Errorf("the starter is %v, want it updated beside the person's", got)
 	}
 }
 
@@ -256,15 +262,15 @@ func TestAnExistingAuditFolderIsAdoptedOnlyWhenAdminsOnly(t *testing.T) {
 	}
 }
 
-func TestImportingForANewWorkspaceFillsOnlyThatWorkspaceAndOnlyOnce(t *testing.T) {
+func TestSeedingANewWorkspaceFillsOnlyThatWorkspaceAndOnlyOnce(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	other := uuid.New()
 	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'second', 'Second')`, other)
 	ctx := workspace.With(t.Context(), workspace.Workspace{ID: other})
 	for range 2 {
-		if err := e.seed.Import(ctx); err != nil {
-			t.Fatalf("Import: %v", err)
+		if err := e.seed.Seed(ctx); err != nil {
+			t.Fatalf("Seed: %v", err)
 		}
 	}
 	count := func(query string) string {
@@ -298,6 +304,24 @@ func TestStartLogsAFailureWithoutItsText(t *testing.T) {
 	}
 }
 
+func brokenStarter() Starter {
+	return Starter{Key: "audit/dashboards/extra", Title: "Broken", Spec: []byte(`{"title":"Broken"}`)}
+}
+
+func fixedStarter(t *testing.T, starters []Starter) Starter {
+	t.Helper()
+	var spec map[string]any
+	if err := json.Unmarshal(starters[0].Spec, &spec); err != nil {
+		t.Fatal(err)
+	}
+	spec["title"] = "Extra starter"
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Starter{Key: "audit/dashboards/extra", Title: "Extra starter", Spec: raw}
+}
+
 func TestABrokenStarterFailsAloneTheOthersAreAddedAndTheNextStartAddsOnlyWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -305,9 +329,7 @@ func TestABrokenStarterFailsAloneTheOthersAreAddedAndTheNextStartAddsOnlyWhatIsM
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.seed.shipped = func() ([]Starter, error) {
-		return append(slices.Clone(starters), Starter{Key: "audit/dashboards/broken", Title: "Broken", Spec: []byte(`{"title":"Broken"}`)}), nil
-	}
+	e.seed.shipped = func() ([]Starter, error) { return append(slices.Clone(starters), brokenStarter()), nil }
 	err = e.seed.Seed(t.Context())
 	if err == nil || !strings.Contains(err.Error(), `starter dashboard "Broken"`) {
 		t.Fatalf("Seed = %v, want the broken starter named", err)
@@ -315,13 +337,82 @@ func TestABrokenStarterFailsAloneTheOthersAreAddedAndTheNextStartAddsOnlyWhatIsM
 	if n := len(e.strings(auditDashboards)); n != 4 {
 		t.Fatalf("%d Audit dashboards, want the four good ones", n)
 	}
-	if n := len(e.strings(`SELECT key FROM workspace_settings WHERE key = 'starter_import'`)); n != 0 {
-		t.Fatal("an import with a failure was recorded as done")
+	e.seed.shipped = func() ([]Starter, error) { return append(slices.Clone(starters), fixedStarter(t, starters)), nil }
+	e.mustSeed()
+	if got := e.strings(auditDashboards); len(got) != 5 {
+		t.Fatalf("after a retry the Audit dashboards are %v, want the four and the fixed one, none twice", got)
+	}
+}
+
+func TestAStarterShippedInALaterReleaseIsAddedADeletedOneStaysDeletedAndARenamedOneIsStillUpdated(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.mustSeed()
+	starters, err := Starters()
+	if err != nil {
+		t.Fatal(err)
 	}
 	e.d.Exec(t, `DELETE FROM dashboards WHERE title = 'Data access'`)
-	e.seed.shipped = Starters
-	e.mustSeed()
-	if got := e.strings(auditDashboards); len(got) != 4 {
-		t.Fatalf("after a retry the Audit dashboards are %v, want the four, none twice", got)
+
+	release := newRelease(starters)
+	e.seed.shipped = func() ([]Starter, error) {
+		out, err := release()
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(out, func(st Starter) bool { return st.Key == "audit/dashboards/overview" })
+		var spec map[string]any
+		if err := json.Unmarshal(out[i].Spec, &spec); err != nil {
+			return nil, err
+		}
+		spec["title"] = "Audit summary"
+		if out[i].Spec, err = json.Marshal(spec); err != nil {
+			return nil, err
+		}
+		return append(out, fixedStarter(t, starters)), nil
 	}
+	e.mustSeed()
+
+	got := e.strings(auditDashboards)
+	want := []string{"Agent and MCP activity v2", "Audit summary v2", "Extra starter v1", "Sign-ins and access v1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Audit dashboards = %v, want %v", got, want)
+	}
+	e.mustSeed()
+	if again := e.strings(auditDashboards); !slices.Equal(again, got) {
+		t.Errorf("a start with nothing new changed %v to %v", got, again)
+	}
+}
+
+func TestStartCompletesABrokenImportInASecondWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	starters, err := Starters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := uuid.New()
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'second', 'Second')`, other)
+	e.served.Serve(workspace.Workspace{ID: other}, "second")
+	e.seed.shipped = func() ([]Starter, error) { return append(slices.Clone(starters), brokenStarter()), nil }
+	if err := e.seed.Seed(workspace.With(t.Context(), workspace.Workspace{ID: other})); err == nil {
+		t.Fatal("a broken starter did not fail the import")
+	}
+	count := func(w any) string {
+		return e.strings(`SELECT count(*)::text FROM dashboards WHERE workspace_id = $1 AND created_via = 'starter'`, w)[0]
+	}
+	if got := count(other); got != "4" {
+		t.Fatalf("%s starters in the second workspace after the broken import, want 4", got)
+	}
+
+	e.seed.shipped = func() ([]Starter, error) { return append(slices.Clone(starters), fixedStarter(t, starters)), nil }
+	e.seed.Start(t.Context())
+
+	if got := count(other); got != "5" {
+		t.Errorf("%s starters in the second workspace after the next start, want 5", got)
+	}
+	if got := count(workspace.DefaultID); got != "5" {
+		t.Errorf("%s starters in the first workspace, want 5", got)
+	}
+	e.logs.AssertAbsent(t, "could not")
 }

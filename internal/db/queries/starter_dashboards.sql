@@ -7,16 +7,15 @@ LIMIT 1;
 -- name: GetStarterImport :one
 SELECT value FROM workspace_settings WHERE key = @key::text;
 
--- name: SaveStarterImport :exec
+-- name: AddStarterImportKey :exec
 INSERT INTO workspace_settings (workspace_id, key, value, source)
 VALUES (current_setting('slashobserve.workspace_id')::uuid, @key::text, @value::text, 'workspace')
-ON CONFLICT (workspace_id, key) DO NOTHING;
+ON CONFLICT (workspace_id, key) DO UPDATE SET value = jsonb_set(
+  workspace_settings.value::jsonb, '{keys}',
+  coalesce(workspace_settings.value::jsonb->'keys', '[]'::jsonb) || (EXCLUDED.value::jsonb->'keys'))::text;
 
 -- name: ListStarterDashboardIDs :many
 SELECT id FROM dashboards WHERE created_via = 'starter';
-
--- name: StarterDashboardByTitle :one
-SELECT id FROM dashboards WHERE created_via = 'starter' AND lower(title) = lower(@title::text) ORDER BY id LIMIT 1;
 
 -- name: LatestVersionIsNotBy :one
 SELECT EXISTS (

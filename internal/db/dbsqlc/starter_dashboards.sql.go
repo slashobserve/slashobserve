@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addStarterImportKey = `-- name: AddStarterImportKey :exec
+INSERT INTO workspace_settings (workspace_id, key, value, source)
+VALUES (current_setting('slashobserve.workspace_id')::uuid, $1::text, $2::text, 'workspace')
+ON CONFLICT (workspace_id, key) DO UPDATE SET value = jsonb_set(
+  workspace_settings.value::jsonb, '{keys}',
+  coalesce(workspace_settings.value::jsonb->'keys', '[]'::jsonb) || (EXCLUDED.value::jsonb->'keys'))::text
+`
+
+type AddStarterImportKeyParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) AddStarterImportKey(ctx context.Context, arg AddStarterImportKeyParams) error {
+	_, err := q.db.Exec(ctx, addStarterImportKey, arg.Key, arg.Value)
+	return err
+}
+
 const auditFolderID = `-- name: AuditFolderID :one
 SELECT id FROM folders
 WHERE admins_only AND created_by_kind = 'service_account' AND created_by_id = $1
@@ -78,31 +96,4 @@ func (q *Queries) ListStarterDashboardIDs(ctx context.Context) ([]pgtype.UUID, e
 		return nil, err
 	}
 	return items, nil
-}
-
-const saveStarterImport = `-- name: SaveStarterImport :exec
-INSERT INTO workspace_settings (workspace_id, key, value, source)
-VALUES (current_setting('slashobserve.workspace_id')::uuid, $1::text, $2::text, 'workspace')
-ON CONFLICT (workspace_id, key) DO NOTHING
-`
-
-type SaveStarterImportParams struct {
-	Key   string
-	Value string
-}
-
-func (q *Queries) SaveStarterImport(ctx context.Context, arg SaveStarterImportParams) error {
-	_, err := q.db.Exec(ctx, saveStarterImport, arg.Key, arg.Value)
-	return err
-}
-
-const starterDashboardByTitle = `-- name: StarterDashboardByTitle :one
-SELECT id FROM dashboards WHERE created_via = 'starter' AND lower(title) = lower($1::text) ORDER BY id LIMIT 1
-`
-
-func (q *Queries) StarterDashboardByTitle(ctx context.Context, title string) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, starterDashboardByTitle, title)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
 }

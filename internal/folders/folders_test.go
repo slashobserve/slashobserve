@@ -1081,20 +1081,29 @@ func TestTheAuditFolderIsTheRecordedOneElseTheAdminsOnlyFolderTheProvisioningPri
 		t.Fatalf("the audit folder is %v, want the Admins-only folder the provisioning principal made, %v", got, made)
 	}
 	adopted := foldertest.AdminsOnlyMadeBy(t, e.d, "Adopted", ada)
-	if err := RecordStarterImport(t.Context(), e.d.Queries(), adopted, time.Now()); err != nil {
+	if err := RecordStarterImport(t.Context(), e.d.Queries(), adopted, StarterKey{Key: "audit/dashboards/one", DashboardID: made.String()}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := audit(); got != adopted {
 		t.Fatalf("the audit folder is %v, want the recorded one, %v", got, adopted)
 	}
 	imported, done, err := StarterImported(t.Context(), e.d.Queries())
-	if err != nil || !done || imported != adopted {
+	if err != nil || !done || imported.Folder != adopted || !imported.Has("audit/dashboards/one") || imported.Has("audit/dashboards/two") {
 		t.Errorf("StarterImported = %v, %v, %v", imported, done, err)
 	}
-	if err := RecordStarterImport(t.Context(), e.d.Queries(), made, time.Now()); err != nil {
+	if id, ok := imported.Dashboard("audit/dashboards/one"); !ok || id != made {
+		t.Errorf("the dashboard of the first key = %v, %v", id, ok)
+	}
+	if _, ok := imported.Dashboard("audit/dashboards/two"); ok {
+		t.Error("a key that was never added has a dashboard")
+	}
+	if err := RecordStarterImport(t.Context(), e.d.Queries(), made, StarterKey{Key: "audit/dashboards/two", DashboardID: adopted.String()}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := audit(); got != adopted {
-		t.Errorf("a second import record replaced the first: %v", got)
+		t.Errorf("a second import record replaced the first folder: %v", got)
+	}
+	if again, _, err := StarterImported(t.Context(), e.d.Queries()); err != nil || !again.Has("audit/dashboards/one") || !again.Has("audit/dashboards/two") {
+		t.Errorf("the second record did not add its key: %v, %v", again, err)
 	}
 }

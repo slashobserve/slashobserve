@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/provision"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -67,53 +69,53 @@ type Seeder struct {
 	folders    *folders.Access
 	logger     *slog.Logger
 	by         auth.Principal
+	served     workspace.Set
 	shipped    func() ([]Starter, error)
 	now        func() time.Time
 }
 
-func New(database *db.DB, dash *dashboards.Service, access *folders.Access, by auth.Principal, logger *slog.Logger) *Seeder {
-	return &Seeder{db: database, dashboards: dash, folders: access, by: by, logger: logger, shipped: Starters, now: time.Now}
-}
-
-func (s *Seeder) Import(ctx context.Context) error {
-	return s.locked(ctx, func(ctx context.Context, starters []Starter) error {
-		return s.importOnce(ctx, starters)
-	})
+func New(database *db.DB, dash *dashboards.Service, access *folders.Access, served workspace.Set, by auth.Principal, logger *slog.Logger) *Seeder {
+	return &Seeder{db: database, dashboards: dash, folders: access, served: served, by: by, logger: logger, shipped: Starters, now: time.Now}
 }
 
 func (s *Seeder) Seed(ctx context.Context) error {
-	return s.locked(ctx, func(ctx context.Context, starters []Starter) error {
-		return errors.Join(s.importOnce(ctx, starters), s.refresh(ctx, starters))
-	})
-}
-
-func (s *Seeder) locked(ctx context.Context, work func(ctx context.Context, starters []Starter) error) error {
 	starters, err := s.shipped()
 	if err != nil {
 		return err
 	}
 	ctx = datasource.WithAccess(ctx, datasource.Access{System: true})
-	return s.db.WithSessionLock(ctx, lockName, func(ctx context.Context) error { return work(ctx, starters) })
+	return s.db.WithSessionLock(ctx, lockName, func(ctx context.Context) error {
+		recorded, imported, err := folders.StarterImported(ctx, s.db.Queries())
+		if err != nil {
+			return err
+		}
+		return errors.Join(s.addMissing(ctx, starters, recorded, imported), s.refresh(ctx, starters, recorded))
+	})
 }
 
-func (s *Seeder) importOnce(ctx context.Context, starters []Starter) error {
-	if _, imported, err := folders.StarterImported(ctx, s.db.Queries()); err != nil || imported {
-		return err
+func (s *Seeder) addMissing(ctx context.Context, starters []Starter, recorded folders.StarterImport, imported bool) error {
+	missing := slices.DeleteFunc(slices.Clone(starters), func(st Starter) bool { return recorded.Has(st.Key) })
+	if len(missing) == 0 {
+		return nil
 	}
-	folderID, ok, err := s.folder(ctx)
+	folderID, ok, err := s.target(ctx, recorded, imported)
 	if err != nil || !ok {
 		return err
 	}
 	var errs []error
-	for _, st := range starters {
+	for _, st := range missing {
 		if err := s.add(ctx, folderID, st); err != nil {
 			errs = append(errs, fmt.Errorf("starter dashboard %q: %w", st.Title, err))
 		}
 	}
-	if len(errs) > 0 {
-		return errors.Join(errs...)
+	return errors.Join(errs...)
+}
+
+func (s *Seeder) target(ctx context.Context, recorded folders.StarterImport, imported bool) (pgtype.UUID, bool, error) {
+	if imported {
+		return s.adoptFolder(ctx, s.db.Queries(), recorded.Folder)
 	}
-	return folders.RecordStarterImport(ctx, s.db.Queries(), folderID, s.now())
+	return s.folder(ctx)
 }
 
 func (s *Seeder) folder(ctx context.Context) (pgtype.UUID, bool, error) {
@@ -131,6 +133,10 @@ func (s *Seeder) folder(ctx context.Context) (pgtype.UUID, bool, error) {
 
 func (s *Seeder) adoptFolder(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (pgtype.UUID, bool, error) {
 	row, err := q.GetFolder(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		s.logger.DebugContext(ctx, "the Audit folder was deleted, so its starter dashboards are not added again")
+		return pgtype.UUID{}, false, nil
+	}
 	if err != nil {
 		return pgtype.UUID{}, false, err
 	}
@@ -142,20 +148,13 @@ func (s *Seeder) adoptFolder(ctx context.Context, q *dbsqlc.Queries, id pgtype.U
 }
 
 func (s *Seeder) add(ctx context.Context, folderID pgtype.UUID, st Starter) error {
-	_, err := s.db.Queries().StarterDashboardByTitle(ctx, st.Title)
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
 	dash, err := s.dashboards.CreateStarter(ctx, s.by, folderID, st.Spec, summary, func(q *dbsqlc.Queries, dash dashboards.Dashboard) error {
 		id, err := db.ParseUUID(dash.ID)
 		if err != nil {
 			return err
 		}
 		provision.RecordApplied(ctx, q, id)
-		return nil
+		return folders.RecordStarterImport(ctx, q, folderID, folders.StarterKey{Key: st.Key, DashboardID: dash.ID}, s.now())
 	})
 	if err != nil {
 		return err
@@ -164,24 +163,21 @@ func (s *Seeder) add(ctx context.Context, folderID pgtype.UUID, st Starter) erro
 	return nil
 }
 
-func (s *Seeder) refresh(ctx context.Context, starters []Starter) error {
+func (s *Seeder) refresh(ctx context.Context, starters []Starter, recorded folders.StarterImport) error {
 	var errs []error
 	for _, st := range starters {
-		if err := s.keepCurrent(ctx, st); err != nil {
+		if err := s.keepCurrent(ctx, st, recorded); err != nil {
 			errs = append(errs, fmt.Errorf("starter dashboard %q: %w", st.Title, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Seeder) keepCurrent(ctx context.Context, st Starter) error {
+func (s *Seeder) keepCurrent(ctx context.Context, st Starter, recorded folders.StarterImport) error {
 	q := s.db.Queries()
-	id, err := q.StarterDashboardByTitle(ctx, st.Title)
-	if errors.Is(err, pgx.ErrNoRows) {
+	id, ok := recorded.Dashboard(st.Key)
+	if !ok {
 		return nil
-	}
-	if err != nil {
-		return err
 	}
 	by, err := db.ParseUUID(s.by.ID)
 	if err != nil {
@@ -241,7 +237,10 @@ func (s *Seeder) home(ctx context.Context, dashboardID pgtype.UUID) (pgtype.UUID
 }
 
 func (s *Seeder) Start(ctx context.Context) {
-	if err := s.Seed(ctx); err != nil && ctx.Err() == nil {
-		s.logger.WarnContext(ctx, "could not add the Audit folder's starter dashboards; the next start tries again", logattrs.Failure("audit_folder_failed", err)...)
+	for _, w := range s.served.All() {
+		ctx := workspace.With(ctx, w)
+		if err := s.Seed(ctx); err != nil && ctx.Err() == nil {
+			s.logger.WarnContext(ctx, "could not add the Audit folder's starter dashboards; the next start tries again", logattrs.Failure("audit_folder_failed", err, slog.String("workspace_id", w.ID.String()))...)
+		}
 	}
 }

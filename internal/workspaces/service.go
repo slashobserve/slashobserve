@@ -100,7 +100,7 @@ func (s *Service) setUp(ctx context.Context, w workspace.Workspace) {
 		return
 	}
 	if err := s.onCreated(workspace.With(ctx, w)); err != nil {
-		s.logger.WarnContext(ctx, "could not set up the new workspace's starter content", logattrs.Failure("workspace_setup_failed", err, slog.String("workspace_id", w.ID.String()))...)
+		s.logger.WarnContext(ctx, "could not set up the new workspace's starter content; the next start tries again", logattrs.Failure("workspace_setup_failed", err, slog.String("workspace_id", w.ID.String()))...)
 	}
 }
 

@@ -134,7 +134,7 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterImport(t *testing.
 		if err := q.UpsertProvisionError(in.ctx, dbsqlc.UpsertProvisionErrorParams{Path: "bad.json", Message: "one"}); err != nil {
 			t.Fatalf("the same failing path in a second workspace: %v", err)
 		}
-		if err := q.SaveStarterImport(in.ctx, dbsqlc.SaveStarterImportParams{Key: "starter_import", Value: `{"folder_id": "` + in.board.String() + `"}`}); err != nil {
+		if err := q.AddStarterImportKey(in.ctx, dbsqlc.AddStarterImportKeyParams{Key: "starter_import", Value: `{"folder_id": "` + in.board.String() + `", "keys": []}`}); err != nil {
 			t.Fatalf("the same starter import key in a second workspace: %v", err)
 		}
 	}
@@ -166,7 +166,7 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterImport(t *testing.
 		id    string
 		board pgtype.UUID
 	}{{w.aID, boardA.ID}, {w.bID, boardB.ID}} {
-		if got := rawScalar[string](t, raw, `SELECT value FROM workspace_settings WHERE key = 'starter_import' AND workspace_id = $1`, in.id); got != `{"folder_id": "`+in.board.String()+`"}` {
+		if got := rawScalar[string](t, raw, `SELECT value FROM workspace_settings WHERE key = 'starter_import' AND workspace_id = $1`, in.id); got != `{"folder_id": "`+in.board.String()+`", "keys": []}` {
 			t.Errorf("workspace %s's starter import = %s, want its own", in.id, got)
 		}
 	}

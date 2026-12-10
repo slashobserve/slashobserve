@@ -144,7 +144,7 @@ func TestACreatedWorkspaceIsSetUpInItsOwnWorkspaceAndASetupFailureDoesNotUndoIt(
 	if got := e.one(`SELECT count(*)::text FROM workspaces WHERE id = $1`, w.ID); got != "1" {
 		t.Errorf("the workspace was undone: %s rows", got)
 	}
-	r := e.logs.Find(t, "could not set up the new workspace's starter content")
+	r := e.logs.Find(t, "could not set up the new workspace's starter content; the next start tries again")
 	e.logs.AssertSafeFailure(t, r, "workspace_setup_failed", "secret detail")
 }
 

@@ -207,7 +207,7 @@ func (a *Access) AuditFolder(ctx context.Context) (pgtype.UUID, error) {
 
 func AuditFolderIn(ctx context.Context, q *dbsqlc.Queries) (pgtype.UUID, error) {
 	if recorded, imported, err := StarterImported(ctx, q); err != nil || imported {
-		return recorded, err
+		return recorded.Folder, err
 	}
 	provisioner, err := db.ParseUUID(ProvisioningPrincipalID)
 	if err != nil {
