@@ -20,6 +20,9 @@ const (
 	KeyLimitAgentRunsPerDay = "limit.agent_runs_per_day"
 	KeyLimitDailySpendUSD   = "limit.daily_spend_usd"
 
+	InternalSettingPrefix   = "model_list."
+	KeyModelListEnvironment = InternalSettingPrefix + "environment"
+
 	maxLimitDatasources     = 10000
 	maxLimitAgentRunsPerDay = 1000000
 )

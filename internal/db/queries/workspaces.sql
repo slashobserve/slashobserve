@@ -28,7 +28,7 @@ INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, builtin) VALUE
 -- name: CopyFirstWorkspaceSettings :exec
 INSERT INTO workspace_settings (workspace_id, key, value, source)
 SELECT @workspace_id, key, value, source FROM workspace_settings
-WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid;
+WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid AND NOT starts_with(key, @internal_prefix::text);
 
 -- name: LockWorkspace :one
 SELECT id, slug, name, state FROM workspaces WHERE id = @id FOR UPDATE;

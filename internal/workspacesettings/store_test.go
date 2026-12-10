@@ -2,7 +2,9 @@ package workspacesettings_test
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -222,5 +224,35 @@ func TestEveryWorkspaceSettingIsReadFromItsStoredRow(t *testing.T) {
 	got, err := store.For(defaultCtx(t))
 	if err != nil || got != want {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestAnInternalKeyIsNeitherListedReadNorChangedThroughSettings(t *testing.T) {
+	d := dbtest.New(t)
+	store, _ := storeFor(t, d, loadEnv(t, nil))
+	storeRow(t, d, workspace.DefaultID, config.KeyModelListEnvironment, `{"failure": "down"}`, "workspace")
+	ctx := defaultCtx(t)
+	entries, err := store.Entries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Key, config.InternalSettingPrefix) {
+			t.Errorf("the settings list shows %s", e.Key)
+		}
+	}
+	if got, err := store.For(ctx); err != nil || got != config.DefaultWorkspaceSettings() {
+		t.Errorf("settings = %+v, %v", got, err)
+	}
+	value := "{}"
+	for _, c := range []workspacesettings.Change{{Key: config.KeyModelListEnvironment, Value: &value}, {Key: config.KeyModelListEnvironment}} {
+		var unknown *workspacesettings.UnknownSettingError
+		if _, err := store.Apply(ctx, []workspacesettings.Change{c}, nil); !errors.As(err, &unknown) {
+			t.Errorf("changing %s = %v, want an unknown setting", c.Key, err)
+		}
+	}
+	var stored string
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT value FROM workspace_settings WHERE key = $1`, config.KeyModelListEnvironment).Scan(&stored); err != nil || stored != `{"failure": "down"}` {
+		t.Errorf("the stored list is %q (%v)", stored, err)
 	}
 }
