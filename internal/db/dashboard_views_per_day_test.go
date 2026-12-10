@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"maps"
 	"testing"
 	"time"
 
@@ -17,51 +18,92 @@ const (
 	dashboardViewsPerDay       = 71
 )
 
-func viewsBeforeTheSwap(t *testing.T) (*dbtest.Database, *db.DB, []uuid.UUID) {
+const (
+	beforePersonStateBackfillForViews = 64
+	atMidnightWorkspace               = 0
+	afterMainKeptRunningWorkspace     = 1
+)
+
+func viewsBackfilledThenUsedByMain(t *testing.T) (*dbtest.Database, *db.DB, []uuid.UUID) {
 	t.Helper()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, beforeDashboardViewsPerDay); err != nil {
+	if err := db.MigrateTo(t.Context(), d, beforePersonStateBackfillForViews); err != nil {
 		t.Fatal(err)
 	}
 	workspaces := []uuid.UUID{dbtest.SeedWorkspace(t, raw), dbtest.SeedWorkspace(t, raw)}
-	for _, w := range workspaces {
-		raw.Exec(t, `UPDATE dashboard_views SET viewed_at = '2026-01-08 23:30:00+00', day = NULL, views = NULL, last_viewed_at = NULL WHERE workspace_id = $1`, w)
-		raw.Exec(t, `UPDATE dashboard_viewers SET seen_at = '2026-01-09 00:10:00+00' WHERE workspace_id = $1`, w)
+	type old struct {
+		viewedAt, seenAt string
+		days             []string
+	}
+	for i, o := range []old{
+		{"2026-01-08 23:30:00+00", "2026-01-09 00:10:00+00", []string{"2026-01-07", "2026-01-08"}},
+		{"2026-01-08 10:00:00+00", "2026-01-08 10:05:00+00", []string{"2026-01-08"}},
+	} {
+		w := workspaces[i]
+		raw.Exec(t, `UPDATE dashboard_views SET viewed_at = $2 WHERE workspace_id = $1`, w, o.viewedAt)
+		raw.Exec(t, `UPDATE dashboard_viewers SET seen_at = $2 WHERE workspace_id = $1`, w, o.seenAt)
 		raw.Exec(t, `DELETE FROM dashboard_view_days WHERE workspace_id = $1`, w)
-		raw.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day)
-			SELECT workspace_id, dashboard_id, user_id, d::date FROM dashboard_views, (VALUES ('2026-01-07'), ('2026-01-08'), ('2026-01-09')) AS days(d) WHERE workspace_id = $1`, w)
+		for _, day := range o.days {
+			raw.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day) SELECT workspace_id, dashboard_id, user_id, $2::date FROM dashboard_views WHERE workspace_id = $1`, w, day)
+		}
+	}
+	if err := db.MigrateTo(t.Context(), d, personStateBackfill); err != nil {
+		t.Fatal(err)
+	}
+	b := workspaces[afterMainKeptRunningWorkspace]
+	raw.Exec(t, `UPDATE dashboard_views SET viewed_at = '2026-01-20 12:00:00+00' WHERE workspace_id = $1`, b)
+	raw.Exec(t, `UPDATE dashboard_viewers SET seen_at = '2026-01-20 12:03:00+00' WHERE workspace_id = $1`, b)
+	for _, day := range []string{"2026-01-19", "2026-01-20"} {
+		raw.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day) SELECT workspace_id, dashboard_id, user_id, $2::date FROM dashboard_views WHERE workspace_id = $1`, b, day)
+	}
+	raw.Exec(t, `UPDATE mcp_sources SET uid = uid || '-mcp'`)
+	if err := db.MigrateTo(t.Context(), d, dashboardViewsPerDay); err != nil {
+		t.Fatal(err)
 	}
 	return raw, d, workspaces
 }
 
-func TestTheDashboardViewSwapKeepsOneRowForEveryPersonDashboardAndDay(t *testing.T) {
-	t.Parallel()
-	raw, d, workspaces := viewsBeforeTheSwap(t)
-	if err := db.MigrateTo(t.Context(), d, dashboardViewsPerDay); err != nil {
+func viewRows(t *testing.T, raw *dbtest.Database, w uuid.UUID) map[string]string {
+	t.Helper()
+	rows, err := raw.SQLDB(t).QueryContext(t.Context(), `SELECT day::text, to_char(last_viewed_at AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI') FROM dashboard_views WHERE workspace_id = $1`, w)
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = rows.Close() }()
+	got := map[string]string{}
+	for rows.Next() {
+		var day, at string
+		if err := rows.Scan(&day, &at); err != nil {
+			t.Fatal(err)
+		}
+		got[day] = at
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestTheDashboardViewSwapKeepsTheRecordedDaysAndTheLatestSeenTime(t *testing.T) {
+	t.Parallel()
+	raw, _, workspaces := viewsBackfilledThenUsedByMain(t)
+
+	crossed := viewRows(t, raw, workspaces[atMidnightWorkspace])
+	if want := map[string]string{"2026-01-07": "2026-01-07 00:00", "2026-01-08": "2026-01-09 00:10"}; !maps.Equal(crossed, want) {
+		t.Errorf("a report after midnight gave %v, want the days of dashboard_view_days only, with the seen time on the viewed day: %v", crossed, want)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboard_views WHERE workspace_id = $1 AND day >= '2026-01-08'`, workspaces[atMidnightWorkspace]); n != 1 {
+		t.Errorf("the count since 2026-01-08 is %d, want the old table's 1", n)
+	}
+
+	moved := viewRows(t, raw, workspaces[afterMainKeptRunningWorkspace])
+	if want := map[string]string{"2026-01-08": "2026-01-08 00:00", "2026-01-19": "2026-01-19 00:00", "2026-01-20": "2026-01-20 12:03"}; !maps.Equal(moved, want) {
+		t.Errorf("a view after the backfill gave %v, want %v", moved, want)
+	}
 	for _, w := range workspaces {
-		count := func(query string) int {
-			return rawScalar[int](t, raw, "SELECT count(*)::int FROM dashboard_views WHERE workspace_id = $1 AND "+query, w)
-		}
-		if got := count("true"); got != 3 {
-			t.Errorf("workspace %s has %d view rows, want one for each of its 3 days", w, got)
-		}
-		if got := count("day = '2026-01-09' AND views = 1 AND last_viewed_at = '2026-01-09 00:10:00+00'"); got != 1 {
-			t.Errorf("the latest day of %s lost the last time the person was seen", w)
-		}
-		if got := count("day = '2026-01-08' AND views = 1 AND last_viewed_at = '2026-01-08 00:00:00+00'"); got != 1 {
-			t.Errorf("the earlier day 2026-01-08 of %s was not copied", w)
-		}
-		if got := count("day = '2026-01-07' AND views = 1 AND last_viewed_at = '2026-01-07 00:00:00+00'"); got != 1 {
-			t.Errorf("the earlier day 2026-01-07 of %s was not copied", w)
-		}
-		if got := count("day >= '2026-01-08'"); got != 2 {
-			t.Errorf("workspace %s counts %d views since 2026-01-08, want 2 as the old day table did", w, got)
-		}
-		if got := rawScalar[string](t, raw, `SELECT to_char(max(last_viewed_at) AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI') FROM dashboard_views WHERE workspace_id = $1`, w); got != "2026-01-09 00:10" {
-			t.Errorf("the last viewed time of %s moved to %s", w, got)
+		if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboard_views WHERE workspace_id = $1 AND views = 1`, w); got != len(viewRows(t, raw, w)) {
+			t.Errorf("%d rows of %s have one view, want every row", got, w)
 		}
 	}
 	refusedBy(t, raw, uniqueViolation, "dashboard_views_pkey", `INSERT INTO dashboard_views (workspace_id, user_id, dashboard_id, day)
@@ -72,26 +114,49 @@ func TestTheDashboardViewSwapKeepsOneRowForEveryPersonDashboardAndDay(t *testing
 
 func TestTheDashboardHealthViewReadsTheLastViewedTimeOfTheMergedTable(t *testing.T) {
 	t.Parallel()
-	raw, d, workspaces := viewsBeforeTheSwap(t)
-	if err := db.MigrateTo(t.Context(), d, dashboardViewsPerDay); err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range workspaces {
+	raw, _, workspaces := viewsBackfilledThenUsedByMain(t)
+	for i, want := range []string{"2026-01-09 00:10", "2026-01-20 12:03"} {
 		tx, err := raw.SQLDB(t).BeginTx(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var got string
-		if _, err := tx.ExecContext(t.Context(), `SELECT set_config('slashobserve.workspace_id', $1, true)`, w.String()); err != nil {
+		if _, err := tx.ExecContext(t.Context(), `SELECT set_config('slashobserve.workspace_id', $1, true)`, workspaces[i].String()); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.QueryRowContext(t.Context(), `SELECT to_char(last_viewed_at AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI') FROM dashboard_health_status`).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
 		_ = tx.Rollback()
-		if got != "2026-01-09 00:10" {
-			t.Errorf("the health view of %s reads last viewed %s", w, got)
+		if got != want {
+			t.Errorf("the health view of %s reads last viewed %s, want %s", workspaces[i], got, want)
 		}
+	}
+}
+
+func TestTakingTheDashboardViewSwapBackLosesNoDaysAndNoLastViewedTime(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	board := dashboardIn(w.a, t, q, pgtype.UUID{}, w.user, "Board")
+	if err := q.RecordDashboardView(w.a, dbsqlc.RecordDashboardViewParams{UserID: w.user, DashboardID: board.ID}); err != nil {
+		t.Fatal(err)
+	}
+	raw.Exec(t, `INSERT INTO dashboard_views (workspace_id, user_id, dashboard_id, day, last_viewed_at) VALUES ($1, $2, $3, current_date - 3, now() - interval '3 days')`, w.aID, w.user, board.ID)
+	newest := rawScalar[string](t, raw, `SELECT max(last_viewed_at)::text FROM dashboard_views WHERE dashboard_id = $1`, board.ID)
+
+	if err := db.MigrateDownTo(t.Context(), raw.DB, beforeDashboardViewsPerDay); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboard_view_days WHERE dashboard_id = $1 AND day IN (current_date, current_date - 3)`, board.ID); got != 2 {
+		t.Errorf("%d of the 2 days came back to dashboard_view_days", got)
+	}
+	if got := rawScalar[string](t, raw, `SELECT seen_at::text FROM dashboard_viewers WHERE dashboard_id = $1`, board.ID); got != newest {
+		t.Errorf("the viewer was last seen %s after the way back, want %s", got, newest)
+	}
+	if got := rawScalar[string](t, raw, `SELECT string_agg(viewed_at::text, ',') FROM dashboard_views WHERE dashboard_id = $1`, board.ID); got != newest {
+		t.Errorf("the kept row was viewed at %s after the way back, want the newest %s", got, newest)
 	}
 }
 

@@ -1,16 +1,11 @@
 -- +goose Up
-WITH latest AS (
-    SELECT v.workspace_id, v.user_id, v.dashboard_id,
-        greatest(v.viewed_at, coalesce((SELECT w.seen_at FROM dashboard_viewers w WHERE w.workspace_id = v.workspace_id AND w.dashboard_id = v.dashboard_id AND w.user_id = v.user_id), v.viewed_at)) AS at
-    FROM dashboard_views v
-    WHERE v.last_viewed_at IS NULL
-)
 UPDATE dashboard_views v SET
-    day = (l.at AT TIME ZONE 'utc')::date,
-    views = 1,
-    last_viewed_at = l.at
-FROM latest l
-WHERE v.workspace_id = l.workspace_id AND v.user_id = l.user_id AND v.dashboard_id = l.dashboard_id;
+    day = (v.viewed_at AT TIME ZONE 'utc')::date,
+    views = coalesce(v.views, 1),
+    last_viewed_at = greatest(v.viewed_at, v.last_viewed_at, (
+        SELECT w.seen_at FROM dashboard_viewers w
+        WHERE w.workspace_id = v.workspace_id AND w.dashboard_id = v.dashboard_id AND w.user_id = v.user_id
+    ));
 
 ALTER TABLE dashboard_views DROP CONSTRAINT dashboard_views_pkey;
 
@@ -81,6 +76,22 @@ FROM dashboards d
 JOIN folders f ON f.id = d.folder_id AND f.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 LEFT JOIN dashboard_health h ON h.dashboard_id = d.id AND h.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE d.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
+
+INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day)
+SELECT workspace_id, dashboard_id, user_id, day FROM dashboard_views
+ON CONFLICT DO NOTHING;
+
+INSERT INTO dashboard_viewers (workspace_id, dashboard_id, user_id, seen_at)
+SELECT workspace_id, dashboard_id, user_id, max(last_viewed_at) FROM dashboard_views
+GROUP BY workspace_id, dashboard_id, user_id
+ON CONFLICT (dashboard_id, user_id) DO UPDATE SET seen_at = greatest(dashboard_viewers.seen_at, EXCLUDED.seen_at);
+
+UPDATE dashboard_views v SET viewed_at = a.at
+FROM (
+    SELECT workspace_id, user_id, dashboard_id, max(day) AS day, max(last_viewed_at) AS at
+    FROM dashboard_views GROUP BY workspace_id, user_id, dashboard_id
+) a
+WHERE v.workspace_id = a.workspace_id AND v.user_id = a.user_id AND v.dashboard_id = a.dashboard_id AND v.day = a.day;
 
 ALTER TABLE dashboard_views DROP CONSTRAINT dashboard_views_pkey;
 DELETE FROM dashboard_views v
