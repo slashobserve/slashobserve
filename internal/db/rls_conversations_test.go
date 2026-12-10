@@ -2,6 +2,8 @@ package db_test
 
 import (
 	"context"
+	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -290,5 +292,84 @@ func TestEventSeqsOfOneRunComeFromItsCounterOnePerCaller(t *testing.T) {
 	}
 	if got := rawScalar[int64](t, raw, `SELECT last_event_seq FROM runs WHERE id = $1`, run); got != callers {
 		t.Errorf("the counter reads %d after %d allocations", got, callers)
+	}
+}
+
+const beforeConversationMigrations = 54
+
+func TestTheConversationAndRunTablesApplyOverTheContractFixture(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, beforeConversationMigrations); err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile("dbtest/conversations_fixture.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := raw.SQLDB(t).BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), "SET LOCAL session_replication_role = replica"); err != nil {
+		t.Fatal(err)
+	}
+	for stmt := range strings.SplitSeq(strings.TrimSpace(string(fixture)), ";\n") {
+		if _, err := tx.ExecContext(t.Context(), stmt); err != nil {
+			t.Fatalf("load the fixture: %v in %.200s", err, stmt)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	activity := rawScalar[int](t, raw, `SELECT count(*)::int FROM activity`)
+	if activity == 0 {
+		t.Fatal("the fixture loaded no activity")
+	}
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating the fixture to the head: %v", err)
+	}
+	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM activity`); got != activity {
+		t.Errorf("activity holds %d rows after the migration, want %d", got, activity)
+	}
+	if !rawScalar[bool](t, raw, `SELECT convalidated FROM pg_constraint WHERE conname = 'activity_target_kind_check'`) {
+		t.Error("the activity target kind check is not validated over the fixture")
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM pg_index WHERE NOT indisvalid AND indrelid = 'dashboard_versions'::regclass`); n != 0 {
+		t.Errorf("%d invalid indexes on dashboard_versions after the migration", n)
+	}
+}
+
+func TestRunEventsLandInTheMonthOfTheirTime(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	run := mustIDIn(w.a, t, w, newRun, nil, nil, nil, "ask", "ask", "running", w.user)
+	if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind, tool, data) VALUES ($1, 1, 'step', 'query', '{"ok": true}')`, run); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rawScalar[string](t, raw, `SELECT tableoid::regclass::text FROM run_events WHERE run_id = $1`, run), rawScalar[string](t, raw, `SELECT 'run_events_' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMM')`); got != want {
+		t.Errorf("the event landed in %s, want %s", got, want)
+	}
+	if added := rawScalar[bool](t, raw, `SELECT run_events_add_partition(current_date)`); added {
+		t.Error("adding this month's partition again added one")
+	}
+	if !rawScalar[bool](t, raw, `SELECT run_events_add_partition('2020-01-15')`) {
+		t.Error("adding an old month's partition added none")
+	}
+	if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind, at) VALUES ($1, 2, 'note', '2020-01-31 23:59:59+00')`, run); err != nil {
+		t.Errorf("an event in an added month: %v", err)
+	}
+	if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind, data) VALUES ($1, 3, 'usage', jsonb_build_object('big', repeat('x', 40000)))`, run); sqlState(err) != checkViolation {
+		t.Errorf("an event with an oversized payload = %v, want a check refusal", err)
+	}
+	if err := execIn(w.a, w, `DELETE FROM runs WHERE id = $1`, run); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM run_events WHERE run_id = $1`, run); n != 0 {
+		t.Errorf("%d events outlived their run", n)
 	}
 }
