@@ -2,8 +2,6 @@ package db_test
 
 import (
 	"context"
-	"os"
-	"strings"
 	"sync"
 	"testing"
 
@@ -300,26 +298,7 @@ func TestTheConversationAndRunTablesApplyOverTheContractFixture(t *testing.T) {
 	if err := db.MigrateTo(t.Context(), d, beforeConversationMigrations); err != nil {
 		t.Fatal(err)
 	}
-	fixture, err := os.ReadFile("dbtest/conversations_fixture.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tx, err := raw.SQLDB(t).BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(t.Context(), "SET LOCAL session_replication_role = replica"); err != nil {
-		t.Fatal(err)
-	}
-	for stmt := range strings.SplitSeq(strings.TrimSpace(string(fixture)), ";\n") {
-		if _, err := tx.ExecContext(t.Context(), stmt); err != nil {
-			t.Fatalf("load the fixture: %v in %.200s", err, stmt)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	loadConversationFixture(t, raw)
 	activity := rawScalar[int](t, raw, `SELECT count(*)::int FROM activity`)
 	if activity == 0 {
 		t.Fatal("the fixture loaded no activity")
