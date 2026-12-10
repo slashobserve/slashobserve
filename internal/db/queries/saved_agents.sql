@@ -18,7 +18,8 @@ SELECT EXISTS (SELECT 1 FROM agents WHERE lower(name) = lower(@name::text) AND i
 -- name: ListSavedAgents :many
 SELECT a.* FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
-WHERE (@sees_all::boolean
+WHERE a.owner_id IS NOT NULL
+  AND (@sees_all::boolean
     OR (a.owner_kind = @owner_kind::text AND a.owner_id = @owner_id::uuid)
     OR o.folder_id = ANY(@folders::uuid[]))
   AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text)
@@ -30,7 +31,8 @@ LIMIT @row_limit OFFSET @row_offset;
 -- name: CountSavedAgents :one
 SELECT count(*)::integer FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
-WHERE (@sees_all::boolean
+WHERE a.owner_id IS NOT NULL
+  AND (@sees_all::boolean
     OR (a.owner_kind = @owner_kind::text AND a.owner_id = @owner_id::uuid)
     OR o.folder_id = ANY(@folders::uuid[]))
   AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text);
@@ -65,11 +67,11 @@ SELECT u.id, COALESCE(NULLIF(u.name, ''), u.email)::text AS name FROM users u WH
 SELECT t.id, t.name FROM teams t WHERE t.id = ANY(@ids::uuid[]);
 
 -- name: ListSavedAgentsInStates :many
-SELECT * FROM agents WHERE state = ANY(@states::text[]) ORDER BY id;
+SELECT * FROM agents WHERE owner_id IS NOT NULL AND state = ANY(@states::text[]) ORDER BY id;
 
 -- name: MoveSavedAgentsState :many
 UPDATE agents SET state = @to_state, state_changed_at = clock_timestamp(), updated_at = clock_timestamp()
-WHERE state = ANY(@from_states::text[])
+WHERE owner_id IS NOT NULL AND state = ANY(@from_states::text[])
 RETURNING *;
 
 -- name: SavedAgentSpendSince :many

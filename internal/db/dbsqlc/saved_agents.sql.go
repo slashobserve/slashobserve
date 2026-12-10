@@ -14,7 +14,8 @@ import (
 const countSavedAgents = `-- name: CountSavedAgents :one
 SELECT count(*)::integer FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
-WHERE ($1::boolean
+WHERE a.owner_id IS NOT NULL
+  AND ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
     OR o.folder_id = ANY($4::uuid[]))
   AND ($5::text IS NULL OR a.state = $5::text)
@@ -195,7 +196,8 @@ func (q *Queries) InsertSavedAgent(ctx context.Context, arg InsertSavedAgentPara
 const listSavedAgents = `-- name: ListSavedAgents :many
 SELECT a.id, a.workspace_id, a.name, a.owner_kind, a.owner_id, a.instructions, a.datasource_uids, a.folder_ids, a.tools, a.tell_user_ids, a.tell_team_ids, a.model, a.effort, a.activation, a.cost_cap_usd, a.state, a.observation_id, a.created_at, a.updated_at, a.monthly_cap_usd, a.state_changed_at, a.version, a.seen_xid, a.seen_seq, a.protocol, a.builtin, a.grant_id, a.service_account_id, a.role, a.write_mode, a.allow_private, a.card_url, a.card, a.card_fetched_at, a.skills, a.binding, a.endpoint_url, a.auth_kind, a.secret FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
-WHERE ($1::boolean
+WHERE a.owner_id IS NOT NULL
+  AND ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
     OR o.folder_id = ANY($4::uuid[]))
   AND ($5::text IS NULL OR a.state = $5::text)
@@ -288,7 +290,7 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 }
 
 const listSavedAgentsInStates = `-- name: ListSavedAgentsInStates :many
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE state = ANY($1::text[]) ORDER BY id
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE owner_id IS NOT NULL AND state = ANY($1::text[]) ORDER BY id
 `
 
 func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) ([]Agent, error) {
@@ -404,7 +406,7 @@ func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, er
 
 const moveSavedAgentsState = `-- name: MoveSavedAgentsState :many
 UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp()
-WHERE state = ANY($2::text[])
+WHERE owner_id IS NOT NULL AND state = ANY($2::text[])
 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
