@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
@@ -1216,5 +1217,97 @@ func TestAnImportOfAnotherWorkspaceSettlesAndLogsInThatWorkspace(t *testing.T) {
 	}
 	if line := e.logs.Find(t, "grafana sync finished"); line["workspace_id"] != other.ID.String() {
 		t.Errorf("the finish was logged in %v, want workspace B", line["workspace_id"])
+	}
+}
+
+func TestConcurrentItemRecordsOfOneImportLoseNoWrite(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	conn := e.connect(e.svc, "Prod")
+	syncID := e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until, workspace_id)
+		VALUES ($1, 'running', '{"all":true}', 'user', $2, gen_random_uuid(), 'test', now() + interval '1 hour', '00000000-0000-0000-0000-000000000001') RETURNING id`, conn, e.admin.ID)
+	row, err := e.svc.store.db.Queries().GetGrafanaSync(t.Context(), dbsqlc.GetGrafanaSyncParams{ID: uuidOf(t, syncID), ConnectionID: uuidOf(t, conn)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := held{ws: serverWorkspace, row: row, by: e.admin}
+
+	const writers = 40
+	var wg sync.WaitGroup
+	for i := range writers {
+		res := SyncResult{UID: fmt.Sprintf("d%d", i), Title: "Dash", Outcome: OutcomeImported, DashboardID: uuid.NewString()}
+		switch i % 4 {
+		case 1:
+			res.Outcome, res.DashboardID = OutcomeSkipped, ""
+		case 2:
+			res.Outcome, res.DashboardID, res.Error = OutcomeFailed, "", "it failed"
+		}
+		for range 2 {
+			wg.Go(func() {
+				if holds, err := e.svc.record(t.Context(), h, res); !holds || err != nil {
+					t.Errorf("record %s = %v, %v", res.UID, holds, err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+
+	if got := e.one(`SELECT done || ' ' || failed || ' ' || skipped || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, syncID); got != "40 10 10 40" {
+		t.Errorf("done, failed, skipped and items after %d writers recording each result twice = %q, want 40 10 10 40", writers, got)
+	}
+	if got := e.one(`SELECT count(DISTINCT item ->> 'uid') FROM grafana_syncs, jsonb_array_elements(items) item WHERE id = $1`, syncID); got != "40" {
+		t.Errorf("%s distinct uids recorded, want 40", got)
+	}
+	status, err := e.svc.SyncStatus(t.Context(), uuidOf(t, conn), syncID)
+	if err != nil || len(status.Results) != 40 || status.Done != 40 || status.Failed != 10 || status.Skipped != 10 {
+		t.Errorf("status = %+v, %v", status, err)
+	}
+}
+
+func TestARecordAfterTheLeaseMovedIsRefused(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.connect(e.svc, "Prod")
+	e.gate()
+	begun, err := e.svc.StartSync(t.Context(), e.admin, uuidOf(t, id), SyncRequest{Folders: []string{"ops"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-e.fake.fetching
+	row, err := e.svc.store.db.Queries().GetGrafanaSync(t.Context(), dbsqlc.GetGrafanaSyncParams{ID: uuidOf(t, begun.ID), ConnectionID: uuidOf(t, id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE id = $1`, begun.ID)
+	holds, err := e.svc.record(t.Context(), held{ws: serverWorkspace, row: row}, SyncResult{UID: "late", Title: "Late", Outcome: OutcomeImported})
+	if holds || err != nil {
+		t.Errorf("a record under a lost lease = %v, %v, want not held", holds, err)
+	}
+	if got := e.one(`SELECT done || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, begun.ID); got != "0 0" {
+		t.Errorf("done and items after a refused record = %q", got)
+	}
+}
+
+func TestAnItemNeedsAUIDAnOutcomeAndAnErrorExactlyWhenItFailed(t *testing.T) {
+	t.Parallel()
+	for name, res := range map[string]SyncResult{
+		"no uid":             {Outcome: OutcomeImported},
+		"unknown outcome":    {UID: "a", Outcome: "lost"},
+		"failed no error":    {UID: "a", Outcome: OutcomeFailed},
+		"error without fail": {UID: "a", Outcome: OutcomeImported, Error: "x"},
+		"bad dashboard id":   {UID: "a", Outcome: OutcomeImported, DashboardID: "nope"},
+	} {
+		if _, err := encodeItem(res); err == nil {
+			t.Errorf("%s was encoded", name)
+		}
+	}
+	raw, err := encodeItem(SyncResult{UID: "a", Title: "A", Outcome: OutcomeUpdated, DashboardID: "0190A0A0-0000-7000-8000-000000000001", UnverifiedPanels: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decodeItems([]byte("[" + string(raw) + "]"))
+	want := []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeUpdated, DashboardID: "0190a0a0-0000-7000-8000-000000000001", UnverifiedPanels: 2}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("round trip = %+v, %v, want %+v", got, err, want)
 	}
 }

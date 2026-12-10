@@ -190,7 +190,7 @@ func (s *Service) work(ctx context.Context, h held, client grafanaClient, cancel
 }
 
 func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, error) {
-	params, err := itemParams(h.row.ID, res)
+	item, err := encodeItem(res)
 	if err != nil {
 		return false, err
 	}
@@ -204,11 +204,7 @@ func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, err
 		if err != nil {
 			return err
 		}
-		inserted, err := q.InsertGrafanaSyncItem(ctx, params)
-		if err != nil || inserted == 0 {
-			return err
-		}
-		_, err = q.CountGrafanaSyncItem(ctx, dbsqlc.CountGrafanaSyncItemParams{Outcome: res.Outcome, ID: h.row.ID})
+		_, err = q.AppendGrafanaSyncItem(ctx, dbsqlc.AppendGrafanaSyncItemParams{Item: item, ID: h.row.ID})
 		return err
 	})
 	return holds, err

@@ -125,25 +125,23 @@ func TestGrafanaConnectionsAndTheirSyncsOfTwoWorkspacesStayApart(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM grafana_syncs WHERE id = $1`, syncB.ID); got != w.bID {
 		t.Errorf("a sync started in workspace B landed in %s", got)
 	}
-	item := dbsqlc.InsertGrafanaSyncItemParams{SyncID: syncB.ID, Uid: "dash", Title: "Dash", Outcome: "imported"}
-	if n, err := q.InsertGrafanaSyncItem(w.b, item); err != nil || n != 1 {
+	item := dbsqlc.AppendGrafanaSyncItemParams{ID: syncB.ID, Item: []byte(`{"uid":"dash","title":"Dash","outcome":"imported","unverified_panels":0,"placeholder_panels":0}`)}
+	if n, err := q.AppendGrafanaSyncItem(w.b, item); err != nil || n != 1 {
 		t.Fatalf("workspace B records %d items, %v", n, err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM grafana_sync_items WHERE sync_id = $1`, syncB.ID); got != w.bID {
-		t.Errorf("an item of workspace B's sync landed in %s", got)
+	item.Item = []byte(`{"uid":"other","title":"Other","outcome":"imported","unverified_panels":0,"placeholder_panels":0}`)
+	if n, err := q.AppendGrafanaSyncItem(w.a, item); err != nil || n != 0 {
+		t.Errorf("workspace A recording an item on workspace B's sync changed %d rows, %v, want none", n, err)
 	}
-	item.Uid = "other"
-	if _, err := q.InsertGrafanaSyncItem(w.a, item); sqlState(err) != foreignKeyViolation {
-		t.Errorf("workspace A recording an item on workspace B's sync = %v, want a foreign key refusal", err)
+	if uids, err := q.ListGrafanaSyncItemUIDs(w.a, syncB.ID); err != nil || len(uids) != 0 {
+		t.Errorf("workspace A lists %d items of workspace B's sync, %v", len(uids), err)
 	}
-	if rows, err := q.ListGrafanaSyncItems(w.a, syncB.ID); err != nil || len(rows) != 0 {
-		t.Errorf("workspace A lists %d items of workspace B's sync, %v", len(rows), err)
+	if got := rawScalar[string](t, raw, `SELECT done::text || ' ' || jsonb_array_length(items)::text FROM grafana_syncs WHERE id = $1`, syncB.ID); got != "1 1" {
+		t.Errorf("workspace B's sync holds done and items %q, want only its own item", got)
 	}
 	raw.Exec(t, `DELETE FROM grafana_connections WHERE id = $1`, connB.ID)
-	for _, table := range []string{"grafana_syncs", "grafana_sync_items"} {
-		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, w.bID); n != 0 {
-			t.Errorf("deleting a connection left %d rows in %s", n, table)
-		}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM grafana_syncs WHERE workspace_id = $1`, w.bID); n != 0 {
+		t.Errorf("deleting a connection left %d syncs", n)
 	}
 }
 

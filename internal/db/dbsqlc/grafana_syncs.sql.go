@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const appendGrafanaSyncItem = `-- name: AppendGrafanaSyncItem :execrows
+UPDATE grafana_syncs
+SET items = items || jsonb_build_array($1::jsonb),
+  done = done + 1,
+  failed = failed + CASE WHEN $1::jsonb ->> 'outcome' = 'failed' THEN 1 ELSE 0 END,
+  skipped = skipped + CASE WHEN $1::jsonb ->> 'outcome' = 'skipped' THEN 1 ELSE 0 END
+WHERE id = $2
+  AND NOT items @> jsonb_build_array(jsonb_build_object('uid', $1::jsonb -> 'uid'))
+`
+
+type AppendGrafanaSyncItemParams struct {
+	Item []byte
+	ID   pgtype.UUID
+}
+
+func (q *Queries) AppendGrafanaSyncItem(ctx context.Context, arg AppendGrafanaSyncItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, appendGrafanaSyncItem, arg.Item, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelGrafanaSync = `-- name: CancelGrafanaSync :one
 UPDATE grafana_syncs
 SET state = $1::text,
@@ -113,27 +136,6 @@ func (q *Queries) ClaimGrafanaSync(ctx context.Context, arg ClaimGrafanaSyncPara
 		&i.DatasourceKind,
 	)
 	return i, err
-}
-
-const countGrafanaSyncItem = `-- name: CountGrafanaSyncItem :execrows
-UPDATE grafana_syncs
-SET done = done + 1,
-  failed = failed + CASE WHEN $1::text = 'failed' THEN 1 ELSE 0 END,
-  skipped = skipped + CASE WHEN $1::text = 'skipped' THEN 1 ELSE 0 END
-WHERE id = $2
-`
-
-type CountGrafanaSyncItemParams struct {
-	Outcome string
-	ID      pgtype.UUID
-}
-
-func (q *Queries) CountGrafanaSyncItem(ctx context.Context, arg CountGrafanaSyncItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, countGrafanaSyncItem, arg.Outcome, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const exhaustGrafanaSyncs = `-- name: ExhaustGrafanaSyncs :many
@@ -275,62 +277,39 @@ func (q *Queries) InsertGrafanaSync(ctx context.Context, arg InsertGrafanaSyncPa
 	return i, err
 }
 
-const insertGrafanaSyncItem = `-- name: InsertGrafanaSyncItem :execrows
-INSERT INTO grafana_sync_items (sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (sync_id, uid) DO NOTHING
-`
-
-type InsertGrafanaSyncItemParams struct {
-	SyncID            pgtype.UUID
-	Uid               string
-	Title             string
-	Outcome           string
-	DashboardID       pgtype.UUID
-	UnverifiedPanels  int32
-	PlaceholderPanels int32
-	Error             pgtype.Text
-}
-
-func (q *Queries) InsertGrafanaSyncItem(ctx context.Context, arg InsertGrafanaSyncItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertGrafanaSyncItem,
-		arg.SyncID,
-		arg.Uid,
-		arg.Title,
-		arg.Outcome,
-		arg.DashboardID,
-		arg.UnverifiedPanels,
-		arg.PlaceholderPanels,
-		arg.Error,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const lastGrafanaSyncs = `-- name: LastGrafanaSyncs :many
-SELECT DISTINCT ON (connection_id) id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id, items, datasource_id, datasource_kind FROM grafana_syncs
+SELECT DISTINCT ON (connection_id) id, connection_id, state, total, done, failed, skipped, error, started_at, finished_at
+FROM grafana_syncs
 WHERE connection_id = ANY($1::uuid[]) AND finished_at IS NOT NULL
 ORDER BY connection_id, finished_at DESC, id DESC
 `
 
-func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.UUID) ([]GrafanaSync, error) {
+type LastGrafanaSyncsRow struct {
+	ID           pgtype.UUID
+	ConnectionID pgtype.UUID
+	State        string
+	Total        int32
+	Done         int32
+	Failed       int32
+	Skipped      int32
+	Error        pgtype.Text
+	StartedAt    pgtype.Timestamptz
+	FinishedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.UUID) ([]LastGrafanaSyncsRow, error) {
 	rows, err := q.db.Query(ctx, lastGrafanaSyncs, connectionIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GrafanaSync
+	var items []LastGrafanaSyncsRow
 	for rows.Next() {
-		var i GrafanaSync
+		var i LastGrafanaSyncsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ConnectionID,
 			&i.State,
-			&i.Request,
-			&i.StartedByKind,
-			&i.StartedByID,
 			&i.Total,
 			&i.Done,
 			&i.Failed,
@@ -338,14 +317,6 @@ func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.U
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,
-			&i.LeaseID,
-			&i.LeasedBy,
-			&i.LeaseUntil,
-			&i.LeaseLosses,
-			&i.WorkspaceID,
-			&i.Items,
-			&i.DatasourceID,
-			&i.DatasourceKind,
 		); err != nil {
 			return nil, err
 		}
@@ -358,7 +329,11 @@ func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.U
 }
 
 const listGrafanaSyncItemUIDs = `-- name: ListGrafanaSyncItemUIDs :many
-SELECT uid FROM grafana_sync_items WHERE sync_id = $1
+SELECT (item ->> 'uid')::text AS uid
+FROM grafana_syncs s
+CROSS JOIN LATERAL jsonb_array_elements(s.items) WITH ORDINALITY AS i(item, position)
+WHERE s.id = $1
+ORDER BY i.position
 `
 
 func (q *Queries) ListGrafanaSyncItemUIDs(ctx context.Context, syncID pgtype.UUID) ([]string, error) {
@@ -374,41 +349,6 @@ func (q *Queries) ListGrafanaSyncItemUIDs(ctx context.Context, syncID pgtype.UUI
 			return nil, err
 		}
 		items = append(items, uid)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGrafanaSyncItems = `-- name: ListGrafanaSyncItems :many
-SELECT id, sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error, workspace_id FROM grafana_sync_items WHERE sync_id = $1 ORDER BY id
-`
-
-func (q *Queries) ListGrafanaSyncItems(ctx context.Context, syncID pgtype.UUID) ([]GrafanaSyncItem, error) {
-	rows, err := q.db.Query(ctx, listGrafanaSyncItems, syncID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GrafanaSyncItem
-	for rows.Next() {
-		var i GrafanaSyncItem
-		if err := rows.Scan(
-			&i.ID,
-			&i.SyncID,
-			&i.Uid,
-			&i.Title,
-			&i.Outcome,
-			&i.DashboardID,
-			&i.UnverifiedPanels,
-			&i.PlaceholderPanels,
-			&i.Error,
-			&i.WorkspaceID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

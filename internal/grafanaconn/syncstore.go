@@ -15,7 +15,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -73,45 +72,52 @@ func syncOf(row dbsqlc.GrafanaSync) Sync {
 	return Sync{SyncSummary: summaryOf(row), ConnectionID: row.ConnectionID.String(), Results: []SyncResult{}}
 }
 
-func resultOf(row dbsqlc.GrafanaSyncItem) SyncResult {
-	out := SyncResult{
-		UID:               row.Uid,
-		Title:             row.Title,
-		Outcome:           row.Outcome,
-		UnverifiedPanels:  int(row.UnverifiedPanels),
-		PlaceholderPanels: int(row.PlaceholderPanels),
-	}
-	if row.DashboardID.Valid {
-		out.DashboardID = row.DashboardID.String()
-	}
-	if row.Error.Valid {
-		out.Error = row.Error.String
-	}
-	return out
-}
-
-func itemParams(syncID pgtype.UUID, res SyncResult) (dbsqlc.InsertGrafanaSyncItemParams, error) {
-	params := dbsqlc.InsertGrafanaSyncItemParams{
-		SyncID:            syncID,
-		Uid:               res.UID,
-		Title:             res.Title,
-		Outcome:           res.Outcome,
-		UnverifiedPanels:  httpapi.Int32(res.UnverifiedPanels),
-		PlaceholderPanels: httpapi.Int32(res.PlaceholderPanels),
-		Error:             textOf(res.Error),
-	}
-	if res.DashboardID != "" {
-		id, err := db.ParseUUID(res.DashboardID)
-		if err != nil {
-			return dbsqlc.InsertGrafanaSyncItemParams{}, fmt.Errorf("sync result dashboard id: %w", err)
-		}
-		params.DashboardID = id
-	}
-	return params, nil
+type itemJSON struct {
+	UID               string `json:"uid"`
+	Title             string `json:"title"`
+	Outcome           string `json:"outcome"`
+	DashboardID       string `json:"dashboard_id,omitempty"`
+	UnverifiedPanels  int    `json:"unverified_panels"`
+	PlaceholderPanels int    `json:"placeholder_panels"`
+	Error             string `json:"error,omitempty"`
 }
 
 func textOf(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: s != ""}
+}
+
+var errBadSyncItem = errors.New("a grafana sync item needs a uid, a known outcome and an error exactly when it failed")
+
+func decodeItems(raw []byte) ([]SyncResult, error) {
+	var items []itemJSON
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, fmt.Errorf("decode grafana sync items: %w", err)
+	}
+	out := make([]SyncResult, 0, len(items))
+	for _, item := range items {
+		out = append(out, SyncResult(item))
+	}
+	return out, nil
+}
+
+func encodeItem(res SyncResult) ([]byte, error) {
+	switch res.Outcome {
+	case OutcomeImported, OutcomeUpdated, OutcomeSkipped, OutcomeFailed:
+	default:
+		return nil, errBadSyncItem
+	}
+	if res.UID == "" || (res.Outcome == OutcomeFailed) != (res.Error != "") {
+		return nil, errBadSyncItem
+	}
+	item := itemJSON(res)
+	if item.DashboardID != "" {
+		id, err := db.ParseUUID(item.DashboardID)
+		if err != nil {
+			return nil, fmt.Errorf("sync result dashboard id: %w", err)
+		}
+		item.DashboardID = id.String()
+	}
+	return json.Marshal(item)
 }
 
 func (s *Service) logMove(ctx context.Context, a SyncAction, to SyncState, connectionID, syncID pgtype.UUID, extra ...slog.Attr) {
@@ -191,14 +197,12 @@ func (s *Service) SyncStatus(ctx context.Context, connectionID pgtype.UUID, sync
 	if err != nil {
 		return Sync{}, fmt.Errorf("get grafana sync: %w", err)
 	}
-	items, err := q.ListGrafanaSyncItems(ctx, id)
+	results, err := decodeItems(row.Items)
 	if err != nil {
-		return Sync{}, fmt.Errorf("list grafana sync items: %w", err)
+		return Sync{}, err
 	}
 	out := syncOf(row)
-	for _, item := range items {
-		out.Results = append(out.Results, resultOf(item))
-	}
+	out.Results = append(out.Results, results...)
 	return out, nil
 }
 
