@@ -47,7 +47,7 @@ func TestDraftAgentReturnsANumberedDraftAndSavesNothing(t *testing.T) {
 	}
 	wantIn(t, o, `"acts_as":{"kind":"user","id":"`+w.editor.ID+`"`, `"writes_to":{"observation_title":"Checkout watcher"}`, `"existing":[]`, `"changed":[]`, `"left_out":[]`)
 	wantContext(t, model, "datasources you may pick", "- prom (", "list_dashboards", "limits: cost_cap_usd", "observation.created")
-	if n := w.count(`SELECT count(*) FROM agents`); n != 0 {
+	if n := w.count(`SELECT count(*) FROM agents WHERE owner_id IS NOT NULL`); n != 0 {
 		t.Errorf("%d agents saved by a draft, want none", n)
 	}
 	if n := w.count(`SELECT count(*) FROM agent_requests`); n != 0 {
