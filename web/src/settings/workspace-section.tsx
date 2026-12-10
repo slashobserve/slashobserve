@@ -42,7 +42,7 @@ import {
 const partCard: Record<FormPart, { title: string; hint: string }> = {
   general: { title: "Workspace", hint: "Name and retention." },
   agents: { title: "Limits", hint: "Spend, model calls and run time." },
-  runs: { title: "Limits", hint: "Spend and run time of one run." },
+  runs: { title: "Limits", hint: "Run time." },
 }
 
 export function GeneralSection() {
@@ -217,7 +217,7 @@ function SettingsForm({
           hint={
             part === "agents"
               ? "Applies to Observer and every saved agent here. Leave a field empty for no limit."
-              : "Applies to every run an agent takes here. Leave a field empty for no limit."
+              : "Applies to every run an agent takes here, whichever agent takes it. Leave the field empty for no limit."
           }
         >
           {part === "agents"
@@ -228,11 +228,13 @@ function SettingsForm({
                 hint: dailySpendHint(workspace),
               })
             : null}
-          {field("runSpend", "Spend a run", {
-            prefix: "$",
-            inputMode: "decimal",
-            placeholder: "No limit",
-          })}
+          {part === "agents"
+            ? field("runSpend", "Spend a run", {
+                prefix: "$",
+                inputMode: "decimal",
+                placeholder: "No limit",
+              })
+            : null}
           {part === "agents"
             ? field("modelCalls", "Model calls an investigation may grow to", {
                 inputMode: "numeric",

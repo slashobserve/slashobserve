@@ -99,7 +99,7 @@ export type FormPart = "general" | "agents" | "runs"
 export const partFields: Record<FormPart, readonly FieldId[]> = {
   general: ["name", "retention"],
   agents: ["dailySpend", "runSpend", "modelCalls", "runTimeout"],
-  runs: ["runSpend", "runTimeout"],
+  runs: ["runTimeout"],
 }
 
 const modelCallsRange = { min: 20, max: 2000 }

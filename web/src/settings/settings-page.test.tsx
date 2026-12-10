@@ -698,14 +698,10 @@ describe("Settings with the built-in agent off", () => {
     ).not.toBeInTheDocument()
     const limits = await screen.findByRole("form", { name: "Run limits" })
     expect(
-      within(limits).getByRole("textbox", { name: "Spend a run" })
-    ).toBeInTheDocument()
-    expect(
-      within(limits).getByRole("textbox", { name: "Run time limit" })
-    ).toBeInTheDocument()
-    expect(
-      within(limits).queryByRole("textbox", { name: "Spend a day" })
-    ).not.toBeInTheDocument()
+      within(limits)
+        .getAllByRole("textbox")
+        .map((box) => box.getAttribute("aria-label"))
+    ).toEqual(["Run time limit"])
     expect(
       within(limits).queryByRole("textbox", {
         name: "Model calls an investigation may grow to",
