@@ -19,16 +19,15 @@ const (
 )
 
 const (
-	beforePersonStateBackfillForViews = 64
-	atMidnightWorkspace               = 0
-	afterMainKeptRunningWorkspace     = 1
+	atMidnightWorkspace           = 0
+	afterMainKeptRunningWorkspace = 1
 )
 
 func viewsBackfilledThenUsedByMain(t *testing.T) (*dbtest.Database, *db.DB, []uuid.UUID) {
 	t.Helper()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, beforePersonStateBackfillForViews); err != nil {
+	if err := db.MigrateTo(t.Context(), d, beforeDashboardViewsPerDay); err != nil {
 		t.Fatal(err)
 	}
 	workspaces := []uuid.UUID{dbtest.SeedWorkspace(t, raw), dbtest.SeedWorkspace(t, raw)}
@@ -48,16 +47,20 @@ func viewsBackfilledThenUsedByMain(t *testing.T) (*dbtest.Database, *db.DB, []uu
 			raw.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day) SELECT workspace_id, dashboard_id, user_id, $2::date FROM dashboard_views WHERE workspace_id = $1`, w, day)
 		}
 	}
-	if err := db.MigrateTo(t.Context(), d, personStateBackfill); err != nil {
-		t.Fatal(err)
-	}
+	raw.Exec(t, `UPDATE dashboard_views v SET
+		day = (l.at AT TIME ZONE 'utc')::date, views = 1, last_viewed_at = l.at
+		FROM (
+			SELECT v.workspace_id, v.user_id, v.dashboard_id,
+				greatest(v.viewed_at, (SELECT w.seen_at FROM dashboard_viewers w WHERE w.workspace_id = v.workspace_id AND w.dashboard_id = v.dashboard_id AND w.user_id = v.user_id)) AS at
+			FROM dashboard_views v
+		) l
+		WHERE v.workspace_id = l.workspace_id AND v.user_id = l.user_id AND v.dashboard_id = l.dashboard_id`)
 	b := workspaces[afterMainKeptRunningWorkspace]
 	raw.Exec(t, `UPDATE dashboard_views SET viewed_at = '2026-01-20 12:00:00+00' WHERE workspace_id = $1`, b)
 	raw.Exec(t, `UPDATE dashboard_viewers SET seen_at = '2026-01-20 12:03:00+00' WHERE workspace_id = $1`, b)
 	for _, day := range []string{"2026-01-19", "2026-01-20"} {
 		raw.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day) SELECT workspace_id, dashboard_id, user_id, $2::date FROM dashboard_views WHERE workspace_id = $1`, b, day)
 	}
-	raw.Exec(t, `UPDATE mcp_sources SET uid = uid || '-mcp'`)
 	if err := db.MigrateTo(t.Context(), d, dashboardViewsPerDay); err != nil {
 		t.Fatal(err)
 	}
