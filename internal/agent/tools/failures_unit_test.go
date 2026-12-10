@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/findings"
@@ -25,7 +26,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/search"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/pkg/grafana"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -57,8 +57,8 @@ var serviceErrors = []error{
 	&revisions.StartError{Message: "bad start"}, &revisions.ShareTargetError{Message: "wrong thread"},
 	savedsearches.ErrFolderNotFound, savedsearches.ErrInvalidCursor, savedsearches.ErrNotFound, savedsearches.ErrNothingToUpdate, &savedsearches.InvalidInputError{Code: "invalid_query", Message: "bad"},
 	&search.InvalidQueryError{Message: "bad query"},
-	threads.ErrAnswerNotHere, threads.ErrNoAnswer, threads.ErrNotFound, threads.ErrNotShareable, threads.ErrNoteTooLong, threads.ErrRunNotFound, threads.ErrTargetNotFound,
-	&threads.InvalidInputError{Code: threads.CodeInvalidBody, Message: "bad body"},
+	conversations.ErrAnswerNotHere, conversations.ErrNoAnswer, conversations.ErrNotFound, conversations.ErrNotShareable, conversations.ErrNoteTooLong, conversations.ErrRunNotFound, conversations.ErrTargetNotFound,
+	&conversations.InvalidInputError{Code: conversations.CodeInvalidBody, Message: "bad body"},
 	&filter.Error{Pos: 2, End: 5, Msg: "unexpected token"}, &trail.InvalidRequest{Msg: "bad"}, &trail.QueryRefused{Msg: "no"}, trail.ErrTimeout, trail.ErrNoLongerAdmin,
 	&spec.ValidationError{Issues: []spec.Issue{{Path: "/panels/0", Code: "schema", Message: "m"}}}, &spec.PatchError{Issues: []spec.Issue{{Code: "schema"}}},
 	context.DeadlineExceeded,

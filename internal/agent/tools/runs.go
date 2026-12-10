@@ -10,13 +10,13 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/anchor"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/revisions"
-	"github.com/slashobserve/slashobserve/internal/threads"
 )
 
 const (
@@ -228,7 +228,7 @@ func (r *Registry) retryRun(ctx context.Context, input json.RawMessage) (Result,
 		Investigation bool `json:"investigation"`
 	}
 	if json.Unmarshal(current, &shape) == nil && shape.Investigation {
-		return toolError(threads.RefusalPersonStarts, "an investigation is a person's decision; ask the person to retry it in the web app"), nil
+		return toolError(conversations.RefusalPersonStarts, "an investigation is a person's decision; ask the person to retry it in the web app"), nil
 	}
 	raw, err := r.deps.Runs.Retry(ctx, id, principal)
 	if err != nil {

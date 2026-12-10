@@ -43,7 +43,7 @@
 
 - `dashboard_versions.datasource_uids` is generated from `observespec_datasource_uids(spec)`.
   When the Spec moves datasources, replace the function in a new migration that then runs `UPDATE dashboard_versions SET spec = spec`.
-- `observespec_search_text` and `observespec_search_code` follow the Spec shape the same way, and `message_search_text` follows the mention syntax of `threads`.
+- `observespec_search_text` and `observespec_search_code` follow the Spec shape the same way, and `message_search_text` follows the mention syntax of `conversations`.
 - Full-text search uses the GIN expression indexes over the `*_search_vector` functions; a query uses an index only when it calls the same function on the same columns.
 - Changing a function an index reaches is a new migration with `CREATE OR REPLACE FUNCTION` and a `REINDEX INDEX` of every index that reaches it.
 - A function an index reaches that calls another function declares `SET search_path FROM CURRENT`, because index maintenance and `pg_restore` run with a `pg_catalog`-only path (`TestEveryFunctionAnIndexReachesThatCallsAnotherDeclaresItsSearchPath`).

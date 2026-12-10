@@ -5,7 +5,7 @@ named="grafana db datasource agent"
 
 rest=4
 
-weights="internal/server/mcp=104 internal/revisions=80 internal/inboundmcp=79 internal/audit=58 internal/observations=58 internal/threads=49 internal/dashboards=38 internal/runsession=38 internal/findings=37 internal/app=36 internal/datasourceadmin=35 internal/activity=30 internal/events/stream=27 internal/auth=23 internal/mcpauth=21 internal/grafanaconn=21 internal/public=20 internal/placement=20 internal/search=19 internal/webhooks=17 internal/auditfolder=16 internal/folders=16 internal/claims=15 internal/imports=15 internal/proposals=15 internal/agentsview=14 internal/health=13 internal/queryproxy/proxyhttp=12 internal/provision=12 internal/surface=12 internal/repairs=11 internal/savedsearches=11 internal/audit/trail=11 internal/users=11 internal/cli=8"
+weights="internal/server/mcp=104 internal/revisions=80 internal/inboundmcp=79 internal/audit=58 internal/observations=58 internal/conversations=49 internal/dashboards=38 internal/runsession=38 internal/findings=37 internal/app=36 internal/datasourceadmin=35 internal/activity=30 internal/events/stream=27 internal/auth=23 internal/mcpauth=21 internal/grafanaconn=21 internal/public=20 internal/placement=20 internal/search=19 internal/webhooks=17 internal/auditfolder=16 internal/folders=16 internal/claims=15 internal/imports=15 internal/proposals=15 internal/agentsview=14 internal/health=13 internal/queryproxy/proxyhttp=12 internal/provision=12 internal/surface=12 internal/repairs=11 internal/savedsearches=11 internal/audit/trail=11 internal/users=11 internal/cli=8"
 
 packages() {
   case "$1" in

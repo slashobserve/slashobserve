@@ -6,9 +6,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/threads"
 )
 
 const (
@@ -103,22 +103,22 @@ func (r *Registry) readDashboardContent(ctx context.Context, principal auth.Prin
 	return nil
 }
 
-func (r *Registry) readCommentTarget(ctx context.Context, principal auth.Principal, target threads.Target) error {
+func (r *Registry) readCommentTarget(ctx context.Context, principal auth.Principal, target conversations.Target) error {
 	if _, inRun := RunFrom(ctx); !inRun {
 		return nil
 	}
 	switch target.Kind {
-	case threads.KindObservation:
+	case conversations.KindObservation:
 		return r.readObservationContent(ctx, principal, target.ID)
-	case threads.KindDashboard:
+	case conversations.KindDashboard:
 		return r.readDashboardContent(ctx, principal, target.ID)
-	case threads.KindAnnotation:
+	case conversations.KindAnnotation:
 		dashboardID, _, err := r.deps.Annotations.Access(ctx, principal, target.ID)
 		if err != nil || !dashboardID.Valid {
 			return err
 		}
 		return r.readDashboardContent(ctx, principal, dashboardID)
-	case threads.KindProposal:
+	case conversations.KindProposal:
 		dashboardID, _, err := r.deps.Proposals.Access(ctx, principal, target.ID)
 		if err != nil {
 			return err
