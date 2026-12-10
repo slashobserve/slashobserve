@@ -63,24 +63,24 @@ type Shared struct {
 type share struct {
 	by        auth.Principal
 	body      string
-	run       dbsqlc.AgentRequest
+	run       revisions.Run
 	subject   Target
 	finding   pgtype.UUID
 	evidence  []byte
 	onThePage bool
 }
 
-func (s *Service) shareableRun(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.AgentRequest, error) {
-	run, err := s.db.Queries().GetAgentRequestByID(ctx, id)
+func (s *Service) shareableRun(ctx context.Context, by auth.Principal, id pgtype.UUID) (revisions.Run, error) {
+	run, err := revisions.RunResult(s.db.Queries().GetAgentRequestByID(ctx, id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return dbsqlc.AgentRequest{}, ErrRunNotFound
+		return revisions.Run{}, ErrRunNotFound
 	case err != nil:
-		return dbsqlc.AgentRequest{}, fmt.Errorf("read agent request: %w", err)
+		return revisions.Run{}, fmt.Errorf("read agent request: %w", err)
 	case run.RequestedByKind != string(by.Kind) || run.RequestedByID.String() != by.ID:
-		return dbsqlc.AgentRequest{}, ErrRunNotFound
+		return revisions.Run{}, ErrRunNotFound
 	case !revisions.SharedPrivately(run):
-		return dbsqlc.AgentRequest{}, ErrNotShareable
+		return revisions.Run{}, ErrNotShareable
 	}
 	return run, nil
 }
@@ -99,7 +99,7 @@ func (s *Service) ShareRun(ctx context.Context, by auth.Principal, in ShareInput
 	}
 	w, err := s.postShare(ctx, sh, in.ThreadID)
 	if errors.Is(err, errAlreadyShared) {
-		if run, err = s.db.Queries().GetAgentRequestByID(ctx, in.RunID); err != nil {
+		if run, err = revisions.RunResult(s.db.Queries().GetAgentRequestByID(ctx, in.RunID)); err != nil {
 			return Shared{}, fmt.Errorf("read agent request: %w", err)
 		}
 		return s.sharedBefore(ctx, by, run)
@@ -121,10 +121,10 @@ func sharedBody(prompt, note string) (string, error) {
 	return body, nil
 }
 
-func (s *Service) shareOf(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest, in ShareInput) (share, error) {
+func (s *Service) shareOf(ctx context.Context, by auth.Principal, run revisions.Run, in ShareInput) (share, error) {
 	sh := share{by: by, run: run}
 	var err error
-	if sh.body, err = sharedBody(run.Prompt, in.Note); err != nil {
+	if sh.body, err = sharedBody(run.Input.Prompt, in.Note); err != nil {
 		return share{}, err
 	}
 	if sh.subject, sh.onThePage, err = s.shareTarget(ctx, by, run, in); err != nil {
@@ -144,16 +144,16 @@ func (s *Service) shareOf(ctx context.Context, by auth.Principal, run dbsqlc.Age
 	return sh, nil
 }
 
-func (s *Service) shareTarget(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest, in ShareInput) (Target, bool, error) {
+func (s *Service) shareTarget(ctx context.Context, by auth.Principal, run revisions.Run, in ShareInput) (Target, bool, error) {
 	switch {
 	case in.ThreadID.Valid && in.ObservationID.Valid:
 		return Target{}, false, errBothTargets
-	case (run.DashboardID.Valid || run.SubjectObservationID.Valid) && in.ObservationID.Valid:
+	case (run.DashboardID.Valid || run.Input.SubjectObservationID.Valid) && in.ObservationID.Valid:
 		return Target{}, false, errSubjectTarget
 	case run.DashboardID.Valid:
 		return Target{Kind: KindDashboard, ID: run.DashboardID}, false, nil
-	case run.SubjectObservationID.Valid:
-		return Target{Kind: KindObservation, ID: run.SubjectObservationID}, !in.ThreadID.Valid, nil
+	case run.Input.SubjectObservationID.Valid:
+		return Target{Kind: KindObservation, ID: run.Input.SubjectObservationID}, !in.ThreadID.Valid, nil
 	case in.ObservationID.Valid:
 		target := Target{Kind: KindObservation, ID: in.ObservationID}
 		sc, err := s.scopeOf(ctx, by, target)
@@ -213,16 +213,16 @@ func (s *Service) postShare(ctx context.Context, sh share, threadID pgtype.UUID)
 
 func openInputOf(sh share) (OpenInput, error) {
 	in := OpenInput{Target: sh.subject, Body: sh.body}
-	if sh.subject.Kind == KindDashboard && sh.run.PanelID.Valid {
-		in.PanelID = &sh.run.PanelID.String
+	if sh.subject.Kind == KindDashboard && sh.run.Input.PanelID.Valid {
+		in.PanelID = &sh.run.Input.PanelID.String
 	}
-	if sh.run.BlockID.Valid {
-		block := sh.run.BlockID.String()
+	if sh.run.Input.BlockID.Valid {
+		block := sh.run.Input.BlockID.String()
 		in.BlockID = &block
 	}
-	if len(sh.run.Anchor) > 0 {
+	if len(sh.run.Input.Anchor) > 0 {
 		var at anchor.Anchor
-		if err := json.Unmarshal(sh.run.Anchor, &at); err != nil {
+		if err := json.Unmarshal(sh.run.Input.Anchor, &at); err != nil {
 			return OpenInput{}, fmt.Errorf("decode the anchor of the run: %w", err)
 		}
 		in.Anchor = &at
@@ -332,7 +332,7 @@ func (s *Service) recordShare(ctx context.Context, q *dbsqlc.Queries, sh share, 
 	})
 }
 
-func (s *Service) sharedBefore(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest) (Shared, error) {
+func (s *Service) sharedBefore(ctx context.Context, by auth.Principal, run revisions.Run) (Shared, error) {
 	message, err := s.ReadMessage(ctx, by, run.ThreadMessageID)
 	if err != nil {
 		return Shared{}, err

@@ -20,9 +20,9 @@ import (
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-func (w *world) request(t *testing.T, run pgtype.UUID) dbsqlc.AgentRequest {
+func (w *world) request(t *testing.T, run pgtype.UUID) revisions.Run {
 	t.Helper()
-	row, err := w.db.Queries().GetAgentRequestByID(t.Context(), run)
+	row, err := revisions.RunResult(w.db.Queries().GetAgentRequestByID(t.Context(), run))
 	if err != nil {
 		t.Fatal(err)
 	}

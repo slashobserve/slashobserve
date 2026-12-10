@@ -19,7 +19,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/auditsource"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -68,7 +67,7 @@ func (sess *session) end(ctx context.Context, e endSpec) error {
 	return err
 }
 
-func (sess *session) currentRow(ctx context.Context) (dbsqlc.AgentRequest, error) {
+func (sess *session) currentRow(ctx context.Context) (revisions.Run, error) {
 	row, err := sess.s.runs.GetByID(ctx, sess.id)
 	if err != nil {
 		return row, err
@@ -79,7 +78,7 @@ func (sess *session) currentRow(ctx context.Context) (dbsqlc.AgentRequest, error
 	return row, nil
 }
 
-func (sess *session) finish(ctx context.Context, row dbsqlc.AgentRequest, final revisions.Ending, e *endSpec) error {
+func (sess *session) finish(ctx context.Context, row revisions.Run, final revisions.Ending, e *endSpec) error {
 	for _, step := range sess.steps {
 		sess.s.steps.RecordStep(context.WithoutCancel(ctx), sess.req, step)
 	}
@@ -93,7 +92,7 @@ func (sess *session) finish(ctx context.Context, row dbsqlc.AgentRequest, final 
 	return nil
 }
 
-func (sess *session) markEnded(ctx context.Context, row dbsqlc.AgentRequest, e *endSpec) error {
+func (sess *session) markEnded(ctx context.Context, row revisions.Run, e *endSpec) error {
 	stored, err := sess.s.runs.GetByID(ctx, row.ID)
 	if err != nil {
 		return err
@@ -102,7 +101,7 @@ func (sess *session) markEnded(ctx context.Context, row dbsqlc.AgentRequest, e *
 	return nil
 }
 
-func (sess *session) markDone(row dbsqlc.AgentRequest, e *endSpec) {
+func (sess *session) markDone(row revisions.Run, e *endSpec) {
 	sess.ended, sess.endedBy, sess.endedRow = true, e, row
 	sess.state.Settled = Settled{Kind: settledEnded}
 }
@@ -580,7 +579,7 @@ func (sess *session) settled(ctx context.Context) (tools.RunFinished, error) {
 	return out, err
 }
 
-func finishedOf(row dbsqlc.AgentRequest, restarted bool) tools.RunFinished {
+func finishedOf(row revisions.Run, restarted bool) tools.RunFinished {
 	out := tools.RunFinished{State: row.State, ResultKind: string(revisions.ReportedResultKind(row.ResultKind, row.ObservationID)), Restarted: restarted}
 	if row.ResultVersion.Valid {
 		version := int(row.ResultVersion.Int32)

@@ -131,7 +131,7 @@ type session struct {
 	evidence []revisions.EvidenceQuery
 	ended    bool
 	endedBy  *endSpec
-	endedRow dbsqlc.AgentRequest
+	endedRow revisions.Run
 	access   datasource.Access
 	writes   tools.RunWrites
 
@@ -234,7 +234,7 @@ func (s *Service) open(ctx context.Context, q *dbsqlc.Queries, req revisions.Req
 
 func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.Request, id pgtype.UUID) (dbsqlc.GetRunSessionForUpdateRow, error) {
 	var none dbsqlc.GetRunSessionForUpdateRow
-	row, err := q.GetAgentRequestByID(ctx, id)
+	row, err := revisions.RunResult(q.GetAgentRequestByID(ctx, id))
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (revisions.State(row.State).Terminal() || int(row.ClaimEpoch) != req.ClaimEpoch)) {
 		return none, errRunNotRunning
 	}

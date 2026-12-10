@@ -2,9 +2,7 @@ package revisions
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -40,11 +38,9 @@ func (s *Service) RunSummary(ctx context.Context, id pgtype.UUID, by auth.Princi
 	if view == viewNone {
 		return RunSummary{}, false, nil
 	}
-	var steps []Step
-	if len(row.Steps) > 0 {
-		if err := json.Unmarshal(row.Steps, &steps); err != nil {
-			return RunSummary{}, false, fmt.Errorf("decode the steps of a run: %w", err)
-		}
+	steps, err := row.Steps()
+	if err != nil {
+		return RunSummary{}, false, err
 	}
 	summary := summaryOf(steps, view == viewFull)
 	summary.AssignedKind = AssigneeKind(row.AssignedKind)

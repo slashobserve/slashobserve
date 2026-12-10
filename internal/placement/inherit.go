@@ -9,27 +9,34 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func InheritRestricted(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) (dbsqlc.AgentRequest, error) {
-	if row.ReadRestricted {
-		return row, nil
-	}
-	carries, err := carriesRestrictedAnswer(ctx, q, row)
-	if err != nil || !carries {
-		return row, err
-	}
-	if err := q.MarkRunReadRestricted(ctx, row.ID); err != nil {
-		return row, fmt.Errorf("mark a run that starts from an answer that read Admin-only data: %w", err)
-	}
-	row.ReadRestricted = true
-	return row, nil
+type RunSource struct {
+	ID                   pgtype.UUID
+	DashboardID          pgtype.UUID
+	ObservationID        pgtype.UUID
+	SubjectObservationID pgtype.UUID
+	ReadRestricted       bool
 }
 
-func carriesRestrictedAnswer(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) (bool, error) {
-	checks := []func() (bool, error){func() (bool, error) { return q.RunInheritsReadRestricted(ctx, row.ID) }}
-	if row.DashboardID.Valid {
-		checks = append(checks, func() (bool, error) { return q.DashboardHoldsRestrictedAnswer(ctx, row.DashboardID) })
+func InheritRestricted(ctx context.Context, q *dbsqlc.Queries, run RunSource) (bool, error) {
+	if run.ReadRestricted {
+		return true, nil
 	}
-	for _, id := range []pgtype.UUID{row.ObservationID, row.SubjectObservationID} {
+	carries, err := carriesRestrictedAnswer(ctx, q, run)
+	if err != nil || !carries {
+		return false, err
+	}
+	if err := q.MarkRunReadRestricted(ctx, run.ID); err != nil {
+		return false, fmt.Errorf("mark a run that starts from an answer that read Admin-only data: %w", err)
+	}
+	return true, nil
+}
+
+func carriesRestrictedAnswer(ctx context.Context, q *dbsqlc.Queries, run RunSource) (bool, error) {
+	checks := []func() (bool, error){func() (bool, error) { return q.RunInheritsReadRestricted(ctx, run.ID) }}
+	if run.DashboardID.Valid {
+		checks = append(checks, func() (bool, error) { return q.DashboardHoldsRestrictedAnswer(ctx, run.DashboardID) })
+	}
+	for _, id := range []pgtype.UUID{run.ObservationID, run.SubjectObservationID} {
 		if id.Valid {
 			checks = append(checks, func() (bool, error) { return q.ObservationHoldsRestrictedAnswer(ctx, id) })
 		}

@@ -62,7 +62,7 @@ func (b *Batch) Add(ctx context.Context, id pgtype.UUID) error {
 	}
 	b.seen[id] = true
 	var reason string
-	var queued dbsqlc.AgentRequest
+	var queued revisions.Run
 	err := b.queue.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := q.LockAgentRequestsForDashboard(ctx, id); err != nil {
 			return fmt.Errorf("lock agent requests: %w", err)

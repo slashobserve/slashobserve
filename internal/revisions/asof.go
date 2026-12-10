@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -31,8 +30,8 @@ func asOfBars(asOf pgtype.Timestamptz, by auth.Principal) bool {
 	return asOf.Valid && mayRunAsOf(by) != nil
 }
 
-func keepAsOf(row dbsqlc.AgentRequest, by auth.Principal) error {
-	if asOfBars(row.AsOf, by) {
+func keepAsOf(row Run, by auth.Principal) error {
+	if asOfBars(row.Input.AsOf, by) {
 		return ErrForbidden
 	}
 	return nil

@@ -10,7 +10,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
 )
@@ -71,9 +70,9 @@ var (
 )
 
 type RunControls interface {
-	Conclude(ctx context.Context, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, error)
-	ContinueWith(ctx context.Context, id pgtype.UUID, by auth.Principal, note string, extraCalls int) (dbsqlc.AgentRequest, error)
-	Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, p revisions.RerunParams) (dbsqlc.AgentRequest, error)
+	Conclude(ctx context.Context, id pgtype.UUID, by auth.Principal) (revisions.Run, error)
+	ContinueWith(ctx context.Context, id pgtype.UUID, by auth.Principal, note string, extraCalls int) (revisions.Run, error)
+	Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, p revisions.RerunParams) (revisions.Run, error)
 }
 
 func init() { registerEntries((*Registry).runControlEntries) }

@@ -148,7 +148,7 @@ func buildRefusalFor(err error, state BuildState, allowed []Action) (buildRefusa
 	}, true
 }
 
-func (h *ObserveHandler) failBuildSave(c *gin.Context, row dbsqlc.AgentRequest, err error, idAttr any) {
+func (h *ObserveHandler) failBuildSave(c *gin.Context, row Run, err error, idAttr any) {
 	if body, ok := h.buildRefusal(c.Request.Context(), row, httpapi.Caller(c), err); ok {
 		c.AbortWithStatusJSON(http.StatusConflict, body)
 		return
@@ -156,11 +156,11 @@ func (h *ObserveHandler) failBuildSave(c *gin.Context, row dbsqlc.AgentRequest, 
 	h.failBuild(c, "save stopped agent request build", err, idAttr)
 }
 
-func (h *ObserveHandler) buildRefusal(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, err error) (buildRefusalJSON, bool) {
+func (h *ObserveHandler) buildRefusal(ctx context.Context, row Run, caller auth.Principal, err error) (buildRefusalJSON, bool) {
 	if _, refused := buildRefusalFor(err, BuildNone, nil); !refused || !row.ID.Valid || !isRequester(row, caller) {
 		return buildRefusalJSON{}, false
 	}
-	current, readErr := h.service.db.Queries().GetAgentRequestByID(ctx, row.ID)
+	current, readErr := RunResult(h.service.db.Queries().GetAgentRequestByID(ctx, row.ID))
 	if readErr != nil {
 		return buildRefusalJSON{}, false
 	}
