@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -72,21 +74,32 @@ func (e *env) person(t *testing.T, name string, role auth.Role) auth.Principal {
 }
 
 func (e *env) world(t *testing.T) world {
-	w := world{pat: e.person(t, "Pat", auth.RoleViewer)}
+	pat := e.person(t, "Pat", auth.RoleViewer)
 	other := e.person(t, "Other", auth.RoleViewer)
-	w.chat = scalar[string](t, e.d, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1) RETURNING id::text`, w.pat.ID)
-	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $2)`, w.chat, w.pat.ID)
-	w.run = scalar[string](t, e.d, `INSERT INTO runs (workspace_id, conversation_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('00000000-0000-0000-0000-000000000001', $2, 'ask', 'ask', 'user', $1, 'Pat', 'person') RETURNING id::text`, w.pat.ID, w.chat)
-	e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, 'user', $3, 'Pat', 'why')`, w.run, w.chat, w.pat.ID)
+	return e.build(t, "00000000-0000-0000-0000-000000000001", pat, other, "general_folder_id()")
+}
+
+func (e *env) worldIn(t *testing.T, ws string, pat auth.Principal) world {
+	other := auth.Principal{ID: scalar[string](t, e.d, `SELECT id::text FROM users WHERE name = 'Other'`)}
+	e.d.Exec(t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, ws)
+	return e.build(t, ws, pat, other, "(SELECT id FROM folders WHERE workspace_id = '"+ws+"' AND general)")
+}
+
+func (e *env) build(t *testing.T, ws string, pat, other auth.Principal, folder string) world {
+	w := world{pat: pat}
+	w.chat = scalar[string](t, e.d, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('`+ws+`', 'user', $1) RETURNING id::text`, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '`+ws+`', 'home', 'private', 'person', $2)`, w.chat, w.pat.ID)
+	w.run = scalar[string](t, e.d, `INSERT INTO runs (workspace_id, conversation_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('`+ws+`', $2, 'ask', 'ask', 'user', $1, 'Pat', 'person') RETURNING id::text`, w.pat.ID, w.chat)
+	e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '`+ws+`', $2, 'user', $3, 'Pat', 'why')`, w.run, w.chat, w.pat.ID)
 	e.d.Exec(t, `UPDATE runs SET message_id = id WHERE id = $1`, w.run)
 	e.d.Exec(t, `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
-	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('00000000-0000-0000-0000-000000000001', 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
+VALUES ('`+ws+`', $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
+	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('`+ws+`', `+folder+`, 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
 	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
-('00000000-0000-0000-0000-000000000001', $1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ('00000000-0000-0000-0000-000000000001', $1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
-	w.obs = scalar[string](t, e.d, `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', general_folder_id(), 'Outage', 'user', $1, 'Pat') RETURNING id::text`, w.pat.ID)
-	w.block = scalar[string](t, e.d, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'panel', 'requested', 0, '{}', 'user', $2, 'Pat') RETURNING id::text`, w.obs, w.pat.ID)
-	w.requested = scalar[string](t, e.d, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'panel', 'requested', 1, '{}', 'user', $2, 'Other') RETURNING id::text`, w.obs, other.ID)
+('`+ws+`', $1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ('`+ws+`', $1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
+	w.obs = scalar[string](t, e.d, `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('`+ws+`', `+folder+`, 'Outage', 'user', $1, 'Pat') RETURNING id::text`, w.pat.ID)
+	w.block = scalar[string](t, e.d, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ('`+ws+`', $1, 'panel', 'requested', 0, '{}', 'user', $2, 'Pat') RETURNING id::text`, w.obs, w.pat.ID)
+	w.requested = scalar[string](t, e.d, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ('`+ws+`', $1, 'panel', 'requested', 1, '{}', 'user', $2, 'Other') RETURNING id::text`, w.obs, other.ID)
 	return w
 }
 
@@ -229,12 +242,7 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 		t.Errorf("a key lists: %v", err)
 	}
 
-	e.d.Exec(t, `DELETE FROM dashboard_versions WHERE version = 2`)
-	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, 1, '{}', 'again', 'user', $2, 'Pat')`, w.dash, w.pat.ID)
-	e.d.Exec(t, `ALTER TABLE run_outputs ADD CONSTRAINT run_outputs_ref_id_fkey FOREIGN KEY (ref_id) REFERENCES observations(id)`)
-	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 404, `{"error":"no version or block you added there was found","code":"target_not_found"}`)
 	internal := `{"error":"internal error","code":"internal"}`
-	e.d.Exec(t, `ALTER TABLE run_outputs DROP CONSTRAINT run_outputs_ref_id_fkey`)
 	e.d.Exec(t, `ALTER TABLE run_outputs RENAME COLUMN placed_by_id TO gone_placed_by_id`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
@@ -247,4 +255,72 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
 	e.d.Exec(t, `ALTER TABLE chats RENAME TO gone_chats`)
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
+}
+
+func TestAPinListedForAnEditorDisappearsWhenItsBlockIsDeleted(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	e.person(t, "Ada", auth.RoleAdmin)
+	path := "/api/v1/chats/" + w.chat + "/pins"
+	rec := e.do("Pat", http.MethodPost, path, `{"request_id":"`+w.run+`","evidence_id":"e2","observation_id":"`+w.obs+`","block_id":"`+w.block+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("pin: %d %s", rec.Code, rec.Body)
+	}
+	count := func(as string) int {
+		rec := e.do(as, http.MethodGet, path, "")
+		var body listJSON
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("list as %s: %d %s", as, rec.Code, rec.Body)
+		}
+		return len(body.Pins)
+	}
+	if n := count("Ada"); n != 1 {
+		t.Fatalf("the editor sees %d pins before the delete, want 1", n)
+	}
+	e.d.Exec(t, `DELETE FROM observation_blocks WHERE id = $1`, w.block)
+	if n := count("Ada"); n != 0 {
+		t.Errorf("the editor sees %d pins of a deleted block, want 0", n)
+	}
+	if n := count("Pat"); n != 0 {
+		t.Errorf("the pinner sees %d pins of a deleted block, want 0", n)
+	}
+}
+
+func TestAWorkspaceCannotPinOrListAnotherWorkspacesChatDashboardOrBlock(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	other := dbtest.SeedWorkspace(t, e.d).String()
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'viewer')`, other, w.pat.ID)
+	b := e.worldIn(t, other, w.pat)
+	inOther := workspace.With(t.Context(), workspace.Workspace{ID: uuid.MustParse(other)})
+	id := func(s string) pgtype.UUID { return scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, s) }
+
+	if _, err := e.service.Pin(inOther, w.pat, id(b.chat), Input{RequestID: id(b.run), EvidenceID: "e1", DashboardID: id(b.dash), Version: 2}); err != nil {
+		t.Fatalf("a pin inside the other workspace: %v", err)
+	}
+	cases := []struct {
+		name  string
+		chat  string
+		input Input
+		want  error
+	}{
+		{"the other workspace's chat and run", b.chat, Input{RequestID: id(b.run), EvidenceID: "e1", DashboardID: id(w.dash), Version: 2}, ErrNotFound},
+		{"the other workspace's chat with this one's run", b.chat, Input{RequestID: id(w.run), EvidenceID: "e1", DashboardID: id(w.dash), Version: 2}, ErrNotFound},
+		{"the other workspace's dashboard", w.chat, Input{RequestID: id(w.run), EvidenceID: "e1", DashboardID: id(b.dash), Version: 2}, ErrTargetNotFound},
+		{"the other workspace's observation and block", w.chat, Input{RequestID: id(w.run), EvidenceID: "e1", ObservationID: id(b.obs), BlockID: id(b.block)}, ErrTargetNotFound},
+		{"the other workspace's block under this one's observation", w.chat, Input{RequestID: id(w.run), EvidenceID: "e1", ObservationID: id(w.obs), BlockID: id(b.block)}, ErrTargetNotFound},
+	}
+	for _, c := range cases {
+		if _, err := e.service.Pin(t.Context(), w.pat, id(c.chat), c.input); !errors.Is(err, c.want) {
+			t.Errorf("pinning %s = %v, want %v", c.name, err, c.want)
+		}
+	}
+	if _, err := e.service.List(t.Context(), w.pat, id(b.chat)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("listing the other workspace's chat = %v, want not found", err)
+	}
+	if pins, err := e.service.List(inOther, w.pat, id(b.chat)); err != nil || len(pins) != 1 {
+		t.Errorf("listing inside the other workspace = %v, %v, want its one pin", pins, err)
+	}
 }

@@ -87,7 +87,7 @@ LEFT JOIN observation_blocks b ON b.id = (o.body ->> 'block_id')::uuid
 WHERE o.kind = 'placement' AND r.conversation_id = $2
   AND (
     d.id IS NOT NULL
-    OR (ob.id IS NOT NULL AND (b.state = 'live' OR (b.created_by_kind = 'user' AND b.created_by_id = $3) OR ob.folder_id = ANY($4::uuid[])))
+    OR (ob.id IS NOT NULL AND b.id IS NOT NULL AND b.observation_id = ob.id AND (b.state = 'live' OR (b.created_by_kind = 'user' AND b.created_by_id = $3) OR ob.folder_id = ANY($4::uuid[])))
   )
 ORDER BY o.created_at, o.run_id, o.seq
 LIMIT $5
@@ -160,6 +160,7 @@ JOIN dashboards d ON d.id = v.dashboard_id
 WHERE v.dashboard_id = $1 AND v.version = $2
   AND v.author_kind = 'user' AND v.author_id = $3
   AND d.folder_id = ANY($4::uuid[])
+FOR KEY SHARE OF v
 `
 
 type PinnableDashboardVersionParams struct {
@@ -221,6 +222,7 @@ JOIN observations o ON o.id = b.observation_id
 WHERE b.id = $1 AND b.observation_id = $2 AND b.kind = 'panel'
   AND b.created_by_kind = 'user' AND b.created_by_id = $3
   AND o.folder_id = ANY($4::uuid[])
+FOR KEY SHARE OF b
 `
 
 type PinnableObservationBlockParams struct {

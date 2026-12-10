@@ -128,9 +128,6 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, chatID pgtype.UUID
 			params.BlockID = target.BlockID
 		}
 		row, err := q.InsertPlacementPin(ctx, params)
-		if db.IsForeignKeyViolation(err) {
-			return ErrTargetNotFound
-		}
 		if err != nil {
 			return fmt.Errorf("insert pin: %w", err)
 		}
