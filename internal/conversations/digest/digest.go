@@ -1,0 +1,93 @@
+package digest
+
+import "github.com/slashobserve/slashobserve/internal/objects"
+
+const (
+	Version = 1
+	MaxText = 200
+	MaxRefs = 20
+)
+
+type Ref struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Parent string `json:"parent,omitempty"`
+}
+
+type Run struct {
+	ID         string `json:"id"`
+	State      string `json:"state"`
+	ResultKind string `json:"result_kind"`
+}
+
+type Answer struct {
+	Title        string `json:"title,omitempty"`
+	LeadingCause string `json:"leading_cause,omitempty"`
+}
+
+type Proposal struct {
+	Title string `json:"title"`
+}
+
+type Digest struct {
+	V        int       `json:"v"`
+	Root     string    `json:"root"`
+	Run      *Run      `json:"run,omitempty"`
+	Answer   *Answer   `json:"answer,omitempty"`
+	Proposal *Proposal `json:"proposal,omitempty"`
+	Refs     []Ref     `json:"refs,omitempty"`
+	Links    []Ref     `json:"links,omitempty"`
+	Resolved bool      `json:"resolved,omitempty"`
+}
+
+type AnswerFacts struct {
+	Title        string
+	LeadingCause string
+	Restricted   bool
+}
+
+type Facts struct {
+	Root     string
+	Run      *Run
+	Answer   *AnswerFacts
+	Proposal *Proposal
+	Refs     []Ref
+	Links    []Ref
+	Resolved bool
+}
+
+func Build(f Facts) Digest {
+	d := Digest{
+		V:        Version,
+		Root:     objects.Cut(f.Root, MaxText),
+		Refs:     capped(f.Refs),
+		Links:    capped(f.Links),
+		Resolved: f.Resolved,
+	}
+	if f.Run != nil {
+		run := *f.Run
+		d.Run = &run
+	}
+	switch {
+	case f.Answer != nil && f.Answer.Restricted:
+		d.Answer = &Answer{}
+	case f.Answer != nil:
+		d.Answer = &Answer{
+			Title:        objects.Cut(f.Answer.Title, MaxText),
+			LeadingCause: objects.Cut(f.Answer.LeadingCause, MaxText),
+		}
+	case f.Proposal != nil:
+		d.Proposal = &Proposal{Title: objects.Cut(f.Proposal.Title, MaxText)}
+	}
+	return d
+}
+
+func capped(refs []Ref) []Ref {
+	if len(refs) > MaxRefs {
+		refs = refs[:MaxRefs]
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	return append([]Ref(nil), refs...)
+}

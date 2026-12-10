@@ -256,7 +256,7 @@ func TestTheRequestersOwnListShowsDismissedExpiredAndSupersededRequests(t *testi
 			t.Fatal(err)
 		}
 	}
-	e.d.Exec(t, `INSERT INTO inbox_item_states (workspace_id, user_id, seq, unread, done) SELECT workspace_id, $1, activity_seq, false, true FROM access_requests WHERE dashboard_id = ANY($2::uuid[])`, admin.ID, []pgtype.UUID{dismissed, again})
+	e.d.Exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done) SELECT workspace_id, $1, 'inbox_item', activity_seq, false, true FROM access_requests WHERE dashboard_id = ANY($2::uuid[])`, admin.ID, []pgtype.UUID{dismissed, again})
 	e.d.Exec(t, `UPDATE access_requests SET created_at = now() - interval '31 days' WHERE dashboard_id = $1`, expired)
 	if _, err := e.service.Request(t.Context(), viewer, Object{Kind: KindDashboard, ID: again}, "again"); err != nil {
 		t.Fatalf("asking again after a dismissal: %v", err)

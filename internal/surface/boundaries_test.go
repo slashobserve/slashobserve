@@ -18,11 +18,16 @@ var forbiddenImports = []struct{ within, never string }{
 	{"internal/revisions", "internal/findings"},
 	{"internal/revisions", "internal/observations"},
 	{"internal/revisions", "internal/threads"},
+	{"internal/revisions", "internal/transcript"},
+	{"internal/conversations", "internal/transcript"},
 	{"internal/threads", "internal/findings"},
 	{"internal/search", "internal/findings"},
 	{"internal/auth", "internal/mcpauth"},
 	{"internal/public", "internal/queryproxy/proxyhttp"},
 	{"pkg/grafana", "internal"},
+	{"internal/a2a", "internal/runs"},
+	{"internal/a2a", "internal/conversations"},
+	{"internal/a2a", "internal/revisions"},
 }
 
 var networkAndDatabase = []string{"net", "net/http", "database/sql"}
@@ -30,6 +35,12 @@ var networkAndDatabase = []string{"net", "net/http", "database/sql"}
 var mcpGoUsers = map[string][]string{
 	"github.com/mark3labs/mcp-go/server": {"internal/server/mcp", "internal/mcpauth", "tools/codeserver"},
 	"github.com/mark3labs/mcp-go/client": {"internal/inboundmcp"},
+}
+
+const a2aGo = "github.com/a2aproject/a2a-go/"
+
+var builtInAgentModule = []string{
+	"internal/harness", "internal/drafts", "internal/drafthttp", "internal/draftbudget", "internal/modellists", "internal/modelproviders",
 }
 
 func underDir(dir, root string) bool {
@@ -57,8 +68,16 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 						t.Errorf("%s imports %s, but %s never imports it", rel, imported, rule.within)
 					}
 				}
+				for _, module := range builtInAgentModule {
+					if underDir(strings.TrimPrefix(imported, modulePath), module) && !underDir(dir, module) && !underDir(dir, "internal/app") {
+						t.Errorf("%s imports %s, which only internal/app may: the built-in agent is an install switch", rel, imported)
+					}
+				}
 				if underDir(dir, "pkg/grafana") && slices.Contains(networkAndDatabase, imported) {
 					t.Errorf("%s imports %s, but pkg/grafana is pure: no network, no database", rel, imported)
+				}
+				if strings.HasPrefix(imported, a2aGo) && !underDir(dir, "internal/a2a") {
+					t.Errorf("%s imports %s, which only internal/a2a may", rel, imported)
 				}
 				if allowed, ok := mcpGoUsers[imported]; ok && !slices.ContainsFunc(allowed, func(d string) bool { return underDir(dir, d) }) {
 					t.Errorf("%s imports %s, which only %v may", rel, imported, allowed)

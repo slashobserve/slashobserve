@@ -1,6 +1,6 @@
 -- name: InsertGrafanaSync :one
-INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until)
-VALUES (@connection_id, @to_state::text, @request, @started_by_kind::text, @started_by_id::uuid, gen_random_uuid(), @instance_id::text,
+INSERT INTO grafana_syncs (connection_id, datasource_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until)
+VALUES (@connection_id::uuid, @connection_id::uuid, @to_state::text, @request, @started_by_kind::text, @started_by_id::uuid, gen_random_uuid(), @instance_id::text,
   clock_timestamp() + make_interval(secs => @lease_seconds::double precision))
 RETURNING *;
 

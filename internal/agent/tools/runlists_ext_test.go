@@ -153,7 +153,7 @@ func TestAChatAnswerIsPreviewedThenSharedOnceIntoItsDashboard(t *testing.T) {
 	if shared.body["replayed"] != false || again.body["replayed"] != true || again.str("thread_id") != shared.str("thread_id") {
 		t.Errorf("share_answer = %s then %s", shared.raw, again.raw)
 	}
-	wantIn(t, w.ok(w.viewer, "list_comments", map[string]any{"target": "dashboard:" + id}), `"body":"For the on-call\n\nwhy"`)
+	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": "dashboard:" + id}), `"body":"For the on-call\n\nwhy"`)
 
 	for _, tc := range []struct {
 		name, tool string

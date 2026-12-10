@@ -383,7 +383,7 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 		return workspaceFiles{}, err
 	}
 	providers := modelproviders.New(modelproviders.Deps{DB: database, Key: keyring, Env: catalogueOf(cfg.LLM), Logger: logger})
-	return files, files.reconcile(ctx, database, authService, keyring, providers)
+	return files, files.reconcile(ctx, database, authService, keyring, providers, logger)
 }
 
 func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
@@ -414,6 +414,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		Version:             Version,
 		Multi:               cfg.Workspaces == config.WorkspacesMulti,
 		Served:              served,
+		BuiltinAgent:        newAgentModule(cfg).on,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -456,7 +457,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverMetrics := metrics.New()
 	serverMetrics.ServerPhase(server.PhaseNames(), func() string { return string(phases.Current()) })
 
-	modelConfigured, err := checkModel(cfg, logger)
+	module := newAgentModule(cfg)
+	modelConfigured, err := module.checkModel(cfg, logger)
 	if err != nil {
 		return err
 	}
@@ -602,7 +604,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Env: catalogueOf(cfg.LLM), EnvList: environmentList(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Lister: sidecar.modelLister(),
 		Prices: cfg.LLM.Prices, Limits: workspaceSettings, Logger: logger,
 	})
-	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, providers, baseObserveOpts, revisionOpts)
+	observeOpts, revisionOpts := module.withBuiltInAgent(cfg.LLM, providers, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	savedAgentTools := &savedAgentTools{}
 	savedAgentsService := studio.New(studio.Config{
@@ -687,6 +689,8 @@ func Run(ctx context.Context, set extension.Set) error {
 		PublicLinks:    publicLinks,
 		Logger:         logger,
 		LedgerTool:     cfg.Agent.InvestigationLoop,
+
+		BuiltinAgentOff: !module.on,
 	})
 	savedAgentTools.registry = toolRegistry
 
@@ -723,7 +727,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
-	jobs.Register("saved_agent_triggers", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EvaluateTriggers))
+	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))
@@ -833,7 +837,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			stream.NewAuditHandler(broker, auditReader, authService, logger),
 			threads.NewThreads(threadsService, asks),
 			revisionsService,
-			revisions.NewObserveHandler(revisionsService, observeOpts),
+			module.modelListRoute(revisions.NewObserveHandler(revisionsService, observeOpts)),
 			proxyHandler,
 			findings.NewHandler(findingsService, findingURL, logger),
 			observations.NewHandler(observationsService, logger, observations.WithPanelChecker(toolRegistry)),
@@ -859,11 +863,11 @@ func Run(ctx context.Context, set extension.Set) error {
 			publicLinksHandler,
 			dashprovision.NewApplyHandler(dashprovision.NewApplier(database, dashboardsService, folderAccess), logger),
 			healthHandler,
-			drafthttp.NewHandler(toolRegistry, logger),
+			module.routes(drafthttp.NewHandler(toolRegistry, logger)),
 			discoveryhttp.NewHandler(toolRegistry, logger),
 			datasourceadmin.NewHandler(datasourceAdmin, logger),
 			inboundmcp.NewHandler(mcpSourcesService, logger),
-			modelproviders.NewHandler(providers, logger),
+			module.routes(modelproviders.NewHandler(providers, logger)),
 			tailhttp.NewHandler(registry, proxyRunner, authService, logger),
 			signals.NewHandler(signalsService, logger),
 			pins.NewHandler(pins.New(database, folderAccess), logger),

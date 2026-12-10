@@ -76,6 +76,7 @@ func provisioningEnv(t *testing.T) (*dbtest.Database, workspace.Workspace, *work
 	writeWorkspaceFile(t, filepath.Join(root, "acme"), "model-providers.yaml", "modelProviders:\n  - {uid: acme-main, kind: openai, label: Acme, models: [gpt], secretFile: "+keyFile+"}\n")
 	writeWorkspaceFile(t, filepath.Join(root, "acme"), "mcp-sources.yaml", "mcpSources:\n  - {uid: acme-code, url: 'https://code.acme.example/mcp'}\n")
 	cfg := config.Config{
+		BuiltinAgent:   true,
 		ProvisionDir:   root,
 		Datasources:    []config.Datasource{{UID: "first-loki", Type: "loki", Loki: &config.LokiDatasource{HTTPConnection: config.HTTPConnection{URL: "http://first-loki:3100"}}}},
 		MCPSources:     []config.MCPSource{{UID: "first-code", URL: "https://code.first.example/mcp"}},
@@ -114,7 +115,7 @@ func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
 	if got := files.files[workspace.Default().ID]; len(got.Datasources) != 1 || got.Datasources[0].UID != "first-loki" || got.Dir != cfg.ProvisionDir {
 		t.Fatalf("first workspace files = %+v", got)
 	}
-	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring)); err != nil {
+	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring), logger); err != nil {
 		t.Fatal(err)
 	}
 	accounts := `SELECT name FROM service_accounts WHERE workspace_id = $1`
@@ -124,7 +125,7 @@ func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
 	if got := namesIn(t, d, accounts, workspace.Default().ID); len(got) != 0 {
 		t.Errorf("the first workspace received %v", got)
 	}
-	sources := `SELECT uid FROM mcp_sources WHERE workspace_id = $1`
+	sources := `SELECT uid FROM datasources WHERE kind = 'tools' AND workspace_id = $1`
 	if got := namesIn(t, d, sources, acme.ID); !slices.Equal(got, []string{"acme-code"}) {
 		t.Errorf("acme MCP sources = %v", got)
 	}
@@ -164,6 +165,7 @@ func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
 
 func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
 	d, _, _, cfg, authService, ring := provisioningEnv(t)
+	logger, _ := logtest.New()
 	files, err := loadWorkspaceFiles(t.Context(), d.DB, workspace.NewServed(workspace.Default()), cfg, func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
@@ -171,7 +173,7 @@ func TestAnInstallWithOneWorkspaceReadsOnlyItsTopLevelFiles(t *testing.T) {
 	if len(files.files) != 1 || len(files.others()) != 0 || len(files.targets) != 1 || files.targets[0].Dir != cfg.ProvisionDir {
 		t.Fatalf("files = %+v", files)
 	}
-	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring)); err != nil {
+	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring), logger); err != nil {
 		t.Fatal(err)
 	}
 	var total int
@@ -223,10 +225,11 @@ func TestAdmittingAWorkspaceAgainAfterAFailureFinishesWhatTheFirstTryStarted(t *
 
 func TestABadModelProviderEntryStopsTheStartNamingItsFile(t *testing.T) {
 	d, acme, files, _, authService, ring := provisioningEnv(t)
+	logger, _ := logtest.New()
 	bad := files.files[acme.ID]
 	bad.ModelProviders = []config.ModelProvider{{UID: "acme-main", Kind: "gemini", Label: "Acme", Models: []string{"m"}, Key: datasource.NewSecret("sk-never-shown")}}
 	files.files[acme.ID] = bad
-	err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring))
+	err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring), logger)
 	var exit *exitError
 	if !errors.As(err, &exit) || exit.code != "model_providers_failed" {
 		t.Fatalf("err = %v", err)
@@ -238,5 +241,34 @@ func TestABadModelProviderEntryStopsTheStartNamingItsFile(t *testing.T) {
 	}
 	if strings.Contains(exit.detail, "sk-never-shown") {
 		t.Errorf("detail carries the key: %s", exit.detail)
+	}
+}
+
+func TestAWorkspaceModelProvidersFileIsSkippedWithTheBuiltInAgentOff(t *testing.T) {
+	d, acme, files, _, authService, ring := provisioningEnv(t)
+	logger, logs := logtest.New()
+	files.builtinAgent = false
+	bad := files.files[acme.ID]
+	bad.ModelProviders = []config.ModelProvider{{UID: "acme-main", Kind: "gemini", Label: "Acme", Models: []string{"m"}}}
+	files.files[acme.ID] = bad
+	if err := files.reconcile(t.Context(), d.DB, authService, ring, providersOf(d, ring), logger); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{acme.ID, workspace.Default().ID} {
+		if got := namesIn(t, d, `SELECT uid FROM model_providers WHERE workspace_id = $1 AND provisioned`, id); len(got) != 0 {
+			t.Errorf("provisioned providers of %s = %v", id, got)
+		}
+	}
+	if got := namesIn(t, d, `SELECT name FROM service_accounts WHERE workspace_id = $1`, acme.ID); !slices.Equal(got, []string{"acme-ci"}) {
+		t.Errorf("acme service accounts = %v, want the other files still provisioned", got)
+	}
+	warned := 0
+	for _, record := range logs.Records(t) {
+		if record["level"] == "WARN" && record["file"] == bad.ModelProvidersFile {
+			warned++
+		}
+	}
+	if warned != 1 {
+		t.Errorf("%d warnings for the skipped file in %s", warned, logs.String())
 	}
 }

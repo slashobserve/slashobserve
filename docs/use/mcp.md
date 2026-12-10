@@ -197,7 +197,7 @@ claude mcp add --transport http --scope project slashobserve https://observe.exa
 Prefer `.mcp.json`.
 
 The **API keys** page's Claude Code snippet also appends one line to your project's `CLAUDE.md`, only if the file does not already contain `For SlashObserve dashboards`.
-The line tells Claude Code to read open comments with `list_comments`, fix them with `update_dashboard`, reply to each with `reply_to_comment` and resolve it with `resolve_comment`, passing the version that fixed it.
+The line tells Claude Code to read open comments with `list_threads`, fix them with `update_dashboard`, reply to each with `reply_to_comment` and resolve it with `resolve_thread`, passing the version that fixed it.
 
 ### OpenCode with a key
 
@@ -329,9 +329,9 @@ An Editor reviews it:
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
-Open comments on a dashboard can be read with `list_comments`, answered with `reply_to_comment` and resolved with `resolve_comment`, passing the version that fixed the comment.
+Open comments on a dashboard can be read with `list_threads`, answered with `reply_to_comment` and resolved with `resolve_thread`, passing the version that fixed the comment.
 A dashboard that Claude Code built can then be reviewed by the team without a model on the server.
-`create_comment` opens a thread, and a comment can ask an agent to answer with `to: agent`; [Comments](#comment-tools) has the rules.
+`open_thread` opens a thread, and a comment can ask an agent to answer with `to: agent`; [Comments](#comment-tools) has the rules.
 
 ## Investigate and keep what you learn
 
@@ -632,7 +632,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `continue_run` | Viewer |
 | `create_agent_trigger` | Viewer |
 | `create_annotation` | Viewer |
-| `create_comment` | Viewer |
 | `create_dashboard` | Viewer |
 | `create_folder` | Viewer |
 | `create_observation` | Viewer |
@@ -677,7 +676,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_audit_facets` | Admin |
 | `list_audit_fields` | Admin |
 | `list_chats` | Viewer |
-| `list_comments` | Viewer |
 | `list_dashboard_health` | Viewer |
 | `list_dashboard_versions` | Viewer |
 | `list_dashboard_viewers` | Viewer |
@@ -700,6 +698,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_saved_agents` | Viewer |
 | `list_saved_searches` | Viewer |
 | `list_services` | Viewer |
+| `list_threads` | Viewer |
 | `log_context` | Viewer |
 | `log_facets` | Viewer |
 | `log_patterns` | Viewer |
@@ -710,6 +709,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `merge_proposal` | Viewer |
 | `move_dashboard` | Viewer |
 | `move_observation` | Viewer |
+| `open_thread` | Viewer |
 | `pause_saved_agent` | Viewer |
 | `pin_dashboard` | Viewer |
 | `pin_observation` | Viewer |
@@ -722,14 +722,14 @@ The server uses the role of the key's service account, or of the person for an O
 | `release_run` | Viewer |
 | `rename_folder` | Viewer |
 | `rename_run` | Viewer |
-| `reopen_comment` | Viewer |
 | `reopen_observation` | Viewer |
+| `reopen_thread` | Viewer |
 | `reply_to_comment` | Viewer |
 | `report_run` | Viewer |
 | `request_comment_access` | Viewer |
 | `rerun_run` | Viewer |
-| `resolve_comment` | Viewer |
 | `resolve_observation` | Viewer |
+| `resolve_thread` | Viewer |
 | `restore_dashboard_version` | Viewer |
 | `resume_saved_agent` | Viewer |
 | `retry_run` | Viewer |
@@ -764,6 +764,19 @@ The lowest role is the one the web app needs for the same work, and folder acces
 A person's client can create and change dashboards in their own My Dashboards, comment where they can comment, and query every datasource, whatever their role.
 A key has no My Dashboards and is never on a folder's list, so below Editor it can read and query but not save directly.
 A save from a Commenter becomes a [proposal](../concepts/proposals.md).
+
+### Old tool names
+
+A tool renamed in v0.1.8 still answers to its v0.1.7 name until v0.1.9, with the same arguments and the same result.
+`tools/list` shows the old name with a description that starts "Deprecated" and names the new tool, and the audit log records the name the client called.
+Run sessions never list an old name, and the roles table above lists only the current names; an old name needs the same role as its new one.
+
+| Old name | Use instead |
+| -------- | ----------- |
+| `create_comment` | `open_thread` |
+| `list_comments` | `list_threads` |
+| `reopen_comment` | `reopen_thread` |
+| `resolve_comment` | `resolve_thread` |
 
 ### Errors
 
@@ -834,7 +847,7 @@ The names in `tools/list` are the documented ones; a run of the built-in agent t
 On `initialize` the server sends instructions with the order of work: read `get_spec_guide` once before the first save, find real names with the discovery tools, check each query with `lint_query` and `query_range` or `query_instant`, then save, sending changes with `update_panels`.
 Each tool's description and input schema are the text the built-in agent reads.
 MCP clients differ in three places: the full guide from `get_spec_guide`, `folder_id` on `create_dashboard`, and `dashboard_id` and `parent_version` on `update_dashboard` and `update_panels`.
-Where a description names a tool no run has, such as `create_comment` or `start_run`, the agent's text leaves that name out.
+Where a description names a tool no run has, such as `open_thread` or `start_run`, the agent's text leaves that name out.
 `get_spec_guide` returns the core of the authoring guide plus one section per datasource type the server has configured, the text the built-in agent reads.
 An Admin also gets the section on the built-in audit datasource.
 
@@ -901,7 +914,7 @@ Each comment the tools return has these fields:
 - `block_id`, null for the whole observation and on every other target.
 - `reply_to`, null when it quotes nothing, else the quoted message's `id`, its `author` as the web app labels it, and an `excerpt` of its first 200 characters.
 - `anchor` and `at`, on the first comment of a thread that points at a spot.
-  `anchor` is the spot as `create_comment` takes it, and `at` is the spot in words.
+  `anchor` is the spot as `open_thread` takes it, and `at` is the spot in words.
   Replies carry neither, so read the spot from the comment their `parent_id` names.
 
 [Anchors over MCP and the CLI](ask-and-comment.md#anchors-over-mcp-and-the-cli) lists the kinds of `anchor` and what each needs.
@@ -943,7 +956,7 @@ The reply is written by the actor the run's agent writes as:
 - The service account's own name for a service account.
 
 The reply is a status line the server writes, and it does not resolve the thread.
-`list_comments` shows it like any other message, with `run_id` set to the run that wrote it when the built-in agent did.
+`list_threads` shows it like any other message, with `run_id` set to the run that wrote it when the built-in agent did.
 When the run saved an answer you can read, the reply also carries `answer`: `run_id`, `finding_id`, `title`, the start of `markdown` (400 bytes, with `markdown_truncated` when cut), `evidence_panels`, `suggested_change` and `observation_id`.
 `get_run` reads the rest.
 A reply that could not be posted when the run ended is tried again every minute for up to a day, and a reply a person deleted is never posted again.
@@ -1557,7 +1570,7 @@ In propose mode it works only on a proposal the agent itself opened.
 
 The [comment rules](#comment-rules) above apply to all of these tools.
 
-#### `list_comments`
+#### `list_threads`
 
 Lists the comments on a dashboard, observation, annotation or proposal, oldest first.
 Open threads are listed by default.
@@ -1567,7 +1580,7 @@ Open threads are listed by default.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 
-#### `create_comment`
+#### `open_thread`
 
 Opens a thread on a `target`.
 
@@ -1576,7 +1589,7 @@ Opens a thread on a `target`.
 - On a dashboard it defaults to the whole dashboard on the latest version.
 - On an observation, it takes `block_id`, the block the message is about from `get_observation`, and omits it for the whole observation.
   A block of another observation, or a `block_id` on any other target, answers `invalid_request`.
-- An observation has one discussion, so `create_comment` on an observation that has one adds the comment to it.
+- An observation has one discussion, so `open_thread` on an observation that has one adds the comment to it.
   With `anchor` it opens a thread of its own on that spot instead.
 - `anchor` is the spot a dashboard or observation thread points at.
   With `block_id` on an observation, it is a spot in that block.
@@ -1591,17 +1604,17 @@ It works on any thread.
 
 - It takes `comment_id`, `body`, and optionally `to`, `client_id`, `block_id` and `reply_to_id`.
 - `reply_to_id` is a message of the same thread that the reply answers, which the web app shows quoted.
-- On an observation it takes `block_id` as `create_comment` does.
-- `client_id` works as in `create_comment`.
+- On an observation it takes `block_id` as `open_thread` does.
+- `client_id` works as in `open_thread`.
 
-#### `resolve_comment`
+#### `resolve_thread`
 
 Resolves a thread.
 It works on any thread, and takes `version` only on a dashboard, the version that fixed the comment.
 A caller with only Comment resolves only a thread they started and gets `not_starter` on any other.
 A caller who can edit resolves any.
 
-#### `reopen_comment`
+#### `reopen_thread`
 
 Reopens a resolved thread.
 
@@ -1813,7 +1826,7 @@ Follow it with `get_run`.
   - `dashboard_id`, with `base_version` for a revise.
   - `observation_id`.
   - `chat_id`, one of your chats from `list_chats` whose next turn the run is.
-  - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_comments` shows it.
+  - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_threads` shows it.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
   - `datasource_uids`, the only datasources the run can read, and `services`, the services it is told to focus on, at most 20 each.
@@ -2042,7 +2055,7 @@ A private investigation, started in a chat with no observation, shares its findi
 - An answer whose evidence reads a datasource only Admins can query is refused with `restricted_answer`, unless the dashboard or observation is in a folder only Admins can read.
 - The run and the rest of the chat stay readable only by you and Admins.
 - Withdrawing a shared answer deletes the shared question and its answer, or the thread the share opened, so no MCP tool does it.
-  The person who asked uses `observe comments withdraw` or `DELETE /threads/{id}/share`.
+  The person who asked uses `observe threads withdraw` (observe v0.1.8 or later) or `DELETE /threads/{id}/share`.
 
 ### Workspace tools
 

@@ -202,7 +202,7 @@ func TestATransactionAndAReadRunAsTheAppRole(t *testing.T) {
 	if err := d.Queries().SetHomeDashboard(w.a, dbsqlc.SetHomeDashboardParams{UserID: w.user, DashboardID: w.promptA}); err != nil {
 		t.Fatal(err)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM home_dashboards WHERE user_id = $1`, w.user); n != 2 {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM person_state WHERE kind = 'home' AND user_id = $1`, w.user); n != 2 {
 		t.Errorf("one person has %d home dashboards, want one in each workspace", n)
 	}
 	var seen int
