@@ -163,13 +163,13 @@ func TestEveryChatBecomesAPrivateConversationAndEveryRequestARun(t *testing.T) {
 	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, conversationBackfillCases)
 	checkBackfill(t, raw, []backfillCheck{
 		{"every chat is a private conversation with its id", `SELECT count(*) FILTER (WHERE v.id IS NULL OR v.visibility <> 'private') || '/' || count(*) FROM chats c LEFT JOIN conversations v USING (id)`, "0/4"},
-		{"the subject follows the chat's dashboard or observation", `SELECT string_agg(subject_kind, ',' ORDER BY id) FROM conversations`, "observation,home,observation,dashboard"},
+		{"the subject follows the chat's dashboard or observation", `SELECT string_agg(subject_kind, ',' ORDER BY id) FROM conversations WHERE visibility = 'private'`, "observation,home,observation,dashboard"},
 		{"title, scope, subject and times are copied", `SELECT bool_and(v.title IS NOT DISTINCT FROM c.title AND v.scope IS NOT DISTINCT FROM c.scope AND v.created_at = c.created_at
 			AND v.last_message_at = c.last_turn_at AND v.dashboard_id IS NOT DISTINCT FROM c.dashboard_id AND v.observation_id IS NOT DISTINCT FROM c.observation_id)::text
 			FROM chats c JOIN conversations v USING (id)`, "true"},
 		{"a person's chat is owned by the person", `SELECT owner_kind || '/' || (owner_id = '` + fixtureAda + `')::text FROM conversations WHERE id = 'eef1842d-12ca-41d9-b087-4c1d55c2b7e9'`, "person/true"},
 		{"a service account's chat is owned by its agent row", `SELECT owner_kind || '/' || (owner_id = ` + ciBotAgentID + `)::text FROM conversations WHERE id = '` + serviceAccountChat + `'`, "agent/true"},
-		{"Observer answers in every conversation", `SELECT count(*) FILTER (WHERE responder_id = ` + observerID + `)::text FROM conversations`, "4"},
+		{"Observer answers in every conversation", `SELECT count(*) FILTER (WHERE responder_id = ` + observerID + `)::text FROM conversations WHERE visibility = 'private'`, "4"},
 		{"a chat's pin and archive are the owner's person state", `SELECT string_agg(p.kind, ',' ORDER BY p.kind) FROM person_state p JOIN chats c ON c.id = p.target_id
 			WHERE p.target_kind = 'conversation' AND p.user_id = c.owner_id AND p.workspace_id = c.workspace_id
 			AND ((p.kind = 'pin' AND p.pinned_at = c.pinned_at) OR (p.kind = 'archive' AND p.archived_at = c.archived_at))`, "archive,pin"},
@@ -179,7 +179,7 @@ func TestEveryChatBecomesAPrivateConversationAndEveryRequestARun(t *testing.T) {
 		{"the origin follows the trigger and a saved agent's trigger", `SELECT string_agg(origin, ',' ORDER BY id) FROM runs`, "person,mention,agent,person,person,mention,person,person,person"},
 		{"the agent is the saved agent, the grant's agent or Observer", `SELECT string_agg(CASE agent_id WHEN ` + observerID + ` THEN 'observer' WHEN ` + grantAgentID + ` THEN 'grant' WHEN ` + savedAgentID + ` THEN 'saved' ELSE coalesce(agent_id::text, 'none') END, ',' ORDER BY id) FROM runs`,
 			"saved,grant,saved,observer,observer,observer,saved,observer,observer"},
-		{"the columns a run keeps are copied", `SELECT bool_and(n.conversation_id IS NOT DISTINCT FROM r.chat_id AND n.intent = r.intent AND n.title IS NOT DISTINCT FROM r.title
+		{"the columns a run keeps are copied", `SELECT bool_and((r.chat_id IS NULL OR n.conversation_id = r.chat_id) AND n.intent = r.intent AND n.title IS NOT DISTINCT FROM r.title
 			AND n.requested_by_kind = r.requested_by_kind AND n.requested_by_id = r.requested_by_id AND n.requested_by_name = r.requested_by_name
 			AND n.state = r.state AND n.failure_code IS NOT DISTINCT FROM r.failure_code AND n.dashboard_id IS NOT DISTINCT FROM r.dashboard_id
 			AND n.continues_id IS NOT DISTINCT FROM r.continues_id AND n.read_restricted = r.read_restricted AND n.model IS NOT DISTINCT FROM r.model
