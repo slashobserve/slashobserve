@@ -66,7 +66,7 @@ const getDatasourceAccessRequest = `-- name: GetDatasourceAccessRequest :one
 SELECT r.id, d.uid, d.name AS datasource_name, d.audience, r.requester_id, r.requester_name, r.reason, r.created_at,
        datasource_access_request_open(r)::boolean AS open, r.decision
 FROM datasource_access_requests r
-JOIN datasources d ON d.id = r.datasource_id
+JOIN datasources d ON d.id = r.datasource_id AND d.kind = 'query'
 WHERE r.id = $1
 `
 
@@ -149,7 +149,7 @@ func (q *Queries) GrantDatasourceAccessRequests(ctx context.Context, arg GrantDa
 const inboxDatasourceAccessTexts = `-- name: InboxDatasourceAccessTexts :many
 SELECT r.id, r.reason, d.name AS datasource_name
 FROM datasource_access_requests r
-JOIN datasources d ON d.id = r.datasource_id
+JOIN datasources d ON d.id = r.datasource_id AND d.kind = 'query'
 WHERE r.id = ANY($1::uuid[])
 `
 
@@ -211,7 +211,7 @@ func (q *Queries) InsertDatasourceAccessRequest(ctx context.Context, arg InsertD
 const listOpenDatasourceAccessRequests = `-- name: ListOpenDatasourceAccessRequests :many
 SELECT r.id, d.uid, r.requester_id, r.requester_name, r.reason, r.created_at
 FROM datasource_access_requests r
-JOIN datasources d ON d.id = r.datasource_id
+JOIN datasources d ON d.id = r.datasource_id AND d.kind = 'query'
 WHERE d.uid = $1 AND datasource_access_request_open(r)
 ORDER BY r.created_at DESC, r.id DESC
 LIMIT $2

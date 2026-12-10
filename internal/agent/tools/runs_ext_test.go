@@ -33,7 +33,7 @@ func TestTheRegistryRefusesCallsItCannotRunWithAFixedCode(t *testing.T) {
 		{"agent-only tool over MCP", "save_finding", nil, w.editor, map[string]any{"markdown": "x"}, "not_in_this_run", "create_observation"},
 		{"agent-only read over MCP", "list_more_tools", nil, w.editor, nil, "not_in_this_run", "MCP clients cannot call it"},
 		{"investigation writing a Spec", "create_dashboard", &inv, w.editor, map[string]any{"spec": rawJSON(promSpec("X"))}, "not_in_this_run", "investigate run never edits"},
-		{"comment write in a run", "create_comment", &inv, w.editor, map[string]any{"target": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
+		{"comment write in a run", "open_thread", &inv, w.editor, map[string]any{"target": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
 		{"reply in a run", "reply_to_comment", &inv, w.editor, map[string]any{"comment_id": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
 		{"ledger off", "note_hypotheses", &inv, w.editor, map[string]any{"hypotheses": []any{}}, "unknown_tool", "note_hypotheses"},
 	} {

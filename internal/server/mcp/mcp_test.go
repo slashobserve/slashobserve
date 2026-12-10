@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,6 +46,7 @@ func TestAKeyListsItsToolsWithoutPersonOnlyOnesWhileAPersonSeesThem(t *testing.T
 			served++
 		}
 	}
+	served += len(w.registry.Renamed())
 	if len(byPerson) != served || len(byKey) != served-5 {
 		t.Errorf("a person lists %d tools and a key %d, of %d served", len(byPerson), len(byKey), served)
 	}
@@ -310,4 +312,49 @@ func TestAToolThatBreaksAnswersAnInternalErrorAndLogsOnlyItsCode(t *testing.T) {
 		t.Errorf("a broken tool = %v %s", res.IsError, text(res))
 	}
 	w.logs.AssertSafeFailure(t, w.logs.Find(t, "mcp tool call failed"), "tool_panicked", "secret-filter")
+}
+
+func TestARenamedToolIsListedAsDeprecatedAndAnswersAndIsAuditedUnderTheNameTheClientCalled(t *testing.T) {
+	w := newWorld(t, options{audit: true})
+	ed := w.user("ed", auth.RoleEditor)
+	_, token := w.oauthGrant(ed, "Cursor", "direct")
+	s := w.connect(token, nil)
+
+	listed := s.names()
+	for _, row := range w.registry.Renamed() {
+		tool, ok := listed[row.Name]
+		if row.AgentOnly {
+			if ok {
+				t.Errorf("/mcp lists %s, an alias of an agent-only tool", row.Name)
+			}
+			continue
+		}
+		if !ok || !strings.HasPrefix(tool.Description, "Deprecated: this name answers until v0.1.9; use ") {
+			t.Errorf("%s is listed as %q", row.Name, tool.Description)
+		}
+	}
+
+	args := map[string]any{"target": "dashboard:8f6a0d0c-7c0e-4f5c-9d33-2f1b8b8f0d11"}
+	old, current := s.call("list_comments", args, nil), s.call("list_threads", args, nil)
+	if !old.IsError || text(old) != text(current) {
+		t.Errorf("list_comments = %s, list_threads = %s", text(old), text(current))
+	}
+
+	w.flush()
+	var targets []string
+	rows, err := w.d.SQLDB(t).QueryContext(t.Context(), `SELECT target_id FROM audit_events WHERE action = 'agent.tool_call' ORDER BY seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var target string
+		if err := rows.Scan(&target); err != nil {
+			t.Fatal(err)
+		}
+		targets = append(targets, target)
+	}
+	if want := []string{"list_comments", "list_threads"}; !slices.Equal(targets, want) {
+		t.Errorf("audited tool calls = %v, want %v", targets, want)
+	}
 }

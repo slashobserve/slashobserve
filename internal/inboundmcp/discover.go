@@ -17,7 +17,7 @@ type Discovery struct {
 	Superseded bool
 }
 
-func (s *Service) fetch(ctx context.Context, row dbsqlc.McpSource) ([]Found, string, error) {
+func (s *Service) fetch(ctx context.Context, row sourceRow) ([]Found, string, error) {
 	secret, failure, err := s.open(ctx, row)
 	if err != nil {
 		return nil, "", err
@@ -48,7 +48,7 @@ func (s *Service) Discover(ctx context.Context, by auth.Principal, uid string) (
 	var source Source
 	superseded := false
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		locked, err := q.LockMCPSource(ctx, uid)
+		locked, err := lockSource(ctx, q, uid)
 		if err != nil {
 			return err
 		}
@@ -61,7 +61,7 @@ func (s *Service) Discover(ctx context.Context, by auth.Principal, uid string) (
 				return err
 			}
 		}
-		checked, err := q.GetMCPSource(ctx, uid)
+		checked, err := getSource(ctx, q, uid)
 		if err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func (s *Service) Discover(ctx context.Context, by auth.Principal, uid string) (
 	return Discovery{Source: source, Tally: tally}, nil
 }
 
-func (s *Service) recordFetch(ctx context.Context, q *dbsqlc.Queries, locked dbsqlc.McpSource, found []Found, failure string, tally *Tally) error {
+func (s *Service) recordFetch(ctx context.Context, q *dbsqlc.Queries, locked sourceRow, found []Found, failure string, tally *Tally) error {
 	if failure == "" {
 		var err error
 		if *tally, err = reconcileStored(ctx, q, locked, found); err != nil {
@@ -100,7 +100,7 @@ func (s *Service) recordFetch(ctx context.Context, q *dbsqlc.Queries, locked dbs
 	return recordDiscovered(ctx, q, locked, *tally, failure)
 }
 
-func reconcileStored(ctx context.Context, q *dbsqlc.Queries, source dbsqlc.McpSource, found []Found) (Tally, error) {
+func reconcileStored(ctx context.Context, q *dbsqlc.Queries, source sourceRow, found []Found) (Tally, error) {
 	rows, err := q.ListMCPSourceTools(ctx, source.ID)
 	if err != nil {
 		return Tally{}, err
@@ -112,7 +112,7 @@ func reconcileStored(ctx context.Context, q *dbsqlc.Queries, source dbsqlc.McpSo
 	changes, tally := reconcile(stored, found)
 	for _, c := range changes {
 		if c.Remove {
-			err = q.DeleteMCPSourceTool(ctx, dbsqlc.DeleteMCPSourceToolParams{SourceID: source.ID, Name: c.Tool.Name})
+			err = q.DeleteMCPSourceTool(ctx, dbsqlc.DeleteMCPSourceToolParams{DatasourceID: source.ID, Name: c.Tool.Name})
 		} else {
 			err = q.PutMCPSourceTool(ctx, putParams(source.ID, c.Tool))
 		}
