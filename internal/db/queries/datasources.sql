@@ -1,17 +1,17 @@
 -- name: ListDatasources :many
-SELECT * FROM datasources ORDER BY uid;
+SELECT * FROM datasources WHERE kind = 'query' ORDER BY uid;
 
 -- name: GetDatasource :one
-SELECT * FROM datasources WHERE uid = @uid;
+SELECT * FROM datasources WHERE uid = @uid AND kind = 'query';
 
 -- name: LockDatasource :one
-SELECT * FROM datasources WHERE uid = @uid FOR UPDATE;
+SELECT * FROM datasources WHERE uid = @uid AND kind = 'query' FOR UPDATE;
 
 -- name: LockDatasourceCount :exec
 SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountDatasources :one
-SELECT count(*) FROM datasources;
+SELECT count(*) FROM datasources WHERE kind = 'query';
 
 -- name: InsertDatasource :one
 INSERT INTO datasources (id, uid, type, name, audience, config, secrets, secret_names, created_by)
@@ -21,11 +21,11 @@ RETURNING *;
 -- name: UpdateDatasource :one
 UPDATE datasources
 SET name = @name, audience = @audience, config = @config, secrets = @secrets, secret_names = @secret_names, updated_at = clock_timestamp()
-WHERE uid = @uid
+WHERE uid = @uid AND kind = 'query'
 RETURNING *;
 
 -- name: DeleteDatasource :execrows
-DELETE FROM datasources WHERE uid = @uid;
+DELETE FROM datasources WHERE uid = @uid AND kind = 'query';
 
 -- name: ListDatasourceDashboards :many
 SELECT d.id, d.title, (d.folder_id = ANY(@visible::uuid[]))::boolean AS visible

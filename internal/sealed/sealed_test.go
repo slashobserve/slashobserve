@@ -187,3 +187,18 @@ func TestAMissingSealerIsAnUnsetKey(t *testing.T) {
 		t.Errorf("a key was replaced")
 	}
 }
+
+func TestADatasourceIsSealedUnderThePurposeOfItsKind(t *testing.T) {
+	t.Parallel()
+	for kind, want := range map[string]string{
+		"query":   PurposeDatasourceSecrets,
+		"import":  PurposeGrafanaToken,
+		"tools":   PurposeMCPSourceSecret,
+		"unknown": PurposeDatasourceSecrets,
+		"":        PurposeDatasourceSecrets,
+	} {
+		if got := DatasourcePurpose(kind); got != want {
+			t.Errorf("DatasourcePurpose(%q) = %q, want %q", kind, got, want)
+		}
+	}
+}
