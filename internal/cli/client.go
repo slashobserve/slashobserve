@@ -137,9 +137,9 @@ func (e *apiError) threadExistsHint() string {
 		ThreadID string `json:"thread_id"`
 	}
 	if json.Unmarshal(e.raw, &body) != nil || !idPattern.MatchString(body.ThreadID) {
-		return "An observation has one discussion: reply to it with observe comments reply <thread-id> <text>."
+		return "An observation has one discussion: reply to it with observe threads reply <thread-id> <text>."
 	}
-	return "An observation has one discussion: reply to it with observe comments reply " + body.ThreadID + " <text>."
+	return "An observation has one discussion: reply to it with observe threads reply " + body.ThreadID + " <text>."
 }
 
 func (a *app) newClient() (*client, error) {
