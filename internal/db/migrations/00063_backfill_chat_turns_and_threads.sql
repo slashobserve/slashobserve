@@ -10,7 +10,7 @@ BEGIN
       r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.origin, r.origin_client, r.prompt, r.context, r.client_id
   FROM runs n JOIN agent_requests r ON r.workspace_id = n.workspace_id AND r.id = n.id
   WHERE n.message_id IS NULL AND n.conversation_id IS NOT NULL AND r.chat_id IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = n.workspace_id AND a.id::text = n.input #>> '{scope,agent,id}');
+      AND (n.read_restricted OR NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = n.workspace_id AND a.id::text = n.input #>> '{scope,agent,id}' AND a.owner_id IS NOT NULL));
 
   INSERT INTO messages (id, workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client, body, refs, client_id, created_at)
   SELECT t.id, t.workspace_id, t.conversation_id, 'message', 'sent', t.requested_by_kind, t.requested_by_id, t.requested_by_name, t.requested_by_email,
