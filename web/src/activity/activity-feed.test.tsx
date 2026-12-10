@@ -649,6 +649,46 @@ describe("ActivityFeed", () => {
     expect(await screen.findByText("No activity yet.")).toBeInTheDocument()
   })
 
+  it("shows more saved answers on request and leaves out one that is gone", async () => {
+    const saved = (id: string) =>
+      fixture(componentSchemas.ActivityEvent, {
+        type: "finding.created",
+        target: { kind: "finding", id },
+        dashboard_id: "d1",
+        data: { agent_request_id: id },
+      })
+    const answered = (id: string, summary: string) =>
+      fixture(componentSchemas.FindingEnvelope, {
+        finding: {
+          ...finding,
+          id,
+          root_cause: { component: "checkout", kind: "deploy", summary },
+          created_at: at(5),
+        },
+      })
+    serveApi(
+      routes({
+        "GET /activity": ({ url }: Request) =>
+          new URL(url).searchParams.get("cursor") === null
+            ? { activity: [saved("a1")], next_cursor: "c2" }
+            : { activity: [saved("a2"), saved("a3")], next_cursor: null },
+        "GET /observe/a1/answer": answered("a1", "First cause"),
+        "GET /observe/a2/answer": problem(404, "not_found"),
+        "GET /observe/a3/answer": answered("a3", "Third cause"),
+      })
+    )
+    const { user } = renderFeed()
+    const list = await screen.findByRole("list", { name: "Activity" })
+    expect(await within(list).findByText("First cause")).toBeInTheDocument()
+    expect(within(list).queryByText("Third cause")).not.toBeInTheDocument()
+    await user.click(await screen.findByRole("button", { name: "Show more" }))
+    expect(await within(list).findByText("Third cause")).toBeInTheDocument()
+    expect(within(list).getByText("First cause")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Show more" })
+    ).not.toBeInTheDocument()
+  })
+
   it("loads older versions on request and reports a failure", async () => {
     let older = "ok"
     const { calls } = serveApi(
@@ -665,7 +705,7 @@ describe("ActivityFeed", () => {
     )
     const { user } = renderFeed()
     const load = await screen.findByRole("button", {
-      name: "Load older versions",
+      name: "Show more",
     })
     await user.click(load)
     const link = await screen.findByText("Version 4")
@@ -673,7 +713,7 @@ describe("ActivityFeed", () => {
     older = "fail"
     await user.click(load)
     expect(
-      await screen.findByText(/Could not load older versions/)
+      await screen.findByText(/Could not load more activity/)
     ).toBeInTheDocument()
     expect(calls("GET", "/dashboards/d1/versions").length).toBeGreaterThan(2)
   })

@@ -186,7 +186,8 @@ export function ActivityFeed({
   const panels = useLatestPanelRefs(dashboardId)
   const latestUnverified = useLatestUnverified(dashboardId)
   const importRecord = useQuery(importForDashboardQuery(dashboardId)).data
-  const findingsData = useDashboardAnswers(dashboardId)
+  const { answers: findingsData, older: olderAnswers } =
+    useDashboardAnswers(dashboardId)
   const annotationsData = useQuery(annotationActivityQuery(dashboardId)).data
   const openProposals = useQuery(dashboardProposalsQuery(dashboardId)).data
   const mergedProposals = useQuery(
@@ -267,6 +268,20 @@ export function ActivityFeed({
       scopePanelId,
     ]
   )
+
+  const moreVersions = history.hasNextPage && showsVersions(show, scopePanelId)
+  const moreAnswers = olderAnswers.available && show !== "open"
+  const older = {
+    available: moreVersions || moreAnswers,
+    fetching: history.isFetchingNextPage || olderAnswers.fetching,
+    error:
+      (history.isFetchNextPageError ? history.error.message : null) ??
+      olderAnswers.error,
+    onLoad: () => {
+      if (moreVersions) void history.fetchNextPage()
+      if (moreAnswers) olderAnswers.onLoad()
+    },
+  }
 
   const permissions = useLatestPermissions(dashboardId)
   const folderTitle = useLatestFolderTitle(dashboardId)
@@ -451,12 +466,7 @@ export function ActivityFeed({
           error={threads.length === 0 && threadsQuery.isError}
           onRetry={() => void threadsQuery.refetch()}
           filtered={filtered}
-          older={{
-            available: history.hasNextPage && showsVersions(show, scopePanelId),
-            fetching: history.isFetchingNextPage,
-            error: history.isFetchNextPageError ? history.error.message : null,
-            onLoad: () => void history.fetchNextPage(),
-          }}
+          older={older}
           renderEntry={renderEntry}
         />
       </ScrollPane>

@@ -1,9 +1,12 @@
+import { useMemo } from "react"
 import {
   queryOptions,
   useMutation,
+  useInfiniteQuery,
   useQueries,
   useQuery,
   useQueryClient,
+  type UseQueryResult,
 } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
@@ -13,6 +16,7 @@ import type { components } from "@/api/schema.gen"
 import { panelRequestLimiter } from "@/dashboards/limiter"
 import { asDashboardSpec } from "@/dashboards/queries"
 import { panelRetry } from "@/dashboards/use-panel-data"
+import { noCursor } from "@/lib/paging"
 import type { Panel } from "@/spec"
 
 export type Answer = components["schemas"]["Finding"]
@@ -30,10 +34,11 @@ export function answerQuery(id: string) {
   })
 }
 
-export function answerSavedActivityQuery(dashboardId: string) {
-  return queryOptions({
+function useSavedAnswerRows(dashboardId: string) {
+  return useInfiniteQuery({
     queryKey: answerKeys.savedOnDashboard(dashboardId),
-    queryFn: ({ signal }) =>
+    initialPageParam: noCursor,
+    queryFn: ({ pageParam, signal }) =>
       api
         .GET("/activity", {
           params: {
@@ -41,12 +46,13 @@ export function answerSavedActivityQuery(dashboardId: string) {
               dashboard_id: dashboardId,
               type: ["finding.created"],
               limit: activityPage,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
             },
           },
           signal,
         })
-        .then(unwrap)
-        .then((body) => body.activity.map(answerIdOf)),
+        .then(unwrap),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 10_000,
   })
 }
@@ -58,17 +64,33 @@ export function answerIdOf(event: SavedActivity): string {
   return typeof run === "string" && run !== "" ? run : event.target.id
 }
 
+function shownAnswers(
+  results: readonly UseQueryResult<{ finding: Answer }>[]
+): Answer[] {
+  return results.flatMap((result) =>
+    result.data === undefined ? [] : [result.data.finding]
+  )
+}
+
 export function useDashboardAnswers(dashboardId: string) {
-  const ids = useQuery(answerSavedActivityQuery(dashboardId)).data
-  return useQueries({
-    queries: (ids ?? []).map((id) => answerQuery(id)),
-    combine: (results) =>
-      ids === undefined
-        ? undefined
-        : results.flatMap((result) =>
-            result.data === undefined ? [] : [result.data.finding]
-          ),
+  const rows = useSavedAnswerRows(dashboardId)
+  const ids = useMemo(
+    () => rows.data?.pages.flatMap((page) => page.activity.map(answerIdOf)),
+    [rows.data]
+  )
+  const answers = useQueries({
+    queries: (ids ?? []).map((id) => ({ ...answerQuery(id), retry: false })),
+    combine: shownAnswers,
   })
+  return {
+    answers: ids === undefined ? undefined : answers,
+    older: {
+      available: rows.hasNextPage,
+      fetching: rows.isFetchingNextPage,
+      error: rows.isFetchNextPageError ? rows.error.message : null,
+      onLoad: () => void rows.fetchNextPage(),
+    },
+  }
 }
 
 export function evidencePanels(finding: Answer): Panel[] {

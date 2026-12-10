@@ -125,9 +125,10 @@ Then it shows "Version N" with its summary, or "No summary".
 **See changes** opens the comparison with the previous version, on the dashboard's version history page at `/d/<dashboard id>/versions`, headed "Versions of `<title>`".
 A version saved by merging a proposal adds "Proposed by `<name>`, merged by `<name>`".
 
-The card loads the 50 newest versions first.
-When the dashboard has more, **Load older versions** at the top of the list adds the next 50 and moves focus to the oldest version that it added.
-The button appears while the filters keep versions in the list, so it is hidden under **Open comments** and when you select a panel.
+The card loads the 50 newest versions and the 50 newest saved answers first.
+When the dashboard has more, **Show more** at the top of the list adds the next 50 of each and moves focus to the oldest version that it added.
+The button appears while the filters keep versions or saved answers in the list, so it is hidden under **Open comments** and, for versions, when you select a panel.
+A saved answer that you cannot read or that was deleted is left out of the list.
 
 ### Imports
 
