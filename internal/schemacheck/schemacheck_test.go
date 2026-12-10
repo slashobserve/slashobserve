@@ -78,6 +78,23 @@ func TestTheReportNamesWhatTheBackfillLeftBehindAndWhatTheKeyCannotOpen(t *testi
 	}
 }
 
+func TestAWorkspaceReadsOnlyItsOwnObserverAmongSeveral(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, _ := logtest.New()
+	checker := New(d.DB, secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger))
+	other := uuid.New()
+	d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'second', 'Second')`, other)
+	d.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, builtin) VALUES ($1, 'Observer', 'user', 1, true)`, other)
+
+	for _, id := range []uuid.UUID{uuid.MustParse(workspace.DefaultID), other} {
+		report, err := checker.Check(workspace.With(t.Context(), workspace.Workspace{ID: id}))
+		if err != nil || !report.OK || len(report.Problems) != 0 {
+			t.Errorf("workspace %s reads %+v, %v", id, report, err)
+		}
+	}
+}
+
 func TestSkippedRowsAreNotesAndNeverMakeTheReportFail(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)

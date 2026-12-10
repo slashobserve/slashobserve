@@ -258,7 +258,8 @@ CREATE FUNCTION schema_problems() RETURNS SETOF text
         UNION ALL
         SELECT w.id, 'workspaces without exactly one Observer agent'
         FROM workspaces w
-        WHERE (SELECT count(*) FROM agents a WHERE a.workspace_id = w.id AND a.builtin AND a.owner_id IS NULL) <> 1
+        WHERE (NULLIF(current_setting('slashobserve.workspace_id', true), '') IS NULL OR w.id = NULLIF(current_setting('slashobserve.workspace_id', true), '')::uuid)
+          AND (SELECT count(*) FROM agents a WHERE a.workspace_id = w.id AND a.builtin AND a.owner_id IS NULL) <> 1
         UNION ALL
         SELECT u.workspace_id, 'grants and service accounts that requests, mentions, threads or chats use with no agent row'
         FROM (
