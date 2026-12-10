@@ -2611,6 +2611,7 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | `search` | 20 | 50 |
 | `agents list` | 50 | 100 |
 | `agents wakes` | 50 | 100 |
+| `agents versions` | 50 | 100 |
 | `members list`, `install-admins list` | 50 | 500 |
 | `activity`, `webhooks deliveries` | 20 | 100 |
 
@@ -2876,6 +2877,7 @@ The following table lists the commands that manage folders, access, connections,
 | `agents triggers list <saved-agent-id>`, `agents triggers delete <saved-agent-id> <trigger-id>` | None. |
 | `agents triggers create <saved-agent-id>`, `agents triggers update <saved-agent-id> <trigger-id>`, `agents triggers backtest [<saved-agent-id>]` | `--kind`, `--event-type`, `--dashboard`, `--folder`, `--observation`, `--datasource`, `--signal`, `--service`, `--comparison`, `--threshold`, `--hold`, `--interval`, `--cooldown`, `--state`; `backtest` adds `--agent-datasource` and `--budget`, and `update` takes no `--kind` |
 | `agents wakes <saved-agent-id>` | `--trigger`, `--limit` (50), `--cursor`, `--all` |
+| `agents versions <saved-agent-id>` | `--limit` (50), `--cursor`, `--page`, `--all` |
 | `webhooks add` | `--name`, `--url`, `--event`, `--format` (generic) |
 | `webhooks update <id>` | `--name`, `--url`, `--event`, `--format`, `--take-ownership` |
 | `webhooks list`, `enable <id>`, `disable <id>`, `test <id>`, `skip <id>`, `rotate-secret <id>`, `delete <id>` | None. |

@@ -430,34 +430,37 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if patch.empty() {
 		return Agent{}, ErrNothingChanged
 	}
-	row, err := s.open(ctx, by, id)
-	if err != nil {
+	if _, err := s.open(ctx, by, id); err != nil {
 		return Agent{}, err
 	}
-	if err := permit(by, row, ActionUpdate); err != nil {
-		return Agent{}, err
+	plan := func(current dbsqlc.Agent) (change, error) {
+		checked, err := clean(merge(current, patch))
+		if err != nil {
+			return change{}, err
+		}
+		changed := checked.differences(storedOf(current))
+		if len(changed) == 0 {
+			return change{}, nil
+		}
+		if err := s.recheck(ctx, by, current, &checked, changed); err != nil {
+			return change{}, err
+		}
+		return change{in: checked, changed: changed}, nil
 	}
-	checked, err := clean(merge(row, patch))
-	if err != nil {
-		return Agent{}, err
-	}
-	changed := checked.differences(storedOf(row))
-	if len(changed) == 0 {
-		return s.one(ctx, by, row)
-	}
-	if err := s.recheck(ctx, by, row, &checked, changed); err != nil {
-		return Agent{}, err
-	}
-	updated, err := s.store.update(ctx, id, change{in: checked, changed: changed}, func(current dbsqlc.Agent) error {
+	done, err := s.store.update(ctx, id, plan, func(current dbsqlc.Agent) error {
 		return permit(by, current, ActionUpdate)
 	})
 	if err != nil {
 		return Agent{}, err
 	}
-	if updated.Name != row.Name {
+	if len(done.changed) == 0 {
+		return s.one(ctx, by, done.after)
+	}
+	updated := done.after
+	if updated.Name != done.before.Name {
 		s.rename(ctx, by, updated)
 	}
-	if settled, err := s.resettle(ctx, updated, changed); err != nil {
+	if settled, err := s.resettle(ctx, updated, done.changed); err != nil {
 		s.Logger.WarnContext(ctx, "saved agent budget state was not settled after a change",
 			logattrs.Failure("saved_agent_settle_failed", err, slog.String("saved_agent_id", id.String()))...)
 	} else {

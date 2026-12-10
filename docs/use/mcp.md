@@ -364,6 +364,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
 - Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
 - Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
+- Agent versions: `list_agent_versions` lists the changes made to a saved agent's definition, newest first, each with who made it, the fields that changed and the whole definition before and after; it takes `id`, `limit` and `cursor`, and answers `next_cursor` and `total_count`. A version too long for one answer keeps only its changed fields in `before` and `after`, and then a clipped `instructions` with `truncated` true; the API route has the full text.
   A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
 - Activity: `list_activity` reads the [activity](activity.md) log.
@@ -444,7 +445,7 @@ A claim tool called with a run that is not yours at that attempt answers `not_yo
 `claim_epoch` is optional on `report_run`, `finish_run`, `release_run` and `get_run_brief`; send it, because with it a call from a claim that was handed back and taken again also answers `not_your_run`.
 
 The session lists the tools SlashObserve's own agent has for that kind of run, with the same text, and none above the requester's role.
-The session leaves out the 48 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
+The session leaves out the 49 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
 It acts for the person who asked and records every call in the run's steps.
 Its prompt list is empty, because the `observe` prompt is read on the first connection.
 
@@ -669,6 +670,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_access_requests` | Viewer |
 | `list_activity` | Viewer |
 | `list_agent_triggers` | Viewer |
+| `list_agent_versions` | Viewer |
 | `list_agent_wakes` | Viewer |
 | `list_annotations` | Viewer |
 | `list_audit_facets` | Admin |

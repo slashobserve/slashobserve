@@ -383,6 +383,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-resume"
   /saved-agents/{id}/run:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-run"
+  /saved-agents/{id}/versions:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id-versions"
   /saved-agents/{id}/triggers:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers"
   /saved-agents/{id}/triggers/backtest:
@@ -8497,7 +8499,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, allowed_actions, runs, created_at, updated_at]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at]
       properties:
         id:
           type: string
@@ -8581,6 +8583,10 @@ components:
           format: uuid
           nullable: true
           description: The agent's observation, where its findings land; null after it was deleted until the next Run now.
+        version:
+          type: integer
+          minimum: 1
+          description: Starts at 1 and rises by one for each change to the definition; see `GET /saved-agents/{id}/versions`. Pausing, resuming and switching a trigger do not change it.
         allowed_actions:
           type: array
           items:
@@ -8609,6 +8615,128 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgent"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    SavedAgentDefinition:
+      type: object
+      additionalProperties: false
+      required: [name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, cost_cap_usd, monthly_cap_usd, triggers]
+      properties:
+        name:
+          type: string
+        instructions:
+          type: string
+        datasource_uids:
+          type: array
+          items:
+            type: string
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tools:
+          type: array
+          items:
+            type: string
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        model:
+          type: string
+          nullable: true
+        effort:
+          type: string
+          nullable: true
+        cost_cap_usd:
+          type: number
+        monthly_cap_usd:
+          type: number
+        triggers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, filter, cooldown_seconds]
+            properties:
+              id:
+                type: string
+                format: uuid
+              kind:
+                type: string
+                enum: [event, rule, schedule]
+              filter:
+                type: object
+                additionalProperties: true
+                description: The trigger's event, rule or schedule filter as stored.
+              cooldown_seconds:
+                type: integer
+    SavedAgentVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, at, actor, changed, before, after]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the audit event that recorded the change.
+        version:
+          type: integer
+          nullable: true
+          minimum: 2
+          description: The agent's version after the change; null for a change made before versions were kept.
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: object
+          additionalProperties: false
+          required: [kind, id, name]
+          properties:
+            kind:
+              type: string
+              enum: [user, service_account, anonymous, system]
+            id:
+              type: string
+              format: uuid
+              nullable: true
+            name:
+              type: string
+              nullable: true
+              description: The name the actor had when they made the change.
+        changed:
+          type: array
+          items:
+            type: string
+          description: The fields that changed, or `triggers` for a trigger added or removed.
+        before:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentDefinition"
+          nullable: true
+          description: The whole definition before the change; null for a change made before versions were kept.
+        after:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentDefinition"
+          nullable: true
+          description: The whole definition after the change; null for a change made before versions were kept.
+    SavedAgentVersionList:
+      type: object
+      additionalProperties: false
+      required: [versions, next_cursor, total_count]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentVersion"
         next_cursor:
           $ref: "#/components/schemas/NextCursor"
         total_count:
