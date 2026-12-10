@@ -15,7 +15,7 @@ const bumpDashboardVersion = `-- name: BumpDashboardVersion :one
 UPDATE dashboards
 SET latest_version = latest_version + 1, title = $1, tags = $2, updated_at = now()
 WHERE id = $3 AND latest_version = $4
-RETURNING id, title, tags, latest_version, created_at, updated_at, created_by_kind, created_by_id, created_by_name, created_by_email, created_origin, created_origin_client, created_via, folder_id, created_run_id, copied_restricted_answer, workspace_id
+RETURNING id, title, tags, latest_version, created_at, updated_at, created_by_kind, created_by_id, created_by_name, created_by_email, created_origin, created_origin_client, created_via, folder_id, created_run_id, copied_restricted_answer, workspace_id, health, import
 `
 
 type BumpDashboardVersionParams struct {
@@ -51,6 +51,8 @@ func (q *Queries) BumpDashboardVersion(ctx context.Context, arg BumpDashboardVer
 		&i.CreatedRunID,
 		&i.CopiedRestrictedAnswer,
 		&i.WorkspaceID,
+		&i.Health,
+		&i.Import,
 	)
 	return i, err
 }
@@ -173,7 +175,7 @@ INSERT INTO dashboards (
   coalesce($11::uuid, general_folder_id()),
   $12
 )
-RETURNING id, title, tags, latest_version, created_at, updated_at, created_by_kind, created_by_id, created_by_name, created_by_email, created_origin, created_origin_client, created_via, folder_id, created_run_id, copied_restricted_answer, workspace_id
+RETURNING id, title, tags, latest_version, created_at, updated_at, created_by_kind, created_by_id, created_by_name, created_by_email, created_origin, created_origin_client, created_via, folder_id, created_run_id, copied_restricted_answer, workspace_id, health, import
 `
 
 type CreateDashboardParams struct {
@@ -225,6 +227,8 @@ func (q *Queries) CreateDashboard(ctx context.Context, arg CreateDashboardParams
 		&i.CreatedRunID,
 		&i.CopiedRestrictedAnswer,
 		&i.WorkspaceID,
+		&i.Health,
+		&i.Import,
 	)
 	return i, err
 }
@@ -248,7 +252,7 @@ func (q *Queries) DeleteDashboard(ctx context.Context, id pgtype.UUID) (int64, e
 }
 
 const getDashboard = `-- name: GetDashboard :one
-SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, v.dashboard_id, v.version, v.parent_version, v.restored_from, v.spec, v.summary, v.author_kind, v.author_id, v.author_name, v.author_email, v.created_at, v.agent_request_id, v.origin, v.origin_client, v.datasource_uids, v.unverified, v.merged_proposal_id, v.workspace_id, v.run_id, f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal
+SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, d.health, d.import, v.dashboard_id, v.version, v.parent_version, v.restored_from, v.spec, v.summary, v.author_kind, v.author_id, v.author_name, v.author_email, v.created_at, v.agent_request_id, v.origin, v.origin_client, v.datasource_uids, v.unverified, v.merged_proposal_id, v.workspace_id, v.run_id, f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal
 FROM dashboards d
 JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
 JOIN folders f ON f.id = d.folder_id
@@ -284,6 +288,8 @@ func (q *Queries) GetDashboard(ctx context.Context, id pgtype.UUID) (GetDashboar
 		&i.Dashboard.CreatedRunID,
 		&i.Dashboard.CopiedRestrictedAnswer,
 		&i.Dashboard.WorkspaceID,
+		&i.Dashboard.Health,
+		&i.Dashboard.Import,
 		&i.DashboardVersion.DashboardID,
 		&i.DashboardVersion.Version,
 		&i.DashboardVersion.ParentVersion,
@@ -322,7 +328,7 @@ func (q *Queries) GetDashboardLatestVersion(ctx context.Context, id pgtype.UUID)
 }
 
 const getDashboardVersion = `-- name: GetDashboardVersion :one
-SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, v.dashboard_id, v.version, v.parent_version, v.restored_from, v.spec, v.summary, v.author_kind, v.author_id, v.author_name, v.author_email, v.created_at, v.agent_request_id, v.origin, v.origin_client, v.datasource_uids, v.unverified, v.merged_proposal_id, v.workspace_id, v.run_id,
+SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, d.health, d.import, v.dashboard_id, v.version, v.parent_version, v.restored_from, v.spec, v.summary, v.author_kind, v.author_id, v.author_name, v.author_email, v.created_at, v.agent_request_id, v.origin, v.origin_client, v.datasource_uids, v.unverified, v.merged_proposal_id, v.workspace_id, v.run_id,
   lv.author_kind AS updated_by_kind, lv.author_id AS updated_by_id,
   lv.author_name AS updated_by_name, lv.author_email AS updated_by_email,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal
@@ -371,6 +377,8 @@ func (q *Queries) GetDashboardVersion(ctx context.Context, arg GetDashboardVersi
 		&i.Dashboard.CreatedRunID,
 		&i.Dashboard.CopiedRestrictedAnswer,
 		&i.Dashboard.WorkspaceID,
+		&i.Dashboard.Health,
+		&i.Dashboard.Import,
 		&i.DashboardVersion.DashboardID,
 		&i.DashboardVersion.Version,
 		&i.DashboardVersion.ParentVersion,
@@ -648,7 +656,7 @@ func (q *Queries) ListDashboardVersions(ctx context.Context, arg ListDashboardVe
 }
 
 const listDashboards = `-- name: ListDashboards :many
-SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id,
+SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, d.health, d.import,
   v.author_kind AS updated_by_kind, v.author_id AS updated_by_id,
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
@@ -771,6 +779,8 @@ func (q *Queries) ListDashboards(ctx context.Context, arg ListDashboardsParams) 
 			&i.Dashboard.CreatedRunID,
 			&i.Dashboard.CopiedRestrictedAnswer,
 			&i.Dashboard.WorkspaceID,
+			&i.Dashboard.Health,
+			&i.Dashboard.Import,
 			&i.UpdatedByKind,
 			&i.UpdatedByID,
 			&i.UpdatedByName,
@@ -796,7 +806,7 @@ func (q *Queries) ListDashboards(ctx context.Context, arg ListDashboardsParams) 
 }
 
 const listDashboardsByFolder = `-- name: ListDashboardsByFolder :many
-SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id,
+SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, d.health, d.import,
   v.author_kind AS updated_by_kind, v.author_id AS updated_by_id,
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
@@ -929,6 +939,8 @@ func (q *Queries) ListDashboardsByFolder(ctx context.Context, arg ListDashboards
 			&i.Dashboard.CreatedRunID,
 			&i.Dashboard.CopiedRestrictedAnswer,
 			&i.Dashboard.WorkspaceID,
+			&i.Dashboard.Health,
+			&i.Dashboard.Import,
 			&i.UpdatedByKind,
 			&i.UpdatedByID,
 			&i.UpdatedByName,
@@ -954,7 +966,7 @@ func (q *Queries) ListDashboardsByFolder(ctx context.Context, arg ListDashboards
 }
 
 const listDashboardsByName = `-- name: ListDashboardsByName :many
-SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id,
+SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, d.health, d.import,
   v.author_kind AS updated_by_kind, v.author_id AS updated_by_id,
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
@@ -1077,6 +1089,8 @@ func (q *Queries) ListDashboardsByName(ctx context.Context, arg ListDashboardsBy
 			&i.Dashboard.CreatedRunID,
 			&i.Dashboard.CopiedRestrictedAnswer,
 			&i.Dashboard.WorkspaceID,
+			&i.Dashboard.Health,
+			&i.Dashboard.Import,
 			&i.UpdatedByKind,
 			&i.UpdatedByID,
 			&i.UpdatedByName,
@@ -1102,7 +1116,7 @@ func (q *Queries) ListDashboardsByName(ctx context.Context, arg ListDashboardsBy
 }
 
 const listDashboardsByViews = `-- name: ListDashboardsByViews :many
-SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id,
+SELECT d.id, d.title, d.tags, d.latest_version, d.created_at, d.updated_at, d.created_by_kind, d.created_by_id, d.created_by_name, d.created_by_email, d.created_origin, d.created_origin_client, d.created_via, d.folder_id, d.created_run_id, d.copied_restricted_answer, d.workspace_id, d.health, d.import,
   v.author_kind AS updated_by_kind, v.author_id AS updated_by_id,
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
@@ -1230,6 +1244,8 @@ func (q *Queries) ListDashboardsByViews(ctx context.Context, arg ListDashboardsB
 			&i.Dashboard.CreatedRunID,
 			&i.Dashboard.CopiedRestrictedAnswer,
 			&i.Dashboard.WorkspaceID,
+			&i.Dashboard.Health,
+			&i.Dashboard.Import,
 			&i.UpdatedByKind,
 			&i.UpdatedByID,
 			&i.UpdatedByName,
@@ -1266,7 +1282,7 @@ func (q *Queries) LockDashboardForDelete(ctx context.Context, id pgtype.UUID) (s
 }
 
 const moveDashboard = `-- name: MoveDashboard :one
-UPDATE dashboards SET folder_id = $1 WHERE id = $2 AND folder_id = $3 RETURNING id, title, tags, latest_version, created_at, updated_at, created_by_kind, created_by_id, created_by_name, created_by_email, created_origin, created_origin_client, created_via, folder_id, created_run_id, copied_restricted_answer, workspace_id
+UPDATE dashboards SET folder_id = $1 WHERE id = $2 AND folder_id = $3 RETURNING id, title, tags, latest_version, created_at, updated_at, created_by_kind, created_by_id, created_by_name, created_by_email, created_origin, created_origin_client, created_via, folder_id, created_run_id, copied_restricted_answer, workspace_id, health, import
 `
 
 type MoveDashboardParams struct {
@@ -1296,6 +1312,8 @@ func (q *Queries) MoveDashboard(ctx context.Context, arg MoveDashboardParams) (D
 		&i.CreatedRunID,
 		&i.CopiedRestrictedAnswer,
 		&i.WorkspaceID,
+		&i.Health,
+		&i.Import,
 	)
 	return i, err
 }

@@ -54,7 +54,7 @@ func (q *Queries) DeleteSavedAgent(ctx context.Context, id pgtype.UUID) (int64, 
 }
 
 const getSavedAgent = `-- name: GetSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at FROM agents WHERE id = $1
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1
 `
 
 func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -82,6 +82,24 @@ func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, err
 		&i.UpdatedAt,
 		&i.MonthlyCapUsd,
 		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
 	)
 	return i, err
 }
@@ -92,14 +110,14 @@ INSERT INTO agents (name, owner_kind, owner_id, instructions, datasource_uids, f
 VALUES ($1, $2, $3, $4, $5::text[], $6::uuid[], $7::text[],
   $8::uuid[], $9::uuid[], $10::text, $11::text, $12, $13,
   $14::uuid)
-RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type InsertSavedAgentParams struct {
 	Name           string
 	OwnerKind      string
 	OwnerID        pgtype.UUID
-	Instructions   string
+	Instructions   pgtype.Text
 	DatasourceUids []string
 	FolderIds      []pgtype.UUID
 	Tools          []string
@@ -152,12 +170,30 @@ func (q *Queries) InsertSavedAgent(ctx context.Context, arg InsertSavedAgentPara
 		&i.UpdatedAt,
 		&i.MonthlyCapUsd,
 		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
 	)
 	return i, err
 }
 
 const listSavedAgents = `-- name: ListSavedAgents :many
-SELECT a.id, a.workspace_id, a.name, a.owner_kind, a.owner_id, a.instructions, a.datasource_uids, a.folder_ids, a.tools, a.tell_user_ids, a.tell_team_ids, a.model, a.effort, a.activation, a.cost_cap_usd, a.state, a.observation_id, a.created_at, a.updated_at, a.monthly_cap_usd, a.state_changed_at FROM agents a
+SELECT a.id, a.workspace_id, a.name, a.owner_kind, a.owner_id, a.instructions, a.datasource_uids, a.folder_ids, a.tools, a.tell_user_ids, a.tell_team_ids, a.model, a.effort, a.activation, a.cost_cap_usd, a.state, a.observation_id, a.created_at, a.updated_at, a.monthly_cap_usd, a.state_changed_at, a.version, a.seen_xid, a.seen_seq, a.protocol, a.builtin, a.grant_id, a.service_account_id, a.role, a.write_mode, a.allow_private, a.card_url, a.card, a.card_fetched_at, a.skills, a.binding, a.endpoint_url, a.auth_kind, a.secret FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
 WHERE ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
@@ -222,6 +258,24 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 			&i.UpdatedAt,
 			&i.MonthlyCapUsd,
 			&i.StateChangedAt,
+			&i.Version,
+			&i.SeenXid,
+			&i.SeenSeq,
+			&i.Protocol,
+			&i.Builtin,
+			&i.GrantID,
+			&i.ServiceAccountID,
+			&i.Role,
+			&i.WriteMode,
+			&i.AllowPrivate,
+			&i.CardUrl,
+			&i.Card,
+			&i.CardFetchedAt,
+			&i.Skills,
+			&i.Binding,
+			&i.EndpointUrl,
+			&i.AuthKind,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
@@ -234,7 +288,7 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 }
 
 const listSavedAgentsInStates = `-- name: ListSavedAgentsInStates :many
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at FROM agents WHERE state = ANY($1::text[]) ORDER BY id
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE state = ANY($1::text[]) ORDER BY id
 `
 
 func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) ([]Agent, error) {
@@ -268,6 +322,24 @@ func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) 
 			&i.UpdatedAt,
 			&i.MonthlyCapUsd,
 			&i.StateChangedAt,
+			&i.Version,
+			&i.SeenXid,
+			&i.SeenSeq,
+			&i.Protocol,
+			&i.Builtin,
+			&i.GrantID,
+			&i.ServiceAccountID,
+			&i.Role,
+			&i.WriteMode,
+			&i.AllowPrivate,
+			&i.CardUrl,
+			&i.Card,
+			&i.CardFetchedAt,
+			&i.Skills,
+			&i.Binding,
+			&i.EndpointUrl,
+			&i.AuthKind,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
@@ -280,7 +352,7 @@ func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) 
 }
 
 const lockSavedAgent = `-- name: LockSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at FROM agents WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -308,6 +380,24 @@ func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, er
 		&i.UpdatedAt,
 		&i.MonthlyCapUsd,
 		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
 	)
 	return i, err
 }
@@ -315,7 +405,7 @@ func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, er
 const moveSavedAgentsState = `-- name: MoveSavedAgentsState :many
 UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp()
 WHERE state = ANY($2::text[])
-RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type MoveSavedAgentsStateParams struct {
@@ -354,6 +444,24 @@ func (q *Queries) MoveSavedAgentsState(ctx context.Context, arg MoveSavedAgentsS
 			&i.UpdatedAt,
 			&i.MonthlyCapUsd,
 			&i.StateChangedAt,
+			&i.Version,
+			&i.SeenXid,
+			&i.SeenSeq,
+			&i.Protocol,
+			&i.Builtin,
+			&i.GrantID,
+			&i.ServiceAccountID,
+			&i.Role,
+			&i.WriteMode,
+			&i.AllowPrivate,
+			&i.CardUrl,
+			&i.Card,
+			&i.CardFetchedAt,
+			&i.Skills,
+			&i.Binding,
+			&i.EndpointUrl,
+			&i.AuthKind,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
@@ -526,7 +634,7 @@ func (q *Queries) SavedAgentTellUsers(ctx context.Context, ids []pgtype.UUID) ([
 }
 
 const setSavedAgentObservation = `-- name: SetSavedAgentObservation :one
-UPDATE agents SET observation_id = $1 WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
+UPDATE agents SET observation_id = $1 WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type SetSavedAgentObservationParams struct {
@@ -559,12 +667,30 @@ func (q *Queries) SetSavedAgentObservation(ctx context.Context, arg SetSavedAgen
 		&i.UpdatedAt,
 		&i.MonthlyCapUsd,
 		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
 	)
 	return i, err
 }
 
 const setSavedAgentState = `-- name: SetSavedAgentState :one
-UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
+UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type SetSavedAgentStateParams struct {
@@ -597,6 +723,24 @@ func (q *Queries) SetSavedAgentState(ctx context.Context, arg SetSavedAgentState
 		&i.UpdatedAt,
 		&i.MonthlyCapUsd,
 		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
 	)
 	return i, err
 }
@@ -608,12 +752,12 @@ SET name = $1, instructions = $2, datasource_uids = $3::text[], folder_ids = $4:
     model = $8::text, effort = $9::text, cost_cap_usd = $10, monthly_cap_usd = $11,
     updated_at = clock_timestamp()
 WHERE id = $12
-RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type UpdateSavedAgentParams struct {
 	Name           string
-	Instructions   string
+	Instructions   pgtype.Text
 	DatasourceUids []string
 	FolderIds      []pgtype.UUID
 	Tools          []string
@@ -664,6 +808,24 @@ func (q *Queries) UpdateSavedAgent(ctx context.Context, arg UpdateSavedAgentPara
 		&i.UpdatedAt,
 		&i.MonthlyCapUsd,
 		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
 	)
 	return i, err
 }
