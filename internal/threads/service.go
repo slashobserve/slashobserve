@@ -917,8 +917,12 @@ func markRead(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadI
 	if err != nil {
 		return fmt.Errorf("reader id: %w", err)
 	}
-	if err := q.MarkThreadRead(ctx, dbsqlc.MarkThreadReadParams{UserID: readerID, ThreadID: threadID}); err != nil {
+	n, err := q.MarkThreadRead(ctx, dbsqlc.MarkThreadReadParams{UserID: readerID, ThreadID: threadID})
+	if err != nil {
 		return fmt.Errorf("mark thread read: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

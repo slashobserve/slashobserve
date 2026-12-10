@@ -298,8 +298,8 @@ SELECT r.id, r.dashboard_id, r.observation_id, coalesce(d.title, o.title)::text 
   r.requester_kind, r.requester_id, r.requester_name, r.note, r.created_at,
   (r.granted_at IS NOT NULL)::boolean AS granted,
   EXISTS (
-    SELECT 1 FROM inbox_item_states s
-    WHERE s.seq = r.activity_seq AND s.done AND s.user_id = ANY(r.granters)
+    SELECT 1 FROM person_state s
+    WHERE s.kind = 'inbox_item' AND s.seq = r.activity_seq AND s.done AND s.user_id = ANY(r.granters)
   )::boolean AS dismissed,
   EXISTS (
     SELECT 1 FROM access_requests n

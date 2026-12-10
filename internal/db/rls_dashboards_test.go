@@ -78,8 +78,8 @@ func TestDashboardsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.InsertAnnotation(w.a, dbsqlc.InsertAnnotationParams{DashboardID: cpuB.ID, TimeFrom: now, Text: "stray", Tags: []string{}}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("an annotation from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
 	}
-	if err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a star from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
+	if found, err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil || found {
+		t.Errorf("a star from workspace A on workspace B's dashboard = %v, %v, want none found", found, err)
 	}
 	if err := importOf(w.a, q, cpuB.ID, w.user, "stray"); sqlState(err) != foreignKeyViolation {
 		t.Errorf("an import from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
@@ -95,14 +95,20 @@ func TestDashboardsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.GetAnnotation(w.a, annotation.ID); err == nil {
 		t.Error("workspace A reads workspace B's annotation")
 	}
-	if err := q.StarDashboard(w.b, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil {
-		t.Errorf("workspace B stars its own dashboard: %v", err)
+	if found, err := q.StarDashboard(w.b, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil || !found {
+		t.Errorf("workspace B stars its own dashboard: %v, %v", found, err)
 	}
 
 	if _, err := q.DeleteDashboard(w.b, cpuB.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"dashboard_versions", "annotations", "dashboard_stars"} {
+	if err := q.DeleteDashboardStars(w.b, cpuB.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM person_state WHERE kind = 'star' AND workspace_id = $1`, w.bID); n != 0 {
+		t.Errorf("deleting the dashboard left %d stars", n)
+	}
+	for _, table := range []string{"dashboard_versions", "annotations"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, w.bID); n != 0 {
 			t.Errorf("deleting the dashboard left %d rows in %s", n, table)
 		}
@@ -262,9 +268,6 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 	if err := q.UpsertProvisionedDashboard(w.b, dbsqlc.UpsertProvisionedDashboardParams{Path: "p.json", DashboardID: boardB.ID, ContentSha256: "x", FolderTitle: "Ops"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.StarDashboard(w.b, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: boardB.ID}); err != nil {
-		t.Fatal(err)
-	}
 
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 30); err != nil {
 		t.Fatal(err)
@@ -272,7 +275,7 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards`); n != 1 {
 		t.Errorf("%d dashboards after the way back, want only the default workspace's", n)
 	}
-	for _, table := range []string{"dashboard_versions", "imports", "provisioned_dashboards", "dashboard_stars"} {
+	for _, table := range []string{"dashboard_versions", "imports", "provisioned_dashboards"} {
 		want := 0
 		if table == "dashboard_versions" {
 			want = 1

@@ -125,10 +125,25 @@ func loadFixture(t *testing.T, d *dbtest.Database) {
 	if _, err := tx.ExecContext(ctx, rebaseFixture); err != nil {
 		t.Fatalf("rebase the fixture: %v", err)
 	}
+	if _, err := tx.ExecContext(ctx, fixtureMarksAsPersonState); err != nil {
+		t.Fatalf("move the fixture's marks to person state: %v", err)
+	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 }
+
+const fixtureMarksAsPersonState = `
+INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id, created_at, updated_at)
+SELECT workspace_id, user_id, 'star', 'dashboard', dashboard_id, starred_at, starred_at FROM dashboard_stars ON CONFLICT DO NOTHING;
+INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id, created_at, updated_at)
+SELECT workspace_id, user_id, 'home', 'dashboard', dashboard_id, set_at, set_at FROM home_dashboards ON CONFLICT DO NOTHING;
+INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done, created_at, updated_at)
+SELECT workspace_id, user_id, 'inbox_item', seq, unread, done, updated_at, updated_at FROM inbox_item_states ON CONFLICT DO NOTHING;
+INSERT INTO person_state (workspace_id, user_id, kind, read_xid, read_seq, created_at, updated_at)
+SELECT workspace_id, user_id, 'inbox_cursor', read_xid, read_seq, updated_at, updated_at FROM inbox_cursors ON CONFLICT DO NOTHING;
+INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id, read_at, created_at, updated_at)
+SELECT workspace_id, user_id, 'read', 'thread', thread_id, read_at, read_at, read_at FROM thread_reads ON CONFLICT DO NOTHING`
 
 const rebaseFixture = `DO $rebase$
 DECLARE
