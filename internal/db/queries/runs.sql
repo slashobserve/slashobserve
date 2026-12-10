@@ -44,7 +44,7 @@ WITH named AS (
     'Connected agent')::text AS base
 )
 INSERT INTO agents (name, owner_kind, cost_cap_usd, grant_id, service_account_id)
-SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
+SELECT CASE WHEN NOT @suffixed::boolean AND NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
     ELSE left(n.base, 100) || ' (' || left(CAST(@id::uuid AS text), 8) || ')' END,
   'user', 1,
   CASE WHEN @kind::text = 'grant' THEN @id::uuid END,

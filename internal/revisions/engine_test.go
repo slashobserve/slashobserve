@@ -225,3 +225,52 @@ func TestACopiedQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
 		t.Errorf("the started turn has %d sent and %d queued messages and %d runs, want 1, 0 and 1", sent, queued, runs)
 	}
 }
+
+func TestAGrantWhoseClientNameIsTakenMeanwhileGetsTheSuffixedName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	sql := w.d.SQLDB(t)
+	var client string
+	var grant pgtype.UUID
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id`, workspace.DefaultID, client, ada.ID).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	other, err := sql.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback() }()
+	if _, err := other.ExecContext(t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd) VALUES ($1, 'Cursor', 'user', 1)`, workspace.DefaultID); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan error, 1)
+	go func() {
+		_, err := w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, Prompt: "Add a panel", BaseVersion: 1, By: ada, Assignee: Assignee{Kind: AssignGrant, ID: grant}})
+		started <- err
+	}()
+	eventually(t, "the start to wait on the other agent's name", func() bool {
+		var waiting int
+		err := sql.QueryRowContext(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO agents%'`).Scan(&waiting)
+		return err == nil && waiting > 0
+	})
+	if err := other.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-started; err != nil {
+		t.Fatalf("a start whose agent name was taken meanwhile = %v", err)
+	}
+	var name string
+	if err := sql.QueryRowContext(t.Context(), `SELECT name FROM agents WHERE grant_id = $1`, grant).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Cursor (" + grant.String()[:8] + ")"; name != want {
+		t.Errorf("the grant's agent is named %q, want %q", name, want)
+	}
+}

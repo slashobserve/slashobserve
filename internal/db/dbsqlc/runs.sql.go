@@ -1303,28 +1303,29 @@ func (q *Queries) GetSuggestRun(ctx context.Context, arg GetSuggestRunParams) (R
 const insertAgentOfAssignee = `-- name: InsertAgentOfAssignee :one
 WITH named AS (
   SELECT coalesce(
-    (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE $2::text = 'grant' AND g.id = $1::uuid),
-    (SELECT s.name FROM service_accounts s WHERE $2::text = 'service_account' AND s.id = $1::uuid),
+    (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE $3::text = 'grant' AND g.id = $2::uuid),
+    (SELECT s.name FROM service_accounts s WHERE $3::text = 'service_account' AND s.id = $2::uuid),
     'Connected agent')::text AS base
 )
 INSERT INTO agents (name, owner_kind, cost_cap_usd, grant_id, service_account_id)
-SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
-    ELSE left(n.base, 100) || ' (' || left(CAST($1::uuid AS text), 8) || ')' END,
+SELECT CASE WHEN NOT $1::boolean AND NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
+    ELSE left(n.base, 100) || ' (' || left(CAST($2::uuid AS text), 8) || ')' END,
   'user', 1,
-  CASE WHEN $2::text = 'grant' THEN $1::uuid END,
-  CASE WHEN $2::text = 'service_account' THEN $1::uuid END
+  CASE WHEN $3::text = 'grant' THEN $2::uuid END,
+  CASE WHEN $3::text = 'service_account' THEN $2::uuid END
 FROM named n
 ON CONFLICT DO NOTHING
 RETURNING id
 `
 
 type InsertAgentOfAssigneeParams struct {
-	ID   pgtype.UUID
-	Kind string
+	Suffixed bool
+	ID       pgtype.UUID
+	Kind     string
 }
 
 func (q *Queries) InsertAgentOfAssignee(ctx context.Context, arg InsertAgentOfAssigneeParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, insertAgentOfAssignee, arg.ID, arg.Kind)
+	row := q.db.QueryRow(ctx, insertAgentOfAssignee, arg.Suffixed, arg.ID, arg.Kind)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
