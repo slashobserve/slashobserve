@@ -358,7 +358,7 @@ func (r *Registry) checkAgent(ctx context.Context, principal auth.Principal, off
 	draft.WritesTo = AgentWritesTo{ObservationTitle: draft.Name}
 	draft.DatasourceUIDs, draft.LeftOut = keepOffered(in.DatasourceUIDs, offer.datasources, "datasource", draft.LeftOut)
 	draft.FolderIDs, draft.LeftOut = keepOffered(in.FolderIDs, offer.folderIDs(), "folder", draft.LeftOut)
-	draft.Tools, draft.LeftOut = keepOffered(in.Tools, offer.toolNames(), "tool", draft.LeftOut)
+	draft.Tools, draft.LeftOut = keepOffered(currentNames(in.Tools), offer.toolNames(), "tool", draft.LeftOut)
 	for _, t := range in.Triggers {
 		t.State = nil
 		draft.Triggers = append(draft.Triggers, t)

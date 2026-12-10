@@ -2,7 +2,7 @@ package tools
 
 const (
 	nameCreateDashboard   = "create_dashboard"
-	nameCreateComment     = "create_comment"
+	nameOpenThread        = "open_thread"
 	nameEditComment       = "edit_comment"
 	nameGetDashboard      = "get_dashboard"
 	nameGetPanels         = "get_panels"
@@ -10,7 +10,7 @@ const (
 	nameGetSpecGuide      = "get_spec_guide"
 	nameImportGrafana     = "import_grafana_dashboard"
 	nameLintQuery         = "lint_query"
-	nameListComments      = "list_comments"
+	nameListThreads       = "list_threads"
 	nameListDashboards    = "list_dashboards"
 	nameListDatasources   = "list_datasources"
 	nameRecheckDatasource = "recheck_datasource"
@@ -22,9 +22,9 @@ const (
 	nameLogsForTrace      = "logs_for_trace"
 	nameQueryInstant      = "query_instant"
 	nameQueryRange        = "query_range"
-	nameReopenComment     = "reopen_comment"
+	nameReopenThread      = "reopen_thread"
 	nameReplyToComment    = "reply_to_comment"
-	nameResolveComment    = "resolve_comment"
+	nameResolveThread     = "resolve_thread"
 	nameSampleRows        = "sample_rows"
 	nameUpdateDashboard   = "update_dashboard"
 	nameUpdatePanels      = "update_panels"
@@ -55,10 +55,10 @@ const (
 	descLogsForTrace      = "Read the log lines that carry a trace id, or one span id, from a Loki, ClickHouse, Elastic or OpenSearch logs datasource over a time window. Use it after get_trace or a TraceQL query to see what the services logged while the trace ran; pass the trace's start and end as from and to."
 	descQueryInstant      = "Run a PromQL, LogQL, TraceQL, ClickHouse SQL, KQL, Lucene or Query DSL query as an instant query, PromQL evaluated once at to, and get a compact summary of the rows or series it returns. Use it to check a query with instant: true, or a table panel's query, before saving; for other panels use query_range. It takes no format or max_data_points. On a ClickHouse trace datasource it runs SQL over otel_traces, paged with page_size. Pass variables for each $variable the query uses, and dashboard_title when it uses $__dashboard."
 	descQueryRange        = "Run a PromQL, LogQL, TraceQL, ClickHouse SQL, KQL, Lucene or Query DSL query over a time range, as a range query, and get a compact summary: up to 20 series with points, min, max and last, or the first rows of a table. This is how most panels run, a stat or gauge included; use it to check a panel query returns data before saving. Use query_instant instead for a query with instant: true or a table panel's query. Pass format as the panel's query has it, variables for each $variable the query uses, and dashboard_title when it uses $__dashboard."
-	descReplyToComment    = "Reply to a comment thread on a dashboard, observation, annotation or proposal, for example to say what you changed or why you did not. A reply to a reply joins the same thread; a reply never reopens a resolved thread. Mentions, to and client_id work as in create_comment; to everyone (the default) also turns the thread's agent off."
+	descReplyToComment    = "Reply to a comment thread on a dashboard, observation, annotation or proposal, for example to say what you changed or why you did not. A reply to a reply joins the same thread; a reply never reopens a resolved thread. Mentions, to and client_id work as in open_thread; to everyone (the default) also turns the thread's agent off."
 	descResolveComment    = "Resolve a comment thread once it is addressed. On a dashboard, pass version, the dashboard version that fixed it, so people see Resolved by version N. Resolving a resolved thread changes nothing."
 	descCreateComment     = "Start a comment thread on a dashboard, observation, annotation or proposal, named in target as kind:uuid. On a dashboard it is about the dashboard, or one panel with panel_id, on version (default the latest); anchor points at one spot. Mention people as @[Name](user:<uuid>). It is a plain comment unless to is agent: then it asks the agent it mentions (@observer, your connected agent @[Name](grant:<uuid>) or a run-taking @[Name](service_account:<uuid>)), else the thread's agent, else @observer; run or run_refusal says what happened. No investigations. The result's id is the thread id."
-	descEditComment       = "Change the text of a comment you wrote, by its id from list_comments or create_comment. Only its author can edit it, and only while they may still comment on its target. Mentions are read again from the new text. Sending the same text changes nothing."
+	descEditComment       = "Change the text of a comment you wrote, by its id from list_threads or open_thread. Only its author can edit it, and only while they may still comment on its target. Mentions are read again from the new text. Sending the same text changes nothing."
 	descReopenComment     = "Reopen a resolved comment thread, for example when the fix did not hold. Reopening an open thread changes nothing."
 	descSampleRows        = "Read up to 20 recent rows of a ClickHouse table, up to 20 Loki log lines of the last 15 minutes with their labels, or up to 20 recent documents of an Elastic or OpenSearch index pattern with their fields, 5 by default, to see real values such as log messages, span names or attribute keys before writing a query."
 	descUpdateDashboard   = "Save a new version of an existing dashboard from a complete ObserveSpec document that replaces it whole.{guide_first} Use it only to rewrite most of a dashboard; for some panels, the variables, the time range, title, tags or links, use update_panels, which sends only what changed. The save runs every panel query and rejects the document when a query fails or returns no data, listing each issue with its path. Placeholder panels may be moved or removed, never added or edited.{build_note}"
@@ -87,11 +87,11 @@ const (
 	propFolderID             = `"folder_id":{"type":"string","format":"uuid","description":"A folder id from list_folders with can_create true. Default your My Dashboards."}`
 	propObservationsFolderID = `"folder_id":{"type":"string","format":"uuid","description":"Only observations in this folder, from list_folders."}`
 	propCommentBlockID       = `"block_id":{"type":"string","format":"uuid","description":"On an observation, the block the message is about, from get_observation; omit for the whole observation."}`
-	propCommentID            = `"comment_id":{"type":"string","description":"Comment id from list_comments or create_comment."}`
+	propCommentID            = `"comment_id":{"type":"string","description":"Comment id from list_threads or open_thread."}`
 	propCommentTo            = `"to":{"type":"string","enum":["everyone","agent"],"description":"everyone (default) or agent, which asks one agent."}`
 	propCommentClientID      = `"client_id":{"type":"string","format":"uuid","description":"Your own UUID for this message; a resend returns the stored one with replayed true."}`
 	propOpenCommentBlockID   = `"block_id":{"type":"string","format":"uuid","description":"With anchor it sets the thread's block; without, it keeps its message meaning, the block this message is about."}`
-	propCommentAnchor        = `"anchor":{"type":"object","description":"The spot it points at: kind, pos {x, y} from 0 to 1, and the fields that kind needs, as list_comments shows."}`
+	propCommentAnchor        = `"anchor":{"type":"object","description":"The spot it points at: kind, pos {x, y} from 0 to 1, and the fields that kind needs, as list_threads shows."}`
 	propBody                 = `"body":{"type":"string","minLength":1,"maxLength":4000,"description":"The comment, plain text."}`
 	propTarget               = `"target":{"type":"string","description":"What the comment is on, written kind:uuid with kind dashboard, observation, annotation or proposal, for example observation:7f0c1d2e-5a4b-4c3d-8e9f-0a1b2c3d4e5f."}`
 )

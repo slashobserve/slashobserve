@@ -12,6 +12,7 @@
 - `docs/use/mcp.md` has one row per tool with its lowest role.
 - A tool that can overwrite or discard saved work is listed in `destructiveTools` (`hints.go`, `TestEveryToolHintFollowsWhatItDoes`).
 - A rule that lives only in a schema description belongs in the authoring guide, because `prompts.Schema()` strips annotations.
+- A renamed tool is a row of `renamedTools` (`renamed.go`): `Registry.call` resolves the old name first, so every check, allowlist and run offer sees only the current name, `Registry.Renamed` lists the aliases for `/mcp` with a deprecation sentence, and `List()`, the counts and the roles table never hold one; `docs/use/mcp.md` has the old-name table (`TestTheMCPDocsListEveryOldNameWithItsReplacement`).
 
 ## Offering
 
