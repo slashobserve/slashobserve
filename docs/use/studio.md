@@ -51,6 +51,28 @@ An agent's page shows the same fields, and it also shows the following:
 The triggers section adds, edits, pauses, resumes, and deletes triggers, and runs a backtest before you save one.
 **Edit**, **Pause**, **Resume**, **Run now**, and **Delete** appear only where the server allows them for you.
 
+## When the built-in agent is off
+
+The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+For that person, [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off) lists what the server stops doing.
+This section is for everyone else, who sees these changes in the app, the CLI and the API.
+
+In the web app:
+
+- Agent Studio has only the **Connected agents** and **Service accounts** tabs, because saved agents and Observer need the built-in agent.
+  A link to **Saved agents** or **Observer**, and the pages for a new, an open or an edited saved agent, open **Connected agents** instead.
+- **Settings** calls the **Agents and models** section **Agents**.
+  It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
+- The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
+
+In the CLI, `observe agents draft`, `observe models`, `observe models providers` and a prompt that asks for a query with `--ask` print `The built-in agent is off on this server.`
+`observe doctor` has a `builtin_agent` row that says `off`, and it skips the `model` check, because there is no model to check.
+
+In the API, `GET /api/v1/me` answers `builtin_agent: false` and `studio: false`.
+The routes that need the built-in agent answer `404 agent_off`.
+That differs from `503 agent_unavailable`, which means the agent is on but has no model.
+An agent that you connected over [MCP](mcp.md) keeps working.
+
 ## Describe
 
 **New agent** has two modes behind a toggle, **Describe** and **Manual**.

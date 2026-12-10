@@ -808,6 +808,32 @@ components:
         install_admin:
           type: boolean
           description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
+    Me:
+      type: object
+      additionalProperties: false
+      required: [kind, id, name, role, builtin_agent, studio]
+      properties:
+        kind:
+          type: string
+          enum: [user, service_account]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        install_admin:
+          type: boolean
+          description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
+        builtin_agent:
+          type: boolean
+          description: False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`; the built-in agent, its models and its providers are then not available, and clients hide them.
+        studio:
+          type: boolean
+          description: False when Agent Studio is not available on this server; clients hide it. Today it follows `builtin_agent`.
     MemberWorkspaces:
       type: object
       additionalProperties: false

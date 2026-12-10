@@ -168,14 +168,14 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 		{
 			name:  "doctor passes when every check passes",
 			args:  []string{"doctor"},
-			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `{"version":"1.2.3"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true}]}`}, {req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1"]}`}, {req: "GET workspace/schema-check", reply: `{"ok":true,"problems":[],"notes":["1 chats owned by a service account with no agent were left out, and their runs have no conversation"]}`}},
-			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "model\tok\tanthropic m1", "schema\tok\tevery row is in its final table and every stored secret opens; left out on purpose: 1 chats owned by a service account with no agent were left out, and their runs have no conversation"),
+			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin","builtin_agent":true,"studio":true}`}, {req: "GET instance", reply: `{"version":"1.2.3"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true}]}`}, {req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1"]}`}, {req: "GET workspace/schema-check", reply: `{"ok":true,"problems":[],"notes":["1 chats owned by a service account with no agent were left out, and their runs have no conversation"]}`}},
+			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "builtin_agent\tok\ton", "model\tok\tanthropic m1", "schema\tok\tevery row is in its final table and every stored secret opens; left out on purpose: 1 chats owned by a service account with no agent were left out, and their runs have no conversation"),
 		},
 		{
 			name:  "doctor fails the checks whose replies it cannot read",
 			args:  []string{"doctor"},
-			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `[]`, loose: true}, {req: "GET datasources?limit=250", reply: `[]`, loose: true}, {req: "GET agent", status: 500, reply: `{"error":"down","code":"internal"}`}, {req: "GET workspace/schema-check", status: 500, reply: `{"error":"down","code":"internal"}`}},
-			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "datasource\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "model\tfail\tdown (internal)", "schema\tfail\tdown (internal)"),
+			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin","builtin_agent":true,"studio":true}`}, {req: "GET instance", reply: `[]`, loose: true}, {req: "GET datasources?limit=250", reply: `[]`, loose: true}, {req: "GET agent", status: 500, reply: `{"error":"down","code":"internal"}`}, {req: "GET workspace/schema-check", status: 500, reply: `{"error":"down","code":"internal"}`}},
+			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "datasource\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "builtin_agent\tok\ton", "model\tfail\tdown (internal)", "schema\tfail\tdown (internal)"),
 			code:  1,
 			err:   "4 checks failed\n",
 		},
@@ -311,7 +311,7 @@ func TestAViewCountIsAddedOnlyToADashboardObject(t *testing.T) {
 }
 
 func doctorFails(reason string) string {
-	return tab("CHECK\tSTATUS\tDETAIL", "server\tfail\tcannot reach the server at {host}: "+reason, "key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t")
+	return tab("CHECK\tSTATUS\tDETAIL", "server\tfail\tcannot reach the server at {host}: "+reason, "key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t")
 }
 
 func TestStandardInputThatCannotBeReadIsReported(t *testing.T) {

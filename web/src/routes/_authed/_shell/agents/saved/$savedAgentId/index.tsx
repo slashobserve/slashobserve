@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { useDocumentTitle } from "@/lib/document-title"
+import { requireStudio } from "@/studio/require-studio"
 import { SavedAgentPage } from "@/studio/saved-agent-page"
 
 export const Route = createFileRoute(
@@ -12,6 +13,7 @@ export const Route = createFileRoute(
       { label: "Saved agent" },
     ],
   },
+  beforeLoad: requireStudio,
   component: SavedAgentRoute,
 })
 

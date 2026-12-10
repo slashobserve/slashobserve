@@ -414,6 +414,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		Version:             Version,
 		Multi:               cfg.Workspaces == config.WorkspacesMulti,
 		Served:              served,
+		BuiltinAgent:        newAgentModule(cfg).on,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)

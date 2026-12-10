@@ -18,6 +18,7 @@ const schemaCreateTeamRequest = z.strictObject({ name: z.string() })
 const schemaCreateInviteRequest = z.strictObject({ email: z.string(), role: schemaRole })
 const schemaRoleSource = z.enum(["admin_emails","first_user","group","manual","default"])
 const schemaPrincipal = z.strictObject({ kind: z.enum(["user","service_account"]), id: z.string(), name: z.string(), email: z.exactOptional(z.string()), role: schemaRole, install_admin: z.exactOptional(z.boolean()) })
+const schemaMe = z.strictObject({ kind: z.enum(["user","service_account"]), id: z.string(), name: z.string(), email: z.exactOptional(z.string()), role: schemaRole, install_admin: z.exactOptional(z.boolean()), builtin_agent: z.boolean(), studio: z.boolean() })
 const schemaMemberWorkspace = z.strictObject({ slug: z.string(), name: z.string(), role: z.enum(["admin","editor","commenter","viewer"]), state: z.enum(["active","suspended"]), url: z.string() })
 const schemaInstallAdminContact = z.strictObject({ name: z.string(), email: z.string() })
 const schemaMemberWorkspaces = z.strictObject({ workspaces: z.array(schemaMemberWorkspace), ask: z.array(schemaInstallAdminContact) })
@@ -440,6 +441,7 @@ export const componentSchemas = {
   CreateInviteRequest: schemaCreateInviteRequest,
   RoleSource: schemaRoleSource,
   Principal: schemaPrincipal,
+  Me: schemaMe,
   MemberWorkspace: schemaMemberWorkspace,
   InstallAdminContact: schemaInstallAdminContact,
   MemberWorkspaces: schemaMemberWorkspaces,
@@ -852,7 +854,7 @@ export const responseSchemas = {
   "/auth/callback": { get: { 302: null } },
   "/auth/logout": { post: { 204: null, 403: schemaError, 500: schemaError } },
   "/auth/session": { get: { 200: schemaSessionState, 500: schemaError } },
-  "/me": { get: { 200: schemaPrincipal, 401: schemaError, 404: schemaError, 500: schemaError } },
+  "/me": { get: { 200: schemaMe, 401: schemaError, 404: schemaError, 500: schemaError } },
   "/auth/cli/authorize": { get: { 302: null, 400: null, 401: schemaError } },
   "/auth/cli/requests/{id}": { get: { 200: schemaCLISignInRequest, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/auth/cli/requests/{id}/approve": { post: { 200: schemaCLISignInAnswer, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
