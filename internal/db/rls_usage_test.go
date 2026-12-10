@@ -173,10 +173,13 @@ func TestTakingTheUsageMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testin
 			t.Fatal(err)
 		}
 	}
+	for _, id := range []pgtype.UUID{boardA.ID, boardB.ID} {
+		raw.Exec(t, `INSERT INTO dashboard_health (workspace_id, dashboard_id, version, checked_at, issues) SELECT workspace_id, id, 1, now(), '[]' FROM dashboards WHERE id = $1`, id)
+	}
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 31); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	for _, table := range []string{"dashboard_health", "dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table); n != 1 {
 			t.Errorf("%d rows in %s after the way back, want only the default workspace's 1", n, table)
 		}
