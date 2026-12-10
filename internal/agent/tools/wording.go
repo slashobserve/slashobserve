@@ -60,6 +60,9 @@ var variants = []variant{
 			"{public_link_maker}":  "; create_public_link makes one when your person asks for it",
 		},
 		agent: map[string]string{"{new_comment}": "a new comment", "{comment_writers}": "a comment", "{public_link_maker}": "; a person creates links"}},
+	{name: "model list", tools: []string{nameStartRun, nameRerunRun, nameCreateSavedAgent, nameUpdateSavedAgent},
+		mcp:   map[string]string{"{from_list_models}": " from list_models", "{comma_from_list_models}": ", from list_models"},
+		agent: map[string]string{"{from_list_models}": " from list_models", "{comma_from_list_models}": ", from list_models"}},
 	{name: "agent finding", tools: []string{nameSaveFinding},
 		mcp:   map[string]string{"{finding_agent_props}": "", "{cause_agent_props}": "", "{claim_figures_prop}": mcpClaimFiguresProp, "{checked_prop}": mcpCheckedProp},
 		agent: map[string]string{"{finding_agent_props}": agentFindingProps, "{cause_agent_props}": agentCauseProps, "{claim_figures_prop}": agentClaimFiguresProp, "{checked_prop}": agentCheckedProp}},
@@ -95,9 +98,26 @@ func surfaceWording(fills func(variant) map[string]string) wording {
 	return wording{strings.NewReplacer(pairs...)}
 }
 
+var builtinAgentPlaceholders = []string{"{draft_query_writes}", "{or_draft_query}", "{from_list_models}", "{comma_from_list_models}"}
+
+func withoutBuiltinAgent(fills func(variant) map[string]string) func(variant) map[string]string {
+	return func(v variant) map[string]string {
+		out := maps.Clone(fills(v))
+		for _, placeholder := range builtinAgentPlaceholders {
+			delete(out, placeholder)
+		}
+		return out
+	}
+}
+
 var (
-	mcpWording   = surfaceWording(func(v variant) map[string]string { return v.mcp })
-	agentWording = surfaceWording(func(v variant) map[string]string { return v.agent })
+	mcpFills   = func(v variant) map[string]string { return v.mcp }
+	agentFills = func(v variant) map[string]string { return v.agent }
+
+	mcpWording      = surfaceWording(mcpFills)
+	agentWording    = surfaceWording(agentFills)
+	mcpWordingOff   = surfaceWording(withoutBuiltinAgent(mcpFills))
+	agentWordingOff = surfaceWording(withoutBuiltinAgent(agentFills))
 )
 
 const (
@@ -124,7 +144,7 @@ const (
 	agentLayoutGridPos = "Size w and h, and the x and y you would like inside the panel's row; the server uses that spot only when it is free."
 )
 
-const ServerInstructions = "SlashObserve stores each dashboard as an ObserveSpec JSON document and checks every save by running its queries. " +
+const serverInstructions = "SlashObserve stores each dashboard as an ObserveSpec JSON document and checks every save by running its queries. " +
 	"Call get_spec_guide once before your first create_dashboard or update_dashboard; it returns the authoring guide, the JSON Schema and an example. " +
 	"Work one panel at a time: take a datasource uid from list_datasources, find real names with list_metrics, list_labels, list_label_values, get_schema and sample_rows, " +
 	"check the query with lint_query, and run it with query_range, or with query_instant for an instant query or a table. " +
@@ -135,8 +155,18 @@ const ServerInstructions = "SlashObserve stores each dashboard as an ObserveSpec
 	"A save rejects panels whose queries fail or return no data and names them; fix only those and save again. " +
 	"List tools page with next_offset or next_cursor. " +
 	"For feedback, read list_comments, fix the dashboard, then reply_to_comment and resolve_comment with the version you saved. " +
-	"list_dashboard_health names the panels that fail; fix them with update_panels. " +
-	"To search logs, traces or metrics from a question, draft_query writes a checked query or trace filters for one datasource with at most two model calls; run a query with query_instant."
+	"list_dashboard_health names the panels that fail; fix them with update_panels."
+
+const draftQueryInstruction = " To search logs, traces or metrics from a question, draft_query writes a checked query or trace filters for one datasource with at most two model calls; run a query with query_instant."
+
+const ServerInstructions = serverInstructions + draftQueryInstruction
+
+func (r *Registry) ServerInstructions() string {
+	if r.deps.BuiltinAgentOff {
+		return serverInstructions
+	}
+	return ServerInstructions
+}
 
 const missingSpec = "spec is required: the complete ObserveSpec document, written by the authoring guide"
 
