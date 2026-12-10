@@ -118,6 +118,25 @@ These behaviors change without a provider:
 - The box on Home and the Ask page says no model is connected.
 - `GET /api/v1/agent` answers `available: false`, and `observe doctor` reports that no model is configured.
 
+## Turn the built-in agent off
+
+Set `SLASHOBSERVE_BUILTIN_AGENT=off` on every server and restart them to remove the built-in agent from the install.
+The default is `on`, and any other value stops the server at start-up with `invalid_config`.
+In the Helm chart, set `builtinAgent: false`.
+An agent of your own that connects over [MCP](../use/mcp.md) keeps working.
+These behaviors change when the agent is off:
+
+- The server reads no `SLASHOBSERVE_LLM_*` variable, so a provider that is set or misconfigured doesn't stop start-up, and no agent process starts.
+- `POST /api/v1/observe` and the other endpoints that start the built-in agent answer as they do with no provider.
+- The model list, the model providers and the query and agent drafts answer `404 agent_off`.
+  They are `GET /api/v1/models`, every route under `/api/v1/model-providers`, `POST /api/v1/datasources/{uid}/draft-query` and `POST /api/v1/saved-agents/draft`.
+- The MCP tools `draft_query`, `draft_agent`, `claim_draft`, `finish_draft`, `claim_model_list`, `finish_model_list` and `list_models` leave `tools/list`, and the server instructions and tool descriptions stop pointing at them.
+- `SLASHOBSERVE_MODEL_PROVIDERS_FILE` stops start-up with `invalid_config`, because the providers it lists need the agent.
+  A workspace folder's `model-providers.yaml` is skipped with one warning, so a provision directory that other installs share still starts.
+- The `saved_agent_triggers` job isn't registered, so no saved agent wakes on a trigger.
+
+`agent_off` differs from `503 agent_unavailable`: the first means the install switched the agent off, and the second means it is on but has no model.
+
 ## Allow the agent's network calls
 
 The model calls come from `slashobserve-harness`, the process that the server starts whenever a provider is configured, not from the server itself.

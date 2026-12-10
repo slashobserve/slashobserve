@@ -217,6 +217,8 @@ type Deps struct {
 	Logger         *slog.Logger
 
 	LedgerTool bool
+
+	BuiltinAgentOff bool
 }
 
 type Mode string
@@ -452,9 +454,16 @@ func New(d Deps) *Registry {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
+	mcpWords, agentWords := mcpWording, agentWording
+	if d.BuiltinAgentOff {
+		mcpWords, agentWords = mcpWordingOff, agentWordingOff
+	}
 	r := &Registry{deps: d, entries: map[string]entry{}, fields: map[string]surfaceFields{}, aliases: map[string]map[string]string{}}
 	all := r.baseEntries()
 	for _, e := range all {
+		if d.BuiltinAgentOff && e.tool.Module() {
+			continue
+		}
 		if e.tool.MinRole == "" {
 			panic("tools: " + e.tool.Name + " has no MinRole")
 		}
@@ -467,8 +476,8 @@ func New(d Deps) *Registry {
 		if _, dup := r.entries[e.tool.Name]; dup {
 			panic("tools: " + e.tool.Name + " registered twice")
 		}
-		e.tool.AgentDescription, e.tool.AgentInputSchema = agentWording.render(e.tool)
-		e.tool.Description, e.tool.InputSchema = mcpWording.render(e.tool)
+		e.tool.AgentDescription, e.tool.AgentInputSchema = agentWords.render(e.tool)
+		e.tool.Description, e.tool.InputSchema = mcpWords.render(e.tool)
 		r.fields[e.tool.Name] = surfaceFields{mcp: propertyNames(e.tool.InputSchema), agent: propertyNames(e.tool.AgentInputSchema)}
 		r.aliases[e.tool.Name] = aliasesOf(e.tool.Name, r.fields[e.tool.Name].mcp)
 		r.entries[e.tool.Name] = e

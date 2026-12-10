@@ -696,7 +696,7 @@ func TestAnImportBringsInTheChosenFoldersOnceAndUpdatesNewerVersions(t *testing.
 		t.Errorf("first = %s", first.raw)
 	}
 	folderOf := func(uid string) string {
-		return e.one(`SELECT f.title FROM imports i JOIN dashboards d ON d.id = i.dashboard_id JOIN folders f ON f.id = d.folder_id WHERE i.grafana_uid = $1`, uid)
+		return e.one(`SELECT f.title FROM dashboards d JOIN folders f ON f.id = d.folder_id WHERE d.import->>'grafana_uid' = $1`, uid)
 	}
 	if folderOf("d1") != "Ops" || folderOf("d3") != "General" {
 		t.Errorf("d1 went to %q and d3 to %q", folderOf("d1"), folderOf("d3"))
