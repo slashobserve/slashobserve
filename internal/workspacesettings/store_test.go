@@ -213,12 +213,12 @@ func TestEveryWorkspaceSettingIsReadFromItsStoredRow(t *testing.T) {
 	d := dbtest.New(t)
 	store, _ := storeFor(t, d, loadEnv(t, nil))
 	for key, value := range map[string]string{
-		config.KeyActivityRetention: "30h", config.KeyRunEventRetention: "72h", config.KeyAgentRunTimeout: "2m", config.KeyAgentRunMaxCostUSD: "1.5",
+		config.KeyActivityRetention: "30h", config.KeyAgentRunTimeout: "2m", config.KeyAgentRunMaxCostUSD: "1.5",
 		config.KeyAgentDailyMaxCostUSD: "9", config.KeyAgentRunMaxModelCalls: "25",
 	} {
 		storeRow(t, d, workspace.DefaultID, key, value, "workspace")
 	}
-	want := config.WorkspaceSettings{ActivityRetention: 30 * time.Hour, RunEventRetention: 72 * time.Hour, AgentRunTimeout: 2 * time.Minute, AgentRunMaxCostUSD: 1.5, AgentDailyMaxCostUSD: 9, AgentRunMaxModelCalls: 25}
+	want := config.WorkspaceSettings{ActivityRetention: 30 * time.Hour, AgentRunTimeout: 2 * time.Minute, AgentRunMaxCostUSD: 1.5, AgentDailyMaxCostUSD: 9, AgentRunMaxModelCalls: 25}
 	got, err := store.For(defaultCtx(t))
 	if err != nil || got != want {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)

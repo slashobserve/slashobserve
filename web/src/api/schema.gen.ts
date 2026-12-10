@@ -10827,7 +10827,7 @@ export interface components {
             name: string;
             settings: {
                 /** @enum {string} */
-                key: "activity_retention" | "run_event_retention" | "agent_run_timeout" | "agent_run_max_cost_usd" | "agent_daily_max_cost_usd" | "agent_run_max_model_calls";
+                key: "activity_retention" | "agent_run_timeout" | "agent_run_max_cost_usd" | "agent_daily_max_cost_usd" | "agent_run_max_model_calls";
                 /** @description The effective value, written as the environment writes it. */
                 value: string;
                 default: string;

@@ -121,7 +121,7 @@ func TestDefaults(t *testing.T) {
 		"BrowserSignIn":         false,
 		"SessionTTL":            168 * time.Hour,
 		"CLISessionTTL":         12 * time.Hour,
-		"Workspace":             config.WorkspaceSettings{ActivityRetention: 4320 * time.Hour, RunEventRetention: 9600 * time.Hour},
+		"Workspace":             config.WorkspaceSettings{ActivityRetention: 4320 * time.Hour},
 		"Workspaces":            config.WorkspacesSingle,
 		"WorkspaceFromEnv":      0,
 		"AuditRetention":        8760 * time.Hour,
@@ -192,7 +192,6 @@ func TestEveryVariableIsRead(t *testing.T) {
 		{"cli session ttl under a short session", map[string]string{"SLASHOBSERVE_SESSION_TTL": "1h"}, func(c config.Config) any { return c.CLISessionTTL }, time.Hour},
 		{"cli session ttl", map[string]string{"SLASHOBSERVE_CLI_SESSION_TTL": "168h"}, func(c config.Config) any { return c.CLISessionTTL }, 168 * time.Hour},
 		{"activity retention", map[string]string{"SLASHOBSERVE_ACTIVITY_RETENTION": "24h"}, func(c config.Config) any { return c.Workspace.ActivityRetention }, 24 * time.Hour},
-		{"run event retention", map[string]string{"SLASHOBSERVE_RUN_EVENT_RETENTION": "48h"}, func(c config.Config) any { return c.Workspace.RunEventRetention }, 48 * time.Hour},
 		{"audit retention", map[string]string{"SLASHOBSERVE_AUDIT_RETENTION": "87600h"}, func(c config.Config) any { return c.AuditRetention }, 87600 * time.Hour},
 		{"audit endpoint", map[string]string{"SLASHOBSERVE_AUDIT_OTLP_ENDPOINT": "https://OTLP.example.com/v1/logs"}, func(c config.Config) any { return c.AuditExport.Endpoint.String() }, "https://otlp.example.com/v1/logs"},
 		{"contract check", map[string]string{"SLASHOBSERVE_API_CONTRACT_CHECK": "true"}, func(c config.Config) any { return c.APIContractCheck }, true},
@@ -251,7 +250,7 @@ func TestEveryVariableIsRead(t *testing.T) {
 			SessionRenewBytes: 32 << 10, Workers: 64, InvestigationCalls: 50, InvestigationCallsMax: 50,
 			FindingGrounding: "off", CodeMode: true,
 		}, config.WorkspaceSettings{
-			ActivityRetention: 4320 * time.Hour, RunEventRetention: 9600 * time.Hour, AgentRunTimeout: time.Minute, AgentRunMaxCostUSD: 2.5, AgentDailyMaxCostUSD: 1000000, AgentRunMaxModelCalls: 2000,
+			ActivityRetention: 4320 * time.Hour, AgentRunTimeout: time.Minute, AgentRunMaxCostUSD: 2.5, AgentDailyMaxCostUSD: 1000000, AgentRunMaxModelCalls: 2000,
 		}}},
 		{"investigation calls and max", map[string]string{"SLASHOBSERVE_AGENT_INVESTIGATION_CALLS": "6", "SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX": "60", "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF": "on", "SLASHOBSERVE_AGENT_FINDING_GROUNDING": "enforce"}, func(c config.Config) any {
 			return []any{c.Agent.InvestigationCalls, c.Agent.InvestigationCallsMax, c.Agent.InvestigationBrief, c.Agent.FindingGrounding}
@@ -377,7 +376,6 @@ func TestRefusedValues(t *testing.T) {
 		{"cli session ttl past the session", map[string]string{"SLASHOBSERVE_SESSION_TTL": "24h", "SLASHOBSERVE_CLI_SESSION_TTL": "25h"}, `SLASHOBSERVE_CLI_SESSION_TTL: must be between 5m0s and SLASHOBSERVE_SESSION_TTL (24h0m0s), got "25h"`},
 		{"activity retention", map[string]string{"SLASHOBSERVE_ACTIVITY_RETENTION": "23h"}, `SLASHOBSERVE_ACTIVITY_RETENTION: must be between 24h0m0s and 87600h0m0s, got "23h"`},
 		{"activity retention unparsable", map[string]string{"SLASHOBSERVE_ACTIVITY_RETENTION": "forever"}, `SLASHOBSERVE_ACTIVITY_RETENTION: time: invalid duration "forever"`},
-		{"run event retention", map[string]string{"SLASHOBSERVE_RUN_EVENT_RETENTION": "23h"}, `SLASHOBSERVE_RUN_EVENT_RETENTION: must be between 24h0m0s and 87600h0m0s, got "23h"`},
 		{"audit retention", map[string]string{"SLASHOBSERVE_AUDIT_RETENTION": "87601h"}, `SLASHOBSERVE_AUDIT_RETENTION: must be between 24h0m0s and 87600h0m0s, got "87601h"`},
 		{"audit headers without endpoint", map[string]string{headersFile: "/x"}, "SLASHOBSERVE_AUDIT_OTLP_HEADERS_FILE requires SLASHOBSERVE_AUDIT_OTLP_ENDPOINT"},
 		{"audit endpoint", map[string]string{endpoint: "https://otlp.example.com/v1/logs?x=1"}, "SLASHOBSERVE_AUDIT_OTLP_ENDPOINT: must not have a query, fragment or user info"},
