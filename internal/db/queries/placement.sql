@@ -150,5 +150,5 @@ SELECT COALESCE(
     JOIN folders f ON f.id = subject.folder_id
     WHERE r.id = @run_id AND f.admins_only
     ORDER BY subject.rank LIMIT 1),
-  (SELECT f.id FROM starter_content s JOIN folders f ON f.id = s.ref WHERE s.key = @audit_folder_key AND f.admins_only)
+  (SELECT f.id FROM folders f WHERE f.id = sqlc.narg('audit_folder_id')::uuid AND f.admins_only)
 )::uuid AS folder_id;

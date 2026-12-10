@@ -27,6 +27,10 @@ var rowsFromTheOldSchema = map[string]string{
 	"agents": " WHERE owner_id IS NOT NULL",
 }
 
+var columnsFromTheOldSchema = map[string]string{
+	"dashboards.created_via": `CASE WHEN "created_via" = 'starter' THEN 'direct' ELSE "created_via" END AS "created_via"`,
+}
+
 const fixtureSchemaVersion = 54
 
 func upgradedFixture(t *testing.T) *dbtest.Database {
@@ -97,6 +101,17 @@ func fixtureTables(ctx context.Context, conn *sql.DB) ([]fixtureTable, error) {
 	return out, rows.Err()
 }
 
+func selected(table string, columns []string) string {
+	q := make([]string, len(columns))
+	for i, c := range columns {
+		q[i] = `"` + c + `"`
+		if expr, ok := columnsFromTheOldSchema[table+"."+c]; ok {
+			q[i] = expr
+		}
+	}
+	return strings.Join(q, ", ")
+}
+
 func quoted(names []string) string {
 	q := make([]string, len(names))
 	for i, n := range names {
@@ -119,7 +134,7 @@ func dumpFixture(ctx context.Context, conn *sql.DB, atFixtureVersion []fixtureTa
 	fmt.Fprintf(&b, "SELECT set_config('%s', '%s', true);\n", fixtureClock, at.UTC().Format(time.RFC3339Nano))
 	for _, t := range tables {
 		var rows sql.NullString
-		query := fmt.Sprintf(`SELECT '[' || E'\n' || string_agg(row_to_json(r)::text, E',\n' ORDER BY row_to_json(r)::text) || E'\n' || ']' FROM (SELECT %s FROM %q%s) r`, quoted(t.columns), t.name, rowsFromTheOldSchema[t.name]) //nolint:gosec // table and column names come from the catalogue and are quoted
+		query := fmt.Sprintf(`SELECT '[' || E'\n' || string_agg(row_to_json(r)::text, E',\n' ORDER BY row_to_json(r)::text) || E'\n' || ']' FROM (SELECT %s FROM %q%s) r`, selected(t.name, t.columns), t.name, rowsFromTheOldSchema[t.name]) //nolint:gosec // table and column names come from the catalogue and are quoted
 		if err := conn.QueryRowContext(ctx, query).Scan(&rows); err != nil {
 			return "", fmt.Errorf("dump %s: %w", t.name, err)
 		}

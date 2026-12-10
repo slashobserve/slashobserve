@@ -30,9 +30,9 @@ func withholdsAdminsOnly(ctx context.Context, p auth.Principal) bool {
 }
 
 func (a *Access) BuiltIn(ctx context.Context) (map[pgtype.UUID]bool, error) {
-	refs, err := a.db.Queries().ListStarterContentRefs(ctx)
+	refs, err := a.db.Queries().ListStarterDashboardIDs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list the content the server seeded: %w", err)
+		return nil, fmt.Errorf("list the starter dashboards: %w", err)
 	}
 	builtIn := make(map[pgtype.UUID]bool, len(refs))
 	for _, ref := range refs {

@@ -1060,6 +1060,9 @@ func TestEveryCreatePathSavesAFirstVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if via := e.scalar(`SELECT created_via FROM dashboards WHERE id = '` + starter.ID + `'`); via != viaStarter || starter.Creator.Via != viaDirect {
+		t.Errorf("a starter is stored as %s and shown as %s, want starter and direct", via, starter.Creator.Via)
+	}
 	_, starterVer, err := e.svc.Get(ctx, uid(t, starter.ID))
 	if err != nil || !reflect.DeepEqual(unverifiedOf(starterVer.Unverified), []string{"p2 empty"}) {
 		t.Errorf("a starter accepts an empty panel: %v %v", unverifiedOf(starterVer.Unverified), err)

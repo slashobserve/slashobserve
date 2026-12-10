@@ -9,10 +9,12 @@ import (
 )
 
 func TestOnlyAReservedKeyIsReservedAndNoSettingIsOne(t *testing.T) {
-	if !workspacesettings.IsReservedKey(workspacesettings.EnvironmentModelListKey) {
-		t.Error("the environment model list key is not reserved")
+	for _, key := range []string{workspacesettings.EnvironmentModelListKey, workspacesettings.StarterImportKey} {
+		if !workspacesettings.IsReservedKey(key) {
+			t.Errorf("the key %s is not reserved", key)
+		}
 	}
-	if workspacesettings.IsReservedKey("model_list.other") || workspacesettings.IsReservedKey("") {
+	if workspacesettings.IsReservedKey("model_list.other") || workspacesettings.IsReservedKey("starter_other") || workspacesettings.IsReservedKey("") {
 		t.Error("a key that is not reserved reads as reserved")
 	}
 	for _, info := range config.WorkspaceSettingInfos() {
