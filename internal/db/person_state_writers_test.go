@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -68,5 +69,83 @@ func TestEveryPersonStateWriterKeepsItsRowsInShape(t *testing.T) {
 	}
 	if n := rawScalar[int](t, raw, personStateShapeViolations); n != 0 {
 		t.Errorf("%d person_state rows break the shape the writers keep", n)
+	}
+}
+
+func TestAStarDuringADashboardDeleteAnswersNotFoundAndLeavesNoOrphan(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	board := dashboardIn(w.a, t, q, folderIn(w.a, t, q, "Ops").ID, w.user, "Board")
+
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	deleted := make(chan error, 1)
+	go func() {
+		deleted <- raw.InTx(w.a, func(tq *dbsqlc.Queries) error {
+			if _, err := tq.LockDashboardForDelete(w.a, board.ID); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			if _, err := tq.DeleteDashboard(w.a, board.ID); err != nil {
+				return err
+			}
+			return tq.DeleteDashboardStars(w.a, board.ID)
+		})
+	}()
+	<-locked
+
+	type starred struct {
+		found bool
+		err   error
+	}
+	starring := make(chan starred, 1)
+	go func() {
+		found, err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: board.ID})
+		starring <- starred{found, err}
+	}()
+	select {
+	case got := <-starring:
+		t.Fatalf("a star finished while the dashboard delete held the row: %+v", got)
+	case <-time.After(500 * time.Millisecond):
+	}
+	close(release)
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
+	if got := <-starring; got.err != nil || got.found {
+		t.Errorf("a star that waited for the delete = %+v, want not found", got)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM person_state WHERE kind = 'star'`); n != 0 {
+		t.Errorf("%d stars outlive the dashboard", n)
+	}
+}
+
+func TestDeletingAPersonDeletesTheStarsOnTheirPersonalDashboards(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	bea := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
+		VALUES ('test', 'bea', 'bea@example.com', 'Bea', 'editor', '{}') RETURNING id::text`)
+	raw.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, w.aID, bea)
+	personal := rawScalar[string](t, raw, `SELECT id::text FROM folders WHERE owner_id = $1`, bea)
+	mine := dashboardIn(w.a, t, q, pgUUID(t, personal), pgUUID(t, bea), "Beas")
+	kept := dashboardIn(w.a, t, q, folderIn(w.a, t, q, "Ops").ID, w.user, "Kept")
+	for _, d := range []pgtype.UUID{mine.ID, kept.ID} {
+		if found, err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: d}); err != nil || !found {
+			t.Fatalf("star = %v, %v", found, err)
+		}
+	}
+
+	raw.Exec(t, `DELETE FROM users WHERE id = $1`, bea)
+
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards WHERE id = $1`, mine.ID); n != 0 {
+		t.Fatal("the personal dashboard outlives its owner")
+	}
+	if got := rawScalar[string](t, raw, `SELECT string_agg(target_id::text, ',') FROM person_state WHERE kind = 'star'`); got != uuid.UUID(kept.ID.Bytes).String() {
+		t.Errorf("stars left = %s, want only the one on the kept dashboard", got)
 	}
 }

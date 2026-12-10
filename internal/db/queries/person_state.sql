@@ -1,5 +1,5 @@
 -- name: StarDashboard :one
-WITH d AS (SELECT x.id FROM dashboards x WHERE x.id = @dashboard_id),
+WITH d AS (SELECT x.id FROM dashboards x WHERE x.id = @dashboard_id FOR KEY SHARE),
 ins AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id)
   SELECT @user_id, 'star', 'dashboard', d.id FROM d

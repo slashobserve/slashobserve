@@ -83,6 +83,25 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
 $$;
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION delete_personal_folder_contents() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  gone uuid[];
+BEGIN
+  DELETE FROM saved_searches s USING folders f WHERE s.folder_id = f.id AND f.owner_id = OLD.id;
+  DELETE FROM findings x USING folders f WHERE x.folder_id = f.id AND f.owner_id = OLD.id;
+  DELETE FROM observations o USING folders f WHERE o.folder_id = f.id AND f.owner_id = OLD.id;
+  WITH removed AS (
+    DELETE FROM dashboards d USING folders f WHERE d.folder_id = f.id AND f.owner_id = OLD.id RETURNING d.id
+  ) SELECT coalesce(array_agg(id), '{}') INTO gone FROM removed;
+  DELETE FROM person_state WHERE kind = 'star' AND target_kind = 'dashboard' AND target_id = ANY(gone);
+  RETURN OLD;
+END
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION access_request_open(r access_requests) RETURNS boolean
@@ -165,5 +184,19 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
     WHEN a.type IN ('saved_agent.woke', 'saved_agent.wake_refused') AND a.data->'notify' @> to_jsonb(reader::text)
     THEN 'saved_agent_wake'
   END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION delete_personal_folder_contents() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  DELETE FROM saved_searches s USING folders f WHERE s.folder_id = f.id AND f.owner_id = OLD.id;
+  DELETE FROM findings x USING folders f WHERE x.folder_id = f.id AND f.owner_id = OLD.id;
+  DELETE FROM observations o USING folders f WHERE o.folder_id = f.id AND f.owner_id = OLD.id;
+  DELETE FROM dashboards d USING folders f WHERE d.folder_id = f.id AND f.owner_id = OLD.id;
+  RETURN OLD;
+END
 $$;
 -- +goose StatementEnd

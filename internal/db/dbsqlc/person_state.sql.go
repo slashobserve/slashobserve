@@ -190,7 +190,7 @@ func (q *Queries) SetInboxItemUnread(ctx context.Context, arg SetInboxItemUnread
 }
 
 const starDashboard = `-- name: StarDashboard :one
-WITH d AS (SELECT x.id FROM dashboards x WHERE x.id = $1),
+WITH d AS (SELECT x.id FROM dashboards x WHERE x.id = $1 FOR KEY SHARE),
 ins AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id)
   SELECT $2, 'star', 'dashboard', d.id FROM d
