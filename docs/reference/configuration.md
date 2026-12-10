@@ -30,6 +30,7 @@ These are the workspace settings:
 | Variable | Kind | Read per | On the Workspace page |
 | --- | --- | --- | --- |
 | `SLASHOBSERVE_ACTIVITY_RETENTION` | Workspace | The hourly activity prune, once for each workspace. | Retention |
+| `SLASHOBSERVE_RUN_EVENT_RETENTION` | Workspace | The hourly run event delete, once for each workspace, and the daily partition job. | None |
 | `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | Workspace | Each run offered to an agent, and each of its reports. | Run time limit |
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. | Spend a run |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. | Spend a day |
@@ -288,6 +289,19 @@ This variable sets how long the server keeps activity events.
 
 `4320h` is 180 days.
 The hourly `activity_prune` job deletes [activity](../use/activity.md) events older than this.
+
+## Run events
+
+This variable sets how long the server keeps the events of a run, such as its steps.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `SLASHOBSERVE_RUN_EVENT_RETENTION` | `9600h` | Workspace setting, `run_event_retention`. How long to keep a run's events, a Go duration from `24h` to `87600h`. |
+
+`9600h` is 400 days.
+The hourly `run_event_retention` job deletes each workspace's events older than its own value, in batches, and never an event of a run that has not finished.
+The daily `run_event_partitions` job keeps the next three months ready and drops a month of events only when it is older than every workspace's value and holds no event of an unfinished run.
+A run keeps its result and its cost after its events are gone.
 
 ## Audit
 
