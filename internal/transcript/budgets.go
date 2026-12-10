@@ -31,3 +31,21 @@ var cutOrder = []Layer{LayerChanges, LayerReferences, LayerSiblings, LayerChat, 
 func Budget(l Layer) int { return budgets[l] }
 
 func CutOrder() []Layer { return append([]Layer(nil), cutOrder...) }
+
+const (
+	maxName        = 200
+	maxWakeTrigger = 150
+	maxWakeRule    = 60
+	maxWakeValue   = 200
+	maxAnchor      = 800
+
+	messageFraming    = 8
+	reactionsFraming  = 14
+	digestedFraming   = 12
+	digestFraming     = 24
+	cardFraming       = 16
+	refFraming        = 12
+	lineFraming       = 3
+	definitionFraming = 40
+	wakeFraming       = 110
+)
