@@ -157,6 +157,15 @@ func TestTheInputReadsEveryKeyTheBackfillsWrote(t *testing.T) {
 	}
 }
 
+func TestTwoIdKeysWithOneValueAreBothKept(t *testing.T) {
+	t.Parallel()
+	const id = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+	in := decodeInput(t, `{"block_id": "`+id+`", "subject_observation_id": "`+id+`", "ask_dashboard_id": "`+id+`"}`)
+	if in.BlockID.String() != id || in.SubjectObservationID.String() != id || in.AskDashboardID.String() != id {
+		t.Errorf("ids = %v %v %v", in.BlockID, in.SubjectObservationID, in.AskDashboardID)
+	}
+}
+
 func TestAnInputWritesOnlyTheKeysItHas(t *testing.T) {
 	t.Parallel()
 	encoded, err := json.Marshal(Input{})

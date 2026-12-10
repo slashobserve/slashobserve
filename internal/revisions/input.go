@@ -115,17 +115,22 @@ func (in *Input) UnmarshalJSON(raw []byte) error {
 	if wire.BaseVersion != nil {
 		out.BaseVersion = pgtype.Int4{Int32: *wire.BaseVersion, Valid: true}
 	}
-	for key, target := range map[string]*pgtype.UUID{
-		wire.BlockID: &out.BlockID, wire.SubjectObservationID: &out.SubjectObservationID, wire.AskDashboardID: &out.AskDashboardID,
+	for _, pair := range []struct {
+		key    string
+		target *pgtype.UUID
+	}{
+		{wire.BlockID, &out.BlockID},
+		{wire.SubjectObservationID, &out.SubjectObservationID},
+		{wire.AskDashboardID, &out.AskDashboardID},
 	} {
-		if key == "" {
+		if pair.key == "" {
 			continue
 		}
-		id, err := db.ParseUUID(key)
+		id, err := db.ParseUUID(pair.key)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrInvalidInput, err)
 		}
-		*target = id
+		*pair.target = id
 	}
 	*in = out
 	return nil
