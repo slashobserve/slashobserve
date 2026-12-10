@@ -23,8 +23,6 @@ var (
 	ErrMoveIntoPersonal = errors.New("a dashboard cannot move into My Dashboards; duplicate it there instead")
 )
 
-const AuditStarterKey = "audit/folder"
-
 type Folder struct {
 	ID         pgtype.UUID
 	Title      string
@@ -204,7 +202,18 @@ func (a *Access) Folder(ctx context.Context, p auth.Principal, id pgtype.UUID) (
 }
 
 func (a *Access) AuditFolder(ctx context.Context) (pgtype.UUID, error) {
-	id, err := a.db.Queries().StarterContent(ctx, AuditStarterKey)
+	return AuditFolderIn(ctx, a.db.Queries())
+}
+
+func AuditFolderIn(ctx context.Context, q *dbsqlc.Queries) (pgtype.UUID, error) {
+	if recorded, imported, err := StarterImported(ctx, q); err != nil || imported {
+		return recorded, err
+	}
+	provisioner, err := db.ParseUUID(ProvisioningPrincipalID)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	id, err := q.AuditFolderID(ctx, provisioner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, nil
 	}

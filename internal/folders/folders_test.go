@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -398,7 +399,7 @@ func TestTheDashboardMiddlewareHidesWhatTheCallerCannotSee(t *testing.T) {
 	general := e.dashboard(e.general(), "Shared")
 	private := e.dashboard(e.personalOf(owner), "Mine")
 	starter := e.dashboard(e.general(), "Starter")
-	e.d.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', 'test/starter', $1)`, starter)
+	e.d.Exec(t, `UPDATE dashboards SET created_via = 'starter' WHERE id = $1`, starter)
 	unknown := "0190a000-0000-7000-8000-00000000abcd"
 
 	engine := gin.New()
@@ -453,7 +454,7 @@ func TestTheFolderListDescribesEachVisibleFolder(t *testing.T) {
 	ops := foldertest.Restricted(t, e.d, "Ops", "ops")
 	e.d.Exec(t, `INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'edit')`, ops, grace.ID)
 	audit := foldertest.AdminsOnlyMadeBy(t, e.d, "Audit", ada)
-	e.d.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)`, AuditStarterKey, audit)
+	e.d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value) VALUES ('00000000-0000-0000-0000-000000000001', 'starter_import', $1)`, `{"folder_id": "`+audit.String()+`", "imported_at": "2026-01-01T00:00:00Z"}`)
 	e.dashboard(ops, "One")
 	e.dashboard(ops, "Two")
 
@@ -1035,7 +1036,7 @@ func TestBuiltInListsWhatTheServerSeeded(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	starter := e.dashboard(e.general(), "Starter")
-	e.d.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', 'test/starter', $1)`, starter)
+	e.d.Exec(t, `UPDATE dashboards SET created_via = 'starter' WHERE id = $1`, starter)
 	builtIn, err := e.access.BuiltIn(t.Context())
 	if err != nil || len(builtIn) != 1 || !builtIn[starter] {
 		t.Errorf("BuiltIn = %v, %v", builtIn, err)
@@ -1044,11 +1045,56 @@ func TestBuiltInListsWhatTheServerSeeded(t *testing.T) {
 	if err != nil || audit.Valid {
 		t.Errorf("no audit folder = %v, %v", audit, err)
 	}
-	e.d.Exec(t, `ALTER TABLE starter_content RENAME TO gone`)
+	e.d.Exec(t, `ALTER TABLE dashboards RENAME TO gone`)
 	if _, err := e.access.BuiltIn(t.Context()); err == nil {
 		t.Error("a failing read is not reported")
 	}
+	e.d.Exec(t, `ALTER TABLE folders RENAME TO folders_gone`)
 	if _, err := e.access.AuditFolder(t.Context()); err == nil {
 		t.Error("a failing audit folder read is not reported")
+	}
+}
+
+func TestTheAuditFolderIsTheRecordedOneElseTheAdminsOnlyFolderTheProvisioningPrincipalMade(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ada := e.person("Ada", auth.RoleAdmin)
+	provisioner := auth.Principal{Kind: auth.KindServiceAccount, ID: ProvisioningPrincipalID, Name: "Provisioning", Role: auth.RoleAdmin}
+	audit := func() pgtype.UUID {
+		t.Helper()
+		id, err := e.access.AuditFolder(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	if got := audit(); got.Valid {
+		t.Fatalf("a workspace with no such folder has the audit folder %v", got)
+	}
+	foldertest.AdminsOnlyMadeBy(t, e.d, "Made by a person", ada)
+	e.d.Exec(t, `INSERT INTO folders (workspace_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'Open', 'service_account', $1, 'Provisioning')`, ProvisioningPrincipalID)
+	if got := audit(); got.Valid {
+		t.Fatalf("a folder not made by the provisioning principal, or not Admins only, is the audit folder %v", got)
+	}
+	made := foldertest.AdminsOnlyMadeBy(t, e.d, "Audit", provisioner)
+	if got := audit(); got != made {
+		t.Fatalf("the audit folder is %v, want the Admins-only folder the provisioning principal made, %v", got, made)
+	}
+	adopted := foldertest.AdminsOnlyMadeBy(t, e.d, "Adopted", ada)
+	if err := RecordStarterImport(t.Context(), e.d.Queries(), adopted, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := audit(); got != adopted {
+		t.Fatalf("the audit folder is %v, want the recorded one, %v", got, adopted)
+	}
+	imported, done, err := StarterImported(t.Context(), e.d.Queries())
+	if err != nil || !done || imported != adopted {
+		t.Errorf("StarterImported = %v, %v, %v", imported, done, err)
+	}
+	if err := RecordStarterImport(t.Context(), e.d.Queries(), made, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := audit(); got != adopted {
+		t.Errorf("a second import record replaced the first: %v", got)
 	}
 }

@@ -109,6 +109,45 @@ func TestANewWorkspaceStartsWithWhatAFreshFirstWorkspaceHasAndItsSettings(t *tes
 	}
 }
 
+func TestANewWorkspaceDoesNotInheritTheFirstWorkspacesStarterImport(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value, source) VALUES ('00000000-0000-0000-0000-000000000001', 'starter_import', '{"folder_id": "x"}', 'workspace'), ('00000000-0000-0000-0000-000000000001', 'theme', 'dark', 'workspace')`)
+	w, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.one(`SELECT string_agg(key, ' ' ORDER BY key) FROM workspace_settings WHERE workspace_id = $1`, w.ID); got != "theme" {
+		t.Errorf("the new workspace holds %s, want only the setting", got)
+	}
+}
+
+func TestACreatedWorkspaceIsSetUpInItsOwnWorkspaceAndASetupFailureDoesNotUndoIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	var seen []uuid.UUID
+	e.svc.OnCreated(func(ctx context.Context) error {
+		w, ok := workspace.From(ctx)
+		if !ok {
+			t.Error("the setup context has no workspace")
+		}
+		seen = append(seen, w.ID)
+		return errors.New("secret detail")
+	})
+	w, err := e.svc.Create(t.Context(), admin, "payments", "Payments")
+	if err != nil {
+		t.Fatalf("a failing setup failed the creation: %v", err)
+	}
+	if len(seen) != 1 || seen[0] != w.ID {
+		t.Errorf("setup ran for %v, want the new workspace %v", seen, w.ID)
+	}
+	if got := e.one(`SELECT count(*)::text FROM workspaces WHERE id = $1`, w.ID); got != "1" {
+		t.Errorf("the workspace was undone: %s rows", got)
+	}
+	r := e.logs.Find(t, "could not set up the new workspace's starter content")
+	e.logs.AssertSafeFailure(t, r, "workspace_setup_failed", "secret detail")
+}
+
 func TestCreatingRefusesABadSlugABadNameAndATakenSlug(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

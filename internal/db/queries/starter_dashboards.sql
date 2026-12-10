@@ -1,0 +1,25 @@
+-- name: AuditFolderID :one
+SELECT id FROM folders
+WHERE admins_only AND created_by_kind = 'service_account' AND created_by_id = @created_by_id
+ORDER BY created_at, id
+LIMIT 1;
+
+-- name: GetStarterImport :one
+SELECT value FROM workspace_settings WHERE key = @key::text;
+
+-- name: SaveStarterImport :exec
+INSERT INTO workspace_settings (workspace_id, key, value, source)
+VALUES (current_setting('slashobserve.workspace_id')::uuid, @key::text, @value::text, 'workspace')
+ON CONFLICT (workspace_id, key) DO NOTHING;
+
+-- name: ListStarterDashboardIDs :many
+SELECT id FROM dashboards WHERE created_via = 'starter';
+
+-- name: StarterDashboardByTitle :one
+SELECT id FROM dashboards WHERE created_via = 'starter' AND lower(title) = lower(@title::text) ORDER BY id LIMIT 1;
+
+-- name: LatestVersionIsNotBy :one
+SELECT EXISTS (
+  SELECT 1 FROM dashboard_versions v JOIN dashboards d ON d.id = v.dashboard_id AND d.latest_version = v.version
+  WHERE v.dashboard_id = @dashboard_id AND NOT (v.author_kind = @author_kind AND v.author_id = @author_id)
+)::boolean;

@@ -46,14 +46,17 @@ type Keys interface {
 }
 
 type Service struct {
-	db     *db.DB
-	keys   Keys
-	logger *slog.Logger
+	db        *db.DB
+	keys      Keys
+	logger    *slog.Logger
+	onCreated func(ctx context.Context) error
 }
 
 func New(database *db.DB, keys Keys, logger *slog.Logger) *Service {
 	return &Service{db: database, keys: keys, logger: logger}
 }
+
+func (s *Service) OnCreated(setup func(ctx context.Context) error) { s.onCreated = setup }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name string) (workspace.Workspace, error) {
 	if !workspace.ValidSlug(slug) {
@@ -74,7 +77,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name stri
 		if err := q.CreateObserverAgent(ctx, id); err != nil {
 			return err
 		}
-		if err := q.CopyFirstWorkspaceSettings(ctx, id); err != nil {
+		if err := q.CopyFirstWorkspaceSettings(ctx, dbsqlc.CopyFirstWorkspaceSettingsParams{WorkspaceID: id, ReservedKeys: workspacesettings.ReservedKeys()}); err != nil {
 			return err
 		}
 		return q.AnnounceWorkspaces(ctx)
@@ -88,7 +91,17 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name stri
 	}
 	w := workspace.Workspace{ID: id.Bytes}
 	s.record(ctx, by, eventCreated, w, slug, map[string]any{"slug": slug, "name": name})
+	s.setUp(ctx, w)
 	return w, nil
+}
+
+func (s *Service) setUp(ctx context.Context, w workspace.Workspace) {
+	if s.onCreated == nil {
+		return
+	}
+	if err := s.onCreated(workspace.With(ctx, w)); err != nil {
+		s.logger.WarnContext(ctx, "could not set up the new workspace's starter content", logattrs.Failure("workspace_setup_failed", err, slog.String("workspace_id", w.ID.String()))...)
+	}
 }
 
 func (s *Service) Suspend(ctx context.Context, by auth.Principal, id uuid.UUID) error {

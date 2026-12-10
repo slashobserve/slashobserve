@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -17,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/provision"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -109,15 +112,20 @@ func TestSeedingMakesAnAdminsOnlyAuditFolderWithEveryStarterOnceAcrossRestarts(t
 	if !slices.Equal(got, want) {
 		t.Fatalf("Audit dashboards = %v, want %v", got, want)
 	}
-	if n := len(e.strings(`SELECT key FROM starter_content`)); n != 5 {
-		t.Errorf("starter_content has %d rows, want the folder and four dashboards", n)
+	if n := len(e.strings(`SELECT id::text FROM dashboards WHERE created_via = 'starter'`)); n != 4 {
+		t.Errorf("%d starter dashboards, want the four", n)
+	}
+	recorded := e.strings(`SELECT value::jsonb->>'folder_id' FROM workspace_settings WHERE key = 'starter_import'`)
+	folder := e.strings(`SELECT id::text FROM folders WHERE title = 'Audit'`)
+	if !slices.Equal(recorded, folder) {
+		t.Errorf("the import records the folder %v, want %v", recorded, folder)
 	}
 	if n := len(e.d.AuditEvents(t, "provision.apply")); n != 4 {
 		t.Errorf("%d provision.apply events, want one per starter added", n)
 	}
 }
 
-func TestANewReleaseUpdatesAStarterAndKeepsSomeoneElsesEditsAsACopy(t *testing.T) {
+func TestANewReleaseUpdatesTheStartersNobodyEditedAndLeavesTheEditedOneAlone(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.mustSeed()
@@ -125,34 +133,46 @@ func TestANewReleaseUpdatesAStarterAndKeepsSomeoneElsesEditsAsACopy(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	overview := e.strings(`SELECT ref::text FROM starter_content WHERE key = 'audit/dashboards/overview'`)[0]
+	overview := e.strings(`SELECT id::text FROM dashboards WHERE title = 'Audit overview'`)[0]
 	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
 		SELECT '00000000-0000-0000-0000-000000000001', dashboard_id, 2, 1, spec, 'my edit', 'user', gen_random_uuid(), 'Ada' FROM dashboard_versions WHERE dashboard_id = $1 AND version = 1`, overview)
 	e.d.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1`, overview)
+	e.d.Exec(t, `UPDATE dashboards SET folder_id = (SELECT id FROM folders WHERE general) WHERE title = 'Data access'`)
 
-	e.seed.shipped = func() ([]Starter, error) {
+	e.seed.shipped = newRelease(starters)
+	e.mustSeed()
+	got := e.strings(auditDashboards)
+	if !slices.Contains(got, "Audit overview v2") || !slices.Contains(got, "Data access v2") || !slices.Contains(got, "Agent and MCP activity v2") {
+		t.Fatalf("after a release = %v, want the edited overview untouched, the others updated and the moved one back in the folder", got)
+	}
+	if n := len(e.strings(`SELECT id::text FROM dashboards WHERE title LIKE '%your copy%'`)); n != 0 {
+		t.Errorf("%d copies of an edited starter were made", n)
+	}
+	e.mustSeed()
+	if again := e.strings(auditDashboards); !slices.Equal(again, got) {
+		t.Errorf("a start with nothing new changed %v to %v", got, again)
+	}
+	e.logs.AssertAbsent(t, "could not")
+}
+
+func newRelease(starters []Starter) func() ([]Starter, error) {
+	return func() ([]Starter, error) {
 		out := slices.Clone(starters)
 		for i := range out {
 			out[i].Spec = []byte(strings.Replace(string(out[i].Spec), `"now-24h"`, `"now-7d"`, 1))
 		}
 		return out, nil
 	}
-	e.mustSeed()
-	got := e.strings(auditDashboards)
-	if !slices.Contains(got, "Audit overview (your copy) v1") || !slices.Contains(got, "Audit overview v3") || !slices.Contains(got, "Data access v2") {
-		t.Fatalf("after a release = %v, want the edited overview kept as a copy and every starter updated", got)
-	}
-	e.logs.AssertAbsent(t, "could not")
 }
 
-func TestADeletedStarterIsAddedAgainButADeletedFolderIsNot(t *testing.T) {
+func TestADeletedStarterAndADeletedFolderStayDeleted(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.mustSeed()
-	e.d.Exec(t, `DELETE FROM dashboards WHERE id = (SELECT ref FROM starter_content WHERE key = 'audit/dashboards/agents')`)
+	e.d.Exec(t, `DELETE FROM dashboards WHERE title = 'Agent and MCP activity'`)
 	e.mustSeed()
-	if n := len(e.strings(auditDashboards)); n != 4 {
-		t.Fatalf("%d Audit dashboards after deleting one, want it added again", n)
+	if n := len(e.strings(auditDashboards)); n != 3 {
+		t.Fatalf("%d Audit dashboards after deleting one, want the other three", n)
 	}
 
 	e.d.Exec(t, `DELETE FROM dashboards WHERE folder_id = (SELECT id FROM folders WHERE title = 'Audit')`)
@@ -160,6 +180,22 @@ func TestADeletedStarterIsAddedAgainButADeletedFolderIsNot(t *testing.T) {
 	e.mustSeed()
 	if n := len(e.strings(`SELECT id::text FROM folders WHERE title = 'Audit'`)); n != 0 {
 		t.Fatal("a deleted Audit folder was made again")
+	}
+}
+
+func TestAPersonsDashboardWithAStartersTitleIsNeverTakenOver(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.mustSeed()
+	e.d.Exec(t, `UPDATE dashboards SET created_via = 'direct' WHERE title = 'Audit overview'`)
+	starters, err := Starters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.seed.shipped = newRelease(starters)
+	e.mustSeed()
+	if got := e.strings(`SELECT 'Audit overview v' || latest_version FROM dashboards WHERE title = 'Audit overview'`); !slices.Equal(got, []string{"Audit overview v1"}) {
+		t.Errorf("a person's dashboard became %v", got)
 	}
 }
 
@@ -174,6 +210,14 @@ func TestAnExistingAuditFolderIsAdoptedOnlyWhenAdminsOnly(t *testing.T) {
 	if r := open.logs.Find(t, "the folder named Audit is not Admins only, so the starter audit dashboards are not added; make it Admins only to get them on the next start"); r["folder_id"] == "" {
 		t.Errorf("warning = %v", r)
 	}
+	if n := len(open.strings(`SELECT key FROM workspace_settings WHERE key = 'starter_import'`)); n != 0 {
+		t.Errorf("an import that added nothing was recorded")
+	}
+	open.d.Exec(t, `UPDATE folders SET admins_only = true WHERE title = 'Audit'`)
+	open.mustSeed()
+	if n := len(open.strings(auditDashboards)); n != 4 {
+		t.Fatalf("%d starters added after the folder became Admins only, want 4", n)
+	}
 
 	closed := newEnv(t)
 	closed.d.Exec(t, `INSERT INTO folders (workspace_id, title, admins_only) VALUES ('00000000-0000-0000-0000-000000000001', 'Audit', true)`)
@@ -181,19 +225,34 @@ func TestAnExistingAuditFolderIsAdoptedOnlyWhenAdminsOnly(t *testing.T) {
 	if n := len(closed.strings(auditDashboards)); n != 4 {
 		t.Fatalf("%d starters added to an existing Admins-only folder, want 4", n)
 	}
+	got := closed.strings(`SELECT value::jsonb->>'folder_id' FROM workspace_settings WHERE key = 'starter_import'`)
+	if want := closed.strings(`SELECT id::text FROM folders WHERE title = 'Audit'`); !slices.Equal(got, want) {
+		t.Errorf("the import records %v, want the adopted folder %v", got, want)
+	}
 }
 
-func TestAStarterTheServerMadeBeforeItWasRecordedIsAdoptedNotDuplicated(t *testing.T) {
+func TestImportingForANewWorkspaceFillsOnlyThatWorkspaceAndOnlyOnce(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.mustSeed()
-	e.d.Exec(t, `DELETE FROM starter_content WHERE key <> $1`, FolderKey)
-	e.mustSeed()
-	if n := len(e.strings(auditDashboards)); n != 4 {
-		t.Fatalf("%d Audit dashboards, want the four adopted", n)
+	other := uuid.New()
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'second', 'Second')`, other)
+	ctx := workspace.With(t.Context(), workspace.Workspace{ID: other})
+	for range 2 {
+		if err := e.seed.Import(ctx); err != nil {
+			t.Fatalf("Import: %v", err)
+		}
 	}
-	if n := len(e.strings(`SELECT key FROM starter_content`)); n != 5 {
-		t.Fatalf("%d starter_content rows, want the adoptions recorded", n)
+	count := func(query string) string {
+		return e.strings(query, other)[0]
+	}
+	if got := count(`SELECT count(*)::text FROM dashboards WHERE workspace_id = $1 AND created_via = 'starter'`); got != "4" {
+		t.Errorf("%s starters in the new workspace, want 4", got)
+	}
+	if got := count(`SELECT count(*)::text FROM folders WHERE workspace_id = $1 AND title = 'Audit' AND admins_only`); got != "1" {
+		t.Errorf("%s Audit folders in the new workspace, want 1", got)
+	}
+	if n := len(e.strings(`SELECT id::text FROM dashboards WHERE workspace_id = '00000000-0000-0000-0000-000000000001'`)); n != 0 {
+		t.Errorf("%d starters appeared in the first workspace", n)
 	}
 }
 
@@ -214,7 +273,7 @@ func TestStartLogsAFailureWithoutItsText(t *testing.T) {
 	}
 }
 
-func TestABrokenStarterFailsAloneAndTheOthersAreAdded(t *testing.T) {
+func TestABrokenStarterFailsAloneTheOthersAreAddedAndTheNextStartAddsOnlyWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	starters, err := Starters()
@@ -230,5 +289,14 @@ func TestABrokenStarterFailsAloneAndTheOthersAreAdded(t *testing.T) {
 	}
 	if n := len(e.strings(auditDashboards)); n != 4 {
 		t.Fatalf("%d Audit dashboards, want the four good ones", n)
+	}
+	if n := len(e.strings(`SELECT key FROM workspace_settings WHERE key = 'starter_import'`)); n != 0 {
+		t.Fatal("an import with a failure was recorded as done")
+	}
+	e.d.Exec(t, `DELETE FROM dashboards WHERE title = 'Data access'`)
+	e.seed.shipped = Starters
+	e.mustSeed()
+	if got := e.strings(auditDashboards); len(got) != 4 {
+		t.Fatalf("after a retry the Audit dashboards are %v, want the four, none twice", got)
 	}
 }

@@ -14,7 +14,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/audit"
-	"github.com/slashobserve/slashobserve/internal/auditfolder"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -212,7 +211,11 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 }
 
 func restrictedAnswerFolder(ctx context.Context, q *dbsqlc.Queries, runID pgtype.UUID) (pgtype.UUID, error) {
-	folder, err := q.RestrictedAnswerFolder(ctx, dbsqlc.RestrictedAnswerFolderParams{RunID: runID, AuditFolderKey: auditfolder.FolderKey})
+	audit, err := folders.AuditFolderIn(ctx, q)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("find the Audit folder: %w", err)
+	}
+	folder, err := q.RestrictedAnswerFolder(ctx, dbsqlc.RestrictedAnswerFolderParams{RunID: runID, AuditFolderID: audit})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("read the folder only Admins read for an answer that read Admin-only data: %w", err)
 	}

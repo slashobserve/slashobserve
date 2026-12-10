@@ -1,0 +1,11 @@
+package workspacesettings
+
+import "slices"
+
+const StarterImportKey = "starter_import"
+
+var reservedKeys = []string{StarterImportKey}
+
+func ReservedKeys() []string { return slices.Clone(reservedKeys) }
+
+func IsReservedKey(key string) bool { return slices.Contains(reservedKeys, key) }

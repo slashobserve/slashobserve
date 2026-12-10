@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -27,10 +28,8 @@ import (
 const (
 	Title          = "Audit"
 	lockName       = "audit_folder"
-	FolderKey      = folders.AuditStarterKey
 	summary        = "Starter dashboard added by the server to the Audit folder"
 	releaseSummary = "Updated to this release"
-	copySuffix     = " (your copy)"
 )
 
 //go:embed dashboards/*.json
@@ -69,42 +68,56 @@ type Seeder struct {
 	logger     *slog.Logger
 	by         auth.Principal
 	shipped    func() ([]Starter, error)
+	now        func() time.Time
 }
 
 func New(database *db.DB, dash *dashboards.Service, access *folders.Access, by auth.Principal, logger *slog.Logger) *Seeder {
-	return &Seeder{db: database, dashboards: dash, folders: access, by: by, logger: logger, shipped: Starters}
+	return &Seeder{db: database, dashboards: dash, folders: access, by: by, logger: logger, shipped: Starters, now: time.Now}
+}
+
+func (s *Seeder) Import(ctx context.Context) error {
+	return s.locked(ctx, func(ctx context.Context, starters []Starter) error {
+		return s.importOnce(ctx, starters)
+	})
 }
 
 func (s *Seeder) Seed(ctx context.Context) error {
+	return s.locked(ctx, func(ctx context.Context, starters []Starter) error {
+		return errors.Join(s.importOnce(ctx, starters), s.refresh(ctx, starters))
+	})
+}
+
+func (s *Seeder) locked(ctx context.Context, work func(ctx context.Context, starters []Starter) error) error {
 	starters, err := s.shipped()
 	if err != nil {
 		return err
 	}
 	ctx = datasource.WithAccess(ctx, datasource.Access{System: true})
-	return s.db.WithSessionLock(ctx, lockName, func(ctx context.Context) error {
-		folderID, ok, err := s.folder(ctx)
-		if err != nil || !ok {
-			return err
+	return s.db.WithSessionLock(ctx, lockName, func(ctx context.Context) error { return work(ctx, starters) })
+}
+
+func (s *Seeder) importOnce(ctx context.Context, starters []Starter) error {
+	if _, imported, err := folders.StarterImported(ctx, s.db.Queries()); err != nil || imported {
+		return err
+	}
+	folderID, ok, err := s.folder(ctx)
+	if err != nil || !ok {
+		return err
+	}
+	var errs []error
+	for _, st := range starters {
+		if err := s.add(ctx, folderID, st); err != nil {
+			errs = append(errs, fmt.Errorf("starter dashboard %q: %w", st.Title, err))
 		}
-		var errs []error
-		for _, st := range starters {
-			if err := s.dashboard(ctx, folderID, st); err != nil {
-				errs = append(errs, fmt.Errorf("starter dashboard %q: %w", st.Title, err))
-			}
-		}
+	}
+	if len(errs) > 0 {
 		return errors.Join(errs...)
-	})
+	}
+	return folders.RecordStarterImport(ctx, s.db.Queries(), folderID, s.now())
 }
 
 func (s *Seeder) folder(ctx context.Context) (pgtype.UUID, bool, error) {
 	q := s.db.Queries()
-	seeded, err := q.StarterContent(ctx, FolderKey)
-	switch {
-	case err == nil:
-		return s.seededFolder(ctx, q, seeded)
-	case !errors.Is(err, pgx.ErrNoRows):
-		return pgtype.UUID{}, false, err
-	}
 	existing, err := q.FolderByTitle(ctx, Title)
 	switch {
 	case err == nil:
@@ -113,22 +126,7 @@ func (s *Seeder) folder(ctx context.Context) (pgtype.UUID, bool, error) {
 		return pgtype.UUID{}, false, err
 	}
 	id, err := s.folders.CreateAdminsOnlyFolder(ctx, s.by, Title)
-	if err != nil {
-		return pgtype.UUID{}, false, err
-	}
-	return id, true, q.RecordStarterContent(ctx, dbsqlc.RecordStarterContentParams{Key: FolderKey, Ref: id})
-}
-
-func (s *Seeder) seededFolder(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (pgtype.UUID, bool, error) {
-	row, err := q.GetFolder(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		s.logger.DebugContext(ctx, "the Audit folder was deleted, so its starter dashboards are not added again")
-		return pgtype.UUID{}, false, nil
-	}
-	if err != nil {
-		return pgtype.UUID{}, false, err
-	}
-	return s.restricted(ctx, row)
+	return id, err == nil, err
 }
 
 func (s *Seeder) adoptFolder(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (pgtype.UUID, bool, error) {
@@ -136,13 +134,6 @@ func (s *Seeder) adoptFolder(ctx context.Context, q *dbsqlc.Queries, id pgtype.U
 	if err != nil {
 		return pgtype.UUID{}, false, err
 	}
-	if _, ok, err := s.restricted(ctx, row); err != nil || !ok {
-		return pgtype.UUID{}, false, err
-	}
-	return row.ID, true, q.RecordStarterContent(ctx, dbsqlc.RecordStarterContentParams{Key: FolderKey, Ref: row.ID})
-}
-
-func (s *Seeder) restricted(ctx context.Context, row dbsqlc.Folder) (pgtype.UUID, bool, error) {
 	if !folders.AdminsOnly(row) {
 		s.logger.WarnContext(ctx, "the folder named Audit is not Admins only, so the starter audit dashboards are not added; make it Admins only to get them on the next start", slog.String("folder_id", row.ID.String()))
 		return pgtype.UUID{}, false, nil
@@ -150,44 +141,21 @@ func (s *Seeder) restricted(ctx context.Context, row dbsqlc.Folder) (pgtype.UUID
 	return row.ID, true, nil
 }
 
-func (s *Seeder) dashboard(ctx context.Context, folderID pgtype.UUID, st Starter) error {
-	q := s.db.Queries()
-	bound, err := q.StarterContent(ctx, st.Key)
-	switch {
-	case err == nil:
-		return s.keepCurrent(ctx, folderID, st, bound)
-	case !errors.Is(err, pgx.ErrNoRows):
+func (s *Seeder) add(ctx context.Context, folderID pgtype.UUID, st Starter) error {
+	_, err := s.db.Queries().StarterDashboardByTitle(ctx, st.Title)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	by, err := s.principalID()
-	if err != nil {
-		return err
-	}
-	adoptable, err := q.StarterAdoptable(ctx, dbsqlc.StarterAdoptableParams{FolderID: folderID, Title: st.Title, AuthorKind: string(s.by.Kind), AuthorID: by})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return s.create(ctx, folderID, st)
-	}
-	if err != nil {
-		return err
-	}
-	if err := q.RecordStarterContent(ctx, dbsqlc.RecordStarterContentParams{Key: st.Key, Ref: adoptable}); err != nil {
-		return err
-	}
-	return s.keepCurrent(ctx, folderID, st, adoptable)
-}
-
-func (s *Seeder) principalID() (pgtype.UUID, error) {
-	return db.ParseUUID(s.by.ID)
-}
-
-func (s *Seeder) create(ctx context.Context, folderID pgtype.UUID, st Starter) error {
 	dash, err := s.dashboards.CreateStarter(ctx, s.by, folderID, st.Spec, summary, func(q *dbsqlc.Queries, dash dashboards.Dashboard) error {
 		id, err := db.ParseUUID(dash.ID)
 		if err != nil {
 			return err
 		}
 		provision.RecordApplied(ctx, q, id)
-		return q.ReplaceStarterContent(ctx, dbsqlc.ReplaceStarterContentParams{Key: st.Key, Ref: id})
+		return nil
 	})
 	if err != nil {
 		return err
@@ -196,11 +164,36 @@ func (s *Seeder) create(ctx context.Context, folderID pgtype.UUID, st Starter) e
 	return nil
 }
 
-func (s *Seeder) keepCurrent(ctx context.Context, folderID pgtype.UUID, st Starter, id pgtype.UUID) error {
+func (s *Seeder) refresh(ctx context.Context, starters []Starter) error {
+	var errs []error
+	for _, st := range starters {
+		if err := s.keepCurrent(ctx, st); err != nil {
+			errs = append(errs, fmt.Errorf("starter dashboard %q: %w", st.Title, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Seeder) keepCurrent(ctx context.Context, st Starter) error {
+	q := s.db.Queries()
+	id, err := q.StarterDashboardByTitle(ctx, st.Title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	by, err := db.ParseUUID(s.by.ID)
+	if err != nil {
+		return err
+	}
+	edited, err := q.LatestVersionIsNotBy(ctx, dbsqlc.LatestVersionIsNotByParams{DashboardID: id, AuthorKind: string(s.by.Kind), AuthorID: by})
+	if err != nil || edited {
+		return err
+	}
 	latest, err := s.dashboards.LatestVersion(ctx, id)
 	if errors.Is(err, dashboards.ErrNotFound) {
-		s.logger.InfoContext(ctx, "a starter audit dashboard was deleted, so it is added again", slog.String("key", st.Key))
-		return s.create(ctx, folderID, st)
+		return nil
 	}
 	if err != nil {
 		return err
@@ -209,17 +202,16 @@ func (s *Seeder) keepCurrent(ctx context.Context, folderID pgtype.UUID, st Start
 	if err != nil || current {
 		return err
 	}
-	suffix, err := s.copySuffixIfEdited(ctx, id)
+	home, err := s.home(ctx, id)
 	if err != nil {
 		return err
 	}
 	_, err = s.dashboards.UpdateProvisioned(ctx, s.by, dashboards.ReleaseUpdate{
-		DashboardID:      id,
-		Parent:           latest,
-		Spec:             st.Spec,
-		Summary:          releaseSummary,
-		Home:             folderID,
-		EditedCopySuffix: suffix,
+		DashboardID: id,
+		Parent:      latest,
+		Spec:        st.Spec,
+		Summary:     releaseSummary,
+		Home:        home,
 		InTx: func(q *dbsqlc.Queries, _ int) error {
 			provision.RecordApplied(ctx, q, id)
 			return nil
@@ -228,20 +220,24 @@ func (s *Seeder) keepCurrent(ctx context.Context, folderID pgtype.UUID, st Start
 	if err != nil {
 		return err
 	}
-	s.logger.InfoContext(ctx, "updated a starter audit dashboard to this release", slog.String("dashboard_id", id.String()), slog.Bool("kept_edits_as_copy", suffix != ""))
+	s.logger.InfoContext(ctx, "updated a starter audit dashboard to this release", slog.String("dashboard_id", id.String()))
 	return nil
 }
 
-func (s *Seeder) copySuffixIfEdited(ctx context.Context, id pgtype.UUID) (string, error) {
-	by, err := s.principalID()
+func (s *Seeder) home(ctx context.Context, dashboardID pgtype.UUID) (pgtype.UUID, error) {
+	q := s.db.Queries()
+	audit, err := folders.AuditFolderIn(ctx, q)
 	if err != nil {
-		return "", err
+		return pgtype.UUID{}, err
 	}
-	edited, err := s.db.Queries().LatestVersionIsNotBy(ctx, dbsqlc.LatestVersionIsNotByParams{DashboardID: id, AuthorKind: string(s.by.Kind), AuthorID: by})
-	if err != nil || !edited {
-		return "", err
+	if audit.Valid {
+		if _, err := q.GetFolder(ctx, audit); err == nil {
+			return audit, nil
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return pgtype.UUID{}, err
+		}
 	}
-	return copySuffix, nil
+	return q.DashboardFolder(ctx, dashboardID)
 }
 
 func (s *Seeder) Start(ctx context.Context) {
