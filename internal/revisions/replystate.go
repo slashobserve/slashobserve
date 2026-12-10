@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 )
 
@@ -30,7 +29,7 @@ type replyJSON struct {
 	State ReplyState `json:"state"`
 }
 
-func replyStateOf(row dbsqlc.AgentRequest, now time.Time) ReplyState {
+func replyStateOf(row Run, now time.Time) ReplyState {
 	switch {
 	case !row.ThreadMessageID.Valid:
 		return ReplyNotOwed
@@ -60,13 +59,13 @@ func (r *replyRounds) start() replyCursor {
 	return r.after
 }
 
-func (r *replyRounds) visited(page []dbsqlc.AgentRequest, batch int) {
+func (r *replyRounds) visited(page []Run, batch int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.after = nextReplyCursor(page, batch)
 }
 
-func nextReplyCursor(page []dbsqlc.AgentRequest, batch int) replyCursor {
+func nextReplyCursor(page []Run, batch int) replyCursor {
 	if len(page) < batch {
 		return replyCursor{}
 	}

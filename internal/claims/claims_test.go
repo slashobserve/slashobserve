@@ -2,6 +2,7 @@ package claims
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -72,13 +73,13 @@ func (w *world) user(name string) auth.Principal {
 	return auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Name: name, Email: row.Email, Role: auth.RoleEditor}
 }
 
-func (w *world) ask(by auth.Principal, req revisions.StartRequest) dbsqlc.AgentRequest {
+func (w *world) ask(by auth.Principal, req revisions.StartRequest) revisions.Run {
 	w.t.Helper()
 	started, err := w.runs.Start(w.t.Context(), by, req)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return started.AgentRequest
+	return started.Run
 }
 
 func prompt(s string) revisions.StartRequest { return revisions.StartRequest{Prompt: &s} }
@@ -92,7 +93,7 @@ func (w *world) account(name string, takesRuns bool) pgtype.UUID {
 	return id
 }
 
-func (w *world) state(id pgtype.UUID) dbsqlc.AgentRequest {
+func (w *world) state(id pgtype.UUID) revisions.Run {
 	w.t.Helper()
 	row, err := w.runs.GetByID(w.t.Context(), id)
 	if err != nil {
@@ -272,7 +273,15 @@ func TestAReportRenewsTheLeaseUntilTheRunIsCanceledOrEnded(t *testing.T) {
 	if err != nil || answer.State != "running" || answer.Stop || answer.LeaseUntil == nil || answer.ServerTime == nil {
 		t.Fatalf("report = %+v, %v", answer, err)
 	}
-	if steps := string(w.state(row.ID).Steps); !strings.Contains(steps, `"reading the latency panel"`) || !strings.Contains(steps, `"report_run"`) {
+	recorded, err := w.state(row.ID).Steps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(recorded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if steps := string(encoded); !strings.Contains(steps, `"reading the latency panel"`) || !strings.Contains(steps, `"report_run"`) {
 		t.Errorf("steps = %s", steps)
 	}
 	in.Note = ""

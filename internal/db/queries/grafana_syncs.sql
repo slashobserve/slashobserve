@@ -18,14 +18,16 @@ WHERE grafana_syncs.connection_id = @connection_id
 -- name: GetGrafanaSync :one
 SELECT * FROM grafana_syncs WHERE id = @id AND connection_id = @connection_id;
 
--- name: ListGrafanaSyncItems :many
-SELECT * FROM grafana_sync_items WHERE sync_id = @sync_id ORDER BY id;
-
 -- name: ListGrafanaSyncItemUIDs :many
-SELECT uid FROM grafana_sync_items WHERE sync_id = @sync_id;
+SELECT (item ->> 'uid')::text AS uid
+FROM grafana_syncs s
+CROSS JOIN LATERAL jsonb_array_elements(s.items) WITH ORDINALITY AS i(item, position)
+WHERE s.id = @sync_id
+ORDER BY i.position;
 
 -- name: LastGrafanaSyncs :many
-SELECT DISTINCT ON (connection_id) * FROM grafana_syncs
+SELECT DISTINCT ON (connection_id) id, connection_id, state, total, done, failed, skipped, error, started_at, finished_at
+FROM grafana_syncs
 WHERE connection_id = ANY(@connection_ids::uuid[]) AND finished_at IS NOT NULL
 ORDER BY connection_id, finished_at DESC, id DESC;
 
@@ -39,21 +41,26 @@ UPDATE grafana_syncs SET total = @total::integer
 WHERE id = @id AND lease_id = @lease_id AND state = ANY(@from_states::text[]);
 
 -- name: LockHeldGrafanaSync :one
-SELECT id FROM grafana_syncs
-WHERE id = @id AND lease_id = @lease_id AND state = ANY(@from_states::text[])
+SELECT id, state FROM grafana_syncs
+WHERE id = @id AND ((lease_id = @lease_id AND state = ANY(@from_states::text[])) OR state = 'canceled')
 FOR UPDATE;
 
--- name: InsertGrafanaSyncItem :execrows
-INSERT INTO grafana_sync_items (sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error)
-VALUES (@sync_id, @uid, @title, @outcome, sqlc.narg('dashboard_id'), @unverified_panels, @placeholder_panels, sqlc.narg('error'))
-ON CONFLICT (sync_id, uid) DO NOTHING;
-
--- name: CountGrafanaSyncItem :execrows
-UPDATE grafana_syncs
-SET done = done + 1,
-  failed = failed + CASE WHEN @outcome::text = 'failed' THEN 1 ELSE 0 END,
-  skipped = skipped + CASE WHEN @outcome::text = 'skipped' THEN 1 ELSE 0 END
-WHERE id = @id;
+-- name: AppendGrafanaSyncItems :execrows
+WITH fresh AS (
+  SELECT DISTINCT ON (e.item ->> 'uid') e.item, e.position
+  FROM jsonb_array_elements(@items::jsonb) WITH ORDINALITY AS e(item, position)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM grafana_syncs g
+    WHERE g.id = @id AND g.items @> jsonb_build_array(jsonb_build_object('uid', e.item -> 'uid'))
+  )
+  ORDER BY e.item ->> 'uid', e.position
+)
+UPDATE grafana_syncs s
+SET items = s.items || coalesce((SELECT jsonb_agg(f.item ORDER BY f.position) FROM fresh f), '[]'::jsonb),
+  done = s.done + (SELECT count(*) FROM fresh)::integer,
+  failed = s.failed + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'failed')::integer,
+  skipped = s.skipped + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'skipped')::integer
+WHERE s.id = @id;
 
 -- name: MoveHeldGrafanaSync :execrows
 UPDATE grafana_syncs

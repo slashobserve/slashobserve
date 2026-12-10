@@ -47,7 +47,7 @@ func (s *Service) PreviewShare(ctx context.Context, by auth.Principal, in ShareI
 	if err != nil {
 		return SharePreview{}, err
 	}
-	out := SharePreview{Question: run.Prompt, Target: sh.subject, OnThePage: sh.onThePage, FindingID: sh.finding}
+	out := SharePreview{Question: run.Input.Prompt, Target: sh.subject, OnThePage: sh.onThePage, FindingID: sh.finding}
 	if out.ThreadID, err = s.previewThread(ctx, by, sh, in.ThreadID); err != nil {
 		return SharePreview{}, err
 	}
@@ -76,7 +76,7 @@ func (s *Service) previewThread(ctx context.Context, by auth.Principal, sh share
 	if !sc.abilities.Comment {
 		return pgtype.UUID{}, folders.ErrForbidden
 	}
-	if sh.subject.Kind != KindObservation || sh.run.BlockID.Valid || len(sh.run.Anchor) > 0 {
+	if sh.subject.Kind != KindObservation || sh.run.Input.BlockID.Valid || len(sh.run.Input.Anchor) > 0 {
 		return pgtype.UUID{}, nil
 	}
 	id, err := s.db.Queries().ObservationThread(ctx, sh.subject.ID)

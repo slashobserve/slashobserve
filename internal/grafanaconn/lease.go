@@ -172,46 +172,103 @@ func (s *Service) work(ctx context.Context, h held, client grafanaClient, cancel
 		cancel(errLeaseLost)
 		return nil
 	}
-	for f := range fetchAll(ctx, client, hits) {
-		res := s.importOne(ctx, h.by, p, f)
-		if ctx.Err() != nil {
-			break
-		}
-		ok, err := s.record(ctx, h, res)
-		if err != nil && ctx.Err() == nil {
-			s.logger.ErrorContext(ctx, "record grafana sync item", logattrs.Failure("grafana_sync_item_failed", err, idAttrs(h.row)...)...)
-		}
-		if !ok || err != nil {
-			cancel(errLeaseLost)
-			break
-		}
-	}
+	s.importAll(ctx, h, p, fetchAll(ctx, client, hits), cancel)
 	return nil
 }
 
-func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, error) {
-	params, err := itemParams(h.row.ID, res)
-	if err != nil {
-		return false, err
+type resultBuffer struct {
+	s       *Service
+	h       held
+	cancel  context.CancelCauseFunc
+	pending []SyncResult
+}
+
+func (b *resultBuffer) flush(ctx context.Context, force bool) bool {
+	if len(b.pending) == 0 && !force {
+		return true
 	}
-	holds := true
+	hold, err := b.s.flush(ctx, b.h, b.pending)
+	b.pending = b.pending[:0]
+	if err != nil && ctx.Err() == nil {
+		b.s.logger.ErrorContext(ctx, "record grafana sync items", logattrs.Failure("grafana_sync_item_failed", err, idAttrs(b.h.row)...)...)
+	}
+	if hold != syncHeld || err != nil {
+		b.cancel(errLeaseLost)
+		return false
+	}
+	return true
+}
+
+func (b *resultBuffer) flushLast(ctx context.Context) {
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
+	defer cancel()
+	b.flush(last, false)
+}
+
+func (s *Service) importAll(ctx context.Context, h held, p syncPlan, incoming <-chan fetched, cancel context.CancelCauseFunc) {
+	buffer := &resultBuffer{s: s, h: h, cancel: cancel}
+	ticker := time.NewTicker(s.flushEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case f, open := <-incoming:
+			if !open {
+				buffer.flushLast(ctx)
+				return
+			}
+			res := s.importOne(ctx, h.by, p, f)
+			if ctx.Err() != nil {
+				buffer.flushLast(ctx)
+				return
+			}
+			buffer.pending = append(buffer.pending, res)
+			if len(buffer.pending) >= s.flushBatch && !buffer.flush(ctx, false) {
+				return
+			}
+		case <-ticker.C:
+			if !buffer.flush(ctx, true) {
+				return
+			}
+		case <-ctx.Done():
+			buffer.flushLast(ctx)
+			return
+		}
+	}
+}
+
+type syncHold int
+
+const (
+	syncHeld syncHold = iota
+	syncCanceled
+	syncLost
+)
+
+func (s *Service) flush(ctx context.Context, h held, results []SyncResult) (syncHold, error) {
+	items, err := encodeItems(results)
+	if err != nil {
+		return syncLost, err
+	}
+	hold := syncHeld
 	err = s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		_, err := q.LockHeldGrafanaSync(ctx, dbsqlc.LockHeldGrafanaSyncParams{ID: h.row.ID, LeaseID: h.row.LeaseID, FromStates: SyncMachine.From(ActionClaim)})
+		locked, err := q.LockHeldGrafanaSync(ctx, dbsqlc.LockHeldGrafanaSyncParams{ID: h.row.ID, LeaseID: h.row.LeaseID, FromStates: SyncMachine.From(ActionClaim)})
 		if errors.Is(err, pgx.ErrNoRows) {
-			holds = false
+			hold = syncLost
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		inserted, err := q.InsertGrafanaSyncItem(ctx, params)
-		if err != nil || inserted == 0 {
-			return err
+		if SyncState(locked.State) == SyncCanceled {
+			hold = syncCanceled
 		}
-		_, err = q.CountGrafanaSyncItem(ctx, dbsqlc.CountGrafanaSyncItemParams{Outcome: res.Outcome, ID: h.row.ID})
+		if len(results) == 0 {
+			return nil
+		}
+		_, err = q.AppendGrafanaSyncItems(ctx, dbsqlc.AppendGrafanaSyncItemsParams{Items: items, ID: h.row.ID})
 		return err
 	})
-	return holds, err
+	return hold, err
 }
 
 func (s *Service) Start() {

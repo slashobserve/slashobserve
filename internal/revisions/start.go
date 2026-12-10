@@ -48,7 +48,7 @@ type StartRequest struct {
 }
 
 type Started struct {
-	dbsqlc.AgentRequest
+	Run
 	Replayed bool
 
 	ContextDropped int
@@ -102,7 +102,7 @@ func (s *Service) Start(ctx context.Context, by auth.Principal, req StartRequest
 		}
 		return replay, err
 	}
-	return Started{AgentRequest: row, ContextDropped: ContextDroppedOf(ctx)}, err
+	return Started{Run: row, ContextDropped: ContextDroppedOf(ctx)}, err
 }
 
 func withSubjectOf(ctx context.Context, req StartRequest) context.Context {
@@ -207,7 +207,7 @@ func checkStartText(ctx context.Context, req StartRequest) (context.Context, str
 	return ctx, prompt, nil
 }
 
-func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput) (dbsqlc.AgentRequest, error) {
+func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput) (Run, error) {
 	kind := KindAsk
 	if req.Kind != nil {
 		kind = *req.Kind
@@ -215,7 +215,7 @@ func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartReq
 	creates := kind == KindAsk && req.DashboardID == nil && req.ObservationID == nil
 	buildNew := req.BuildNew != nil && *req.BuildNew
 	if buildNew && !creates {
-		return dbsqlc.AgentRequest{}, refused("build_new applies only to a request for a new dashboard")
+		return Run{}, refused("build_new applies only to a request for a new dashboard")
 	}
 	switch {
 	case creates:
@@ -227,7 +227,7 @@ func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartReq
 	case kind == KindInvestigate:
 		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: req.ObservationID == nil, investigate: true})
 	}
-	return dbsqlc.AgentRequest{}, refused("kind must be ask, revise or investigate")
+	return Run{}, refused("kind must be ask, revise or investigate")
 }
 
 func (s *Service) replayTurn(ctx context.Context, by auth.Principal, clientID pgtype.UUID, req StartRequest, prompt string) (Started, bool, error) {
@@ -235,7 +235,7 @@ func (s *Service) replayTurn(ctx context.Context, by auth.Principal, clientID pg
 	if err != nil {
 		return Started{}, false, fmt.Errorf("requester id: %w", err)
 	}
-	row, err := s.db.Queries().GetAgentRequestByClient(ctx, dbsqlc.GetAgentRequestByClientParams{RequestedByKind: string(by.Kind), RequestedByID: requesterID, ClientID: clientID})
+	row, err := RunResult(s.db.Queries().GetAgentRequestByClient(ctx, dbsqlc.GetAgentRequestByClientParams{RequestedByKind: string(by.Kind), RequestedByID: requesterID, ClientID: clientID}))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Started{}, false, nil
@@ -246,10 +246,10 @@ func (s *Service) replayTurn(ctx context.Context, by auth.Principal, clientID pg
 	if err != nil {
 		return Started{}, false, err
 	}
-	if row.Prompt != prompt || (chatID.Valid && row.ChatID != chatID) {
+	if row.Input.Prompt != prompt || (chatID.Valid && row.ChatID != chatID) {
 		return Started{}, false, ErrClientIDReused
 	}
-	return Started{AgentRequest: row, Replayed: true}, true, nil
+	return Started{Run: row, Replayed: true}, true, nil
 }
 
 func pointOf(req StartRequest) (Point, error) {
@@ -285,34 +285,34 @@ func pointOf(req StartRequest) (Point, error) {
 	return point, nil
 }
 
-func (s *Service) startBuild(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput) (dbsqlc.AgentRequest, error) {
+func (s *Service) startBuild(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput) (Run, error) {
 	if req.AsOf != nil && req.DashboardID != nil {
-		return dbsqlc.AgentRequest{}, refused("as_of needs an ask or an investigation, not a revise")
+		return Run{}, refused("as_of needs an ask or an investigation, not a revise")
 	}
 	if message := buildShapeConflict(req); message != "" {
-		return dbsqlc.AgentRequest{}, refused("%s", message)
+		return Run{}, refused("%s", message)
 	}
 	dashboardID, err := uuidField("dashboard_id", req.DashboardID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if req.BaseVersion != nil && (*req.BaseVersion < 1 || *req.BaseVersion > math.MaxInt32) {
-		return dbsqlc.AgentRequest{}, refused("base_version must be a positive 32-bit integer")
+		return Run{}, refused("base_version must be a positive 32-bit integer")
 	}
 	chat, err := buildChat(req)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	observe := observeTurn{chat: chat, clientID: turn.clientID}
 	if !dashboardID.Valid {
 		_, pinned := asOfOf(ctx)
 		from, to := windowOrContext(ctx, req.From, req.To)
 		if observe.from, observe.to, err = investigateWindow(from, to, clockOf(ctx), pinned); err != nil {
-			return dbsqlc.AgentRequest{}, refused("%s", err.Error())
+			return Run{}, refused("%s", err.Error())
 		}
 	}
 	if !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	if dashboardID.Valid {
 		return s.submitFollowUp(ctx, EnqueueParams{DashboardID: dashboardID, Prompt: prompt, By: by, Point: turn.point, AppliesFindingID: turn.applies, chat: chat, clientID: turn.clientID}, req.BaseVersion)
@@ -381,37 +381,37 @@ type investigateParams struct {
 	private, investigate bool
 }
 
-func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput, how investigateParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput, how investigateParams) (Run, error) {
 	if msg := askFieldConflict(req, how.private && !how.investigate); msg != "" {
-		return dbsqlc.AgentRequest{}, refused("%s", msg)
+		return Run{}, refused("%s", msg)
 	}
 	params := InvestigateParams{Prompt: prompt, By: by, Point: turn.point, Private: how.private, Investigate: how.investigate, clientID: turn.clientID}
 	var err error
 	if params.chat, err = investigationChat(req); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if params.DashboardID, err = uuidField("dashboard_id", req.DashboardID); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if req.PanelID != nil {
 		if !params.DashboardID.Valid {
-			return dbsqlc.AgentRequest{}, refused("panel_id needs dashboard_id")
+			return Run{}, refused("panel_id needs dashboard_id")
 		}
 		if err := ValidPanelID(*req.PanelID); err != nil {
-			return dbsqlc.AgentRequest{}, refused("%s", err.Error())
+			return Run{}, refused("%s", err.Error())
 		}
 		params.PanelID = *req.PanelID
 	}
 	if params.ObservationID, err = uuidField("observation_id", req.ObservationID); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	_, pinned := asOfOf(ctx)
 	from, to := windowOrContext(ctx, req.From, req.To)
 	if params.From, params.To, err = investigateWindow(from, to, clockOf(ctx), pinned); err != nil {
-		return dbsqlc.AgentRequest{}, refused("%s", err.Error())
+		return Run{}, refused("%s", err.Error())
 	}
 	if !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	return s.SubmitInvestigate(ctx, params)
 }

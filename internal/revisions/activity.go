@@ -18,7 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/origin"
 )
 
-func runEventFor(row dbsqlc.AgentRequest, a Action) (string, bool) {
+func runEventFor(row Run, a Action) (string, bool) {
 	if SourceOf(row) == SourceSuggest {
 		return "", false
 	}
@@ -26,23 +26,23 @@ func runEventFor(row dbsqlc.AgentRequest, a Action) (string, bool) {
 	return typ, typ != ""
 }
 
-func requesterColumns(row dbsqlc.AgentRequest) actor.Columns {
+func requesterColumns(row Run) actor.Columns {
 	return actor.Columns{
 		Kind:   row.RequestedByKind,
 		ID:     row.RequestedByID,
 		Name:   cmp.Or(row.RequestedByName, row.RequestedByEmail.String),
-		Origin: row.Origin,
-		Client: row.OriginClient,
+		Origin: row.Input.Origin,
+		Client: row.Input.OriginClient,
 	}
 }
 
-func RunActor(row dbsqlc.AgentRequest) actor.Actor {
+func RunActor(row Run) actor.Actor {
 	columns := requesterColumns(row)
 	columns.RunID = row.ID
 	return actor.FromColumns(columns)
 }
 
-func AssigneeActor(row dbsqlc.AgentRequest, assigneeName string) actor.Actor {
+func AssigneeActor(row Run, assigneeName string) actor.Actor {
 	switch AssigneeKind(row.AssignedKind) {
 	case AssignGrant:
 		person := actor.FromColumns(requesterColumns(row))
@@ -54,7 +54,7 @@ func AssigneeActor(row dbsqlc.AgentRequest, assigneeName string) actor.Actor {
 	return RunActor(row)
 }
 
-func AssignedAgent(row dbsqlc.AgentRequest, assigneeName string) audit.Agent {
+func AssignedAgent(row Run, assigneeName string) audit.Agent {
 	id := uuid.NullUUID{UUID: row.AssignedID.Bytes, Valid: row.AssignedID.Valid}
 	switch AssigneeKind(row.AssignedKind) {
 	case AssignBuiltin:
@@ -65,7 +65,7 @@ func AssignedAgent(row dbsqlc.AgentRequest, assigneeName string) audit.Agent {
 	return audit.Agent{ID: id, Name: assigneeName}
 }
 
-func takenByAgent(row dbsqlc.AgentRequest, typ string) bool {
+func takenByAgent(row Run, typ string) bool {
 	switch typ {
 	case activity.TypeRunStarted, activity.TypeRunSucceeded, activity.TypeRunFailed, activity.TypeRunCanceled, activity.TypeRunReleased:
 		return row.StartedAt.Valid
@@ -73,7 +73,7 @@ func takenByAgent(row dbsqlc.AgentRequest, typ string) bool {
 	return false
 }
 
-func assigneeNameOf(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest, typ string) (string, error) {
+func assigneeNameOf(ctx context.Context, q *dbsqlc.Queries, row Run, typ string) (string, error) {
 	if AssigneeKind(row.AssignedKind) == AssignBuiltin || !takenByAgent(row, typ) {
 		return "", nil
 	}
@@ -84,7 +84,7 @@ func assigneeNameOf(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequ
 	return name, nil
 }
 
-func runActivityWith(row dbsqlc.AgentRequest, typ string, assigneeName string, extra map[string]any) activity.Entry {
+func runActivityWith(row Run, typ string, assigneeName string, extra map[string]any) activity.Entry {
 	columns := requesterColumns(row)
 	data := map[string]any{"intent": row.Intent}
 	switch typ {
@@ -138,7 +138,7 @@ func runActivityWith(row dbsqlc.AgentRequest, typ string, assigneeName string, e
 	return entry
 }
 
-func runOwner(row dbsqlc.AgentRequest) activity.Owner {
+func runOwner(row Run) activity.Owner {
 	if PrivateAsk(row) {
 		return activity.Owner{}
 	}
@@ -177,7 +177,7 @@ func storedModelUse(runUsage []byte) map[string]any {
 	return use
 }
 
-func revisionEvent(row dbsqlc.AgentRequest) (events.Event, bool) {
+func revisionEvent(row Run) (events.Event, bool) {
 	if !row.DashboardID.Valid || Intent(row.Intent) != IntentApply {
 		return events.Event{}, false
 	}
@@ -196,7 +196,7 @@ func revisionEvent(row dbsqlc.AgentRequest) (events.Event, bool) {
 	return ev, true
 }
 
-func notifyRevision(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) error {
+func notifyRevision(ctx context.Context, q *dbsqlc.Queries, row Run) error {
 	ev, ok := revisionEvent(row)
 	if !ok {
 		return nil
@@ -204,7 +204,7 @@ func notifyRevision(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequ
 	return events.Notify(ctx, q, 0, &ev)
 }
 
-func recordRun(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest, a Action) error {
+func recordRun(ctx context.Context, q *dbsqlc.Queries, row Run, a Action) error {
 	if err := attachChatDashboard(ctx, q, row, a); err != nil {
 		return err
 	}
@@ -235,7 +235,7 @@ func recordRun(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest, 
 	return err
 }
 
-func attachChatDashboard(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest, a Action) error {
+func attachChatDashboard(ctx context.Context, q *dbsqlc.Queries, row Run, a Action) error {
 	if !row.ChatID.Valid || !row.DashboardID.Valid || a == ActionEnqueue || a == ActionClaim {
 		return nil
 	}

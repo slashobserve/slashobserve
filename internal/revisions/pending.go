@@ -2,8 +2,6 @@ package revisions
 
 import (
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 const (
@@ -22,7 +20,7 @@ type CommitMarker struct {
 	DashboardID pgtype.UUID
 }
 
-func MarkerOf(row dbsqlc.AgentRequest) CommitMarker {
+func MarkerOf(row Run) CommitMarker {
 	return CommitMarker{State: State(row.State), Kind: row.CommittedKind, Version: row.CommittedVersion, DashboardID: row.CommittedDashboardID}
 }
 

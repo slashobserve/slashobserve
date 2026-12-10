@@ -12,9 +12,9 @@ import (
 )
 
 const consumeLoginState = `-- name: ConsumeLoginState :one
-DELETE FROM oidc_login_states
-WHERE state_hash = $1 AND expires_at > now()
-RETURNING nonce, code_verifier, return_to
+DELETE FROM login_states
+WHERE kind = 'oidc' AND state_hash = $1 AND expires_at > now()
+RETURNING (data->>'nonce')::text AS nonce, (data->>'code_verifier')::text AS code_verifier, (data->>'return_to')::text AS return_to
 `
 
 type ConsumeLoginStateRow struct {
@@ -31,9 +31,9 @@ func (q *Queries) ConsumeLoginState(ctx context.Context, stateHash []byte) (Cons
 }
 
 const createLoginState = `-- name: CreateLoginState :execrows
-INSERT INTO oidc_login_states (state_hash, nonce, code_verifier, return_to, expires_at)
-SELECT $1, $2, $3, $4, $5
-WHERE (SELECT count(*) FROM oidc_login_states) < $6::bigint
+INSERT INTO login_states (kind, state_hash, data, expires_at)
+SELECT 'oidc', $1::bytea, jsonb_build_object('nonce', $2::text, 'code_verifier', $3::text, 'return_to', $4::text), $5::timestamptz
+WHERE (SELECT count(*) FROM login_states WHERE kind = 'oidc' AND expires_at > now()) < $6::bigint
 `
 
 type CreateLoginStateParams struct {
@@ -75,13 +75,16 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
-const deleteExpiredLoginStates = `-- name: DeleteExpiredLoginStates :exec
-DELETE FROM oidc_login_states WHERE expires_at <= now()
+const deleteExpiredLoginStates = `-- name: DeleteExpiredLoginStates :execrows
+DELETE FROM login_states WHERE expires_at <= now()
 `
 
-func (q *Queries) DeleteExpiredLoginStates(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredLoginStates)
-	return err
+func (q *Queries) DeleteExpiredLoginStates(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredLoginStates)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec

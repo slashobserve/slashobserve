@@ -9,7 +9,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -58,16 +57,16 @@ func (f failingRuns) SetChatScope(context.Context, auth.Principal, pgtype.UUID, 
 	return nil, f.err
 }
 
-func (f failingRuns) Conclude(context.Context, pgtype.UUID, auth.Principal) (dbsqlc.AgentRequest, error) {
-	return dbsqlc.AgentRequest{}, f.err
+func (f failingRuns) Conclude(context.Context, pgtype.UUID, auth.Principal) (revisions.Run, error) {
+	return revisions.Run{}, f.err
 }
 
-func (f failingRuns) ContinueWith(context.Context, pgtype.UUID, auth.Principal, string, int) (dbsqlc.AgentRequest, error) {
-	return dbsqlc.AgentRequest{}, f.err
+func (f failingRuns) ContinueWith(context.Context, pgtype.UUID, auth.Principal, string, int) (revisions.Run, error) {
+	return revisions.Run{}, f.err
 }
 
-func (f failingRuns) Rerun(context.Context, pgtype.UUID, auth.Principal, revisions.RerunParams) (dbsqlc.AgentRequest, error) {
-	return dbsqlc.AgentRequest{}, f.err
+func (f failingRuns) Rerun(context.Context, pgtype.UUID, auth.Principal, revisions.RerunParams) (revisions.Run, error) {
+	return revisions.Run{}, f.err
 }
 
 type failingClaims struct{ err error }

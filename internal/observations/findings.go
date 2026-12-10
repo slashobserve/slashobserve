@@ -17,6 +17,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 var _ findings.Observations = (*Service)(nil)
@@ -128,7 +129,7 @@ func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by
 		return pgtype.UUID{}, err
 	}
 	if c.RunID.Valid {
-		if _, err := q.SetRequestObservation(ctx, dbsqlc.SetRequestObservationParams{ID: c.RunID, ObservationID: created.ID}); err != nil {
+		if _, err := revisions.RunResult(q.SetRequestObservation(ctx, dbsqlc.SetRequestObservationParams{ID: c.RunID, ObservationID: created.ID})); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("link run to observation: %w", err)
 		}
 	}
@@ -159,17 +160,17 @@ func (s *Service) addConclusionRunBlock(ctx context.Context, q *dbsqlc.Queries, 
 }
 
 func runWindow(ctx context.Context, q *dbsqlc.Queries, runID pgtype.UUID) (from, to pgtype.Timestamptz, err error) {
-	run, err := q.GetAgentRequestByID(ctx, runID)
+	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return from, to, nil
 	case err != nil:
 		return from, to, fmt.Errorf("read the run of the conclusion: %w", err)
 	}
-	if validateRange(timePtr(run.ContextFrom), timePtr(run.ContextTo)) != nil {
+	if validateRange(timePtr(run.Input.ContextFrom), timePtr(run.Input.ContextTo)) != nil {
 		return from, to, nil
 	}
-	return run.ContextFrom, run.ContextTo, nil
+	return run.Input.ContextFrom, run.Input.ContextTo, nil
 }
 
 func (s *Service) conclusionPlace(ctx context.Context, by auth.Principal, c findings.Conclusion) (runPlace, error) {

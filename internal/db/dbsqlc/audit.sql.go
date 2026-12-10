@@ -24,19 +24,33 @@ func (q *Queries) AddAuditPartition(ctx context.Context, day pgtype.Date) (bool,
 }
 
 const advanceAuditExportCursor = `-- name: AdvanceAuditExportCursor :exec
-INSERT INTO audit_export_cursor (xid, seq, occurred_at) VALUES ($1::xid8, $2::bigint, $3::timestamptz)
-ON CONFLICT (only_row) DO UPDATE SET xid = EXCLUDED.xid, seq = EXCLUDED.seq, occurred_at = GREATEST(audit_export_cursor.occurred_at, EXCLUDED.occurred_at), updated_at = now()
-WHERE (audit_export_cursor.xid, audit_export_cursor.seq) < (EXCLUDED.xid, EXCLUDED.seq)
+INSERT INTO jobs (name, every_seconds, next_run_at, state)
+VALUES ($1, $2, now(), jsonb_build_object('xid', CAST($3::xid8 AS text), 'seq', $4::bigint, 'occurred_at', $5::timestamptz, 'updated_at', now()))
+ON CONFLICT (name) DO UPDATE SET state = jobs.state || jsonb_build_object(
+  'xid', EXCLUDED.state->>'xid',
+  'seq', (EXCLUDED.state->>'seq')::bigint,
+  'occurred_at', GREATEST((jobs.state->>'occurred_at')::timestamptz, (EXCLUDED.state->>'occurred_at')::timestamptz),
+  'updated_at', now())
+WHERE jobs.state->>'xid' IS NULL
+  OR ((jobs.state->>'xid')::xid8, (jobs.state->>'seq')::bigint) < ((EXCLUDED.state->>'xid')::xid8, (EXCLUDED.state->>'seq')::bigint)
 `
 
 type AdvanceAuditExportCursorParams struct {
-	Xid        pgtype.Uint64
-	Seq        int64
-	OccurredAt pgtype.Timestamptz
+	Name         string
+	EverySeconds int32
+	Xid          pgtype.Uint64
+	Seq          int64
+	OccurredAt   pgtype.Timestamptz
 }
 
 func (q *Queries) AdvanceAuditExportCursor(ctx context.Context, arg AdvanceAuditExportCursorParams) error {
-	_, err := q.db.Exec(ctx, advanceAuditExportCursor, arg.Xid, arg.Seq, arg.OccurredAt)
+	_, err := q.db.Exec(ctx, advanceAuditExportCursor,
+		arg.Name,
+		arg.EverySeconds,
+		arg.Xid,
+		arg.Seq,
+		arg.OccurredAt,
+	)
 	return err
 }
 
@@ -70,7 +84,9 @@ func (q *Queries) DeleteInstallAuditEventsBefore(ctx context.Context, cutoff pgt
 }
 
 const getAuditExportCursor = `-- name: GetAuditExportCursor :one
-SELECT xid, seq, occurred_at FROM audit_export_cursor
+SELECT (state->>'xid')::xid8 AS xid, (state->>'seq')::bigint AS seq, (state->>'occurred_at')::timestamptz AS occurred_at
+FROM jobs
+WHERE name = $1 AND state->>'xid' IS NOT NULL
 `
 
 type GetAuditExportCursorRow struct {
@@ -79,8 +95,8 @@ type GetAuditExportCursorRow struct {
 	OccurredAt pgtype.Timestamptz
 }
 
-func (q *Queries) GetAuditExportCursor(ctx context.Context) (GetAuditExportCursorRow, error) {
-	row := q.db.QueryRow(ctx, getAuditExportCursor)
+func (q *Queries) GetAuditExportCursor(ctx context.Context, name string) (GetAuditExportCursorRow, error) {
+	row := q.db.QueryRow(ctx, getAuditExportCursor, name)
 	var i GetAuditExportCursorRow
 	err := row.Scan(&i.Xid, &i.Seq, &i.OccurredAt)
 	return i, err
@@ -90,12 +106,12 @@ const getAuditExportLag = `-- name: GetAuditExportLag :one
 SELECT COALESCE(GREATEST(EXTRACT(EPOCH FROM edge.newest - edge.exported), 0), 0)::float8 AS lag_seconds
 FROM (
   SELECT (SELECT max(occurred_at) FROM audit_events) AS newest,
-         COALESCE((SELECT occurred_at FROM audit_export_cursor), (SELECT min(occurred_at) FROM audit_events)) AS exported
+         COALESCE((SELECT (state->>'occurred_at')::timestamptz FROM jobs WHERE name = $1), (SELECT min(occurred_at) FROM audit_events)) AS exported
 ) AS edge
 `
 
-func (q *Queries) GetAuditExportLag(ctx context.Context) (float64, error) {
-	row := q.db.QueryRow(ctx, getAuditExportLag)
+func (q *Queries) GetAuditExportLag(ctx context.Context, name string) (float64, error) {
+	row := q.db.QueryRow(ctx, getAuditExportLag, name)
 	var lag_seconds float64
 	err := row.Scan(&lag_seconds)
 	return lag_seconds, err

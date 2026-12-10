@@ -129,7 +129,7 @@ func takeChat(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, choice 
 	return chatSlot{chat: id, turn: id, created: true, subject: subject}, nil
 }
 
-func recordChatTurn(ctx context.Context, q *dbsqlc.Queries, slot chatSlot, row dbsqlc.AgentRequest) error {
+func recordChatTurn(ctx context.Context, q *dbsqlc.Queries, slot chatSlot, row Run) error {
 	if !slot.chat.Valid {
 		return nil
 	}
@@ -141,7 +141,7 @@ func recordChatTurn(ctx context.Context, q *dbsqlc.Queries, slot chatSlot, row d
 			return err
 		}
 	}
-	sent := audit.MessageData(row.Prompt, string(anchor.KindOf(row.Anchor)))
+	sent := audit.MessageData(row.Input.Prompt, string(anchor.KindOf(row.Input.Anchor)))
 	return audit.Record(ctx, q, audit.Event{Action: actionChatTurn, Target: target, Chat: chat, By: by, Data: sent})
 }
 
@@ -149,7 +149,7 @@ func nullUUID(id pgtype.UUID) uuid.NullUUID {
 	return uuid.NullUUID{UUID: id.Bytes, Valid: id.Valid}
 }
 
-func againChat(row dbsqlc.AgentRequest, by auth.Principal) chatChoice {
+func againChat(row Run, by auth.Principal) chatChoice {
 	switch {
 	case !row.ChatID.Valid:
 		return chatChoice{}
@@ -203,7 +203,7 @@ func answerOf(row dbsqlc.ChatTurnsBeforeRow) string {
 	return ""
 }
 
-func withChatTranscript(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) (dbsqlc.AgentRequest, error) {
+func withChatTranscript(ctx context.Context, q *dbsqlc.Queries, row Run) (Run, error) {
 	if !row.ChatID.Valid || row.ThreadMessageID.Valid || row.ThreadContext.Valid {
 		return row, nil
 	}
@@ -232,7 +232,7 @@ func withChatTranscript(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Agent
 	return row, nil
 }
 
-func markIfTurnsKeptWithAdmins(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest, turns []pgtype.UUID) (dbsqlc.AgentRequest, error) {
+func markIfTurnsKeptWithAdmins(ctx context.Context, q *dbsqlc.Queries, row Run, turns []pgtype.UUID) (Run, error) {
 	if row.ReadRestricted {
 		return row, nil
 	}

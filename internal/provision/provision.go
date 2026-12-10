@@ -139,7 +139,7 @@ func (p *Provisioner) provisionAll(ctx context.Context, requested bool) error {
 	if err != nil {
 		return err
 	}
-	known := make(map[string]dbsqlc.ProvisionedDashboard, len(rows))
+	known := make(map[string]dbsqlc.ListProvisionedDashboardsRow, len(rows))
 	for _, r := range rows {
 		known[r.Path] = r
 	}
@@ -170,7 +170,7 @@ func (p *Provisioner) provisionAll(ctx context.Context, requested bool) error {
 	return nil
 }
 
-func (p *Provisioner) noteGone(ctx context.Context, rows []dbsqlc.ProvisionedDashboard, present map[string]bool) error {
+func (p *Provisioner) noteGone(ctx context.Context, rows []dbsqlc.ListProvisionedDashboardsRow, present map[string]bool) error {
 	for _, r := range rows {
 		if present[r.Path] {
 			continue
@@ -237,7 +237,7 @@ func (p *Provisioner) retrying() bool {
 	return p.failing
 }
 
-func (p *Provisioner) provisionFile(ctx context.Context, f specfiles.File, row dbsqlc.ProvisionedDashboard, found bool) (bool, error) {
+func (p *Provisioner) provisionFile(ctx context.Context, f specfiles.File, row dbsqlc.ListProvisionedDashboardsRow, found bool) (bool, error) {
 	raw, err := specfiles.Read(p.dir, f.Path)
 	if err != nil {
 		return p.fail(ctx, f, found, err)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -165,7 +166,7 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, id, dashboardID pg
 			return err
 		}
 		createdAnnotation = annotationID
-		if err := q.InsertObservationPin(ctx, dbsqlc.InsertObservationPinParams{ObservationID: id, DashboardID: dashboardID, AnnotationID: annotationID}); err != nil {
+		if err := insertPin(ctx, q, id, dashboardID, annotationID); err != nil {
 			return fmt.Errorf("record observation pin: %w", err)
 		}
 		pin, created = pinOf(dashboardID, annotationID), true
@@ -178,6 +179,23 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, id, dashboardID pg
 		return Pin{}, false, err
 	}
 	return pin, created, nil
+}
+
+var errIncompleteLink = errors.New("an observation link needs its observation and dashboard, a pin its annotation, and a link its creator")
+
+func insertPin(ctx context.Context, q *dbsqlc.Queries, id, dashboardID, annotationID pgtype.UUID) error {
+	if !id.Valid || !dashboardID.Valid || !annotationID.Valid {
+		return errIncompleteLink
+	}
+	return q.InsertObservationPin(ctx, dbsqlc.InsertObservationPinParams{ObservationID: id, DashboardID: dashboardID, AnnotationID: annotationID})
+}
+
+func insertLink(ctx context.Context, q *dbsqlc.Queries, key outputKey, dashboardID pgtype.UUID) error {
+	creatorKinds := []string{string(auth.KindUser), string(auth.KindServiceAccount)}
+	if !key.Observation.Valid || !dashboardID.Valid || !key.Principal.Valid || !slices.Contains(creatorKinds, key.Kind) {
+		return errIncompleteLink
+	}
+	return q.InsertObservationDashboard(ctx, dbsqlc.InsertObservationDashboardParams{ObservationID: key.Observation, BlockID: key.Block, DashboardID: dashboardID, CreatedByKind: key.Kind, CreatedByID: key.Principal})
 }
 
 func (s *Service) discardAnnotation(ctx context.Context, by auth.Principal, id, annotationID pgtype.UUID) {
@@ -361,7 +379,7 @@ func (s *Service) makeOrReadDashboard(ctx context.Context, q *dbsqlc.Queries, by
 	if err != nil {
 		return d, v, true, err
 	}
-	if err := q.InsertObservationDashboard(ctx, dbsqlc.InsertObservationDashboardParams{ObservationID: key.Observation, BlockID: key.Block, DashboardID: dashboardID, CreatedByKind: key.Kind, CreatedByID: key.Principal}); err != nil {
+	if err := insertLink(ctx, q, key, dashboardID); err != nil {
 		return d, v, true, fmt.Errorf("record made dashboard: %w", err)
 	}
 	return d, v, true, nil

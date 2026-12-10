@@ -113,10 +113,10 @@ func decodeScope(raw []byte) Scope {
 	return scope
 }
 
-func RunScopeOf(row dbsqlc.AgentRequest) Scope {
-	scope := decodeScope(row.Scope)
-	scope.TimeZone = row.TimeZone.String
-	scope.AsOf = optionalTime(row.AsOf)
+func RunScopeOf(row Run) Scope {
+	scope := decodeScope(row.Input.Scope)
+	scope.TimeZone = row.Input.TimeZone.String
+	scope.AsOf = optionalTime(row.Input.AsOf)
 	return scope
 }
 

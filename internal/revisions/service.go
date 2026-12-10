@@ -105,64 +105,64 @@ type Point struct {
 	BlockID pgtype.UUID
 }
 
-func (s *Service) Submit(ctx context.Context, p EnqueueParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) Submit(ctx context.Context, p EnqueueParams) (Run, error) {
 	if err := s.checkRun(ctx, RunTarget{Intent: IntentApply, DashboardID: p.DashboardID}, p.By); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	return s.submit(ctx, p)
 }
 
-func (s *Service) submit(ctx context.Context, p EnqueueParams) (dbsqlc.AgentRequest, error) {
-	var row dbsqlc.AgentRequest
+func (s *Service) submit(ctx context.Context, p EnqueueParams) (Run, error) {
+	var row Run
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		row, err = s.Enqueue(ctx, q, p)
 		return err
 	})
 	if db.IsForeignKeyViolation(err) {
-		return dbsqlc.AgentRequest{}, ErrDashboardNotFound
+		return Run{}, ErrDashboardNotFound
 	}
 	return row, err
 }
 
-func (s *Service) Enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) Enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParams) (Run, error) {
 	if p.Assignee.builtin() && !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	return s.enqueue(ctx, q, p)
 }
 
-func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParams) (Run, error) {
 	if !p.DashboardID.Valid {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("enqueue agent request: dashboard id is required")
+		return Run{}, fmt.Errorf("enqueue agent request: dashboard id is required")
 	}
 	requesterID, err := db.ParseUUID(p.By.ID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
+		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
 	slot, err := takeChat(ctx, q, p.By, p.chat, chatSubject{dashboard: p.DashboardID})
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := q.LockAgentRequestsForDashboard(ctx, p.DashboardID); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("lock agent requests: %w", err)
+		return Run{}, fmt.Errorf("lock agent requests: %w", err)
 	}
 	if err := placement.AppliedAnswer(ctx, q, p.AppliesFindingID, p.DashboardID); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	active, err := q.CountActiveAgentRequests(ctx, p.DashboardID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("count active agent requests: %w", err)
+		return Run{}, fmt.Errorf("count active agent requests: %w", err)
 	}
 	if active >= MaxActive {
-		return dbsqlc.AgentRequest{}, ErrTooManyRevisions
+		return Run{}, ErrTooManyRevisions
 	}
 	modelColumn, effortColumn, err := s.runColumns(ctx, p.Assignee)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	originKind, originClient := origin.From(ctx).Columns()
-	row, err := q.EnqueueAgentRequest(ctx, dbsqlc.EnqueueAgentRequestParams{
+	row, err := RunResult(q.EnqueueAgentRequest(ctx, dbsqlc.EnqueueAgentRequestParams{
 		ID:               slot.turn,
 		ChatID:           slot.chat,
 		DashboardID:      p.DashboardID,
@@ -196,21 +196,21 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		RerunOf:          rerunOf(ctx),
 		Model:            modelColumn,
 		Effort:           effortColumn,
-	})
+	}))
 	if db.ViolatedUnique(err) == appliesFindingIndex {
-		return dbsqlc.AgentRequest{}, ErrFindingApplied
+		return Run{}, ErrFindingApplied
 	}
 	if err != nil {
-		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue agent request")
+		return Run{}, clientIDTaken(err, p.clientID, "enqueue agent request")
 	}
 	if row, err = recordEnqueued(ctx, q, row); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	return row, nil
 }
@@ -240,24 +240,24 @@ func (s *Service) baseVersionFor(ctx context.Context, dashboardID pgtype.UUID, b
 	return latest, base, nil
 }
 
-func (s *Service) submitFollowUp(ctx context.Context, p EnqueueParams, baseVersion *int) (dbsqlc.AgentRequest, error) {
+func (s *Service) submitFollowUp(ctx context.Context, p EnqueueParams, baseVersion *int) (Run, error) {
 	if err := s.checkRun(ctx, RunTarget{Intent: IntentApply, DashboardID: p.DashboardID}, p.By); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	latest, base, err := s.baseVersionFor(ctx, p.DashboardID, baseVersion)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if p.PanelID != "" {
 		if err := s.checkPanel(ctx, p.DashboardID, latest, p.PanelID); err != nil {
-			return dbsqlc.AgentRequest{}, err
+			return Run{}, err
 		}
 	}
 	p.BaseVersion = base
 	return s.submit(ctx, p)
 }
 
-func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt string) (dbsqlc.AgentRequest, error) {
+func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt string) (Run, error) {
 	return s.submitObserve(ctx, by, prompt, observeTurn{chat: chatChoice{mode: newChat}})
 }
 
@@ -270,14 +270,14 @@ type observeTurn struct {
 	from, to  *time.Time
 }
 
-func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
+func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (Run, error) {
 	if !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	if err := s.checkRun(ctx, RunTarget{Intent: IntentAsk}, by); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
-	var row dbsqlc.AgentRequest
+	var row Run
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		row, err = s.enqueueObserve(ctx, q, by, prompt, turn)
@@ -286,38 +286,38 @@ func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt s
 	return row, err
 }
 
-func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
+func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, prompt string, turn observeTurn) (Run, error) {
 	requesterID, err := db.ParseUUID(by.ID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
+		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
 	modelColumn, effortColumn, err := s.runColumns(ctx, Assignee{})
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	originKind, originClient := origin.From(ctx).Columns()
 	slot, err := takeChat(ctx, q, by, turn.chat, chatSubject{})
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := q.LockObserveRequests(ctx, workspace.LockKey(ctx, "agent_requests:observe")); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("lock observe requests: %w", err)
+		return Run{}, fmt.Errorf("lock observe requests: %w", err)
 	}
 	mine, err := q.CountActiveObserveRequestsBy(ctx, requesterID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("count active observe requests of requester: %w", err)
+		return Run{}, fmt.Errorf("count active observe requests of requester: %w", err)
 	}
 	if mine >= MaxActiveObservePerPrincipal {
-		return dbsqlc.AgentRequest{}, ErrTooManyRequests
+		return Run{}, ErrTooManyRequests
 	}
 	all, err := q.CountActiveObserveRequests(ctx)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("count active observe requests: %w", err)
+		return Run{}, fmt.Errorf("count active observe requests: %w", err)
 	}
 	if all >= MaxActiveObserve {
-		return dbsqlc.AgentRequest{}, ErrAgentBusy
+		return Run{}, ErrAgentBusy
 	}
-	row, err := q.EnqueueObserveRequest(ctx, dbsqlc.EnqueueObserveRequestParams{
+	row, err := RunResult(q.EnqueueObserveRequest(ctx, dbsqlc.EnqueueObserveRequestParams{
 		ID:               slot.turn,
 		Prompt:           prompt,
 		RequestedByKind:  string(by.Kind),
@@ -341,18 +341,18 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		Model:            modelColumn,
 		Effort:           effortColumn,
 		BuildNew:         buildNewColumn(ctx),
-	})
+	}))
 	if err != nil {
-		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
+		return Run{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
 	}
 	if row, err = recordEnqueued(ctx, q, row); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	return row, nil
 }
@@ -385,14 +385,14 @@ type InvestigateParams struct {
 	clientID pgtype.UUID
 }
 
-func (s *Service) SubmitInvestigate(ctx context.Context, p InvestigateParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) SubmitInvestigate(ctx context.Context, p InvestigateParams) (Run, error) {
 	if p.Assignee.builtin() && !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	if err := s.checkInvestigate(ctx, p); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
-	var row dbsqlc.AgentRequest
+	var row Run
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		row, err = s.enqueueInvestigate(ctx, q, p)
@@ -402,12 +402,12 @@ func (s *Service) SubmitInvestigate(ctx context.Context, p InvestigateParams) (d
 	case "":
 		return row, err
 	case anchoredBlockForeignKey:
-		return dbsqlc.AgentRequest{}, ErrObservationNotFound
+		return Run{}, ErrObservationNotFound
 	}
-	return dbsqlc.AgentRequest{}, ErrDashboardNotFound
+	return Run{}, ErrDashboardNotFound
 }
 
-func (s *Service) EnqueueAssignedInvestigate(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) EnqueueAssignedInvestigate(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams) (Run, error) {
 	return s.enqueueInvestigate(ctx, q, p)
 }
 
@@ -428,21 +428,21 @@ func takeInvestigateChat(ctx context.Context, q *dbsqlc.Queries, p InvestigatePa
 	return slot, nil
 }
 
-func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams) (Run, error) {
 	requesterID, err := db.ParseUUID(p.By.ID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
+		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
 	slot, err := takeInvestigateChat(ctx, q, p, requesterID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	modelColumn, effortColumn, err := s.runColumns(ctx, p.Assignee)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	originKind, originClient := origin.From(ctx).Columns()
-	row, err := q.EnqueueInvestigateRequest(ctx, dbsqlc.EnqueueInvestigateRequestParams{
+	row, err := RunResult(q.EnqueueInvestigateRequest(ctx, dbsqlc.EnqueueInvestigateRequestParams{
 		ID:               slot.turn,
 		ChatID:           slot.chat,
 		DashboardID:      p.DashboardID,
@@ -480,29 +480,29 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		Model:        modelColumn,
 		Effort:       effortColumn,
 		Conclude:     p.Conclude,
-	})
+	}))
 	if err != nil {
-		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue investigate request")
+		return Run{}, clientIDTaken(err, p.clientID, "enqueue investigate request")
 	}
 	if row, err = recordEnqueued(ctx, q, row); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if p.opensObservation() {
 		if row, err = s.openObservation(ctx, q, row, p); err != nil {
-			return dbsqlc.AgentRequest{}, err
+			return Run{}, err
 		}
 		if err := seedNoObservationStep(ctx, q, row); err != nil {
-			return dbsqlc.AgentRequest{}, err
+			return Run{}, err
 		}
 	}
 	if err := lockAnchoredBlock(ctx, q, p); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	return row, nil
 }
@@ -528,7 +528,7 @@ func checkInvestigateCaps(ctx context.Context, q *dbsqlc.Queries, requesterID pg
 	return nil
 }
 
-func (s *Service) openObservation(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest, p InvestigateParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) openObservation(ctx context.Context, q *dbsqlc.Queries, row Run, p InvestigateParams) (Run, error) {
 	if s.observations == nil {
 		return row, nil
 	}
@@ -541,7 +541,7 @@ func (s *Service) openObservation(ctx context.Context, q *dbsqlc.Queries, row db
 	case !id.Valid:
 		return row, nil
 	}
-	linked, err := q.SetRequestObservation(ctx, dbsqlc.SetRequestObservationParams{ID: row.ID, ObservationID: id})
+	linked, err := RunResult(q.SetRequestObservation(ctx, dbsqlc.SetRequestObservationParams{ID: row.ID, ObservationID: id}))
 	if err != nil {
 		return row, fmt.Errorf("link run to observation: %w", err)
 	}
@@ -618,52 +618,52 @@ func timestamp(t *time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
 }
 
-func (s *Service) GetByID(ctx context.Context, id pgtype.UUID) (dbsqlc.AgentRequest, error) {
-	row, err := s.db.Queries().GetAgentRequestByID(ctx, id)
+func (s *Service) GetByID(ctx context.Context, id pgtype.UUID) (Run, error) {
+	row, err := RunResult(s.db.Queries().GetAgentRequestByID(ctx, id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.AgentRequest{}, ErrRequestNotFound
+		return Run{}, ErrRequestNotFound
 	}
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("get agent request: %w", err)
+		return Run{}, fmt.Errorf("get agent request: %w", err)
 	}
 	return row, nil
 }
 
-func (s *Service) GetObserve(ctx context.Context, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, error) {
+func (s *Service) GetObserve(ctx context.Context, id pgtype.UUID, by auth.Principal) (Run, error) {
 	row, err := s.GetByID(ctx, id)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if SourceOf(row) == SourceSuggest {
-		return dbsqlc.AgentRequest{}, ErrRequestNotFound
+		return Run{}, ErrRequestNotFound
 	}
 	if sameActor(requesterOf(row), by) {
 		return row, nil
 	}
 	hidden, err := s.hidesRun(ctx, row, by)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	switch {
 	case PrivateAsk(row), hidden:
-		return dbsqlc.AgentRequest{}, ErrRequestNotFound
+		return Run{}, ErrRequestNotFound
 	case AskedPrivately(row):
 		return row, s.checkObservationVisible(ctx, row.ObservationID, by)
 	case row.DashboardID.Valid:
 		return row, nil
 	case row.ObservationID.Valid:
 		err := s.checkObservationVisible(ctx, row.ObservationID, by)
-		if errors.Is(err, ErrRequestNotFound) && row.SubjectObservationID.Valid {
-			err = s.checkObservationVisible(ctx, row.SubjectObservationID, by)
+		if errors.Is(err, ErrRequestNotFound) && row.Input.SubjectObservationID.Valid {
+			err = s.checkObservationVisible(ctx, row.Input.SubjectObservationID, by)
 		}
 		return row, err
-	case row.SubjectObservationID.Valid:
-		return row, s.checkObservationVisible(ctx, row.SubjectObservationID, by)
+	case row.Input.SubjectObservationID.Valid:
+		return row, s.checkObservationVisible(ctx, row.Input.SubjectObservationID, by)
 	}
-	return dbsqlc.AgentRequest{}, ErrRequestNotFound
+	return Run{}, ErrRequestNotFound
 }
 
-func (s *Service) ReadObserve(ctx context.Context, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, bool, error) {
+func (s *Service) ReadObserve(ctx context.Context, id pgtype.UUID, by auth.Principal) (Run, bool, error) {
 	row, readOnly, err := s.resolveObserve(ctx, id, by)
 	if err == nil {
 		s.recordRunView(ctx, row)
@@ -671,7 +671,7 @@ func (s *Service) ReadObserve(ctx context.Context, id pgtype.UUID, by auth.Princ
 	return row, readOnly, err
 }
 
-func (s *Service) resolveObserve(ctx context.Context, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, bool, error) {
+func (s *Service) resolveObserve(ctx context.Context, id pgtype.UUID, by auth.Principal) (Run, bool, error) {
 	row, err := s.GetObserve(ctx, id, by)
 	if err == nil {
 		err = s.checkVisible(ctx, row.DashboardID, by)
@@ -680,25 +680,25 @@ func (s *Service) resolveObserve(ctx context.Context, id pgtype.UUID, by auth.Pr
 		return row, false, nil
 	}
 	if !errors.Is(err, ErrRequestNotFound) {
-		return dbsqlc.AgentRequest{}, false, err
+		return Run{}, false, err
 	}
 	if shared, ok, sharedErr := s.sharedWith(ctx, id, by); sharedErr != nil || ok {
 		return shared, ok, sharedErr
 	}
 	if !by.Role.AtLeast(auth.RoleAdmin) {
-		return dbsqlc.AgentRequest{}, false, err
+		return Run{}, false, err
 	}
 	row, err = s.GetByID(ctx, id)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, false, err
+		return Run{}, false, err
 	}
 	if SourceOf(row) == SourceSuggest {
-		return dbsqlc.AgentRequest{}, false, ErrRequestNotFound
+		return Run{}, false, ErrRequestNotFound
 	}
 	return row, true, nil
 }
 
-func (s *Service) hidesRun(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal) (bool, error) {
+func (s *Service) hidesRun(ctx context.Context, row Run, by auth.Principal) (bool, error) {
 	if sameActor(requesterOf(row), by) || by.Role.AtLeast(auth.RoleAdmin) {
 		return false, nil
 	}
@@ -713,7 +713,7 @@ func (s *Service) hidesRun(ctx context.Context, row dbsqlc.AgentRequest, by auth
 }
 
 func (s *Service) Get(ctx context.Context, by auth.Principal, dashboardID, id pgtype.UUID) (Revision, error) {
-	row, err := s.db.Queries().GetAgentRequest(ctx, dbsqlc.GetAgentRequestParams{ID: id, DashboardID: dashboardID})
+	row, err := RunResult(s.db.Queries().GetAgentRequest(ctx, dbsqlc.GetAgentRequestParams{ID: id, DashboardID: dashboardID}))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Revision{}, ErrNotFound
 	}
@@ -744,7 +744,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, dashboardID pgtyp
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
 		params.CursorID = after.ID
 	}
-	rows, err := s.db.Queries().ListAgentRequests(ctx, params)
+	rows, err := RunsResult(s.db.Queries().ListAgentRequests(ctx, params))
 	if err != nil {
 		return nil, "", fmt.Errorf("list agent requests: %w", err)
 	}
@@ -975,9 +975,9 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
-func (s *Service) UpdateListFields(ctx context.Context, id pgtype.UUID, by auth.Principal, title *string, clearTitle bool, pinned *bool) (dbsqlc.AgentRequest, error) {
+func (s *Service) UpdateListFields(ctx context.Context, id pgtype.UUID, by auth.Principal, title *string, clearTitle bool, pinned *bool) (Run, error) {
 	if _, err := s.requesterRow(ctx, id, by); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	params := dbsqlc.UpdateAgentRequestListFieldsParams{ID: id, SetTitle: title != nil || clearTitle}
 	if title != nil {
@@ -986,12 +986,12 @@ func (s *Service) UpdateListFields(ctx context.Context, id pgtype.UUID, by auth.
 	if pinned != nil {
 		params.Pinned = pgtype.Bool{Bool: *pinned, Valid: true}
 	}
-	row, err := s.db.Queries().UpdateAgentRequestListFields(ctx, params)
+	row, err := RunResult(s.db.Queries().UpdateAgentRequestListFields(ctx, params))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.AgentRequest{}, ErrRequestNotFound
+		return Run{}, ErrRequestNotFound
 	}
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("update agent request list fields: %w", err)
+		return Run{}, fmt.Errorf("update agent request list fields: %w", err)
 	}
 	return row, nil
 }
@@ -1007,7 +1007,7 @@ func (s *Service) Archive(ctx context.Context, id pgtype.UUID, by auth.Principal
 }
 
 type claimResult struct {
-	request    dbsqlc.AgentRequest
+	request    Run
 	firstClaim bool
 }
 
@@ -1037,7 +1037,7 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 		if err != nil {
 			return fmt.Errorf("claim agent request: %w", err)
 		}
-		request := row.AgentRequest
+		request := RunOf(row.AgentRequest)
 		if row.FirstClaim {
 			if request, err = withChatTranscript(ctx, q, request); err != nil {
 				return err
@@ -1079,7 +1079,7 @@ type outcome struct {
 	usage      *Usage
 }
 
-func (s *Service) finish(ctx context.Context, claimed dbsqlc.AgentRequest, o outcome) (bool, error) {
+func (s *Service) finish(ctx context.Context, claimed Run, o outcome) (bool, error) {
 	var usage []byte
 	if o.usage != nil {
 		var err error
@@ -1090,39 +1090,39 @@ func (s *Service) finish(ctx context.Context, claimed dbsqlc.AgentRequest, o out
 	}
 	finished := false
 	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
-		var row dbsqlc.AgentRequest
+		var row Run
 		var err error
 		action := ActionSucceed
-		settle := func() (dbsqlc.AgentRequest, error) {
+		settle := func() (Run, error) {
 			action = ActionSettle
-			return q.SettleAgentRequest(ctx, dbsqlc.SettleAgentRequestParams{
+			return RunResult(q.SettleAgentRequest(ctx, dbsqlc.SettleAgentRequestParams{
 				ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionSettle), Message: CanceledMessage, RunUsage: usage,
-			})
+			}))
 		}
 		switch {
 		case o.suggestion != nil:
-			row, err = q.SucceedSuggestRequest(ctx, dbsqlc.SucceedSuggestRequestParams{
+			row, err = RunResult(q.SucceedSuggestRequest(ctx, dbsqlc.SucceedSuggestRequestParams{
 				ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionSucceed), Suggestion: o.suggestion, RunUsage: usage,
-			})
+			}))
 		case o.finding:
-			row, err = q.SucceedFindingRequest(ctx, dbsqlc.SucceedFindingRequestParams{
+			row, err = RunResult(q.SucceedFindingRequest(ctx, dbsqlc.SucceedFindingRequestParams{
 				ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionSucceed), RunUsage: usage,
-			})
+			}))
 		case o.proposal:
-			row, err = q.SucceedProposalRequest(ctx, dbsqlc.SucceedProposalRequestParams{
+			row, err = RunResult(q.SucceedProposalRequest(ctx, dbsqlc.SucceedProposalRequestParams{
 				ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionSucceed), RunUsage: usage,
-			})
+			}))
 		case o.version != nil:
-			row, err = q.SucceedAgentRequest(ctx, dbsqlc.SucceedAgentRequestParams{
+			row, err = RunResult(q.SucceedAgentRequest(ctx, dbsqlc.SucceedAgentRequestParams{
 				ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionSucceed), ResultVersion: httpapi.Int32(*o.version), RunUsage: usage,
-			})
+			}))
 		case o.failure == FailureCanceled:
 			row, err = settle()
 		default:
 			action = ActionFail
-			row, err = q.FailAgentRequest(ctx, dbsqlc.FailAgentRequestParams{
+			row, err = RunResult(q.FailAgentRequest(ctx, dbsqlc.FailAgentRequestParams{
 				ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionFail), Error: truncateError(o.message), FailureCode: failureText(o.failure), RunUsage: usage,
-			})
+			}))
 			if errors.Is(err, pgx.ErrNoRows) {
 				row, err = settle()
 			}
@@ -1142,7 +1142,7 @@ func (s *Service) finish(ctx context.Context, claimed dbsqlc.AgentRequest, o out
 	return finished, err
 }
 
-func runKind(row dbsqlc.AgentRequest) string {
+func runKind(row Run) string {
 	switch {
 	case SourceOf(row) == SourceInvestigate:
 		return "investigate"
@@ -1168,10 +1168,10 @@ func failureText(code FailureCode) pgtype.Text {
 	return pgtype.Text{String: string(code), Valid: code != ""}
 }
 
-func (s *Service) release(ctx context.Context, claimed dbsqlc.AgentRequest, checkFailed bool) (bool, error) {
+func (s *Service) release(ctx context.Context, claimed Run, checkFailed bool) (bool, error) {
 	released := false
 	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
-		row, err := q.ReleaseAgentRequest(ctx, dbsqlc.ReleaseAgentRequestParams{ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionRelease), CheckFailed: checkFailed})
+		row, err := RunResult(q.ReleaseAgentRequest(ctx, dbsqlc.ReleaseAgentRequestParams{ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionRelease), CheckFailed: checkFailed}))
 		if err == nil {
 			released = true
 			return recordRun(ctx, q, row, ActionRelease)
@@ -1179,9 +1179,9 @@ func (s *Service) release(ctx context.Context, claimed dbsqlc.AgentRequest, chec
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("release agent request: %w", err)
 		}
-		row, err = q.SettleAgentRequest(ctx, dbsqlc.SettleAgentRequestParams{
+		row, err = RunResult(q.SettleAgentRequest(ctx, dbsqlc.SettleAgentRequestParams{
 			ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionSettle), Message: CanceledMessage,
-		})
+		}))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -1194,7 +1194,7 @@ func (s *Service) release(ctx context.Context, claimed dbsqlc.AgentRequest, chec
 	return released, err
 }
 
-func (s *Service) existingVersion(ctx context.Context, claimed dbsqlc.AgentRequest) (int, bool, error) {
+func (s *Service) existingVersion(ctx context.Context, claimed Run) (int, bool, error) {
 	saved, err := s.db.Queries().GetAgentRequestSavedVersion(ctx, dbsqlc.GetAgentRequestSavedVersionParams{AgentRequestID: claimed.ID, DashboardID: claimed.DashboardID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
@@ -1205,7 +1205,7 @@ func (s *Service) existingVersion(ctx context.Context, claimed dbsqlc.AgentReque
 	return int(saved.Version), true, nil
 }
 
-func (s *Service) hasFinding(ctx context.Context, claimed dbsqlc.AgentRequest) (bool, error) {
+func (s *Service) hasFinding(ctx context.Context, claimed Run) (bool, error) {
 	_, err := s.db.Queries().GetFindingByAgentRequest(ctx, claimed.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -1216,7 +1216,7 @@ func (s *Service) hasFinding(ctx context.Context, claimed dbsqlc.AgentRequest) (
 	return true, nil
 }
 
-func (s *Service) hasProposal(ctx context.Context, claimed dbsqlc.AgentRequest) (bool, error) {
+func (s *Service) hasProposal(ctx context.Context, claimed Run) (bool, error) {
 	found, err := s.db.Queries().RunHasProposal(ctx, claimed.ID)
 	if err != nil {
 		return false, fmt.Errorf("check proposal of agent request: %w", err)
@@ -1224,7 +1224,7 @@ func (s *Service) hasProposal(ctx context.Context, claimed dbsqlc.AgentRequest) 
 	return found, nil
 }
 
-func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint, row dbsqlc.AgentRequest, action Action) error {
+func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint, row Run, action Action) error {
 	if err := recordRun(ctx, q, row, action); err != nil {
 		return err
 	}
@@ -1235,7 +1235,7 @@ func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint 
 	return nil
 }
 
-func (s *Service) runEnded(ctx context.Context, savepoint db.Savepoint, row dbsqlc.AgentRequest) {
+func (s *Service) runEnded(ctx context.Context, savepoint db.Savepoint, row Run) {
 	if s.threads == nil || !State(row.State).Terminal() {
 		return
 	}
@@ -1245,14 +1245,14 @@ func (s *Service) runEnded(ctx context.Context, savepoint db.Savepoint, row dbsq
 	}
 }
 
-func revisionFromRow(row dbsqlc.AgentRequest) Revision {
+func revisionFromRow(row Run) Revision {
 	rev := Revision{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),
 		Intent:        Intent(row.Intent),
 		Investigation: row.Investigation,
 		Source:        SourceOf(row),
-		Prompt:        row.Prompt,
+		Prompt:        row.Input.Prompt,
 		Status:        State(row.State).Status(),
 		State:         State(row.State),
 		ResultKind:    ReportedResultKind(row.ResultKind, row.ObservationID),
@@ -1260,8 +1260,8 @@ func revisionFromRow(row dbsqlc.AgentRequest) Revision {
 		Error:         row.Error.String,
 		RequestedBy:   requesterOf(row),
 		CreatedAt:     row.CreatedAt.Time.UTC(),
-		Origin:        row.Origin.String,
-		OriginClient:  row.OriginClient.String,
+		Origin:        row.Input.Origin.String,
+		OriginClient:  row.Input.OriginClient.String,
 		AssignedKind:  AssigneeKind(row.AssignedKind),
 		AssignedID:    row.AssignedID.String(),
 		audience:      audienceOf(row),
@@ -1269,11 +1269,11 @@ func revisionFromRow(row dbsqlc.AgentRequest) Revision {
 	if row.CommentID.Valid {
 		rev.CommentID = row.CommentID.String()
 	}
-	if row.PanelID.Valid {
-		rev.PanelID = row.PanelID.String
+	if row.Input.PanelID.Valid {
+		rev.PanelID = row.Input.PanelID.String
 	}
-	if row.BaseVersion.Valid {
-		n := int(row.BaseVersion.Int32)
+	if row.Input.BaseVersion.Valid {
+		n := int(row.Input.BaseVersion.Int32)
 		rev.BaseVersion = &n
 	}
 	if row.ResultVersion.Valid {
@@ -1289,14 +1289,14 @@ func revisionFromRow(row dbsqlc.AgentRequest) Revision {
 	rev.FinishedAt = optionalTime(row.FinishedAt)
 	rev.FailureCode = row.FailureCode.String
 	rev.BuildSavedAt = optionalTime(row.BuildSavedAt)
-	rev.ContinueNote = row.ContinueNote.String
+	rev.ContinueNote = row.Input.ContinueNote.String
 	if row.ContinuesID.Valid {
 		rev.ContinuesID = row.ContinuesID.String()
 	}
 	return rev
 }
 
-func requesterOf(row dbsqlc.AgentRequest) auth.Principal {
+func requesterOf(row Run) auth.Principal {
 	return auth.Principal{
 		Kind:  auth.PrincipalKind(row.RequestedByKind),
 		ID:    row.RequestedByID.String(),
@@ -1314,12 +1314,12 @@ func optionalTime(t pgtype.Timestamptz) *time.Time {
 }
 
 func KeepBuild(ctx context.Context, q *dbsqlc.Queries, id, dashboardID pgtype.UUID, version int) (bool, error) {
-	row, err := q.MarkAgentRequestBuildSaved(ctx, dbsqlc.MarkAgentRequestBuildSavedParams{
+	row, err := RunResult(q.MarkAgentRequestBuildSaved(ctx, dbsqlc.MarkAgentRequestBuildSavedParams{
 		FromStates:    RunMachine.From(ActionKeepBuild),
 		ResultVersion: httpapi.Int32(version),
 		DashboardID:   dashboardID,
 		ID:            id,
-	})
+	}))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

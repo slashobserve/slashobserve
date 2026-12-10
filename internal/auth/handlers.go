@@ -27,6 +27,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/loginstates"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/ratelimit"
 )
@@ -110,17 +111,18 @@ func (s *Service) login(c *gin.Context) {
 		refuseLogin(c, "internal")
 		return
 	}
-	if err := s.queries.DeleteExpiredLoginStates(ctx); err != nil {
-		s.logger.WarnContext(ctx, "delete expired login states", logattrs.Failure("login_state_cleanup_failed", err)...)
+	var stored int64
+	err = loginstates.Draft{Kind: loginstates.KindOIDC, StateHash: stateHash}.Check()
+	if err == nil {
+		stored, err = s.queries.CreateLoginState(ctx, dbsqlc.CreateLoginStateParams{
+			StateHash:      stateHash,
+			Nonce:          nonce,
+			CodeVerifier:   verifier,
+			ReturnTo:       returnTo,
+			ExpiresAt:      pgtype.Timestamptz{Time: time.Now().Add(loginStateTTL), Valid: true},
+			MaxOutstanding: maxLoginStates,
+		})
 	}
-	stored, err := s.queries.CreateLoginState(ctx, dbsqlc.CreateLoginStateParams{
-		StateHash:      stateHash,
-		Nonce:          nonce,
-		CodeVerifier:   verifier,
-		ReturnTo:       returnTo,
-		ExpiresAt:      pgtype.Timestamptz{Time: time.Now().Add(loginStateTTL), Valid: true},
-		MaxOutstanding: maxLoginStates,
-	})
 	if err == nil && stored == 0 {
 		s.logger.WarnContext(ctx, "too many pending logins; refusing a new one", slog.Int("limit", maxLoginStates))
 		refuseLogin(c, "unavailable")
