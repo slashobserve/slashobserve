@@ -9,13 +9,13 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit/filter"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/imports"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
@@ -39,7 +39,7 @@ var serviceErrors = []error{
 	&dashboards.ConflictError{Latest: 3}, &dashboards.InvalidInputError{Message: "bad"}, &dashboards.InvalidSpecError{Issues: []spec.Issue{{Path: "/title", Code: "schema", Message: "m"}}},
 	&dashboards.ProposalRequiredError{},
 	datasource.ErrWithheld, datasource.ErrNotFound, datasource.ErrTimeout, datasource.ErrUnavailable, datasource.ErrInvalidQuery, datasource.ErrLimitExceeded,
-	findings.ErrNotFound, findings.ErrRequesterOnly, findings.ErrNotShareable, findings.ErrAlreadyShared, findings.ErrNoEvidence, findings.ErrFolderNotFound,
+	answers.ErrNotFound, answers.ErrRequesterOnly, answers.ErrNotShareable, answers.ErrAlreadyShared, answers.ErrNoEvidence, answers.ErrFolderNotFound,
 	folders.ErrFolderExists, folders.ErrForbidden, folders.ErrGeneralFolder, folders.ErrMoveIntoPersonal, folders.ErrNoAccess, folders.ErrNotFound,
 	folders.ErrProvisioned, folders.ErrRestrictedAnswer, folders.ErrLinkedFolder, &folders.InvalidTitleError{Message: "bad title"}, &folders.RestrictedContentError{Datasource: "p"},
 	imports.ErrBusy, imports.ErrNotFound, &imports.AlreadyImportedError{}, &imports.UIDMismatchError{}, &imports.UnresolvedError{},

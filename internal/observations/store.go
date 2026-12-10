@@ -12,9 +12,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 )
 
@@ -97,7 +97,7 @@ func (s *store) findingFields(ctx context.Context, observationID pgtype.UUID) ([
 	}
 	out := make([]RunFields, len(rows))
 	for i, r := range rows {
-		out[i] = RunFields{RunID: r.AgentRequestID.String(), Fields: findings.StructuredOf(r), Unverified: findings.UnverifiedOf(r.Unverified)}
+		out[i] = RunFields{RunID: r.AgentRequestID.String(), Fields: answers.StructuredOf(r), Unverified: answers.UnverifiedOf(r.Unverified)}
 	}
 	return out, nil
 }

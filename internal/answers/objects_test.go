@@ -1,4 +1,4 @@
-package findings_test
+package answers_test
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/objects"
 )
@@ -20,9 +20,9 @@ func TestAnAnswerIsDescribedOnlyToItsReaders(t *testing.T) {
 	w := newWorld(t)
 	ada, ed, vi, other := w.user(t, "ada", auth.RoleAdmin), w.user(t, "ed", auth.RoleEditor), w.user(t, "vi", auth.RoleViewer), w.user(t, "ov", auth.RoleViewer)
 	shop, audit := foldertest.Open(t, w.db, "Shop"), foldertest.AdminsOnly(t, w.db, "Audit")
-	saved := w.save(t, ed, findings.SaveInput{FolderID: shop, Evidence: evidence(t, 1)})
-	chat := w.save(t, vi, findings.SaveInput{AgentRequestID: w.chatRun(t, vi), Evidence: evidence(t, 1), Markdown: strings.Repeat("The cart pod restarted. ", 100)})
-	payroll := w.save(t, ada, findings.SaveInput{FolderID: audit, Evidence: evidence(t, 1), Title: "Payroll errors"})
+	saved := w.save(t, ed, answers.SaveInput{FolderID: shop, Evidence: evidence(t, 1)})
+	chat := w.save(t, vi, answers.SaveInput{AgentRequestID: w.chatRun(t, vi), Evidence: evidence(t, 1), Markdown: strings.Repeat("The cart pod restarted. ", 100)})
+	payroll := w.save(t, ada, answers.SaveInput{FolderID: audit, Evidence: evidence(t, 1), Title: "Payroll errors"})
 	r := objects.New(w.svc.Objects()...)
 
 	card, err := r.Card(ctxAs(t, vi), vi, objects.Ref{Kind: "answer", ID: saved.ID}, 0)
@@ -72,7 +72,7 @@ func TestDescribingAnUnsavedAnswerRecordsTheRead(t *testing.T) {
 	w := newWorld(t)
 	vi, ada := w.user(t, "vi", auth.RoleViewer), w.user(t, "ada", auth.RoleAdmin)
 	run := w.chatRun(t, vi)
-	chat := w.save(t, vi, findings.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
+	chat := w.save(t, vi, answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
 	var mu sync.Mutex
 	var reads []pgtype.UUID
 	w.svc.RecordAnswerReadsWith(func(_ context.Context, runID pgtype.UUID) {

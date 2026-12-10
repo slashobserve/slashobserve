@@ -33,7 +33,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `datasourceadmin` (`access.go`): the one writer of `datasource_access_requests`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
   A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
-- `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
+- `pins`: the one writer of the `placement` rows of `run_outputs` (`ref_kind` dashboard or observation; `body.pin_id` is the pin's stable id), a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `schemacheck`: the one read of the upgrade's checks, `schema_problems()` (the SQL the last migration of the v0.1.8 backfill runs and stops on) plus the datasource secrets `secretkeys.UnreadableDatasourceSecrets` cannot open; `schema_notes()` counts what the upgrade left out on purpose (a `notes` list that never fails the check), `GET /workspace/schema-check` (Admin) is the `observe doctor` `schema` row, and the server runs the secret check at start and refuses to serve when one fails.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
 - `objects`: the one registry of object kinds, each described by the package that owns it (`Objects()`) and registered in `internal/app/app.go`; a card is read with the same access check as the object's own route, answers `ErrNotFound` alike for a hidden, unknown or malformed id, and is cut to the caller's budget by the registry.
@@ -43,8 +43,8 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 `TestPackagesKeepTheirImportBoundaries` (in `internal/surface`, which has tests only) holds these:
 
-- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
-- `threads` and `search` never import `findings`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `revisions` never imports `dashboards`, `answers`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
+- `threads` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp`, `internal/mcpauth` (the protected-resource metadata) and `tools/codeserver`, and a client only in `internal/inboundmcp`.
 
 ## HTTP and access
