@@ -257,7 +257,8 @@ export function mentionName(
     (mention) =>
       mention.kind === segment.ref.kind && mention.id === segment.ref.id
   )
-  return found === undefined ? null : found.name
+  if (found === undefined) return null
+  return segment.ref.kind === "agent" ? segment.raw.slice(1) : found.name
 }
 
 const nameRune = "[\\p{L}\\p{Nd}_-]"

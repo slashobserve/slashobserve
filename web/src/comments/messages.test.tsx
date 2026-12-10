@@ -124,6 +124,23 @@ describe("message bodies", () => {
     expect(screen.getByText(/@\[Bot\]/)).toBeInTheDocument()
   })
 
+  it("shows the built-in agent's handle as the person typed it", async () => {
+    renderAuthed(
+      <MessageBody
+        body="@observer and @observe"
+        mentions={[{ kind: "agent", id: "observe", name: "observe" }]}
+      />
+    )
+    expect(await screen.findByText("@observer")).toHaveAttribute(
+      "data-mention",
+      "agent"
+    )
+    expect(screen.getByText("@observe")).toHaveAttribute(
+      "data-mention",
+      "agent"
+    )
+  })
+
   it("renders plain text without code spans when asked", async () => {
     renderAuthed(<MessageBody body="a `b` c" mentions={[]} />)
     expect(await screen.findByText("a `b` c")).toBeInTheDocument()
