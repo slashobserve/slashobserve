@@ -516,7 +516,7 @@ var settingNames = []string{
 	"SLASHOBSERVE_DATABASE_URL", "SLASHOBSERVE_DATABASE_DIRECT_URL", "SLASHOBSERVE_PUBLIC_URL", "SLASHOBSERVE_HTTP_ADDR", "SLASHOBSERVE_LOG_LEVEL",
 	"SLASHOBSERVE_LLM_PROVIDER", "SLASHOBSERVE_LLM_API_KEY", "SLASHOBSERVE_LLM_MODEL", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD", "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD",
 	"SLASHOBSERVE_SECRET_KEY", "SLASHOBSERVE_SERVICE_ACCOUNTS_FILE", "SLASHOBSERVE_DATASOURCES_FILE", "SLASHOBSERVE_METRICS", "SLASHOBSERVE_API_CONTRACT_CHECK",
-	"SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS", "SLASHOBSERVE_AGENT_WORKERS",
+	"SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS", "SLASHOBSERVE_AGENT_WORKERS", "SLASHOBSERVE_BUILTIN_AGENT", "SLASHOBSERVE_MODEL_PROVIDERS_FILE",
 	"SLASHOBSERVE_OIDC_ISSUER_URL", "SLASHOBSERVE_OIDC_CLIENT_ID", "SLASHOBSERVE_OIDC_CLIENT_SECRET", "SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS",
 }
 
@@ -555,6 +555,8 @@ func TestStartupRefusesBadSettingsWithoutEchoingThem(t *testing.T) {
 			"invalid_config", `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD is set but model "claude-unpriced" has no price for every token class; add it to SLASHOBSERVE_LLM_PRICES_FILE`, nil},
 		{"no harness binary", with(map[string]string{"SLASHOBSERVE_LLM_PROVIDER": "anthropic", "SLASHOBSERVE_LLM_API_KEY": "sk-test", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "5", "SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS": "true"}),
 			"agent_runtime_unavailable", "", nil},
+		{"model providers file with the agent off", with(map[string]string{"SLASHOBSERVE_BUILTIN_AGENT": "off", "SLASHOBSERVE_MODEL_PROVIDERS_FILE": writeFile(t, t.TempDir(), "providers.yaml", "modelProviders: []\n", 0o600)}),
+			"invalid_config", "a model providers file needs SLASHOBSERVE_BUILTIN_AGENT=on", nil},
 		{"agent on a public address", with(map[string]string{"SLASHOBSERVE_LLM_PROVIDER": "anthropic", "SLASHOBSERVE_LLM_API_KEY": "sk-test", "SLASHOBSERVE_HTTP_ADDR": "10.1.2.3:8080", "PATH": fakeHarnessDir(t, "")}),
 			"invalid_config", errSidecarAddr.Error(), nil},
 		{"unparsable database URL", with(map[string]string{"SLASHOBSERVE_DATABASE_URL": "postgres://so:" + dbPassword + "@db:port/shop"}),

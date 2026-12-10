@@ -96,3 +96,18 @@ func TestAWorkspaceFolderLoadsItsModelProviders(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestAModelProvidersFileNeedsTheBuiltInAgent(t *testing.T) {
+	t.Parallel()
+	file := writeFile(t, "providers.yaml", "modelProviders: []\n")
+	vars := map[string]string{"SLASHOBSERVE_DATABASE_URL": dbURL, "SLASHOBSERVE_PUBLIC_URL": "http://so.test", providersEnv: file, "SLASHOBSERVE_BUILTIN_AGENT": "off"}
+	_, err := config.Load(lookupOf(vars))
+	want := providersEnv + ": a model providers file needs SLASHOBSERVE_BUILTIN_AGENT=on"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %s", err, want)
+	}
+	delete(vars, providersEnv)
+	if _, err := config.Load(lookupOf(vars)); err != nil {
+		t.Errorf("off without a file: %v", err)
+	}
+}
