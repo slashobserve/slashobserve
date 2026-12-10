@@ -15,6 +15,7 @@ import {
 import { hypothesesText, type Hypothesis } from "./hypotheses"
 import { type ContextRef, contextLine } from "./refs"
 import {
+  escapeTags,
   runInputContext,
   runInputPrompt,
   runInputSystem,
@@ -147,7 +148,9 @@ export function render(
   const seed: Seed = {
     progress: brief.build ? brief.build.progress : null,
     reason,
-    note: (input ? input.layers.cause.continue_note : r.continue_note) ?? "",
+    note: input
+      ? escapeTags(input.layers.cause.continue_note)
+      : (r.continue_note ?? ""),
   }
   let system: string
   let context: string
@@ -193,7 +196,7 @@ export function render(
   if (scope !== "" && r.mode !== "suggest") {
     context += "\n\n" + scope
   }
-  const attached = contextNote(refs)
+  const attached = input ? escapeTags(contextNote(refs)) : contextNote(refs)
   if (attached !== "" && r.mode !== "suggest") {
     context += "\n\n" + attached
   }
@@ -203,7 +206,8 @@ export function render(
       context += "\n\n" + factsNote
     }
   }
-  const note = anchorNote(pointerOf(pointer))
+  const anchored = anchorNote(pointerOf(pointer))
+  const note = input ? escapeTags(anchored) : anchored
   if (note !== "") {
     context += "\n\n" + note
   }
@@ -229,8 +233,9 @@ export function render(
   if (hypotheses !== "" && r.mode !== "suggest") {
     context += "\n\n" + hypotheses
   }
-  if (input) {
-    system += "\n\n" + runInputSystem(input)
+  const systemNote = input ? runInputSystem(input) : ""
+  if (systemNote !== "") {
+    system += "\n\n" + systemNote
   }
   return { system, context, user: userMessage(context, prompt) }
 }

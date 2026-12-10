@@ -10,6 +10,15 @@ type Card = NonNullable<Layers["subject"]>
 export const threadLead =
   "The request was asked in this thread (earlier messages, oldest first):"
 
+const threadAfterLead =
+  "Posted in this thread after the request (oldest first):"
+
+const framingTag = /<(\/?)(request|agent_instructions)(?=[\s>/]|$)/gi
+
+export function escapeTags(text: string): string {
+  return text.replace(framingTag, "&lt;$1$2")
+}
+
 function utc(at: string): string {
   return formatMinute(unixSeconds(at)) + " UTC"
 }
@@ -22,20 +31,42 @@ function shortened(n: number): string {
   return n > 0 ? " (shortened to fit)" : ""
 }
 
+const systemNotes: Record<Layers["definition"]["kind"], string> = {
+  observer: "",
+  saved_agent:
+    "You are a saved agent. Its name, instructions and scope are in the first message.",
+  connected_agent:
+    "You are an agent connected to this workspace. Its name and scope are in the first message.",
+  service_account:
+    "You are a service account's agent. Its name and scope are in the first message.",
+  a2a: "You are an agent reached over A2A. Its name and scope are in the first message.",
+}
+
+export function definitionSystem(d: Layers["definition"]): string {
+  return systemNotes[d.kind]
+}
+
 export function definitionText(
   d: Layers["definition"],
   leftOut: number
 ): string {
-  const parts = [`You are ${d.name}.`]
-  if (d.kind === "saved_agent" && d.instructions !== "") {
-    parts.push(`Your instructions:\n${d.instructions}${shortened(leftOut)}`)
-  } else if (d.instructions !== "") {
-    parts.push(d.instructions + shortened(leftOut))
+  const lines = [
+    escapeTags(
+      `Agent: ${JSON.stringify(d.name)} (${d.kind.replaceAll("_", " ")})`
+    ),
+  ]
+  if (d.instructions !== "") {
+    lines.push(
+      `<agent_instructions>\n${escapeTags(d.instructions)}\n</agent_instructions>`
+    )
+    if (leftOut > 0) {
+      lines.push("(The instructions were shortened to fit.)")
+    }
   }
   if (d.scope !== "") {
-    parts.push(d.scope)
+    lines.push(escapeTags(`Scope: ${JSON.stringify(d.scope)}`))
   }
-  return parts.join("\n\n")
+  return lines.join("\n")
 }
 
 function cardText(c: Card): string {
@@ -50,7 +81,9 @@ function cardText(c: Card): string {
 }
 
 export function subjectText(c: Layers["subject"], leftOut: number): string {
-  return c === null ? "" : `Subject: ${cardText(c)}${shortened(leftOut)}`
+  return c === null
+    ? ""
+    : escapeTags(`Subject: ${cardText(c)}${shortened(leftOut)}`)
 }
 
 export function causeText(c: Layers["cause"], leftOut: number): string {
@@ -63,7 +96,9 @@ export function causeText(c: Layers["cause"], leftOut: number): string {
   } else if (c.kind === "system") {
     lines.push("This run was started by the system, not by a person.")
   }
-  return lines.length === 0 ? "" : lines.join("\n") + shortened(leftOut)
+  return lines.length === 0
+    ? ""
+    : escapeTags(lines.join("\n") + shortened(leftOut))
 }
 
 function messageLine(m: Message): string {
@@ -76,12 +111,19 @@ export function threadText(
   causeID: string,
   leftOut: number
 ): string {
-  const earlier = messages.filter((m) => m.id !== causeID)
-  if (earlier.length === 0 && leftOut === 0) {
-    return ""
+  const at = messages.findIndex((m) => m.id === causeID)
+  const earlier = at < 0 ? messages : messages.slice(0, at)
+  const later = at < 0 ? [] : messages.slice(at + 1)
+  const parts: string[] = []
+  if (earlier.length > 0 || leftOut > 0) {
+    const more =
+      leftOut > 0 ? `\n\n... ${leftOut} earlier messages left out` : ""
+    parts.push([threadLead, ...earlier.map(messageLine)].join("\n\n") + more)
   }
-  const more = leftOut > 0 ? `\n... ${leftOut} earlier messages left out` : ""
-  return [threadLead, ...earlier.map(messageLine)].join("\n\n") + more
+  if (later.length > 0) {
+    parts.push([threadAfterLead, ...later.map(messageLine)].join("\n\n"))
+  }
+  return escapeTags(parts.join("\n\n"))
 }
 
 function digestLine(d: Digest): string {
@@ -111,7 +153,7 @@ export function chatText(c: Layers["chat"], leftOut: number): string {
   if (parts.length === 0) {
     return ""
   }
-  return parts.join("\n\n") + moreLeftOut(leftOut, "entries")
+  return escapeTags(parts.join("\n\n") + moreLeftOut(leftOut, "entries"))
 }
 
 export function siblingsText(
@@ -121,10 +163,10 @@ export function siblingsText(
   if (digests.length === 0) {
     return ""
   }
-  return (
+  return escapeTags(
     "Related threads:\n" +
-    digests.map(digestLine).join("\n") +
-    moreLeftOut(leftOut, "threads")
+      digests.map(digestLine).join("\n") +
+      moreLeftOut(leftOut, "threads")
   )
 }
 
@@ -135,10 +177,10 @@ export function referencesText(
   if (cards.length === 0) {
     return ""
   }
-  return (
+  return escapeTags(
     "Objects the request names:\n" +
-    cards.map((c) => "- " + cardText(c).replaceAll("\n", "\n  ")).join("\n") +
-    moreLeftOut(leftOut, "objects")
+      cards.map((c) => "- " + cardText(c).replaceAll("\n", "\n  ")).join("\n") +
+      moreLeftOut(leftOut, "objects")
   )
 }
 
@@ -146,24 +188,25 @@ export function changesText(lines: readonly string[], leftOut: number): string {
   if (lines.length === 0) {
     return ""
   }
-  return (
+  return escapeTags(
     "What changed since you last looked:\n" +
-    lines.map((l) => "- " + l).join("\n") +
-    moreLeftOut(leftOut, "changes")
+      lines.map((l) => "- " + l).join("\n") +
+      moreLeftOut(leftOut, "changes")
   )
 }
 
 export function runInputSystem(input: RunInput): string {
-  return definitionText(input.layers.definition, input.left_out.definition)
+  return definitionSystem(input.layers.definition)
 }
 
 export function runInputPrompt(input: RunInput): string {
-  return input.layers.cause.message.body
+  return escapeTags(input.layers.cause.message.body)
 }
 
 export function runInputContext(input: RunInput): string {
   const { layers, left_out } = input
   return [
+    definitionText(layers.definition, left_out.definition),
     subjectText(layers.subject, left_out.subject),
     causeText(layers.cause, left_out.cause),
     referencesText(layers.references, left_out.references),
