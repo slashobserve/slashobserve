@@ -133,6 +133,7 @@ func factsOf(row Run, build buildState, by auth.Principal, mayStart, mayEdit boo
 	f.concluding = row.ConcludeRequestedAt.Valid
 	f.failure = FailureCode(row.FailureCode.String)
 	f.inChat = row.ChatID.Valid
+	f.system = row.RunOrigin == runOriginSystem
 	return f
 }
 

@@ -16,6 +16,9 @@ var phases = sync.OnceValue(func() map[string]string {
 	for _, t := range New(Deps{LedgerTool: true}).List() {
 		table[t.Name] = phaseOf(t)
 	}
+	for _, row := range renamedTools {
+		table[row.old] = table[row.current]
+	}
 	return table
 })
 

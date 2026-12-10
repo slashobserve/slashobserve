@@ -44,7 +44,7 @@ WITH named AS (
     'Connected agent')::text AS base
 )
 INSERT INTO agents (name, owner_kind, cost_cap_usd, grant_id, service_account_id)
-SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
+SELECT CASE WHEN NOT @suffixed::boolean AND NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
     ELSE left(n.base, 100) || ' (' || left(CAST(@id::uuid AS text), 8) || ')' END,
   'user', 1,
   CASE WHEN @kind::text = 'grant' THEN @id::uuid END,
@@ -214,12 +214,6 @@ WITH done AS (
     finished_at = clock_timestamp()
   WHERE r.id = @id AND r.state = ANY(@from_states::text[]) AND r.claim_epoch = @claim_epoch
   RETURNING r.id
-), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT d.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = d.id), 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
-  FROM done d
-  JOIN LATERAL (SELECT x.dashboard_id, x.version FROM dashboard_versions x WHERE x.run_id = d.id ORDER BY x.version DESC LIMIT 1) v ON true
-  WHERE NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = d.id AND o.kind = 'version' AND o.ref_id = v.dashboard_id AND o.ref_version = v.version)
 )
 SELECT id FROM done;
 
@@ -345,7 +339,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -384,7 +378,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -406,7 +400,7 @@ LIMIT @row_limit;
 -- name: CountRunsBy :one
 SELECT count(*) AS total
 FROM run_rows r
-WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -425,7 +419,7 @@ WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requeste
 -- name: CountRunsAll :one
 SELECT count(*) AS total, count(DISTINCT (r.requested_by_kind, r.requested_by_id)) AS people
 FROM run_rows r
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -621,7 +615,7 @@ SELECT (
 -- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= @since
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= @since AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread');
 
 -- name: ListSavedAgentRuns :many
@@ -636,7 +630,7 @@ WHERE id = @id AND session IS NOT NULL AND (session ->> 'attempt')::integer = @a
 
 -- name: StoreRunSession :execrows
 UPDATE runs SET session = @state::jsonb || jsonb_build_object('attempt', @attempt::integer)
-WHERE id = @id AND attempt = @attempt::integer;
+WHERE id = @id AND attempt = @attempt::integer AND claim_epoch = @claim_epoch::integer;
 
 -- name: GetRunSessionSettled :one
 SELECT coalesce(session -> 'settled' ->> 'kind', '')::text AS kind

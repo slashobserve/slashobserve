@@ -172,7 +172,7 @@ func (r *Run) withSavedAgent(agent *revisions.AgentScope) error {
 	if err != nil {
 		return err
 	}
-	r.SavedAgent, r.Tools, r.Folders = agent.ID, agent.Tools, folders
+	r.SavedAgent, r.Tools, r.Folders = agent.ID, currentNames(agent.Tools), folders
 	return nil
 }
 

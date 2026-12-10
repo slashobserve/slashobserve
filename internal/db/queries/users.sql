@@ -9,7 +9,7 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
 FROM workspace_members m
-JOIN users u ON u.id = m.user_id
+JOIN users u ON u.id = m.user_id AND m.state = 'active'
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY(@folders::uuid[])
@@ -28,7 +28,7 @@ ORDER BY u.created_at DESC, u.id DESC
 LIMIT @row_limit OFFSET @row_offset;
 
 -- name: CountUsers :one
-SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: GetPerson :one
@@ -42,7 +42,7 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
 FROM workspace_members m
-JOIN users u ON u.id = m.user_id
+JOIN users u ON u.id = m.user_id AND m.state = 'active'
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY(@folders::uuid[])
@@ -68,14 +68,14 @@ SELECT first_user FROM users WHERE id = @id;
 
 -- name: ListUsersForRoles :many
 SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, m.role, m.role_source, m.role_group, u.first_user
-FROM workspace_members m JOIN users u ON u.id = m.user_id
+FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 ORDER BY u.created_at, u.id;
 
 -- name: GetUserForSettle :one
 SELECT u.id, u.email, u.name, coalesce(m.role, '')::text AS role, m.manual_role
 FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = @id
 FOR UPDATE OF u;
 
@@ -96,7 +96,7 @@ WHERE u.id = @id AND m.user_id = u.id AND m.workspace_id = '00000000-0000-0000-0
 
 -- name: GetUserPrincipal :one
 SELECT u.id, u.email, u.name, m.role, u.install_admin_source, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
-FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = @id AND u.deactivated_at IS NULL;
 
 -- name: SetManualRole :exec
@@ -104,15 +104,15 @@ UPDATE workspace_members SET manual_role = sqlc.narg('manual_role'), manual_role
 WHERE user_id = @id AND workspace_id = current_setting('slashobserve.workspace_id')::uuid;
 
 -- name: LockAdmins :many
-SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL
 FOR UPDATE OF m;
 
 -- name: LockAdminsBeside :many
-SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.role = 'admin' AND u.deactivated_at IS NULL
   AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id
-    WHERE t.user_id = @user_id AND t.role = 'admin' AND w.state <> 'deleting')
+    WHERE t.user_id = @user_id AND t.state = 'active' AND t.role = 'admin' AND w.state <> 'deleting')
 ORDER BY m.workspace_id, m.user_id
 FOR UPDATE OF m;
 
@@ -121,7 +121,7 @@ SELECT id FROM users WHERE install_admin_source IS NOT NULL AND deactivated_at I
 
 -- name: GetMemberForDeactivation :one
 SELECT u.id, u.name, u.deactivated_at FROM users u
-WHERE u.id = @id AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = @workspace_id::uuid)
+WHERE u.id = @id AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.state = 'active' AND m.workspace_id = @workspace_id::uuid)
 FOR UPDATE;
 
 -- name: GetUserForDeactivation :one
@@ -132,7 +132,7 @@ SELECT name, deactivated_at FROM users WHERE id = @id;
 
 -- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
-FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = @id FOR UPDATE OF u, m;
 
 -- name: DeactivateUser :exec

@@ -459,8 +459,7 @@ func TestAnImportIsTheOneTolerantFirstSaveAndItsOriginalIsNeverReturned(t *testi
 	if got := unverifiedOf(ver.Unverified); !reflect.DeepEqual(got, []string{"p2 imported"}) {
 		t.Errorf("import unverified = %v", got)
 	}
-	e.d.Exec(t, `INSERT INTO imports (workspace_id, dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report, title, created_by_kind, created_by_id, created_by_name)
-VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'grafana', 1, convert_to($2, 'UTF8'), '{}', '{}', '[]', '{}', 'Imported', 'user', $3, 'Ed')`, dash.ID, original, ed.ID)
+	e.d.Exec(t, `UPDATE dashboards SET import = jsonb_build_object('version', 1, 'source', 'grafana', 'importer_version', 1) WHERE id = $1`, dash.ID)
 
 	path := "/" + dash.ID
 	kept := decode[versionSavedJSON](t, e.do("Ed", "POST", path+"/versions", saveBody(board("Imported, renamed", "up", "fail"), 1, "")), http.StatusCreated)
@@ -757,15 +756,22 @@ type proposals struct {
 
 func (p *proposals) propose(ctx context.Context, by auth.Principal, in ProposeInput) (ProposalRef, error) {
 	p.got = append(p.got, in)
-	id := p.e.scalar(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name, run_id, awaits) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4, $5, $6) RETURNING id::text`, in.DashboardID, in.Spec.Title, by.ID, by.Name, in.RequestID, string(cmpAwaits(in.Awaits)))
+	var id string
 	err := p.e.d.InTx(ctx, func(q *dbsqlc.Queries) error {
+		row, err := q.InsertProposal(ctx, dbsqlc.InsertProposalParams{
+			DashboardID: in.DashboardID, Title: in.Spec.Title, AuthorKind: "user", AuthorID: uid(p.e.t, by.ID), AuthorName: by.Name,
+			RunID: in.RequestID, Awaits: string(cmpAwaits(in.Awaits)),
+		})
+		if err != nil {
+			return err
+		}
+		id = row.ID.String()
 		if in.InTx != nil {
 			return in.InTx(q)
 		}
 		return nil
 	})
 	if err != nil {
-		p.e.d.Exec(p.e.t, `DELETE FROM proposals WHERE id = $1`, id)
 		return ProposalRef{}, err
 	}
 	return ProposalRef{ID: id, Revision: 1, Opened: true, Awaits: in.Awaits}, nil

@@ -153,7 +153,20 @@ func TestEveryOperationReachesMCPAndTheCLI(t *testing.T) {
 	}
 }
 
-var notTools = map[string]string{"run_refusal": "a field of create_comment's result"}
+var notTools = map[string]string{"run_refusal": "a field of open_thread's result"}
+
+func TestARenamedToolIsNeverASurfaceNameTheGuideOrAnOperationMayUse(t *testing.T) {
+	t.Parallel()
+	served, guide := mcpTools(), skill.Body()
+	for _, alias := range tools.New(tools.Deps{LedgerTool: true}).Renamed() {
+		if _, named := served[alias.Name]; named {
+			t.Errorf("%s is a current tool name", alias.Name)
+		}
+		if strings.Contains(guide, alias.Name) {
+			t.Errorf("the guide names %s, an old name", alias.Name)
+		}
+	}
+}
 
 func TestTheObserveGuideNamesOnlyToolsAndCommandsThatExist(t *testing.T) {
 	t.Parallel()

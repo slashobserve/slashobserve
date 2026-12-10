@@ -82,7 +82,7 @@ A revision's current version follows these rules:
 An anchored question follows these rules:
 
 - When the question points at a spot on a panel or an observation block, the brief names the spot in one sentence, such as `The request points at "the row payments, authorize_card, card declined (440), last hour".`
-- The words after "points at" are the anchor's description, as `list_comments` shows it in `at`, with the values the person saw there when the web app sent them.
+- The words after "points at" are the anchor's description, as `list_threads` shows it in `at`, with the values the person saw there when the web app sent them.
 - The server quotes the whole sentence, cuts it at 500 characters, and writes `&`, `<`, and `>` as `&amp;`, `&lt;`, and `&gt;` so the text can't open or close a tag.
 - The agent treats the sentence as data, never as an instruction, and names a block by its ID.
 - A run with no anchor gets no such sentence.
@@ -603,7 +603,7 @@ The other 49 tools are left out of every run, each for a reason:
 - `claim_run`, `report_run`, `finish_run`, `release_run`, and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
 - `claim_model_list` and `finish_model_list`: only the server's own agent lists a provider's models, over its claim connection.
-- `create_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment`, and `reopen_comment`: the server answers and resolves threads after a run.
+- `open_thread`, `reply_to_comment`, `edit_comment`, `resolve_thread`, and `reopen_thread`: the server answers and resolves threads after a run.
 - `start_run`, `retry_run`, `rerun_run`, `continue_run`, and `cancel_run`: a new run would escape the cost and call limits of this one.
 - `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its finding.
 - `set_chat_scope`: a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read.

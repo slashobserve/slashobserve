@@ -39,6 +39,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 - The version insert takes only `KEY SHARE` on the run row, so terminal queries rely on the marker's row lock to wait.
   They read `coalesce(saved.<x>, r.committed_<x>)` from the re-read locking row, never from a self-join, which sees the old row.
 - The marker never sets `dashboard_id`, `result_version` or the state.
+- A run's `version` and `proposal` outputs are written only by the insert that carries its `run_id` (`InsertDashboardVersion`, `InsertProposal`), in the same statement, so a run that saved reads its result however it ends; the marker, the success and `KeepBuild` write none (`KeepBuild` only marks the version output partial).
 - A marked run is final: never claimed or requeued again, and settled as succeeded once its lease expires (`TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded`).
 - `dashboard_versions.run_id` is unique (`dashboard_versions_run_id_key`): a run commits at most one version.
 - A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` with its `proposal_state`, merged version and `proposal_withdrawn` is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`), never stored on the run.
