@@ -13,9 +13,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -347,7 +347,7 @@ func (r *Registry) checkPanel(ctx context.Context, principal auth.Principal, pan
 		res, _ := observationRefusal(ctx, err)
 		return res, false, nil
 	}
-	_, res, ok, err := r.evidenceDashboardWith(ctx, principal, findings.SaveInput{Title: panelCheckTitle, From: from, To: to}, []json.RawMessage{panel}, variables, true, Now(ctx))
+	_, res, ok, err := r.evidenceDashboardWith(ctx, principal, answers.SaveInput{Title: panelCheckTitle, From: from, To: to}, []json.RawMessage{panel}, variables, true, Now(ctx))
 	return res, ok, err
 }
 

@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"context"
@@ -65,14 +65,14 @@ func (s *Service) NameDatasourcesWith(names DatasourceNames) {
 	s.names = names
 }
 
-func (s *Service) readableNames(ctx context.Context, by auth.Principal, found ...Finding) map[string]string {
-	if s.names == nil || !slices.ContainsFunc(found, func(f Finding) bool { return len(f.Coverage.datasources()) > 0 }) {
+func (s *Service) readableNames(ctx context.Context, by auth.Principal, found ...Answer) map[string]string {
+	if s.names == nil || !slices.ContainsFunc(found, func(f Answer) bool { return len(f.Coverage.datasources()) > 0 }) {
 		return nil
 	}
 	return s.names(ctx, by)
 }
 
-func (s *Service) named(ctx context.Context, by auth.Principal, f Finding) Finding {
+func (s *Service) named(ctx context.Context, by auth.Principal, f Answer) Answer {
 	f.Coverage = f.Coverage.WithNames(s.readableNames(ctx, by, f))
 	return f
 }
@@ -97,19 +97,19 @@ type SaveInput struct {
 	ClaimEpoch      int
 }
 
-func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (Finding, bool, error) {
+func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (Answer, bool, error) {
 	if in.DashboardID.Valid && in.FolderID.Valid {
-		return Finding{}, false, ErrPlacement
+		return Answer{}, false, ErrPlacement
 	}
 	if in.DashboardID.Valid && in.AskDashboardID.Valid {
-		return Finding{}, false, ErrAskPlacement
+		return Answer{}, false, ErrAskPlacement
 	}
 	for _, id := range []pgtype.UUID{in.DashboardID, in.AskDashboardID} {
 		if !id.Valid {
 			continue
 		}
 		if err := s.viewable(ctx, by, id); err != nil {
-			return Finding{}, false, err
+			return Answer{}, false, err
 		}
 	}
 	if in.Evidence == nil {
@@ -124,7 +124,7 @@ func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (Fi
 	}
 	chatOnly, err := s.answersWithoutObservation(ctx, in.AgentRequestID)
 	if err != nil {
-		return Finding{}, false, err
+		return Answer{}, false, err
 	}
 	if chatOnly {
 		conclude = func(*dbsqlc.Queries) (pgtype.UUID, bool, error) { return pgtype.UUID{}, false, nil }
@@ -164,32 +164,32 @@ const (
 	SaveUnchanged SaveOutcome = "unchanged"
 )
 
-func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (Finding, SaveOutcome, error) {
+func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (Answer, SaveOutcome, error) {
 	f, found, err := s.store.forRequest(ctx, requestID)
 	if err == nil && !found {
 		err = ErrNotFound
 	}
 	if err != nil {
-		return Finding{}, "", err
+		return Answer{}, "", err
 	}
 	id, err := db.ParseUUID(f.ID)
 	if err != nil {
-		return Finding{}, "", err
+		return Answer{}, "", err
 	}
 	if _, _, err := s.place(ctx, by, f); err != nil {
-		return Finding{}, "", err
+		return Answer{}, "", err
 	}
 	if !isRequester(by, f) {
 		if f.Saved() {
 			f, err = s.Get(ctx, by, id)
 			return f, SaveUnchanged, err
 		}
-		return Finding{}, "", ErrRequesterOnly
+		return Answer{}, "", ErrRequesterOnly
 	}
 	conclusion := Conclusion{RunID: requestID, Title: f.Title, Markdown: f.Markdown, Evidence: f.Evidence, From: f.From, To: f.To, Windows: f.Windows, Causes: f.Structured.Causes}
 	if f.DashboardID != "" {
 		if conclusion.DashboardID, err = db.ParseUUID(f.DashboardID); err != nil {
-			return Finding{}, "", err
+			return Answer{}, "", err
 		}
 	}
 	outcome, err := s.store.keepInObservation(ctx, id, func(q *dbsqlc.Queries) (pgtype.UUID, bool, error) {
@@ -205,7 +205,7 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 		return s.observations.WriteConclusion(ctx, q, by, conclusion)
 	})
 	if err != nil {
-		return Finding{}, "", err
+		return Answer{}, "", err
 	}
 	f, err = s.Get(ctx, by, id)
 	return f, outcome, err
@@ -262,14 +262,14 @@ func (s *Service) HideFrom(ctx context.Context, q *dbsqlc.Queries, requestID, ob
 	return nil
 }
 
-func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Finding, error) {
+func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error) {
 	f, err := s.store.get(ctx, id)
 	if err != nil {
-		return Finding{}, err
+		return Answer{}, err
 	}
 	f, folder, abilities, err := s.readPlace(ctx, by, f)
 	if err != nil {
-		return Finding{}, err
+		return Answer{}, err
 	}
 	if f.Saved() {
 		f.Folder = &folder
@@ -278,7 +278,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (F
 	return s.resolved(ctx, by, f)
 }
 
-func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (Finding, error) {
+func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error) {
 	f, err := s.Get(ctx, by, id)
 	if errors.Is(err, ErrNotFound) {
 		s.recordRefusedRead(ctx, id)
@@ -288,7 +288,7 @@ func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	}
 	run, err := db.ParseUUID(f.AgentRequestID)
 	if err != nil {
-		return Finding{}, fmt.Errorf("answer run id: %w", err)
+		return Answer{}, fmt.Errorf("answer run id: %w", err)
 	}
 	s.answerReads(ctx, run)
 	return f, nil
@@ -307,43 +307,43 @@ func (s *Service) recordRefusedRead(ctx context.Context, id pgtype.UUID) {
 	}
 }
 
-func (s *Service) ForRequest(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (Finding, bool, error) {
+func (s *Service) ForRequest(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (Answer, bool, error) {
 	f, found, err := s.store.forRequest(ctx, requestID)
 	if err != nil || !found {
-		return Finding{}, false, err
+		return Answer{}, false, err
 	}
 	f, _, _, err = s.readPlace(ctx, by, f)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return Finding{}, false, nil
+		return Answer{}, false, nil
 	case err != nil:
-		return Finding{}, false, err
+		return Answer{}, false, err
 	}
 	f, err = s.resolved(ctx, by, f)
 	return f, err == nil, err
 }
 
-func (s *Service) resolved(ctx context.Context, by auth.Principal, f Finding) (Finding, error) {
+func (s *Service) resolved(ctx context.Context, by auth.Principal, f Answer) (Answer, error) {
 	f, err := s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
 	if err != nil {
-		return Finding{}, err
+		return Answer{}, err
 	}
 	return s.existingIfViewable(ctx, by, f), nil
 }
 
-func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Finding) (Finding, error) {
+func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Answer) (Answer, error) {
 	if f.AskOnID == "" {
 		return f, nil
 	}
 	id, err := db.ParseUUID(f.AskOnID)
 	if err != nil {
-		return Finding{}, err
+		return Answer{}, err
 	}
 	switch err := s.viewable(ctx, by, id); {
 	case errors.Is(err, ErrNotFound):
 		f.AskOnID, f.AskOnTitle = "", ""
 	case err != nil:
-		return Finding{}, err
+		return Answer{}, err
 	}
 	return f, nil
 }
@@ -361,7 +361,7 @@ type ListFilter struct {
 	FolderID    pgtype.UUID
 }
 
-func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Finding, string, error) {
+func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Answer, string, error) {
 	if filter.DashboardID.Valid && filter.FolderID.Valid {
 		return nil, "", ErrPlacement
 	}
@@ -389,7 +389,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 	return rows, next, nil
 }
 
-func (s *Service) listRows(ctx context.Context, by auth.Principal, filter ListFilter, visible []pgtype.UUID, after *httpapi.TimeCursor, limit int) ([]Finding, error) {
+func (s *Service) listRows(ctx context.Context, by auth.Principal, filter ListFilter, visible []pgtype.UUID, after *httpapi.TimeCursor, limit int) ([]Answer, error) {
 	switch {
 	case filter.DashboardID.Valid:
 		if err := s.viewable(ctx, by, filter.DashboardID); err != nil {
@@ -448,22 +448,22 @@ func (s *Service) SaveAsDashboard(ctx context.Context, by auth.Principal, id pgt
 	return made, version, nil
 }
 
-func runOf(f Finding) (pgtype.UUID, error) {
+func runOf(f Answer) (pgtype.UUID, error) {
 	if f.AgentRequestID == "" {
 		return pgtype.UUID{}, nil
 	}
 	return db.ParseUUID(f.AgentRequestID)
 }
 
-func (f Finding) SavableBy(by auth.Principal) bool {
+func (f Answer) SavableBy(by auth.Principal) bool {
 	return !f.Saved() && !f.observationHidden && isRequester(by, f)
 }
 
-func isRequester(by auth.Principal, f Finding) bool {
+func isRequester(by auth.Principal, f Answer) bool {
 	return string(by.Kind) == f.RequestedBy.Kind && by.ID == f.RequestedBy.ID
 }
 
-func (s *Service) place(ctx context.Context, by auth.Principal, f Finding) (folders.Folder, folders.Abilities, error) {
+func (s *Service) place(ctx context.Context, by auth.Principal, f Answer) (folders.Folder, folders.Abilities, error) {
 	if !f.Saved() {
 		if err := s.readableUnsaved(ctx, by, f); err != nil {
 			return folders.Folder{}, folders.Abilities{}, err
@@ -477,7 +477,7 @@ func (s *Service) place(ctx context.Context, by auth.Principal, f Finding) (fold
 	return s.observations.Placement(ctx, by, observationID)
 }
 
-func (s *Service) readPlace(ctx context.Context, by auth.Principal, f Finding) (Finding, folders.Folder, folders.Abilities, error) {
+func (s *Service) readPlace(ctx context.Context, by auth.Principal, f Answer) (Answer, folders.Folder, folders.Abilities, error) {
 	folder, abilities, err := s.place(ctx, by, f)
 	if errors.Is(err, ErrNotFound) && f.Saved() && s.readableInThread(ctx, by, f) == nil {
 		f.ObservationID, f.FolderID, f.observationHidden = "", "", true
@@ -486,7 +486,7 @@ func (s *Service) readPlace(ctx context.Context, by auth.Principal, f Finding) (
 	return f, folder, abilities, err
 }
 
-func (s *Service) readableUnsaved(ctx context.Context, by auth.Principal, f Finding) error {
+func (s *Service) readableUnsaved(ctx context.Context, by auth.Principal, f Answer) error {
 	if !isRequester(by, f) && !by.Role.AtLeast(auth.RoleAdmin) {
 		return s.readableInThread(ctx, by, f)
 	}
@@ -500,7 +500,7 @@ func (s *Service) readableUnsaved(ctx context.Context, by auth.Principal, f Find
 	return s.viewable(ctx, by, dashboardID)
 }
 
-func (s *Service) readableInThread(ctx context.Context, by auth.Principal, f Finding) error {
+func (s *Service) readableInThread(ctx context.Context, by auth.Principal, f Answer) error {
 	if !f.SharedIn.Valid || s.threads == nil {
 		return ErrNotFound
 	}

@@ -15,9 +15,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/origin"
@@ -190,7 +190,7 @@ func wrapBlock(parent dbsqlc.Observation, block dbsqlc.ObservationBlock) (*spec.
 func wrapBody(parent dbsqlc.Observation, body PanelBody) (*spec.Dashboard, time.Time, time.Time, error) {
 	from, to := blockRange(body, timePtr(parent.TimeFrom), timePtr(parent.TimeTo), time.Now().UTC())
 	from, to = from.Truncate(storedPrecision), to.Truncate(storedPrecision)
-	d, err := findings.EvidenceSpecWith(parent.Title, from, to, []json.RawMessage{body.Panel}, body.Variables)
+	d, err := answers.EvidenceSpecWith(parent.Title, from, to, []json.RawMessage{body.Panel}, body.Variables)
 	if err != nil {
 		return nil, time.Time{}, time.Time{}, fmt.Errorf("wrap panel block: %w", err)
 	}

@@ -34,6 +34,7 @@ type workingRunJSON struct {
 	Intent        string           `json:"intent"`
 	Investigation bool             `json:"investigation"`
 	State         string           `json:"state"`
+	Origin        string           `json:"origin"`
 	CreatedAt     string           `json:"created_at"`
 	StartedAt     *string          `json:"started_at"`
 	Mine          bool             `json:"mine"`
@@ -129,6 +130,7 @@ func newWorkingRunJSON(row dbsqlc.ListWorkingRunsRow, callerKind auth.PrincipalK
 		Intent:        row.Intent,
 		Investigation: row.Investigation,
 		State:         row.State,
+		Origin:        row.RunOrigin,
 		CreatedAt:     httpapi.FormatTime(row.CreatedAt.Time),
 		StartedAt:     optionalTime(row.StartedAt),
 		Mine:          mine,

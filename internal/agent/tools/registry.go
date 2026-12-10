@@ -23,11 +23,11 @@ import (
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/health"
@@ -185,7 +185,7 @@ type Deps struct {
 	Proposals      *proposals.Service
 	Imports        *imports.Service
 	Folders        *folders.Access
-	Findings       *findings.Service
+	Findings       *answers.Service
 	Observations   *observations.Service
 	SavedSearches  *savedsearches.Service
 	SavedAgents    *studio.Service
@@ -674,7 +674,7 @@ var runEnding = []error{
 	context.Canceled,
 	context.DeadlineExceeded,
 	dashboards.ErrBuildLost,
-	findings.ErrRunLost,
+	answers.ErrRunLost,
 	ErrPanicked,
 	ErrInvariant,
 	errInvalidRun,
