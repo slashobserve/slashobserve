@@ -82,7 +82,7 @@ func TestARunOfASavedAgentKeepsItsFindingInTheAgentsObservation(t *testing.T) {
 	}
 
 	finding := map[string]any{"title": "Checkout errors", "markdown": "Checkout returns 500s.", "evidence": []any{rawJSON(upPanel)}, "from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"}
-	w.okIn(w.editor, run, "save_finding", finding)
+	w.okIn(w.editor, run, "save_answer", finding)
 	if n := w.count(`SELECT count(*) FROM observations WHERE id = $1`, created.str("observation_id")); n != 1 {
 		t.Fatalf("observation count %d", n)
 	}

@@ -460,8 +460,8 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 
 - The hypothesis ledger: with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, an investigate run has `note_hypotheses`, which a connected agent gets only in an investigate run with a run token, never outside a run; the run stores the ledger it was last given.
 - Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
-- The finding: in a run of SlashObserve's own agent, `save_finding` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
-  In a run that builds a new dashboard or creates an observation, `save_finding` also takes `existing`, up to 5 `{kind, id}` items that the run's `find_existing` listed; an item it did not list is refused with `invalid_request`, and the answer returns each one as it is now to readers who can view it.
+- The finding: in a run of SlashObserve's own agent, `save_answer` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
+  In a run that builds a new dashboard or creates an observation, `save_answer` also takes `existing`, up to 5 `{kind, id}` items that the run's `find_existing` listed; an item it did not list is refused with `invalid_request`, and the answer returns each one as it is now to readers who can view it.
   Both kinds of agent can send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
   Both can send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
 - Task types: SlashObserve's own agent sorts an investigation into a [task type](../concepts/investigate.md#task-types) and sends it once as `report_run`'s `task`; the run then lists only that type's tools, and a call to another tool answers `unknown_tool` with a line naming the run's tools; `list_more_tools`, offered only in such a run, offers every investigation tool for the rest of the run, so list the tools again after it.
@@ -765,7 +765,7 @@ A save from a Commenter becomes a [proposal](../concepts/proposals.md).
 
 ### Old tool names
 
-A tool renamed in v0.1.8 still answers to its v0.1.7 name until v0.1.9, with the same arguments and the same result.
+A tool renamed in v0.1.8 still answers to its v0.1.7 name until v0.1.9, with the same arguments and the same result, except `save_finding`, which answers with `finding_id` where `save_answer` answers with `answer_id`; both carry the run id.
 `tools/list` shows the old name with a description that starts "Deprecated" and names the new tool, and the audit log records the name the client called.
 Run sessions never list an old name, and the roles table above lists only the current names; an old name needs the same role as its new one.
 
@@ -775,6 +775,7 @@ Run sessions never list an old name, and the roles table above lists only the cu
 | `list_comments` | `list_threads` |
 | `reopen_comment` | `reopen_thread` |
 | `resolve_comment` | `resolve_thread` |
+| `save_finding` | `save_answer` |
 
 ### Errors
 
@@ -1874,7 +1875,7 @@ Reads one run of the built-in agent by the id of a `run.*` event from `list_acti
   It stays set after the answer is saved into another observation.
   It is null when the run is `redacted` or when you cannot open that observation.
 - The run's `investigation` field says whether it is an investigation.
-- The run's `finding` also carries the structured fields `causes`, `root_cause`, `onset`, `impact`, `confidence`, `ruled_out`, `next_steps` and `no_incident`, which the agent's `save_finding` sets; see [Investigate](investigate.md#structured-fields).
+- The run's `finding` also carries the structured fields `causes`, `root_cause`, `onset`, `impact`, `confidence`, `ruled_out`, `next_steps` and `no_incident`, which the agent's `save_answer` sets; see [Investigate](investigate.md#structured-fields).
   It carries the answer's `claims`, one sentence each with the evidence panels that show it; see [Claims](investigate.md#claims).
 - `anchor` and `block_id` are the spot a run points at, shaped as `start_run` takes it.
   They are filled only for the person who asked the run, and are `null` for anyone else and for a run that points at nothing.

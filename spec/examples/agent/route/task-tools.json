@@ -82,7 +82,7 @@
     "request_comment_access",
     "resolve_observation",
     "sample_rows",
-    "save_finding",
+    "save_answer",
     "save_search",
     "search_audit_events",
     "search_workspace",
@@ -187,7 +187,7 @@
         "request_comment_access",
         "resolve_observation",
         "sample_rows",
-        "save_finding",
+        "save_answer",
         "save_search",
         "search_audit_events",
         "search_workspace",
@@ -292,7 +292,7 @@
         "request_comment_access",
         "resolve_observation",
         "sample_rows",
-        "save_finding",
+        "save_answer",
         "save_search",
         "search_audit_events",
         "search_workspace",
@@ -329,7 +329,7 @@
         "note_hypotheses",
         "query_instant",
         "query_range",
-        "save_finding"
+        "save_answer"
       ]
     },
     {
@@ -354,7 +354,7 @@
         "note_hypotheses",
         "query_instant",
         "query_range",
-        "save_finding"
+        "save_answer"
       ]
     },
     {
@@ -379,7 +379,7 @@
         "note_hypotheses",
         "query_range",
         "sample_rows",
-        "save_finding"
+        "save_answer"
       ]
     },
     {
@@ -406,7 +406,7 @@
         "note_hypotheses",
         "query_range",
         "sample_rows",
-        "save_finding"
+        "save_answer"
       ]
     },
     {
@@ -428,7 +428,7 @@
         "list_services",
         "logs_for_trace",
         "note_hypotheses",
-        "save_finding",
+        "save_answer",
         "trace_error_origins",
         "trace_slow_path",
         "trace_stats"
@@ -455,7 +455,7 @@
         "list_services",
         "logs_for_trace",
         "note_hypotheses",
-        "save_finding",
+        "save_answer",
         "trace_error_origins",
         "trace_slow_path",
         "trace_stats"
@@ -482,7 +482,7 @@
         "measure_window",
         "note_hypotheses",
         "query_range",
-        "save_finding",
+        "save_answer",
         "trace_error_origins",
         "trace_slow_path",
         "trace_stats"
@@ -511,7 +511,7 @@
         "measure_window",
         "note_hypotheses",
         "query_range",
-        "save_finding",
+        "save_answer",
         "trace_error_origins",
         "trace_slow_path",
         "trace_stats"
@@ -537,7 +537,7 @@
         "list_observations",
         "list_services",
         "note_hypotheses",
-        "save_finding",
+        "save_answer",
         "search_workspace"
       ]
     },
@@ -563,7 +563,7 @@
         "list_observations",
         "list_services",
         "note_hypotheses",
-        "save_finding",
+        "save_answer",
         "search_workspace"
       ]
     },
@@ -590,7 +590,7 @@
         "list_services",
         "note_hypotheses",
         "query_range",
-        "save_finding",
+        "save_answer",
         "search_workspace"
       ]
     },
@@ -617,7 +617,7 @@
         "list_services",
         "note_hypotheses",
         "query_range",
-        "save_finding",
+        "save_answer",
         "search_workspace"
       ]
     }

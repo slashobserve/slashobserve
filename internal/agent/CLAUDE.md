@@ -10,6 +10,7 @@
 - `TestSurfacesDifferOnlyByNamedVariants` fails on any other difference, on a placeholder no tool uses, and on a description of 2000 bytes or more, in every run shape.
 - A new tool left out of runs updates `leftOutOfRuns` (`runtools.go`, with its reason), `TestToolsLeftOutOfRuns` and the counts in `docs/concepts/agent.md` (`TestAgentDocsStateTheToolCountsOfTheRegistry`); `TestRunsOfferEveryToolNotLeftOut` fails on a tool neither offered in a run nor left out.
 - `docs/use/mcp.md` has one row per tool with its lowest role.
+- `renamedTools` keeps a v0.1.7 name answering until v0.1.9; a row's `out` turns the current result into the old name's v0.1.7 shape (`save_finding` answers `finding_id` where `save_answer` answers `answer_id`, both the run id).
 - A tool that can overwrite or discard saved work is listed in `destructiveTools` (`hints.go`, `TestEveryToolHintFollowsWhatItDoes`).
 - A rule that lives only in a schema description belongs in the authoring guide, because `prompts.Schema()` strips annotations.
 - A renamed tool is a row of `renamedTools` (`renamed.go`): `Registry.call` resolves the old name first, so every check, allowlist and run offer sees only the current name, `Registry.Renamed` lists the aliases for `/mcp` with a deprecation sentence, and `List()`, the counts and the roles table never hold one; `docs/use/mcp.md` has the old-name table (`TestTheMCPDocsListEveryOldNameWithItsReplacement`).
@@ -31,7 +32,7 @@
 
 ## Roles and write scope
 
-- A tool's `MinRole` is the lowest role the web app needs for the same work: Viewer for every tool except `save_finding` (Editor) and the audit reads and `run_dashboard_health` (Admin); `TestToolRoles` enforces it.
+- A tool's `MinRole` is the lowest role the web app needs for the same work: Viewer for every tool except `save_answer` (Editor) and the audit reads and `run_dashboard_health` (Admin); `TestToolRoles` enforces it.
 - `MinRole` is checked on every call, inside runs too except for `Answers` tools; the run transports hide tools above the requester's role.
 - Every offered write names its target in `writeTargets`, and `writeScopeViolation` refuses with `out_of_scope` a write outside the run's subject, its own creations, its committed build and its own chat's runs, or with an empty target id.
 - `personStateWrites` are offered only in a chat run, and a private ask writes nothing else; `Run.privateAsk` covers a private investigation (`Run.PrivateInvestigation`), which writes nothing shared either.
@@ -54,9 +55,9 @@
 
 ## Run-only fields
 
-- In a built-in run (`tools.Run.BuiltIn`) `save_finding` stores `unverified`, `reads_refused`, `unchecked` and each cause's `signals`, `score`, `band` and `queries` (`findingagent.go`); a connected agent's are ignored.
+- In a built-in run (`tools.Run.BuiltIn`) `save_answer` stores `unverified`, `reads_refused`, `unchecked` and each cause's `signals`, `score`, `band` and `queries` (`findingagent.go`); a connected agent's are ignored.
 - `checked` is worded per surface (`{checked_prop}`): the harness replaces the built-in agent's with the datasources its data reads returned from, and a connected agent lists its own; `not_checked` is the same on both, and the built-in agent's unfinished reads are added to it unless their datasource is in `checked`.
-- `save_finding` takes `claims` in every run on both surfaces; only each claim's `figures` is worded per surface (`{claim_figures_prop}`), because the harness fills the built-in agent's from the facts the claim cites.
+- `save_answer` takes `claims` in every run on both surfaces; only each claim's `figures` is worded per surface (`{claim_figures_prop}`), because the harness fills the built-in agent's from the facts the claim cites.
 - `note_hypotheses` (`ledger.go`) is registered only when the investigation loop is on (`TestTheLedgerToolIsRegisteredOnlyWhenTheLoopIsOn`).
 - `read_series` (`readseries.go`) is investigate-only: at most 50 series within 120 KiB.
 - `brief.Structured` marks a datasource `everyone` through `runsession.Service.everyoneReads`; those are the sources of the preflight sweep.

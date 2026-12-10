@@ -182,11 +182,11 @@ The run records the step "Could not check what already exists" with the reason, 
 
 A call sent with input that the server refuses leaves the refusal in place.
 The model-call limit that refuses further reads never refuses `find_existing`, so a run that spent its reads can still lift the refusal.
-Every call adds its matches to the ones that `save_finding` can name.
+Every call adds its matches to the ones that `save_answer` can name.
 The check that ran lifts the refusal, not what the check found: when a dashboard or observation that the check lists already covers the request, the run still ends with an answer that points to it.
 A request sent with `build_new` true, from the Build a new one anyway choice, skips the check, and its run records the step "Built without checking what already exists, as the requester chose".
 
-When a match covers the request, the run ends with `save_finding` naming up to 5 of the matches it listed in `existing`, and no new dashboard or observation.
+When a match covers the request, the run ends with `save_answer` naming up to 5 of the matches it listed in `existing`, and no new dashboard or observation.
 The answer shows each match as it is now, with its title, owner, folder, and when it last changed, and leaves out any match that the reader can't view.
 The rule holds only runs that build or create: a revision, an investigation, a Grafana import, and an MCP call outside a run aren't held to it.
 
@@ -256,7 +256,7 @@ The call before gets a note to save next.
 The limit differs for these cases:
 
 - A new message in a chat with no dashboard or observation, which might be a question, gets the investigation limit instead of 6 until its first panel is saved (12 calls unless `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` is set, with the note one call before).
-  The note and the refusal name the first panel for a dashboard request and `save_finding` otherwise.
+  The note and the refusal name the first panel for a dashboard request and `save_answer` otherwise.
   After its first accepted save, including an import, six calls apply to each panel.
 - A suggest run, which proposes one panel for the panel editor, gets 12 calls instead of 6, with the note at the 11th.
 - An investigation, which saves a finding, gets the calls of its [task type](investigate.md#task-types) by default, from 12 for `inventory` and `explain` to 30 for `incident` and an unsorted question, with the note one call before.
@@ -270,7 +270,7 @@ The agent handles an answer without a tool call in these cases:
 
 - If the model answers without a tool call while fewer panels than planned are built, the server drops the answer and shortens the conversation the same way as after a cut-off, with a note that the model gets once.
   The model's next answer without a tool call saves what the build holds.
-- If the model answers without a tool call in a new-dashboard or revision request that has saved nothing, the server tells the model once that it doesn't keep the text and to call `save_finding`, which keeps its answer in the chat, or save a panel.
+- If the model answers without a tool call in a new-dashboard or revision request that has saved nothing, the server tells the model once that it doesn't keep the text and to call `save_answer`, which keeps its answer in the chat, or save a panel.
   The model's next answer without a tool call ends the run with `no_tool_call`.
 - A run that made something, such as an observation, a block, or a folder, and then answers without a tool call gets the same message, and is told that its answer names and links what it made.
   This holds in investigations too, and in a new-dashboard request that made something but saved no panel.
@@ -328,7 +328,7 @@ The time zone follows these rules:
 
 - A request can name the person's time zone, as `time_zone` on `POST /api/v1/observe`, which the web app always sends.
 - The brief tells the model to write times in that zone with its label.
-- `save_finding` answers `wrong_time_zone` for a finding that labels times UTC without ever using that label.
+- `save_answer` answers `wrong_time_zone` for a finding that labels times UTC without ever using that label.
 - A retry or continue keeps the zone, and without a zone, times stay UTC.
 
 Reads that the server couldn't check follow these rules:
@@ -485,7 +485,7 @@ The agent answers a request on Home that asks to change a dashboard that already
 The agent works in these steps:
 
 1. The agent finds the dashboard with `list_dashboards` by the ID or exact title in the request.
-2. When exactly one dashboard matches, the agent passes that dashboard's ID as `ask_on_dashboard_id` on `save_finding`, and the server stores it only if the requester can view the dashboard.
+2. When exactly one dashboard matches, the agent passes that dashboard's ID as `ask_on_dashboard_id` on `save_answer`, and the server stores it only if the requester can view the dashboard.
 3. The finding then carries `ask_on`, the dashboard's `dashboard_id` and `title`, so the web app can start a revision there with the same prompt.
 4. When none or several dashboards match, the finding lists the candidates and carries no `ask_on`.
 
@@ -566,11 +566,11 @@ A proposal follows these rules:
 
 ### Tools in a run
 
-The server has 148 tools: MCP clients get 141, every one except `save_finding`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
+The server has 148 tools: MCP clients get 141, every one except `save_answer`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
 A run offers 95 of them in a new-dashboard or revision request, 96 in an investigation and 64 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
 With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 149 tools, MCP clients outside a run still get 141 and an investigation offers 97.
-Those are an Admin's counts: inside a run, each tool needs the same role as in MCP, except `save_finding`, and a run session doesn't list a tool above the requester's role.
+Those are an Admin's counts: inside a run, each tool needs the same role as in MCP, except `save_answer`, and a run session doesn't list a tool above the requester's role.
 The run offers tools by these rules:
 
 - Reads are offered in every run.

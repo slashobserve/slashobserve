@@ -68,7 +68,7 @@ export function stepRouted(task: Task): string {
   return `Routed the question to the ${taskName(task)} task type`
 }
 
-const saveFinding = "save_finding"
+const saveFinding = "save_answer"
 const noteHypotheses = "note_hypotheses"
 const maxStoredDigestBytes = 8 << 10
 const sweepReadTimeoutMs = defaultLimits.time

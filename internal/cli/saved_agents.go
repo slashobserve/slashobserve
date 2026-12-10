@@ -202,7 +202,7 @@ func listOrAll(list []string) string {
 
 func listOrNone(list []string) string {
 	if len(list) == 0 {
-		return "none besides save_finding, note_hypotheses and list_more_tools"
+		return "none besides save_answer, note_hypotheses and list_more_tools"
 	}
 	return text(strings.Join(list, ", "))
 }
@@ -218,7 +218,7 @@ func addAgentFlags(cmd *cobra.Command, f *savedAgentFlags, replacing bool) {
 	flags.StringVar(&f.instrFile, "instructions-file", "", "read the instructions from this file, or - for standard input")
 	flags.StringSliceVar(&f.datasources, "datasource", nil, verb+" datasource uids a run may read, comma separated or repeated; none for all the owner can read")
 	flags.StringSliceVar(&f.folders, "folder", nil, verb+" folder ids a run may read, comma separated or repeated")
-	flags.StringSliceVar(&f.tools, "tool", nil, verb+" tools a run may call besides save_finding, note_hypotheses and list_more_tools")
+	flags.StringSliceVar(&f.tools, "tool", nil, verb+" tools a run may call besides save_answer, note_hypotheses and list_more_tools")
 	flags.StringSliceVar(&f.tellUsers, "tell-user", nil, verb+" people ids the findings are for")
 	flags.StringSliceVar(&f.tellTeams, "tell-team", nil, verb+" team ids the findings are for")
 	flags.StringVar(&f.model, "model", "", "the model its runs use (observe models lists them); empty clears it on update")
@@ -307,7 +307,7 @@ func (a *app) agentsCreateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create --name <name> (--instructions <text> | --instructions-file <path>) [flags]",
 		Short: "Save an agent that you run by hand",
-		Long:  "create saves an agent owned by whoever signs in, which is the service account behind the key.\nIt makes the agent's one observation, named after the agent, where its findings land.\nWith no --datasource or --folder a run may read everything the owner can read, and a run may call only the tools given with --tool besides save_finding, note_hypotheses and list_more_tools.\nIt needs the Editor role.",
+		Long:  "create saves an agent owned by whoever signs in, which is the service account behind the key.\nIt makes the agent's one observation, named after the agent, where its findings land.\nWith no --datasource or --folder a run may read everything the owner can read, and a run may call only the tools given with --tool besides save_answer, note_hypotheses and list_more_tools.\nIt needs the Editor role.",
 		Example: "  observe agents create --name \"Checkout watcher\" --instructions \"Watch checkout for error spikes and report what changed\" --datasource loki --tool query_range --tool search_logs --budget 2\n" +
 			"  observe agents create --name Nightly --instructions-file instructions.md --model anthropic/claude-sonnet-5-5 --effort high\n" +
 			"  observe agents create --name Checkout --instructions-file instructions.md --triggers-file triggers.json",

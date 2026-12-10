@@ -53,7 +53,7 @@ func (s *stack) finish(worker string, c claimed, outcome, message string) map[st
 
 func (s *stack) answer(worker string, c claimed, finding map[string]any) {
 	s.t.Helper()
-	s.mustTool(c.token, "save_finding", finding)
+	s.mustTool(c.token, "save_answer", finding)
 	s.finish(worker, c, "succeeded", "")
 }
 

@@ -301,7 +301,7 @@ func TestTheMCPDocsListEveryToolWithItsLowestRole(t *testing.T) {
 func TestToolRoles(t *testing.T) {
 	t.Parallel()
 	exceptions := map[string]auth.Role{
-		"save_finding":           auth.RoleEditor,
+		"save_answer":            auth.RoleEditor,
 		"run_dashboard_health":   auth.RoleAdmin,
 		"aggregate_audit_events": auth.RoleAdmin,
 		"get_audit_event":        auth.RoleAdmin,

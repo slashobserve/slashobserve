@@ -70,6 +70,13 @@ func TestEveryRecordedMCPToolStillAnswersForSomeCredential(t *testing.T) {
 	built := w.claimBuiltIn(id(asked, "request", "id"))
 	record("a built-in run session", built.token)
 	w.answer(w.harness, built, map[string]any{"title": "Slow", "markdown": "Slow."})
+	again := w.claimBuiltIn(id(w.want(w.ada, "POST", "/observe", map[string]any{"prompt": "And the database?", "dashboard_id": dash}, 202), "request", "id"))
+	saved := w.mustTool(again.token, "save_finding", map[string]any{"title": "Slow", "markdown": "Slow."})
+	if saved["finding_id"] != again.runID || saved["answer_id"] != nil {
+		t.Errorf("save_finding answered %v, want finding_id %s", saved, again.runID)
+	}
+	w.finish(w.harness, again, "succeeded", "")
+	union = append(union, "save_finding")
 	grantID, grant := w.oauthToken(w.ada, "Cursor")
 	w.want(w.ada, "POST", "/threads", map[string]any{"target": "dashboard:" + dash, "version": 1, "body": "@[Cursor](grant:" + grantID + ") check the payment errors"}, 201)
 	record("an external run session", w.claimAs(grant, "").token)
