@@ -199,7 +199,12 @@ func (f runFacts) rerunnable() bool {
 	return f.inChat && (f.source == SourceObserve || f.source == SourceInvestigate)
 }
 
+var startsAnotherRun = []Action{ActionContinue, ActionResume, ActionRetry, ActionRerun}
+
 func (f runFacts) refuses(a Action) bool {
+	if f.system && slices.Contains(startsAnotherRun, a) {
+		return true
+	}
 	hasBuild := f.buildPanels >= 1 && !f.buildSaved
 	switch a {
 	case ActionCancel:
@@ -211,13 +216,13 @@ func (f runFacts) refuses(a Action) bool {
 	case ActionKeepBuild:
 		return !hasBuild || !f.mayEdit || f.stale
 	case ActionContinue:
-		return f.system || !f.continuable(hasBuild)
+		return !f.continuable(hasBuild)
 	case ActionResume:
-		return f.system || !f.resumable(hasBuild)
+		return !f.resumable(hasBuild)
 	case ActionRetry:
-		return f.system || f.asOfBarred || !f.retryable()
+		return f.asOfBarred || !f.retryable()
 	case ActionRerun:
-		return f.system || !f.rerunnable()
+		return !f.rerunnable()
 	}
 	return false
 }
