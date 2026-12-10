@@ -128,6 +128,15 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("threads") + `, 'Seed', 'user', ` + person + `, 'Seed')`},
 	{"thread_mentions", `INSERT INTO thread_mentions (workspace_id, message_id, name, user_id) VALUES (` + ws + `, ` + its("thread_messages") + `, 'Seed', ` + person + `)`},
 	{"thread_reads", `INSERT INTO thread_reads (workspace_id, user_id, thread_id, read_at) VALUES (` + ws + `, ` + person + `, ` + its("threads") + `, now())`},
+	{"conversations", `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES (` + ws + `, 'home', 'private', 'person', ` + person + `)`},
+	{"messages", `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body)
+		VALUES (` + ws + `, ` + its("conversations") + `, 'user', ` + person + `, 'Seed', 'Seed')`},
+	{"runs", `INSERT INTO runs (workspace_id, conversation_id, message_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES (` + ws + `, ` + its("conversations") + `, ` + its("messages") + `, 'ask', 'ask', 'user', ` + person + `, 'Seed', 'person')`},
+	{"run_events", `INSERT INTO run_events (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'step')`},
+	{"run_outputs", `INSERT INTO run_outputs (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'answer')`},
+	{"message_reactions", `INSERT INTO message_reactions (workspace_id, message_id, actor_kind, actor_id, actor_name, emoji)
+		VALUES (` + ws + `, ` + its("messages") + `, 'person', ` + person + `, 'Seed', 'seed')`},
 	{"webhooks", `INSERT INTO webhooks (workspace_id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq)
 		VALUES (` + ws + `, 'Seed', 'https://hooks.seed.test', '\x01', ARRAY['dashboard.created'], 'user', ` + person + `, '1'::xid8, 0)`},
 	{"webhook_deliveries", `INSERT INTO webhook_deliveries (workspace_id, webhook_id, delivery_id, event_type, duration_ms, outcome)
