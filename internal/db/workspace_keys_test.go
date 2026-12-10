@@ -41,9 +41,9 @@ func TestAChildRowCannotNameAnotherWorkspacesParent(t *testing.T) {
 			own:    `UPDATE agent_requests SET committed_dashboard_id = (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $1), committed_version = (SELECT version FROM dashboard_versions WHERE workspace_id = $1) WHERE workspace_id = $1`,
 		},
 		{
-			name:   "a finding naming another workspace's run",
-			naming: `UPDATE findings SET agent_request_id = (SELECT id FROM runs WHERE workspace_id = $2) WHERE workspace_id = $1`,
-			own:    `UPDATE findings SET agent_request_id = (SELECT id FROM runs WHERE workspace_id = $1) WHERE workspace_id = $1`,
+			name:   "an observation naming another workspace's run",
+			naming: `UPDATE observations SET run_id = (SELECT id FROM runs WHERE workspace_id = $2) WHERE workspace_id = $1`,
+			own:    `UPDATE observations SET run_id = (SELECT id FROM runs WHERE workspace_id = $1) WHERE workspace_id = $1`,
 		},
 		{
 			name:   "an inbox item naming another workspace's activity",
