@@ -23,7 +23,16 @@ INSERT INTO agent_request_builds (agent_request_id, workspace_id, spec, summary,
 UPDATE agent_requests SET applies_finding_id = '9dfc678d-c835-4b85-a118-9de26a2a9794' WHERE id = 'a0000000-0000-4000-8000-000000000003';
 INSERT INTO agent_triggers (id, workspace_id, agent_id, kind, filter) VALUES ('7a000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000001', 'a515fd75-bedb-4d64-be28-9be0c511ad8d', 'schedule', '{}');
 INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, fired_at, outcome, reason, summary, dedupe_key, hop, run_id) VALUES
-    ('00000000-0000-0000-0000-000000000001', 'a515fd75-bedb-4d64-be28-9be0c511ad8d', '7a000000-0000-4000-8000-000000000001', 'schedule', '2025-03-10T09:59:00Z', 'woke', 'schedule', 'Every hour', 'seed', 0, 'a0000000-0000-4000-8000-000000000001')`
+    ('00000000-0000-0000-0000-000000000001', 'a515fd75-bedb-4d64-be28-9be0c511ad8d', '7a000000-0000-4000-8000-000000000001', 'schedule', '2025-03-10T09:59:00Z', 'woke', 'schedule', 'Every hour', 'seed', 0, 'a0000000-0000-4000-8000-000000000001');
+INSERT INTO proposals (id, workspace_id, dashboard_id, title, author_kind, author_id, author_name, origin, run_id, created_at, updated_at) VALUES
+    ('9b000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000001', '4ca0a321-6a8b-4123-a889-9b901b979994', 'Split the latency panel', 'user', 'e3c85218-b35f-43a4-9e67-ec2baf17d4c4', 'Ada', 'web', 'a0000000-0000-4000-8000-000000000003', '2026-12-09T23:00:00Z', '2026-12-09T23:00:00Z');
+INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
+    'id', 'a0000000-0000-4000-8000-000000000005', 'kind', 'build', 'intent', 'suggest', 'investigation', false, 'dashboard_id', '4ca0a321-6a8b-4123-a889-9b901b979994',
+    'panel_id', 'p1', 'base_version', 1, 'comment_id', NULL, 'thread_message_id', NULL, 'result_version', NULL, 'chat_id', NULL, 'retries_id', NULL, 'continues_id', NULL,
+    'client_id', NULL, 'observation_id', NULL, 'subject_observation_id', NULL, 'anchor', NULL, 'block_id', NULL, 'applies_finding_id', NULL, 'scope', NULL,
+    'context_from', NULL, 'context_to', NULL, 'pinned_at', NULL, 'archived_at', NULL, 'state', 'succeeded', 'status', 'succeeded', 'failure_code', NULL,
+    'result_kind', 'suggestion', 'suggestion', '{"panel": {"title": "Errors"}}'::jsonb, 'draft', '{"panel": {"title": "Err"}}'::jsonb))).*
+FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7'`
 )
 
 func TestEveryFindingIsAnAnswerOnARunAndEverySavedAgentRunAWake(t *testing.T) {
@@ -40,6 +49,13 @@ func TestEveryFindingIsAnAnswerOnARunAndEverySavedAgentRunAWake(t *testing.T) {
 		{"an apply names the run of the finding it applies", `SELECT applies_run_id::text FROM runs WHERE id = 'a0000000-0000-4000-8000-000000000003'`, "f0982172-2629-4738-97e6-43f58bb65cb7"},
 		{"evidence pins are placements of their run", `SELECT string_agg(o.run_id || ':' || o.ref_kind || ':' || o.ref_id || ':' || coalesce(o.ref_version::text, '-') || ':' || (o.body->>'evidence_id') || ':' || coalesce(o.body->>'block_id', '-') || ':' || (o.placed_by_id = 'e3c85218-b35f-43a4-9e67-ec2baf17d4c4')::text, ',' ORDER BY o.seq) FROM run_outputs o WHERE o.kind = 'placement'`, "eef1842d-12ca-41d9-b087-4c1d55c2b7e9:dashboard:4ca0a321-6a8b-4123-a889-9b901b979994:1:e1:-:true,eef1842d-12ca-41d9-b087-4c1d55c2b7e9:observation:041f7b9e-938e-4449-bf9e-f6461a346ba6:-:e2:3da6ea8a-193b-4fd5-b151-49678b09a0dc:true"},
 		{"a build draft is its run's draft output", `SELECT o.run_id || ':' || (o.body->>'summary') || ':' || (o.body->>'planned_panels') || ':' || (o.updated_at = b.updated_at)::text FROM run_outputs o JOIN agent_request_builds b ON b.agent_request_id = o.run_id WHERE o.kind = 'draft'`, "a0000000-0000-4000-8000-000000000002:Two panels so far:3:true"},
+		{"a version a run made is its version output", `SELECT string_agg(run_id || ':' || ref_kind || ':' || ref_id || ':' || ref_version, ',' ORDER BY run_id, ref_version) FROM run_outputs WHERE kind = 'version'`, "a0000000-0000-4000-8000-000000000003:dashboard:4ca0a321-6a8b-4123-a889-9b901b979994:1"},
+		{"a proposal and a suggestion are proposal outputs", `SELECT string_agg(run_id || ':' || ref_kind || ':' || ref_id || ':' || coalesce(ref_version::text, '-') || ':' || body::text, ',' ORDER BY run_id, ref_kind) FROM run_outputs WHERE kind = 'proposal'`,
+			`a0000000-0000-4000-8000-000000000003:proposal:9b000000-0000-4000-8000-000000000001:-:{},a0000000-0000-4000-8000-000000000005:dashboard:4ca0a321-6a8b-4123-a889-9b901b979994:1:{"panel_id": "p1", "suggestion": {"panel": {"title": "Errors"}}}`},
+		{"a run block in an observation is a block output naming the block", `SELECT count(*) FILTER (WHERE b.id IS NULL OR b.observation_id <> o.ref_id OR COALESCE(b.run_id::text, b.body->>'run_id') <> o.run_id::text) || '/' || count(*)
+			FROM run_outputs o LEFT JOIN observation_blocks b ON b.id::text = o.body->>'block_id' WHERE o.kind = 'block'`, "0/3"},
+		{"a suggest run's draft is its draft output", `SELECT ref_kind || ':' || ref_id || ':' || ref_version || ':' || body::text FROM run_outputs WHERE kind = 'draft' AND run_id = 'a0000000-0000-4000-8000-000000000005'`,
+			`dashboard:4ca0a321-6a8b-4123-a889-9b901b979994:1:{"draft": {"panel": {"title": "Err"}}, "panel_id": "p1"}`},
 		{"output numbers run from 1 within each run", `SELECT count(*)::text FROM (SELECT run_id FROM run_outputs GROUP BY run_id HAVING max(seq) <> count(*) OR min(seq) <> 1) gaps`, "0"},
 		{"a saved agent has a shared conversation it answers in", `SELECT subject_kind || '/' || visibility || '/' || (responder_id = agent_id)::text FROM conversations WHERE agent_id = 'a515fd75-bedb-4d64-be28-9be0c511ad8d'`, "agent/shared/true"},
 		{"a saved agent's runs start from a wake or a Run now message in its conversation", `SELECT string_agg(n.id || '=' || m.kind || ':' || m.body, ',' ORDER BY n.id) FROM runs n JOIN messages m ON m.id = n.message_id AND m.conversation_id = n.conversation_id WHERE n.conversation_id = ` + savedAgentConversationID + ``, "09d66d9c-5bd6-44e4-8485-60be18e1864f=system:Run now by Ada,a0000000-0000-4000-8000-000000000001=wake:Every hour,e4659762-4915-41e1-ab02-3abda9a838d8=system:Run now by Ada"},
