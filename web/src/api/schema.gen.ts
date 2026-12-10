@@ -2421,7 +2421,7 @@ export interface paths {
         put?: never;
         /**
          * Turn a question into a checked log query, PromQL query, TraceQL query or trace filters for one datasource.
-         * @description The server reads the datasource's metric names, labels, attributes or columns first, then asks the model once with the question and those facts, capped at 12 KiB. The answer is checked with the lint and one sample run over the last 15 minutes of the range under the agent tools' limits; the full query is never run. Only when that check fails does the server make a second model call in the same session to correct it, so a draft spends at most two model calls, and a second failure answers `cannot_translate`. The whole draft has a 60 second deadline. Each caller may have 3 drafts in flight and each server process 10, and each caller may start 60 drafts per clock hour across all servers; the count is kept in the database. Loki answers LogQL, Prometheus answers PromQL, ClickHouse logs answer ClickHouse SQL, ClickHouse traces answer trace filters, and Tempo answers trace filters or, when the question needs more, TraceQL. `signal` defaults to `logs` on Loki, `metrics` on Prometheus and `traces` on Tempo, and ClickHouse requires it. `from` and `to` default to `now-1h` and `now` and take relative expressions such as `now-1h`, epoch milliseconds or RFC 3339 times. Viewers and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`.
+         * @description The server reads the datasource's metric names, labels, attributes or columns first, then asks the model once with the question and those facts, capped at 12 KiB. The answer is checked with the lint and one sample run over the last 15 minutes of the range under the agent tools' limits; the full query is never run. Only when that check fails does the server make a second model call in the same session to correct it, so a draft spends at most two model calls, and a second failure answers `cannot_translate`. The whole draft has a 60 second deadline. Each caller may have 3 drafts in flight and each server process 10, and each caller may start 60 drafts per clock hour across all servers; the count is kept in the database. Loki answers LogQL, Prometheus answers PromQL, ClickHouse logs answer ClickHouse SQL, ClickHouse traces answer trace filters, and Tempo answers trace filters or, when the question needs more, TraceQL. `signal` defaults to `logs` on Loki, `metrics` on Prometheus and `traces` on Tempo, and ClickHouse requires it. `from` and `to` default to `now-1h` and `now` and take relative expressions such as `now-1h`, epoch milliseconds or RFC 3339 times. Viewers and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
          */
         post: operations["draftQuery"];
         delete?: never;
@@ -2441,7 +2441,7 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
@@ -2762,7 +2762,7 @@ export interface paths {
         };
         /**
          * List the models the built-in agent may run on, with the efforts each takes.
-         * @description Any role may call it. Each entry has its `id` in `provider/model` form, which `model` of `POST /observe` takes (the bare model name works too), its `provider`, `model` and display `label`, the `efforts` that model takes, `default_effort` (null when the provider picks one itself), and `priced`, whether the server can compute a run's cost on that model (a model without a complete price is never counted as zero; see `SLASHOBSERVE_LLM_PRICES_FILE`). `default_model` is the `id` a run that sends no `model` uses. Without a configured LLM provider `models` is empty and `default_model` is null. A run that sends a `model` outside this list answers 400 `model_not_allowed`, and an `effort` its model does not take answers 400 `effort_not_allowed`, each naming what the model takes.
+         * @description Any role may call it. Each entry has its `id` in `provider/model` form, which `model` of `POST /observe` takes (the bare model name works too), its `provider`, `model` and display `label`, the `efforts` that model takes, `default_effort` (null when the provider picks one itself), and `priced`, whether the server can compute a run's cost on that model (a model without a complete price is never counted as zero; see `SLASHOBSERVE_LLM_PRICES_FILE`). `default_model` is the `id` a run that sends no `model` uses. Without a configured LLM provider `models` is empty and `default_model` is null. With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. A run that sends a `model` outside this list answers 400 `model_not_allowed`, and an `effort` its model does not take answers 400 `effort_not_allowed`, each naming what the model takes.
          */
         get: operations["listModels"];
         put?: never;
@@ -2782,13 +2782,13 @@ export interface paths {
         };
         /**
          * List the server's own model provider and the workspace's model providers.
-         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured. `providers` are the providers an Admin added to this workspace, oldest first. Each provider and `environment` carry `model_list`: the models the built-in agent last listed from the provider, when, the models an Admin hid, and the error of the last failed fetch. A response never carries a provider's key; `key_set` says whether one is stored.
+         * @description With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. Only Admins can call this endpoint, signed in or with an Admin service-account key. `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured. `providers` are the providers an Admin added to this workspace, oldest first. Each provider and `environment` carry `model_list`: the models the built-in agent last listed from the provider, when, the models an Admin hid, and the error of the last failed fetch. A response never carries a provider's key; `key_set` says whether one is stored.
          */
         get: operations["listModelProviders"];
         put?: never;
         /**
          * Add a model provider to the workspace.
-         * @description Only Admins can call this endpoint. The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them. `models` is optional: the models typed here are always offered, and the provider's own list, fetched by the built-in agent right after the save, adds the rest. A fetch that fails does not fail the save; the error is in `model_list.error` of the answer. The key is stored encrypted with the workspace's data key, is never returned and never logged. A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it. The address is checked again each time a run starts on the provider. A model with no price in `SLASHOBSERVE_LLM_PRICES_FILE` stays usable by people and is refused for triggers and saved-agent runs that need a cost limit. At most 20 providers can be added. It is refused with 409 `no_environment_provider` while the server has no provider of its own, because the agent is off then.
+         * @description With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. Only Admins can call this endpoint. The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them. `models` is optional: the models typed here are always offered, and the provider's own list, fetched by the built-in agent right after the save, adds the rest. A fetch that fails does not fail the save; the error is in `model_list.error` of the answer. The key is stored encrypted with the workspace's data key, is never returned and never logged. A base URL is checked like a datasource address: it must be http or https, it cannot be a link-local, cloud metadata, unspecified or multicast address, and its host is added to the outbound allowlist unless the allowlist is locked by configuration, in which case the host must already be on it. The address is checked again each time a run starts on the provider. A model with no price in `SLASHOBSERVE_LLM_PRICES_FILE` stays usable by people and is refused for triggers and saved-agent runs that need a cost limit. At most 20 providers can be added. It is refused with 409 `no_environment_provider` while the server has no provider of its own, because the agent is off then.
          */
         post: operations["createModelProvider"];
         delete?: never;
@@ -2808,7 +2808,7 @@ export interface paths {
         put?: never;
         /**
          * Fetch every provider's model list now.
-         * @description Only Admins can call this endpoint. The built-in agent lists the models of the server's own provider and of every provider in the workspace with `GET /v1/models`, which is never a generation, and the server keeps each list with the time it was fetched. The lists are also fetched after a provider is saved, once when the server starts with the agent up, and every 6 hours. A provider whose fetch fails keeps its last list and shows the error in `model_list.error`; the call still answers 200. The address checks of the provider apply to this call as they do to a run. It answers 503 `agent_unavailable` while the built-in agent is not running. The answer is the same as `GET /model-providers`.
+         * @description With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. Only Admins can call this endpoint. The built-in agent lists the models of the server's own provider and of every provider in the workspace with `GET /v1/models`, which is never a generation, and the server keeps each list with the time it was fetched. The lists are also fetched after a provider is saved, once when the server starts with the agent up, and every 6 hours. A provider whose fetch fails keeps its last list and shows the error in `model_list.error`; the call still answers 200. The address checks of the provider apply to this call as they do to a run. It answers 503 `agent_unavailable` while the built-in agent is not running. The answer is the same as `GET /model-providers`.
          */
         post: operations["refreshModelLists"];
         delete?: never;
@@ -2831,14 +2831,14 @@ export interface paths {
         post?: never;
         /**
          * Remove a model provider.
-         * @description Only Admins can call this endpoint. A provider that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`; change those to another model first. Runs that already finished keep showing the model they ran on. Its host leaves the outbound allowlist when nothing else uses it and the allowlist is not locked by configuration.
+         * @description With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. Only Admins can call this endpoint. A provider that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`; change those to another model first. Runs that already finished keep showing the model they ran on. Its host leaves the outbound allowlist when nothing else uses it and the allowlist is not locked by configuration.
          */
         delete: operations["deleteModelProvider"];
         options?: never;
         head?: never;
         /**
          * Change a model provider's label, base URL, key, models or default effort.
-         * @description Only Admins can call this endpoint. The kind never changes. Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows. Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The provider's models are fetched again when the base URL or the key changes. The base URL is checked as when adding.
+         * @description With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. Only Admins can call this endpoint. The kind never changes. Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows. Models can be added or taken away; taking away one that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The provider's models are fetched again when the base URL or the key changes. The base URL is checked as when adding.
          */
         patch: operations["updateModelProvider"];
         trace?: never;
@@ -2856,7 +2856,7 @@ export interface paths {
         get?: never;
         /**
          * Choose which of a provider's fetched models the composer does not offer.
-         * @description Only Admins can call this endpoint. The list replaces the provider's hidden models; send an empty list to show them all. A hidden model stays hidden through later fetches, and it is not offered in `GET /models`. Models typed for the provider are always offered, so hiding one of those changes nothing. Hiding a model that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The answer is the same as `GET /model-providers`.
+         * @description With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`. Only Admins can call this endpoint. The list replaces the provider's hidden models; send an empty list to show them all. A hidden model stays hidden through later fetches, and it is not offered in `GET /models`. Models typed for the provider are always offered, so hiding one of those changes nothing. Hiding a model that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`. The answer is the same as `GET /model-providers`.
          */
         put: operations["setHiddenModels"];
         post?: never;
@@ -12212,6 +12212,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the workspace the path names does not exist, is not served, or the caller is not a member of it; the last three are never told apart. */
+        AgentOffOrWorkspaceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the resource does not exist or the caller cannot see it; those two are never told apart. */
+        AgentOffOrNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description The caller may not merge: `forbidden_role` for a role or folder level that is too low, or `propose_mode` for a connected agent in propose mode that tried to merge. */
         ProposalForbidden: {
             headers: {
@@ -18721,7 +18739,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description The datasource does not exist (`not_found`). */
+            /** @description The datasource does not exist (`not_found`), or the built-in agent is switched off on this server (`agent_off`). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18812,7 +18830,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["WorkspaceNotFound"];
+            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
             413: components["responses"]["TooLarge"];
             /** @description The request could not become an agent (`cannot_draft`, with `reason`), or the drafted agent still failed the create checks after one correction. */
             422: {
@@ -19443,7 +19461,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            404: components["responses"]["WorkspaceNotFound"];
+            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -19467,7 +19485,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["WorkspaceNotFound"];
+            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -19504,7 +19522,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            404: components["responses"]["WorkspaceNotFound"];
+            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
             /** @description The server has no provider of its own (`no_environment_provider`), the label is taken (`label_taken`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
@@ -19547,7 +19565,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["WorkspaceNotFound"];
+            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
             500: components["responses"]["Internal"];
             /** @description The built-in agent is not running (`agent_unavailable`). */
             503: {
@@ -19581,7 +19599,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
+            404: components["responses"]["AgentOffOrNotFound"];
             /** @description The provider comes from the model providers file (`provisioned`), or a saved agent, a queued run or a queued chat turn names it (`provider_in_use`). */
             409: {
                 headers: {
@@ -19629,7 +19647,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            404: components["responses"]["NotFound"];
+            404: components["responses"]["AgentOffOrNotFound"];
             /** @description The provider comes from the model providers file (`provisioned`), the label is taken (`label_taken`), a model being taken away is still named (`provider_in_use`), or `SLASHOBSERVE_SECRET_KEY` is not set (`secret_key_missing`). */
             409: {
                 headers: {
@@ -19680,7 +19698,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
+            404: components["responses"]["AgentOffOrNotFound"];
             /** @description A saved agent, a queued run or a queued chat turn names a model being hidden (`provider_in_use`). */
             409: {
                 headers: {

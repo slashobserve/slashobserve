@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -93,6 +94,17 @@ func (s *Store) Start(ctx context.Context, lastEventID string) (from Position, r
 		return Position{}, false, fmt.Errorf("get activity position: %w", err)
 	}
 	return Position{xid: xid.Uint64, seq: seq}, false, nil
+}
+
+func (s *Store) CreatedAt(ctx context.Context, p Position) (at time.Time, found bool, err error) {
+	created, err := s.db.Queries().ActivityCreatedAt(ctx, p.seq)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("get activity time: %w", err)
+	}
+	return created.Time, true, nil
 }
 
 func (s *Store) head(ctx context.Context) (Position, error) {

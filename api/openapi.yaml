@@ -12787,6 +12787,18 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    AgentOffOrWorkspaceNotFound:
+      description: The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the workspace the path names does not exist, is not served, or the caller is not a member of it; the last three are never told apart.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    AgentOffOrNotFound:
+      description: The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the resource does not exist or the caller cannot see it; those two are never told apart.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     ProposalForbidden:
       description: >-
         The caller may not merge: `forbidden_role` for a role or folder level that is too low, or `propose_mode` for a connected agent in propose mode that tried to merge.
