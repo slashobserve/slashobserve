@@ -235,7 +235,7 @@ The following table lists what the main kinds need.
 | `value` | nothing, and optionally `series` |
 | `position`, `title` | nothing |
 
-Over MCP, `start_run` and `create_comment` take the anchor as `anchor`, and `list_comments`, `list_runs`, and `get_run` give it back.
+Over MCP, `start_run` and `open_thread` take the anchor as `anchor`, and `list_threads`, `list_runs`, and `get_run` give it back.
 [MCP](mcp.md) lists the tools.
 In the CLI, `--at` takes the anchor on [`observe` with a prompt](cli.md#send-a-prompt), on `observe investigate`, and on [`observe comments add`](cli.md#comments).
 The CLI also takes short forms such as `row:service=payments,span=authorize_card` and `range:23:50Z..23:58Z` in place of the JSON.

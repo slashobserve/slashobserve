@@ -112,7 +112,7 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		mcpserver.WithToolCapabilities(false),
 		mcpserver.WithPromptCapabilities(false),
 		mcpserver.WithRecovery(),
-		mcpserver.WithToolFilter(listablePersonTools(reg.List())),
+		mcpserver.WithToolFilter(listablePersonTools(slices.Concat(reg.List(), reg.Renamed()))),
 		mcpserver.WithToolFilter(withPanelUI(panel)),
 		mcpserver.WithInstructions(tools.ServerInstructions),
 	}
@@ -127,6 +127,9 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		if t.AgentOnly {
 			continue
 		}
+		srv.AddTool(toolFor(t), h.callTool(t.Name))
+	}
+	for _, t := range reg.Renamed() {
 		srv.AddTool(toolFor(t), h.callTool(t.Name))
 	}
 	srv.AddPrompt(observePrompt(), h.observePromptHandler())
@@ -146,8 +149,13 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 			run := mcpserver.NewMCPServer(serverName, opts.Version,
 				mcpserver.WithToolCapabilities(false),
 				mcpserver.WithRecovery(),
-				mcpserver.WithToolFilter(listableRunTools(reg.List())))
+				mcpserver.WithToolFilter(listableRunTools(reg.List(), reg.Renamed())))
 			for _, t := range reg.List() {
+				if t.OfferedInMode(shape.run()) {
+					run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
+				}
+			}
+			for _, t := range reg.Renamed() {
 				if t.OfferedInMode(shape.run()) {
 					run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
 				}
@@ -188,10 +196,14 @@ func listablePersonTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 	}
 }
 
-func listableRunTools(all []tools.Tool) mcpserver.ToolFilterFunc {
+func listableRunTools(all, renamed []tools.Tool) mcpserver.ToolFilterFunc {
 	byName := map[string]tools.Tool{}
 	for _, t := range all {
 		byName[t.Name] = t
+	}
+	oldNames := map[string]bool{}
+	for _, t := range renamed {
+		oldNames[t.Name] = true
 	}
 	return func(ctx context.Context, listed []mcplib.Tool) []mcplib.Tool {
 		p, ok := auth.FromContext(ctx)
@@ -201,7 +213,7 @@ func listableRunTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 		run, _ := tools.RunFrom(ctx)
 		return slices.DeleteFunc(slices.Clone(listed), func(listed mcplib.Tool) bool {
 			t := byName[listed.Name]
-			return (t.PersonOnly && p.Kind != auth.KindUser) || (!t.Answers && !p.Role.AtLeast(t.MinRole)) || !t.InTask(run) || !t.OnAllowlist(run)
+			return oldNames[listed.Name] || (t.PersonOnly && p.Kind != auth.KindUser) || (!t.Answers && !p.Role.AtLeast(t.MinRole)) || !t.InTask(run) || !t.OnAllowlist(run)
 		})
 	}
 }
