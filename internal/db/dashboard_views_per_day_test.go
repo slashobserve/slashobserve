@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	beforeDashboardViewsPerDay = 70
-	dashboardViewsPerDay       = 71
+	beforeDashboardViewsPerDay = 73
+	dashboardViewsPerDay       = 74
 )
 
 const (
