@@ -37,7 +37,7 @@ SET leased_by = '', lease_until = NULL
 WHERE name = @name AND leased_by = @instance_id AND last_started_at = @started_at;
 
 -- name: GetJob :one
-SELECT name, every_seconds, next_run_at, leased_by, lease_until, last_started_at, last_finished_at, last_outcome, last_error
+SELECT name, every_seconds, next_run_at, leased_by, lease_until, last_started_at, last_finished_at, last_outcome, last_error, state
 FROM jobs
 WHERE name = @name;
 
