@@ -323,6 +323,12 @@ func TestARenamedToolIsListedAsDeprecatedAndAnswersAndIsAuditedUnderTheNameTheCl
 	listed := s.names()
 	for _, row := range w.registry.Renamed() {
 		tool, ok := listed[row.Name]
+		if row.AgentOnly {
+			if ok {
+				t.Errorf("/mcp lists %s, an alias of an agent-only tool", row.Name)
+			}
+			continue
+		}
 		if !ok || !strings.HasPrefix(tool.Description, "Deprecated: this name answers until v0.1.9; use ") {
 			t.Errorf("%s is listed as %q", row.Name, tool.Description)
 		}

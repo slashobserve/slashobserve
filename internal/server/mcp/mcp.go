@@ -130,6 +130,9 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		srv.AddTool(toolFor(t), h.callTool(t.Name))
 	}
 	for _, t := range reg.Renamed() {
+		if t.AgentOnly {
+			continue
+		}
 		srv.AddTool(toolFor(t), h.callTool(t.Name))
 	}
 	srv.AddPrompt(observePrompt(), h.observePromptHandler())
