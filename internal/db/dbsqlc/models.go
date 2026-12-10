@@ -483,18 +483,25 @@ type DashboardViewer struct {
 }
 
 type Datasource struct {
-	ID          pgtype.UUID
-	Uid         string
-	Type        string
-	Name        string
-	Config      []byte
-	Secrets     []byte
-	SecretNames []string
-	CreatedBy   pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	Audience    string
-	WorkspaceID pgtype.UUID
+	ID               pgtype.UUID
+	Uid              string
+	Type             string
+	Name             string
+	Config           []byte
+	Secrets          []byte
+	SecretNames      []string
+	CreatedBy        pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Audience         string
+	WorkspaceID      pgtype.UUID
+	Kind             string
+	Description      pgtype.Text
+	Provisioned      bool
+	CheckedAt        pgtype.Timestamptz
+	CheckOk          pgtype.Bool
+	CheckMessage     pgtype.Text
+	CheckFailureKind pgtype.Text
 }
 
 type DatasourceAccessRequest struct {
@@ -617,24 +624,27 @@ type GrafanaConnection struct {
 }
 
 type GrafanaSync struct {
-	ID            pgtype.UUID
-	ConnectionID  pgtype.UUID
-	State         string
-	Request       []byte
-	StartedByKind pgtype.Text
-	StartedByID   pgtype.UUID
-	Total         int32
-	Done          int32
-	Failed        int32
-	Skipped       int32
-	Error         pgtype.Text
-	StartedAt     pgtype.Timestamptz
-	FinishedAt    pgtype.Timestamptz
-	LeaseID       pgtype.UUID
-	LeasedBy      pgtype.Text
-	LeaseUntil    pgtype.Timestamptz
-	LeaseLosses   int32
-	WorkspaceID   pgtype.UUID
+	ID             pgtype.UUID
+	ConnectionID   pgtype.UUID
+	State          string
+	Request        []byte
+	StartedByKind  pgtype.Text
+	StartedByID    pgtype.UUID
+	Total          int32
+	Done           int32
+	Failed         int32
+	Skipped        int32
+	Error          pgtype.Text
+	StartedAt      pgtype.Timestamptz
+	FinishedAt     pgtype.Timestamptz
+	LeaseID        pgtype.UUID
+	LeasedBy       pgtype.Text
+	LeaseUntil     pgtype.Timestamptz
+	LeaseLosses    int32
+	WorkspaceID    pgtype.UUID
+	Items          []byte
+	DatasourceID   pgtype.UUID
+	DatasourceKind string
 }
 
 type GrafanaSyncItem struct {
@@ -811,6 +821,8 @@ type McpSourceTool struct {
 	ReadOnly        bool
 	SeenReadOnly    pgtype.Bool
 	WorkspaceID     pgtype.UUID
+	DatasourceID    pgtype.UUID
+	DatasourceKind  string
 }
 
 type Message struct {
@@ -875,6 +887,10 @@ type ModelProvider struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	Provisioned   bool
+	ListedModels  []byte
+	ListedAt      pgtype.Timestamptz
+	ListFailure   pgtype.Text
+	HiddenModels  []string
 }
 
 type ModelProviderList struct {
@@ -1102,6 +1118,18 @@ type ProvisionedDashboard struct {
 	LastError     string
 	UpdatedAt     pgtype.Timestamptz
 	WorkspaceID   pgtype.UUID
+}
+
+type ProvisionedFile struct {
+	WorkspaceID   pgtype.UUID
+	Path          string
+	Kind          string
+	DashboardID   pgtype.UUID
+	ContentSha256 pgtype.Text
+	FolderTitle   pgtype.Text
+	AppliedByID   pgtype.UUID
+	LastError     string
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type PublicLink struct {

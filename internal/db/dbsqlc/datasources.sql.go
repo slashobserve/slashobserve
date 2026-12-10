@@ -35,7 +35,7 @@ func (q *Queries) DeleteDatasource(ctx context.Context, uid string) (int64, erro
 }
 
 const getDatasource = `-- name: GetDatasource :one
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id FROM datasources WHERE uid = $1
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1
 `
 
 func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, error) {
@@ -54,6 +54,13 @@ func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, er
 		&i.UpdatedAt,
 		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
@@ -61,7 +68,7 @@ func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, er
 const insertDatasource = `-- name: InsertDatasource :one
 INSERT INTO datasources (id, uid, type, name, audience, config, secrets, secret_names, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type InsertDatasourceParams struct {
@@ -102,6 +109,13 @@ func (q *Queries) InsertDatasource(ctx context.Context, arg InsertDatasourcePara
 		&i.UpdatedAt,
 		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
@@ -192,7 +206,7 @@ func (q *Queries) ListDatasourceSavedSearches(ctx context.Context, arg ListDatas
 }
 
 const listDatasources = `-- name: ListDatasources :many
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id FROM datasources ORDER BY uid
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources ORDER BY uid
 `
 
 func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
@@ -217,6 +231,13 @@ func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
 			&i.UpdatedAt,
 			&i.Audience,
 			&i.WorkspaceID,
+			&i.Kind,
+			&i.Description,
+			&i.Provisioned,
+			&i.CheckedAt,
+			&i.CheckOk,
+			&i.CheckMessage,
+			&i.CheckFailureKind,
 		); err != nil {
 			return nil, err
 		}
@@ -229,7 +250,7 @@ func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
 }
 
 const lockDatasource = `-- name: LockDatasource :one
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id FROM datasources WHERE uid = $1 FOR UPDATE
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDatasource(ctx context.Context, uid string) (Datasource, error) {
@@ -248,6 +269,13 @@ func (q *Queries) LockDatasource(ctx context.Context, uid string) (Datasource, e
 		&i.UpdatedAt,
 		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
@@ -265,7 +293,7 @@ const updateDatasource = `-- name: UpdateDatasource :one
 UPDATE datasources
 SET name = $1, audience = $2, config = $3, secrets = $4, secret_names = $5, updated_at = clock_timestamp()
 WHERE uid = $6
-RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type UpdateDatasourceParams struct {
@@ -300,6 +328,13 @@ func (q *Queries) UpdateDatasource(ctx context.Context, arg UpdateDatasourcePara
 		&i.UpdatedAt,
 		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
