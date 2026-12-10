@@ -2,6 +2,7 @@ package a2a_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func TestEveryTaskStateMapsAsTheBriefSays(t *testing.T) {
 		a2a.StateRejected:      a2a.MoveFailed,
 		a2a.StateCanceled:      a2a.MoveCanceled,
 		a2a.StateUnknown:       a2a.MoveFailed,
-		"":                     a2a.MoveFailed,
+		"":                     a2a.MoveNone,
 	} {
 		if got := a2a.Outcome(state); got != want {
 			t.Errorf("%q: got %s, want %s", state, got, want)
@@ -50,37 +51,51 @@ func TestOnlyTheRunsBearerTokenVerifiesAPush(t *testing.T) {
 	}
 }
 
-func TestAPushIsReadIntoAnEventWithAStableKey(t *testing.T) {
-	t.Parallel()
-	status := []byte(`{"statusUpdate":{"taskId":"t1","contextId":"c1","status":{"state":"TASK_STATE_WORKING","timestamp":"2026-12-10T12:00:00.000Z","message":{"messageId":"m","role":"ROLE_AGENT","parts":[{"text":"looking"}]}}}}`)
-	ev, err := a2a.ReadPush(status)
+func readPush(t *testing.T, body string) a2a.Delivery {
+	t.Helper()
+	d, err := a2a.ReadPush([]byte(body))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%s: %v", body, err)
 	}
-	if ev.TaskID != "t1" || ev.ContextID != "c1" || ev.State != a2a.StateWorking || ev.Message != "looking" || !ev.At.Equal(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)) {
-		t.Fatalf("event %+v", ev)
+	return d
+}
+
+func TestAPushIsReadIntoAnEvent(t *testing.T) {
+	t.Parallel()
+	status := readPush(t, `{"statusUpdate":{"taskId":"t1","contextId":"c1","status":{"state":"TASK_STATE_WORKING","timestamp":"2026-12-10T12:00:00.000Z","message":{"messageId":"m","role":"ROLE_AGENT","parts":[{"text":"looking"}]}}}}`).Event
+	if status.TaskID != "t1" || status.ContextID != "c1" || status.State != a2a.StateWorking || status.Message != "looking" || !status.At.Equal(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("event %+v", status)
 	}
-	again, err := a2a.ReadPush(status)
-	if err != nil || again.Key() != ev.Key() {
-		t.Fatalf("duplicate key %q vs %q (%v)", again.Key(), ev.Key(), err)
-	}
-	later, _ := a2a.ReadPush([]byte(`{"statusUpdate":{"taskId":"t1","contextId":"c1","status":{"state":"TASK_STATE_WORKING","timestamp":"2026-12-10T12:00:01.000Z"}}}`))
-	done, _ := a2a.ReadPush([]byte(`{"task":{"id":"t1","contextId":"c1","status":{"state":"TASK_STATE_COMPLETED"},"artifacts":[{"artifactId":"a1","parts":[{"text":"x"}]}]}}`))
-	art1, _ := a2a.ReadPush([]byte(`{"artifactUpdate":{"taskId":"t1","contextId":"c1","artifact":{"artifactId":"a1","parts":[{"text":"one"}]}}}`))
-	art2, _ := a2a.ReadPush([]byte(`{"artifactUpdate":{"taskId":"t1","contextId":"c1","artifact":{"artifactId":"a2","parts":[{"text":"two"}]}}}`))
-	if art1.Artifact != "one" || art1.ArtifactID != "a1" || done.State != a2a.StateCompleted {
-		t.Fatalf("artifact %+v, done %+v", art1, done)
-	}
-	keys := map[string]bool{}
-	for _, e := range []a2a.Event{ev, later, done, art1, art2} {
-		keys[e.Key()] = true
-	}
-	if len(keys) != 5 {
-		t.Fatalf("keys collide: %d", len(keys))
+	done := readPush(t, `{"task":{"id":"t1","contextId":"c1","status":{"state":"TASK_STATE_COMPLETED"},"artifacts":[{"artifactId":"a1","parts":[{"text":"x"}]}]}}`).Event
+	art := readPush(t, `{"artifactUpdate":{"taskId":"t1","contextId":"c1","artifact":{"artifactId":"a1","parts":[{"text":"one"}]}}}`).Event
+	if art.Artifact != "one" || art.ArtifactID != "a1" || art.State != "" || a2a.Outcome(art.State) != a2a.MoveNone || done.State != a2a.StateCompleted {
+		t.Fatalf("artifact %+v, done %+v", art, done)
 	}
 	for _, body := range []string{`not json`, `{}`, `{"statusUpdate":{"contextId":"c1","status":{"state":"TASK_STATE_WORKING"}}}`} {
 		if _, err := a2a.ReadPush([]byte(body)); !errors.Is(err, a2a.ErrInvalidPush) {
 			t.Errorf("%s: got %v", body, err)
+		}
+	}
+}
+
+func TestOnlyARedeliveryOfTheSamePushSharesItsKey(t *testing.T) {
+	t.Parallel()
+	asked := `{"statusUpdate":{"taskId":"t1","contextId":"c1","status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{"messageId":"m1","role":"ROLE_AGENT","parts":[{"text":"Which region?"}]}}}}`
+	first, again := readPush(t, asked), readPush(t, asked)
+	if first.Key != again.Key {
+		t.Fatal("a redelivery got a new key")
+	}
+	distinct := map[string][2]string{
+		"two questions without timestamps": {asked, `{"statusUpdate":{"taskId":"t1","contextId":"c1","status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{"messageId":"m2","role":"ROLE_AGENT","parts":[{"text":"Which service?"}]}}}}`},
+		"two chunks of one artifact": {
+			`{"artifactUpdate":{"taskId":"t1","contextId":"c1","append":true,"artifact":{"artifactId":"a1","parts":[{"text":"one"}]}}}`,
+			`{"artifactUpdate":{"taskId":"t1","contextId":"c1","append":true,"artifact":{"artifactId":"a1","parts":[{"text":"two"}]}}}`,
+		},
+		"one event for two tasks": {asked, strings.Replace(asked, `"t1"`, `"t2"`, 1)},
+	}
+	for name, pair := range distinct {
+		if readPush(t, pair[0]).Key == readPush(t, pair[1]).Key {
+			t.Errorf("%s share a key", name)
 		}
 	}
 }

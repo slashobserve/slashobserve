@@ -2,20 +2,15 @@ package a2a
 
 import (
 	"context"
-	"errors"
 	"iter"
 	"net/http"
-	"time"
+	"net/url"
 
 	wire "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/clientcredentials"
 
 	"github.com/slashobserve/slashobserve/internal/egress"
 )
-
-const tokenTimeout = 30 * time.Second
 
 type AuthKind string
 
@@ -45,9 +40,12 @@ func Dial(ctx context.Context, out *egress.Client, card Card, opts Options) (Age
 	if card.doc == nil || card.iface == nil {
 		return nil, ErrInvalidCard
 	}
-	trip := tripper(out, opts.AllowPrivate)
+	if !permitted(card.iface.URL, opts.AllowPrivate) {
+		return nil, ErrInsecureURL
+	}
+	trip := bounded{next: tripper(out, opts.AllowPrivate)}
 	httpClient := &http.Client{Transport: trip, CheckRedirect: refuseRedirect}
-	creds, err := credentials(card.doc, opts.Auth, trip)
+	creds, err := credentials(card.doc, opts, trip)
 	if err != nil {
 		return nil, err
 	}
@@ -74,115 +72,12 @@ func tripper(out *egress.Client, allowPrivate bool) http.RoundTripper {
 
 func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-type header struct {
-	a2aclient.PassthroughInterceptor
-	value func() (name, value string, err error)
-}
-
-func (h header) Before(ctx context.Context, req *a2aclient.Request) (context.Context, any, error) {
-	if h.value == nil {
-		return ctx, nil, nil
+func permitted(raw string, allowPrivate bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
 	}
-	name, value, err := h.value()
-	if err != nil {
-		return ctx, nil, err
-	}
-	req.ServiceParams.Append(name, value)
-	return ctx, nil, nil
-}
-
-func credentials(doc *wire.AgentCard, auth Auth, trip http.RoundTripper) (header, error) {
-	switch auth.Kind {
-	case AuthNone:
-		return header{}, nil
-	case AuthBearer:
-		return fixed("Authorization", "Bearer "+auth.Secret), nil
-	case AuthAPIKey:
-		for _, scheme := range doc.SecuritySchemes {
-			if key, ok := scheme.(wire.APIKeySecurityScheme); ok && key.Name != "" &&
-				(key.Location == wire.APIKeySecuritySchemeLocationHeader || key.Location == "") {
-				return fixed(key.Name, auth.Secret), nil
-			}
-		}
-	case AuthOAuth2ClientCredentials:
-		for _, scheme := range doc.SecuritySchemes {
-			oauth, ok := scheme.(wire.OAuth2SecurityScheme)
-			if !ok {
-				continue
-			}
-			if flow, ok := oauth.Flows.(wire.ClientCredentialsOAuthFlow); ok && flow.TokenURL != "" {
-				return tokens(flow.TokenURL, auth, trip), nil
-			}
-		}
-	}
-	return header{}, ErrNoAuthScheme
-}
-
-func fixed(name, value string) header {
-	return header{value: func() (string, string, error) { return name, value, nil }}
-}
-
-func tokens(tokenURL string, auth Auth, trip http.RoundTripper) header {
-	cfg := clientcredentials.Config{ClientID: auth.ClientID, ClientSecret: auth.Secret, TokenURL: tokenURL}
-	httpClient := &http.Client{Transport: trip, CheckRedirect: refuseRedirect, Timeout: tokenTimeout}
-	source := cfg.TokenSource(context.WithValue(context.Background(), oauth2.HTTPClient, httpClient))
-	return header{value: func() (string, string, error) {
-		tok, err := source.Token()
-		if err != nil {
-			return "", "", tokenError(err)
-		}
-		return "Authorization", "Bearer " + tok.AccessToken, nil
-	}}
-}
-
-func tokenError(err error) error {
-	if cause := egressCause(err); cause != nil {
-		return errors.Join(ErrUnreachable, cause)
-	}
-	return ErrUnauthenticated
-}
-
-func egressCause(err error) error {
-	var hostErr *egress.HostError
-	if errors.As(err, &hostErr) {
-		return hostErr
-	}
-	for _, sentinel := range []error{egress.ErrBlockedAddress, egress.ErrNotAllowed, egress.ErrInvalidURL} {
-		if errors.Is(err, sentinel) {
-			return sentinel
-		}
-	}
-	return nil
-}
-
-var wireErrors = []struct{ from, to error }{
-	{wire.ErrUnauthenticated, ErrUnauthenticated},
-	{wire.ErrUnauthorized, ErrUnauthenticated},
-	{wire.ErrTaskNotFound, ErrTaskNotFound},
-	{wire.ErrTaskNotCancelable, ErrNotCancelable},
-	{wire.ErrPushNotificationNotSupported, ErrPushNotSupported},
-	{wire.ErrUnsupportedOperation, ErrUnsupported},
-	{wire.ErrMethodNotFound, ErrUnsupported},
-}
-
-func classify(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return err
-	case errors.Is(err, ErrUnauthenticated), errors.Is(err, ErrUnreachable):
-		return err
-	}
-	if cause := egressCause(err); cause != nil {
-		return errors.Join(ErrUnreachable, cause)
-	}
-	for _, m := range wireErrors {
-		if errors.Is(err, m.from) {
-			return m.to
-		}
-	}
-	return ErrFailed
+	return u.Scheme == "https" || (allowPrivate && u.Scheme == "http")
 }
 
 func (c client) Send(ctx context.Context, m Message) (Task, error) {

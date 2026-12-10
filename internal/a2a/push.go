@@ -1,10 +1,11 @@
 package a2a
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
-	"time"
 
 	wire "github.com/a2aproject/a2a-go/v2/a2a"
 )
@@ -18,22 +19,20 @@ func VerifyPush(authorization, token string) bool {
 	return subtle.ConstantTimeCompare([]byte(authorization[len(bearerPrefix):]), []byte(token)) == 1
 }
 
-func ReadPush(body []byte) (Event, error) {
+type Delivery struct {
+	Event Event
+	Key   string
+}
+
+func ReadPush(body []byte) (Delivery, error) {
 	var resp wire.StreamResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return Event{}, ErrInvalidPush
+		return Delivery{}, ErrInvalidPush
 	}
 	ev := eventOf(resp.Event)
 	if ev.TaskID == "" {
-		return Event{}, ErrInvalidPush
+		return Delivery{}, ErrInvalidPush
 	}
-	return ev, nil
-}
-
-func (e Event) Key() string {
-	at := ""
-	if !e.At.IsZero() {
-		at = e.At.UTC().Format(time.RFC3339Nano)
-	}
-	return strings.Join([]string{e.TaskID, string(e.State), at, e.ArtifactID}, "\x00")
+	sum := sha256.Sum256(body)
+	return Delivery{Event: ev, Key: ev.TaskID + "\x00" + hex.EncodeToString(sum[:])}, nil
 }
