@@ -603,7 +603,7 @@ describe("ActivityFeed", () => {
     const note = await screen.findByRole("region", {
       name: "Waiting for Cursor",
     })
-    expect(note).toHaveTextContent("observe threads list d1")
+    expect(note).toHaveTextContent("observe comments list d1")
     expect(
       within(note).getByRole("button", { name: "Copy prompt" })
     ).toBeInTheDocument()

@@ -35,7 +35,7 @@ A comment that mentions no agent goes to the team and starts nothing.
 When you ask a question, the agent changes nothing: it reads the dashboard and its data and answers in the thread.
 [Ask the agent from a comment](#ask-the-agent-from-a-comment) has the details, including how to turn an answer into a change.
 
-From a terminal or an agent, `observe threads` and the comment tools of [MCP](mcp.md) do the same work.
+From a terminal or an agent, `observe threads` (observe v0.1.8 or later) and the comment tools of [MCP](mcp.md) do the same work.
 
 ## Open the Activity tab
 

@@ -350,7 +350,7 @@ An answer about a dashboard can also carry `suggested_change`.
 The field is one plain sentence that describes the change the person asked for, or the nearest safe change when the requested one is unsafe or impossible.
 The agent doesn't make the change itself, and nothing applies the change until someone starts a revision with it.
 
-For an answer given in a dashboard thread, someone can apply the change from that thread with `POST /threads/{thread_id}/apply`, `apply_suggested_change`, or `observe threads apply`.
+For an answer given in a dashboard thread, someone can apply the change from that thread with `POST /threads/{thread_id}/apply`, `apply_suggested_change`, or `observe threads apply` (observe v0.1.8 or later).
 Applying posts "Revise the dashboard: SUGGESTED_CHANGE" in the thread and starts the revision as that person.
 
 An answer that you can read, such as one in your chat on the dashboard, is also applied as a revision of its dashboard.

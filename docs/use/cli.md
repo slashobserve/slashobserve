@@ -785,7 +785,7 @@ The server refuses a preview of an answer that you already shared, with `already
 - Only the person who asked can share, and a run is shared once.
   Sharing again prints `Already shared in thread <id>`.
 - `observe status <request-id>` and `observe chats show <chat-id>` then name the thread.
-- `observe threads withdraw <comment-id>` takes it back to only you while nobody else has written in that thread.
+- `observe threads withdraw <comment-id>` (observe v0.1.8 or later) takes it back to only you while nobody else has written in that thread.
 - The server can refuse with `restricted_answer`, `no_answer` or `not_shareable`, or answer that the run `was not found, or it is not yours`.
 
 ## Run a saved prompt
@@ -1549,8 +1549,9 @@ No MCP tool deletes anything, so an agent cannot do either.
 ### Comments
 
 You can work the comments on a dashboard, an annotation or a proposal from the terminal, and so the discussion of an observation.
-`observe threads` was `observe comments` in v0.1.7, and `threads open` was `threads add`.
+`observe threads` was `observe comments` before v0.1.8, and `threads open` was `threads add`.
 Both old names still work until v0.1.9: they print one line on stderr naming the new command, and stdout is unchanged, so scripts keep parsing.
+An observe older than v0.1.8 does not know `threads` and reads it as a prompt, which starts a build, so use `observe comments` until every machine has v0.1.8 or later.
 A target is written `<kind>:<id>`, with kind `dashboard`, `annotation`, `observation` or `proposal`.
 An example is `dashboard:0a1b2c3d-0000-4000-8000-000000000001`.
 

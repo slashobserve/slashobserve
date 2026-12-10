@@ -2,7 +2,7 @@ import { CopyButton } from "@/components/copy-button"
 import { dashboardPath } from "@/lib/links"
 import { appUrl } from "@/lib/workspace-base"
 
-import { claudeCodePrompt, threadsListCommand } from "./copy-prompt"
+import { claudeCodePrompt, commentsListCommand } from "./copy-prompt"
 
 type Props = {
   dashboardId: string
@@ -11,7 +11,7 @@ type Props = {
 }
 
 export function ExternalAgentNote({ dashboardId, title, clientName }: Props) {
-  const command = threadsListCommand(dashboardId)
+  const command = commentsListCommand(dashboardId)
   const prompt = claudeCodePrompt({
     dashboardId,
     title,
