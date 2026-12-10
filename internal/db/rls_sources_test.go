@@ -125,12 +125,12 @@ func TestGrafanaConnectionsAndTheirSyncsOfTwoWorkspacesStayApart(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM grafana_syncs WHERE id = $1`, syncB.ID); got != w.bID {
 		t.Errorf("a sync started in workspace B landed in %s", got)
 	}
-	item := dbsqlc.AppendGrafanaSyncItemParams{ID: syncB.ID, Item: []byte(`{"uid":"dash","title":"Dash","outcome":"imported","unverified_panels":0,"placeholder_panels":0}`)}
-	if n, err := q.AppendGrafanaSyncItem(w.b, item); err != nil || n != 1 {
+	item := dbsqlc.AppendGrafanaSyncItemsParams{ID: syncB.ID, Items: []byte(`[{"uid":"dash","title":"Dash","outcome":"imported","unverified_panels":0,"placeholder_panels":0}]`)}
+	if n, err := q.AppendGrafanaSyncItems(w.b, item); err != nil || n != 1 {
 		t.Fatalf("workspace B records %d items, %v", n, err)
 	}
-	item.Item = []byte(`{"uid":"other","title":"Other","outcome":"imported","unverified_panels":0,"placeholder_panels":0}`)
-	if n, err := q.AppendGrafanaSyncItem(w.a, item); err != nil || n != 0 {
+	item.Items = []byte(`[{"uid":"other","title":"Other","outcome":"imported","unverified_panels":0,"placeholder_panels":0}]`)
+	if n, err := q.AppendGrafanaSyncItems(w.a, item); err != nil || n != 0 {
 		t.Errorf("workspace A recording an item on workspace B's sync changed %d rows, %v, want none", n, err)
 	}
 	if uids, err := q.ListGrafanaSyncItemUIDs(w.a, syncB.ID); err != nil || len(uids) != 0 {

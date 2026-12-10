@@ -88,6 +88,18 @@ func textOf(s string) pgtype.Text {
 
 var errBadSyncItem = errors.New("a grafana sync item needs a uid, a known outcome and an error exactly when it failed")
 
+func encodeItems(results []SyncResult) ([]byte, error) {
+	items := make([]json.RawMessage, 0, len(results))
+	for _, res := range results {
+		item, err := encodeItem(res)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return json.Marshal(items)
+}
+
 func decodeItems(raw []byte) ([]SyncResult, error) {
 	var items []itemJSON
 	if err := json.Unmarshal(raw, &items); err != nil {

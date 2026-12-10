@@ -11,23 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const appendGrafanaSyncItem = `-- name: AppendGrafanaSyncItem :execrows
-UPDATE grafana_syncs
-SET items = items || jsonb_build_array($1::jsonb),
-  done = done + 1,
-  failed = failed + CASE WHEN $1::jsonb ->> 'outcome' = 'failed' THEN 1 ELSE 0 END,
-  skipped = skipped + CASE WHEN $1::jsonb ->> 'outcome' = 'skipped' THEN 1 ELSE 0 END
-WHERE id = $2
-  AND NOT items @> jsonb_build_array(jsonb_build_object('uid', $1::jsonb -> 'uid'))
+const appendGrafanaSyncItems = `-- name: AppendGrafanaSyncItems :execrows
+WITH fresh AS (
+  SELECT DISTINCT ON (e.item ->> 'uid') e.item, e.position
+  FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS e(item, position)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM grafana_syncs g
+    WHERE g.id = $1 AND g.items @> jsonb_build_array(jsonb_build_object('uid', e.item -> 'uid'))
+  )
+  ORDER BY e.item ->> 'uid', e.position
+)
+UPDATE grafana_syncs s
+SET items = s.items || coalesce((SELECT jsonb_agg(f.item ORDER BY f.position) FROM fresh f), '[]'::jsonb),
+  done = s.done + (SELECT count(*) FROM fresh)::integer,
+  failed = s.failed + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'failed')::integer,
+  skipped = s.skipped + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'skipped')::integer
+WHERE s.id = $1
 `
 
-type AppendGrafanaSyncItemParams struct {
-	Item []byte
-	ID   pgtype.UUID
+type AppendGrafanaSyncItemsParams struct {
+	ID    pgtype.UUID
+	Items []byte
 }
 
-func (q *Queries) AppendGrafanaSyncItem(ctx context.Context, arg AppendGrafanaSyncItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, appendGrafanaSyncItem, arg.Item, arg.ID)
+func (q *Queries) AppendGrafanaSyncItems(ctx context.Context, arg AppendGrafanaSyncItemsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, appendGrafanaSyncItems, arg.ID, arg.Items)
 	if err != nil {
 		return 0, err
 	}

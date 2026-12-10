@@ -45,14 +45,22 @@ SELECT id FROM grafana_syncs
 WHERE id = @id AND lease_id = @lease_id AND state = ANY(@from_states::text[])
 FOR UPDATE;
 
--- name: AppendGrafanaSyncItem :execrows
-UPDATE grafana_syncs
-SET items = items || jsonb_build_array(@item::jsonb),
-  done = done + 1,
-  failed = failed + CASE WHEN @item::jsonb ->> 'outcome' = 'failed' THEN 1 ELSE 0 END,
-  skipped = skipped + CASE WHEN @item::jsonb ->> 'outcome' = 'skipped' THEN 1 ELSE 0 END
-WHERE id = @id
-  AND NOT items @> jsonb_build_array(jsonb_build_object('uid', @item::jsonb -> 'uid'));
+-- name: AppendGrafanaSyncItems :execrows
+WITH fresh AS (
+  SELECT DISTINCT ON (e.item ->> 'uid') e.item, e.position
+  FROM jsonb_array_elements(@items::jsonb) WITH ORDINALITY AS e(item, position)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM grafana_syncs g
+    WHERE g.id = @id AND g.items @> jsonb_build_array(jsonb_build_object('uid', e.item -> 'uid'))
+  )
+  ORDER BY e.item ->> 'uid', e.position
+)
+UPDATE grafana_syncs s
+SET items = s.items || coalesce((SELECT jsonb_agg(f.item ORDER BY f.position) FROM fresh f), '[]'::jsonb),
+  done = s.done + (SELECT count(*) FROM fresh)::integer,
+  failed = s.failed + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'failed')::integer,
+  skipped = s.skipped + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'skipped')::integer
+WHERE s.id = @id;
 
 -- name: MoveHeldGrafanaSync :execrows
 UPDATE grafana_syncs

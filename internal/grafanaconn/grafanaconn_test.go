@@ -1223,14 +1223,7 @@ func TestAnImportOfAnotherWorkspaceSettlesAndLogsInThatWorkspace(t *testing.T) {
 func TestConcurrentItemRecordsOfOneImportLoseNoWrite(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	conn := e.connect(e.svc, "Prod")
-	syncID := e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until, workspace_id)
-		VALUES ($1, 'running', '{"all":true}', 'user', $2, gen_random_uuid(), 'test', now() + interval '1 hour', '00000000-0000-0000-0000-000000000001') RETURNING id`, conn, e.admin.ID)
-	row, err := e.svc.store.db.Queries().GetGrafanaSync(t.Context(), dbsqlc.GetGrafanaSyncParams{ID: uuidOf(t, syncID), ConnectionID: uuidOf(t, conn)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := held{ws: serverWorkspace, row: row, by: e.admin}
+	h, conn, syncID := e.runningSync(t)
 
 	const writers = 40
 	var wg sync.WaitGroup
@@ -1244,7 +1237,7 @@ func TestConcurrentItemRecordsOfOneImportLoseNoWrite(t *testing.T) {
 		}
 		for range 2 {
 			wg.Go(func() {
-				if holds, err := e.svc.record(t.Context(), h, res); !holds || err != nil {
+				if holds, err := e.svc.flush(t.Context(), h, []SyncResult{res}); !holds || err != nil {
 					t.Errorf("record %s = %v, %v", res.UID, holds, err)
 				}
 			})
@@ -1279,7 +1272,7 @@ func TestARecordAfterTheLeaseMovedIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE id = $1`, begun.ID)
-	holds, err := e.svc.record(t.Context(), held{ws: serverWorkspace, row: row}, SyncResult{UID: "late", Title: "Late", Outcome: OutcomeImported})
+	holds, err := e.svc.flush(t.Context(), held{ws: serverWorkspace, row: row}, []SyncResult{{UID: "late", Title: "Late", Outcome: OutcomeImported}})
 	if holds || err != nil {
 		t.Errorf("a record under a lost lease = %v, %v, want not held", holds, err)
 	}
@@ -1309,5 +1302,116 @@ func TestAnItemNeedsAUIDAnOutcomeAndAnErrorExactlyWhenItFailed(t *testing.T) {
 	want := []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeUpdated, DashboardID: "0190a0a0-0000-7000-8000-000000000001", UnverifiedPanels: 2}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("round trip = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func (e *env) runningSync(t *testing.T) (held, string, string) {
+	t.Helper()
+	conn := e.connect(e.svc, "Prod")
+	syncID := e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until, workspace_id)
+		VALUES ($1, 'running', '{"all":true}', 'user', $2, gen_random_uuid(), 'test', now() + interval '1 hour', '00000000-0000-0000-0000-000000000001') RETURNING id`, conn, e.admin.ID)
+	row, err := e.svc.store.db.Queries().GetGrafanaSync(t.Context(), dbsqlc.GetGrafanaSyncParams{ID: uuidOf(t, syncID), ConnectionID: uuidOf(t, conn)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held{ws: serverWorkspace, row: row, by: e.admin}, conn, syncID
+}
+
+func TestABatchKeepsTheFirstOfARepeatedUIDAndSkipsWhatIsRecorded(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, conn, syncID := e.runningSync(t)
+	if holds, err := e.svc.flush(t.Context(), h, []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeImported}, {UID: "b", Title: "B", Outcome: OutcomeSkipped}}); !holds || err != nil {
+		t.Fatalf("first batch = %v, %v", holds, err)
+	}
+	batch := []SyncResult{
+		{UID: "c", Title: "C first", Outcome: OutcomeFailed, Error: "boom"},
+		{UID: "a", Title: "A again", Outcome: OutcomeFailed, Error: "late"},
+		{UID: "d", Title: "D", Outcome: OutcomeUpdated},
+		{UID: "c", Title: "C second", Outcome: OutcomeImported},
+	}
+	if holds, err := e.svc.flush(t.Context(), h, batch); !holds || err != nil {
+		t.Fatalf("second batch = %v, %v", holds, err)
+	}
+	status, err := e.svc.SyncStatus(t.Context(), uuidOf(t, conn), syncID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range status.Results {
+		got = append(got, r.UID+":"+r.Title+":"+r.Outcome)
+	}
+	want := []string{"a:A:imported", "b:B:skipped", "c:C first:failed", "d:D:updated"}
+	if !slices.Equal(got, want) || status.Done != 4 || status.Failed != 1 || status.Skipped != 1 {
+		t.Errorf("results %q and counts %d/%d/%d, want %q and 4/1/1", got, status.Done, status.Failed, status.Skipped, want)
+	}
+	if holds, err := e.svc.flush(t.Context(), h, nil); !holds || err != nil {
+		t.Errorf("an empty batch = %v, %v", holds, err)
+	}
+}
+
+func TestResultsReachTheRowInBatchesAndOnTheTimer(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, _, syncID := e.runningSync(t)
+	e.svc.flushBatch = 3
+	e.svc.flushEvery = 50 * time.Millisecond
+	incoming := make(chan fetched)
+	finished := make(chan struct{})
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	go func() {
+		defer close(finished)
+		e.svc.importAll(ctx, h, syncPlan{}, incoming, cancel)
+	}()
+	send := func(uid string) {
+		incoming <- fetched{hit: apiHit{UID: uid, Title: uid}, err: errors.New("fetch failed")}
+	}
+	progress := func() string {
+		return e.one(`SELECT done::text FROM grafana_syncs WHERE id = $1`, syncID)
+	}
+	send("a")
+	send("b")
+	deadline := time.Now().Add(10 * time.Second)
+	for progress() != "2" {
+		if time.Now().After(deadline) {
+			t.Fatalf("two results never reached the row on the timer, done = %s", progress())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	send("c")
+	close(incoming)
+	<-finished
+	if got := progress(); got != "3" {
+		t.Errorf("done after the stream ended = %s, want the last result flushed", got)
+	}
+	if got := e.one(`SELECT jsonb_array_length(items)::text FROM grafana_syncs WHERE id = $1`, syncID); got != "3" {
+		t.Errorf("%s items, want 3", got)
+	}
+}
+
+func TestAnImportThatLosesItsLeaseDropsWhatItBuffered(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, _, syncID := e.runningSync(t)
+	e.svc.flushBatch = 1000
+	e.svc.flushEvery = time.Hour
+	incoming := make(chan fetched)
+	finished := make(chan struct{})
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	go func() {
+		defer close(finished)
+		e.svc.importAll(ctx, h, syncPlan{}, incoming, cancel)
+	}()
+	incoming <- fetched{hit: apiHit{UID: "a", Title: "a"}, err: errors.New("fetch failed")}
+	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE id = $1`, syncID)
+	close(incoming)
+	<-finished
+	if got := e.one(`SELECT done || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, syncID); got != "0 0" {
+		t.Errorf("done and items after the lease moved = %q, want nothing written", got)
+	}
+	if !errors.Is(context.Cause(ctx), errLeaseLost) {
+		t.Errorf("cause = %v, want the lost lease", context.Cause(ctx))
 	}
 }

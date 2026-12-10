@@ -172,25 +172,67 @@ func (s *Service) work(ctx context.Context, h held, client grafanaClient, cancel
 		cancel(errLeaseLost)
 		return nil
 	}
-	for f := range fetchAll(ctx, client, hits) {
-		res := s.importOne(ctx, h.by, p, f)
-		if ctx.Err() != nil {
-			break
-		}
-		ok, err := s.record(ctx, h, res)
-		if err != nil && ctx.Err() == nil {
-			s.logger.ErrorContext(ctx, "record grafana sync item", logattrs.Failure("grafana_sync_item_failed", err, idAttrs(h.row)...)...)
-		}
-		if !ok || err != nil {
-			cancel(errLeaseLost)
-			break
-		}
-	}
+	s.importAll(ctx, h, p, fetchAll(ctx, client, hits), cancel)
 	return nil
 }
 
-func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, error) {
-	item, err := encodeItem(res)
+func (s *Service) importAll(ctx context.Context, h held, p syncPlan, incoming <-chan fetched, cancel context.CancelCauseFunc) {
+	var buffer []SyncResult
+	flush := func(ctx context.Context) bool {
+		if len(buffer) == 0 {
+			return true
+		}
+		ok, err := s.flush(ctx, h, buffer)
+		buffer = buffer[:0]
+		if err != nil && ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "record grafana sync items", logattrs.Failure("grafana_sync_item_failed", err, idAttrs(h.row)...)...)
+		}
+		if !ok || err != nil {
+			cancel(errLeaseLost)
+			return false
+		}
+		return true
+	}
+	ticker := time.NewTicker(s.flushEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case f, open := <-incoming:
+			if !open {
+				s.flushLast(ctx, flush)
+				return
+			}
+			res := s.importOne(ctx, h.by, p, f)
+			if ctx.Err() != nil {
+				s.flushLast(ctx, flush)
+				return
+			}
+			buffer = append(buffer, res)
+			if len(buffer) >= s.flushBatch && !flush(ctx) {
+				return
+			}
+		case <-ticker.C:
+			if !flush(ctx) {
+				return
+			}
+		case <-ctx.Done():
+			s.flushLast(ctx, flush)
+			return
+		}
+	}
+}
+
+func (s *Service) flushLast(ctx context.Context, flush func(context.Context) bool) {
+	if errors.Is(context.Cause(ctx), errLeaseLost) {
+		return
+	}
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
+	defer cancel()
+	flush(last)
+}
+
+func (s *Service) flush(ctx context.Context, h held, results []SyncResult) (bool, error) {
+	items, err := encodeItems(results)
 	if err != nil {
 		return false, err
 	}
@@ -204,7 +246,7 @@ func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, err
 		if err != nil {
 			return err
 		}
-		_, err = q.AppendGrafanaSyncItem(ctx, dbsqlc.AppendGrafanaSyncItemParams{Item: item, ID: h.row.ID})
+		_, err = q.AppendGrafanaSyncItems(ctx, dbsqlc.AppendGrafanaSyncItemsParams{Items: items, ID: h.row.ID})
 		return err
 	})
 	return holds, err
