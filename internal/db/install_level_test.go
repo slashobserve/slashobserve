@@ -13,9 +13,7 @@ import (
 )
 
 const (
-	checkViolation      = "23514"
-	uniqueViolation     = "23505"
-	installLevelVersion = 57
+	installLevelVersion = 58
 	insertInstallAudit  = `INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, server_id, server_version)
 		VALUES (NULL, 'install', gen_random_uuid(), now(), 'auth', 'login.refused', 'denied', 'anonymous', 'person', 'api', 's1', 'v1')`
 	insertWorkspaceAudit = `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, server_id, server_version)

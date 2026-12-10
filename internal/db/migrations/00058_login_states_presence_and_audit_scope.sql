@@ -45,7 +45,7 @@ ALTER TABLE audit_events ADD CONSTRAINT audit_events_scope_check CHECK (((scope 
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM audit_events WHERE workspace_id IS NULL) THEN
-        RAISE EXCEPTION 'audit_events holds install rows; export them before migrating below 00057, since they belong to no workspace';
+        RAISE EXCEPTION 'audit_events holds install rows; export them before migrating below 00058, since they belong to no workspace';
     END IF;
 END
 $$;
