@@ -65,4 +65,9 @@ func TestEveryFindingIsAnAnswerOnARunAndEverySavedAgentRunAWake(t *testing.T) {
 		{"a private chat that held only a saved agent's run is archived for its owner", `SELECT string_agg(target_id::text, ',' ORDER BY target_id) FROM person_state WHERE kind = 'archive' AND target_kind = 'conversation' AND user_id = 'e3c85218-b35f-43a4-9e67-ec2baf17d4c4'`, "09d66d9c-5bd6-44e4-8485-60be18e1864f,e4659762-4915-41e1-ab02-3abda9a838d8"},
 	})
 	assertRunningAgainChangesNothing(t, raw, answerBackfillFile, "runs", "run_outputs", "observation_blocks", "activity", "messages", "conversations", "agent_trigger_firings", "person_state")
+	raw.Exec(t, migrationDown(t, answerBackfillFile))
+	checkBackfill(t, raw, []backfillCheck{
+		{"going down puts a saved agent's runs back in their chats with no message", `SELECT count(*) FILTER (WHERE n.message_id IS NOT NULL
+			OR n.conversation_id IS DISTINCT FROM (SELECT v.id FROM conversations v WHERE v.id = r.chat_id)) || '/' || count(*) FROM runs n JOIN agent_requests r USING (id) WHERE r.scope ? 'agent'`, "0/3"},
+	})
 }

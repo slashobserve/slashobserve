@@ -195,6 +195,9 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+UPDATE runs n SET message_id = NULL,
+    conversation_id = (SELECT v.id FROM agent_requests r JOIN conversations v ON v.workspace_id = r.workspace_id AND v.id = r.chat_id AND v.visibility = 'private' WHERE r.id = n.id)
+WHERE n.conversation_id IN (SELECT id FROM conversations WHERE subject_kind = 'agent' AND visibility = 'shared');
 UPDATE agent_trigger_firings SET message_id = NULL WHERE message_id IS NOT NULL;
 DELETE FROM messages WHERE kind IN ('wake', 'system') OR conversation_id IN (SELECT id FROM conversations WHERE subject_kind = 'agent');
 DELETE FROM conversations WHERE subject_kind = 'agent' AND visibility = 'shared';
