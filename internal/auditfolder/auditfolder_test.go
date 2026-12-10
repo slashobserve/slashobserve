@@ -183,6 +183,31 @@ func TestADeletedStarterAndADeletedFolderStayDeleted(t *testing.T) {
 	}
 }
 
+func TestAStarterWhoseAuditFolderIsGoneIsUpdatedInTheFolderItNowLivesIn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.mustSeed()
+	starters, err := Starters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Exec(t, `INSERT INTO folders SELECT (jsonb_populate_record(NULL::folders, to_jsonb(f) || '{"id": "f0000000-0000-0000-0000-000000000001", "title": "Security"}'::jsonb)).* FROM folders f WHERE f.title = 'Audit'`)
+	e.d.Exec(t, `UPDATE dashboards SET folder_id = 'f0000000-0000-0000-0000-000000000001' WHERE created_via = 'starter'`)
+	e.d.Exec(t, `DELETE FROM folders WHERE title = 'Audit'`)
+
+	e.seed.shipped = newRelease(starters)
+	e.mustSeed()
+
+	got := e.strings(`SELECT d.title || ' v' || d.latest_version FROM dashboards d JOIN folders f ON f.id = d.folder_id WHERE f.title = 'Security' AND d.created_via = 'starter' ORDER BY d.title`)
+	want := []string{"Agent and MCP activity v2", "Audit overview v2", "Data access v2", "Sign-ins and access v1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("starters in Security = %v, want %v", got, want)
+	}
+	if n := len(e.strings(`SELECT id::text FROM folders WHERE title = 'Audit'`)); n != 0 {
+		t.Error("an Audit folder came back")
+	}
+}
+
 func TestAPersonsDashboardWithAStartersTitleIsNeverTakenOver(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
