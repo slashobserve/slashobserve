@@ -129,12 +129,7 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		}
 		srv.AddTool(toolFor(t), h.callTool(t.Name))
 	}
-	for _, t := range reg.Renamed() {
-		if t.AgentOnly {
-			continue
-		}
-		srv.AddTool(toolFor(t), h.callTool(t.Name))
-	}
+	h.addRenamed(srv, reg.Renamed())
 	srv.AddPrompt(observePrompt(), h.observePromptHandler())
 	h.transport = h.newTransport(srv)
 	claim := mcpserver.NewMCPServer(serverName, opts.Version,
@@ -158,15 +153,27 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 					run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
 				}
 			}
-			for _, t := range reg.Renamed() {
-				if t.OfferedInMode(shape.run()) {
-					run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
-				}
-			}
+			h.addRenamedToRun(run, reg.Renamed(), mode, shape)
 			h.runTransports[shape] = h.newTransport(run)
 		}
 	}
 	return h
+}
+
+func (h *handler) addRenamed(srv *mcpserver.MCPServer, renamed []tools.Tool) {
+	for _, t := range renamed {
+		if !t.AgentOnly {
+			srv.AddTool(toolFor(t), h.callTool(t.Name))
+		}
+	}
+}
+
+func (h *handler) addRenamedToRun(run *mcpserver.MCPServer, renamed []tools.Tool, mode tools.Mode, shape runShape) {
+	for _, t := range renamed {
+		if t.OfferedInMode(shape.run()) {
+			run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
+		}
+	}
 }
 
 type runShape struct {
