@@ -253,7 +253,7 @@ func TestRunReplyTextComesOnlyFromFixedStrings(t *testing.T) {
 		{sentenceEnd("done.."), "done."},
 		{clip("ééé", 2), "éé"},
 		{clip("é", 2), "é"},
-		{failedBody(dbsqlc.AgentRequest{Error: pgtype.Text{String: strings.Repeat("é", 600), Valid: true}}), "The run failed: " + strings.Repeat("é", maxReplyReasonRunes) + "."},
+		{failedBody(revisions.Run{Error: pgtype.Text{String: strings.Repeat("é", 600), Valid: true}}), "The run failed: " + strings.Repeat("é", maxReplyReasonRunes) + "."},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("got %q, want %q", tc.got, tc.want)

@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
@@ -819,7 +820,7 @@ func TestAnImportRunsOneAtATimeAndAnAdminCanCancelIt(t *testing.T) {
 	e.svc.Wait()
 	e.logs.Find(t, "grafana sync canceled")
 	e.logs.Find(t, "grafana sync lease lost")
-	if after := e.do(e.svc, http.MethodGet, "/"+id+"/imports/"+syncID, ""); after.body["state"] != "canceled" || after.body["done"] != 0.0 {
+	if after := e.do(e.svc, http.MethodGet, "/"+id+"/imports/"+syncID, ""); after.body["state"] != "canceled" || float64(len(after.body["results"].([]any))) != after.body["done"] {
 		t.Errorf("after cancel = %s", after.raw)
 	}
 	if events := e.d.AuditEvents(t, "grafana_import.cancel"); len(events) != 1 || events[0].TargetID != syncID || events[0].Data["connection_id"] != id {
@@ -1217,4 +1218,284 @@ func TestAnImportOfAnotherWorkspaceSettlesAndLogsInThatWorkspace(t *testing.T) {
 	if line := e.logs.Find(t, "grafana sync finished"); line["workspace_id"] != other.ID.String() {
 		t.Errorf("the finish was logged in %v, want workspace B", line["workspace_id"])
 	}
+}
+
+func TestConcurrentItemRecordsOfOneImportLoseNoWrite(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, conn, syncID := e.runningSync(t)
+
+	const writers = 40
+	var wg sync.WaitGroup
+	for i := range writers {
+		res := SyncResult{UID: fmt.Sprintf("d%d", i), Title: "Dash", Outcome: OutcomeImported, DashboardID: uuid.NewString()}
+		switch i % 4 {
+		case 1:
+			res.Outcome, res.DashboardID = OutcomeSkipped, ""
+		case 2:
+			res.Outcome, res.DashboardID, res.Error = OutcomeFailed, "", "it failed"
+		}
+		for range 2 {
+			wg.Go(func() {
+				if holds, err := e.svc.flush(t.Context(), h, []SyncResult{res}); holds != syncHeld || err != nil {
+					t.Errorf("record %s = %v, %v", res.UID, holds, err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+
+	if got := e.one(`SELECT done || ' ' || failed || ' ' || skipped || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, syncID); got != "40 10 10 40" {
+		t.Errorf("done, failed, skipped and items after %d writers recording each result twice = %q, want 40 10 10 40", writers, got)
+	}
+	if got := e.one(`SELECT count(DISTINCT item ->> 'uid') FROM grafana_syncs, jsonb_array_elements(items) item WHERE id = $1`, syncID); got != "40" {
+		t.Errorf("%s distinct uids recorded, want 40", got)
+	}
+	status, err := e.svc.SyncStatus(t.Context(), uuidOf(t, conn), syncID)
+	if err != nil || len(status.Results) != 40 || status.Done != 40 || status.Failed != 10 || status.Skipped != 10 {
+		t.Errorf("status = %+v, %v", status, err)
+	}
+}
+
+func TestARecordAfterTheLeaseMovedIsRefused(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.connect(e.svc, "Prod")
+	e.gate()
+	begun, err := e.svc.StartSync(t.Context(), e.admin, uuidOf(t, id), SyncRequest{Folders: []string{"ops"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-e.fake.fetching
+	row, err := e.svc.store.db.Queries().GetGrafanaSync(t.Context(), dbsqlc.GetGrafanaSyncParams{ID: uuidOf(t, begun.ID), ConnectionID: uuidOf(t, id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE id = $1`, begun.ID)
+	holds, err := e.svc.flush(t.Context(), held{ws: serverWorkspace, row: row}, []SyncResult{{UID: "late", Title: "Late", Outcome: OutcomeImported}})
+	if holds != syncLost || err != nil {
+		t.Errorf("a record under a lost lease = %v, %v, want lost", holds, err)
+	}
+	if got := e.one(`SELECT done || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, begun.ID); got != "0 0" {
+		t.Errorf("done and items after a refused record = %q", got)
+	}
+}
+
+func TestAnItemNeedsAUIDAnOutcomeAndAnErrorExactlyWhenItFailed(t *testing.T) {
+	t.Parallel()
+	for name, res := range map[string]SyncResult{
+		"no uid":             {Outcome: OutcomeImported},
+		"unknown outcome":    {UID: "a", Outcome: "lost"},
+		"failed no error":    {UID: "a", Outcome: OutcomeFailed},
+		"error without fail": {UID: "a", Outcome: OutcomeImported, Error: "x"},
+		"bad dashboard id":   {UID: "a", Outcome: OutcomeImported, DashboardID: "nope"},
+	} {
+		if _, err := encodeItem(res); err == nil {
+			t.Errorf("%s was encoded", name)
+		}
+	}
+	raw, err := encodeItem(SyncResult{UID: "a", Title: "A", Outcome: OutcomeUpdated, DashboardID: "0190A0A0-0000-7000-8000-000000000001", UnverifiedPanels: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decodeItems([]byte("[" + string(raw) + "]"))
+	want := []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeUpdated, DashboardID: "0190a0a0-0000-7000-8000-000000000001", UnverifiedPanels: 2}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("round trip = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func (e *env) runningSync(t *testing.T) (held, string, string) {
+	t.Helper()
+	conn := e.connect(e.svc, "Prod")
+	syncID := e.one(`INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until, workspace_id)
+		VALUES ($1, 'running', '{"all":true}', 'user', $2, gen_random_uuid(), 'test', now() + interval '1 hour', '00000000-0000-0000-0000-000000000001') RETURNING id`, conn, e.admin.ID)
+	row, err := e.svc.store.db.Queries().GetGrafanaSync(t.Context(), dbsqlc.GetGrafanaSyncParams{ID: uuidOf(t, syncID), ConnectionID: uuidOf(t, conn)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held{ws: serverWorkspace, row: row, by: e.admin}, conn, syncID
+}
+
+func TestABatchKeepsTheFirstOfARepeatedUIDAndSkipsWhatIsRecorded(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, conn, syncID := e.runningSync(t)
+	if holds, err := e.svc.flush(t.Context(), h, []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeImported}, {UID: "b", Title: "B", Outcome: OutcomeSkipped}}); holds != syncHeld || err != nil {
+		t.Fatalf("first batch = %v, %v", holds, err)
+	}
+	batch := []SyncResult{
+		{UID: "c", Title: "C first", Outcome: OutcomeFailed, Error: "boom"},
+		{UID: "a", Title: "A again", Outcome: OutcomeFailed, Error: "late"},
+		{UID: "d", Title: "D", Outcome: OutcomeUpdated},
+		{UID: "c", Title: "C second", Outcome: OutcomeImported},
+	}
+	if holds, err := e.svc.flush(t.Context(), h, batch); holds != syncHeld || err != nil {
+		t.Fatalf("second batch = %v, %v", holds, err)
+	}
+	status, err := e.svc.SyncStatus(t.Context(), uuidOf(t, conn), syncID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range status.Results {
+		got = append(got, r.UID+":"+r.Title+":"+r.Outcome)
+	}
+	want := []string{"a:A:imported", "b:B:skipped", "c:C first:failed", "d:D:updated"}
+	if !slices.Equal(got, want) || status.Done != 4 || status.Failed != 1 || status.Skipped != 1 {
+		t.Errorf("results %q and counts %d/%d/%d, want %q and 4/1/1", got, status.Done, status.Failed, status.Skipped, want)
+	}
+	if holds, err := e.svc.flush(t.Context(), h, nil); holds != syncHeld || err != nil {
+		t.Errorf("an empty batch = %v, %v", holds, err)
+	}
+}
+
+func TestResultsReachTheRowInBatchesAndOnTheTimer(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, _, syncID := e.runningSync(t)
+	e.svc.flushBatch = 3
+	e.svc.flushEvery = 50 * time.Millisecond
+	incoming := make(chan fetched)
+	finished := make(chan struct{})
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	go func() {
+		defer close(finished)
+		e.svc.importAll(ctx, h, syncPlan{}, incoming, cancel)
+	}()
+	send := func(uid string) {
+		incoming <- fetched{hit: apiHit{UID: uid, Title: uid}, err: errors.New("fetch failed")}
+	}
+	progress := func() string {
+		return e.one(`SELECT done::text FROM grafana_syncs WHERE id = $1`, syncID)
+	}
+	send("a")
+	send("b")
+	deadline := time.Now().Add(10 * time.Second)
+	for progress() != "2" {
+		if time.Now().After(deadline) {
+			t.Fatalf("two results never reached the row on the timer, done = %s", progress())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	send("c")
+	close(incoming)
+	<-finished
+	if got := progress(); got != "3" {
+		t.Errorf("done after the stream ended = %s, want the last result flushed", got)
+	}
+	if got := e.one(`SELECT jsonb_array_length(items)::text FROM grafana_syncs WHERE id = $1`, syncID); got != "3" {
+		t.Errorf("%s items, want 3", got)
+	}
+}
+
+func TestAnImportThatLosesItsLeaseDropsWhatItBuffered(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	h, _, syncID := e.runningSync(t)
+	e.svc.flushBatch = 1000
+	e.svc.flushEvery = time.Hour
+	incoming := make(chan fetched)
+	finished := make(chan struct{})
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	go func() {
+		defer close(finished)
+		e.svc.importAll(ctx, h, syncPlan{}, incoming, cancel)
+	}()
+	incoming <- fetched{hit: apiHit{UID: "a", Title: "a"}, err: errors.New("fetch failed")}
+	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE id = $1`, syncID)
+	close(incoming)
+	<-finished
+	if got := e.one(`SELECT done || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, syncID); got != "0 0" {
+		t.Errorf("done and items after the lease moved = %q, want nothing written", got)
+	}
+	if !errors.Is(context.Cause(ctx), errLeaseLost) {
+		t.Errorf("cause = %v, want the lost lease", context.Cause(ctx))
+	}
+}
+
+type cancelledImport struct {
+	e        *env
+	h        held
+	conn     string
+	syncID   string
+	incoming chan fetched
+	finished chan struct{}
+	ctx      context.Context
+	cancel   context.CancelCauseFunc
+}
+
+func startImportToCancel(t *testing.T, flushEvery time.Duration) *cancelledImport {
+	t.Helper()
+	e := newEnv(t)
+	h, conn, syncID := e.runningSync(t)
+	e.svc.flushBatch = 1000
+	e.svc.flushEvery = flushEvery
+	c := &cancelledImport{e: e, h: h, conn: conn, syncID: syncID, incoming: make(chan fetched), finished: make(chan struct{})}
+	var stop context.CancelCauseFunc
+	c.ctx, stop = context.WithCancelCause(t.Context())
+	c.cancel = stop
+	t.Cleanup(func() { stop(nil) })
+	go func() {
+		defer close(c.finished)
+		e.svc.importAll(c.ctx, h, syncPlan{}, c.incoming, stop)
+	}()
+	return c
+}
+
+func (c *cancelledImport) send(uids ...string) {
+	for _, uid := range uids {
+		c.incoming <- fetched{hit: apiHit{UID: uid, Title: uid}, err: errors.New("fetch failed")}
+	}
+}
+
+func (c *cancelledImport) userCancels(t *testing.T) {
+	t.Helper()
+	if _, err := c.e.svc.CancelSync(t.Context(), c.e.admin, uuidOf(t, c.conn), c.syncID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *cancelledImport) wantRecorded(t *testing.T, n int) {
+	t.Helper()
+	want := fmt.Sprintf("canceled %d %d %d", n, n, n)
+	if got := c.e.one(`SELECT state || ' ' || done || ' ' || failed || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, c.syncID); got != want {
+		t.Errorf("state, done, failed and items = %q, want %q", got, want)
+	}
+	if !errors.Is(context.Cause(c.ctx), errLeaseLost) {
+		t.Errorf("cause = %v, want the import to stop as a lost lease", context.Cause(c.ctx))
+	}
+}
+
+func TestACancelKeepsWhatWasImportedBeforeTheWorkerSawIt(t *testing.T) {
+	t.Parallel()
+	for name, stop := range map[string]func(*cancelledImport){
+		"the stream ends":       func(c *cancelledImport) { close(c.incoming) },
+		"the heartbeat sees it": func(c *cancelledImport) { c.cancel(errLeaseLost) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := startImportToCancel(t, time.Hour)
+			c.send("a", "b", "c")
+			c.userCancels(t)
+			stop(c)
+			<-c.finished
+			c.wantRecorded(t, 3)
+		})
+	}
+}
+
+func TestAWorkerThatSeesACancelOnItsTimerFlushesAndStops(t *testing.T) {
+	t.Parallel()
+	c := startImportToCancel(t, 20*time.Millisecond)
+	c.send("a", "b", "c")
+	c.userCancels(t)
+	select {
+	case <-c.finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the worker kept going after a cancel")
+	}
+	c.wantRecorded(t, 3)
 }

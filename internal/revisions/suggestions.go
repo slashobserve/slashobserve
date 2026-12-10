@@ -14,33 +14,32 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/origin"
-	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
 const codeInvalidDraft spec.IssueCode = "invalid_request"
 
-func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID, version int, panelID, prompt string, draft json.RawMessage, by auth.Principal) (dbsqlc.AgentRequest, error) {
+func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID, version int, panelID, prompt string, draft json.RawMessage, by auth.Principal) (Run, error) {
 	if !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	requesterID, err := db.ParseUUID(by.ID)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
+		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
 	if err := s.checkRun(ctx, RunTarget{Intent: IntentSuggest, DashboardID: dashboardID}, by); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if err := s.checkSuggestion(ctx, dashboardID, version, panelID, draft); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	originKind, originClient := origin.From(ctx).Columns()
 	modelColumn, effortColumn, err := s.runColumns(ctx, Assignee{})
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
-	var row dbsqlc.AgentRequest
+	var row Run
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := q.LockSuggestRequests(ctx, workspace.LockKey(ctx, "agent_requests:suggest")); err != nil {
 			return fmt.Errorf("lock suggest requests: %w", err)
@@ -59,7 +58,7 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 		if all >= MaxActiveSuggest {
 			return ErrAgentBusy
 		}
-		row, err = q.EnqueueSuggestRequest(ctx, dbsqlc.EnqueueSuggestRequestParams{
+		row, err = RunResult(q.EnqueueSuggestRequest(ctx, dbsqlc.EnqueueSuggestRequestParams{
 			DashboardID:      dashboardID,
 			Prompt:           prompt,
 			PanelID:          pgtype.Text{String: panelID, Valid: true},
@@ -73,11 +72,11 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 			OriginClient:     originClient,
 			Model:            modelColumn,
 			Effort:           effortColumn,
-		})
+		}))
 		if err != nil {
 			return fmt.Errorf("enqueue suggest request: %w", err)
 		}
-		if row, err = placement.InheritRestricted(ctx, q, row); err != nil {
+		if row, err = InheritRestricted(ctx, q, row); err != nil {
 			return err
 		}
 		if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
@@ -86,7 +85,7 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 		return nil
 	})
 	if db.IsForeignKeyViolation(err) {
-		return dbsqlc.AgentRequest{}, ErrDashboardNotFound
+		return Run{}, ErrDashboardNotFound
 	}
 	return row, err
 }
@@ -115,16 +114,16 @@ func (s *Service) checkSuggestion(ctx context.Context, dashboardID pgtype.UUID, 
 	return s.checkDraft(base, entry, draft)
 }
 
-func (s *Service) GetSuggestion(ctx context.Context, dashboardID, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, error) {
-	row, err := s.db.Queries().GetSuggestRequest(ctx, dbsqlc.GetSuggestRequestParams{ID: id, DashboardID: dashboardID})
+func (s *Service) GetSuggestion(ctx context.Context, dashboardID, id pgtype.UUID, by auth.Principal) (Run, error) {
+	row, err := RunResult(s.db.Queries().GetSuggestRequest(ctx, dbsqlc.GetSuggestRequestParams{ID: id, DashboardID: dashboardID}))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.AgentRequest{}, ErrRequestNotFound
+		return Run{}, ErrRequestNotFound
 	}
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("get suggest request: %w", err)
+		return Run{}, fmt.Errorf("get suggest request: %w", err)
 	}
 	if row.RequestedByKind != string(by.Kind) || row.RequestedByID.String() != by.ID {
-		return dbsqlc.AgentRequest{}, ErrRequestNotFound
+		return Run{}, ErrRequestNotFound
 	}
 	s.recordRunView(ctx, row)
 	return row, nil

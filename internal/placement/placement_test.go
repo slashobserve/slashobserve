@@ -369,21 +369,25 @@ func TestACopyOfAKeptAnswerGoesOnlyWhereAdminsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inherited, err := InheritRestricted(ctx, w.q, row)
-	if err != nil || !inherited.ReadRestricted || w.text(`SELECT read_restricted::text FROM agent_requests WHERE id = $1`, row.ID) != "true" {
-		t.Errorf("a run on a dashboard holding a kept answer = %v, %v", inherited.ReadRestricted, err)
+	inherited, err := InheritRestricted(ctx, w.q, sourceOf(row))
+	if err != nil || !inherited || w.text(`SELECT read_restricted::text FROM agent_requests WHERE id = $1`, row.ID) != "true" {
+		t.Errorf("a run on a dashboard holding a kept answer = %v, %v", inherited, err)
 	}
-	again, err := InheritRestricted(ctx, w.q, inherited)
-	if err != nil || !again.ReadRestricted {
+	again, err := InheritRestricted(ctx, w.q, RunSource{ID: row.ID, ReadRestricted: true})
+	if err != nil || !again {
 		t.Errorf("an already restricted run: %v", err)
 	}
 	clean, err := w.q.GetAgentRequestByID(ctx, w.run("observation_id", w.observation("Clean", w.general, ""), "queued", false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := InheritRestricted(ctx, w.q, clean); got.ReadRestricted || err != nil {
-		t.Errorf("a clean run inherits %v, %v", got.ReadRestricted, err)
+	if got, err := InheritRestricted(ctx, w.q, sourceOf(clean)); got || err != nil {
+		t.Errorf("a clean run inherits %v, %v", got, err)
 	}
+}
+
+func sourceOf(row dbsqlc.AgentRequest) RunSource {
+	return RunSource{ID: row.ID, DashboardID: row.DashboardID, ObservationID: row.ObservationID, SubjectObservationID: row.SubjectObservationID, ReadRestricted: row.ReadRestricted}
 }
 
 func TestACensusFindsEveryHolderOfAnAdminsOnlyDatasource(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func (w *world) finding(run dbsqlc.AgentRequest, change any) pgtype.UUID {
+func (w *world) finding(run Run, change any) pgtype.UUID {
 	w.t.Helper()
 	var id pgtype.UUID
 	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO findings (workspace_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, suggested_change)
@@ -24,7 +24,7 @@ func (w *world) finding(run dbsqlc.AgentRequest, change any) pgtype.UUID {
 	return id
 }
 
-func (w *world) answered(p auth.Principal, body map[string]any, change any) (dbsqlc.AgentRequest, pgtype.UUID) {
+func (w *world) answered(p auth.Principal, body map[string]any, change any) (Run, pgtype.UUID) {
 	w.t.Helper()
 	id := w.start(p, body)["id"].(string)
 	held := w.claim(builtin)
@@ -108,13 +108,13 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	if !errors.Is(err, ErrDashboardNotFound) {
 		t.Errorf("applying to an unknown dashboard = %v", err)
 	}
-	var started dbsqlc.AgentRequest
+	var started Run
 	err = w.d.InTx(t.Context(), func(q *dbsqlc.Queries) error {
 		var err error
 		started, err = w.svc.EnqueueApply(t.Context(), q, ApplyParams{FindingID: plain, DashboardID: other, Answered: run, Change: "Add a panel", PanelID: "p1", By: grace})
 		return err
 	})
-	if err != nil || started.Prompt != "Add a panel" || started.BaseVersion.Int32 != 1 || started.AppliesFindingID != plain {
+	if err != nil || started.Input.Prompt != "Add a panel" || started.Input.BaseVersion.Int32 != 1 || started.AppliesFindingID != plain {
 		t.Errorf("EnqueueApply = %+v, %v", started, err)
 	}
 

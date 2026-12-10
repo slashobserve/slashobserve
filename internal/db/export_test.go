@@ -17,8 +17,7 @@ func BarePool(d *DB) *pgxpool.Pool {
 }
 
 func MigrateTo(ctx context.Context, d *DB, version int64) error {
-	_, err := d.migrator.UpTo(ctx, version)
-	return err
+	return d.MigrateTo(ctx, version)
 }
 
 func MigrateDownTo(ctx context.Context, d *DB, version int64) error {

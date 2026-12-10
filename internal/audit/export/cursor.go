@@ -30,7 +30,7 @@ type Stored struct {
 func (c *Cursor) Load(ctx context.Context) (Stored, error) {
 	var row dbsqlc.GetAuditExportCursorRow
 	err := c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		row, err = q.GetAuditExportCursor(ctx)
+		row, err = q.GetAuditExportCursor(ctx, JobName)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -57,9 +57,11 @@ func (c *Cursor) Oldest(ctx context.Context) (time.Time, error) {
 func (c *Cursor) Advance(ctx context.Context, at filter.Position, occurredAt time.Time) error {
 	return c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		return q.AdvanceAuditExportCursor(ctx, dbsqlc.AdvanceAuditExportCursorParams{
-			Xid:        pgtype.Uint64{Uint64: at.Xid, Valid: true},
-			Seq:        at.Seq,
-			OccurredAt: pgtype.Timestamptz{Time: occurredAt, Valid: true},
+			Name:         JobName,
+			EverySeconds: int32(JobEvery / time.Second),
+			Xid:          pgtype.Uint64{Uint64: at.Xid, Valid: true},
+			Seq:          at.Seq,
+			OccurredAt:   pgtype.Timestamptz{Time: occurredAt, Valid: true},
 		})
 	})
 }
@@ -67,7 +69,7 @@ func (c *Cursor) Advance(ctx context.Context, at filter.Position, occurredAt tim
 func (c *Cursor) Lag(ctx context.Context) (time.Duration, error) {
 	var seconds float64
 	err := c.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
-		seconds, err = q.GetAuditExportLag(ctx)
+		seconds, err = q.GetAuditExportLag(ctx, JobName)
 		return err
 	})
 	if err != nil {

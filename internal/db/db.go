@@ -184,6 +184,11 @@ func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 	return applied, nil
 }
 
+func (d *DB) MigrateTo(ctx context.Context, version int64) error {
+	_, err := d.migrator.UpTo(ctx, version)
+	return err
+}
+
 func (d *DB) logApplied(ctx context.Context, applied []AppliedMigration) {
 	for _, m := range applied {
 		attrs := []any{slog.Int64("version", m.Version), slog.Duration("duration", m.Duration)}

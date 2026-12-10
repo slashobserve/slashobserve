@@ -584,16 +584,16 @@ check_c1() {
 }
 
 provisioned_clean() {
-  [[ "$(psql_app "SELECT count(*) FROM provisioned_dashboards WHERE last_error = ''")" == "$1" ]]
+  [[ "$(psql_app "SELECT count(*) FROM provisioned_files WHERE kind = 'provisioned' AND last_error = ''")" == "$1" ]]
 }
 
 check_c2() {
   local want n
   want="$(find "$ROOT/deploy/helm/slashobserve/dashboards/SlashObserve" -name '*.json' | wc -l | tr -d ' ')"
-  eventually 300 "provisioned_dashboards to hold $want rows without an error" provisioned_clean "$want"
+  eventually 300 "provisioned_files to hold $want rows without an error" provisioned_clean "$want"
   [[ "$(psql_app "SELECT count(*) FROM dashboards")" == "$want" ]] ||
     fail "dashboards holds $(psql_app "SELECT count(*) FROM dashboards") rows, not $want"
-  [[ "$(psql_app "SELECT count(*) FROM provisioned_dashboards")" == "$want" ]] || fail "provisioned_dashboards holds more than $want rows"
+  [[ "$(psql_app "SELECT count(*) FROM provisioned_files WHERE kind = 'provisioned'")" == "$want" ]] || fail "provisioned_files holds more than $want provisioned rows"
   for n in 1 2; do
     if server_log_has "$n" service_accounts_failed; then
       fail "server $n logged service_accounts_failed"

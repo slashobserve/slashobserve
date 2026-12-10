@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/loginstates"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/pkce"
 )
@@ -216,12 +217,14 @@ func (s *Service) cliAuthorize(c *gin.Context) {
 			return
 		}
 	}
-	if err := s.queries.DeleteExpiredCLILoginRequests(ctx); err != nil {
-		s.logger.WarnContext(ctx, "delete expired cli sign-ins", logattrs.Failure("cli_login_cleanup_failed", err)...)
-	}
 	var id pgtype.UUID
 	err = s.inTx(ctx, func(q *dbsqlc.Queries) error {
 		if _, err := q.LockActiveUser(ctx, row.ID); err != nil {
+			return err
+		}
+		browserHash := opaquetoken.Hash(browser)
+		draft := loginstates.Draft{Kind: loginstates.KindCLI, UserID: row.ID, RedirectURI: in.redirect, CodeChallenge: in.challenge, BrowserHash: browserHash, State: in.state}
+		if err := draft.Check(); err != nil {
 			return err
 		}
 		var err error
@@ -231,14 +234,14 @@ func (s *Service) cliAuthorize(c *gin.Context) {
 			State:         in.state,
 			CodeChallenge: in.challenge,
 			Label:         in.label,
-			BrowserHash:   opaquetoken.Hash(browser),
+			BrowserHash:   browserHash,
 			TtlSeconds:    cliRequestTTL.Seconds(),
 			MaxPending:    maxPendingCLILogins,
 		})
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Event{Action: actionCLIAuthorize, Target: cliRequestTarget(id, in.label)})
+		return audit.Record(ctx, q, audit.Event{Action: actionCLIAuthorize, Target: cliRequestTarget(id, in.label.String)})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.refuseCLIAuthorize(c, in, "too_many_pending", "you have 5 CLI sign-ins waiting; finish one or wait 10 minutes")
@@ -252,8 +255,8 @@ func (s *Service) cliAuthorize(c *gin.Context) {
 	c.Redirect(http.StatusFound, "/cli-login/"+id.String())
 }
 
-func cliRequestTarget(id pgtype.UUID, label pgtype.Text) audit.Target {
-	return audit.Target{Kind: "cli_login_request", ID: id.String(), Name: label.String}
+func cliRequestTarget(id pgtype.UUID, label string) audit.Target {
+	return audit.Target{Kind: "cli_login_request", ID: id.String(), Name: label}
 }
 
 func (s *Service) refuseCLIAuthorize(c *gin.Context, in cliLogin, code, description string) {
@@ -334,8 +337,8 @@ func (s *Service) cliRequest(c *gin.Context) {
 		host = u.Host
 	}
 	var label *string
-	if row.Label.Valid {
-		label = &row.Label.String
+	if row.Label != "" {
+		label = &row.Label
 	}
 	c.JSON(http.StatusOK, cliRequestJSON{
 		ID:           row.ID.String(),
@@ -501,7 +504,7 @@ func (s *Service) issueCLISession(ctx context.Context, pending dbsqlc.ConsumeCLI
 			TokenHash: hash,
 			UserID:    pending.UserID,
 			ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(s.cfg.CLISessionTTL), Valid: true},
-			Label:     pending.Label,
+			Label:     pgtype.Text{String: pending.Label, Valid: pending.Label != ""},
 		})
 		if err != nil {
 			return err
@@ -515,8 +518,8 @@ func (s *Service) issueCLISession(ctx context.Context, pending dbsqlc.ConsumeCLI
 	return cliTokenJSON{Token: token, ID: created.ID.String(), Name: name, ExpiresAt: formatTime(created.ExpiresAt.Time)}, nil
 }
 
-func cliSessionTarget(id pgtype.UUID, label pgtype.Text) audit.Target {
-	return audit.Target{Kind: "cli_session", ID: id.String(), Name: label.String}
+func cliSessionTarget(id pgtype.UUID, label string) audit.Target {
+	return audit.Target{Kind: "cli_session", ID: id.String(), Name: label}
 }
 
 func (s *Service) refuseCLILogin(c *gin.Context, status int, code, message string) {
@@ -563,7 +566,7 @@ func (s *Service) endCLISession(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Event{Action: actionCLILogout, Target: cliSessionTarget(id, label)})
+		return audit.Record(ctx, q, audit.Event{Action: actionCLILogout, Target: cliSessionTarget(id, label.String)})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		abortError(c, http.StatusNotFound, "not_found", "CLI session not found")

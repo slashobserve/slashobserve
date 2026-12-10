@@ -12,22 +12,22 @@ import (
 )
 
 func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
-	exhausted, err := q.FailExhaustedAgentRequests(ctx, dbsqlc.FailExhaustedAgentRequestsParams{FromStates: RunMachine.From(ActionExhaust), MaxAttempts: MaxAttempts})
+	exhausted, err := RunsResult(q.FailExhaustedAgentRequests(ctx, dbsqlc.FailExhaustedAgentRequestsParams{FromStates: RunMachine.From(ActionExhaust), MaxAttempts: MaxAttempts}))
 	if err != nil {
 		return fmt.Errorf("fail exhausted agent requests: %w", err)
 	}
-	settled, err := q.SettleCanceledAgentRequests(ctx, dbsqlc.SettleCanceledAgentRequestsParams{FromStates: RunMachine.From(ActionSettle), Message: CanceledMessage})
+	settled, err := RunsResult(q.SettleCanceledAgentRequests(ctx, dbsqlc.SettleCanceledAgentRequestsParams{FromStates: RunMachine.From(ActionSettle), Message: CanceledMessage}))
 	if err != nil {
 		return fmt.Errorf("settle canceled agent requests: %w", err)
 	}
-	expired, err := q.ExpireUnclaimedAgentRequests(ctx, dbsqlc.ExpireUnclaimedAgentRequestsParams{
+	expired, err := RunsResult(q.ExpireUnclaimedAgentRequests(ctx, dbsqlc.ExpireUnclaimedAgentRequestsParams{
 		FromStates: RunMachine.From(ActionExpire), Message: UnclaimedMessage, UnclaimedSeconds: UnclaimedFor.Seconds(),
-	})
+	}))
 	if err != nil {
 		return fmt.Errorf("expire unclaimed agent requests: %w", err)
 	}
 	for _, group := range []struct {
-		rows   []dbsqlc.AgentRequest
+		rows   []Run
 		action Action
 	}{{exhausted, ActionExhaust}, {settled, ActionSettle}, {expired, ActionExpire}} {
 		for _, row := range group.rows {
@@ -48,10 +48,10 @@ func (s *Service) retryThreadReplies(ctx context.Context, q *dbsqlc.Queries, sav
 		return nil
 	}
 	after := s.replies.start()
-	rows, err := q.ListRunsAwaitingReply(ctx, dbsqlc.ListRunsAwaitingReplyParams{
+	rows, err := RunsResult(q.ListRunsAwaitingReply(ctx, dbsqlc.ListRunsAwaitingReplyParams{
 		Terminal: stateNames(RunMachine.Terminal), WithinSeconds: ReplyRetryFor.Seconds(), MaxRows: ReplyRetryBatch,
 		AfterFinishedAt: after.finishedAt, AfterID: after.id,
-	})
+	}))
 	if err != nil {
 		return fmt.Errorf("list runs awaiting a thread reply: %w", err)
 	}

@@ -33,17 +33,17 @@ DELETE FROM sessions WHERE token_hash = $1;
 DELETE FROM sessions WHERE expires_at <= now();
 
 -- name: CreateLoginState :execrows
-INSERT INTO oidc_login_states (state_hash, nonce, code_verifier, return_to, expires_at)
-SELECT @state_hash, @nonce, @code_verifier, @return_to, @expires_at
-WHERE (SELECT count(*) FROM oidc_login_states) < @max_outstanding::bigint;
+INSERT INTO login_states (kind, state_hash, data, expires_at)
+SELECT 'oidc', @state_hash::bytea, jsonb_build_object('nonce', @nonce::text, 'code_verifier', @code_verifier::text, 'return_to', @return_to::text), @expires_at::timestamptz
+WHERE (SELECT count(*) FROM login_states WHERE kind = 'oidc' AND expires_at > now()) < @max_outstanding::bigint;
 
 -- name: ConsumeLoginState :one
-DELETE FROM oidc_login_states
-WHERE state_hash = $1 AND expires_at > now()
-RETURNING nonce, code_verifier, return_to;
+DELETE FROM login_states
+WHERE kind = 'oidc' AND state_hash = $1 AND expires_at > now()
+RETURNING (data->>'nonce')::text AS nonce, (data->>'code_verifier')::text AS code_verifier, (data->>'return_to')::text AS return_to;
 
--- name: DeleteExpiredLoginStates :exec
-DELETE FROM oidc_login_states WHERE expires_at <= now();
+-- name: DeleteExpiredLoginStates :execrows
+DELETE FROM login_states WHERE expires_at <= now();
 
 -- name: ListInstallAdminContacts :many
 SELECT name, email FROM users

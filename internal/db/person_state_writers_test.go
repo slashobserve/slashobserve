@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -81,6 +82,9 @@ func TestAStarDuringADashboardDeleteAnswersNotFoundAndLeavesNoOrphan(t *testing.
 
 	locked := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	letTheDeleteGo := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(letTheDeleteGo)
 	deleted := make(chan error, 1)
 	go func() {
 		deleted <- raw.InTx(w.a, func(tq *dbsqlc.Queries) error {
@@ -111,7 +115,7 @@ func TestAStarDuringADashboardDeleteAnswersNotFoundAndLeavesNoOrphan(t *testing.
 		t.Fatalf("a star finished while the dashboard delete held the row: %+v", got)
 	case <-time.After(500 * time.Millisecond):
 	}
-	close(release)
+	letTheDeleteGo()
 	if err := <-deleted; err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
@@ -100,7 +99,7 @@ func (s *Service) runColumns(ctx context.Context, assignee Assignee) (model, eff
 	return pgtype.Text{String: picked, Valid: picked != ""}, pgtype.Text{String: chosenEffort, Valid: chosenEffort != ""}, nil
 }
 
-func (s *Service) effortOf(ctx context.Context, row dbsqlc.AgentRequest, usage *Usage) string {
+func (s *Service) effortOf(ctx context.Context, row Run, usage *Usage) string {
 	if usage != nil && usage.Effort != "" {
 		return usage.Effort
 	}

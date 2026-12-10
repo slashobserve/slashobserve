@@ -20,13 +20,14 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/placement"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/usertext"
 )
 
 const defaultRunTitle = "Investigation"
 
 type RunOpen struct {
-	Run           dbsqlc.AgentRequest
+	Run           revisions.Run
 	By            auth.Principal
 	ObservationID pgtype.UUID
 	Strict        bool
@@ -76,7 +77,7 @@ func (s *Service) openForRun(ctx context.Context, q *dbsqlc.Queries, in RunOpen)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	under, err := positionUnder(ctx, q, parent.ID, in.Run.BlockID)
+	under, err := positionUnder(ctx, q, parent.ID, in.Run.Input.BlockID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
@@ -169,9 +170,9 @@ func (s *Service) runParent(ctx context.Context, q *dbsqlc.Queries, in RunOpen, 
 	}
 	created, err := s.createObservation(ctx, q, dbsqlc.CreateObservationParams{
 		FolderID:      place.folder,
-		Title:         runTitle(in.Run.Prompt),
-		TimeFrom:      in.Run.ContextFrom,
-		TimeTo:        in.Run.ContextTo,
+		Title:         runTitle(in.Run.Input.Prompt),
+		TimeFrom:      in.Run.Input.ContextFrom,
+		TimeTo:        in.Run.Input.ContextTo,
 		CreatedByKind: cols.Kind,
 		CreatedByID:   cols.ID,
 		CreatedByName: cols.Name,
@@ -279,20 +280,20 @@ func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, r
 	if !runID.Valid {
 		return nil, nil
 	}
-	run, err := q.GetAgentRequestByID(ctx, runID)
+	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, nil
 	case err != nil:
 		return nil, fmt.Errorf("read run: %w", err)
 	}
-	if !run.BlockID.Valid && len(run.Anchor) == 0 {
+	if !run.Input.BlockID.Valid && len(run.Input.Anchor) == 0 {
 		return nil, nil
 	}
 	runBlock, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: observationID, RunID: runID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return positionUnder(ctx, q, observationID, run.BlockID)
+		return positionUnder(ctx, q, observationID, run.Input.BlockID)
 	case err != nil:
 		return nil, fmt.Errorf("read run block: %w", err)
 	}

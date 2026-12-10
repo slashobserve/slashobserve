@@ -63,6 +63,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/loginstates"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
@@ -79,6 +80,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/queryproxy/proxyhttp"
 	"github.com/slashobserve/slashobserve/internal/repairs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/runevents"
 	"github.com/slashobserve/slashobserve/internal/runsession"
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/scheduler"
@@ -492,6 +494,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	ctx = workspace.With(ctx, ws)
 	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
+	runEvents := runevents.New(database)
+	prepareRunEventPartitions(ctx, runEvents, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
 	defer stopAudit()
@@ -703,11 +707,13 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
 	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(kept, activity.PruneJob(database, workspaceSettings)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
+	jobs.Register("run_event_partitions", 24*time.Hour, runEvents.Job())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
 	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(kept, webhooks.PruneJob(database)))
 	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(kept, mcpauth.PruneJob(database)))
 	jobs.Register("oauth_clients_prune", time.Hour, mcpauth.PruneClientsJob(database))
+	jobs.Register("login_states_prune", time.Hour, loginstates.PruneJob(database))
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(kept, claims.PruneJob(database)))
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
@@ -1366,6 +1372,12 @@ func recordAppliedBeforeExit(ctx context.Context, logger *slog.Logger, recorder 
 func prepareAuditPartitions(ctx context.Context, recorder *audit.Recorder, logger *slog.Logger) {
 	if err := recorder.PartitionJob()(ctx); err != nil {
 		logger.Warn("audit partitions not prepared", logattrs.Failure("audit_partitions_failed", err)...)
+	}
+}
+
+func prepareRunEventPartitions(ctx context.Context, partitions *runevents.Partitions, logger *slog.Logger) {
+	if err := partitions.Job()(ctx); err != nil {
+		logger.Warn("run event partitions not prepared", logattrs.Failure("run_event_partitions_failed", err)...)
 	}
 }
 

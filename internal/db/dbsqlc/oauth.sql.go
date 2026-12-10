@@ -12,9 +12,9 @@ import (
 )
 
 const consumeOAuthRequest = `-- name: ConsumeOAuthRequest :one
-DELETE FROM oauth_requests
-WHERE id = $1 AND expires_at > now() AND browser_hash = $2
-RETURNING client_id, redirect_uri, state, code_challenge, resource
+DELETE FROM login_states
+WHERE kind = 'oauth' AND id = $1 AND expires_at > now() AND browser_hash = $2
+RETURNING client_id::text AS client_id, redirect_uri::text AS redirect_uri, coalesce(data->>'state', '')::text AS state, code_challenge::text AS code_challenge, (data->>'resource')::text AS resource
 `
 
 type ConsumeOAuthRequestParams struct {
@@ -25,7 +25,7 @@ type ConsumeOAuthRequestParams struct {
 type ConsumeOAuthRequestRow struct {
 	ClientID      string
 	RedirectUri   string
-	State         pgtype.Text
+	State         string
 	CodeChallenge string
 	Resource      string
 }
@@ -189,20 +189,21 @@ func (q *Queries) CreateOAuthGrant(ctx context.Context, arg CreateOAuthGrantPara
 }
 
 const createOAuthRequest = `-- name: CreateOAuthRequest :one
-INSERT INTO oauth_requests (client_id, redirect_uri, state, code_challenge, resource, expires_at, browser_hash)
-SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::timestamptz, $7::bytea
-WHERE (SELECT count(*) FROM oauth_requests) < $8::bigint
+INSERT INTO login_states (kind, client_id, redirect_uri, code_challenge, browser_hash, data, expires_at)
+SELECT 'oauth', $1::text, $2::text, $3::text, $4::bytea,
+  jsonb_strip_nulls(jsonb_build_object('state', $5::text, 'resource', $6::text)), $7::timestamptz
+WHERE (SELECT count(*) FROM login_states WHERE kind = 'oauth' AND expires_at > now()) < $8::bigint
 RETURNING id
 `
 
 type CreateOAuthRequestParams struct {
 	ClientID       string
 	RedirectUri    string
-	State          pgtype.Text
 	CodeChallenge  string
+	BrowserHash    []byte
+	State          pgtype.Text
 	Resource       string
 	ExpiresAt      pgtype.Timestamptz
-	BrowserHash    []byte
 	MaxOutstanding int64
 }
 
@@ -210,11 +211,11 @@ func (q *Queries) CreateOAuthRequest(ctx context.Context, arg CreateOAuthRequest
 	row := q.db.QueryRow(ctx, createOAuthRequest,
 		arg.ClientID,
 		arg.RedirectUri,
-		arg.State,
 		arg.CodeChallenge,
+		arg.BrowserHash,
+		arg.State,
 		arg.Resource,
 		arg.ExpiresAt,
-		arg.BrowserHash,
 		arg.MaxOutstanding,
 	)
 	var id pgtype.UUID
@@ -241,15 +242,6 @@ func (q *Queries) CreateOAuthToken(ctx context.Context, arg CreateOAuthTokenPara
 		arg.Kind,
 		arg.ExpiresAt,
 	)
-	return err
-}
-
-const deleteExpiredOAuthRequests = `-- name: DeleteExpiredOAuthRequests :exec
-DELETE FROM oauth_requests WHERE expires_at <= now()
-`
-
-func (q *Queries) DeleteExpiredOAuthRequests(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredOAuthRequests)
 	return err
 }
 
@@ -418,10 +410,10 @@ func (q *Queries) GetOAuthRefresh(ctx context.Context, tokenHash []byte) (GetOAu
 }
 
 const getOAuthRequest = `-- name: GetOAuthRequest :one
-SELECT r.id, r.client_id, r.redirect_uri, r.resource, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
-FROM oauth_requests r
+SELECT r.id, c.id AS client_id, r.redirect_uri::text AS redirect_uri, (r.data->>'resource')::text AS resource, r.expires_at, r.browser_hash::bytea AS browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
+FROM login_states r
 JOIN oauth_clients c ON c.id = r.client_id
-WHERE r.id = $1 AND r.expires_at > now()
+WHERE r.kind = 'oauth' AND r.id = $1 AND r.expires_at > now()
 `
 
 type GetOAuthRequestRow struct {
@@ -716,7 +708,7 @@ WHERE id IN (
   WHERE old.registered_at < now() - interval '24 hours'
     AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = old.id)
     AND NOT EXISTS (SELECT 1 FROM oauth_codes c WHERE c.client_id = old.id)
-    AND NOT EXISTS (SELECT 1 FROM oauth_requests r WHERE r.client_id = old.id)
+    AND NOT EXISTS (SELECT 1 FROM login_states r WHERE r.kind = 'oauth' AND r.client_id = old.id)
   LIMIT 10000
 )
 `

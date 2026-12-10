@@ -26,7 +26,7 @@ var (
 type ApplyParams struct {
 	FindingID       pgtype.UUID
 	DashboardID     pgtype.UUID
-	Answered        dbsqlc.AgentRequest
+	Answered        Run
 	Change          string
 	CommentID       pgtype.UUID
 	PanelID         string
@@ -36,20 +36,20 @@ type ApplyParams struct {
 	By              auth.Principal
 }
 
-func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyParams) (Run, error) {
 	assignee := assigneeOf(p.Answered)
 	if assignee.builtin() && !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	if err := checkAssignee(ctx, q, assignee, p.By); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	latest, err := q.GetDashboardLatestVersion(ctx, p.DashboardID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return dbsqlc.AgentRequest{}, ErrDashboardNotFound
+		return Run{}, ErrDashboardNotFound
 	case err != nil:
-		return dbsqlc.AgentRequest{}, fmt.Errorf("read latest dashboard version: %w", err)
+		return Run{}, fmt.Errorf("read latest dashboard version: %w", err)
 	}
 	return s.enqueue(ctx, q, EnqueueParams{
 		DashboardID:      p.DashboardID,
@@ -66,13 +66,13 @@ func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyPa
 	})
 }
 
-func (s *Service) RunApplying(ctx context.Context, findingID pgtype.UUID) (dbsqlc.AgentRequest, bool, error) {
-	row, err := s.db.Queries().GetRunApplyingFinding(ctx, findingID)
+func (s *Service) RunApplying(ctx context.Context, findingID pgtype.UUID) (Run, bool, error) {
+	row, err := RunResult(s.db.Queries().GetRunApplyingFinding(ctx, findingID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return dbsqlc.AgentRequest{}, false, nil
+		return Run{}, false, nil
 	case err != nil:
-		return dbsqlc.AgentRequest{}, false, fmt.Errorf("read the run applying a finding: %w", err)
+		return Run{}, false, fmt.Errorf("read the run applying a finding: %w", err)
 	}
 	return row, true, nil
 }
@@ -115,15 +115,15 @@ func (s *Service) suggestedChange(ctx context.Context, by auth.Principal, req St
 	return findingID, prompt, nil
 }
 
-func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, findingID pgtype.UUID) (dbsqlc.AgentRequest, pgtype.Text, error) {
+func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, findingID pgtype.UUID) (Run, pgtype.Text, error) {
 	found, err := s.db.Queries().GetFinding(ctx, findingID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return dbsqlc.AgentRequest{}, pgtype.Text{}, ErrFindingNotFound
+		return Run{}, pgtype.Text{}, ErrFindingNotFound
 	case err != nil:
-		return dbsqlc.AgentRequest{}, pgtype.Text{}, fmt.Errorf("read finding: %w", err)
+		return Run{}, pgtype.Text{}, fmt.Errorf("read finding: %w", err)
 	case !found.Finding.AgentRequestID.Valid:
-		return dbsqlc.AgentRequest{}, pgtype.Text{}, ErrFindingNotFound
+		return Run{}, pgtype.Text{}, ErrFindingNotFound
 	}
 	answered, err := s.GetObserve(ctx, found.Finding.AgentRequestID, by)
 	if err == nil {
@@ -131,9 +131,9 @@ func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, findi
 	}
 	switch {
 	case errors.Is(err, ErrRequestNotFound), errors.Is(err, folders.ErrNoAccess):
-		return dbsqlc.AgentRequest{}, pgtype.Text{}, ErrFindingNotFound
+		return Run{}, pgtype.Text{}, ErrFindingNotFound
 	case err != nil:
-		return dbsqlc.AgentRequest{}, pgtype.Text{}, err
+		return Run{}, pgtype.Text{}, err
 	}
 	return answered, found.Finding.SuggestedChange, nil
 }
@@ -146,5 +146,5 @@ func (s *Service) applyingRun(ctx context.Context, by auth.Principal, findingID 
 	case !sameActor(requesterOf(row), by):
 		return Started{}, true, ErrFindingApplied
 	}
-	return Started{AgentRequest: row, Replayed: true}, true, nil
+	return Started{Run: row, Replayed: true}, true, nil
 }

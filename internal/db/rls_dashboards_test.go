@@ -131,10 +131,10 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 		if err := importOf(in.ctx, q, in.board, w.user, "same-uid"); err != nil {
 			t.Fatalf("the same Grafana uid in a second workspace: %v", err)
 		}
-		if err := q.UpsertAppliedDashboard(in.ctx, dbsqlc.UpsertAppliedDashboardParams{Path: "a.json", DashboardID: in.board, ContentSha256: "one", AppliedByID: w.user}); err != nil {
+		if err := q.UpsertAppliedDashboard(in.ctx, dbsqlc.UpsertAppliedDashboardParams{Path: "a.json", DashboardID: in.board, ContentSha256: pgtype.Text{String: "one", Valid: true}, AppliedByID: w.user}); err != nil {
 			t.Fatalf("the same applied path in a second workspace: %v", err)
 		}
-		if err := q.UpsertProvisionedDashboard(in.ctx, dbsqlc.UpsertProvisionedDashboardParams{Path: "a.json", DashboardID: in.board, ContentSha256: "one", FolderTitle: "Ops"}); err != nil {
+		if err := q.UpsertProvisionedDashboard(in.ctx, dbsqlc.UpsertProvisionedDashboardParams{Path: "a.json", DashboardID: in.board, ContentSha256: pgtype.Text{String: "one", Valid: true}, FolderTitle: pgtype.Text{String: "Ops", Valid: true}}); err != nil {
 			t.Fatalf("the same provisioned path in a second workspace: %v", err)
 		}
 		if err := q.UpsertProvisionError(in.ctx, dbsqlc.UpsertProvisionErrorParams{Path: "bad.json", Message: "one"}); err != nil {
@@ -148,27 +148,27 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 		t.Errorf("a second import of one dashboard in a workspace = %v, want a unique violation", err)
 	}
 
-	if err := q.UpsertProvisionedDashboard(w.b, dbsqlc.UpsertProvisionedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: "two", FolderTitle: "Ops"}); err != nil {
+	if err := q.UpsertProvisionedDashboard(w.b, dbsqlc.UpsertProvisionedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: pgtype.Text{String: "two", Valid: true}, FolderTitle: pgtype.Text{String: "Ops", Valid: true}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.UpsertProvisionError(w.b, dbsqlc.UpsertProvisionErrorParams{Path: "bad.json", Message: "two"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.UpsertAppliedDashboard(w.b, dbsqlc.UpsertAppliedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: "two", AppliedByID: w.user}); err != nil {
+	if err := q.UpsertAppliedDashboard(w.b, dbsqlc.UpsertAppliedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: pgtype.Text{String: "two", Valid: true}, AppliedByID: w.user}); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.ReplaceStarterContent(w.b, dbsqlc.ReplaceStarterContentParams{Key: "starter", Ref: opsB.ID}); err != nil {
 		t.Fatal(err)
 	}
-	for table, want := range map[string]string{"provisioned_dashboards": "one", "applied_dashboards": "one"} {
-		if got := rawScalar[string](t, raw, `SELECT content_sha256 FROM `+table+` WHERE workspace_id = $1`, w.aID); got != want {
-			t.Errorf("an upsert in workspace B changed workspace A's %s row to %s", table, got)
+	for _, kind := range []string{"provisioned", "applied"} {
+		if got := rawScalar[string](t, raw, `SELECT content_sha256 FROM provisioned_files WHERE kind = $1 AND workspace_id = $2`, kind, w.aID); got != "one" {
+			t.Errorf("an upsert in workspace B changed workspace A's %s row to %s", kind, got)
 		}
-		if got := rawScalar[string](t, raw, `SELECT content_sha256 FROM `+table+` WHERE workspace_id = $1`, w.bID); got != "two" {
-			t.Errorf("workspace B's %s row = %s, want its own upsert", table, got)
+		if got := rawScalar[string](t, raw, `SELECT content_sha256 FROM provisioned_files WHERE kind = $1 AND workspace_id = $2`, kind, w.bID); got != "two" {
+			t.Errorf("workspace B's %s row = %s, want its own upsert", kind, got)
 		}
 	}
-	if got := rawScalar[string](t, raw, `SELECT message FROM provision_errors WHERE workspace_id = $1`, w.aID); got != "one" {
+	if got := rawScalar[string](t, raw, `SELECT last_error FROM provisioned_files WHERE kind = 'error' AND workspace_id = $1`, w.aID); got != "one" {
 		t.Errorf("an upsert in workspace B changed workspace A's provision error to %s", got)
 	}
 	if ref, err := q.StarterContent(w.a, "starter"); err != nil || ref != boardA.ID {
@@ -187,7 +187,7 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 		t.Errorf("workspace B lists provisioned dashboards %v, %v, want only its own", rows, err)
 	}
 	laterB := dashboardIn(w.b, t, q, opsB.ID, w.user, "Later")
-	if err := q.UpsertAppliedDashboard(w.a, dbsqlc.UpsertAppliedDashboardParams{Path: "b.json", DashboardID: laterB.ID, ContentSha256: "x", AppliedByID: w.user}); sqlState(err) != foreignKeyViolation {
+	if err := q.UpsertAppliedDashboard(w.a, dbsqlc.UpsertAppliedDashboardParams{Path: "b.json", DashboardID: laterB.ID, ContentSha256: pgtype.Text{String: "x", Valid: true}, AppliedByID: w.user}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("workspace A applying a file to workspace B's dashboard = %v, want a foreign key refusal", err)
 	}
 }
@@ -265,9 +265,7 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 	if err := importOf(w.b, q, boardB.ID, w.user, "uid"); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.UpsertProvisionedDashboard(w.b, dbsqlc.UpsertProvisionedDashboardParams{Path: "p.json", DashboardID: boardB.ID, ContentSha256: "x", FolderTitle: "Ops"}); err != nil {
-		t.Fatal(err)
-	}
+	raw.Exec(t, `INSERT INTO provisioned_dashboards (workspace_id, path, dashboard_id, content_sha256, folder_title) VALUES ($1, 'p.json', $2, 'x', 'Ops')`, w.bID, boardB.ID)
 
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 30); err != nil {
 		t.Fatal(err)

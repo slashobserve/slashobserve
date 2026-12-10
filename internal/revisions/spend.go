@@ -9,7 +9,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
@@ -32,7 +31,7 @@ func (s *Service) DailySpendLimit(ctx context.Context) (float64, bool, error) {
 	return workspace.AgentDailyMaxCostUSD, workspace.AgentDailyMaxCostUSD > 0, nil
 }
 
-func (s *Service) spendLimitShownTo(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal) *float64 {
+func (s *Service) spendLimitShownTo(ctx context.Context, row Run, caller auth.Principal) *float64 {
 	if FailureCode(row.FailureCode.String) != FailureDailySpendLimit || !caller.Role.AtLeast(auth.RoleAdmin) {
 		return nil
 	}
@@ -56,11 +55,11 @@ func (s *Service) SpentToday(ctx context.Context) (float64, error) {
 	return spent, nil
 }
 
-func checksDailySpend(c Claimant, row dbsqlc.AgentRequest) bool {
+func checksDailySpend(c Claimant, row Run) bool {
 	return c.Kind == AssignBuiltin && assigneeOf(row).builtin() && row.ClaimEpoch == 1
 }
 
-func (s *Service) dailyGate(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (admission, bool) {
+func (s *Service) dailyGate(ctx context.Context, c Claimant, row Run) (admission, bool) {
 	refused, known := s.dailyRefusal(ctx, c, row)
 	switch {
 	case !known:
@@ -73,7 +72,7 @@ func (s *Service) dailyGate(ctx context.Context, c Claimant, row dbsqlc.AgentReq
 	return admitted, false
 }
 
-func (s *Service) dailyRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
+func (s *Service) dailyRefusal(ctx context.Context, c Claimant, row Run) (refused *outcome, known bool) {
 	if !checksDailySpend(c, row) {
 		return nil, true
 	}
@@ -83,7 +82,7 @@ func (s *Service) dailyRefusal(ctx context.Context, c Claimant, row dbsqlc.Agent
 	return s.dailyRunRefusal(ctx, row), true
 }
 
-func (s *Service) dailyRunRefusal(ctx context.Context, row dbsqlc.AgentRequest) *outcome {
+func (s *Service) dailyRunRefusal(ctx context.Context, row Run) *outcome {
 	if s.settings == nil {
 		return nil
 	}
@@ -108,7 +107,7 @@ func (s *Service) dailyRunRefusal(ctx context.Context, row dbsqlc.AgentRequest) 
 	return &outcome{message: FailureMessage(FailureDailyRunLimit, SourceOf(row)), code: "agent_daily_run_limit", failure: FailureDailyRunLimit}
 }
 
-func (s *Service) dailySpendRefusal(ctx context.Context, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
+func (s *Service) dailySpendRefusal(ctx context.Context, row Run) (refused *outcome, known bool) {
 	limit, ok, err := s.DailySpendLimit(ctx)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "read the daily agent spend limit; the run is released", logattrs.Failure("agent_daily_spend_limit_unread", err, logAttrs(row)...)...)

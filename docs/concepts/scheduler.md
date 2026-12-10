@@ -120,11 +120,13 @@ The server registers these jobs:
 | `webhook_deliveries_prune` | 1 hour | Deletes [webhook](../use/webhooks.md#attempts) attempts older than 7 days. |
 | `oauth_prune` | 1 hour | Deletes expired OAuth data. |
 | `oauth_clients_prune` | 1 hour | Deletes OAuth clients that no workspace uses. |
+| `login_states_prune` | 1 hour | Deletes expired sign-in handshakes. |
 | `run_tokens_prune` | 1 hour | Deletes expired run tokens. |
 | `agent_workers_prune` | 1 hour | Deletes stale agent worker records. |
 | `agent_requests_sweep` | 1 minute | Settles stuck agent requests. |
 | `query_terms_backfill` | 1 minute | Indexes the metrics, services and tables of up to 200 dashboards and 200 observations that have no index yet, so [agents find them](agent.md) before building something new. |
 | `audit_partitions` | 24 hours | Keeps the audit table's partitions. |
+| `run_event_partitions` | 24 hours | Creates the next months of the run events table's partitions. |
 | `audit_export` | 10 minutes | Posts audit events to a receiver, when configured. |
 | `workspace_purge` | 1 minute | Deletes the data of [deleted workspaces](../operate/workspaces.md#suspend-delete-and-purge-a-workspace). |
 
@@ -135,8 +137,13 @@ The `scheduler_heartbeat` job works as follows:
 
 The `oauth_prune` job works as follows:
 
-- It deletes expired OAuth codes, tokens and sign-in requests.
+- It deletes expired OAuth codes and tokens.
 - It deletes grants that expired or were revoked more than 30 days ago.
+
+The `login_states_prune` job works as follows:
+
+- It deletes every expired browser sign-in, MCP connection request and CLI sign-in, in one statement for the whole install.
+- A new sign-in counts only the live ones against its limit, so an expired one never blocks it.
 
 The `oauth_clients_prune` job works as follows:
 
@@ -168,6 +175,12 @@ The `query_terms_backfill` job works as follows:
 The `audit_partitions` job works as follows:
 
 - It keeps the audit table's daily partitions 14 days ahead and drops those older than `SLASHOBSERVE_AUDIT_RETENTION`; see [Configuration](../reference/configuration.md#audit).
+- Every server also runs it once at start.
+
+The `run_event_partitions` job works as follows:
+
+- It keeps the run events table's monthly partitions for the current month and the next three.
+- It never deletes events or drops a partition.
 - Every server also runs it once at start.
 
 The `audit_export` job works as follows:

@@ -235,7 +235,7 @@ func TestAGrantForAWorkspaceIsMadeThereAndRefusedOnAnotherWorkspacesURL(t *testi
 	client := w.register(clientName, callback)
 	resource := publicURL + "/w/" + w.slug + "/mcp"
 	id, cookie := w.pendingFor(client, resource)
-	if got := w.scalar(`SELECT resource FROM oauth_requests WHERE id = $1`, id); got != resource {
+	if got := w.scalar(`SELECT data->>'resource' FROM login_states WHERE id = $1`, id); got != resource {
 		t.Errorf("the request stored resource %s", got)
 	}
 
@@ -245,7 +245,7 @@ func TestAGrantForAWorkspaceIsMadeThereAndRefusedOnAnotherWorkspacesURL(t *testi
 	}
 	refused := w.apiIn("default", "Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie)
 	wantBody(t, refused, http.StatusConflict, `{"code":"wrong_workspace","error":"`+wrongWorkspaceMessage+`"}`)
-	if got := w.scalar(`SELECT count(*)::text FROM oauth_requests WHERE id = $1`, id); got != "1" {
+	if got := w.scalar(`SELECT count(*)::text FROM login_states WHERE id = $1`, id); got != "1" {
 		t.Errorf("approving in the wrong workspace consumed the request")
 	}
 
