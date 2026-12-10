@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -19,13 +21,14 @@ import (
 )
 
 const (
-	nameListSavedAgents  = "list_saved_agents"
-	nameGetSavedAgent    = "get_saved_agent"
-	nameCreateSavedAgent = "create_saved_agent"
-	nameUpdateSavedAgent = "update_saved_agent"
-	namePauseSavedAgent  = "pause_saved_agent"
-	nameResumeSavedAgent = "resume_saved_agent"
-	nameRunSavedAgent    = "run_saved_agent"
+	nameListSavedAgents   = "list_saved_agents"
+	nameGetSavedAgent     = "get_saved_agent"
+	nameCreateSavedAgent  = "create_saved_agent"
+	nameUpdateSavedAgent  = "update_saved_agent"
+	namePauseSavedAgent   = "pause_saved_agent"
+	nameResumeSavedAgent  = "resume_saved_agent"
+	nameRunSavedAgent     = "run_saved_agent"
+	nameListAgentVersions = "list_agent_versions"
 
 	defaultListSavedAgents = 20
 	maxListSavedAgents     = 50
@@ -37,6 +40,8 @@ const (
 	descPauseSavedAgent  = "Pause an active saved agent so Run now is refused and a run already waiting for it ends as failed. Needs the agent's owner or an Admin."
 	descResumeSavedAgent = "Resume a paused saved agent, or one stopped because its owner lost access once the owner can read its scope again. A paused_budget agent runs again when the month turns or its monthly_cap_usd is raised, and a paused_admin agent when an Admin resumes them all, so this is refused for both. Needs the agent's owner or an Admin."
 	descRunSavedAgent    = "Run a saved agent now: starts an investigation as its owner with its instructions, scope, tool list, model and effort, and its finding lands in the agent's observation. Needs the agent's owner or an Admin, and the agent active and under its monthly budget; otherwise it says why and starts nothing. Returns the run's id; read it with get_run. Needs a model set up on the server."
+
+	descListAgentVersions = "List the changes made to a saved agent's definition (instructions, scope, tools, who is told, model, budget, triggers added or removed), newest first. Each has its version number, who made it and when, the fields that changed and the full definition before and after; a change made before versions were kept has no version, before or after. Pausing, resuming and switching a trigger are not versions. Page with next_cursor; total_count is how many there are. A version too long for one answer keeps only the changed fields in before and after, and then a clipped instructions with truncated true; the saved-agents versions route of the API has the full text. Open to anyone who can see the agent."
 
 	propAgentID = `"id":{"type":"string","format":"uuid","description":"The saved agent, from list_saved_agents."}`
 
@@ -56,9 +61,12 @@ const (
 		`"triggers":{"type":"array","maxItems":20,"items":` + schemaTriggerItem + `,"description":"Triggers saved with the agent in one step: all or nothing. Each is checked like create_agent_trigger, and on a server with a real model provider each starts paused."},` +
 		`"build_new":{"type":"boolean","description":"Pass the draft's build_new as it is: true when the draft was made although a saved agent already watches the same rule. Recorded on the create event."}},` +
 		`"required":["name","instructions"],"additionalProperties":false}`
-	schemaUpdateSavedAgent = `{"type":"object","properties":{` + propAgentID + `,` + propAgentFields + `},"required":["id"],"additionalProperties":false}`
-	schemaSavedAgentID     = `{"type":"object","properties":{` + propAgentID + `},"required":["id"],"additionalProperties":false}`
-	schemaListSavedAgents  = `{"type":"object","properties":{` +
+	schemaUpdateSavedAgent  = `{"type":"object","properties":{` + propAgentID + `,` + propAgentFields + `},"required":["id"],"additionalProperties":false}`
+	schemaSavedAgentID      = `{"type":"object","properties":{` + propAgentID + `},"required":["id"],"additionalProperties":false}`
+	schemaListAgentVersions = `{"type":"object","properties":{` + propAgentID + `,` +
+		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Versions per page. Default 20."},` +
+		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"required":["id"],"additionalProperties":false}`
+	schemaListSavedAgents = `{"type":"object","properties":{` +
 		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access"],"description":"Only agents in this state."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Agents per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"additionalProperties":false}`
@@ -76,6 +84,7 @@ func (r *Registry) savedAgentEntries() []entry {
 		{Tool{Name: nameUpdateSavedAgent, Description: descUpdateSavedAgent, InputSchema: json.RawMessage(schemaUpdateSavedAgent), Destructive: true, MinRole: auth.RoleViewer}, r.updateSavedAgent},
 		{Tool{Name: namePauseSavedAgent, Description: descPauseSavedAgent, InputSchema: json.RawMessage(schemaSavedAgentID), MinRole: auth.RoleViewer}, r.pauseSavedAgent},
 		{Tool{Name: nameResumeSavedAgent, Description: descResumeSavedAgent, InputSchema: json.RawMessage(schemaSavedAgentID), MinRole: auth.RoleViewer}, r.resumeSavedAgent},
+		{Tool{Name: nameListAgentVersions, Description: descListAgentVersions, InputSchema: json.RawMessage(schemaListAgentVersions), ReadOnly: true, MinRole: auth.RoleViewer}, r.listAgentVersions},
 		{Tool{Name: nameRunSavedAgent, Description: descRunSavedAgent, InputSchema: json.RawMessage(schemaSavedAgentID), MinRole: auth.RoleViewer}, r.runSavedAgent},
 	}
 }
@@ -113,6 +122,24 @@ type listSavedAgentsInput struct {
 	State  string `json:"state"`
 	Limit  *int   `json:"limit"`
 	Cursor string `json:"cursor"`
+}
+
+type listAgentVersionsInput struct {
+	ID     string `json:"id"`
+	Limit  *int   `json:"limit"`
+	Cursor string `json:"cursor"`
+}
+
+type agentVersionOut struct {
+	studio.VersionJSON
+	Before    map[string]any `json:"before"`
+	After     map[string]any `json:"after"`
+	Truncated bool           `json:"truncated,omitempty"`
+}
+
+type agentVersionsOut struct {
+	Versions []agentVersionOut `json:"versions"`
+	httpapi.Page
 }
 
 type savedAgentListOut struct {
@@ -341,6 +368,103 @@ func (r *Registry) listSavedAgents(ctx context.Context, input json.RawMessage) (
 			return success("Listed "+plural(len(list), "saved agent", "saved agents"), out), nil
 		}
 		limit = max(len(kept), 1)
+	}
+}
+
+func (r *Registry) listAgentVersions(ctx context.Context, input json.RawMessage) (Result, error) {
+	if r.deps.SavedAgents == nil {
+		return Result{}, errSavedAgentsNotConfigured
+	}
+	var in listAgentVersionsInput
+	if res, ok := decodeInput(input, &in); !ok {
+		return res, nil
+	}
+	id, res, ok := savedAgentID(in.ID)
+	if !ok {
+		return res, nil
+	}
+	limit, res, ok := boundedInt(in.Limit, defaultListSavedAgents, 1, maxListSavedAgents, "limit")
+	if !ok {
+		return res, nil
+	}
+	if res, ok = checkLength("cursor", in.Cursor, maxNameBytes); !ok {
+		return res, nil
+	}
+	principal, _ := auth.FromContext(ctx)
+	for {
+		listing, err := r.deps.SavedAgents.Versions(ctx, principal, id, httpapi.PageRequest{Limit: limit, Cursor: in.Cursor})
+		if err != nil {
+			return savedAgentFailure(ctx, err)
+		}
+		body := studio.VersionsJSONOf(listing)
+		out := agentVersionsOut{Versions: make([]agentVersionOut, len(body.Versions)), Page: body.Page}
+		for i, v := range body.Versions {
+			out.Versions[i] = shrinkAgentVersion(v, listBudget-versionEnvelopeBytes)
+		}
+		kept, cut := fit(out.Versions, listBudget-jsonSize(agentVersionsOut{Versions: []agentVersionOut{}, Page: out.Page}))
+		if !cut || len(out.Versions) == 1 {
+			return success("Listed "+plural(len(out.Versions), "version", "versions"), out), nil
+		}
+		limit = max(len(kept), 1)
+	}
+}
+
+const versionEnvelopeBytes = 512
+
+func definitionFields(d *studio.Definition) map[string]any {
+	if d == nil {
+		return nil
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil
+	}
+	var out map[string]any
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out
+}
+
+func shrinkAgentVersion(v studio.VersionJSON, budget int) agentVersionOut {
+	out := agentVersionOut{VersionJSON: v, Before: definitionFields(v.Before), After: definitionFields(v.After)}
+	if jsonSize(out) <= budget {
+		return out
+	}
+	for _, side := range []map[string]any{out.Before, out.After} {
+		for field := range side {
+			if !slices.Contains(v.Changed, field) {
+				delete(side, field)
+			}
+		}
+	}
+	if jsonSize(out) <= budget {
+		return out
+	}
+	out.Truncated = true
+	for keep := longestInstructions(out); keep > 0 && jsonSize(out) > budget; {
+		keep /= 2
+		clipInstructions(out.Before, keep)
+		clipInstructions(out.After, keep)
+	}
+	return out
+}
+
+func longestInstructions(v agentVersionOut) int {
+	longest := 0
+	for _, side := range []map[string]any{v.Before, v.After} {
+		if text, ok := side["instructions"].(string); ok {
+			longest = max(longest, utf8.RuneCountInString(text))
+		}
+	}
+	return longest
+}
+
+func clipInstructions(side map[string]any, runes int) {
+	if text, ok := side["instructions"].(string); ok {
+		if r := []rune(text); len(r) > runes {
+			side["instructions"] = string(r[:runes])
+		}
 	}
 }
 
