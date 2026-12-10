@@ -2,11 +2,15 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
@@ -150,7 +154,7 @@ func TestTheAgentBackfillGivesEveryWorkspaceItsObserverAndEveryUsedCredentialAnA
 		t.Errorf("the Observer row is %q", observer)
 	}
 	saved := names("builtin AND owner_id IS NOT NULL AND " + first)
-	for _, name := range []string{"Checkout watcher", "observer (saved agent)"} {
+	for _, name := range []string{"Checkout watcher", "observer (a0000000)"} {
 		if !saved[name] {
 			t.Errorf("saved agent %q is not a built-in row with its owner", name)
 		}
@@ -179,6 +183,13 @@ func TestTheAgentBackfillGivesEveryWorkspaceItsObserverAndEveryUsedCredentialAnA
 	}
 	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM agents`); got != savedBefore+2+2+4 {
 		t.Errorf("%d agents after the backfill, want %d (two Observer rows, two grant agents, four service account agents)", got, savedBefore+2+2+4)
+	}
+
+	if err := db.MigrateDownTo(t.Context(), d, mustVersion(t, "backfill_agents")-1); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT string_agg(name, ',' ORDER BY name) FROM agents`); got != "Checkout watcher,observer" {
+		t.Errorf("agents after taking the backfill back are %q, want the two saved agents under their own names", got)
 	}
 }
 
@@ -243,5 +254,46 @@ func TestTheSavedAgentListsSkipTheRowsTheBackfillAdds(t *testing.T) {
 	}
 	if state := rawScalar[string](t, raw, `SELECT state FROM agents WHERE builtin AND owner_id IS NULL AND workspace_id = '00000000-0000-0000-0000-000000000001'`); state != "active" {
 		t.Errorf("the Observer row moved to %s with the saved agents", state)
+	}
+}
+
+func TestTheSavedAgentQueriesByIDNeverReachTheObserverOrAConnectedAgent(t *testing.T) {
+	t.Parallel()
+	raw, d := fixtureBefore(t, "backfill_agents")
+	runStep(t, raw, d, "backfill_agents", "agents")
+	ctx := workspace.With(context.Background(), workspace.Default())
+	q := d.Queries()
+	for name, id := range map[string]pgtype.UUID{
+		"the Observer":      pgUUID(t, rawScalar[string](t, raw, `SELECT id::text FROM agents WHERE builtin AND owner_id IS NULL AND workspace_id = '00000000-0000-0000-0000-000000000001'`)),
+		"a connected agent": pgUUID(t, rawScalar[string](t, raw, `SELECT id::text FROM agents WHERE grant_id IS NOT NULL LIMIT 1`)),
+	} {
+		if _, err := q.GetSavedAgent(ctx, id); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("GetSavedAgent of %s = %v, want no rows", name, err)
+		}
+		if err := d.InTx(ctx, func(tq *dbsqlc.Queries) error {
+			_, err := tq.LockSavedAgent(ctx, id)
+			return err
+		}); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("LockSavedAgent of %s = %v, want no rows", name, err)
+		}
+		if _, err := q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{ID: id, Name: "renamed", Instructions: pgtype.Text{String: "x", Valid: true}, CostCapUsd: 1, MonthlyCapUsd: 1}); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("UpdateSavedAgent of %s = %v, want no rows", name, err)
+		}
+		if _, err := q.SetSavedAgentState(ctx, dbsqlc.SetSavedAgentStateParams{ID: id, State: "paused_admin"}); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("SetSavedAgentState of %s = %v, want no rows", name, err)
+		}
+		if n, err := q.DeleteSavedAgent(ctx, id); err != nil || n != 0 {
+			t.Errorf("DeleteSavedAgent of %s removed %d rows, %v; want none", name, n, err)
+		}
+	}
+	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM agents WHERE name = 'renamed' OR state <> 'active'`); got != 0 {
+		t.Errorf("%d ownerless agents changed", got)
+	}
+	saved, err := q.InsertSavedAgent(ctx, dbsqlc.InsertSavedAgentParams{Name: "New saved", OwnerKind: "user", OwnerID: pgUUID(t, adaID), Instructions: pgtype.Text{String: "x", Valid: true}, DatasourceUids: []string{}, FolderIds: []pgtype.UUID{}, Tools: []string{}, TellUserIds: []pgtype.UUID{}, TellTeamIds: []pgtype.UUID{}, CostCapUsd: 1, MonthlyCapUsd: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.Builtin {
+		t.Error("a saved agent written by old code is not a built-in row")
 	}
 }

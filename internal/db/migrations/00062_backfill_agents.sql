@@ -1,6 +1,6 @@
 -- +goose Up
 UPDATE agents
-SET name = left(name, 100) || ' (saved agent)'
+SET name = name || ' (' || left(id::text, 8) || ')'
 WHERE owner_id IS NOT NULL AND lower(name) = 'observer';
 
 INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, builtin, created_at, updated_at)
@@ -49,3 +49,6 @@ FROM ranked r;
 
 -- +goose Down
 DELETE FROM agents WHERE owner_id IS NULL;
+
+UPDATE agents SET name = substr(name, 1, 8)
+WHERE owner_id IS NOT NULL AND name ~* '^observer \([0-9a-f]{8}\)$' AND substr(name, 11, 8) = left(id::text, 8);

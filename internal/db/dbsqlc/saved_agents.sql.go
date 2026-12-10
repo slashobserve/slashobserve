@@ -43,7 +43,7 @@ func (q *Queries) CountSavedAgents(ctx context.Context, arg CountSavedAgentsPara
 }
 
 const deleteSavedAgent = `-- name: DeleteSavedAgent :execrows
-DELETE FROM agents WHERE id = $1
+DELETE FROM agents WHERE id = $1 AND owner_id IS NOT NULL
 `
 
 func (q *Queries) DeleteSavedAgent(ctx context.Context, id pgtype.UUID) (int64, error) {
@@ -55,7 +55,7 @@ func (q *Queries) DeleteSavedAgent(ctx context.Context, id pgtype.UUID) (int64, 
 }
 
 const getSavedAgent = `-- name: GetSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1 AND owner_id IS NOT NULL
 `
 
 func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -107,10 +107,10 @@ func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, err
 
 const insertSavedAgent = `-- name: InsertSavedAgent :one
 INSERT INTO agents (name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids,
-  model, effort, cost_cap_usd, monthly_cap_usd, observation_id)
+  model, effort, cost_cap_usd, monthly_cap_usd, observation_id, builtin)
 VALUES ($1, $2, $3, $4, $5::text[], $6::uuid[], $7::text[],
   $8::uuid[], $9::uuid[], $10::text, $11::text, $12, $13,
-  $14::uuid)
+  $14::uuid, true)
 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
@@ -354,7 +354,7 @@ func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) 
 }
 
 const lockSavedAgent = `-- name: LockSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1 AND owner_id IS NOT NULL FOR UPDATE
 `
 
 func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -636,7 +636,7 @@ func (q *Queries) SavedAgentTellUsers(ctx context.Context, ids []pgtype.UUID) ([
 }
 
 const setSavedAgentObservation = `-- name: SetSavedAgentObservation :one
-UPDATE agents SET observation_id = $1 WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
+UPDATE agents SET observation_id = $1 WHERE id = $2 AND owner_id IS NOT NULL RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type SetSavedAgentObservationParams struct {
@@ -692,7 +692,7 @@ func (q *Queries) SetSavedAgentObservation(ctx context.Context, arg SetSavedAgen
 }
 
 const setSavedAgentState = `-- name: SetSavedAgentState :one
-UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = $2 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
+UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = $2 AND owner_id IS NOT NULL RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
 type SetSavedAgentStateParams struct {
@@ -753,7 +753,7 @@ SET name = $1, instructions = $2, datasource_uids = $3::text[], folder_ids = $4:
     tools = $5::text[], tell_user_ids = $6::uuid[], tell_team_ids = $7::uuid[],
     model = $8::text, effort = $9::text, cost_cap_usd = $10, monthly_cap_usd = $11,
     updated_at = clock_timestamp()
-WHERE id = $12
+WHERE id = $12 AND owner_id IS NOT NULL
 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `
 
