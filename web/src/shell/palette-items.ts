@@ -99,7 +99,7 @@ const inboxEntry: ActionEntry = {
 
 const newActionEntries: ActionEntry[] = [
   { kind: "action", id: "action:new-observation", label: "New observation" },
-  { kind: "action", id: "action:ask", label: "Ask Observe Agent" },
+  { kind: "action", id: "action:ask", label: "Ask Observer" },
   { kind: "action", id: "action:import", label: "Import a dashboard" },
 ]
 

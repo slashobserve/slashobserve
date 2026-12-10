@@ -214,6 +214,43 @@ func TestUpgradingSealsEveryStoredSecretAgainAndEachStillOpens(t *testing.T) {
 	}
 }
 
+func TestMergedDatasourcesAreResealedUnderTheirKindsPurpose(t *testing.T) {
+	d := dbtest.New(t)
+	wsID := uuid.MustParse(workspace.DefaultID)
+	all := insertSecrets(t, d, wsID, "kinds", legacySeal(t))
+	seal := legacySeal(t)
+	for _, c := range []struct{ kind, typ, purpose string }{
+		{"import", "grafana", sealed.PurposeGrafanaToken},
+		{"tools", "mcp", sealed.PurposeMCPSourceSecret},
+	} {
+		s := secret{table: "datasources", column: "secrets", purpose: c.purpose, id: uuid.New(), plain: "merged-" + c.kind}
+		d.Exec(t, `INSERT INTO datasources (id, workspace_id, uid, kind, type, name, config, secrets, secret_names) VALUES ($1, $2, $3, $4, $5, 'merged', '{}'::jsonb, $6, ARRAY['token'])`,
+			s.id, wsID, "merged-"+c.kind, c.kind, c.typ, seal(c.purpose, s.id, s.plain))
+		all = append(all, s)
+	}
+	k := newRing(d.DB, installKey)
+
+	done, err := k.Reseal(defaultCtx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done != (Resealed{Datasources: 3, MCPSources: 1, GrafanaConnections: 1, Webhooks: 1, ModelProviders: 1}) {
+		t.Errorf("resealed = %+v, want every merged row counted and none unreadable", done)
+	}
+	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
+
+	rotation, err := k.Rotate(defaultCtx(t))
+	if err != nil || rotation.Resealed.Unreadable != 0 {
+		t.Fatalf("rotation = %+v, %v", rotation, err)
+	}
+	for i, v := range versionsOf(t, d, all) {
+		if v != 2 {
+			t.Errorf("%s %s has version %d after the rotation", all[i].table, all[i].plain, v)
+		}
+	}
+	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
+}
+
 func TestResealingOneWorkspaceLeavesAnotherWorkspaceAlone(t *testing.T) {
 	d := dbtest.New(t)
 	_, otherID := otherCtx(t, d)

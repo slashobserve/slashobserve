@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	beforeConversationBackfill = 60
-	conversationBackfillFile   = "00061_backfill_conversations_and_runs.sql"
+	beforeConversationBackfill = 61
+	conversationBackfillFile   = "00067_backfill_conversations_and_runs.sql"
 	serviceAccountChat         = "c0000000-0000-4000-8000-000000000001"
 	canceledRun                = "a0000000-0000-4000-8000-000000000001"
 	buildRun                   = "a0000000-0000-4000-8000-000000000002"
@@ -21,18 +21,8 @@ const (
 	fixtureRetriedRun          = "f0982172-2629-4738-97e6-43f58bb65cb7"
 )
 
-const agentRowsTheAgentBackfillAdds = `
-INSERT INTO service_accounts (id, name, workspace_id) VALUES ('5a000000-0000-4000-8000-000000000001', 'ci-bot', '00000000-0000-0000-0000-000000000001');
-INSERT INTO agents (workspace_id, name, owner_kind, builtin, protocol, cost_cap_usd)
-SELECT w.id, 'Observer', 'user', true, 'mcp', 1 FROM workspaces w
-WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = w.id AND a.builtin AND a.owner_id IS NULL);
-INSERT INTO agents (workspace_id, name, owner_kind, protocol, cost_cap_usd, grant_id)
-SELECT g.workspace_id, 'Claude', 'user', 'mcp', 1, g.id FROM oauth_grants g
-WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.grant_id = g.id);
-INSERT INTO agents (workspace_id, name, owner_kind, protocol, cost_cap_usd, service_account_id)
-VALUES ('00000000-0000-0000-0000-000000000001', 'CI bot', 'user', 'mcp', 1, '5a000000-0000-4000-8000-000000000001')`
-
 const conversationBackfillCases = `
+INSERT INTO service_accounts (id, name, workspace_id) VALUES ('5a000000-0000-4000-8000-000000000001', 'ci-bot', '00000000-0000-0000-0000-000000000001');
 INSERT INTO chats (id, owner_kind, owner_id, title, workspace_id, created_at, last_turn_at)
 VALUES ('c0000000-0000-4000-8000-000000000001', 'service_account', '5a000000-0000-4000-8000-000000000001', 'Nightly checks', '00000000-0000-0000-0000-000000000001', '2026-12-01T09:00:00Z', '2026-12-01T09:30:00Z');
 UPDATE chats SET pinned_at = '2026-12-01T10:00:00Z', archived_at = '2026-12-02T10:00:00Z' WHERE id = '09d66d9c-5bd6-44e4-8485-60be18e1864f';
@@ -160,7 +150,7 @@ const (
 
 func TestEveryChatBecomesAPrivateConversationAndEveryRequestARun(t *testing.T) {
 	t.Parallel()
-	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, conversationBackfillCases)
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases)
 	checkBackfill(t, raw, []backfillCheck{
 		{"every chat is a private conversation with its id", `SELECT count(*) FILTER (WHERE v.id IS NULL OR v.visibility <> 'private') || '/' || count(*) FROM chats c LEFT JOIN conversations v USING (id)`, "0/4"},
 		{"the subject follows the chat's dashboard or observation", `SELECT string_agg(subject_kind, ',' ORDER BY id) FROM conversations WHERE visibility = 'private'`, "observation,home,observation,dashboard"},
@@ -230,7 +220,7 @@ FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7'`
 
 func TestTheConversationBackfillSettlesWhatTheNewKeysRefuse(t *testing.T) {
 	t.Parallel()
-	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, upgradeEdgeCases)
+	raw := backfilledFixture(t, beforeConversationBackfill, upgradeEdgeCases)
 	checkBackfill(t, raw, []backfillCheck{
 		{"the person state key names the target kind", `SELECT indexdef FROM pg_indexes WHERE indexname = 'person_state_target_key'`,
 			"CREATE UNIQUE INDEX person_state_target_key ON public.person_state USING btree (workspace_id, user_id, kind, target_kind, target_id)"},

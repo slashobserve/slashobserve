@@ -1,4 +1,4 @@
-import { markOfAuthor } from "@/lib/author"
+import { actingLine, markOf, markOfAuthor } from "@/lib/author"
 
 import { boxClass, EntryFrame } from "./entry-frame"
 import type { TimelineEntry } from "./timeline-model"
@@ -11,16 +11,22 @@ type Props = {
 
 export function AnnotationEntry({ entry, panelTitle, onSelectPanel }: Props) {
   const { annotation } = entry
-  const who = annotation.created_by_name ?? "Someone"
+  const { actor } = annotation
+  const who = actor?.label ?? annotation.created_by_name ?? "Someone"
   const panelId = annotation.panel_id
   return (
     <EntryFrame
-      avatar={markOfAuthor({
-        kind: annotation.actor?.kind ?? "user",
-        id: annotation.created_by ?? annotation.id,
-        name: who,
-      })}
+      avatar={
+        actor === null
+          ? markOfAuthor({
+              kind: "user",
+              id: annotation.created_by ?? annotation.id,
+              name: who,
+            })
+          : markOf(actor)
+      }
       who={who}
+      acting={actor === null ? null : actingLine(actor)}
       verb="added an annotation"
       panel={
         panelId === null || panelTitle === null

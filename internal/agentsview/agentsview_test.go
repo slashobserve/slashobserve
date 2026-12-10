@@ -503,7 +503,7 @@ func TestWorkingRunsAreTheCallersOwnOrOnTheirThingsAndOnlyTheirOwnShowATitle(t *
 	var builtin workingPageJSON
 	f.run(run{by: ada, state: "queued", prompt: "the built-in"})
 	get(t, router(f.d, ada, Observe{}), "/api/v1/agents/working?limit=1", &builtin)
-	if a := builtin.Items[0].Agent; a != (workingAgentJSON{Kind: "builtin", Name: "Observe Agent"}) {
+	if a := builtin.Items[0].Agent; a != (workingAgentJSON{Kind: "builtin", Name: "Observer"}) {
 		t.Errorf("built-in agent = %+v", a)
 	}
 }

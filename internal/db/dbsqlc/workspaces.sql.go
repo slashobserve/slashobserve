@@ -51,6 +51,15 @@ func (q *Queries) CreateGeneralFolder(ctx context.Context, workspaceID pgtype.UU
 	return err
 }
 
+const createObserverAgent = `-- name: CreateObserverAgent :exec
+INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, builtin) VALUES ($1, 'Observer', 'user', 1, true)
+`
+
+func (q *Queries) CreateObserverAgent(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, createObserverAgent, workspaceID)
+	return err
+}
+
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO workspaces (id, slug, name) VALUES (gen_random_uuid(), $1, $2) RETURNING id
 `

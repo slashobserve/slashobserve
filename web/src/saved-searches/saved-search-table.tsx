@@ -19,7 +19,7 @@ import type { DatasourceStatus } from "@/datasources/queries"
 import { FolderHeaderRow } from "@/folders/folder-header-row"
 import { countText, groupByFolder } from "@/folders/group-by-folder"
 import { foldersQuery, type Folder } from "@/folders/queries"
-import { markOf } from "@/lib/author"
+import { actorText, markOf } from "@/lib/author"
 import { offsetPageState } from "@/lib/paging"
 
 import { savedSearchLocation } from "./links"
@@ -106,7 +106,7 @@ function savedSearchColumns(
         ({ saved }) => (
           <span className="inline-flex items-center gap-2">
             <AuthorMark mark={markOf(saved.actor)} size={20} />
-            {saved.actor.label}
+            {actorText(saved.actor)}
           </span>
         )
       ),

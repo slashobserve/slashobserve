@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 
+import { BylineName } from "@/components/byline-name"
 import { RelativeTime } from "@/components/relative-time"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { blockWriteProblem } from "./errors"
 import { ResolveDialog, stateActionId } from "./resolve-dialog"
 import { useReopenObservation, type Observation } from "./queries"
+import { actingLine } from "@/lib/author"
 
 type Props = {
   observation: Observation
@@ -43,8 +45,12 @@ export function StateControl({ observation, folder }: Props) {
           {open ? "Open" : "Resolved"}
         </span>
         <span className="text-muted-foreground">
-          Started by {observation.created_by.label},{" "}
-          <RelativeTime iso={observation.created_at} />
+          Started by{" "}
+          <BylineName
+            name={observation.created_by.label}
+            acting={actingLine(observation.created_by)}
+          />
+          , <RelativeTime iso={observation.created_at} />
         </span>
         <span className="text-muted-foreground">
           In{" "}

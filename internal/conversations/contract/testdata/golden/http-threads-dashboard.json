@@ -3,6 +3,8 @@
   "messages": [
     {
       "actor": {
+        "acting_for": null,
+        "agent": null,
         "client": null,
         "id": "495d5279-a4d0-4baa-abaa-b42f15e89e91",
         "kind": "user",
@@ -28,6 +30,8 @@
     },
     {
       "actor": {
+        "acting_for": null,
+        "agent": null,
         "client": null,
         "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
         "kind": "user",
@@ -53,6 +57,8 @@
     },
     {
       "actor": {
+        "acting_for": null,
+        "agent": null,
         "client": null,
         "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
         "kind": "user",
@@ -88,10 +94,20 @@
     },
     {
       "actor": {
+        "acting_for": {
+          "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
+          "kind": "user",
+          "name": "Ada"
+        },
+        "agent": {
+          "client": null,
+          "kind": "builtin",
+          "name": "Observer"
+        },
         "client": null,
         "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
         "kind": "user",
-        "label": "Observe Agent for Ada",
+        "label": "Observer",
         "name": "Ada",
         "origin": "web",
         "run_id": "b0161a08-7d31-418b-889e-36bd2e0d8d55"
@@ -100,10 +116,20 @@
         "can_save": false,
         "finding": {
           "actor": {
+            "acting_for": {
+              "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
+              "kind": "user",
+              "name": "Ada"
+            },
+            "agent": {
+              "client": null,
+              "kind": "builtin",
+              "name": "Observer"
+            },
             "client": null,
             "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
             "kind": "user",
-            "label": "Observe Agent for Ada",
+            "label": "Observer",
             "name": "Ada",
             "origin": "web",
             "run_id": "b0161a08-7d31-418b-889e-36bd2e0d8d55"
@@ -177,6 +203,8 @@
     },
     {
       "actor": {
+        "acting_for": null,
+        "agent": null,
         "client": null,
         "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
         "kind": "user",

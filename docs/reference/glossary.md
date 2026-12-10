@@ -37,7 +37,7 @@ The following table lists the terms:
 | Model provider | The service that runs the language model behind the built-in agent, set with the `SLASHOBSERVE_LLM_*` settings or added to a workspace. See [LLM providers](../connect/llm-providers.md). |
 | My Dashboards | A person's private folder, which only they see, where a new dashboard starts. See [Folders and access](../teams/folders.md#my-dashboards). |
 | Observation | A page about one question, built from text, panel and snapshot blocks that people and agents add together. See [Observations](../use/observations.md). |
-| Observe Agent | The built-in agent, which builds dashboards and answers questions by calling tools against your datasources and needs a model on the server. See [How the agent builds a dashboard](../concepts/agent.md). |
+| Observer | The built-in agent, which builds dashboards and answers questions by calling tools against your datasources and needs a model on the server. See [How the agent builds a dashboard](../concepts/agent.md). |
 | ObserveSpec | The JSON format of a SlashObserve dashboard, where every saved version is one document. See [ObserveSpec](../concepts/observespec.md). |
 | OIDC | OpenID Connect, the protocol people use to sign in through your identity provider, since there are no local passwords. See [Sign-in with OIDC](../connect/oidc.md). |
 | Outbound allowlist | The list of domains the server can fetch from or call, such as feeds in news panels. See [Outbound access](../operate/outbound-access.md). |
@@ -48,7 +48,7 @@ The following table lists the terms:
 | RCA | A root cause analysis, an observation published as a revision that never changes and that can be shared read-only. See [Observations](../use/observations.md). |
 | Role | One of the four instance roles, Admin, Editor, Commenter and Viewer, that says what someone can do across the server. See [Roles](../teams/roles.md). |
 | Run | One agent request, started by a prompt, a comment, an investigation or a suggestion, that moves through the states `queued`, `running` and a final one. See [States](states.md#run). |
-| Saved agent | A standing set of instructions for the Observe Agent, with a scope, a tool list and budgets, that you run when you want. See [Agent Studio](../use/studio.md). |
+| Saved agent | A standing set of instructions for Observer, with a scope, a tool list and budgets, that you run when you want. See [Agent Studio](../use/studio.md). |
 | Saved prompt | A name and the text of a request to the agent, kept so you can run it again. See [Saved prompts](../teams/saved-prompts.md). |
 | Scope | What a chat looks at, shown as pills for the time window, the datasources and the services. See [Set the scope](../use/chat.md#set-the-scope). |
 | Secret key | The `SLASHOBSERVE_SECRET_KEY` setting, which encrypts the datasource credentials, Grafana connection tokens and webhook signing secrets that the server stores. See [Run your own deployment](../get-started/install.md#secret-key). |

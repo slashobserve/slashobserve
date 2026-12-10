@@ -469,7 +469,7 @@ describe("command palette", () => {
   it.each([
     ["Import a dashboard", "/import", ""],
     ["New observation", "/", "?tab=observe"],
-    ["Ask Observe Agent", "/", ""],
+    ["Ask Observer", "/", ""],
   ])("runs the %s action", async (label, pathname, search) => {
     const { user, router } = app()
     const { input } = await openPalette(user)

@@ -263,7 +263,7 @@ func TestAnAskKeepsAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) 
 	}
 	th := w.open(t, "ed", body(`[{"kind":"person","id":"`+ann.ID+`"},{"kind":"agent","id":"observe"},{"kind":"agent","id":"`+bot.ID+`"}]`))
 	stored := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID)
-	for _, want := range []string{`"kind": "person"`, `"name": "ann"`, `"name": "Observe Agent"`, `"name": "bot"`} {
+	for _, want := range []string{`"kind": "person"`, `"name": "ann"`, `"name": "Observer"`, `"name": "bot"`} {
 		if !strings.Contains(stored, want) {
 			t.Errorf("the ask stored %q, want %s", stored, want)
 		}

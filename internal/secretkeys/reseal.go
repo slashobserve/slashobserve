@@ -36,12 +36,12 @@ type column struct {
 	write   func(context.Context, *dbsqlc.Queries, pgtype.UUID, []byte) error
 }
 
-var columns = []column{
-	{
-		purpose: sealed.PurposeDatasourceSecrets,
+func datasourceColumn(kind string) column {
+	return column{
+		purpose: sealed.DatasourcePurpose(kind),
 		count:   func(r *Resealed) *int { return &r.Datasources },
 		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
-			rows, err := q.ListSealedDatasourceSecrets(ctx)
+			rows, err := q.ListSealedDatasourceSecrets(ctx, kind)
 			out := make([]stored, len(rows))
 			for i, r := range rows {
 				out[i] = stored{r.ID, r.Secrets}
@@ -51,7 +51,13 @@ var columns = []column{
 		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
 			return q.ResealDatasourceSecrets(ctx, dbsqlc.ResealDatasourceSecretsParams{ID: id, Secrets: value})
 		},
-	},
+	}
+}
+
+var columns = []column{
+	datasourceColumn("query"),
+	datasourceColumn("import"),
+	datasourceColumn("tools"),
 	{
 		purpose: sealed.PurposeMCPSourceSecret,
 		count:   func(r *Resealed) *int { return &r.MCPSources },
@@ -165,7 +171,7 @@ func (k *Keyring) resealColumn(ctx context.Context, col column, done *Resealed) 
 	if err != nil {
 		return fmt.Errorf("re-seal the stored secrets: %w", err)
 	}
-	*col.count(done) = moved
+	*col.count(done) += moved
 	done.Unreadable += unreadable
 	return nil
 }
