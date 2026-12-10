@@ -69,7 +69,7 @@ func TestEveryCommandGroupPrintsItsHelpWhenRunAlone(t *testing.T) {
 
 func TestCommandsReadAHelpFlagAfterTheIDAsAskingForHelp(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"comments", "reply", id2, "-h"}, {"comments", "edit", id3, "--help"}, {"saved-searches", "rename", id1, "-h"}} {
+	for _, args := range [][]string{{"threads", "reply", id2, "-h"}, {"threads", "edit", id3, "--help"}, {"saved-searches", "rename", id1, "-h"}} {
 		var out, errOut bytes.Buffer
 		code := Main(args, IO{In: strings.NewReader(""), Out: &out, Err: &errOut}, "test")
 		if code != 0 || !strings.Contains(out.String(), "Usage:\n  observe "+strings.Join(args[:2], " ")) || errOut.Len() != 0 {
@@ -139,7 +139,7 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 		withBadKey(cliCase{name: "permissions admins-only needs a key it can send", args: []string{"folders", "permissions", "admins-only", id1, "--yes"}}),
 		withBadKey(cliCase{name: "viewers needs a key it can send", args: []string{"dashboards", "viewers", id1}}),
 		{name: "activity reports a failed page", args: []string{"activity"}, calls: []call{failing}, code: 1, err: notFoundErr},
-		{name: "comments list reports a failed page", args: []string{"comments", "list", id1}, calls: []call{failing}, code: 1, err: notFoundErr},
+		{name: "threads list reports a failed page", args: []string{"threads", "list", id1}, calls: []call{failing}, code: 1, err: notFoundErr},
 		{name: "label-values reports a failed request", args: []string{"datasources", "label-values", "loki", "job"}, calls: []call{failing}, code: 1, err: notFoundErr},
 		{name: "chats list reports a failed page", args: []string{"chats", "list"}, calls: []call{failing}, code: 1, err: notFoundErr},
 		{name: "requests list reports a failed page", args: []string{"requests", "list"}, calls: []call{failing}, code: 1, err: notFoundErr},
@@ -163,19 +163,19 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 		{name: "activity reports an event whose data is not an object", args: []string{"activity"}, calls: []call{{req: "GET activity?limit=20", reply: `{"activity":[` + activityEventJSON(1, "run.queued", `1`) + `],"next_cursor":null}`, loose: true}}, code: 1, err: unreadableErr},
 		{name: "audit export reports a file it cannot move into place", args: []string{"audit", "export", "--file", "{dir}/out"}, files: map[string]string{"out/keep": "x"}, calls: []call{{req: "GET audit/export?format=ndjson", header: map[string]string{"Content-Type": "application/x-ndjson"}, reply: "{\"a\":1}\n", loose: true}}, code: 1, err: "move {dir}/out.partial to {dir}/out: rename {dir}/out.partial {dir}/out: file exists\n"},
 		{name: "conclude of a request in no state says only why not", args: []string{"conclude", id1}, calls: []call{{req: "POST observe/" + id1 + "/conclude", status: 409, reply: `{"error":"no","code":"not_concludable"}`, loose: true}}, code: 1, err: "request " + id1 + " is not a running investigation or one stopped at its call budget, so it cannot be asked to conclude\n"},
-		{name: "comments add refuses a bad anchor", args: []string{"comments", "add", "--on", "dashboard:" + id1, "--at", "nope", "x"}, code: 2, err: "--at: " + anchorError("nope") + "\n"},
-		{name: "comments reply refuses a bad block", args: []string{"comments", "reply", "--block", "b", id2, "a"}, code: 2, err: "\"b\" is not a valid id\n"},
+		{name: "threads add refuses a bad anchor", args: []string{"threads", "open", "--on", "dashboard:" + id1, "--at", "nope", "x"}, code: 2, err: "--at: " + anchorError("nope") + "\n"},
+		{name: "threads reply refuses a bad block", args: []string{"threads", "reply", "--block", "b", id2, "a"}, code: 2, err: "\"b\" is not a valid id\n"},
 		{
 			name:  "doctor passes when every check passes",
 			args:  []string{"doctor"},
-			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `{"version":"1.2.3"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true}]}`}, {req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1"]}`}, {req: "GET workspace/schema-check", reply: `{"ok":true,"problems":[],"notes":["1 chats owned by a service account with no agent were left out, and their runs have no conversation"]}`}},
-			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "model\tok\tanthropic m1", "schema\tok\tevery row is in its final table and every stored secret opens; left out on purpose: 1 chats owned by a service account with no agent were left out, and their runs have no conversation"),
+			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin","builtin_agent":true,"studio":true}`}, {req: "GET instance", reply: `{"version":"1.2.3"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true}]}`}, {req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1"]}`}, {req: "GET workspace/schema-check", reply: `{"ok":true,"problems":[],"notes":["1 chats owned by a service account with no agent were left out, and their runs have no conversation"]}`}},
+			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "builtin_agent\tok\ton", "model\tok\tanthropic m1", "schema\tok\tevery row is in its final table and every stored secret opens; left out on purpose: 1 chats owned by a service account with no agent were left out, and their runs have no conversation"),
 		},
 		{
 			name:  "doctor fails the checks whose replies it cannot read",
 			args:  []string{"doctor"},
-			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`}, {req: "GET instance", reply: `[]`, loose: true}, {req: "GET datasources?limit=250", reply: `[]`, loose: true}, {req: "GET agent", status: 500, reply: `{"error":"down","code":"internal"}`}, {req: "GET workspace/schema-check", status: 500, reply: `{"error":"down","code":"internal"}`}},
-			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "datasource\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "model\tfail\tdown (internal)", "schema\tfail\tdown (internal)"),
+			calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}, {req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin","builtin_agent":true,"studio":true}`}, {req: "GET instance", reply: `[]`, loose: true}, {req: "GET datasources?limit=250", reply: `[]`, loose: true}, {req: "GET agent", status: 500, reply: `{"error":"down","code":"internal"}`}, {req: "GET workspace/schema-check", status: 500, reply: `{"error":"down","code":"internal"}`}},
+			out:   tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\tadmin", "version\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "datasource\tfail\t"+strings.TrimSuffix(unreadableErr, "\n"), "builtin_agent\tok\ton", "model\tfail\tdown (internal)", "schema\tfail\tdown (internal)"),
 			code:  1,
 			err:   "4 checks failed\n",
 		},
@@ -311,7 +311,7 @@ func TestAViewCountIsAddedOnlyToADashboardObject(t *testing.T) {
 }
 
 func doctorFails(reason string) string {
-	return tab("CHECK\tSTATUS\tDETAIL", "server\tfail\tcannot reach the server at {host}: "+reason, "key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t")
+	return tab("CHECK\tSTATUS\tDETAIL", "server\tfail\tcannot reach the server at {host}: "+reason, "key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t")
 }
 
 func TestStandardInputThatCannotBeReadIsReported(t *testing.T) {

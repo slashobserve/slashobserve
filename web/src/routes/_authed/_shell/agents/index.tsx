@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { AgentsPage, type StudioTab } from "@/agents/agents-page"
+import { useServerOffers } from "@/api/me"
+import { AgentsPage, shownTab, type StudioTab } from "@/agents/agents-page"
 import { useDocumentTitle } from "@/lib/document-title"
 import { isOneOf } from "@/lib/parse"
 import { validatePagingSearch, type PagingSearch } from "@/lib/paging"
@@ -37,8 +38,9 @@ function AgentsRoute() {
   useDocumentTitle("Agent Studio - SlashObserve")
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const studio = useServerOffers().studio
   const tab: StudioTab =
-    search.connect === "1" ? "connected" : (search.tab ?? "saved")
+    search.connect === "1" ? "connected" : shownTab(search.tab, studio)
   return (
     <AgentsPage
       tab={tab}

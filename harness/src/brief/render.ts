@@ -13,6 +13,14 @@ import {
   unixSeconds,
 } from "./gofmt"
 import { hypothesesText, type Hypothesis } from "./hypotheses"
+import { type ContextRef, contextLine } from "./refs"
+import {
+  escapeTags,
+  runInputContext,
+  runInputPrompt,
+  runInputSystem,
+  threadLead,
+} from "./runinput"
 import type { Reason, Seed } from "./seed"
 
 export type BriefState = {
@@ -30,9 +38,6 @@ export type Message = {
   context: string
   user: string
 }
-
-const threadLead =
-  "The request was asked in this thread (earlier messages, oldest first):"
 
 const factsNote =
   "When you answer with save_answer, write each figure from a read that gave fact ids in `facts` as its fact, `{{f3}}`, which the server fills in (`{{f3:ms}}`, `{{f3:%}}` or `{{f3:3}}` change the unit or the figures within 1%), copy trace ids whole, and list each quantity asked in `answers` with its one fact."
@@ -85,32 +90,7 @@ function scopeNote(datasources: string[], services: string[]): string {
   return parts.join("\n\n")
 }
 
-type ContextRef = RunBrief["request"]["context"][number]
-
-const contextKinds: Record<ContextRef["kind"], string> = {
-  dashboard: "dashboard",
-  panel: "panel",
-  observation: "observation",
-  saved_search: "saved search",
-  datasource: "datasource",
-  service: "service",
-  time_range: "time range",
-  person: "person",
-  agent: "agent",
-}
-
-function contextLine(ref: ContextRef): string {
-  if (ref.kind === "time_range") {
-    return `- ${contextKinds[ref.kind]} ${ref.from ?? ""} to ${ref.to ?? ""}`
-  }
-  const name = ref.name ?? ""
-  const id = ref.id ?? ""
-  const label = name !== "" && name !== id ? `${JSON.stringify(name)} ` : ""
-  const parent = ref.parent_id ? ` of ${ref.parent_id}` : ""
-  return `- ${contextKinds[ref.kind]} ${label}(id ${id}${parent})`
-}
-
-function contextNote(refs: ContextRef[]): string {
+function contextNote(refs: readonly ContextRef[]): string {
   if (refs.length === 0) {
     return ""
   }
@@ -160,11 +140,17 @@ export function render(
   now: Date
 ): Message {
   const r = brief.request
+  const input = brief.run_input ?? null
+  const prompt = input ? runInputPrompt(input) : r.prompt
+  const refs = input ? input.layers.cause.refs : r.context
+  const pointer = input ? input.layers.cause.pointer : r.pointer
   const current = brief.current ? revisionOf(brief.current) : null
   const seed: Seed = {
     progress: brief.build ? brief.build.progress : null,
     reason,
-    note: r.continue_note ?? "",
+    note: input
+      ? escapeTags(input.layers.cause.continue_note)
+      : (r.continue_note ?? ""),
   }
   let system: string
   let context: string
@@ -183,7 +169,7 @@ export function render(
       from: r.from ?? null,
       to: r.to ?? null,
       panelID: r.panel_id ?? "",
-      prompt: r.prompt,
+      prompt,
       current,
       seed,
       triage: state.triage,
@@ -195,7 +181,7 @@ export function render(
       mode: r.mode,
       source: r.source,
       panelID: r.panel_id ?? "",
-      prompt: r.prompt,
+      prompt,
       current: brief.build ? buildView(current, brief.build) : current,
       hasBuild: Boolean(brief.build),
       buildNew: r.build_new,
@@ -210,7 +196,7 @@ export function render(
   if (scope !== "" && r.mode !== "suggest") {
     context += "\n\n" + scope
   }
-  const attached = contextNote(r.context)
+  const attached = input ? escapeTags(contextNote(refs)) : contextNote(refs)
   if (attached !== "" && r.mode !== "suggest") {
     context += "\n\n" + attached
   }
@@ -220,11 +206,17 @@ export function render(
       context += "\n\n" + factsNote
     }
   }
-  const note = anchorNote(pointerOf(r.pointer))
+  const anchored = anchorNote(pointerOf(pointer))
+  const note = input ? escapeTags(anchored) : anchored
   if (note !== "") {
     context += "\n\n" + note
   }
-  if (r.thread_context) {
+  if (input) {
+    const layers = runInputContext(input)
+    if (layers !== "") {
+      context += "\n\n" + layers
+    }
+  } else if (r.thread_context) {
     context += "\n\n" + threadLead + "\n" + r.thread_context
   }
   if (brief.withheld) {
@@ -241,5 +233,9 @@ export function render(
   if (hypotheses !== "" && r.mode !== "suggest") {
     context += "\n\n" + hypotheses
   }
-  return { system, context, user: userMessage(context, r.prompt) }
+  const systemNote = input ? runInputSystem(input) : ""
+  if (systemNote !== "") {
+    system += "\n\n" + systemNote
+  }
+  return { system, context, user: userMessage(context, prompt) }
 }

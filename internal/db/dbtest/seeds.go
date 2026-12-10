@@ -75,8 +75,8 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("observations") + `, 'text', 0, '{}', 'user', ` + person + `, 'Seed')`},
 	{"evidence_pins", `INSERT INTO evidence_pins (workspace_id, chat_id, agent_request_id, evidence_id, pinned_by_id, observation_id, block_id)
 		VALUES (` + ws + `, ` + its("chats") + `, ` + its("agent_requests") + `, 'seed', ` + person + `, ` + its("observations") + `, ` + its("observation_blocks") + `)`},
-	{"findings", `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-		VALUES (` + ws + `, ` + its("agent_requests") + `, 'Seed', 'Seed', now() - interval '1 hour', now(), 'user', ` + person + `, 'Seed')`},
+	{"findings", `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+		VALUES (` + ws + `, ` + its("agent_requests") + `, ` + its("agent_requests") + `, 'Seed', 'Seed', now() - interval '1 hour', now(), 'user', ` + person + `, 'Seed')`},
 	{"folder_permissions", `INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES (` + ws + `, ` + its("folders") + `, ` + person + `, 'view')`},
 	{"grafana_connections", `INSERT INTO grafana_connections (workspace_id, name, url, token_ciphertext) VALUES (` + ws + `, 'Seed', 'https://grafana.seed.test', '\x01')`},
 	{"grafana_syncs", `INSERT INTO grafana_syncs (workspace_id, connection_id, state, finished_at) VALUES (` + ws + `, ` + its("grafana_connections") + `, 'finished', now())`},
