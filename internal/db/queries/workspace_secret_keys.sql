@@ -26,6 +26,9 @@ DELETE FROM workspace_secret_keys;
 -- name: ListSealedDatasourceSecrets :many
 SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL ORDER BY id FOR UPDATE;
 
+-- name: ListDatasourceSecretsToCheck :many
+SELECT id, uid, kind, secrets FROM datasources WHERE secrets IS NOT NULL ORDER BY id;
+
 -- name: ResealDatasourceSecrets :exec
 UPDATE datasources SET secrets = @secrets WHERE id = @id;
 

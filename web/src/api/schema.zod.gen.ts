@@ -320,6 +320,7 @@ const schemaInstallUserList = z.strictObject({ users: z.array(schemaInstallUser)
 const schemaWorkspaceSettings = z.strictObject({ id: z.string(), slug: z.string(), name: z.string(), settings: z.array(z.strictObject({ key: z.enum(["activity_retention","agent_run_timeout","agent_run_max_cost_usd","agent_daily_max_cost_usd","agent_run_max_model_calls"]), value: z.string(), default: z.string(), source: z.enum(["environment","workspace","default"]), environment: z.nullable(z.string()) })), limits: z.strictObject({ datasources: z.number(), agent_runs_per_day: z.number(), daily_spend_usd: z.number() }), can_change_limits: z.boolean() })
 const schemaUpdateWorkspaceSettingsRequest = z.strictObject({ settings: z.exactOptional(z.record(z.string(), z.nullable(z.string()))), limits: z.exactOptional(z.strictObject({ datasources: z.exactOptional(z.nullable(z.number())), agent_runs_per_day: z.exactOptional(z.nullable(z.number())), daily_spend_usd: z.exactOptional(z.nullable(z.number())) })) })
 const schemaSecretKeyRotation = z.strictObject({ version: z.number(), resealed: z.strictObject({ datasources: z.number(), mcp_sources: z.number(), grafana_connections: z.number(), webhooks: z.number(), model_providers: z.number(), unreadable: z.number() }) })
+const schemaSchemaCheck = z.strictObject({ ok: z.boolean(), problems: z.array(z.string()) })
 const schemaCreateWebhookRequest = z.strictObject({ name: z.string(), url: z.string(), format: z.exactOptional(schemaWebhookFormat), event_types: z.array(schemaActivityType) })
 const schemaUpdateWebhookRequest = z.strictObject({ name: z.exactOptional(z.string()), url: z.exactOptional(z.string()), format: z.exactOptional(schemaWebhookFormat), event_types: z.exactOptional(z.array(schemaActivityType)), enabled: z.exactOptional(z.boolean()), owner: z.exactOptional(z.literal("me")) })
 const schemaWebhookDelivery = z.strictObject({ id: z.string(), delivery_id: z.string(), event_type: z.string(), activity_seq: z.nullable(z.number()), attempted_at: z.string(), duration_ms: z.number(), status_code: z.nullable(z.number()), outcome: z.enum(["delivered","failed","skipped"]), error_code: z.nullable(z.enum(["status","unreachable","blocked_address","domain_not_allowed","too_large","skipped_by_admin","expired"])) })
@@ -729,6 +730,7 @@ export const componentSchemas = {
   WorkspaceSettings: schemaWorkspaceSettings,
   UpdateWorkspaceSettingsRequest: schemaUpdateWorkspaceSettingsRequest,
   SecretKeyRotation: schemaSecretKeyRotation,
+  SchemaCheck: schemaSchemaCheck,
   CreateWebhookRequest: schemaCreateWebhookRequest,
   UpdateWebhookRequest: schemaUpdateWebhookRequest,
   WebhookDelivery: schemaWebhookDelivery,
@@ -1038,6 +1040,7 @@ export const responseSchemas = {
   "/webhooks/{id}/deliveries": { get: { 200: schemaWebhookDeliveryList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/workspace": { patch: { 200: schemaWorkspaceSettings, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/workspace/settings": { get: { 200: schemaWorkspaceSettings, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaWorkspaceSettings, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 422: schemaError, 500: schemaError } },
+  "/workspace/schema-check": { get: { 200: schemaSchemaCheck, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/workspace/secret-key/rotate": { post: { 200: schemaSecretKeyRotation, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/workspaces": { get: { 200: schemaWorkspaceList, 401: schemaError, 403: schemaError, 500: schemaError }, post: { 201: schemaWorkspace, 400: schemaError, 401: schemaError, 403: schemaError, 409: schemaError, 413: schemaError, 500: schemaError } },
   "/workspaces/{id}": { delete: { 200: schemaWorkspace, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 500: schemaError }, patch: { 200: schemaWorkspace, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 413: schemaError, 500: schemaError } },

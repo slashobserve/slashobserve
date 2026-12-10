@@ -63,6 +63,42 @@ func (q *Queries) InsertActiveWorkspaceSecretKey(ctx context.Context, arg Insert
 	return err
 }
 
+const listDatasourceSecretsToCheck = `-- name: ListDatasourceSecretsToCheck :many
+SELECT id, uid, kind, secrets FROM datasources WHERE secrets IS NOT NULL ORDER BY id
+`
+
+type ListDatasourceSecretsToCheckRow struct {
+	ID      pgtype.UUID
+	Uid     string
+	Kind    string
+	Secrets []byte
+}
+
+func (q *Queries) ListDatasourceSecretsToCheck(ctx context.Context) ([]ListDatasourceSecretsToCheckRow, error) {
+	rows, err := q.db.Query(ctx, listDatasourceSecretsToCheck)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDatasourceSecretsToCheckRow
+	for rows.Next() {
+		var i ListDatasourceSecretsToCheckRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uid,
+			&i.Kind,
+			&i.Secrets,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSealedDatasourceSecrets = `-- name: ListSealedDatasourceSecrets :many
 SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL ORDER BY id FOR UPDATE
 `

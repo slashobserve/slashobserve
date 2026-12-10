@@ -30,6 +30,18 @@ const (
 	maxVersion              = 1<<31 - 1
 )
 
+func DatasourcePurpose(kind string) (string, bool) {
+	switch kind {
+	case "query":
+		return PurposeDatasourceSecrets, true
+	case "import":
+		return PurposeGrafanaToken, true
+	case "tools":
+		return PurposeMCPSourceSecret, true
+	}
+	return "", false
+}
+
 var headerMagic = [versionAt]byte{0xF0, 's', 'k'}
 
 var (

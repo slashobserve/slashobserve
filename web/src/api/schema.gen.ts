@@ -4853,6 +4853,26 @@ export interface paths {
         patch: operations["updateWorkspaceSettings"];
         trace?: never;
     };
+    "/workspace/schema-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check that the upgrade left no row behind and every stored secret opens.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. It runs the checks the v0.1.8 upgrade ran at its end and reads, changes nothing, and never returns a secret. `problems` lists each failed check in words, such as a datasource whose secret `SLASHOBSERVE_SECRET_KEY` cannot open, and is empty when `ok` is true.
+         */
+        get: operations["getSchemaCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace/secret-key/rotate": {
         parameters: {
             query?: never;
@@ -10846,6 +10866,11 @@ export interface components {
                 /** @description Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were. */
                 unreadable: number;
             };
+        };
+        SchemaCheck: {
+            ok: boolean;
+            /** @description One sentence for each failed check, never a secret value. */
+            problems: string[];
         };
         CreateWebhookRequest: {
             name: string;
@@ -24407,6 +24432,30 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getSchemaCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result of the checks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaCheck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
     };
