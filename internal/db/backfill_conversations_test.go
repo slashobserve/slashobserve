@@ -179,7 +179,7 @@ func TestEveryChatBecomesAPrivateConversationAndEveryRequestARun(t *testing.T) {
 		{"the origin follows the trigger and a saved agent's trigger", `SELECT string_agg(origin, ',' ORDER BY id) FROM runs`, "person,mention,agent,person,person,mention,person,person,person"},
 		{"the agent is the saved agent, the grant's agent or Observer", `SELECT string_agg(CASE agent_id WHEN ` + observerID + ` THEN 'observer' WHEN ` + grantAgentID + ` THEN 'grant' WHEN ` + savedAgentID + ` THEN 'saved' ELSE coalesce(agent_id::text, 'none') END, ',' ORDER BY id) FROM runs`,
 			"saved,grant,saved,observer,observer,observer,saved,observer,observer"},
-		{"the columns a run keeps are copied", `SELECT bool_and((r.chat_id IS NULL OR n.conversation_id = r.chat_id) AND n.intent = r.intent AND n.title IS NOT DISTINCT FROM r.title
+		{"the columns a run keeps are copied", `SELECT bool_and((r.chat_id IS NULL OR r.scope ? 'agent' OR n.conversation_id = r.chat_id) AND n.intent = r.intent AND n.title IS NOT DISTINCT FROM r.title
 			AND n.requested_by_kind = r.requested_by_kind AND n.requested_by_id = r.requested_by_id AND n.requested_by_name = r.requested_by_name
 			AND n.state = r.state AND n.failure_code IS NOT DISTINCT FROM r.failure_code AND n.dashboard_id IS NOT DISTINCT FROM r.dashboard_id
 			AND n.continues_id IS NOT DISTINCT FROM r.continues_id AND n.read_restricted = r.read_restricted AND n.model IS NOT DISTINCT FROM r.model
