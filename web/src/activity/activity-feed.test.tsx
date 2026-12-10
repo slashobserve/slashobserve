@@ -269,6 +269,40 @@ afterEach(() => {
 })
 
 describe("ActivityFeed", () => {
+  it("names the person and the client of an annotation made over MCP", async () => {
+    serveApi(
+      routes({
+        "GET /annotations": {
+          annotations: [
+            {
+              ...annotationEntry,
+              created_by: "u1",
+              created_by_name: "Ada",
+              actor: fixture(componentSchemas.Actor, {
+                kind: "user",
+                id: "u1",
+                name: "Ada",
+                label: "Ada",
+                origin: "mcp",
+                client: "Cursor",
+                run_id: null,
+                acting_for: { kind: "user", id: "u1", name: "Ada" },
+                agent: { kind: "mcp", name: "Cursor", client: "Cursor" },
+              }),
+            },
+          ],
+          next_cursor: null,
+        },
+      })
+    )
+    renderFeed()
+    const list = await screen.findByRole("list", { name: "Activity" })
+    await within(list).findByText("Deploy 42")
+    expect(
+      within(list).getByRole("button", { name: /^Ada\s*,\s*Via Cursor$/ })
+    ).toBeInTheDocument()
+  })
+
   it("lists comments, requests, versions, proposals, annotations, findings and the import in time order", async () => {
     serveApi(
       routes({
