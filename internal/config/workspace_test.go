@@ -32,6 +32,7 @@ func TestAWorkspaceSettingIsValidatedByTheSameRulesFromTheEnvironmentAndAStoredV
 		key, env, bad string
 	}{
 		{config.KeyActivityRetention, "SLASHOBSERVE_ACTIVITY_RETENTION", "1h"},
+		{config.KeyRunEventRetention, "SLASHOBSERVE_RUN_EVENT_RETENTION", "1h"},
 		{config.KeyAgentRunTimeout, "SLASHOBSERVE_AGENT_RUN_TIMEOUT", "10s"},
 		{config.KeyAgentRunMaxCostUSD, "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD", "-1"},
 		{config.KeyAgentDailyMaxCostUSD, "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD", "NaN"},
@@ -107,7 +108,7 @@ func TestTheDailySpendLimitCapsTheSettingAndNothingElse(t *testing.T) {
 func TestEveryWorkspaceSettingNamesItsVariableAndDefault(t *testing.T) {
 	t.Parallel()
 	infos := config.WorkspaceSettingInfos()
-	if len(infos) != 5 {
+	if len(infos) != 6 {
 		t.Fatalf("%d settings", len(infos))
 	}
 	for _, info := range infos {

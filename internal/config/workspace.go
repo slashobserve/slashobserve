@@ -11,6 +11,7 @@ import (
 
 const (
 	KeyActivityRetention     = "activity_retention"
+	KeyRunEventRetention     = "run_event_retention"
 	KeyAgentRunTimeout       = "agent_run_timeout"
 	KeyAgentRunMaxCostUSD    = "agent_run_max_cost_usd"
 	KeyAgentDailyMaxCostUSD  = "agent_daily_max_cost_usd"
@@ -34,6 +35,7 @@ type WorkspaceLimits struct {
 
 type WorkspaceSettings struct {
 	ActivityRetention     time.Duration
+	RunEventRetention     time.Duration
 	AgentRunTimeout       time.Duration
 	AgentRunMaxCostUSD    float64
 	AgentDailyMaxCostUSD  float64
@@ -70,6 +72,13 @@ var workspaceSettingTable = []workspaceSetting{
 		}
 		return err
 	}},
+	{KeyRunEventRetention, envRunEventRetention, "9600h", func(name, raw string, into *WorkspaceSettings) error {
+		v, err := parseRetention(name, raw, minRunEventRetention, maxRunEventRetention)
+		if err == nil {
+			into.RunEventRetention = v
+		}
+		return err
+	}},
 	{KeyAgentRunTimeout, envAgentRunTimeout, "0", func(name, raw string, into *WorkspaceSettings) error {
 		v, err := parseTimeout(name, raw, defaultAgentRunTimeout, minAgentRunTimeout, 0)
 		if err == nil {
@@ -102,7 +111,7 @@ var workspaceSettingTable = []workspaceSetting{
 }
 
 func DefaultWorkspaceSettings() WorkspaceSettings {
-	return WorkspaceSettings{ActivityRetention: defaultActivityRetention, AgentRunTimeout: defaultAgentRunTimeout}
+	return WorkspaceSettings{ActivityRetention: defaultActivityRetention, RunEventRetention: defaultRunEventRetention, AgentRunTimeout: defaultAgentRunTimeout}
 }
 
 var limitKeys = []string{KeyLimitDatasources, KeyLimitAgentRunsPerDay, KeyLimitDailySpendUSD}

@@ -53,6 +53,10 @@ const (
 	minActivityRetention     = 24 * time.Hour
 	maxActivityRetention     = 87600 * time.Hour
 
+	defaultRunEventRetention = 9600 * time.Hour
+	minRunEventRetention     = 24 * time.Hour
+	maxRunEventRetention     = 87600 * time.Hour
+
 	defaultAuditRetention = 8760 * time.Hour
 	minAuditRetention     = 24 * time.Hour
 	maxAuditRetention     = 87600 * time.Hour
@@ -144,6 +148,7 @@ const (
 	envSessionTTL         = "SLASHOBSERVE_SESSION_TTL"
 	envCLISessionTTL      = "SLASHOBSERVE_CLI_SESSION_TTL"
 	envActivityRetention  = "SLASHOBSERVE_ACTIVITY_RETENTION"
+	envRunEventRetention  = "SLASHOBSERVE_RUN_EVENT_RETENTION"
 	envAuditRetention     = "SLASHOBSERVE_AUDIT_RETENTION"
 	envAuditOTLPEndpoint  = "SLASHOBSERVE_AUDIT_OTLP_ENDPOINT"
 	envAuditOTLPHeaders   = "SLASHOBSERVE_AUDIT_OTLP_HEADERS_FILE"
@@ -204,7 +209,7 @@ const (
 var serverEnvNames = []string{
 	envHTTPAddr, envDatabaseURL, envDatabaseDirectURL, envLogLevel, envLogFormat,
 	envPublicURL, envOIDCIssuerURL, envOIDCInternalURL, envOIDCClientID, envOIDCClientSecret,
-	envSessionTTL, envCLISessionTTL, envActivityRetention, envAuditRetention, envAuditOTLPEndpoint, envAuditOTLPHeaders, envAllowedEmailDomain, envAuthProviderName, envDatasourcesFile, envAPIContractCheck, envOutboundDomains, envTrustedProxies,
+	envSessionTTL, envCLISessionTTL, envActivityRetention, envRunEventRetention, envAuditRetention, envAuditOTLPEndpoint, envAuditOTLPHeaders, envAllowedEmailDomain, envAuthProviderName, envDatasourcesFile, envAPIContractCheck, envOutboundDomains, envTrustedProxies,
 	envAdminEmails, envOIDCGroupRoles,
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
