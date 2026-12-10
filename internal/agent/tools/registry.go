@@ -189,6 +189,7 @@ type Deps struct {
 	Observations   *observations.Service
 	SavedSearches  *savedsearches.Service
 	SavedAgents    *studio.Service
+	AgentList      AgentLister
 	Objects        *objects.Registry
 	Health         *health.Service
 	StartHealthRun func(context.Context)
@@ -666,6 +667,7 @@ var runEnding = []error{
 	errFindingsNotConfigured,
 	errSavedSearchesNotConfigured,
 	errSavedAgentsNotConfigured,
+	errAgentListNotConfigured,
 	errHealthNotConfigured,
 	errAnnotationsNotConfigured,
 	errClaimsNotConfigured,

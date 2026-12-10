@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -273,6 +274,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	runs.ObjectsWith(objectKinds)
 	deps := tools.Deps{
 		SavedAgents:    savedAgents,
+		AgentList:      agentsview.NewHandler(d.DB, agentsview.Observe{}, logger),
 		Datasources:    registry,
 		Runner:         runner,
 		Dashboards:     dash,
