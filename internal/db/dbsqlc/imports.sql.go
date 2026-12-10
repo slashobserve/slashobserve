@@ -12,11 +12,11 @@ import (
 )
 
 const dashboardByGrafanaUID = `-- name: DashboardByGrafanaUID :one
-SELECT dashboard_id,
-  CASE WHEN jsonb_typeof(summary -> 'grafana_version') = 'number'
-    THEN (summary ->> 'grafana_version')::numeric::bigint ELSE 0 END::bigint AS grafana_version
-FROM imports
-WHERE grafana_uid = $1::text AND grafana_uid <> ''
+SELECT d.id AS dashboard_id,
+  CASE WHEN jsonb_typeof(d.import->'summary'->'grafana_version') = 'number'
+    THEN (d.import->'summary'->>'grafana_version')::numeric::bigint ELSE 0 END::bigint AS grafana_version
+FROM dashboards d
+WHERE d.import->>'grafana_uid' = $1::text AND $1::text <> ''
 `
 
 type DashboardByGrafanaUIDRow struct {
@@ -32,12 +32,16 @@ func (q *Queries) DashboardByGrafanaUID(ctx context.Context, grafanaUid string) 
 }
 
 const getImportByDashboard = `-- name: GetImportByDashboard :one
-SELECT i.id, i.dashboard_id, i.version, i.source, i.importer_version, i.mapping, i.summary, i.datasources, i.report, i.title,
-  i.created_by_kind, i.created_by_id, i.created_by_name, i.created_by_email, i.created_at, i.grafana_uid,
+SELECT (d.import->>'id')::uuid AS id, d.id AS dashboard_id, (d.import->>'version')::integer AS version, (d.import->>'source')::text AS source,
+  (d.import->>'importer_version')::integer AS importer_version, (d.import->'mapping')::jsonb AS mapping, (d.import->'summary')::jsonb AS summary,
+  (d.import->'datasources')::jsonb AS datasources, (d.import->'report')::jsonb AS report, (d.import->>'title')::text AS title,
+  (d.import->>'created_by_kind')::text AS created_by_kind, (d.import->>'created_by_id')::uuid AS created_by_id,
+  (d.import->>'created_by_name')::text AS created_by_name, coalesce(d.import->>'created_by_email', '')::text AS created_by_email,
+  (d.import->>'created_at')::timestamptz AS created_at, coalesce(d.import->>'grafana_uid', '')::text AS grafana_uid,
   v.origin, v.origin_client, v.run_id
-FROM imports i
-JOIN dashboard_versions v ON v.dashboard_id = i.dashboard_id AND v.version = i.version
-WHERE i.dashboard_id = $1
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = (d.import->>'version')::integer
+WHERE d.id = $1 AND d.import IS NOT NULL
 `
 
 type GetImportByDashboardRow struct {
@@ -54,7 +58,7 @@ type GetImportByDashboardRow struct {
 	CreatedByKind   string
 	CreatedByID     pgtype.UUID
 	CreatedByName   string
-	CreatedByEmail  pgtype.Text
+	CreatedByEmail  string
 	CreatedAt       pgtype.Timestamptz
 	GrafanaUid      string
 	Origin          pgtype.Text
@@ -90,25 +94,33 @@ func (q *Queries) GetImportByDashboard(ctx context.Context, dashboardID pgtype.U
 }
 
 const insertImport = `-- name: InsertImport :one
-INSERT INTO imports (
-  dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report,
-  title, created_by_kind, created_by_id, created_by_name, created_by_email, grafana_uid
-) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9,
-  $10, $11, $12, $13, $14,
-  CASE WHEN $15::text ~ '^[A-Za-z0-9_-]{1,40}$'
-    AND NOT EXISTS (SELECT 1 FROM imports claimed WHERE claimed.grafana_uid = $15::text)
-  THEN $15::text ELSE '' END
-)
-RETURNING id, created_at, grafana_uid
+UPDATE dashboards d
+SET import = jsonb_build_object(
+    'id', gen_random_uuid(),
+    'version', $1::integer,
+    'source', $2::text,
+    'importer_version', $3::integer,
+    'mapping', $4::jsonb,
+    'summary', $5::jsonb,
+    'datasources', $6::jsonb,
+    'report', $7::jsonb,
+    'title', $8::text,
+    'created_by_kind', $9::text,
+    'created_by_id', $10::uuid,
+    'created_by_name', $11::text,
+    'created_by_email', $12::text,
+    'created_at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+  || CASE WHEN $13::text ~ '^[A-Za-z0-9_-]{1,40}$'
+    AND NOT EXISTS (SELECT 1 FROM dashboards claimed WHERE claimed.import->>'grafana_uid' = $13::text)
+  THEN jsonb_build_object('grafana_uid', $13::text) ELSE '{}'::jsonb END
+WHERE d.id = $14 AND d.import IS NULL
+RETURNING (d.import->>'id')::uuid AS id, (d.import->>'created_at')::timestamptz AS created_at, coalesce(d.import->>'grafana_uid', '')::text AS grafana_uid
 `
 
 type InsertImportParams struct {
-	DashboardID     pgtype.UUID
 	Version         int32
 	Source          string
 	ImporterVersion int32
-	Original        []byte
 	Mapping         []byte
 	Summary         []byte
 	Datasources     []byte
@@ -119,6 +131,7 @@ type InsertImportParams struct {
 	CreatedByName   string
 	CreatedByEmail  pgtype.Text
 	GrafanaUid      string
+	DashboardID     pgtype.UUID
 }
 
 type InsertImportRow struct {
@@ -129,11 +142,9 @@ type InsertImportRow struct {
 
 func (q *Queries) InsertImport(ctx context.Context, arg InsertImportParams) (InsertImportRow, error) {
 	row := q.db.QueryRow(ctx, insertImport,
-		arg.DashboardID,
 		arg.Version,
 		arg.Source,
 		arg.ImporterVersion,
-		arg.Original,
 		arg.Mapping,
 		arg.Summary,
 		arg.Datasources,
@@ -144,6 +155,7 @@ func (q *Queries) InsertImport(ctx context.Context, arg InsertImportParams) (Ins
 		arg.CreatedByName,
 		arg.CreatedByEmail,
 		arg.GrafanaUid,
+		arg.DashboardID,
 	)
 	var i InsertImportRow
 	err := row.Scan(&i.ID, &i.CreatedAt, &i.GrafanaUid)
@@ -151,16 +163,19 @@ func (q *Queries) InsertImport(ctx context.Context, arg InsertImportParams) (Ins
 }
 
 const listImports = `-- name: ListImports :many
-SELECT i.id, i.dashboard_id, i.version, i.importer_version, i.title, (i.report -> 'counts')::text AS counts,
-  i.created_by_kind, i.created_by_id, i.created_by_name, i.created_by_email, i.created_at
-FROM imports i
-JOIN dashboards d ON d.id = i.dashboard_id
-WHERE d.folder_id = ANY($1::uuid[])
+SELECT i.id, d.id AS dashboard_id, (d.import->>'version')::integer AS version, (d.import->>'importer_version')::integer AS importer_version,
+  (d.import->>'title')::text AS title, (d.import->'report'->'counts')::text AS counts,
+  (d.import->>'created_by_kind')::text AS created_by_kind, (d.import->>'created_by_id')::uuid AS created_by_id,
+  (d.import->>'created_by_name')::text AS created_by_name, coalesce(d.import->>'created_by_email', '')::text AS created_by_email, i.created_at
+FROM dashboards d
+CROSS JOIN LATERAL (SELECT (d.import->>'id')::uuid AS id, (d.import->>'created_at')::timestamptz AS created_at) i
+WHERE d.import IS NOT NULL
+  AND d.folder_id = ANY($1::uuid[])
   AND ($2::timestamptz IS NULL
     OR (i.created_at, i.id) < ($2::timestamptz, $3::uuid))
   AND ($4::text IS NULL
-    OR (i.created_by_kind = $4::text AND i.created_by_id = $5::uuid))
-  AND ($6::uuid IS NULL OR i.dashboard_id = $6::uuid)
+    OR (d.import->>'created_by_kind' = $4::text AND (d.import->>'created_by_id')::uuid = $5::uuid))
+  AND ($6::uuid IS NULL OR d.id = $6::uuid)
 ORDER BY i.created_at DESC, i.id DESC
 LIMIT $7
 `
@@ -185,7 +200,7 @@ type ListImportsRow struct {
 	CreatedByKind   string
 	CreatedByID     pgtype.UUID
 	CreatedByName   string
-	CreatedByEmail  pgtype.Text
+	CreatedByEmail  string
 	CreatedAt       pgtype.Timestamptz
 }
 
@@ -239,16 +254,21 @@ func (q *Queries) LockImportGrafanaUID(ctx context.Context, grafanaUid string) e
 }
 
 const updateImport = `-- name: UpdateImport :execrows
-UPDATE imports
-SET version = $1, importer_version = $2, original = $3, mapping = $4,
-  summary = $5, datasources = $6, report = $7, title = $8
-WHERE dashboard_id = $9
+UPDATE dashboards
+SET import = import || jsonb_build_object(
+    'version', $1::integer,
+    'importer_version', $2::integer,
+    'mapping', $3::jsonb,
+    'summary', $4::jsonb,
+    'datasources', $5::jsonb,
+    'report', $6::jsonb,
+    'title', $7::text)
+WHERE id = $8 AND import IS NOT NULL
 `
 
 type UpdateImportParams struct {
 	Version         int32
 	ImporterVersion int32
-	Original        []byte
 	Mapping         []byte
 	Summary         []byte
 	Datasources     []byte
@@ -261,7 +281,6 @@ func (q *Queries) UpdateImport(ctx context.Context, arg UpdateImportParams) (int
 	result, err := q.db.Exec(ctx, updateImport,
 		arg.Version,
 		arg.ImporterVersion,
-		arg.Original,
 		arg.Mapping,
 		arg.Summary,
 		arg.Datasources,

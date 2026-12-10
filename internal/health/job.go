@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/health/healthrule"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
@@ -163,9 +162,6 @@ func (s *Service) record(ctx context.Context, row dbsqlc.DashboardsDueForHealthR
 		Skipped:     r.skipped,
 		Issues:      raw,
 	})
-	if db.IsForeignKeyViolation(err) {
-		return nil
-	}
 	if err != nil {
 		return fmt.Errorf("record dashboard health: %w", err)
 	}
