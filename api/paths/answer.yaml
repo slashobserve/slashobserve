@@ -10,6 +10,7 @@ observe-id-answer:
   get:
     operationId: getObserveAnswer
     x-surfaces:
+      mcp: [get_run, describe]
       cli: [observe answer]
     x-audit: { none: "read; an unsaved answer is recorded as run.view of its request, and a refused read as a denied run.view, by the service", target: { kind: run, id: path.id } }
     summary: Read the answer a request gave.

@@ -140,7 +140,7 @@ func (s *Service) shareOf(ctx context.Context, by auth.Principal, run revisions.
 	case err != nil:
 		return share{}, fmt.Errorf("read finding of run: %w", err)
 	}
-	sh.finding, sh.evidence = found.Finding.ID, found.Finding.Evidence
+	sh.finding, sh.evidence = run.ID, found.Finding.Evidence
 	return sh, nil
 }
 
