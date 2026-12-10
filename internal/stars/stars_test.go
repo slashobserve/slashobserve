@@ -129,7 +129,7 @@ func TestAStarredDashboardIsListedOnlyWhileItsFolderIsVisible(t *testing.T) {
 		t.Fatalf("unstar: %d", rec.Code)
 	}
 	wantBody(t, e.do("Vic", http.MethodGet, "/api/v1/stars"), 200, `{"items":[]}`)
-	if n := scalar[int](t, e.d, `SELECT count(*)::int FROM dashboard_stars`); n != 1 {
+	if n := scalar[int](t, e.d, `SELECT count(*)::int FROM person_state WHERE kind = 'star'`); n != 1 {
 		t.Errorf("%d star rows remain, want the hidden one", n)
 	}
 }
@@ -164,7 +164,7 @@ func TestStarringADashboardDeletedMeanwhileAnswers404(t *testing.T) {
 	if _, err := e.service.List(t.Context(), broken); err == nil {
 		t.Error("a malformed user id lists")
 	}
-	e.d.Exec(t, `ALTER TABLE dashboard_stars RENAME TO gone`)
+	e.d.Exec(t, `ALTER TABLE person_state RENAME TO gone`)
 	internal := `{"error":"internal error","code":"internal"}`
 	wantBody(t, e.do("Vic", http.MethodPut, "/api/v1/dashboards/"+unknown+"/star"), 500, internal)
 	wantBody(t, e.do("Vic", http.MethodDelete, "/api/v1/dashboards/"+unknown+"/star"), 500, internal)
