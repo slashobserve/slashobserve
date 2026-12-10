@@ -128,7 +128,7 @@ func TestFor(t *testing.T) {
 			wantErr: ErrNoRule,
 		},
 		{
-			name:    "a person's build with no message is refused",
+			name:    "a private mention that builds with no message is refused",
 			req:     Request{Kind: KindBuild, Intent: IntentAsk, Origin: OriginMention, Visibility: Private, ChatID: "c"},
 			wantErr: ErrNoMessage,
 		},
