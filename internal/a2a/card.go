@@ -55,7 +55,7 @@ func FetchCard(ctx context.Context, out *egress.Client, cardURL string, allowPri
 	if err != nil {
 		return Card{}, err
 	}
-	return ParseCard(body)
+	return ParseCard(body, allowPrivate)
 }
 
 func cardLocation(raw string) (string, error) {
@@ -69,12 +69,12 @@ func cardLocation(raw string) (string, error) {
 	return u.String(), nil
 }
 
-func ParseCard(raw []byte) (Card, error) {
+func ParseCard(raw []byte, allowPrivate bool) (Card, error) {
 	var doc wire.AgentCard
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return Card{}, ErrInvalidCard
 	}
-	iface := supportedInterface(doc.SupportedInterfaces)
+	iface := supportedInterface(doc.SupportedInterfaces, allowPrivate)
 	if iface == nil {
 		return Card{}, ErrNoSupportedBinding
 	}
@@ -95,7 +95,7 @@ func ParseCard(raw []byte) (Card, error) {
 	return card, nil
 }
 
-func supportedInterface(ifaces []*wire.AgentInterface) *wire.AgentInterface {
+func supportedInterface(ifaces []*wire.AgentInterface, allowPrivate bool) *wire.AgentInterface {
 	for _, iface := range ifaces {
 		if iface == nil {
 			continue
@@ -107,8 +107,7 @@ func supportedInterface(ifaces []*wire.AgentInterface) *wire.AgentInterface {
 		if major, _, _ := strings.Cut(strings.TrimPrefix(string(iface.ProtocolVersion), "v"), "."); major != "1" {
 			continue
 		}
-		u, err := url.Parse(iface.URL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		if !permitted(iface.URL, allowPrivate) {
 			continue
 		}
 		chosen := *iface

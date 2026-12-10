@@ -105,7 +105,7 @@ func TestTheClientReadsTheCardAsOneOfItsSupportedBindings(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
 	serve.CardHandler(serve.CardConfig{PublicURL: "https://so.example.com"}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, a2a.CardPath, nil))
-	card, err := a2a.ParseCard(rec.Body.Bytes())
+	card, err := a2a.ParseCard(rec.Body.Bytes(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

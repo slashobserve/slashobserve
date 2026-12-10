@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
+	"github.com/slashobserve/slashobserve/internal/egress/egresstest"
 )
 
 type allowlist struct {
@@ -266,22 +269,22 @@ func receivePushes(t *testing.T) *pushes {
 	return p
 }
 
-func (p *pushes) events(t *testing.T) []a2a.Event {
+func (p *pushes) deliveries(t *testing.T) []a2a.Delivery {
 	t.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var events []a2a.Event
+	var deliveries []a2a.Delivery
 	for _, d := range p.got {
 		if !a2a.VerifyPush(d.authorization, p.push.Token) {
 			t.Fatalf("push authorization %q", d.authorization)
 		}
-		ev, err := a2a.ReadPush(d.body)
+		got, err := a2a.ReadPush(d.body)
 		if err != nil {
 			t.Fatalf("push %s: %v", d.body, err)
 		}
-		events = append(events, ev)
+		deliveries = append(deliveries, got)
 	}
-	return events
+	return deliveries
 }
 
 func TestPushesAreVerifiedAndADuplicateIsRecognised(t *testing.T) {
@@ -298,23 +301,43 @@ func TestPushesAreVerifiedAndADuplicateIsRecognised(t *testing.T) {
 				t.Fatal(err)
 			}
 			settle(t, s.fake, task.ID)
-			events := p.events(t)
+			deliveries := p.deliveries(t)
 			seen := map[string]bool{}
 			var fresh []a2a.State
-			for _, ev := range events {
-				if ev.TaskID != task.ID {
-					t.Fatalf("event for %q", ev.TaskID)
+			for _, d := range deliveries {
+				if d.Event.TaskID != task.ID {
+					t.Fatalf("event for %q", d.Event.TaskID)
 				}
-				if seen[ev.Key()] {
+				if seen[d.Key] {
 					continue
 				}
-				seen[ev.Key()] = true
-				fresh = append(fresh, ev.State)
+				seen[d.Key] = true
+				fresh = append(fresh, d.Event.State)
 			}
-			if len(events) != 2*len(fresh) || fresh[len(fresh)-1] != a2a.StateCompleted {
-				t.Fatalf("%d deliveries, fresh states %v", len(events), fresh)
+			if len(deliveries) != 2*len(fresh) || fresh[len(fresh)-1] != a2a.StateCompleted {
+				t.Fatalf("%d deliveries, fresh states %v", len(deliveries), fresh)
 			}
 		})
+	}
+}
+
+func TestAStreamCanCarryAPushConfig(t *testing.T) {
+	t.Parallel()
+	s := serve(t, a2atest.Script{Streaming: true, Push: true}, a2a.Auth{})
+	p := receivePushes(t)
+	m := handoff().Message()
+	m.Push = &p.push
+	var last a2a.Event
+	for ev, err := range s.agent.Stream(t.Context(), m) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = ev
+	}
+	settle(t, s.fake, last.TaskID)
+	deliveries := p.deliveries(t)
+	if last.State != a2a.StateCompleted || len(deliveries) == 0 || deliveries[len(deliveries)-1].Event.State != a2a.StateCompleted {
+		t.Fatalf("last %+v, deliveries %+v", last, deliveries)
 	}
 }
 
@@ -334,9 +357,9 @@ func TestAPushConfigSetLaterReceivesTheRestOfTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(t, s.fake, task.ID)
-	events := p.events(t)
-	if len(events) == 0 || events[len(events)-1].State != a2a.StateCompleted {
-		t.Fatalf("events: %+v", events)
+	deliveries := p.deliveries(t)
+	if len(deliveries) == 0 || deliveries[len(deliveries)-1].Event.State != a2a.StateCompleted {
+		t.Fatalf("deliveries: %+v", deliveries)
 	}
 }
 
@@ -396,6 +419,14 @@ func TestAnAuthKindTheCardDoesNotDeclareIsRefused(t *testing.T) {
 			t.Errorf("%s: got %v", kind, err)
 		}
 	}
+	other, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}],
+		"securitySchemes":{"bearer":{"httpAuthSecurityScheme":{"scheme":"Bearer"}},"code":{"oauth2SecurityScheme":{"flows":{"authorizationCode":{"authorizationUrl":"https://a.example/auth","tokenUrl":"https://a.example/token","scopes":{}}}}}}}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a2a.Dial(t.Context(), s.out, other, a2a.Options{Auth: a2a.Auth{Kind: a2a.AuthOAuth2ClientCredentials}}); !errors.Is(err, a2a.ErrNoAuthScheme) {
+		t.Errorf("oauth without a client credentials flow: got %v", err)
+	}
 	if _, err := a2a.Dial(t.Context(), s.out, a2a.Card{}, a2a.Options{}); !errors.Is(err, a2a.ErrInvalidCard) {
 		t.Errorf("zero card: got %v", err)
 	}
@@ -410,7 +441,7 @@ func TestAMetadataAddressIsRefusedForTheCardAndForCalls(t *testing.T) {
 			t.Errorf("card, allowPrivate %v: got %v", private, err)
 		}
 	}
-	card, err := a2a.ParseCard(cardJSON(t, a2atest.New(t, a2atest.Script{}), "https://"+a2atest.Host))
+	card, err := a2a.ParseCard(cardJSON(t, a2atest.New(t, a2atest.Script{}), "https://"+a2atest.Host), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,4 +507,87 @@ func cardJSON(t *testing.T, fake *a2atest.Agent, base string) []byte {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+func TestCredentialsNeverGoOverPlainHTTPUnlessPrivateAddressesAreAllowed(t *testing.T) {
+	t.Parallel()
+	plain, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"http://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainToken, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}],
+		"securitySchemes":{"oauth":{"oauth2SecurityScheme":{"flows":{"clientCredentials":{"tokenUrl":"http://a.example/token","scopes":{}}}}}}}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := egress.New(allowing(t, "a.example"), egress.Options{})
+	oauth := a2a.Auth{Kind: a2a.AuthOAuth2ClientCredentials, ClientID: "c", Secret: "s"}
+	for name, tc := range map[string]struct {
+		card a2a.Card
+		auth a2a.Auth
+	}{
+		"http endpoint":   {plain, a2a.Auth{Kind: a2a.AuthBearer, Secret: "s"}},
+		"http token URL":  {plainToken, oauth},
+		"http, no secret": {plain, a2a.Auth{}},
+	} {
+		if _, err := a2a.Dial(t.Context(), out, tc.card, a2a.Options{Auth: tc.auth}); !errors.Is(err, a2a.ErrInsecureURL) {
+			t.Errorf("%s: got %v", name, err)
+		}
+		if _, err := a2a.Dial(t.Context(), out, tc.card, a2a.Options{Auth: tc.auth, AllowPrivate: true}); err != nil {
+			t.Errorf("%s with private addresses allowed: %v", name, err)
+		}
+	}
+}
+
+func TestAnAgentThatFailsOrIsDownIsUnreachable(t *testing.T) {
+	t.Parallel()
+	card, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allow := allowing(t, "a.example")
+	down := egresstest.NewClient(t, allow, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}), "a.example")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedAddr := listener.Addr().String()
+	_ = listener.Close()
+	refused := egress.NewDialingTo(allow, egress.Options{}, closedAddr, nil)
+	for name, out := range map[string]*egress.Client{"503": down, "connection refused": refused} {
+		agent, err := a2a.Dial(t.Context(), out, card, a2a.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = agent.Send(t.Context(), handoff().Message())
+		if !errors.Is(err, a2a.ErrUnreachable) || strings.Contains(err.Error(), "https://") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestAnOversizedAnswerIsRefusedAndACanceledCallSaysOnlySo(t *testing.T) {
+	t.Parallel()
+	card, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://a.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := egresstest.NewClient(t, allowing(t, "a.example"), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(strings.Repeat(" ", 4<<20+1) + "{}"))
+	}), "a.example")
+	agent, err := a2a.Dial(t.Context(), out, card, a2a.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agent.Get(t.Context(), "t"); !errors.Is(err, a2a.ErrTooLarge) {
+		t.Fatalf("oversized: got %v", err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := agent.Get(canceled, "t"); !errors.Is(err, context.Canceled) || err.Error() != context.Canceled.Error() {
+		t.Fatalf("canceled: got %v", err)
+	}
 }
