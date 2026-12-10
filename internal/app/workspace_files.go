@@ -25,13 +25,14 @@ import (
 )
 
 type workspaceFiles struct {
-	served  []workspace.Workspace
-	files   map[uuid.UUID]config.WorkspaceFiles
-	targets []dashprovision.Target
+	served       []workspace.Workspace
+	files        map[uuid.UUID]config.WorkspaceFiles
+	targets      []dashprovision.Target
+	builtinAgent bool
 }
 
 func loadWorkspaceFiles(ctx context.Context, database *db.DB, served *workspace.Served, cfg config.Config, lookup func(string) (string, bool)) (workspaceFiles, error) {
-	out := workspaceFiles{served: served.All(), files: map[uuid.UUID]config.WorkspaceFiles{}}
+	out := workspaceFiles{served: served.All(), files: map[uuid.UUID]config.WorkspaceFiles{}, builtinAgent: cfg.BuiltinAgent}
 	for _, w := range out.served {
 		if w.ID == workspace.Default().ID {
 			out.files[w.ID] = config.WorkspaceFiles{Dir: cfg.ProvisionDir, Datasources: cfg.Datasources, ServiceAccounts: cfg.ServiceAccounts, MCPSources: cfg.MCPSources, ModelProviders: cfg.ModelProviders, ModelProvidersFile: cfg.ModelProvidersFile}
@@ -95,7 +96,7 @@ func notYetAdded(ctx context.Context, registry *datasource.Registry, sources []c
 	})
 }
 
-func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authService *auth.Service, key sealed.Sealer, providers *modelproviders.Service) error {
+func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authService *auth.Service, key sealed.Sealer, providers *modelproviders.Service, logger *slog.Logger) error {
 	for _, w := range f.served {
 		wctx := workspace.With(ctx, w)
 		files := f.files[w.ID]
@@ -108,6 +109,12 @@ func (f workspaceFiles) reconcile(ctx context.Context, database *db.DB, authServ
 			return inboundmcp.New(inboundmcp.Deps{DB: database, Key: key}).Provision(ctx, files.MCPSources)
 		}); err != nil {
 			return mcpSourcesExit(err)
+		}
+		if !f.builtinAgent {
+			if files.ModelProviders != nil {
+				logger.WarnContext(wctx, "a model providers file is skipped because the built-in agent is off", slog.String("file", files.ModelProvidersFile))
+			}
+			continue
 		}
 		if err := database.WithSessionLock(wctx, "model_providers", func(ctx context.Context) error {
 			return providers.Provision(ctx, files.ModelProviders)
@@ -154,8 +161,8 @@ func (a admission) admit(ctx context.Context, w workspace.Workspace, slug string
 	if err != nil {
 		return err
 	}
-	one := workspaceFiles{served: []workspace.Workspace{w}, files: map[uuid.UUID]config.WorkspaceFiles{w.ID: files}}
-	if err := one.reconcile(ctx, a.db, a.auth, a.keyring, a.providers); err != nil {
+	one := workspaceFiles{served: []workspace.Workspace{w}, files: map[uuid.UUID]config.WorkspaceFiles{w.ID: files}, builtinAgent: a.cfg.BuiltinAgent}
+	if err := one.reconcile(ctx, a.db, a.auth, a.keyring, a.providers, a.logger); err != nil {
 		return err
 	}
 	if err := one.addDatasources(ctx, a.registry, a.slots, a.logger); err != nil {

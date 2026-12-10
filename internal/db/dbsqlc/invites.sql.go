@@ -12,18 +12,12 @@ import (
 )
 
 const acceptInvite = `-- name: AcceptInvite :one
-WITH invite AS (
-  DELETE FROM user_invites WHERE lower(email) = lower($2::text)
-  RETURNING role, created_by_kind, created_by_id, created_by_name
-)
-INSERT INTO workspace_members (user_id, role, role_source, manual_role, manual_role_by_id, manual_role_by_name)
-SELECT $1, invite.role, 'manual', invite.role,
-  CASE WHEN invite.created_by_kind = 'user' AND EXISTS (SELECT 1 FROM users b WHERE b.id = invite.created_by_id) THEN invite.created_by_id END,
-  nullif(invite.created_by_name, '')
-FROM invite
-ON CONFLICT (workspace_id, user_id) DO UPDATE SET manual_role = EXCLUDED.manual_role,
-  manual_role_by_id = EXCLUDED.manual_role_by_id, manual_role_by_name = EXCLUDED.manual_role_by_name
-RETURNING manual_role
+UPDATE workspace_members m SET user_id = $1, state = 'active', role_source = 'manual', manual_role = m.role, created_at = now(),
+  manual_role_by_id = CASE WHEN m.invited_by_kind = 'user' AND EXISTS (SELECT 1 FROM users b WHERE b.id = m.invited_by_id) THEN m.invited_by_id END,
+  manual_role_by_name = nullif(m.invited_by_name, '')
+WHERE m.state = 'invited' AND lower(m.email) = lower($2::text)
+  AND NOT EXISTS (SELECT 1 FROM workspace_members x WHERE x.user_id = $1 AND x.workspace_id = m.workspace_id)
+RETURNING m.manual_role
 `
 
 type AcceptInviteParams struct {
@@ -38,8 +32,33 @@ func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (pgt
 	return manual_role, err
 }
 
+const acceptInviteOfMember = `-- name: AcceptInviteOfMember :one
+WITH invite AS (
+  DELETE FROM workspace_members WHERE state = 'invited' AND lower(email) = lower($2::text)
+  RETURNING role, invited_by_kind, invited_by_id, invited_by_name
+)
+UPDATE workspace_members m SET manual_role = invite.role,
+  manual_role_by_id = CASE WHEN invite.invited_by_kind = 'user' AND EXISTS (SELECT 1 FROM users b WHERE b.id = invite.invited_by_id) THEN invite.invited_by_id END,
+  manual_role_by_name = nullif(invite.invited_by_name, '')
+FROM invite
+WHERE m.user_id = $1 AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+RETURNING m.manual_role
+`
+
+type AcceptInviteOfMemberParams struct {
+	ID    pgtype.UUID
+	Email string
+}
+
+func (q *Queries) AcceptInviteOfMember(ctx context.Context, arg AcceptInviteOfMemberParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, acceptInviteOfMember, arg.ID, arg.Email)
+	var manual_role pgtype.Text
+	err := row.Scan(&manual_role)
+	return manual_role, err
+}
+
 const countInvites = `-- name: CountInvites :one
-SELECT count(*)::integer FROM user_invites
+SELECT count(*)::integer FROM workspace_members WHERE state = 'invited'
 `
 
 func (q *Queries) CountInvites(ctx context.Context) (int32, error) {
@@ -50,7 +69,7 @@ func (q *Queries) CountInvites(ctx context.Context) (int32, error) {
 }
 
 const deleteInvite = `-- name: DeleteInvite :one
-DELETE FROM user_invites WHERE id = $1 RETURNING email
+DELETE FROM workspace_members WHERE id = $1 AND state = 'invited' RETURNING email::text AS email
 `
 
 func (q *Queries) DeleteInvite(ctx context.Context, id pgtype.UUID) (string, error) {
@@ -61,7 +80,7 @@ func (q *Queries) DeleteInvite(ctx context.Context, id pgtype.UUID) (string, err
 }
 
 const emailIsMember = `-- name: EmailIsMember :one
-SELECT EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id
+SELECT EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active'
   AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
   WHERE lower(u.email) = lower($1::text))
 `
@@ -74,11 +93,11 @@ func (q *Queries) EmailIsMember(ctx context.Context, email string) (bool, error)
 }
 
 const listInvites = `-- name: ListInvites :many
-SELECT i.id, i.email, i.role, i.created_by_name, i.created_at, i.updated_at,
-  EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = i.workspace_id WHERE lower(u.email) = lower(i.email))::boolean AS member
-FROM user_invites i
-WHERE $1::timestamptz IS NULL
-  OR (i.created_at, i.id) < ($1::timestamptz, $2::uuid)
+SELECT i.id, i.email::text AS email, i.role, coalesce(i.invited_by_name, '')::text AS invited_by_name, i.created_at,
+  EXISTS (SELECT 1 FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = i.workspace_id WHERE lower(u.email) = lower(i.email))::boolean AS member
+FROM workspace_members i
+WHERE i.state = 'invited' AND ($1::timestamptz IS NULL
+  OR (i.created_at, i.id) < ($1::timestamptz, $2::uuid))
 ORDER BY i.created_at DESC, i.id DESC
 LIMIT $4 OFFSET $3
 `
@@ -94,9 +113,8 @@ type ListInvitesRow struct {
 	ID            pgtype.UUID
 	Email         string
 	Role          string
-	CreatedByName string
+	InvitedByName string
 	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
 	Member        bool
 }
 
@@ -118,9 +136,8 @@ func (q *Queries) ListInvites(ctx context.Context, arg ListInvitesParams) ([]Lis
 			&i.ID,
 			&i.Email,
 			&i.Role,
-			&i.CreatedByName,
+			&i.InvitedByName,
 			&i.CreatedAt,
-			&i.UpdatedAt,
 			&i.Member,
 		); err != nil {
 			return nil, err
@@ -134,7 +151,7 @@ func (q *Queries) ListInvites(ctx context.Context, arg ListInvitesParams) ([]Lis
 }
 
 const lockInviteRole = `-- name: LockInviteRole :one
-SELECT role FROM user_invites WHERE lower(email) = lower($1::text) FOR UPDATE
+SELECT role FROM workspace_members WHERE state = 'invited' AND lower(email) = lower($1::text) FOR UPDATE
 `
 
 func (q *Queries) LockInviteRole(ctx context.Context, email string) (string, error) {
@@ -145,27 +162,26 @@ func (q *Queries) LockInviteRole(ctx context.Context, email string) (string, err
 }
 
 const upsertInvite = `-- name: UpsertInvite :one
-INSERT INTO user_invites (email, role, created_by_kind, created_by_id, created_by_name)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (workspace_id, (lower(email))) DO UPDATE SET role = EXCLUDED.role, updated_at = now()
-RETURNING id, email, role, created_by_name, created_at, updated_at, (xmax = 0)::boolean AS inserted
+INSERT INTO workspace_members (state, email, role, invited_by_kind, invited_by_id, invited_by_name)
+VALUES ('invited', $1::text, $2::text, $3::text, $4::uuid, $5::text)
+ON CONFLICT (workspace_id, (lower(email))) WHERE state = 'invited' DO UPDATE SET role = EXCLUDED.role
+RETURNING id, email::text AS email, role, coalesce(invited_by_name, '')::text AS invited_by_name, created_at, (xmax = 0)::boolean AS inserted
 `
 
 type UpsertInviteParams struct {
 	Email         string
 	Role          string
-	CreatedByKind string
-	CreatedByID   pgtype.UUID
-	CreatedByName string
+	InvitedByKind string
+	InvitedByID   pgtype.UUID
+	InvitedByName string
 }
 
 type UpsertInviteRow struct {
 	ID            pgtype.UUID
 	Email         string
 	Role          string
-	CreatedByName string
+	InvitedByName string
 	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
 	Inserted      bool
 }
 
@@ -173,18 +189,17 @@ func (q *Queries) UpsertInvite(ctx context.Context, arg UpsertInviteParams) (Ups
 	row := q.db.QueryRow(ctx, upsertInvite,
 		arg.Email,
 		arg.Role,
-		arg.CreatedByKind,
-		arg.CreatedByID,
-		arg.CreatedByName,
+		arg.InvitedByKind,
+		arg.InvitedByID,
+		arg.InvitedByName,
 	)
 	var i UpsertInviteRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
 		&i.Role,
-		&i.CreatedByName,
+		&i.InvitedByName,
 		&i.CreatedAt,
-		&i.UpdatedAt,
 		&i.Inserted,
 	)
 	return i, err

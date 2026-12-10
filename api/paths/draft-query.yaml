@@ -23,6 +23,7 @@ datasources-uid-draft-query:
       `from` and `to` default to `now-1h` and `now` and take relative expressions such as `now-1h`, epoch milliseconds or RFC 3339 times.
       Viewers and above may call it, service-account keys included.
       Without a configured model it answers 503 `agent_unavailable`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
     requestBody:
       required: true
       content:
@@ -47,7 +48,7 @@ datasources-uid-draft-query:
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
       "404":
-        description: The datasource does not exist (`not_found`).
+        description: The datasource does not exist (`not_found`), or the built-in agent is switched off on this server (`agent_off`).
         content:
           application/json:
             schema:
@@ -105,6 +106,7 @@ saved-agents-draft:
       The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline.
       Editors and above may call it, service-account keys included.
       Without a configured model it answers 503 `agent_unavailable`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
     requestBody:
       required: true
       content:
@@ -129,7 +131,7 @@ saved-agents-draft:
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
       "404":
-        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
+        $ref: "../openapi.yaml#/components/responses/AgentOffOrWorkspaceNotFound"
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":

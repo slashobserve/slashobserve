@@ -23,7 +23,7 @@ func (q *Queries) CountInstallUsers(ctx context.Context) (int32, error) {
 }
 
 const countWorkspaceMembers = `-- name: CountWorkspaceMembers :one
-SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 `
 
@@ -61,7 +61,7 @@ func (q *Queries) DeleteMemberTeamMemberships(ctx context.Context, userID pgtype
 const getUserForMembership = `-- name: GetUserForMembership :one
 SELECT u.id, u.email, u.name, u.groups, u.first_user, coalesce(m.role, '')::text AS role, coalesce(m.role_source, '')::text AS role_source
 FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = $1
 FOR UPDATE OF u
 `
@@ -93,7 +93,7 @@ func (q *Queries) GetUserForMembership(ctx context.Context, id pgtype.UUID) (Get
 
 const getWorkspaceMember = `-- name: GetWorkspaceMember :one
 SELECT u.id, u.email, u.name, u.deactivated_at, u.install_admin_source, m.role, m.role_source, m.role_group, m.created_at
-FROM workspace_members m JOIN users u ON u.id = m.user_id
+FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND u.id = $1
 `
 
@@ -128,7 +128,7 @@ func (q *Queries) GetWorkspaceMember(ctx context.Context, id pgtype.UUID) (GetWo
 
 const listInstallUsers = `-- name: ListInstallUsers :many
 SELECT u.id, u.email, u.name, u.created_at, u.deactivated_at, u.install_admin_source,
-  (SELECT count(*) FROM workspace_members m WHERE m.user_id = u.id)::integer AS workspace_count
+  (SELECT count(*) FROM workspace_members m WHERE m.user_id = u.id AND m.state = 'active')::integer AS workspace_count
 FROM users u
 WHERE $1::timestamptz IS NULL
   OR (u.created_at, u.id) > ($1::timestamptz, $2::uuid)
@@ -188,7 +188,7 @@ func (q *Queries) ListInstallUsers(ctx context.Context, arg ListInstallUsersPara
 
 const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
 SELECT u.id, u.email, u.name, u.deactivated_at, u.install_admin_source, m.role, m.role_source, m.role_group, m.created_at
-FROM workspace_members m JOIN users u ON u.id = m.user_id
+FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
   AND ($1::timestamptz IS NULL
     OR (m.created_at, u.id) > ($1::timestamptz, $2::uuid))
