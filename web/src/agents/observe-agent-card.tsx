@@ -43,7 +43,7 @@ export function ObserveAgentCard({
             {...agentLink({ kind: "observe" })}
             className="rounded-sm no-underline outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Observe Agent
+            Observer
           </Link>
         </h2>
         <PowerState enabled={agent.enabled} />

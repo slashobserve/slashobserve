@@ -215,8 +215,8 @@ export function PanelToolbar({
       ) : null}
       {conversation.ask ? (
         <ToolbarButton
-          label="Ask @observe"
-          tooltip={finishFirst("Ask @observe")}
+          label="Ask @observer"
+          tooltip={finishFirst("Ask @observer")}
           disabled={!idle}
           onClick={() => {
             askAboutThisPanel(setSearch, panel.id, onCanvas)

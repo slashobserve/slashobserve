@@ -70,8 +70,17 @@ func IsolationRowProblems(t testing.TB, d *Database, extra ...Tables) []string {
 func SeedWorkspace(t testing.TB, d *Database) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	seedWorkspace(t, d, id, coreSeeds)
+	seedWorkspace(t, d, id, seedsForTablesThatExist(t, d))
 	return id
+}
+
+func seedsForTablesThatExist(t testing.TB, d *Database) []Seed {
+	t.Helper()
+	exists := map[string]bool{}
+	for _, table := range publicTables(t, d) {
+		exists[table.name] = true
+	}
+	return slices.DeleteFunc(slices.Clone(coreSeeds), func(seed Seed) bool { return !exists[seed.Table] })
 }
 
 func seedWorkspace(t testing.TB, d *Database, id uuid.UUID, seeds []Seed) {

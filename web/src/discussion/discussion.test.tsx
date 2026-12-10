@@ -35,6 +35,8 @@ function actor(id: string, label: string) {
     origin: null,
     client: null,
     run_id: null,
+    acting_for: null,
+    agent: null,
   }
 }
 

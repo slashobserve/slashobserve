@@ -26,7 +26,7 @@ SELECT 'webhook'::text AS kind, name, url FROM webhooks
 UNION ALL
 SELECT 'grafana_connection'::text AS kind, name, url FROM grafana_connections
 UNION ALL
-SELECT 'datasource'::text AS kind, name, CASE WHEN type = 'clickhouse' THEN 'tcp://' || (config->>'address') ELSE config->>'address' END AS url FROM datasources
+SELECT 'datasource'::text AS kind, name, CASE WHEN type = 'clickhouse' THEN 'tcp://' || (config->>'address') ELSE config->>'address' END AS url FROM datasources WHERE kind = 'query'
 UNION ALL
 SELECT 'mcp_source'::text AS kind, name, url FROM mcp_sources
 UNION ALL

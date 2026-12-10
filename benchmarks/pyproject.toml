@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "slashobserve-bench"
 version = "0.1.0"
-description = "Harbor agent that runs the SlashObserve Observe Agent on benchmark tasks"
+description = "Harbor agent that runs SlashObserve's Observer on benchmark tasks"
 requires-python = ">=3.12"
 dependencies = [
     "harbor==0.24.0",

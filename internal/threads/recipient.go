@@ -29,7 +29,7 @@ type Recipient struct {
 	Unavailable bool
 }
 
-var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observe, a connected agent or a service account"}
+var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent or a service account"}
 
 func recipientOf(thread threadAgent, body string, to To, builtinAgent bool) (Recipient, error) {
 	mentions, err := ParseMentions(body)

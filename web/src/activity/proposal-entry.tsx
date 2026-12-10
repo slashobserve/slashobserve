@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 
-import { markOf } from "@/lib/author"
+import { actingLine, markOf } from "@/lib/author"
 import { proposalLink } from "@/lib/links"
 
 import { boxClass, EntryFrame } from "./entry-frame"
@@ -15,7 +15,8 @@ export function ProposalEntry({ entry }: Props) {
   return (
     <EntryFrame
       avatar={markOf(proposal.actor)}
-      who={proposal.actor.name}
+      who={proposal.actor.label}
+      acting={actingLine(proposal.actor)}
       verb="proposed a change"
       at={entry.at}
     >

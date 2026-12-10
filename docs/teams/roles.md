@@ -38,7 +38,7 @@ An Admin also has these capabilities:
 - The **People** and **Datasources** pages: change roles, sign people out, disconnect their agents, invite, deactivate, reactivate, and remove people, and manage teams (see [People](people.md)).
 - Service accounts and keys, the outbound allowlist, Grafana connections, and webhooks.
 - The Audit pages, which hold the audit log and the Audit folder (see [Activity](../use/activity.md#audit-log)).
-- Read-only access to every chat with Observe Agent.
+- Read-only access to every chat with Observer.
 
 ### Editor
 

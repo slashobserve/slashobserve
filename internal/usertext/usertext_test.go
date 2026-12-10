@@ -96,6 +96,8 @@ func TestAShortTitleIsTheFirstLineWithoutTheMentionCutAtAWord(t *testing.T) {
 	cases := map[string]string{
 		"\n\n@observe: why   is p99 up?\nmore": "why is p99 up?",
 		"@Observe":                             "",
+		"@observer, why is p99 up?":            "why is p99 up?",
+		"@observers are here":                  "@observers are here",
 		"ok":                                   "",
 		"email@observe.com is fine":            "email@observe.com is fine",
 		long:                                   "Why did checkout latency jump for the payments service after...",

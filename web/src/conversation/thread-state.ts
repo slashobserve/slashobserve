@@ -1,6 +1,7 @@
 import type { Message, Thread } from "@/comments/thread-queries"
 
 import type { AgentGate } from "./delivery"
+import { actorText } from "@/lib/author"
 
 export type Run = NonNullable<Message["run"]>
 
@@ -16,7 +17,7 @@ export function threadStatus(
       kind: "resolved",
       text:
         thread.resolved_by_version === null
-          ? `Resolved by ${thread.resolved_actor?.label ?? "someone"}`
+          ? `Resolved by ${thread.resolved_actor === null ? "someone" : actorText(thread.resolved_actor)}`
           : `Resolved by version ${thread.resolved_by_version}`,
     }
   }
@@ -47,7 +48,7 @@ export function askedAgentName(
   message: Pick<Message, "mentions">,
   run: Pick<Run, "assigned_kind">
 ): string {
-  if (run.assigned_kind === "builtin") return "Observe Agent"
+  if (run.assigned_kind === "builtin") return "Observer"
   const named = message.mentions.find(
     (mention) => mention.kind === run.assigned_kind
   )

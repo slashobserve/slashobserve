@@ -3,7 +3,7 @@ title: Agent Studio
 description: Save an agent that watches part of your data, give it instructions, a scope, a tool list and budgets per run and per month, run it by hand, and read what it found in its own observation.
 ---
 
-A saved agent is a standing set of instructions for the Observe Agent.
+A saved agent is a standing set of instructions for Observer.
 You write what to watch and what is worth reporting, choose what the agent can read and which tools it can call, and run it when you want.
 A run starts when someone selects **Run now**, or when one of the agent's [triggers](#triggers) wakes it.
 Use this page to save an agent that watches part of your data, run it, and keep its cost in check.
@@ -30,7 +30,7 @@ Make sure you have the following:
 ## Open Agent Studio
 
 **Agent Studio** is the page that was called Agents.
-It has four tabs: **Saved agents**, **Observe Agent**, **Connected agents**, and **Service accounts**.
+It has four tabs: **Saved agents**, **Observer**, **Connected agents**, and **Service accounts**.
 
 The **Saved agents** tab lists every agent that you can see with its owner, state, budget per run, and spend this month against its monthly budget.
 The tab shows 50 agents per page, and the pager under the list sets 50, 100 or 250 (`page` and `page_size` in the address).
@@ -55,7 +55,7 @@ The triggers section adds, edits, pauses, resumes, and deletes triggers, and run
 
 **New agent** has two modes behind a toggle, **Describe** and **Manual**.
 **Manual** is the form.
-In **Describe**, you write what to watch in the one composer, such as "tell me when checkout errors pass 2%", and the Observe Agent returns a draft.
+In **Describe**, you write what to watch in the one composer, such as "tell me when checkout errors pass 2%", and Observer returns a draft.
 
 The draft is a card with the following:
 
@@ -318,7 +318,7 @@ Anyone who can view the agent's observation can read the agent, and only the own
 ## See also
 
 - [Observations](observations.md) hold an agent's findings.
-- [Agents](agents.md) shows the Observe Agent, connected agents, and service accounts beside saved agents.
+- [Agents](agents.md) shows Observer, connected agents, and service accounts beside saved agents.
 - [Activity](activity.md) records every wake and every refused wake.
 - [States](../reference/states.md) lists every move of a saved agent.
 - [How the agent builds a dashboard](../concepts/agent.md) explains the tool loop of a run.

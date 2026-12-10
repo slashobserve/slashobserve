@@ -23,6 +23,7 @@ import {
 } from "./markers"
 import type { Annotation } from "./queries"
 import { timeWithZone } from "./time"
+import { actorText } from "@/lib/author"
 
 const flagWidth = 10
 const flagHeight = 8
@@ -253,7 +254,7 @@ function Entry({
         {timeText(annotation, zone)}
       </div>
       <div className="text-muted-foreground">
-        {annotation.actor?.label ?? "Unknown"}
+        {annotation.actor === null ? "Unknown" : actorText(annotation.actor)}
         {annotation.dashboard_id === null ? " · Every dashboard" : null}
       </div>
       <p className="text-13 break-words whitespace-pre-wrap">

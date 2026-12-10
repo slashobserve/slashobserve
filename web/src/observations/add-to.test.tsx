@@ -34,6 +34,8 @@ const actor = {
   run_id: null,
   client: null,
   label: "Ada",
+  acting_for: null,
+  agent: null,
 }
 
 function observation(

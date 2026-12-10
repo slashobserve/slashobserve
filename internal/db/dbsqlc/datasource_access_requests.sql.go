@@ -273,7 +273,7 @@ func (q *Queries) LockDatasourceAccessSlot(ctx context.Context, arg LockDatasour
 }
 
 const lockDatasourceForAccessRequest = `-- name: LockDatasourceForAccessRequest :one
-SELECT d.id, d.uid, d.name, d.audience FROM datasources d WHERE d.uid = $1 FOR KEY SHARE
+SELECT d.id, d.uid, d.name, d.audience FROM datasources d WHERE d.uid = $1 AND d.kind = 'query' FOR KEY SHARE
 `
 
 type LockDatasourceForAccessRequestRow struct {

@@ -1,5 +1,5 @@
 import { FindingCard } from "@/findings/finding-card"
-import { observeAgentMark } from "@/lib/author"
+import { actingLine, markOf } from "@/lib/author"
 
 import { EntryFrame } from "./entry-frame"
 import type { TimelineEntry } from "./timeline-model"
@@ -11,8 +11,9 @@ type Props = {
 export function FindingEntry({ entry }: Props) {
   return (
     <EntryFrame
-      avatar={observeAgentMark}
-      who="Agent"
+      avatar={markOf(entry.finding.actor)}
+      who={entry.finding.actor.label}
+      acting={actingLine(entry.finding.actor)}
       verb="found"
       at={entry.at}
     >

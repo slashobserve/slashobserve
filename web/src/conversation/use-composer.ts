@@ -233,7 +233,7 @@ export function recipientName(
   const named = mentionedAgents(body)[0]
   if (named !== undefined) return named.name
   if (place.kind === "thread" && place.agent !== null) {
-    if (place.agent.kind === "builtin") return "Observe Agent"
+    if (place.agent.kind === "builtin") return "Observer"
     const id = place.agent.id?.toLowerCase()
     const found = agents.find(
       (agent) =>
@@ -241,7 +241,7 @@ export function recipientName(
     )
     return found?.name ?? "the thread's agent"
   }
-  return "Observe Agent"
+  return "Observer"
 }
 
 export function chosenDelivery(

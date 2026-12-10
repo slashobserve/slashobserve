@@ -50,8 +50,8 @@ export function ConnectedAgentsSection() {
     <SettingsSection title="Connected agents" description={myHint}>
       <MyAgentsCards />
       <p className="text-13 text-muted-foreground">
-        Observe Agent, your connected agents and the service accounts that take
-        runs are on the{" "}
+        Observer, your connected agents and the service accounts that take runs
+        are on the{" "}
         <Link to="/agents" className="underline underline-offset-4">
           Agents page
         </Link>

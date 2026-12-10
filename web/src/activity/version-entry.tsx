@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router"
 
 import { versionChangesSearch } from "@/history/search"
-import { markOf, markOfAuthor } from "@/lib/author"
+import { actingLine, markOf, markOfAuthor } from "@/lib/author"
 import { versionActor } from "@/lib/origin"
 
 import { boxClass, DetailsLink, EntryFrame } from "./entry-frame"
@@ -24,6 +24,7 @@ export function VersionEntry({ dashboardId, entry, back }: Props) {
         actor.agent ? markOf(version.actor) : markOfAuthor(version.author)
       }
       who={actor.who}
+      acting={actingLine(version.actor)}
       verb={actor.verb}
       at={entry.at}
     >
