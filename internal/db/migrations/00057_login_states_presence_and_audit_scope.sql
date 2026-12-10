@@ -31,6 +31,7 @@ CREATE TABLE login_states (
 );
 CREATE INDEX login_states_expires_idx ON login_states USING btree (expires_at);
 CREATE INDEX login_states_user_idx ON login_states USING btree (user_id) WHERE (user_id IS NOT NULL);
+CREATE INDEX login_states_client_idx ON login_states USING btree (client_id) WHERE (client_id IS NOT NULL);
 
 CREATE TABLE presence (
     id text NOT NULL,
