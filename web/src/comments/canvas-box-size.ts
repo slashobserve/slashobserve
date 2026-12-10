@@ -2,7 +2,7 @@ import * as z from "zod/mini"
 
 import { parseJson } from "@/lib/parse"
 
-export type CanvasBox = "comment" | "ask"
+export type CanvasBox = "comment" | "ask" | "thread"
 
 export type BoxSize = { width: number; height: number }
 
@@ -11,6 +11,7 @@ export type BoxRoom = { width: number; height: number }
 const boxDefaultWidth: Record<CanvasBox, number> = {
   comment: 320,
   ask: 384,
+  thread: 320,
 }
 
 const boxMinWidth = 280
@@ -31,10 +32,11 @@ const size = z.catch(
 )
 
 const storedSizes = z.pipe(
-  z.object({ comment: size, ask: size }),
-  z.transform(({ comment, ask }): Stored => ({
+  z.object({ comment: size, ask: size, thread: size }),
+  z.transform(({ comment, ask, thread }): Stored => ({
     ...(comment === undefined ? {} : { comment }),
     ...(ask === undefined ? {} : { ask }),
+    ...(thread === undefined ? {} : { thread }),
   }))
 )
 
