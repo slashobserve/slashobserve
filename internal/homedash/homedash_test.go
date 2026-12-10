@@ -165,7 +165,7 @@ func TestHomeDashboardFailuresAnswerInternal(t *testing.T) {
 	}
 	internal := `{"error":"internal error","code":"internal"}`
 	wantBody(t, e.do("Vic", http.MethodPut, `{"dashboard_id":"`+dash.String()+`"}`), 500, internal)
-	e.d.Exec(t, `ALTER TABLE home_dashboards RENAME TO gone_home`)
+	e.d.Exec(t, `ALTER TABLE person_state RENAME TO gone_state`)
 	wantBody(t, e.do("Vic", http.MethodGet, ""), 500, internal)
 	wantBody(t, e.do("Vic", http.MethodDelete, ""), 500, internal)
 	wantBody(t, e.do("Vic", http.MethodPut, `{`), 400, `{"error":"request body is not valid JSON; send one JSON object","code":"invalid_request"}`)
