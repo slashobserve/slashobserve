@@ -174,6 +174,118 @@ const unverified = z.object({
   variables: z.array(z.unknown()).nullish(),
 })
 
+export const runInputVersion = "run_input.v1"
+
+const runInputRef = z.object({
+  kind: z.string(),
+  id: z.string().optional(),
+  parent_id: z.string().optional(),
+  name: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+})
+
+const runInputCard = z.object({
+  kind: z.string(),
+  id: z.string(),
+  parent: z.string().optional(),
+  title: z.string(),
+  text: z.string(),
+  links: z.array(runInputRef),
+})
+
+const runInputMessage = z.object({
+  id: z.string(),
+  author: z.string(),
+  kind: z.enum(["message", "wake", "run", "system"]),
+  created_at: z.string(),
+  body: z.string(),
+  reactions: z.string(),
+  digested: z.boolean(),
+})
+
+const runInputDigest = z.object({
+  thread_id: z.string(),
+  text: z.string(),
+  state: z.string(),
+  result_kind: z.string(),
+  title: z.string(),
+})
+
+export const runInput = z.object({
+  version: z.literal(runInputVersion),
+  run: z.object({
+    id: z.string(),
+    kind: z.string(),
+    intent: z.string(),
+    place: z.object({
+      chat_id: z.string(),
+      thread_id: z.string().nullable(),
+      message_id: z.string(),
+    }),
+  }),
+  layers: z.object({
+    definition: z.object({
+      kind: z.enum([
+        "observer",
+        "saved_agent",
+        "connected_agent",
+        "service_account",
+        "a2a",
+      ]),
+      name: z.string(),
+      instructions: z.string(),
+      scope: z.string(),
+    }),
+    subject: runInputCard.nullable(),
+    cause: z.object({
+      kind: z.enum(["message", "wake", "system"]),
+      message: runInputMessage,
+      refs: z.array(runInputRef),
+      pointer: z.object({
+        anchor: z.unknown().nullish(),
+        block_id: z.string().nullable(),
+        observation_id: z.string().nullable(),
+        thread_ask: z.boolean(),
+      }),
+      wake: z
+        .object({
+          trigger: z.string(),
+          rule: z.string(),
+          value: z.string(),
+          at: z.string(),
+          hop: count,
+        })
+        .nullable(),
+      continue_note: z.string(),
+    }),
+    thread: z.array(runInputMessage),
+    chat: z.object({
+      root: runInputMessage.nullable(),
+      digests: z.array(runInputDigest),
+      messages: z.array(runInputMessage),
+    }),
+    siblings: z.array(runInputDigest),
+    references: z.array(runInputCard),
+    changes: z.array(z.string()),
+  }),
+  left_out: z.object({
+    definition: count,
+    subject: count,
+    cause: count,
+    thread: count,
+    chat: count,
+    siblings: count,
+    references: count,
+    changes: count,
+  }),
+  finish: z.object({
+    result: z.enum(["save_answer", "proposal", "version"]),
+    tool: z.literal("finish_run"),
+  }),
+})
+export type RunInput = z.infer<typeof runInput>
+
 export const runBrief = z.object({
   request: z.object({
     mode: z.string(),
@@ -253,6 +365,7 @@ export const runBrief = z.object({
       everyone: z.boolean().default(false),
     })
   ),
+  run_input: runInput.nullish(),
   withheld: z.boolean().default(false),
   guide: z.object({ text: z.string(), schema: z.unknown() }),
   draft: z.unknown().nullish(),

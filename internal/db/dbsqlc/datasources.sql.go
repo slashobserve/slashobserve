@@ -66,8 +66,8 @@ func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, er
 }
 
 const insertDatasource = `-- name: InsertDatasource :one
-INSERT INTO datasources (id, uid, type, name, audience, config, secrets, secret_names, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO datasources (id, uid, kind, type, name, audience, config, secrets, secret_names, created_by)
+VALUES ($1, $2, 'query', $3, $4, $5, $6, $7, $8, $9)
 RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 

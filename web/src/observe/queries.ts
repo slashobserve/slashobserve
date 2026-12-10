@@ -20,6 +20,7 @@ import {
   sentence,
   unwrap,
 } from "@/api/errors"
+import { useServerOffers } from "@/api/me"
 import {
   type ChatListFilters,
   dashboardKeys,
@@ -231,7 +232,8 @@ export function useAgentInfo() {
 }
 
 export function useModelCatalogue() {
-  const available = useAgentInfo().data?.available === true
+  const builtinAgent = useServerOffers().builtin_agent
+  const available = useAgentInfo().data?.available === true && builtinAgent
   return useQuery({
     queryKey: observeKeys.models(),
     queryFn: ({ signal }) => api.GET("/models", { signal }).then(unwrap),

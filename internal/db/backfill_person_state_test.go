@@ -60,7 +60,7 @@ func TestThePersonStateBackfillCopiesEveryOldRowAndRunsTwiceToTheSameResult(t *t
 			oldRequest(`'Dismissed'`, `c`, `now()`, seededActivity),
 			`UPDATE datasource_access_requests SET reason = 'Needs it' WHERE workspace_id = $1`,
 			`INSERT INTO datasource_access_requests (workspace_id, id, datasource_id, requester_id, requester_name, activity_seq, decision, decided_at, decided_by_kind, decided_by_id, decided_by_name)
-				VALUES ($1, gen_random_uuid(), (SELECT id FROM datasources WHERE workspace_id = $1), ` + seededPerson + `, 'Gone', 999999, 'declined', '2026-02-04 00:00:00+00', 'user', ` + seededPerson + `, 'Ada')`,
+				VALUES ($1, gen_random_uuid(), (SELECT id FROM datasources WHERE workspace_id = $1 AND kind = 'query'), ` + seededPerson + `, 'Gone', 999999, 'declined', '2026-02-04 00:00:00+00', 'user', ` + seededPerson + `, 'Ada')`,
 		} {
 			raw.Exec(t, strings.ReplaceAll(sql, "$1", "$1::uuid"), w)
 		}

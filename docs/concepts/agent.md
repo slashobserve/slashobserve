@@ -540,7 +540,7 @@ A shared answer follows these rules:
 #### Withdraw the answer
 
 While nobody else has written in that thread, you can withdraw the answer back to only you.
-Use `observe comments withdraw THREAD_ID` or `DELETE /threads/{id}/share`.
+Use `observe threads withdraw THREAD_ID` (observe v0.1.8 or later) or `DELETE /threads/{id}/share`.
 In the command, `THREAD_ID` is the ID of the thread.
 The withdrawal deletes the shared question and its answer, or the whole thread when the share opened it, and makes the run a private ask again, which you can share later.
 On an observation, the run and its answer leave the observation's lists, unless someone saved the answer after the share (`POST /observe/{id}/observation`, `save_run_answer`, or `observe save-answer`, which answer `outcome` `kept`).
