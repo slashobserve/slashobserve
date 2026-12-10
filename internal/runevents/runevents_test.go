@@ -1,10 +1,13 @@
 package runevents
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
@@ -23,6 +26,18 @@ func partitionNames(t *testing.T, d *dbtest.Database) []string {
 }
 
 func name(month time.Time) string { return "run_events_" + month.Format("200601") }
+
+func holdRunsRowExclusive(t *testing.T, d *dbtest.Database) {
+	t.Helper()
+	tx, err := d.SQLDB(t).BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+	if _, err := tx.ExecContext(t.Context(), "UPDATE runs SET state = state"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestThePartitionJobKeepsMonthsAheadAndIsIdempotent(t *testing.T) {
 	t.Parallel()
@@ -45,14 +60,37 @@ func TestThePartitionJobKeepsMonthsAheadAndIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestTheCurrentMonthHasAPartitionAfterTheJob(t *testing.T) {
+func TestTheJobCreatesAMonthThatIsMissing(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
+	next := monthStart(time.Now()).AddDate(0, 1, 0)
+	d.Exec(t, "DROP TABLE "+name(next))
+	if slices.Contains(partitionNames(t, d), name(next)) {
+		t.Fatal("the month is still attached after it was dropped")
+	}
 	if err := New(d.DB).Job()(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(partitionNames(t, d), name(monthStart(time.Now()))) {
-		t.Error("the current month has no partition")
+	if !slices.Contains(partitionNames(t, d), name(next)) {
+		t.Errorf("%s was not created", name(next))
+	}
+}
+
+func TestABusyRunsTableFailsTheJobAfterTheLockTimeout(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	holdRunsRowExclusive(t, d)
+
+	began := time.Now()
+	err := New(d.DB).Job()(t.Context())
+	took := time.Since(began)
+
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("err = %v, want a lock timeout (55P03)", err)
+	}
+	if took < time.Second || took > 10*time.Second {
+		t.Errorf("the job gave up after %v, want about %s", took, attachLockTimeout)
 	}
 }
 
