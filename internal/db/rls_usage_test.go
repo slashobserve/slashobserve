@@ -60,7 +60,7 @@ func TestUsageAndHealthOfTwoWorkspacesStayApart(t *testing.T) {
 	if n := w.countIn(w.a, t, `SELECT count(*) FROM dashboards WHERE id = $1 AND health IS NOT NULL`, boardB.ID); n != 0 {
 		t.Errorf("workspace A sees %d health records of workspace B's dashboard", n)
 	}
-	for _, table := range []string{"dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	for _, table := range []string{"dashboard_views"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1 AND dashboard_id = $2`, w.bID, boardB.ID); n != 1 {
 			t.Errorf("%s has %d rows for workspace B's dashboard in workspace B, want 1", table, n)
 		}
@@ -79,11 +79,13 @@ func TestUsageAndHealthOfTwoWorkspacesStayApart(t *testing.T) {
 	if viewers, err := q.ListDashboardViewers(w.a, dbsqlc.ListDashboardViewersParams{DashboardID: boardB.ID, WindowSeconds: 3600}); err != nil || len(viewers) != 0 {
 		t.Errorf("workspace A lists %d viewers of workspace B's dashboard, %v", len(viewers), err)
 	}
+	raw.Exec(t, `INSERT INTO dashboard_views (workspace_id, user_id, dashboard_id, day) VALUES ($1, $2, $3, current_date - 5)`, w.aID, w.user, boardA.ID)
+	raw.Exec(t, `INSERT INTO dashboard_views (workspace_id, user_id, dashboard_id, day) VALUES ($1, $2, $3, current_date - 5)`, w.bID, w.user, boardB.ID)
 	if n, err := q.PruneDashboardViewDays(w.a, pgtype.Date{Time: time.Now().AddDate(0, 0, 1), Valid: true}); err != nil || n != 1 {
-		t.Errorf("workspace A pruned %d view days, %v, want only its own 1", n, err)
+		t.Errorf("workspace A pruned %d view days, %v, want only its own older 1 and not its latest", n, err)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboard_view_days WHERE workspace_id = $1`, w.bID); n != 1 {
-		t.Errorf("pruning from workspace A left workspace B with %d view days, want 1", n)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboard_views WHERE workspace_id = $1`, w.bID); n != 2 {
+		t.Errorf("pruning from workspace A left workspace B with %d view days, want 2", n)
 	}
 
 	if failing := w.countIn(w.b, t, `SELECT count(*) FROM dashboard_health_status WHERE query_failed`); failing != 1 {
@@ -179,7 +181,7 @@ func TestTakingTheUsageMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testin
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 31); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"dashboard_health", "dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	for _, table := range []string{"dashboard_health", "dashboard_views"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table); n != 1 {
 			t.Errorf("%d rows in %s after the way back, want only the default workspace's 1", n, table)
 		}

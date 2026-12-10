@@ -12,7 +12,7 @@ import (
 )
 
 const countDashboardViews = `-- name: CountDashboardViews :one
-SELECT count(*)::integer FROM dashboard_view_days
+SELECT count(*)::integer FROM dashboard_views
 WHERE dashboard_id = $1 AND day >= $2::date
 `
 
@@ -314,7 +314,9 @@ func (q *Queries) ListHealth(ctx context.Context, arg ListHealthParams) ([]ListH
 }
 
 const pruneDashboardViewDays = `-- name: PruneDashboardViewDays :execrows
-DELETE FROM dashboard_view_days WHERE day < $1::date
+DELETE FROM dashboard_views v
+WHERE v.day < $1::date
+  AND EXISTS (SELECT 1 FROM dashboard_views n WHERE n.dashboard_id = v.dashboard_id AND n.user_id = v.user_id AND n.day > v.day)
 `
 
 func (q *Queries) PruneDashboardViewDays(ctx context.Context, keptSince pgtype.Date) (int64, error) {
@@ -326,24 +328,19 @@ func (q *Queries) PruneDashboardViewDays(ctx context.Context, keptSince pgtype.D
 }
 
 const recordDashboardView = `-- name: RecordDashboardView :exec
-WITH day AS (
-  INSERT INTO dashboard_view_days (dashboard_id, user_id, day)
-  VALUES ($2, $1, (now() AT TIME ZONE 'utc')::date)
-  ON CONFLICT DO NOTHING
-)
-INSERT INTO dashboard_views (user_id, dashboard_id, viewed_at)
-VALUES ($1, $2, now())
-ON CONFLICT (user_id, dashboard_id) DO UPDATE SET viewed_at = EXCLUDED.viewed_at
-WHERE dashboard_views.viewed_at < now() - interval '10 minutes'
+INSERT INTO dashboard_views (dashboard_id, user_id, day, views, last_viewed_at)
+VALUES ($1, $2, (now() AT TIME ZONE 'utc')::date, 1, now())
+ON CONFLICT (dashboard_id, user_id, day) DO UPDATE SET views = dashboard_views.views + 1, last_viewed_at = EXCLUDED.last_viewed_at
+WHERE dashboard_views.last_viewed_at < now() - interval '10 minutes'
 `
 
 type RecordDashboardViewParams struct {
-	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
+	UserID      pgtype.UUID
 }
 
 func (q *Queries) RecordDashboardView(ctx context.Context, arg RecordDashboardViewParams) error {
-	_, err := q.db.Exec(ctx, recordDashboardView, arg.UserID, arg.DashboardID)
+	_, err := q.db.Exec(ctx, recordDashboardView, arg.DashboardID, arg.UserID)
 	return err
 }
 

@@ -137,6 +137,8 @@ Every sealed value starts with a short header that names the data key version, a
 A value without the header is read as sealed by the install key, which is how 0.1.6 stored them.
 The first start after an upgrade seals every stored secret again with its workspace's data key, one table at a time, and the values stay readable all the way through.
 [Upgrades and backups](upgrades-and-backups.md#databases-from-older-releases) covers what that asks of you.
+After that, the server opens every datasource secret once with the purpose of its kind and refuses to start, naming the datasources, when `SLASHOBSERVE_SECRET_KEY` cannot open one.
+`observe doctor` runs the same check as its `schema` row.
 
 An Admin rotates a workspace's data key with `observe workspace rotate-secret-key` or `POST /api/v1/workspace/secret-key/rotate`.
 The server makes a new active key, seals every stored secret again with it, and keeps the old key as retired, so a value that a slow server wrote with the old key still opens.

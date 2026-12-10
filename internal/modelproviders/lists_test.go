@@ -392,13 +392,13 @@ func TestRemovingAProviderRemovesItsList(t *testing.T) {
 	lister.answers[vllmKey] = []listing.Model{{ID: "mistral", Label: "Mistral"}}
 	e := newEnv(t, withLister(lister))
 	id := e.add(openAICompatible("vLLM"))
-	if n := e.oneID(`SELECT count(*)::text FROM model_provider_lists WHERE provider = $1`, uidOf(e, id)); n != "1" {
+	if n := e.oneID(`SELECT count(*)::text FROM model_providers WHERE uid = $1 AND listed_at IS NOT NULL`, uidOf(e, id)); n != "1" {
 		t.Fatalf("lists before = %s", n)
 	}
 	if r := e.do(http.MethodDelete, "/"+id, ""); r.status != http.StatusNoContent {
 		t.Fatalf("remove = %d %s", r.status, r.raw)
 	}
-	if n := e.oneID(`SELECT count(*)::text FROM model_provider_lists WHERE provider <> $1`, EnvironmentKey); n != "0" {
+	if n := e.oneID(`SELECT count(*)::text FROM model_providers`); n != "0" {
 		t.Errorf("lists after = %s", n)
 	}
 }
@@ -489,7 +489,7 @@ func TestARefreshThatFailsToReachTheAgentStoresNothing(t *testing.T) {
 	if err := e.svc.Refresh(e.ctx()); !errors.Is(err, listing.ErrUnavailable) {
 		t.Errorf("err = %v", err)
 	}
-	if n := e.oneID(`SELECT count(*)::text FROM model_provider_lists`); n != "0" {
+	if n := e.oneID(`SELECT ((SELECT count(*) FROM model_providers WHERE listed_at IS NOT NULL OR list_failure IS NOT NULL) + (SELECT count(*) FROM workspace_settings WHERE key = 'model_list.environment'))::text`); n != "0" {
 		t.Errorf("%s lists stored", n)
 	}
 }
@@ -582,7 +582,7 @@ func TestAChangedKeyOrAddressClearsTheOldListButKeepsWhatWasHidden(t *testing.T)
 	if len(list["models"].([]any)) != 0 || list["fetched_at"] != nil {
 		t.Errorf("the old list stays after a new key: %v", list)
 	}
-	if hidden := e.oneID(`SELECT array_to_string(hidden, ',') FROM model_provider_lists WHERE provider = $1`, uid); hidden != "mistral" {
+	if hidden := e.oneID(`SELECT array_to_string(hidden_models, ',') FROM model_providers WHERE uid = $1`, uid); hidden != "mistral" {
 		t.Errorf("hidden = %q", hidden)
 	}
 	if got := strings.Join(catalogueIDs(t, e), " "); strings.Contains(got, uid+"/mistral") || !strings.Contains(got, uid+"/qwen") {
@@ -615,7 +615,7 @@ func TestAFetchThatFinishesAfterTheProviderWasRemovedStoresNothing(t *testing.T)
 		}
 	}
 	_ = e.svc.Refresh(e.ctx())
-	if n := e.oneID(`SELECT count(*)::text FROM model_provider_lists WHERE provider = $1`, uid); n != "0" {
+	if n := e.oneID(`SELECT count(*)::text FROM model_providers WHERE uid = $1`, uid); n != "0" {
 		t.Errorf("%s list rows of a removed provider", n)
 	}
 }
@@ -776,5 +776,36 @@ func TestTheRefreshLoopRetriesAfterATimeoutAndStopsOnceItWorks(t *testing.T) {
 	<-done
 	if after > settled+1 {
 		t.Errorf("%d more attempts after a good answer", after-settled)
+	}
+}
+
+func TestTwoRefreshesSavingOneProvidersListAtOnceNeitherAbort(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.add(openAICompatible("vLLM"))
+	row, err := e.svc.db.Queries().GetModelProviderByUID(e.ctx(), uidOf(e, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := e.svc.recordTarget(e.ctx(), row)
+	models := []listing.Model{{ID: "mistral", Label: "Mistral"}}
+	errs := make(chan error, 64)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 8 {
+				if err := e.svc.saveList(e.ctx(), target, models, ""); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("a concurrent save failed: %v", err)
+	}
+	if list, err := e.svc.listFor(e.ctx(), row.Uid); err != nil || len(list.Models) != 1 {
+		t.Errorf("the saved list is %+v, %v", list, err)
 	}
 }

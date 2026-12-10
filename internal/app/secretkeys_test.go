@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +14,46 @@ import (
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
+
+func TestAStartStopsOnADatasourceSecretItsKindsPurposeCannotOpen(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, _ := logtest.New()
+	install := sealed.Key("0123456789abcdef0123456789abcdef")
+	ring := secretkeys.New(d.DB, install, logger)
+	ctx := workspace.With(t.Context(), workspace.Default())
+	if err := ring.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(uid, kind, typ, purpose string) {
+		id := uuid.New()
+		sealedValue, err := ring.Seal(ctx, purpose, pgtype.UUID{Bytes: id, Valid: true}, []byte(`{"password":"p"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Exec(t, `INSERT INTO datasources (id, workspace_id, uid, type, name, config, secrets, secret_names, kind) VALUES ($1, $2, $3, $4, $3, '{}'::jsonb, $5, ARRAY['password'], $6)`, id, workspace.DefaultID, uid, typ, sealedValue, kind)
+	}
+	insert("query-ok", "query", "prometheus", sealed.PurposeDatasourceSecrets)
+	insert("import-ok", "import", "grafana", sealed.PurposeGrafanaToken)
+	insert("tools-ok", "tools", "mcp", sealed.PurposeMCPSourceSecret)
+	served := workspace.NewServed(workspace.Default())
+	if err := verifyDatasourceSecrets(t.Context(), ring, served); err != nil {
+		t.Fatalf("every secret sealed under its kind's purpose: %v", err)
+	}
+
+	insert("import-wrong", "import", "grafana", sealed.PurposeDatasourceSecrets)
+	err := verifyDatasourceSecrets(t.Context(), ring, served)
+	var exit *exitError
+	if !errors.As(err, &exit) || exit.code != "sealed_secrets_unreadable" || !strings.Contains(exit.detail, "import-wrong (import)") || strings.Contains(exit.detail, "query-ok") {
+		t.Fatalf("a secret sealed under the wrong purpose = %v, want sealed_secrets_unreadable naming only that datasource", err)
+	}
+
+	wrongKey := secretkeys.New(d.DB, sealed.Key("fedcba9876543210fedcba9876543210"), logger)
+	err = verifyDatasourceSecrets(t.Context(), wrongKey, served)
+	if !errors.As(err, &exit) || !strings.Contains(exit.detail, "4 datasource secrets") {
+		t.Errorf("starting with another install key = %v, want all 4 reported", err)
+	}
+}
 
 func TestTheFirstStartSealsTheStoredSecretsOfEveryServedWorkspace(t *testing.T) {
 	t.Parallel()
