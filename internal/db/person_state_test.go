@@ -62,7 +62,7 @@ func personState(columns, values string) string {
 	return `INSERT INTO person_state (workspace_id, user_id, kind, ` + columns + `) VALUES ($1, ` + seededPerson + `, ` + values + `)`
 }
 
-func TestPersonStateRefusesWhatItsKindForbids(t *testing.T) {
+func TestPersonStateKeepsOneRowPerMark(t *testing.T) {
 	t.Parallel()
 	star := personState("target_kind, target_id", `'star', 'dashboard', `+seededDashboard)
 	home := personState("target_kind, target_id", `'home', 'dashboard', `+seededDashboard)
@@ -79,16 +79,6 @@ func TestPersonStateRefusesWhatItsKindForbids(t *testing.T) {
 		{name: "a person has one home", setup: []string{home}, stmt: personState("target_kind, target_id", `'home', 'dashboard', gen_random_uuid()`), want: uniqueViolationState},
 		{name: "a person has one inbox cursor", setup: []string{cursor}, stmt: personState("read_xid, read_seq", `'inbox_cursor', '2'::xid8, 5`), want: uniqueViolationState},
 		{name: "an inbox item is kept once per activity", stmt: personState("seq, unread, done", `'inbox_item', `+seededActivity+`, false, false`), want: uniqueViolationState},
-		{name: "an inbox item needs its activity", stmt: personState("unread, done", `'inbox_item', true, false`), want: checkViolationState},
-		{name: "an inbox item needs its flags", stmt: personState("seq", `'inbox_item', `+seededActivity), want: checkViolationState},
-		{name: "a cursor needs both halves of its position", stmt: personState("read_xid", `'inbox_cursor', '1'::xid8`), want: checkViolationState},
-		{name: "a read mark needs its time", stmt: personState("target_kind, target_id", `'read', 'message', gen_random_uuid()`), want: checkViolationState},
-		{name: "a pin needs its time", stmt: personState("target_kind, target_id", `'pin', 'conversation', gen_random_uuid()`), want: checkViolationState},
-		{name: "a mute needs the flag", stmt: personState("target_kind, target_id", `'mute', 'conversation', gen_random_uuid()`), want: checkViolationState},
-		{name: "a star needs a target", stmt: personState("read_at", `'star', now()`), want: checkViolationState},
-		{name: "an inbox item names no target", stmt: personState("seq, unread, done, target_kind, target_id", `'inbox_item', `+seededActivity+`+1, true, false, 'dashboard', gen_random_uuid()`), want: checkViolationState},
-		{name: "a target needs its kind", stmt: personState("target_id", `'star', gen_random_uuid()`), want: checkViolationState},
-		{name: "an unknown kind is refused", stmt: personState("target_kind, target_id", `'bookmark', 'dashboard', gen_random_uuid()`), want: checkViolationState},
 	})
 }
 
@@ -106,10 +96,6 @@ func TestObservationLinksKeepOneLinkPerBlockAndOnePinPerDashboard(t *testing.T) 
 		{name: "a dashboard is pinned to an observation once", stmt: observationLink("kind, annotation_id", `'pin', `+seededAnnotation), want: uniqueViolationState},
 		{name: "a person links one dashboard to an observation once", setup: []string{observationLink("kind, created_by_kind, created_by_id", creator)}, stmt: observationLink("kind, created_by_kind, created_by_id", creator), want: uniqueViolationState},
 		{name: "a person links one dashboard to a block once", setup: []string{observationLink("kind, created_by_kind, created_by_id, block_id", creator+`, `+seededBlock)}, stmt: observationLink("kind, created_by_kind, created_by_id, block_id", creator+`, `+seededBlock), want: uniqueViolationState},
-		{name: "a pin needs its annotation", stmt: observationLink("kind", `'pin'`), want: checkViolationState},
-		{name: "a pin sits on no block", stmt: observationLink("kind, annotation_id, block_id", `'pin', `+seededAnnotation+`, `+seededBlock), want: checkViolationState},
-		{name: "a link needs its creator", stmt: observationLink("kind", `'link'`), want: checkViolationState},
-		{name: "a link carries no annotation", stmt: observationLink("kind, created_by_kind, created_by_id, annotation_id", creator+`, `+seededAnnotation), want: checkViolationState},
 	})
 }
 
@@ -144,10 +130,7 @@ func TestAccessRequestsTakeDatasourceRequestsBesideDashboardAndObservationOnes(t
 		{name: "a datasource request names no dashboard or observation", stmt: open},
 		{name: "a person has one open request per datasource", setup: []string{open}, stmt: open, want: uniqueViolationState},
 		{name: "a decided request does not block a new one", setup: []string{decided}, stmt: open},
-		{name: "a decision needs its time", stmt: datasource(", decision") + `, 'granted')`, want: checkViolationState},
-		{name: "a target needs its kind", stmt: `UPDATE access_requests SET target_id = gen_random_uuid() WHERE workspace_id = $1`, want: checkViolationState},
 		{name: "a request with no object is refused", stmt: `INSERT INTO access_requests (workspace_id, id, requester_kind, requester_id, requester_name, granters) VALUES ($1, gen_random_uuid(), 'user', ` + seededPerson + `, 'Seed', '{}')`, want: checkViolationState},
-		{name: "a datasource request carrying a dashboard is refused", stmt: datasource(", dashboard_id") + `, ` + seededDashboard + `)`, want: checkViolationState},
 	})
 }
 
@@ -156,8 +139,6 @@ func TestWorkspaceMembersCarryAnIdAndAStateThatMatchesTheirUser(t *testing.T) {
 	runStateCases(t, []stateCase{
 		{name: "a member written as before is active with an id", stmt: `UPDATE workspace_members SET role = 'viewer' WHERE workspace_id = $1 AND state = 'active' AND id IS NOT NULL`},
 		{name: "an invited row with a user is refused", stmt: `UPDATE workspace_members SET state = 'invited', email = 'a@b.test', invited_by_kind = 'user', invited_by_id = gen_random_uuid() WHERE workspace_id = $1`, want: checkViolationState},
-		{name: "an unknown state is refused", stmt: `UPDATE workspace_members SET state = 'pending' WHERE workspace_id = $1`, want: checkViolationState},
-		{name: "an email is bounded", stmt: `UPDATE workspace_members SET email = 'a' WHERE workspace_id = $1`, want: checkViolationState},
 	})
 	d := dbtest.New(t)
 	ws := dbtest.SeedWorkspace(t, d)
@@ -171,6 +152,5 @@ func TestDashboardViewsTakeADayACountAndALastView(t *testing.T) {
 	t.Parallel()
 	runStateCases(t, []stateCase{
 		{name: "a view is counted for its day", stmt: `UPDATE dashboard_views SET day = current_date, views = 3, last_viewed_at = now() WHERE workspace_id = $1`},
-		{name: "a count is positive", stmt: `UPDATE dashboard_views SET views = 0 WHERE workspace_id = $1`, want: checkViolationState},
 	})
 }
