@@ -74,8 +74,15 @@ type apiIssue struct {
 
 const maxIssueLines = 10
 
+const (
+	codeAgentOff = "agent_off"
+	agentOffText = "The built-in agent is off on this server."
+)
+
 func (e *apiError) Error() string {
 	switch {
+	case e.code == codeAgentOff:
+		return agentOffText
 	case e.message == "":
 		return fmt.Sprintf("the server answered HTTP %d", e.status)
 	case e.code == "":

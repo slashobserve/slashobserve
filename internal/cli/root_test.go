@@ -146,7 +146,7 @@ func TestConfigAndSignIn(t *testing.T) {
 		{name: "login reports an unreadable caller", bare: true, env: xdg, args: []string{"login", "--server", "{server}", "--with-token"}, stdin: testKey, calls: []call{{req: "GET me", reply: `[]`, loose: true}}, code: 1, err: unreadableErr},
 		{name: "login reports a config key that is not a string", bare: true, env: xdg, files: map[string]string{config: `{1:2}`}, args: []string{"login"}, code: 1, err: "{dir}/" + config + " is not a valid CLI config (fix or delete it): object member name must be a string\n"},
 		{name: "login reports a config object left open", bare: true, env: xdg, files: map[string]string{config: `{"server":"a"`}, args: []string{"login"}, code: 1, err: "{dir}/" + config + " is not a valid CLI config (fix or delete it): unexpected end of JSON input\n"},
-		{name: "doctor reports a config it cannot read as a failed key check", bare: true, env: xdg, files: map[string]string{config: `{1:2}`}, args: []string{"--server", "{server}", "doctor"}, calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\t{dir}/"+config+" is not a valid CLI config (fix or delete it): object member name must be a string", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
+		{name: "doctor reports a config it cannot read as a failed key check", bare: true, env: xdg, files: map[string]string{config: `{1:2}`}, args: []string{"--server", "{server}", "doctor"}, calls: []call{{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\t{dir}/"+config+" is not a valid CLI config (fix or delete it): object member name must be a string", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
 		{name: "login reports a config object closed as an array", bare: true, env: xdg, files: map[string]string{config: `{"server":"a"]`}, args: []string{"login"}, code: 1, err: "{dir}/" + config + " is not a valid CLI config (fix or delete it): invalid character ']' after object key:value pair\n"},
 		{name: "skill install needs a home directory or --dir", bare: true, env: map[string]string{"HOME": ""}, args: []string{"skill", "install"}, code: 1, err: "cannot find your home directory; pass --dir\n"},
 		{name: "skill install reports a default folder it cannot create", bare: true, env: map[string]string{"HOME": "{dir}"}, files: map[string]string{".agents": ""}, args: []string{"skill", "install"}, code: 1, err: "cannot create {dir}/.agents/skills/observe: mkdir {dir}/.agents: not a directory\n"},
@@ -168,21 +168,21 @@ func TestDoctor(t *testing.T) {
 	t.Parallel()
 	ready := call{req: "GET /readyz", reply: `{"status":"ok"}`, loose: true}
 	me := func(role string) call {
-		return call{req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"` + role + `"}`}
+		return call{req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"` + role + `","builtin_agent":true,"studio":true}`}
 	}
 	instance := func(version string) call {
 		return call{req: "GET instance", reply: `{"version":"` + version + `"}`}
 	}
 	datasources := call{req: "GET datasources?limit=250", reply: `{"datasources":[{"uid":"prom","type":"prometheus","healthy":true},{"uid":"loki","type":"loki","healthy":false,"message":"down","detail":"dial"}]}`}
 	agent := call{req: "GET agent", reply: `{"available":true,"provider":"anthropic","model":"m1","models":["m1","m2"],"effort":"high"}`}
-	skipped := []string{"key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"}
+	skipped := []string{"key\tskip\t", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"}
 	runCases(t, []cliCase{
 		{
 			name:  "doctor runs every check",
 			args:  []string{"doctor"},
 			calls: []call{ready, me("viewer"), instance("1.2.3"), datasources, agent},
 			out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\twarn\tviewer: this role cannot create dashboards or annotations",
-				"version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "datasource\tfail\tloki (loki): down (dial)", "model\tok\tanthropic m1, effort high; --model also takes m2", "schema\tskip\tan Admin key runs this check"),
+				"version\tok\tCLI test, server 1.2.3", "datasource\tok\tprom (prometheus)", "datasource\tfail\tloki (loki): down (dial)", "builtin_agent\tok\ton", "model\tok\tanthropic m1, effort high; --model also takes m2", "schema\tskip\tan Admin key runs this check"),
 			code: 1,
 			err:  "1 check failed\n",
 		},
@@ -190,7 +190,7 @@ func TestDoctor(t *testing.T) {
 			name:  "doctor --json prints the report",
 			args:  []string{"doctor", "--json"},
 			calls: []call{ready, me("admin"), {req: "GET instance", status: 500, reply: `{"error":"x","code":"internal"}`}, {req: "GET datasources?limit=250", reply: `{"datasources":[]}`}, {req: "GET agent", reply: `{"available":false}`}, {req: "GET workspace/schema-check", reply: `{"ok":false,"problems":["the audit export job state is behind audit_export_cursor","the secret of datasource prom (query) cannot be opened with SLASHOBSERVE_SECRET_KEY"]}`}},
-			out:   `{"ok":false,"checks":[{"check":"server","status":"ok","detail":"{server} is ready"},{"check":"key","status":"ok","detail":"Bot (service_account)"},{"check":"role","status":"ok","detail":"admin"},{"check":"version","status":"fail","detail":"x (internal)"},{"check":"datasource","status":"warn","detail":"no datasources are configured"},{"check":"model","status":"fail","detail":"no model is configured; prompts cannot run"},{"check":"schema","status":"fail","detail":"the audit export job state is behind audit_export_cursor; the secret of datasource prom (query) cannot be opened with SLASHOBSERVE_SECRET_KEY"}]}` + "\n",
+			out:   `{"ok":false,"checks":[{"check":"server","status":"ok","detail":"{server} is ready"},{"check":"key","status":"ok","detail":"Bot (service_account)"},{"check":"role","status":"ok","detail":"admin"},{"check":"version","status":"fail","detail":"x (internal)"},{"check":"datasource","status":"warn","detail":"no datasources are configured"},{"check":"builtin_agent","status":"ok","detail":"on"},{"check":"model","status":"fail","detail":"no model is configured; prompts cannot run"},{"check":"schema","status":"fail","detail":"the audit export job state is behind audit_export_cursor; the secret of datasource prom (query) cannot be opened with SLASHOBSERVE_SECRET_KEY"}]}` + "\n",
 			code:  1,
 			err:   `{"error":"3 checks failed","code":"failed"}` + "\n",
 		},
@@ -199,7 +199,7 @@ func TestDoctor(t *testing.T) {
 			args:  []string{"doctor"},
 			calls: []call{ready, me("editor"), instance(""), {req: "GET datasources?limit=250", reply: `{"x":1}`, loose: true}, {req: "GET agent", reply: `[]`, loose: true}},
 			out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tok\tBot (service_account)", "role\tok\teditor", "version\tok\tCLI test, server unknown",
-				"datasource\twarn\tno datasources are configured", "model\tfail\tthe server sent a response the CLI cannot read; check that the CLI and the server versions match", "schema\tskip\tan Admin key runs this check"),
+				"datasource\twarn\tno datasources are configured", "builtin_agent\tok\ton", "model\tfail\tthe server sent a response the CLI cannot read; check that the CLI and the server versions match", "schema\tskip\tan Admin key runs this check"),
 			code: 1,
 			err:  "1 check failed\n",
 		},
@@ -208,11 +208,11 @@ func TestDoctor(t *testing.T) {
 		{name: "doctor names the failing readiness checks", args: []string{"doctor"}, calls: []call{{req: "GET /readyz", status: 503, reply: `{"status":"degraded","checks":{"redis":"error","db":"error","x":"ok"}}`, loose: true}}, out: tab(append([]string{"CHECK\tSTATUS\tDETAIL", "server\tfail\t{server} is not ready: db, redis failing"}, skipped...)...), code: 1, err: "1 check failed\n"},
 		{name: "doctor says not ready without failing checks", args: []string{"doctor"}, calls: []call{{req: "GET /readyz", status: 503, reply: `{}`, loose: true}}, out: tab(append([]string{"CHECK\tSTATUS\tDETAIL", "server\tfail\t{server} is not ready"}, skipped...)...), code: 1, err: "1 check failed\n"},
 		{name: "doctor names an unexpected readiness status", args: []string{"doctor"}, calls: []call{{req: "GET /readyz", status: 404, reply: `{}`, loose: true}}, out: tab(append([]string{"CHECK\tSTATUS\tDETAIL", "server\tfail\t{server} answered HTTP 404 on /readyz"}, skipped...)...), code: 1, err: "1 check failed\n"},
-		{name: "doctor reports a refused key", args: []string{"doctor"}, calls: []call{ready, {req: "GET me", status: 401, reply: `{"error":"no","code":"unauthorized"}`}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tthe server refused the key; run observe login", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
-		{name: "doctor reports a failing key check", args: []string{"doctor"}, calls: []call{ready, {req: "GET me", status: 500, reply: `{"error":"down","code":"internal"}`}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tdown (internal)", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
-		{name: "doctor reports an unreadable caller", args: []string{"doctor"}, calls: []call{ready, {req: "GET me", reply: `<`, loose: true}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\t"+"the address answered with something that is not JSON, so it is probably not a SlashObserve server: check --server or OBSERVE_SERVER, which is the address you open in the browser, with no extra path", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
-		{name: "doctor without a key says to log in", bare: true, args: []string{"doctor", "--server", "{server}"}, calls: []call{ready}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tno key; run observe login", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
-		{name: "doctor reports a malformed key", bare: true, args: []string{"doctor", "--server", "{server}", "--token", "a\tb"}, calls: []call{ready}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tthe key contains characters a key never has; check it, or run observe login", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
+		{name: "doctor reports a refused key", args: []string{"doctor"}, calls: []call{ready, {req: "GET me", status: 401, reply: `{"error":"no","code":"unauthorized"}`}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tthe server refused the key; run observe login", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
+		{name: "doctor reports a failing key check", args: []string{"doctor"}, calls: []call{ready, {req: "GET me", status: 500, reply: `{"error":"down","code":"internal"}`}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tdown (internal)", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
+		{name: "doctor reports an unreadable caller", args: []string{"doctor"}, calls: []call{ready, {req: "GET me", reply: `<`, loose: true}}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\t"+"the address answered with something that is not JSON, so it is probably not a SlashObserve server: check --server or OBSERVE_SERVER, which is the address you open in the browser, with no extra path", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
+		{name: "doctor without a key says to log in", bare: true, args: []string{"doctor", "--server", "{server}"}, calls: []call{ready}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tno key; run observe login", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
+		{name: "doctor reports a malformed key", bare: true, args: []string{"doctor", "--server", "{server}", "--token", "a\tb"}, calls: []call{ready}, out: tab("CHECK\tSTATUS\tDETAIL", "server\tok\t{server} is ready", "key\tfail\tthe key contains characters a key never has; check it, or run observe login", "role\tskip\t", "version\tskip\t", "datasource\tskip\t", "builtin_agent\tskip\t", "model\tskip\t", "schema\tskip\t"), code: 1, err: "1 check failed\n"},
 		{name: "doctor needs a server", bare: true, args: []string{"doctor"}, code: 1, err: errNoServer + "\n"},
 	})
 }
@@ -221,7 +221,7 @@ func TestDoctorComparesReleaseVersions(t *testing.T) {
 	t.Parallel()
 	f := newFake(t, t.TempDir(), []call{
 		{req: "GET /readyz", reply: `{}`, loose: true},
-		{req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin"}`},
+		{req: "GET me", reply: `{"name":"Bot","kind":"service_account","role":"admin","builtin_agent":true,"studio":true}`},
 		{req: "GET instance", reply: `{"version":"v1.3.0"}`},
 		{req: "GET datasources?limit=250", status: 500, reply: `{"error":"down","code":"internal"}`},
 		{req: "GET agent", reply: `{"available":true,"model":"m1"}`},
@@ -241,6 +241,7 @@ func TestDoctorComparesReleaseVersions(t *testing.T) {
 		{"role", checkOK, "admin"},
 		{"version", checkWarn, "the CLI is 1.2.0 and the server v1.3.0"},
 		{"datasource", checkFail, "down (internal)"},
+		{"builtin_agent", checkOK, "on"},
 		{"model", checkOK, "m1"},
 		{"schema", checkSkip, "this server has no schema check"},
 	}}
