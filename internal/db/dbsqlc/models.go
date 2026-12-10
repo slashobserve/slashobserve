@@ -606,6 +606,7 @@ type Finding struct {
 	Hypotheses         []byte
 	Existing           []byte
 	WorkspaceID        pgtype.UUID
+	AnswerID           pgtype.UUID
 }
 
 type Folder struct {

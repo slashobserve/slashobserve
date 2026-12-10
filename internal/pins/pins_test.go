@@ -92,8 +92,8 @@ func (e *env) build(t *testing.T, ws string, pat, other auth.Principal, folder s
 	w.run = scalar[string](t, e.d, `INSERT INTO runs (workspace_id, conversation_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('`+ws+`', $2, 'ask', 'ask', 'user', $1, 'Pat', 'person') RETURNING id::text`, w.pat.ID, w.chat)
 	e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '`+ws+`', $2, 'user', $3, 'Pat', 'why')`, w.run, w.chat, w.pat.ID)
 	e.d.Exec(t, `UPDATE runs SET message_id = id WHERE id = $1`, w.run)
-	e.d.Exec(t, `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-VALUES ('`+ws+`', $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+VALUES ('`+ws+`', $1, $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
 	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('`+ws+`', `+folder+`, 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
 	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
 ('`+ws+`', $1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ('`+ws+`', $1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)

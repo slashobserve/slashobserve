@@ -3,6 +3,7 @@ package revisions
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -152,6 +153,44 @@ func TestOutputWritersOnOneRunTakeTheirTurnsAndDistinctSeqs(t *testing.T) {
 	}
 	if outputs != "1,2,3; block,draft,placement; first draft; last 3" {
 		t.Errorf("outputs = %s", outputs)
+	}
+	if problems := w.schemaProblems(); problems != "" {
+		t.Errorf("schema problems: %s", problems)
+	}
+}
+
+func TestAnAnswerKeepsItsRunIdAsItsPublicIdAfterItsDashboardIsDeleted(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	run := mustUUID(t, w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash.String()})["id"].(string))
+	q := w.d.Queries()
+	answer := func(run pgtype.UUID) dbsqlc.Finding {
+		t.Helper()
+		row, err := q.InsertFinding(t.Context(), dbsqlc.InsertFindingParams{
+			AgentRequestID: run, ObservationID: w.observation(pgtype.UUID{}, ada), Title: "Slow checkout", Markdown: "The cache is cold.", Evidence: []byte(`[]`),
+			TimeFrom: pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true}, TimeTo: pgtype.Timestamptz{Time: time.Now(), Valid: true},
+			CreatedByKind: "user", CreatedByID: mustUUID(t, ada.ID), CreatedByName: "Ada",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	saved, runless := answer(run), answer(pgtype.UUID{})
+	if saved.AnswerID != run || saved.ID == run || runless.AnswerID != runless.ID {
+		t.Fatalf("answer ids: saved %v (run %v, row %v), runless %v (row %v)", saved.AnswerID, run, saved.ID, runless.AnswerID, runless.ID)
+	}
+
+	w.d.Exec(t, `DELETE FROM dashboards WHERE id = $1`, dash)
+	var kept pgtype.UUID
+	var runGone bool
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT answer_id, agent_request_id IS NULL FROM findings WHERE id = $1`, saved.ID).Scan(&kept, &runGone); err != nil {
+		t.Fatal(err)
+	}
+	if !runGone || kept != run {
+		t.Errorf("after the dashboard went: run gone %v, answer id %v, want %v", runGone, kept, run)
 	}
 	if problems := w.schemaProblems(); problems != "" {
 		t.Errorf("schema problems: %s", problems)
