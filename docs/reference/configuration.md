@@ -443,7 +443,7 @@ These variables set the provider, its limits and the agent's budgets:
   The harness reports the effort the run was configured with in `usage.effort`; it can step an individual planning call up from it.
 - A retry, continue or resume runs on the model and effort of the request it repeats, and a re-run keeps them unless it sends `model` or `effort`.
   A model that is no longer in the catalog, or an effort its model no longer takes, falls back to the default when the run starts.
-- A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalog answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
+- A thread message that asks Observer (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalog answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
 - A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and `effort` and runs on them when it starts, or on the defaults when they are no longer allowed by then.
 - With only the `SLASHOBSERVE_LLM_*` variables set, a run that picks nothing behaves as before and uses the default model with the configured effort, while the catalog also holds the models the provider lists.
 - Each run's cost comes from the price of the model it ran on.

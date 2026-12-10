@@ -88,7 +88,7 @@ The card's footer reads "Saved as version 1", with the time of the save.
    The card lists the saved version, with the agent's one-sentence summary, next to any comments and requests.
 
 A new dashboard goes into your My Dashboards, where only you can see it.
-In the **Made by** column of the **Dashboards** page, the dashboard shows "Observe Agent for" and your name.
+In the **Made by** column of the **Dashboards** page, the dashboard shows "Observer".
 To share it, open **Share** and publish it to a folder where you have Edit; see [Folders](../teams/folders.md).
 
 ## Ask for a change
@@ -121,7 +121,7 @@ You can ask without leaving the dashboard.
    A small box opens there, and the answer arrives in it.
 
 The question is a turn of your private chat, which the dashboard's **Chat** tab shows too, and only you and Admins can read it.
-**Comment**, or `c`, works the same way for a note that the team can read, and a comment that mentions `@observe` asks the agent in the thread.
+**Comment**, or `c`, works the same way for a note that the team can read, and a comment that mentions `@observer` asks the agent in the thread.
 [Ask and comment on a dashboard](../use/ask-and-comment.md) and [Comments, agent requests and versions](../use/review.md#ask-the-agent-from-a-comment) describe both.
 
 ## Change the time range

@@ -26,7 +26,7 @@ export type StudioTab = "saved" | "observe" | "connected" | "accounts"
 
 const studioTabs: readonly { value: StudioTab; label: string }[] = [
   { value: "saved", label: "Saved agents" },
-  { value: "observe", label: "Observe Agent" },
+  { value: "observe", label: "Observer" },
   { value: "connected", label: "Connected agents" },
   { value: "accounts", label: "Service accounts" },
 ]

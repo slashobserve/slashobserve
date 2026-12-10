@@ -59,7 +59,7 @@ var describedEvents = []described{
 	{"thread.resolved", `{"resolved_by_version":3}`, `resolved a thread (fixed by version 3)`},
 	{"thread.resolved", `{}`, `resolved a thread`},
 	{"thread.reopened", `{}`, `reopened a thread`},
-	{"thread.mentioned", `{"mentioned":{"kind":"agent"}}`, `mentioned @observe`},
+	{"thread.mentioned", `{"mentioned":{"kind":"agent"}}`, `mentioned @observer`},
 	{"thread.mentioned", `{"mentioned":{"kind":"user","name":""}}`, `mentioned someone`},
 	{"thread.mentioned", `{"mentioned":{"kind":"user","name":"Bo"}}`, `mentioned Bo`},
 	{"run.queued", `{}`, `run queued`},

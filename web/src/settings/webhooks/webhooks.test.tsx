@@ -42,6 +42,8 @@ const grace = {
   id: "0a1b2c3d-0000-4000-8000-000000000002",
   label: "Grace Hopper",
   client: "web" as const,
+  acting_for: null,
+  agent: null,
 }
 
 function webhook(

@@ -25,7 +25,7 @@ Before you save or run a prompt, make sure that you have the following:
    On a device without hover, the button is always visible.
 3. Check the name and the text, select **Only me** or **Everyone on this server**, and select **Save prompt**.
    The panel starts with the first three words of the prompt as the name and the whole prompt as the text.
-4. Open the chat page: go to `/ask`, or open **Home** and select **Ask Observe Agent**.
+4. Open the chat page: go to `/ask`, or open **Home** and select **Ask Observer**.
    The page lists your prompt under the example prompts.
 5. On the prompt's row, select **Run**.
    The app sends the prompt at once and opens the conversation.

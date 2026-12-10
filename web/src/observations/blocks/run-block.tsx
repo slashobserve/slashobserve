@@ -31,13 +31,13 @@ type Props = {
 function runHeading(state: ObserveRequest["state"]): string {
   switch (state) {
     case "succeeded":
-      return "Observe Agent finished"
+      return "Observer finished"
     case "canceled":
-      return "Observe Agent stopped"
+      return "Observer stopped"
     case "failed":
-      return "Observe Agent could not finish"
+      return "Observer could not finish"
     default:
-      return "Observe Agent is working"
+      return "Observer is working"
   }
 }
 
@@ -116,7 +116,7 @@ function RunProgress({
 
   return (
     <section
-      aria-label="Observe Agent run"
+      aria-label="Observer run"
       aria-busy={!finished}
       className={`flex flex-col rounded-card border px-3.5 ${expanded ? "gap-3 py-3" : "py-1.5"}`}
     >

@@ -1,6 +1,6 @@
 ---
 title: Home
-description: The page the web app opens on, where you ask Observe Agent about a scope as on the Ask page, start an observation, and see what needs you, what is running and what you opened last.
+description: The page the web app opens on, where you ask Observer about a scope as on the Ask page, start an observation, and see what needs you, what is running and what you opened last.
 ---
 
 Home is the first page you see after you sign in, at `/`.
@@ -17,9 +17,9 @@ Before you use Home, check the following:
 - An observation lives in one folder and follows that folder's access.
   [Who can do what](observations.md#who-can-do-what) has the rules.
 
-## Ask Observe Agent
+## Ask Observer
 
-To ask Observe Agent a question from Home, follow these steps:
+To ask Observer a question from Home, follow these steps:
 
 1. In the sidebar, select **Home**.
    The top bar reads "Home", and the box is docked at the bottom of the page.
@@ -78,7 +78,7 @@ Links in the note to a logs search, a trace, or a dashboard panel on this app's 
 
 ### Have the agent start the investigation
 
-Where [Observe Agent](chat.md) is set up, the panel shows **Ask Observe Agent to start**, which is off by default.
+Where [Observer](chat.md) is set up, the panel shows **Ask Observer to start**, which is off by default.
 Turn it on before you select **Create**.
 The agent investigates from the note, or from the title when the note is empty.
 You see what the agent finds as blocks that you can keep or discard.
@@ -106,7 +106,7 @@ The following table lists the button for each kind of item.
 | A failed run | **Try again** |
 
 **Try again** starts the run again and opens the new chat.
-A reply that the agent wrote reads "Observe Agent answered" followed by the question, as in the inbox.
+A reply that the agent wrote reads "Observer answered" followed by the question, as in the inbox.
 
 **Working now** lists agent runs that are queued, running, or canceling.
 The list shows a run when you started it, or when the run acts on a dashboard or observation that you created, whoever started it.
@@ -137,7 +137,7 @@ The following table lists the addresses that Home answers.
 
 | Address | Opens | Command palette entry |
 | --- | --- | --- |
-| `/` | Home. | **Ask Observe Agent** |
+| `/` | Home. | **Ask Observer** |
 | `/?tab=observe` | Home with the **New observation** panel open. | **New observation** |
 | `/?tab=import` | [Import from Grafana](import-grafana.md) at `/import`. | **Import a dashboard** |
 
@@ -152,7 +152,7 @@ The panel takes the fields in the following table.
 | **Title** | 1 to 200 characters. |
 | **First note** | Optional, up to 4,000 characters. |
 | **Folder** | The folder the observation lives in. |
-| **Ask Observe Agent to start** | Off by default; shown only where the agent is set up. |
+| **Ask Observer to start** | Off by default; shown only where the agent is set up. |
 
 The panel closes while History is open and comes back when History closes, with what you typed kept.
 

@@ -1578,7 +1578,7 @@ Exactly one of the dashboard id and `--on` is required, and a single argument th
 
 The table has the columns `ID`, `THREAD`, `PANEL`, `STATUS`, `AUTHOR`, `CREATED` and `COMMENT`.
 `THREAD` shows `-` for a thread's first comment, and `PANEL` shows the target kind, or `<panel> (removed)`.
-`AUTHOR` shows the actor label, such as `Observe Agent for Ada` or `Ada (via Claude Code)`.
+`AUTHOR` shows who wrote it and, for an agent, who it acted for, such as `Observer for Ada` or `Ada (via Claude Code)`.
 `COMMENT` is cut at the first line and 80 characters, and for a run's reply it shows the answer's title after `Answered.`
 
 `--json` prints the server's page of `threads` and `messages`, with `next_cursor` and `can_comment`.
@@ -1639,7 +1639,7 @@ When the thread was already resolved, `--version` is not applied and the command
 
 #### Mention people and agents
 
-Mention a person in the text as `@[Name](user:<id>)`, and the built-in agent as `@observe`.
+Mention a person in the text as `@[Name](user:<id>)`, and the built-in agent as `@observer`.
 Mention one of your own connected agents as `@[Name](grant:<id>)`, and a service account that takes runs as `@[Name](service_account:<id>)`.
 A comment can hold at most 20 mentions.
 A mention shows in the [activity log](activity.md) and asks no agent unless you add `--to agent`.
@@ -1678,7 +1678,7 @@ The server refuses an answer without a suggested change with `no_suggested_chang
 ### Ask an agent from a comment
 
 `--to agent` on `comments add` or `comments reply` asks an agent in the same transaction as the comment.
-It picks the one agent the text mentions, else the thread's agent, else `@observe`, and that agent becomes the thread's agent.
+It picks the one agent the text mentions, else the thread's agent, else `@observer`, and that agent becomes the thread's agent.
 Without `--to agent`, the comment is for everyone, asks no agent and turns the thread's agent off.
 Then the web app's plain replies stop asking it until someone mentions an agent again.
 
@@ -1702,7 +1702,7 @@ When the comment is stored but the run cannot start, the command succeeds and pr
 The code is one of these:
 
 - `mention_target_unsupported`.
-- `agent_unavailable`, for `@observe` on a server with no model provider, or a thread agent that was disconnected.
+- `agent_unavailable`, for `@observer` on a server with no model provider, or a thread agent that was disconnected.
 - `agent_not_yours`, when the thread's agent is someone else's connected agent.
 - `forbidden_role`.
 - `too_many_runs`.
@@ -1713,7 +1713,7 @@ When the run starts, the command prints `Started run <id>, taken by <builtin|gra
 
 When the run ends, it posts one reply in the same thread.
 It never resolves the thread or reopens a resolved one.
-The reply reads `Observe Agent for <your name>` when the built-in agent took the run, `<your name> (via <client>)` when one of your connected agents did, and the service account's own name when a service account did.
+The reply reads `Observer for <your name>` when the built-in agent took the run, `<your name> (via <client>)` when one of your connected agents did, and the service account's own name when a service account did.
 
 The reply is a status line the server writes, not the model's text.
 The reply is one of these:
@@ -1857,7 +1857,7 @@ Replace the following:
 The output has one line per event:
 
 ```text
-2026-11-01T10:00:00Z  Observe Agent for Sam  run failed (no_progress)
+2026-11-01T10:00:00Z  Observer for Sam  run failed (no_progress)
 2026-11-01T10:05:09Z  Sam  saved version 12 of "Checkout"
 ```
 
@@ -2226,7 +2226,7 @@ Every command takes `--json` to print the API response, and needs an Admin key.
 
 ### Saved agents
 
-`observe agents` manages the saved agents of [Agent Studio](studio.md), which are standing instructions that the Observe Agent follows when someone runs them.
+`observe agents` manages the saved agents of [Agent Studio](studio.md), which are standing instructions that Observer follows when someone runs them.
 The following commands draft an agent, save it, add a trigger and run it:
 
 ```sh

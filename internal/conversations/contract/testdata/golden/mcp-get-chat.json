@@ -66,10 +66,20 @@
       "failure_code": null,
       "finding": {
         "actor": {
+          "acting_for": {
+            "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
+            "kind": "user",
+            "name": "Ada"
+          },
+          "agent": {
+            "client": null,
+            "kind": "builtin",
+            "name": "Observer"
+          },
           "client": null,
           "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
           "kind": "user",
-          "label": "Observe Agent for Ada",
+          "label": "Observer",
           "name": "Ada",
           "origin": "web",
           "run_id": "eef1842d-12ca-41d9-b087-4c1d55c2b7e9"
@@ -240,10 +250,20 @@
       "failure_code": null,
       "finding": {
         "actor": {
+          "acting_for": {
+            "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
+            "kind": "user",
+            "name": "Ada"
+          },
+          "agent": {
+            "client": null,
+            "kind": "builtin",
+            "name": "Observer"
+          },
           "client": null,
           "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
           "kind": "user",
-          "label": "Observe Agent for Ada",
+          "label": "Observer",
           "name": "Ada",
           "origin": "web",
           "run_id": "f0982172-2629-4738-97e6-43f58bb65cb7"

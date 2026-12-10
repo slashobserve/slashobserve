@@ -39,7 +39,7 @@ To import dashboards you already have, see [Switch from Grafana](../use/switch-f
 The agent answers a question without changing the dashboard until you select **Revise the dashboard**.
 You can ask in three places:
 
-- In a comment thread, by mentioning `@observe` or addressing the message to it, so the team can read the answer ([Comments, agent requests and versions](../use/review.md#ask-the-agent-from-a-comment)).
+- In a comment thread, by mentioning `@observer` or addressing the message to it, so the team can read the answer ([Comments, agent requests and versions](../use/review.md#ask-the-agent-from-a-comment)).
 - In a private chat in the dashboard's side pane, which only you and Admins can read ([Chat and follow-ups](../use/chat.md#in-the-dashboards-chat-tab)).
 - By pointing at a spot on a panel in Ask mode, or by commenting on that spot in Comment mode.
   A spot is a point, a range, a row or a value ([Ask and comment on a dashboard](../use/ask-and-comment.md)).

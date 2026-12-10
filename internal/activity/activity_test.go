@@ -396,7 +396,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Errors', 'loki', '{app=
 	}
 
 	var nilData *struct{}
-	e.add(t, Entry{Type: TypeRunFailed, TargetID: uid(t, run), Owner: General(), Actor: by(bob), Data: nilData, Agent: audit.Agent{Name: "Observe Agent"}})
+	e.add(t, Entry{Type: TypeRunFailed, TargetID: uid(t, run), Owner: General(), Actor: by(bob), Data: nilData, Agent: audit.Agent{Name: "Observer"}})
 	e.add(t, Entry{Type: TypeRunKept, TargetID: uid(t, run), Owner: OnDashboard(pgtype.UUID{}), Actor: by(bob)})
 	e.add(t, Entry{Type: TypeSavedSearchUpdated, TargetID: uid(t, saved), Owner: OnSavedSearch(uid(t, saved)), Actor: by(bob), Data: map[string]any{"title": "Errors"}})
 	finding := "0190a0b0-0000-7000-8000-0000000000bb"
@@ -431,7 +431,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Errors', 'loki', '{app=
 	if pinned := e.d.AuditEvents(t, "finding.create"); len(pinned) != 1 || pinned[0].TargetID != finding || len(e.d.AuditEvents(t, "finding.pin")) != 0 {
 		t.Errorf("an entry's audit action overrides the type's: %+v", pinned)
 	}
-	if names := scalar[string](t, e.d, `SELECT string_agg(coalesce(target_name, '-') || '/' || coalesce(dashboard_id::text, '-') || '/' || coalesce(observation_id::text, '-') || '/' || coalesce(agent_name, '-'), ' ' ORDER BY occurred_at) FROM audit_events`); names != fmt.Sprintf("Checkout/%s/-/- -/-/-/Observe Agent -/-/-/- Errors/-/-/- Cause/-/%s/-", dash, obs) {
+	if names := scalar[string](t, e.d, `SELECT string_agg(coalesce(target_name, '-') || '/' || coalesce(dashboard_id::text, '-') || '/' || coalesce(observation_id::text, '-') || '/' || coalesce(agent_name, '-'), ' ' ORDER BY occurred_at) FROM audit_events`); names != fmt.Sprintf("Checkout/%s/-/- -/-/-/Observer -/-/-/- Errors/-/-/- Cause/-/%s/-", dash, obs) {
 		t.Errorf("audit targets = %s", names)
 	}
 }
@@ -637,7 +637,7 @@ func TestTheActivityListShowsEachReaderOnlyWhatTheyMaySee(t *testing.T) {
 
 	wantBody(t, e.do("Ed", http.MethodGet, "/api/v1/activity", ""), http.StatusOK, fmt.Sprintf(`{"activity":[{"seq":1,"type":"dashboard.created",
 "target":{"kind":"dashboard","id":%q},"dashboard_id":%[1]q,"folder_id":%q,
-"actor":{"kind":"user","id":%q,"name":"Ed","origin":"web","client":null,"run_id":null,"label":"Ed"},
+"actor":{"kind":"user","id":%q,"name":"Ed","origin":"web","client":null,"run_id":null,"label":"Ed","acting_for":null,"agent":null},
 "data":{"title":"Latency"},"created_at":"*"}],"next_cursor":null}`, open, general, ed.ID))
 
 	for _, c := range []struct {
