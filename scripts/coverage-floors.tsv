@@ -25,6 +25,7 @@ internal/claims	88.3
 internal/cli	98.7
 internal/clientgone	100
 internal/config	99.7
+internal/conversations/place	100
 internal/dashboards	86.3
 internal/datasource	99.3
 internal/datasource/auditsource	94.3
