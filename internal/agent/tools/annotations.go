@@ -206,7 +206,7 @@ func annotationOf(a annotations.Annotation) annotationOut {
 		out.TimeTo = a.To.UTC().Format(time.RFC3339)
 	}
 	if who, ok := a.Actor(); ok {
-		out.CreatedByLabel = who.Label()
+		out.CreatedByLabel = who.LongLabel()
 	}
 	return out
 }

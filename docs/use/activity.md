@@ -38,7 +38,7 @@ To read the log from a terminal, follow these steps:
    The command prints one line per event, oldest first, with the time, who did it, and what happened:
 
    ```text
-   2026-11-01T10:00:00Z  Observer  run failed (no_progress)
+   2026-11-01T10:00:00Z  Observer for Sam  run failed (no_progress)
    2026-11-01T10:05:09Z  Sam  saved version 12 of "Checkout"
    ```
 

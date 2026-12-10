@@ -43,10 +43,6 @@ type activityOptions struct {
 	follow      bool
 }
 
-type activityActor struct {
-	Label string `json:"label"`
-}
-
 type activityData struct {
 	raw             json.RawMessage
 	Version         int      `json:"version"`
@@ -81,11 +77,11 @@ func (d *activityData) UnmarshalJSON(b []byte) error {
 }
 
 type activityEvent struct {
-	Seq       int64         `json:"seq"`
-	Type      string        `json:"type"`
-	Actor     activityActor `json:"actor"`
-	Data      activityData  `json:"data"`
-	CreatedAt string        `json:"created_at"`
+	Seq       int64        `json:"seq"`
+	Type      string       `json:"type"`
+	Actor     actorText    `json:"actor"`
+	Data      activityData `json:"data"`
+	CreatedAt string       `json:"created_at"`
 }
 
 type activityEntry struct {
@@ -252,7 +248,7 @@ func printActivity(out *output, asJSON bool, entry activityEntry) {
 }
 
 func activityLine(e activityEvent) string {
-	return strings.Join([]string{activityTime(e.CreatedAt), text(e.Actor.Label), describe(e)}, "  ")
+	return strings.Join([]string{activityTime(e.CreatedAt), text(e.Actor.String()), describe(e)}, "  ")
 }
 
 func activityTime(raw string) string {

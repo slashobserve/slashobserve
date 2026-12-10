@@ -450,7 +450,7 @@ func transcriptOf(newestFirst []dbsqlc.ThreadMessage, answers map[pgtype.UUID]An
 	lines := make([]string, 0, len(newestFirst))
 	for _, row := range slices.Backward(newestFirst) {
 		message := messageOf(row, nil, auth.Principal{}, false)
-		lines = append(lines, message.Author.Label()+": "+transcriptBody(message.Body, answerOf(answers, row)))
+		lines = append(lines, message.Author.LongLabel()+": "+transcriptBody(message.Body, answerOf(answers, row)))
 	}
 	text := strings.Join(lines, "\n\n")
 	if n := utf8.RuneCountInString(text); n > transcriptRunes {

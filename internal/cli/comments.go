@@ -85,7 +85,7 @@ type commentThread struct {
 type threadMessage struct {
 	ID         string        `json:"id"`
 	ThreadID   string        `json:"thread_id"`
-	Actor      activityActor `json:"actor"`
+	Actor      actorText     `json:"actor"`
 	CreatedAt  string        `json:"created_at"`
 	Body       string        `json:"body"`
 	Run        *startedRun   `json:"run"`
@@ -279,7 +279,7 @@ func commentRows(data []byte) ([]commentRow, *string, error) {
 			thread:  thread,
 			panel:   panelLabel(th.PanelID, th.PanelPresent, th.Target.Kind),
 			status:  th.Status,
-			author:  m.Actor.Label,
+			author:  m.Actor.String(),
 			created: m.CreatedAt,
 			body:    m.preview(),
 		})

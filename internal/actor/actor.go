@@ -125,6 +125,17 @@ func (a Actor) Label() string {
 	return cmp.Or(a.Name, "Unknown")
 }
 
+func (a Actor) LongLabel() string {
+	name := cmp.Or(a.Name, "Unknown")
+	switch {
+	case a.RunID != "":
+		return ObserverName + " for " + name
+	case a.Origin.Kind == origin.MCP:
+		return name + " (via " + cmp.Or(ClientName(a.Origin.Client), "MCP") + ")"
+	}
+	return name
+}
+
 type JSON struct {
 	Kind      string         `json:"kind"`
 	ID        string         `json:"id"`

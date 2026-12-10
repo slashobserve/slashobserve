@@ -1578,7 +1578,7 @@ Exactly one of the dashboard id and `--on` is required, and a single argument th
 
 The table has the columns `ID`, `THREAD`, `PANEL`, `STATUS`, `AUTHOR`, `CREATED` and `COMMENT`.
 `THREAD` shows `-` for a thread's first comment, and `PANEL` shows the target kind, or `<panel> (removed)`.
-`AUTHOR` shows the actor label, such as `Observer` or `Ada`.
+`AUTHOR` shows who wrote it and, for an agent, who it acted for, such as `Observer for Ada` or `Ada (via Claude Code)`.
 `COMMENT` is cut at the first line and 80 characters, and for a run's reply it shows the answer's title after `Answered.`
 
 `--json` prints the server's page of `threads` and `messages`, with `next_cursor` and `can_comment`.
@@ -1713,7 +1713,7 @@ When the run starts, the command prints `Started run <id>, taken by <builtin|gra
 
 When the run ends, it posts one reply in the same thread.
 It never resolves the thread or reopens a resolved one.
-The reply reads `Observer` when the built-in agent took the run, `<your name>` when one of your connected agents did, and the service account's own name when a service account did.
+The reply reads `Observer for <your name>` when the built-in agent took the run, `<your name> (via <client>)` when one of your connected agents did, and the service account's own name when a service account did.
 
 The reply is a status line the server writes, not the model's text.
 The reply is one of these:
@@ -1857,7 +1857,7 @@ Replace the following:
 The output has one line per event:
 
 ```text
-2026-11-01T10:00:00Z  Observer  run failed (no_progress)
+2026-11-01T10:00:00Z  Observer for Sam  run failed (no_progress)
 2026-11-01T10:05:09Z  Sam  saved version 12 of "Checkout"
 ```
 

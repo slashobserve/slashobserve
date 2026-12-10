@@ -35,6 +35,21 @@ func TestTheLabelIsObserverForARunAndThePersonOtherwise(t *testing.T) {
 			t.Errorf("Label(%+v) = %q, want %q", c.a, got, c.want)
 		}
 	}
+	long := []struct {
+		a    Actor
+		want string
+	}{
+		{Actor{Name: "Ada"}, "Ada"},
+		{Actor{}, "Unknown"},
+		{Actor{Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP}}, "Observer for Ada"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: " claude-code "}}, "Ada (via Claude Code)"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP}}, "Ada (via MCP)"},
+	}
+	for _, c := range long {
+		if got := c.a.LongLabel(); got != c.want {
+			t.Errorf("LongLabel(%+v) = %q, want %q", c.a, got, c.want)
+		}
+	}
 	for raw, want := range map[string]string{"Cursor-VSCode": "Cursor", "Visual Studio Code": "VS Code", "codex-mcp-client": "Codex", "  other ": "other"} {
 		if got := ClientName(raw); got != want {
 			t.Errorf("ClientName(%q) = %q, want %q", raw, got, want)
