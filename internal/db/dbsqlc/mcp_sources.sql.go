@@ -87,7 +87,7 @@ func (q *Queries) GetMCPSource(ctx context.Context, uid string) (McpSource, erro
 }
 
 const getMCPSourceTool = `-- name: GetMCPSourceTool :one
-SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id FROM mcp_source_tools WHERE source_id = $1 AND name = $2 FOR UPDATE
+SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id, datasource_id, datasource_kind FROM mcp_source_tools WHERE source_id = $1 AND name = $2 FOR UPDATE
 `
 
 type GetMCPSourceToolParams struct {
@@ -115,6 +115,8 @@ func (q *Queries) GetMCPSourceTool(ctx context.Context, arg GetMCPSourceToolPara
 		&i.ReadOnly,
 		&i.SeenReadOnly,
 		&i.WorkspaceID,
+		&i.DatasourceID,
+		&i.DatasourceKind,
 	)
 	return i, err
 }
@@ -207,7 +209,7 @@ func (q *Queries) ListMCPSourceToolCounts(ctx context.Context) ([]ListMCPSourceT
 }
 
 const listMCPSourceTools = `-- name: ListMCPSourceTools :many
-SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id FROM mcp_source_tools WHERE source_id = $1 ORDER BY name COLLATE "C"
+SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id, datasource_id, datasource_kind FROM mcp_source_tools WHERE source_id = $1 ORDER BY name COLLATE "C"
 `
 
 func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) ([]McpSourceTool, error) {
@@ -236,6 +238,8 @@ func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) 
 			&i.ReadOnly,
 			&i.SeenReadOnly,
 			&i.WorkspaceID,
+			&i.DatasourceID,
+			&i.DatasourceKind,
 		); err != nil {
 			return nil, err
 		}
