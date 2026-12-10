@@ -76,6 +76,11 @@ func (f fixture) serviceAccount(name string, takesRuns bool) string {
 	return f.one(`INSERT INTO service_accounts (name, takes_runs, workspace_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id`, name, takesRuns)
 }
 
+func (f fixture) savedAgent(owner auth.Principal, name string) string {
+	f.t.Helper()
+	return f.one(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, builtin) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2, 'watch checkout', 1, true) RETURNING id`, name, owner.ID)
+}
+
 type run struct {
 	by        auth.Principal
 	state     string
@@ -88,6 +93,8 @@ type run struct {
 	age       time.Duration
 	waited    time.Duration
 	intent    string
+	origin    string
+	saved     string
 }
 
 func (f fixture) run(r run) string {
@@ -110,6 +117,9 @@ func (f fixture) run(r run) string {
 	if r.assigned == "" {
 		r.assigned = "builtin"
 	}
+	if r.origin == "" {
+		r.origin = "person"
+	}
 	created := time.Now().Add(-r.age - time.Minute)
 	var started any
 	if r.state != "queued" {
@@ -128,12 +138,12 @@ func (f fixture) run(r run) string {
 		agent_id, dashboard_id, title, usage, created_at, started_at, cancel_requested_at)
 		VALUES ('00000000-0000-0000-0000-000000000001', CASE WHEN $10 <> '' THEN 'revise' ELSE 'ask' END, $2,
 		jsonb_strip_nulls(jsonb_build_object('prompt', $1::text, 'base_version', CASE WHEN $2 = 'suggest' THEN 1 END, 'panel_id', CASE WHEN $2 = 'suggest' THEN 'p1' END)),
-		'user', $3, $4, 'person', $5, nullif($6, ''),
-		(SELECT a.id FROM agents a WHERE ($7 = 'grant' AND a.grant_id = nullif($8, '')::uuid) OR ($7 = 'service_account' AND a.service_account_id = nullif($8, '')::uuid)),
+		'user', $3, $4, $15, $5, nullif($6, ''),
+		coalesce(nullif($16, '')::uuid, (SELECT a.id FROM agents a WHERE ($7 = 'grant' AND a.grant_id = nullif($8, '')::uuid) OR ($7 = 'service_account' AND a.service_account_id = nullif($8, '')::uuid))),
 		nullif($9, '')::uuid, nullif($10, ''), nullif($11, '')::jsonb, $12, $13, CASE WHEN $14 <> '' THEN now() END)
 		RETURNING id`,
 		cmp.Or(r.prompt, "why is checkout slow"), intent, r.by.ID, r.by.Name, r.state, failure,
-		r.assigned, r.agentID, r.dashboard, r.title, usage, created, started, cancel)
+		r.assigned, r.agentID, r.dashboard, r.title, usage, created, started, cancel, r.origin, r.saved)
 	if cancel != "" {
 		f.d.Exec(f.t, `INSERT INTO run_events (workspace_id, run_id, seq, kind, data)
 			VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'state', jsonb_build_object('state', 'canceling', 'by', jsonb_build_object('kind', 'user', 'id', $2::uuid, 'name', $3::text)))`, id, r.by.ID, r.by.Name)
@@ -558,5 +568,53 @@ func TestAListThatCannotBeReadIsAnInternalError(t *testing.T) {
 		if code := get(t, router(f.d, ada, Observe{}), path, &body); code != http.StatusInternalServerError || body["code"] != "internal" {
 			t.Errorf("GET %s = %d %v, want 500 internal", path, code, body)
 		}
+	}
+}
+
+func TestTheObserversRunsAndStatsCountOnlyPersonAndMentionRuns(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	saved := f.savedAgent(ada, "Nightly")
+	ci := f.serviceAccount("ci", true)
+	person := f.run(run{by: ada, state: "queued", cost: "0.5", prompt: "typed"})
+	mention := f.run(run{by: ada, state: "queued", origin: "mention", prompt: "mentioned"})
+	f.run(run{by: ada, state: "queued", origin: "agent", saved: saved, prompt: "scheduled"})
+	f.run(run{by: ada, state: "queued", origin: "system", prompt: "repair"})
+	f.run(run{by: ada, state: "queued", origin: "a2a", prompt: "remote"})
+	onAccount := f.run(run{by: ada, state: "queued", origin: "person", assigned: "service_account", agentID: ci})
+	f.run(run{by: ada, state: "queued", origin: "system", assigned: "service_account", agentID: ci})
+	h := router(f.d, ada, Observe{})
+
+	var overview overviewJSON
+	get(t, h, "/api/v1/agents", &overview)
+	if got := overview.ObserveAgent.Last7Days.Runs; got != 2 {
+		t.Errorf("the Observer's 7 day stats count %d runs, want the person and the mention run", got)
+	}
+
+	var list runPageJSON
+	get(t, h, "/api/v1/agents/runs?kind=builtin", &list)
+	ids := map[string]bool{}
+	for _, it := range list.Items {
+		ids[it.ID] = true
+	}
+	if len(list.Items) != 2 || !ids[person] || !ids[mention] {
+		t.Errorf("the Observer's runs = %s, want the person and the mention run", js(list))
+	}
+
+	var onCI runPageJSON
+	get(t, h, "/api/v1/agents/runs?kind=service_account&id="+ci, &onCI)
+	if len(onCI.Items) != 1 || onCI.Items[0].ID != onAccount {
+		t.Errorf("the service account's runs = %s, want its person run and not its system run", js(onCI))
+	}
+
+	var working workingPageJSON
+	get(t, h, "/api/v1/agents/working", &working)
+	seen := map[string]bool{}
+	for _, it := range working.Items {
+		seen[it.ID] = true
+	}
+	if len(working.Items) != 3 || !seen[person] || !seen[mention] || !seen[onAccount] {
+		t.Errorf("working = %s, want the person, mention and service account runs", js(working))
 	}
 }
