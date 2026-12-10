@@ -8,7 +8,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
-	"github.com/slashobserve/slashobserve/internal/findings"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -41,8 +41,8 @@ type Observation struct {
 
 type RunFields struct {
 	RunID      string
-	Fields     findings.Structured
-	Unverified []findings.Unverified
+	Fields     answers.Structured
+	Unverified []answers.Unverified
 }
 
 type Block struct {

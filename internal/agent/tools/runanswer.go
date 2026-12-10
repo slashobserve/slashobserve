@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -70,9 +70,9 @@ func (r *Registry) saveRunAnswer(ctx context.Context, input json.RawMessage) (Re
 	principal, _ := auth.FromContext(ctx)
 	f, outcome, err := r.deps.Findings.SaveAsObservation(ctx, principal, id)
 	switch {
-	case errors.Is(err, findings.ErrNotFound):
+	case errors.Is(err, answers.ErrNotFound):
 		return toolError(codeNoAnswer, "the run has no answer you can save"), nil
-	case errors.Is(err, findings.ErrRequesterOnly):
+	case errors.Is(err, answers.ErrRequesterOnly):
 		return toolError(codeForbiddenRole, "only the one who asked can save the answer"), nil
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, folders.ErrNoAccess):
 		return toolError(codeForbiddenRole, roleDeniedMessage), nil
@@ -85,12 +85,12 @@ func (r *Registry) saveRunAnswer(ctx context.Context, input json.RawMessage) (Re
 	}
 	message := "Saved the answer of run " + in.RunID + " as observation " + f.ObservationID
 	switch outcome {
-	case findings.SaveKept:
+	case answers.SaveKept:
 		message = "Kept the answer of run " + in.RunID + " in observation " + f.ObservationID + ", where its thread share showed it; withdrawing the share now leaves it there"
-	case findings.SaveUnchanged:
+	case answers.SaveUnchanged:
 		message = "The answer of run " + in.RunID + " is already saved as observation " + f.ObservationID
 	}
-	res := success(message, runAnswerSavedOut{ObservationID: f.ObservationID, URL: links.Observation(r.deps.Links.For(ctx), f.ObservationID), Replayed: outcome == findings.SaveUnchanged, Outcome: string(outcome)})
+	res := success(message, runAnswerSavedOut{ObservationID: f.ObservationID, URL: links.Observation(r.deps.Links.For(ctx), f.ObservationID), Replayed: outcome == answers.SaveUnchanged, Outcome: string(outcome)})
 	res.Created = []string{f.ObservationID}
 	return res, nil
 }

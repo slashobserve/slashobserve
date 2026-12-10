@@ -15,9 +15,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
@@ -125,14 +125,14 @@ type findingInput struct {
 	AskOn    string            `json:"ask_on_dashboard_id"`
 	Existing []existingRef     `json:"existing"`
 
-	SuggestedChange string                     `json:"suggested_change"`
-	ObserveWorthy   bool                       `json:"observe_worthy"`
-	Answers         []json.RawMessage          `json:"answers"`
-	Claims          []findings.ClaimInput      `json:"claims"`
-	Checked         []string                   `json:"checked"`
-	NotChecked      []findings.NotCheckedInput `json:"not_checked"`
+	SuggestedChange string                    `json:"suggested_change"`
+	ObserveWorthy   bool                      `json:"observe_worthy"`
+	Answers         []json.RawMessage         `json:"answers"`
+	Claims          []answers.ClaimInput      `json:"claims"`
+	Checked         []string                  `json:"checked"`
+	NotChecked      []answers.NotCheckedInput `json:"not_checked"`
 
-	findings.StructuredInput
+	answers.StructuredInput
 	agentFinding
 }
 
@@ -153,7 +153,7 @@ type causeOut struct {
 	Stated     bool     `json:"stated"`
 }
 
-func causesOut(causes []findings.Cause) []causeOut {
+func causesOut(causes []answers.Cause) []causeOut {
 	out := make([]causeOut, len(causes))
 	for i, c := range causes {
 		out[i] = causeOut{Component: c.Component.Text(), Confidence: c.Score, Stated: c.Stated}
@@ -164,7 +164,7 @@ func causesOut(causes []findings.Cause) []causeOut {
 	return out
 }
 
-func scoredCauses(ctx context.Context, s *findings.Structured, agent agentFindingFields) string {
+func scoredCauses(ctx context.Context, s *answers.Structured, agent agentFindingFields) string {
 	if len(s.Causes) == 0 {
 		return ""
 	}
@@ -172,7 +172,7 @@ func scoredCauses(ctx context.Context, s *findings.Structured, agent agentFindin
 	if !ok {
 		return ""
 	}
-	return findings.ScoreNote(s.ScoreGiven(signals, given))
+	return answers.ScoreNote(s.ScoreGiven(signals, given))
 }
 
 func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -202,7 +202,7 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	}
 	suggested := extras.suggested
 	in.Markdown = markdownWithoutSuggestedChange(in.Markdown, suggested)
-	save, res, ok, err := r.checkFinding(ctx, principal, in, from, to, findings.TitleFrom(in.Title, run.Investigation))
+	save, res, ok, err := r.checkFinding(ctx, principal, in, from, to, answers.TitleFrom(in.Title, run.Investigation))
 	if err != nil || !ok {
 		return res, err
 	}
@@ -224,7 +224,7 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	save.AsOf = run.asOf()
 	save.ClaimEpoch = run.ClaimEpoch
 	f, replayed, err := r.deps.Findings.Save(ctx, principal, save)
-	if errors.Is(err, findings.ErrNotFound) {
+	if errors.Is(err, answers.ErrNotFound) {
 		return toolError(codeNotFound, "dashboard not found"), nil
 	}
 	if res, ok := restrictedRefusal(ctx, err); ok {
@@ -273,7 +273,7 @@ func runWindow(ctx context.Context, run Run) (time.Time, time.Time) {
 	return run.From, run.To
 }
 
-func (r *Registry) findingURL(ctx context.Context, f findings.Finding) string {
+func (r *Registry) findingURL(ctx context.Context, f answers.Answer) string {
 	if f.Saved() {
 		return links.Observation(r.deps.Links.For(ctx), f.ObservationID)
 	}
@@ -301,9 +301,9 @@ type existingRef struct {
 
 type findingExtras struct {
 	askOn             pgtype.UUID
-	existing          []findings.ExistingItem
+	existing          []answers.ExistingItem
 	suggested         string
-	structured        findings.Structured
+	structured        answers.Structured
 	droppedStructured bool
 }
 
@@ -332,27 +332,27 @@ func checkedExtras(in findingInput, run Run) (findingExtras, Result, bool) {
 	return out, Result{}, true
 }
 
-func existingCited(refs []existingRef, run Run) ([]findings.ExistingItem, Result, bool) {
+func existingCited(refs []existingRef, run Run) ([]answers.ExistingItem, Result, bool) {
 	if len(refs) == 0 {
 		return nil, Result{}, true
 	}
 	if run.Mode != ModeCreate {
 		return nil, invalid("existing applies only to a request on Home that builds a new dashboard; leave it out here"), false
 	}
-	if len(refs) > findings.MaxExisting {
-		return nil, invalid("existing takes at most %d items", findings.MaxExisting), false
+	if len(refs) > answers.MaxExisting {
+		return nil, invalid("existing takes at most %d items", answers.MaxExisting), false
 	}
-	var out []findings.ExistingItem
+	var out []answers.ExistingItem
 	for _, ref := range refs {
 		at := slices.IndexFunc(run.Existing, func(m ExistingMatch) bool { return m.Kind == ref.Kind && m.ID == ref.ID })
 		if at < 0 {
 			return nil, invalid("existing names %s %s, which find_existing did not list in this run; cite only what it listed", clip(ref.Kind, maxStepNameBytes), clip(ref.ID, maxStepNameBytes)), false
 		}
-		if slices.ContainsFunc(out, func(i findings.ExistingItem) bool { return string(i.Kind) == ref.Kind && i.ID == ref.ID }) {
+		if slices.ContainsFunc(out, func(i answers.ExistingItem) bool { return string(i.Kind) == ref.Kind && i.ID == ref.ID }) {
 			continue
 		}
 		m := run.Existing[at]
-		out = append(out, findings.ExistingItem{Kind: search.Kind(m.Kind), ID: m.ID, Grade: search.Grade(m.Grade), Why: m.Why})
+		out = append(out, answers.ExistingItem{Kind: search.Kind(m.Kind), ID: m.ID, Grade: search.Grade(m.Grade), Why: m.Why})
 	}
 	return out, Result{}, true
 }
@@ -414,43 +414,43 @@ func withoutSuggestedChange(markdown string) string {
 	return strings.Join(kept, "\n")
 }
 
-func (r *Registry) checkFinding(ctx context.Context, principal auth.Principal, in findingInput, defaultFrom, defaultTo time.Time, title string) (findings.SaveInput, Result, bool, error) {
+func (r *Registry) checkFinding(ctx context.Context, principal auth.Principal, in findingInput, defaultFrom, defaultTo time.Time, title string) (answers.SaveInput, Result, bool, error) {
 	markdown, res, ok := findingMarkdown(in.Markdown, ReadsRefused(ctx), UncheckedReads(ctx))
 	if !ok {
-		return findings.SaveInput{}, res, false, nil
+		return answers.SaveInput{}, res, false, nil
 	}
-	if len(in.Evidence) > findings.MaxEvidence {
-		return findings.SaveInput{}, invalid("evidence takes at most %d panels", findings.MaxEvidence), false, nil
+	if len(in.Evidence) > answers.MaxEvidence {
+		return answers.SaveInput{}, invalid("evidence takes at most %d panels", answers.MaxEvidence), false, nil
 	}
 	now := Now(ctx)
 	from, to, res, ok := findingWindow(in, defaultFrom, defaultTo, now)
 	if !ok {
-		return findings.SaveInput{}, res, false, nil
+		return answers.SaveInput{}, res, false, nil
 	}
-	save := findings.SaveInput{Title: title, Markdown: markdown, From: from, To: to}
+	save := answers.SaveInput{Title: title, Markdown: markdown, From: from, To: to}
 	evidence, windows, res, ok := evidenceWindows(in.Evidence, from, to, now)
 	if !ok {
-		return findings.SaveInput{}, res, false, nil
+		return answers.SaveInput{}, res, false, nil
 	}
 	save.Windows = windows
 	if len(evidence) > 0 {
 		d, res, ok, err := r.evidenceDashboard(ctx, principal, save, evidence, now)
 		if err != nil || !ok {
-			return findings.SaveInput{}, res, false, err
+			return answers.SaveInput{}, res, false, err
 		}
 		save.Evidence = d.Panels
 	}
 	save, res, ok, err := withClaims(save, in.Claims)
 	if err != nil || !ok {
-		return findings.SaveInput{}, res, false, err
+		return answers.SaveInput{}, res, false, err
 	}
 	return withCoverage(ctx, save, in)
 }
 
-func withCoverage(ctx context.Context, save findings.SaveInput, in findingInput) (findings.SaveInput, Result, bool, error) {
-	coverage, err := findings.CheckCoverage(in.Checked, in.NotChecked)
+func withCoverage(ctx context.Context, save answers.SaveInput, in findingInput) (answers.SaveInput, Result, bool, error) {
+	coverage, err := answers.CheckCoverage(in.Checked, in.NotChecked)
 	if err != nil {
-		return findings.SaveInput{}, invalid("%s", err), false, nil
+		return answers.SaveInput{}, invalid("%s", err), false, nil
 	}
 	save.Coverage = coverage.WithUnfinished(unfinishedReads(UncheckedReads(ctx)))
 	save.Coverage.ReadsRefused = ReadsRefused(ctx)
@@ -458,28 +458,28 @@ func withCoverage(ctx context.Context, save findings.SaveInput, in findingInput)
 }
 
 var unfinishedReasons = map[string]string{
-	string(queryproxy.CodeQueryTimeout):    findings.NotCheckedTimedOut,
-	string(queryproxy.CodeDatasourceDown):  findings.NotCheckedUnreachable,
-	string(queryproxy.CodeTooManyRequests): findings.NotCheckedTimedOut,
+	string(queryproxy.CodeQueryTimeout):    answers.NotCheckedTimedOut,
+	string(queryproxy.CodeDatasourceDown):  answers.NotCheckedUnreachable,
+	string(queryproxy.CodeTooManyRequests): answers.NotCheckedTimedOut,
 }
 
-func unfinishedReads(unchecked []Unchecked) []findings.NotChecked {
-	out := make([]findings.NotChecked, 0, len(unchecked))
+func unfinishedReads(unchecked []Unchecked) []answers.NotChecked {
+	out := make([]answers.NotChecked, 0, len(unchecked))
 	for _, u := range unchecked {
-		reason := cmp.Or(unfinishedReasons[u.Code], findings.NotCheckedUnreachable)
-		out = append(out, findings.NotChecked{Name: u.Datasource, Datasource: u.Datasource, Reason: reason, Note: cmp.Or(uncheckedReasons[u.Code], "a read failed")})
+		reason := cmp.Or(unfinishedReasons[u.Code], answers.NotCheckedUnreachable)
+		out = append(out, answers.NotChecked{Name: u.Datasource, Datasource: u.Datasource, Reason: reason, Note: cmp.Or(uncheckedReasons[u.Code], "a read failed")})
 	}
 	return out
 }
 
-func withClaims(save findings.SaveInput, raw []findings.ClaimInput) (findings.SaveInput, Result, bool, error) {
-	claims, err := findings.CheckClaims(raw)
+func withClaims(save answers.SaveInput, raw []answers.ClaimInput) (answers.SaveInput, Result, bool, error) {
+	claims, err := answers.CheckClaims(raw)
 	if err == nil {
 		save.Claims = claims
 		err = save.CheckEvidenceRefs()
 	}
 	if err != nil {
-		return findings.SaveInput{}, invalid("%s", err), false, nil
+		return answers.SaveInput{}, invalid("%s", err), false, nil
 	}
 	return save, Result{}, true, nil
 }
@@ -514,9 +514,9 @@ func findingMarkdown(raw string, refused int, unchecked []Unchecked) (string, Re
 		return "", invalid("markdown is required"), false
 	}
 	caveat := readsCaveat(refused) + uncheckedCaveat(unchecked)
-	maxWords := findings.MaxWords - findings.Words(caveat)
-	maxRunes := findings.MaxMarkdownRunes - utf8.RuneCountInString(caveat)
-	if n := findings.Words(markdown); n > maxWords {
+	maxWords := answers.MaxWords - answers.Words(caveat)
+	maxRunes := answers.MaxMarkdownRunes - utf8.RuneCountInString(caveat)
+	if n := answers.Words(markdown); n > maxWords {
 		res := toolError(CodeFindingTooLong, fmt.Sprintf("the finding is %d words and the limit is %d; shorten the text by %s, keeping every figure the question asks for", n, maxWords, plural(n-maxWords, "word", "words")))
 		res.Step = fmt.Sprintf("Finding was %d words, over the %d word limit; the agent must shorten it", n, maxWords)
 		return "", res, false
@@ -543,9 +543,9 @@ func findingWindow(in findingInput, defaultFrom, defaultTo, now time.Time) (time
 	return window.From, window.To, res, ok
 }
 
-func evidenceWindows(evidence []json.RawMessage, from, to, now time.Time) ([]json.RawMessage, map[string]findings.Window, Result, bool) {
+func evidenceWindows(evidence []json.RawMessage, from, to, now time.Time) ([]json.RawMessage, map[string]answers.Window, Result, bool) {
 	out := slices.Clone(evidence)
-	var windows map[string]findings.Window
+	var windows map[string]answers.Window
 	for i, raw := range evidence {
 		var panel map[string]json.RawMessage
 		if json.Unmarshal(raw, &panel) != nil || (panel["from"] == nil && panel["to"] == nil) {
@@ -579,18 +579,18 @@ func evidenceWindows(evidence []json.RawMessage, from, to, now time.Time) ([]jso
 			continue
 		}
 		if windows == nil {
-			windows = map[string]findings.Window{}
+			windows = map[string]answers.Window{}
 		}
-		windows[fmt.Sprintf("evidence-%d", i+1)] = findings.Window{From: window.From.UTC(), To: window.To.UTC()}
+		windows[fmt.Sprintf("evidence-%d", i+1)] = answers.Window{From: window.From.UTC(), To: window.To.UTC()}
 	}
 	return out, windows, Result{}, true
 }
 
-func (r *Registry) evidenceDashboard(ctx context.Context, principal auth.Principal, save findings.SaveInput, evidence []json.RawMessage, now time.Time) (*spec.Dashboard, Result, bool, error) {
+func (r *Registry) evidenceDashboard(ctx context.Context, principal auth.Principal, save answers.SaveInput, evidence []json.RawMessage, now time.Time) (*spec.Dashboard, Result, bool, error) {
 	return r.evidenceDashboardWith(ctx, principal, save, evidence, nil, false, now)
 }
 
-func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Principal, save findings.SaveInput, evidence []json.RawMessage, variables []spec.Variable, takesVariables bool, now time.Time) (*spec.Dashboard, Result, bool, error) {
+func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Principal, save answers.SaveInput, evidence []json.RawMessage, variables []spec.Variable, takesVariables bool, now time.Time) (*spec.Dashboard, Result, bool, error) {
 	ids := make([]string, len(evidence))
 	for i, raw := range evidence {
 		if res, ok := evidencePanelAllowed(i, raw); !ok {
@@ -598,7 +598,7 @@ func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Pri
 		}
 		ids[i] = fmt.Sprintf("evidence-%d", i+1)
 	}
-	d, err := findings.EvidenceSpecWith(save.Title, save.From, save.To, evidence, variables)
+	d, err := answers.EvidenceSpecWith(save.Title, save.From, save.To, evidence, variables)
 	var invalidSpec *spec.ValidationError
 	switch {
 	case errors.As(err, &invalidSpec):
@@ -622,9 +622,9 @@ func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Pri
 	return d, Result{}, true, nil
 }
 
-func (r *Registry) checkEvidence(ctx context.Context, principal auth.Principal, d *spec.Dashboard, windows map[string]findings.Window, ids []string, now time.Time) ([]spec.Issue, error) {
-	groups := map[findings.Window][]string{}
-	var order []findings.Window
+func (r *Registry) checkEvidence(ctx context.Context, principal auth.Principal, d *spec.Dashboard, windows map[string]answers.Window, ids []string, now time.Time) ([]spec.Issue, error) {
+	groups := map[answers.Window][]string{}
+	var order []answers.Window
 	var shared []string
 	for _, id := range ids {
 		if w, own := windows[id]; own {

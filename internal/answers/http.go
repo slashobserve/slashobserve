@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"context"
@@ -33,13 +33,13 @@ const (
 	deprecationValue = "@1794355200"
 )
 
-type FindingAuthorJSON struct {
+type AnswerAuthorJSON struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-type FindingAskOnJSON struct {
+type AnswerAskOnJSON struct {
 	DashboardID string `json:"dashboard_id"`
 	Title       string `json:"title"`
 }
@@ -194,7 +194,7 @@ type EvidenceWindowJSON struct {
 	Own     bool   `json:"own"`
 }
 
-func EvidenceWindowsJSON(f Finding) []EvidenceWindowJSON {
+func EvidenceWindowsJSON(f Answer) []EvidenceWindowJSON {
 	out := make([]EvidenceWindowJSON, len(f.Evidence))
 	for i, panel := range f.Evidence {
 		_, own := f.Windows[panel.ID]
@@ -239,13 +239,13 @@ func CoverageJSONOf(c Coverage) CoverageJSON {
 	return out
 }
 
-type FindingJSON struct {
+type AnswerJSON struct {
 	ID             string               `json:"id"`
 	ObservationID  *string              `json:"observation_id"`
 	AgentRequestID *string              `json:"agent_request_id"`
 	DashboardID    *string              `json:"dashboard_id"`
 	FolderID       *string              `json:"folder_id"`
-	AskOn          *FindingAskOnJSON    `json:"ask_on"`
+	AskOn          *AnswerAskOnJSON     `json:"ask_on"`
 	Existing       []ExistingJSON       `json:"existing"`
 	Title          string               `json:"title"`
 	Markdown       string               `json:"markdown"`
@@ -261,52 +261,52 @@ type FindingJSON struct {
 	StructuredJSON
 	Unverified []Unverified `json:"unverified"`
 
-	From         string            `json:"from"`
-	To           string            `json:"to"`
-	AsOf         *string           `json:"as_of"`
-	AnnotationID *string           `json:"annotation_id"`
-	CreatedBy    FindingAuthorJSON `json:"created_by"`
-	Actor        actor.JSON        `json:"actor"`
-	CreatedAt    string            `json:"created_at"`
-	URL          *string           `json:"url"`
+	From         string           `json:"from"`
+	To           string           `json:"to"`
+	AsOf         *string          `json:"as_of"`
+	AnnotationID *string          `json:"annotation_id"`
+	CreatedBy    AnswerAuthorJSON `json:"created_by"`
+	Actor        actor.JSON       `json:"actor"`
+	CreatedAt    string           `json:"created_at"`
+	URL          *string          `json:"url"`
 }
 
-type findingFolderJSON struct {
+type answerFolderJSON struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	General  bool   `json:"general"`
 	Personal bool   `json:"personal"`
 }
 
-type findingEnvelopeJSON struct {
-	Finding     FindingJSON         `json:"finding"`
-	Folder      *findingFolderJSON  `json:"folder"`
+type answerEnvelopeJSON struct {
+	Finding     AnswerJSON          `json:"finding"`
+	Folder      *answerFolderJSON   `json:"folder"`
 	Permissions folders.Permissions `json:"permissions"`
 }
 
-func envelopeOf(f FindingJSON, folder *folders.Folder, abilities folders.Abilities) findingEnvelopeJSON {
-	body := findingEnvelopeJSON{Finding: f, Permissions: folders.PermissionsJSON(abilities)}
+func envelopeOf(f AnswerJSON, folder *folders.Folder, abilities folders.Abilities) answerEnvelopeJSON {
+	body := answerEnvelopeJSON{Finding: f, Permissions: folders.PermissionsJSON(abilities)}
 	if folder != nil {
-		body.Folder = &findingFolderJSON{ID: folder.ID.String(), Title: folder.Title, General: folder.General, Personal: folder.Personal}
+		body.Folder = &answerFolderJSON{ID: folder.ID.String(), Title: folder.Title, General: folder.General, Personal: folder.Personal}
 	}
 	return body
 }
 
-type findingListJSON struct {
-	Findings   []FindingJSON `json:"findings"`
-	NextCursor *string       `json:"next_cursor"`
+type answerListJSON struct {
+	Findings   []AnswerJSON `json:"findings"`
+	NextCursor *string      `json:"next_cursor"`
 }
 
-func JSONOf(f Finding, url string) FindingJSON {
+func JSONOf(f Answer, url string) AnswerJSON {
 	evidence := f.Evidence
 	if evidence == nil {
 		evidence = []spec.Panel{}
 	}
-	var askOn *FindingAskOnJSON
+	var askOn *AnswerAskOnJSON
 	if f.AskOnID != "" {
-		askOn = &FindingAskOnJSON{DashboardID: f.AskOnID, Title: f.AskOnTitle}
+		askOn = &AnswerAskOnJSON{DashboardID: f.AskOnID, Title: f.AskOnTitle}
 	}
-	return FindingJSON{
+	return AnswerJSON{
 		ID:             f.ID,
 		ObservationID:  httpapi.OptionalString(f.ObservationID),
 		AgentRequestID: httpapi.OptionalString(f.AgentRequestID),
@@ -330,7 +330,7 @@ func JSONOf(f Finding, url string) FindingJSON {
 		To:              httpapi.FormatTime(f.To),
 		AsOf:            httpapi.FormatOptionalTime(f.AsOf),
 		AnnotationID:    httpapi.OptionalString(f.AnnotationID),
-		CreatedBy:       FindingAuthorJSON{Kind: f.CreatedBy.Kind, ID: f.CreatedBy.ID, Name: f.CreatedBy.Name},
+		CreatedBy:       AnswerAuthorJSON{Kind: f.CreatedBy.Kind, ID: f.CreatedBy.ID, Name: f.CreatedBy.Name},
 		Actor:           f.Actor.JSON(),
 		CreatedAt:       httpapi.FormatTime(f.CreatedAt),
 		URL:             httpapi.OptionalString(url),
@@ -338,17 +338,17 @@ func JSONOf(f Finding, url string) FindingJSON {
 }
 
 type Handler struct {
-	service    *Service
-	findingURL func(ctx context.Context, f Finding) string
-	logger     *slog.Logger
+	service   *Service
+	answerURL func(ctx context.Context, f Answer) string
+	logger    *slog.Logger
 }
 
 func MarkDeprecated(c *gin.Context) {
 	c.Header("Deprecation", deprecationValue)
 }
 
-func NewHandler(service *Service, findingURL func(ctx context.Context, f Finding) string, logger *slog.Logger) *Handler {
-	return &Handler{service: service, findingURL: findingURL, logger: logger}
+func NewHandler(service *Service, answerURL func(ctx context.Context, f Answer) string, logger *slog.Logger) *Handler {
+	return &Handler{service: service, answerURL: answerURL, logger: logger}
 }
 
 func (h *Handler) Register(api auth.Routes) {
@@ -393,8 +393,8 @@ func (h *Handler) shareTargets(c *gin.Context) {
 	}
 }
 
-func (h *Handler) render(ctx context.Context, f Finding) FindingJSON {
-	return JSONOf(f, h.findingURL(ctx, f))
+func (h *Handler) render(ctx context.Context, f Answer) AnswerJSON {
+	return JSONOf(f, h.answerURL(ctx, f))
 }
 
 func (h *Handler) list(c *gin.Context) {
@@ -424,7 +424,7 @@ func (h *Handler) list(c *gin.Context) {
 		h.fail(c, "list findings", err)
 		return
 	}
-	body := findingListJSON{Findings: make([]FindingJSON, len(rows))}
+	body := answerListJSON{Findings: make([]AnswerJSON, len(rows))}
 	for i, f := range rows {
 		body.Findings[i] = h.render(c.Request.Context(), f)
 	}
