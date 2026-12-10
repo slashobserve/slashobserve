@@ -67,7 +67,7 @@ func (a Assignee) builtin() bool {
 	return a.Kind == "" || a.Kind == AssignBuiltin
 }
 
-func assigneeOf(row dbsqlc.AgentRequest) Assignee {
+func assigneeOf(row Run) Assignee {
 	return Assignee{Kind: AssigneeKind(row.AssignedKind), ID: row.AssignedID}
 }
 

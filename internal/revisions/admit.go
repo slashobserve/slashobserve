@@ -31,7 +31,7 @@ const (
 )
 
 type Claimed struct {
-	Row        dbsqlc.AgentRequest
+	Row        Run
 	Request    Request
 	FirstClaim bool
 }
@@ -89,7 +89,7 @@ func (s *Service) Claim(ctx context.Context, c Claimant) (Claimed, bool, error) 
 	return Claimed{}, false, nil
 }
 
-func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (Request, admission) {
+func (s *Service) admit(ctx context.Context, c Claimant, row Run) (Request, admission) {
 	if SourceOf(row) != SourceSuggest {
 		if done, progressed := s.settleSaved(ctx, row, nil); done {
 			if progressed {
@@ -141,7 +141,7 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 	return req, admitted
 }
 
-func (s *Service) admitModel(ctx context.Context, row dbsqlc.AgentRequest, req Request) (Request, admission) {
+func (s *Service) admitModel(ctx context.Context, row Run, req Request) (Request, admission) {
 	models, err := s.catalogue.For(ctx)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "read the model catalogue of an agent request", logattrs.Failure("agent_catalogue_failed", err, logAttrs(row)...)...)
@@ -160,7 +160,7 @@ func noObservationStep(attempt int) Step {
 	return Step{At: time.Now().UTC(), Attempt: attempt, Phase: "save", Tool: "agent", Status: "ok", Message: noObservationMessage}
 }
 
-func seedNoObservationStep(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) error {
+func seedNoObservationStep(ctx context.Context, q *dbsqlc.Queries, row Run) error {
 	if row.ObservationID.Valid || row.ThreadMessageID.Valid {
 		return nil
 	}
@@ -174,26 +174,26 @@ func seedNoObservationStep(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Ag
 	return nil
 }
 
-func saysNoObservation(steps []byte) bool {
-	var recorded []Step
-	if json.Unmarshal(steps, &recorded) != nil {
+func saysNoObservation(run Run) bool {
+	recorded, err := run.Steps()
+	if err != nil {
 		return false
 	}
 	return slices.ContainsFunc(recorded, func(st Step) bool { return st.Message == noObservationMessage })
 }
 
-func (s *Service) noteNoObservation(ctx context.Context, row dbsqlc.AgentRequest, req Request) {
-	if saysNoObservation(row.Steps) {
+func (s *Service) noteNoObservation(ctx context.Context, row Run, req Request) {
+	if saysNoObservation(row) {
 		return
 	}
 	NewSteps(s.db, s.logger).RecordStep(ctx, req, noObservationStep(req.Attempt))
 }
 
-func (s *Service) Requester(ctx context.Context, row dbsqlc.AgentRequest) (auth.Principal, error) {
+func (s *Service) Requester(ctx context.Context, row Run) (auth.Principal, error) {
 	return s.principals.Principal(ctx, auth.PrincipalKind(row.RequestedByKind), row.RequestedByID.String())
 }
 
-func (s *Service) Release(ctx context.Context, row dbsqlc.AgentRequest) error {
+func (s *Service) Release(ctx context.Context, row Run) error {
 	return s.releaseLogged(ctx, row, false)
 }
 
@@ -202,7 +202,7 @@ type Renewal struct {
 	Conclude bool
 }
 
-func (s *Service) RenewLease(ctx context.Context, row dbsqlc.AgentRequest) (Renewal, error) {
+func (s *Service) RenewLease(ctx context.Context, row Run) (Renewal, error) {
 	renewed, err := s.db.Queries().RenewAgentRequestLease(ctx, dbsqlc.RenewAgentRequestLeaseParams{
 		LeaseSeconds: s.leaseTTL.Seconds(), ID: row.ID, ClaimEpoch: row.ClaimEpoch,
 	})
@@ -215,28 +215,28 @@ func (s *Service) RenewLease(ctx context.Context, row dbsqlc.AgentRequest) (Rene
 	return Renewal{Canceled: renewed.CancelRequestedAt.Valid, Conclude: renewed.ConcludeRequestedAt.Valid}, nil
 }
 
-func (s *Service) End(ctx context.Context, row dbsqlc.AgentRequest, e Ending) (dbsqlc.AgentRequest, error) {
+func (s *Service) End(ctx context.Context, row Run, e Ending) (Run, error) {
 	finishCtx, cancel := finishContext(ctx)
 	defer cancel()
 	o, err := s.endingOutcome(finishCtx, row, e)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	finished, err := s.finish(finishCtx, row, o)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if !finished {
-		return dbsqlc.AgentRequest{}, ErrLeaseLost
+		return Run{}, ErrLeaseLost
 	}
-	stored, err := s.db.Queries().GetAgentRequestByID(finishCtx, row.ID)
+	stored, err := RunResult(s.db.Queries().GetAgentRequestByID(finishCtx, row.ID))
 	if err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("get ended agent request: %w", err)
+		return Run{}, fmt.Errorf("get ended agent request: %w", err)
 	}
 	return stored, nil
 }
 
-func (s *Service) endingOutcome(ctx context.Context, row dbsqlc.AgentRequest, e Ending) (outcome, error) {
+func (s *Service) endingOutcome(ctx context.Context, row Run, e Ending) (outcome, error) {
 	if SourceOf(row) != SourceSuggest {
 		success, saved, err := s.savedOutcome(ctx, row, e.Usage)
 		if err != nil {
@@ -246,7 +246,7 @@ func (s *Service) endingOutcome(ctx context.Context, row dbsqlc.AgentRequest, e 
 			return success, nil
 		}
 	}
-	current, err := s.db.Queries().GetAgentRequestByID(ctx, row.ID)
+	current, err := RunResult(s.db.Queries().GetAgentRequestByID(ctx, row.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return outcome{}, ErrRequestNotFound
 	}
@@ -266,7 +266,7 @@ func (s *Service) endingOutcome(ctx context.Context, row dbsqlc.AgentRequest, e 
 	return outcome{message: e.unansweredMessage(noSaveMessage), code: "agent_no_save", failure: FailureNoToolCall, usage: e.Usage}, nil
 }
 
-func (s *Service) savedOutcome(ctx context.Context, row dbsqlc.AgentRequest, usage *Usage) (success outcome, saved bool, err error) {
+func (s *Service) savedOutcome(ctx context.Context, row Run, usage *Usage) (success outcome, saved bool, err error) {
 	finding := outcome{finding: true, usage: usage}
 	if SourceOf(row) == SourceInvestigate {
 		found, err := s.hasFinding(ctx, row)
@@ -290,14 +290,14 @@ func (s *Service) savedOutcome(ctx context.Context, row dbsqlc.AgentRequest, usa
 	return finding, found, err
 }
 
-func (s *Service) settleSaved(ctx context.Context, row dbsqlc.AgentRequest, usage *Usage) (settled, progressed bool) {
+func (s *Service) settleSaved(ctx context.Context, row Run, usage *Usage) (settled, progressed bool) {
 	checkCtx, cancel := finishContext(ctx)
 	defer cancel()
 	success, saved, err := s.savedOutcome(checkCtx, row, usage)
 	return s.settleChecked(ctx, row, err, saved, success)
 }
 
-func (s *Service) settleChecked(ctx context.Context, row dbsqlc.AgentRequest, err error, saved bool, success outcome) (settled, progressed bool) {
+func (s *Service) settleChecked(ctx context.Context, row Run, err error, saved bool, success outcome) (settled, progressed bool) {
 	switch {
 	case err != nil:
 		s.logger.ErrorContext(ctx, "check agent request result", logattrs.Failure("agent_request_check_failed", err, slog.String("agent_request_id", row.ID.String()))...)
@@ -309,14 +309,14 @@ func (s *Service) settleChecked(ctx context.Context, row dbsqlc.AgentRequest, er
 	return false, true
 }
 
-func (s *Service) checkFailedAdmission(ctx context.Context, row dbsqlc.AgentRequest, check admissionCheck, err error) admission {
+func (s *Service) checkFailedAdmission(ctx context.Context, row Run, check admissionCheck, err error) admission {
 	if s.failCheck(ctx, row, check, err) {
 		return settled
 	}
 	return released
 }
 
-func (s *Service) failCheck(ctx context.Context, row dbsqlc.AgentRequest, check admissionCheck, err error) (finished bool) {
+func (s *Service) failCheck(ctx context.Context, row Run, check admissionCheck, err error) (finished bool) {
 	if !checksExhausted(row) {
 		_ = s.releaseLogged(ctx, row, true)
 		return false
@@ -325,11 +325,11 @@ func (s *Service) failCheck(ctx context.Context, row dbsqlc.AgentRequest, check 
 	return true
 }
 
-func checksExhausted(row dbsqlc.AgentRequest) bool {
+func checksExhausted(row Run) bool {
 	return int(row.CheckFailures)+1 >= maxCheckFailures
 }
 
-func (s *Service) releaseLogged(ctx context.Context, row dbsqlc.AgentRequest, checkFailed bool) error {
+func (s *Service) releaseLogged(ctx context.Context, row Run, checkFailed bool) error {
 	releaseCtx, cancel := finishContext(ctx)
 	defer cancel()
 	released, err := s.release(releaseCtx, row, checkFailed)
@@ -343,7 +343,7 @@ func (s *Service) releaseLogged(ctx context.Context, row dbsqlc.AgentRequest, ch
 	return err
 }
 
-func (s *Service) finishLogged(ctx context.Context, row dbsqlc.AgentRequest, o outcome) {
+func (s *Service) finishLogged(ctx context.Context, row Run, o outcome) {
 	finishCtx, cancel := finishContext(ctx)
 	defer cancel()
 	finished, err := s.finish(finishCtx, row, o)
@@ -362,7 +362,7 @@ func (s *Service) finishLogged(ctx context.Context, row dbsqlc.AgentRequest, o o
 	}
 }
 
-func logAttrs(row dbsqlc.AgentRequest) []any {
+func logAttrs(row Run) []any {
 	attrs := []any{slog.String("agent_request_id", row.ID.String())}
 	if row.DashboardID.Valid {
 		attrs = append(attrs, slog.String("dashboard_id", row.DashboardID.String()))
@@ -370,10 +370,10 @@ func logAttrs(row dbsqlc.AgentRequest) []any {
 	return attrs
 }
 
-func RequestOf(row dbsqlc.AgentRequest) Request {
-	scope := decodeScope(row.Scope)
-	refs := decodeContext(row.Context)
-	from, to := optionalTime(row.ContextFrom), optionalTime(row.ContextTo)
+func RequestOf(row Run) Request {
+	scope := decodeScope(row.Input.Scope)
+	refs := decodeContext(row.Input.Context)
+	from, to := optionalTime(row.Input.ContextFrom), optionalTime(row.Input.ContextTo)
 	return Request{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),
@@ -382,41 +382,41 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		Investigation: row.Investigation,
 
 		ObservationID:        row.ObservationID.String(),
-		SubjectObservationID: row.SubjectObservationID.String(),
+		SubjectObservationID: row.Input.SubjectObservationID.String(),
 		ChatID:               row.ChatID.String(),
 
-		Prompt:       row.Prompt,
-		PanelID:      row.PanelID.String,
-		BaseVersion:  int(row.BaseVersion.Int32),
+		Prompt:       row.Input.Prompt,
+		PanelID:      row.Input.PanelID.String,
+		BaseVersion:  int(row.Input.BaseVersion.Int32),
 		Draft:        row.Draft,
 		Attempt:      int(row.Attempts),
 		ClaimEpoch:   int(row.ClaimEpoch),
 		RequestedBy:  requesterOf(row),
-		Origin:       origin.Origin{Kind: origin.Kind(row.Origin.String), Client: row.OriginClient.String},
+		Origin:       origin.Origin{Kind: origin.Kind(row.Input.Origin.String), Client: row.Input.OriginClient.String},
 		Assignee:     AssigneeKind(row.AssignedKind),
 		Continues:    row.ContinuesID.Valid,
-		ContinueNote: row.ContinueNote.String,
-		ExtraCalls:   int(row.ExtraCalls),
+		ContinueNote: row.Input.ContinueNote.String,
+		ExtraCalls:   int(row.Input.ExtraCalls),
 
 		ThreadContext: row.ThreadContext.String,
 		ThreadAsk:     row.ThreadMessageID.Valid,
 
-		Anchor:  anchorOf(row.Anchor),
-		BlockID: row.BlockID.String(),
+		Anchor:  anchorOf(row.Input.Anchor),
+		BlockID: row.Input.BlockID.String(),
 
 		From: from,
 		To:   to,
 
-		TimeZone: row.TimeZone.String,
+		TimeZone: row.Input.TimeZone.String,
 
-		AsOf: optionalTime(row.AsOf),
+		AsOf: optionalTime(row.Input.AsOf),
 
 		DatasourceUIDs: unionNames(scope.DatasourceUIDs, contextDatasources(refs)),
 		Services:       unionNames(scope.Services, contextServices(refs)),
 		SavedAgent:     scope.Agent,
 		Context:        refs,
 
-		BuildNew: row.BuildNew,
+		BuildNew: row.Input.BuildNew,
 	}
 }
 

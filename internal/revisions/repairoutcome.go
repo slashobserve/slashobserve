@@ -25,11 +25,11 @@ func (o repairOutcome) data() map[string]any {
 	return map[string]any{"dashboard_title": o.DashboardTitle, "panels_repaired": o.PanelsRepaired}
 }
 
-func isHealthRepair(row dbsqlc.AgentRequest) bool {
-	return SourceOf(row) == SourcePrompt && repairprompt.Is(row.Prompt) && row.DashboardID.Valid && row.ResultVersion.Valid
+func isHealthRepair(row Run) bool {
+	return SourceOf(row) == SourcePrompt && repairprompt.Is(row.Input.Prompt) && row.DashboardID.Valid && row.ResultVersion.Valid
 }
 
-func readRepairOutcome(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) (repairOutcome, bool, error) {
+func readRepairOutcome(ctx context.Context, q *dbsqlc.Queries, row Run) (repairOutcome, bool, error) {
 	version := row.ResultVersion.Int32
 	saved, err := readSpec(ctx, q, row.DashboardID, version)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -51,7 +51,7 @@ func readRepairOutcome(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentR
 	}
 	return repairOutcome{
 		DashboardTitle: saved.Title,
-		PanelsRepaired: repairedPanels(repairprompt.PanelIDs(row.Prompt), parent, saved, unverified),
+		PanelsRepaired: repairedPanels(repairprompt.PanelIDs(row.Input.Prompt), parent, saved, unverified),
 	}, true, nil
 }
 

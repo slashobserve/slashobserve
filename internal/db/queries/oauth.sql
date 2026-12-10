@@ -11,24 +11,22 @@ RETURNING id, name, redirect_uris, registered_at;
 SELECT id, name, redirect_uris, registered_at FROM oauth_clients WHERE id = $1;
 
 -- name: CreateOAuthRequest :one
-INSERT INTO oauth_requests (client_id, redirect_uri, state, code_challenge, resource, expires_at, browser_hash)
-SELECT @client_id::text, @redirect_uri::text, sqlc.narg('state')::text, @code_challenge::text, @resource::text, @expires_at::timestamptz, @browser_hash::bytea
-WHERE (SELECT count(*) FROM oauth_requests) < @max_outstanding::bigint
+INSERT INTO login_states (kind, client_id, redirect_uri, code_challenge, browser_hash, data, expires_at)
+SELECT 'oauth', @client_id::text, @redirect_uri::text, @code_challenge::text, @browser_hash::bytea,
+  jsonb_strip_nulls(jsonb_build_object('state', sqlc.narg('state')::text, 'resource', @resource::text)), @expires_at::timestamptz
+WHERE (SELECT count(*) FROM login_states WHERE kind = 'oauth' AND expires_at > now()) < @max_outstanding::bigint
 RETURNING id;
 
--- name: DeleteExpiredOAuthRequests :exec
-DELETE FROM oauth_requests WHERE expires_at <= now();
-
 -- name: GetOAuthRequest :one
-SELECT r.id, r.client_id, r.redirect_uri, r.resource, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
-FROM oauth_requests r
+SELECT r.id, c.id AS client_id, r.redirect_uri::text AS redirect_uri, (r.data->>'resource')::text AS resource, r.expires_at, r.browser_hash::bytea AS browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
+FROM login_states r
 JOIN oauth_clients c ON c.id = r.client_id
-WHERE r.id = $1 AND r.expires_at > now();
+WHERE r.kind = 'oauth' AND r.id = $1 AND r.expires_at > now();
 
 -- name: ConsumeOAuthRequest :one
-DELETE FROM oauth_requests
-WHERE id = @id AND expires_at > now() AND browser_hash = @browser_hash
-RETURNING client_id, redirect_uri, state, code_challenge, resource;
+DELETE FROM login_states
+WHERE kind = 'oauth' AND id = @id AND expires_at > now() AND browser_hash = @browser_hash
+RETURNING client_id::text AS client_id, redirect_uri::text AS redirect_uri, coalesce(data->>'state', '')::text AS state, code_challenge::text AS code_challenge, (data->>'resource')::text AS resource;
 
 -- name: LockOAuthUser :exec
 SELECT pg_advisory_xact_lock(hashtextextended('oauth_user:' || CAST(@user_id::uuid AS text), 0));
@@ -240,7 +238,7 @@ WHERE id IN (
   WHERE old.registered_at < now() - interval '24 hours'
     AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = old.id)
     AND NOT EXISTS (SELECT 1 FROM oauth_codes c WHERE c.client_id = old.id)
-    AND NOT EXISTS (SELECT 1 FROM oauth_requests r WHERE r.client_id = old.id)
+    AND NOT EXISTS (SELECT 1 FROM login_states r WHERE r.kind = 'oauth' AND r.client_id = old.id)
   LIMIT 10000
 );
 

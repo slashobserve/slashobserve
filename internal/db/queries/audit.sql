@@ -63,18 +63,26 @@ WHERE c.relkind = 'r' AND n.nspname = current_schema() AND c.relname ~ '^audit_e
 ORDER BY c.relname;
 
 -- name: GetAuditExportCursor :one
-SELECT xid, seq, occurred_at FROM audit_export_cursor;
+SELECT (state->>'xid')::xid8 AS xid, (state->>'seq')::bigint AS seq, (state->>'occurred_at')::timestamptz AS occurred_at
+FROM jobs
+WHERE name = @name AND state->>'xid' IS NOT NULL;
 
 -- name: AdvanceAuditExportCursor :exec
-INSERT INTO audit_export_cursor (xid, seq, occurred_at) VALUES (@xid::xid8, @seq::bigint, @occurred_at::timestamptz)
-ON CONFLICT (only_row) DO UPDATE SET xid = EXCLUDED.xid, seq = EXCLUDED.seq, occurred_at = GREATEST(audit_export_cursor.occurred_at, EXCLUDED.occurred_at), updated_at = now()
-WHERE (audit_export_cursor.xid, audit_export_cursor.seq) < (EXCLUDED.xid, EXCLUDED.seq);
+INSERT INTO jobs (name, every_seconds, next_run_at, state)
+VALUES (@name, @every_seconds, now(), jsonb_build_object('xid', CAST(@xid::xid8 AS text), 'seq', @seq::bigint, 'occurred_at', @occurred_at::timestamptz, 'updated_at', now()))
+ON CONFLICT (name) DO UPDATE SET state = jobs.state || jsonb_build_object(
+  'xid', EXCLUDED.state->>'xid',
+  'seq', (EXCLUDED.state->>'seq')::bigint,
+  'occurred_at', GREATEST((jobs.state->>'occurred_at')::timestamptz, (EXCLUDED.state->>'occurred_at')::timestamptz),
+  'updated_at', now())
+WHERE jobs.state->>'xid' IS NULL
+  OR ((jobs.state->>'xid')::xid8, (jobs.state->>'seq')::bigint) < ((EXCLUDED.state->>'xid')::xid8, (EXCLUDED.state->>'seq')::bigint);
 
 -- name: GetAuditExportLag :one
 SELECT COALESCE(GREATEST(EXTRACT(EPOCH FROM edge.newest - edge.exported), 0), 0)::float8 AS lag_seconds
 FROM (
   SELECT (SELECT max(occurred_at) FROM audit_events) AS newest,
-         COALESCE((SELECT occurred_at FROM audit_export_cursor), (SELECT min(occurred_at) FROM audit_events)) AS exported
+         COALESCE((SELECT (state->>'occurred_at')::timestamptz FROM jobs WHERE name = @name), (SELECT min(occurred_at) FROM audit_events)) AS exported
 ) AS edge;
 
 -- name: GetOldestAuditEventAt :one

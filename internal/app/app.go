@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -63,6 +64,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/loginstates"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
@@ -79,9 +81,11 @@ import (
 	"github.com/slashobserve/slashobserve/internal/queryproxy/proxyhttp"
 	"github.com/slashobserve/slashobserve/internal/repairs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/runevents"
 	"github.com/slashobserve/slashobserve/internal/runsession"
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/scheduler"
+	"github.com/slashobserve/slashobserve/internal/schemacheck"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/secretkeys"
@@ -368,6 +372,9 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 	if err := resealStoredSecrets(ctx, keyring, served, logger); err != nil {
 		return workspaceFiles{}, err
 	}
+	if err := verifyDatasourceSecrets(ctx, keyring, served); err != nil {
+		return workspaceFiles{}, err
+	}
 	if err := authService.ReconcileRoles(ctx); err != nil {
 		return workspaceFiles{}, withheld("role_reconcile_failed", err)
 	}
@@ -465,7 +472,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	context.AfterFunc(ctx, stop)
 
 	connectCtx, cancelConnect := context.WithTimeout(ctx, connectTimeout)
-	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers), MigrationSets: set.Migrations}, logger)
+	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers), MigrationSets: set.Migrations, BackfillCheckWarns: cfg.BackfillCheckWarns}, logger)
 	cancelConnect()
 	if err != nil {
 		return databaseExit(cfg, err)
@@ -492,6 +499,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	ctx = workspace.With(ctx, ws)
 	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
+	runEvents := runevents.New(database)
+	prepareRunEventPartitions(ctx, runEvents, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
 	defer stopAudit()
@@ -703,11 +712,13 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
 	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(kept, activity.PruneJob(database, workspaceSettings)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
+	jobs.Register("run_event_partitions", 24*time.Hour, runEvents.Job())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
 	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(kept, webhooks.PruneJob(database)))
 	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(kept, mcpauth.PruneJob(database)))
 	jobs.Register("oauth_clients_prune", time.Hour, mcpauth.PruneClientsJob(database))
+	jobs.Register("login_states_prune", time.Hour, loginstates.PruneJob(database))
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(kept, claims.PruneJob(database)))
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
@@ -810,6 +821,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			grafanaconn.NewHandler(grafanaService, linkBase),
 			webhooks.NewHandler(webhooksService, logger),
 			secretkeys.NewHandler(keyring, logger),
+			schemacheck.NewHandler(schemacheck.New(database, keyring), logger),
 			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, Links: linkBase, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
@@ -1355,6 +1367,26 @@ func resealStoredSecrets(ctx context.Context, keyring *secretkeys.Keyring, serve
 	return nil
 }
 
+const unreadableListed = 5
+
+func verifyDatasourceSecrets(ctx context.Context, keyring *secretkeys.Keyring, served *workspace.Served) error {
+	for _, w := range served.All() {
+		unreadable, err := keyring.UnreadableDatasourceSecrets(workspace.With(ctx, w))
+		if err != nil {
+			return withheld("secret_keys_failed", err)
+		}
+		if len(unreadable) == 0 {
+			continue
+		}
+		listed := make([]string, 0, unreadableListed)
+		for _, u := range unreadable[:min(len(unreadable), unreadableListed)] {
+			listed = append(listed, u.String())
+		}
+		return described("sealed_secrets_unreadable", fmt.Errorf("workspace %s holds %d datasource secrets that SLASHOBSERVE_SECRET_KEY cannot open, such as %s; start with the key the install was sealed with", w.ID, len(unreadable), strings.Join(listed, ", ")))
+	}
+	return nil
+}
+
 func recordAppliedBeforeExit(ctx context.Context, logger *slog.Logger, recorder *audit.Recorder, applied []db.AppliedMigration, exit error) error {
 	if len(applied) > 0 {
 		prepareAuditPartitions(ctx, recorder, logger)
@@ -1366,6 +1398,12 @@ func recordAppliedBeforeExit(ctx context.Context, logger *slog.Logger, recorder 
 func prepareAuditPartitions(ctx context.Context, recorder *audit.Recorder, logger *slog.Logger) {
 	if err := recorder.PartitionJob()(ctx); err != nil {
 		logger.Warn("audit partitions not prepared", logattrs.Failure("audit_partitions_failed", err)...)
+	}
+}
+
+func prepareRunEventPartitions(ctx context.Context, partitions *runevents.Partitions, logger *slog.Logger) {
+	if err := partitions.Job()(ctx); err != nil {
+		logger.Warn("run event partitions not prepared", logattrs.Failure("run_event_partitions_failed", err)...)
 	}
 }
 

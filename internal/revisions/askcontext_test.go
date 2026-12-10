@@ -255,14 +255,14 @@ func TestARelativeTimeRangeIsResolvedOnceWhenTheRunIsAccepted(t *testing.T) {
 
 	view := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "context": []map[string]any{{"kind": "time_range", "from": "now-6h", "to": "now"}}})
 	row := w.row(view["id"].(string))
-	if !row.ContextFrom.Valid || !row.ContextTo.Valid || row.ContextTo.Time.Sub(row.ContextFrom.Time) != 6*time.Hour {
-		t.Fatalf("the accepted run stores window %v to %v", row.ContextFrom, row.ContextTo)
+	if !row.Input.ContextFrom.Valid || !row.Input.ContextTo.Valid || row.Input.ContextTo.Time.Sub(row.Input.ContextFrom.Time) != 6*time.Hour {
+		t.Fatalf("the accepted run stores window %v to %v", row.Input.ContextFrom, row.Input.ContextTo)
 	}
 	if view["from"] == nil || view["to"] == nil {
 		t.Errorf("the run view shows the resolved window: %v %v", view["from"], view["to"])
 	}
 	held := w.claim(builtin)
-	if held.Request.From == nil || !held.Request.From.Equal(row.ContextFrom.Time) || !held.Request.To.Equal(row.ContextTo.Time) {
+	if held.Request.From == nil || !held.Request.From.Equal(row.Input.ContextFrom.Time) || !held.Request.To.Equal(row.Input.ContextTo.Time) {
 		t.Errorf("the claim reads the stored window %v %v, not a new now", held.Request.From, held.Request.To)
 	}
 }

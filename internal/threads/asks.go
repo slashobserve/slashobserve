@@ -362,10 +362,10 @@ func capRefusal(err error) *RunRefusal {
 	return nil
 }
 
-func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee) (dbsqlc.AgentRequest, error) {
+func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee) (revisions.Run, error) {
 	asked, err := askedIn(r.ctx, q, r.answers, thread, message)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return revisions.Run{}, err
 	}
 	prompt := message.Body
 	if mentioned := agentMentions(message.Body); len(mentioned) == 1 {
@@ -389,7 +389,7 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	case KindObservation:
 		params.ObservationID = thread.Target.ID
 	default:
-		return dbsqlc.AgentRequest{}, fmt.Errorf("start a run on a %s thread", thread.Target.Kind)
+		return revisions.Run{}, fmt.Errorf("start a run on a %s thread", thread.Target.Kind)
 	}
 	return r.asks.queue.EnqueueAssignedInvestigate(r.ctx, q, params)
 }

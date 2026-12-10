@@ -56,7 +56,7 @@ func TestAnInvestigationFilesIntoAnObservationOnlyForAnEditor(t *testing.T) {
 	ed, vic := w.user("Ed", auth.RoleEditor), w.user("Vic", auth.RoleViewer)
 	obs := w.observation(pgtype.UUID{}, ed)
 	fake.open = func(in RunObservationOpen) (pgtype.UUID, error) {
-		switch in.Run.Prompt {
+		switch in.Run.Input.Prompt {
 		case "lost":
 			return pgtype.UUID{}, nil
 		case "refused":
@@ -116,8 +116,9 @@ func TestAnInvestigationFilesIntoAnObservationOnlyForAnEditor(t *testing.T) {
 	if held.Request.ID != lost["id"] {
 		t.Fatalf("claimed %s", held.Request.ID)
 	}
-	if got := w.row(held.Request.ID).Steps; !saysNoObservation(got) {
-		t.Errorf("steps after claim = %s", got)
+	if got := w.row(held.Request.ID); !saysNoObservation(got) {
+		steps, _ := got.Steps()
+		t.Errorf("steps after claim = %+v", steps)
 	}
 }
 

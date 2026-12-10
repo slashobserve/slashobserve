@@ -29,7 +29,7 @@ func TestTheCodeFlowSignsInWithPKCEAndKeepsOnlyHashes(t *testing.T) {
 	if c := l.cookie; c == nil || c.Value != l.state || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 600 || c.Path != "/" || c.Secure {
 		t.Errorf("login cookie = %+v", c)
 	}
-	if got := e.one(`SELECT encode(state_hash, 'hex') FROM oidc_login_states`); got != sha(l.state) {
+	if got := e.one(`SELECT encode(state_hash, 'hex') FROM login_states WHERE kind = 'oidc'`); got != sha(l.state) {
 		t.Errorf("stored state hash %s, want the SHA-256 of the state", got)
 	}
 
@@ -47,7 +47,7 @@ func TestTheCodeFlowSignsInWithPKCEAndKeepsOnlyHashes(t *testing.T) {
 	if got := e.one(`SELECT encode(token_hash, 'hex') FROM sessions`); got != sha(session.Value) {
 		t.Errorf("session stored as %s, want only the SHA-256 of the token", got)
 	}
-	if n := e.one(`SELECT count(*)::text FROM oidc_login_states`); n != "0" {
+	if n := e.one(`SELECT count(*)::text FROM login_states WHERE kind = 'oidc'`); n != "0" {
 		t.Errorf("%s login states left after the callback", n)
 	}
 	if got := e.one(`SELECT m.role || ' ' || m.role_source || ' ' || array_to_string(u.groups, ',') FROM users u JOIN workspace_members m ON m.user_id = u.id`); got != "admin first_user ops" {
@@ -121,7 +121,7 @@ func TestTheCallbackRefusesEveryBrokenSignIn(t *testing.T) {
 			return e.callback(l, code)
 		}},
 		{"unknown state", "state_mismatch", nil, func(l login, code string) *httptest.ResponseRecorder {
-			e.d.Exec(t, `DELETE FROM oidc_login_states`)
+			e.d.Exec(t, `DELETE FROM login_states WHERE kind = 'oidc'`)
 			return e.callback(l, code)
 		}},
 		{"provider refused", "access_denied", nil, func(l login, _ string) *httptest.ResponseRecorder {

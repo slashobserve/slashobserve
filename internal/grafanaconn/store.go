@@ -79,7 +79,10 @@ func (s store) withLastSyncs(ctx context.Context, list []stored) error {
 	}
 	last := make(map[pgtype.UUID]SyncSummary, len(rows))
 	for _, row := range rows {
-		last[row.ConnectionID] = summaryOf(row)
+		last[row.ConnectionID] = summaryOf(dbsqlc.GrafanaSync{
+			ID: row.ID, State: row.State, Total: row.Total, Done: row.Done, Failed: row.Failed, Skipped: row.Skipped,
+			Error: row.Error, StartedAt: row.StartedAt, FinishedAt: row.FinishedAt,
+		})
 	}
 	for i := range list {
 		if summary, ok := last[list[i].id]; ok {

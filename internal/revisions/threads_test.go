@@ -19,7 +19,7 @@ type threadsFake struct {
 	ended []string
 }
 
-func (f *threadsFake) RunEnded(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest) error {
+func (f *threadsFake) RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ended = append(f.ended, run.ID.String())
@@ -65,7 +65,7 @@ func TestAThreadReplyIsRetriedUntilItPostsAndAbandonedAfterADay(t *testing.T) {
 	w := newWorld(t, WithThreads(threads), WithMetrics(metrics))
 	ada, vic := w.user("Ada", auth.RoleCommenter), w.user("Vic", auth.RoleViewer)
 	dash := w.dashboard("Checkout", pgtype.UUID{})
-	submit := func(by auth.Principal) (dbsqlc.AgentRequest, error) {
+	submit := func(by auth.Principal) (Run, error) {
 		return w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, ThreadMessageID: w.threadMessage(dash, by), Prompt: "Add a panel", BaseVersion: 1, By: by, Trigger: "mention", ThreadContext: "earlier messages"})
 	}
 	if _, err := submit(vic); !errors.Is(err, ErrForbidden) {
@@ -138,7 +138,7 @@ func TestARunAssignedToAServiceAccountGoesOnlyToItAndExpiresUnclaimed(t *testing
 	if err := db.QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, workspace_id) VALUES ('idle', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&idle); err != nil {
 		t.Fatal(err)
 	}
-	assigned := func() dbsqlc.AgentRequest {
+	assigned := func() Run {
 		row, err := w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, Prompt: "Add a panel", BaseVersion: 1, By: ada, Assignee: Assignee{Kind: AssignServiceAccount, ID: account}})
 		if err != nil {
 			t.Fatal(err)

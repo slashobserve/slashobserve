@@ -219,6 +219,7 @@ var exceptions = map[string]missing{
 	"POST /webhooks/{id}/test":                                        {mcp: webhooksAdminOnly},
 	"POST /workspace/secret-key/rotate":                               {mcp: rotationAdminOnly},
 	"POST /workspaces":                                                {mcp: installAdminsOnly},
+	"GET /workspace/schema-check":                                     {mcp: notBuilt},
 	"GET /workspace/settings":                                         {mcp: settingsAdminOnly},
 	"GET /workspaces":                                                 {mcp: installAdminsOnly},
 	"GET /workspaces/{id}/members":                                    {mcp: installAdminsOnly},

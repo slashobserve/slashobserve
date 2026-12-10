@@ -160,11 +160,11 @@ func (draftBodyTooLargeError) Error() string {
 func (draftBodyTooLargeError) Unwrap() error { return ErrDraftTooLarge }
 
 type Threads interface {
-	RunEnded(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest) error
+	RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) error
 }
 
 type RunObservationOpen struct {
-	Run           dbsqlc.AgentRequest
+	Run           Run
 	By            auth.Principal
 	ObservationID pgtype.UUID
 	Strict        bool

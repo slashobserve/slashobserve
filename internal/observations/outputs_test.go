@@ -242,12 +242,12 @@ func TestPinningMarksTheObservationOnADashboardOnce(t *testing.T) {
 	wantError(t, w.api.do(t, "ed", http.MethodPost, path, `{"dashboard_id":"nope"}`), 400, "invalid_request", "dashboard_id must be a UUID")
 	wantError(t, w.api.do(t, "ed", http.MethodPost, path, `{`), 400, "invalid_request", "")
 	wantError(t, w.api.do(t, "ed", http.MethodPost, "/api/v1/observations/x/pin", `{}`), 400, "invalid_request", "")
-	w.db.Exec(t, `ALTER TABLE observation_pins RENAME TO observation_pins_gone`)
+	w.db.Exec(t, `ALTER TABLE observation_links RENAME TO observation_links_gone`)
 	wantError(t, w.api.do(t, "ed", http.MethodPost, path, `{"dashboard_id":"`+other.String()+`"}`), 500, "internal", "internal error")
 	if n := w.count(t, `SELECT count(*) FROM annotations WHERE dashboard_id = $1`, other); n != 0 {
 		t.Errorf("a pin that failed to record kept its annotation: %d", n)
 	}
-	w.db.Exec(t, `ALTER TABLE observation_pins_gone RENAME TO observation_pins`)
+	w.db.Exec(t, `ALTER TABLE observation_links_gone RENAME TO observation_links`)
 	w.db.Exec(t, `ALTER TABLE annotations RENAME TO annotations_gone`)
 	w.db.Exec(t, `UPDATE agent_requests SET state = 'failed', status = 'failed' WHERE id = $1`, run)
 	admin := w.user(t, "root", auth.RoleAdmin)

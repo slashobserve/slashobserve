@@ -12,7 +12,7 @@ import (
 )
 
 const deleteProvisionError = `-- name: DeleteProvisionError :exec
-DELETE FROM provision_errors WHERE path = $1
+DELETE FROM provisioned_files WHERE path = $1 AND kind = 'error'
 `
 
 func (q *Queries) DeleteProvisionError(ctx context.Context, path string) error {
@@ -21,26 +21,28 @@ func (q *Queries) DeleteProvisionError(ctx context.Context, path string) error {
 }
 
 const listProvisionErrors = `-- name: ListProvisionErrors :many
-SELECT path, message, seen_at, workspace_id
-FROM provision_errors
+SELECT path, last_error AS message, updated_at AS seen_at
+FROM provisioned_files
+WHERE kind = 'error'
 ORDER BY path COLLATE "C"
 `
 
-func (q *Queries) ListProvisionErrors(ctx context.Context) ([]ProvisionError, error) {
+type ListProvisionErrorsRow struct {
+	Path    string
+	Message string
+	SeenAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProvisionErrors(ctx context.Context) ([]ListProvisionErrorsRow, error) {
 	rows, err := q.db.Query(ctx, listProvisionErrors)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ProvisionError
+	var items []ListProvisionErrorsRow
 	for rows.Next() {
-		var i ProvisionError
-		if err := rows.Scan(
-			&i.Path,
-			&i.Message,
-			&i.SeenAt,
-			&i.WorkspaceID,
-		); err != nil {
+		var i ListProvisionErrorsRow
+		if err := rows.Scan(&i.Path, &i.Message, &i.SeenAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -52,20 +54,30 @@ func (q *Queries) ListProvisionErrors(ctx context.Context) ([]ProvisionError, er
 }
 
 const listProvisionedDashboards = `-- name: ListProvisionedDashboards :many
-SELECT path, dashboard_id, content_sha256, folder_title, last_error, updated_at, workspace_id
-FROM provisioned_dashboards
+SELECT path, dashboard_id, coalesce(content_sha256, '')::text AS content_sha256, coalesce(folder_title, '')::text AS folder_title, last_error, updated_at
+FROM provisioned_files
+WHERE kind = 'provisioned'
 ORDER BY path COLLATE "C"
 `
 
-func (q *Queries) ListProvisionedDashboards(ctx context.Context) ([]ProvisionedDashboard, error) {
+type ListProvisionedDashboardsRow struct {
+	Path          string
+	DashboardID   pgtype.UUID
+	ContentSha256 string
+	FolderTitle   string
+	LastError     string
+	UpdatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListProvisionedDashboards(ctx context.Context) ([]ListProvisionedDashboardsRow, error) {
 	rows, err := q.db.Query(ctx, listProvisionedDashboards)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ProvisionedDashboard
+	var items []ListProvisionedDashboardsRow
 	for rows.Next() {
-		var i ProvisionedDashboard
+		var i ListProvisionedDashboardsRow
 		if err := rows.Scan(
 			&i.Path,
 			&i.DashboardID,
@@ -73,7 +85,6 @@ func (q *Queries) ListProvisionedDashboards(ctx context.Context) ([]ProvisionedD
 			&i.FolderTitle,
 			&i.LastError,
 			&i.UpdatedAt,
-			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -86,7 +97,7 @@ func (q *Queries) ListProvisionedDashboards(ctx context.Context) ([]ProvisionedD
 }
 
 const setProvisionedDashboardError = `-- name: SetProvisionedDashboardError :exec
-UPDATE provisioned_dashboards SET last_error = $1 WHERE path = $2
+UPDATE provisioned_files SET last_error = $1 WHERE path = $2 AND kind = 'provisioned'
 `
 
 type SetProvisionedDashboardErrorParams struct {
@@ -100,9 +111,9 @@ func (q *Queries) SetProvisionedDashboardError(ctx context.Context, arg SetProvi
 }
 
 const upsertProvisionError = `-- name: UpsertProvisionError :exec
-INSERT INTO provision_errors (path, message, seen_at)
-VALUES ($1, $2, now())
-ON CONFLICT (workspace_id, path) DO UPDATE SET message = EXCLUDED.message, seen_at = EXCLUDED.seen_at
+INSERT INTO provisioned_files (path, kind, last_error, updated_at)
+VALUES ($1, 'error', $2, now())
+ON CONFLICT (workspace_id, path, kind) DO UPDATE SET last_error = EXCLUDED.last_error, updated_at = EXCLUDED.updated_at
 `
 
 type UpsertProvisionErrorParams struct {
@@ -116,9 +127,9 @@ func (q *Queries) UpsertProvisionError(ctx context.Context, arg UpsertProvisionE
 }
 
 const upsertProvisionedDashboard = `-- name: UpsertProvisionedDashboard :exec
-INSERT INTO provisioned_dashboards (path, dashboard_id, content_sha256, folder_title)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (workspace_id, path) DO UPDATE SET
+INSERT INTO provisioned_files (path, kind, dashboard_id, content_sha256, folder_title)
+VALUES ($1, 'provisioned', $2, $3, $4)
+ON CONFLICT (workspace_id, path, kind) DO UPDATE SET
   dashboard_id = EXCLUDED.dashboard_id,
   content_sha256 = EXCLUDED.content_sha256,
   folder_title = EXCLUDED.folder_title,
@@ -129,8 +140,8 @@ ON CONFLICT (workspace_id, path) DO UPDATE SET
 type UpsertProvisionedDashboardParams struct {
 	Path          string
 	DashboardID   pgtype.UUID
-	ContentSha256 string
-	FolderTitle   string
+	ContentSha256 pgtype.Text
+	FolderTitle   pgtype.Text
 }
 
 func (q *Queries) UpsertProvisionedDashboard(ctx context.Context, arg UpsertProvisionedDashboardParams) error {

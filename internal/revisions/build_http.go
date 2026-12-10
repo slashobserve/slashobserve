@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -173,7 +172,7 @@ func (h *ObserveHandler) failBuild(c *gin.Context, action string, err error, idA
 	h.service.fail(c, action, err, idAttrs...)
 }
 
-func isRequester(row dbsqlc.AgentRequest, by auth.Principal) bool {
+func isRequester(row Run, by auth.Principal) bool {
 	return sameActor(requesterOf(row), by)
 }
 
@@ -263,7 +262,7 @@ func decodeOptionalBody(c *gin.Context, dst any, limit int64) bool {
 	return httpapi.DecodeBody(c, dst, limit)
 }
 
-func (h *ObserveHandler) replyRequest(c *gin.Context, status int, row dbsqlc.AgentRequest, readOnly bool) {
+func (h *ObserveHandler) replyRequest(c *gin.Context, status int, row Run, readOnly bool) {
 	view, err := h.runs.render(c.Request.Context(), row, httpapi.Caller(c), readOnly)
 	if err != nil {
 		h.service.fail(c, "render agent request", err, slog.String("agent_request_id", row.ID.String()))

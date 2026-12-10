@@ -3,6 +3,13 @@
 `revisions` holds agent requests (runs): enqueue, claim, lease, settle, cancel, retry and continue.
 It takes builds through its `Builds` interface (`buildStore` in `internal/app/app.go`) and findings, observations and threads through interfaces (`Threads`) and `ObserveOptions` funcs.
 
+## One type for a run
+
+- Every caller holds a `Run`, never a `dbsqlc.AgentRequest`: `RunOf` and `RunResult` are the one mapping from a stored row, and a package outside `revisions` that runs a query itself wraps the result there.
+- What a requester sent is `Run.Input` (`Input` has one field per `runs.input` key, reads as the backfills wrote it, refuses an unknown key and checks every limit in `Validate`); never read the stored JSON elsewhere.
+- A run's steps are read through `Run.Events` (`kind`, `tool`, `status`, `data`, `at`) or `Run.Steps`, which decodes on the call and returns the error, so a list of rows decodes nothing it does not show.
+- `placement` sits below `revisions`, so `placement.InheritRestricted` takes a `RunSource` and `revisions.InheritRestricted` is what callers use.
+
 ## State and claims
 
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.

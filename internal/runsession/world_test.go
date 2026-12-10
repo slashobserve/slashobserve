@@ -255,7 +255,7 @@ func (w *world) claim() revisions.Request {
 	return c.Request
 }
 
-func (w *world) row(req revisions.Request) dbsqlc.AgentRequest {
+func (w *world) row(req revisions.Request) revisions.Run {
 	w.t.Helper()
 	row, err := w.runs.GetByID(w.t.Context(), w.id(req))
 	if err != nil {
@@ -275,8 +275,8 @@ func (w *world) id(req revisions.Request) pgtype.UUID {
 
 func (w *world) steps(req revisions.Request) []revisions.Step {
 	w.t.Helper()
-	var steps []revisions.Step
-	if err := json.Unmarshal(w.row(req).Steps, &steps); err != nil {
+	steps, err := w.row(req).Steps()
+	if err != nil {
 		w.t.Fatal(err)
 	}
 	return steps

@@ -39,44 +39,44 @@ func rerunOf(ctx context.Context) pgtype.UUID {
 	return root
 }
 
-func RerunRoot(row dbsqlc.AgentRequest) pgtype.UUID {
+func RerunRoot(row Run) pgtype.UUID {
 	if row.RerunOf.Valid {
 		return row.RerunOf
 	}
 	return row.ID
 }
 
-func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, p RerunParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, p RerunParams) (Run, error) {
 	row, err := s.requesterRow(ctx, id, by)
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	states, err := s.buildStates(ctx, []pgtype.UUID{row.ID})
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	build := states[row.ID]
 	if !slices.Contains(allowedActions(factsOf(row, build, by, false, true)), ActionRerun) {
-		return dbsqlc.AgentRequest{}, s.refusal(ctx, row, build, by, ActionRerun, "")
+		return Run{}, s.refusal(ctx, row, build, by, ActionRerun, "")
 	}
 	again, err := rerunRow(row, by, p, time.Now())
 	if err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	if again, err = s.rerunChoice(ctx, again, p); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	assignee := assigneeOf(row)
 	if assignee.builtin() && !s.Available() {
-		return dbsqlc.AgentRequest{}, ErrUnavailable
+		return Run{}, ErrUnavailable
 	}
 	if err := checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
-		return dbsqlc.AgentRequest{}, err
+		return Run{}, err
 	}
 	return s.resubmit(ctx, again, by, assignee, pgtype.UUID{}, continuation{})
 }
 
-func (s *Service) rerunChoice(ctx context.Context, again dbsqlc.AgentRequest, p RerunParams) (dbsqlc.AgentRequest, error) {
+func (s *Service) rerunChoice(ctx context.Context, again Run, p RerunParams) (Run, error) {
 	model := p.Model
 	if model == nil && p.Effort != nil && again.Model.Valid && s.Available() {
 		models, err := s.catalogue.For(ctx)
@@ -99,7 +99,7 @@ func (s *Service) rerunChoice(ctx context.Context, again dbsqlc.AgentRequest, p 
 	return again, nil
 }
 
-func rerunRow(row dbsqlc.AgentRequest, by auth.Principal, p RerunParams, now time.Time) (dbsqlc.AgentRequest, error) {
+func rerunRow(row Run, by auth.Principal, p RerunParams, now time.Time) (Run, error) {
 	if p.changesNothing() {
 		return row, refused("a re-run takes a new from and to, as_of, time_zone, model or effort")
 	}
@@ -132,15 +132,15 @@ func rerunRow(row dbsqlc.AgentRequest, by auth.Principal, p RerunParams, now tim
 		scope.From, scope.To = *from, *to
 	}
 	again := row
-	again.ContextFrom, again.ContextTo = timestamptz(start), timestamptz(end)
-	again.AsOf = timestamptz(asOf)
-	again.TimeZone = pgtype.Text{String: scope.TimeZone, Valid: scope.TimeZone != ""}
-	again.Scope = encodeScope(scope)
+	again.Input.ContextFrom, again.Input.ContextTo = timestamptz(start), timestamptz(end)
+	again.Input.AsOf = timestamptz(asOf)
+	again.Input.TimeZone = pgtype.Text{String: scope.TimeZone, Valid: scope.TimeZone != ""}
+	again.Input.Scope = encodeScope(scope)
 	again.RerunOf = RerunRoot(row)
 	return again, nil
 }
 
-func rerunAsOf(row dbsqlc.AgentRequest, by auth.Principal, p RerunParams, now time.Time) (*time.Time, error) {
+func rerunAsOf(row Run, by auth.Principal, p RerunParams, now time.Time) (*time.Time, error) {
 	switch {
 	case p.ClearAsOf:
 		return nil, nil
@@ -157,15 +157,15 @@ func rerunAsOf(row dbsqlc.AgentRequest, by auth.Principal, p RerunParams, now ti
 	if err := keepAsOf(row, by); err != nil {
 		return nil, err
 	}
-	return optionalTime(row.AsOf), nil
+	return optionalTime(row.Input.AsOf), nil
 }
 
-func windowOf(row dbsqlc.AgentRequest, scope Scope) (from, to *string) {
+func windowOf(row Run, scope Scope) (from, to *string) {
 	switch {
 	case scope.From != "" && scope.To != "":
 		return &scope.From, &scope.To
-	case row.ContextFrom.Valid && row.ContextTo.Valid:
-		start, end := strconv.FormatInt(row.ContextFrom.Time.UnixMilli(), 10), strconv.FormatInt(row.ContextTo.Time.UnixMilli(), 10)
+	case row.Input.ContextFrom.Valid && row.Input.ContextTo.Valid:
+		start, end := strconv.FormatInt(row.Input.ContextFrom.Time.UnixMilli(), 10), strconv.FormatInt(row.Input.ContextTo.Time.UnixMilli(), 10)
 		return &start, &end
 	}
 	return nil, nil
@@ -187,7 +187,7 @@ type runVersionJSON struct {
 	CreatedAt string  `json:"created_at"`
 }
 
-func (s *Service) runVersions(ctx context.Context, row dbsqlc.AgentRequest) ([]runVersionJSON, error) {
+func (s *Service) runVersions(ctx context.Context, row Run) ([]runVersionJSON, error) {
 	if !row.ChatID.Valid {
 		return []runVersionJSON{}, nil
 	}

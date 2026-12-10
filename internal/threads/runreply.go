@@ -29,7 +29,7 @@ const (
 	maxReplyHeadingRunes = 200
 )
 
-func replyForRun(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest, askedIn pgtype.UUID) error {
+func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, askedIn pgtype.UUID) error {
 	thread, err := q.GetThreadOfMessage(ctx, askedIn)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -78,7 +78,7 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest
 	return emitter{scope: sc, thread: thread, actor: author}.replied(ctx, q, message, nil)
 }
 
-func replyAuthor(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest) (actor.Actor, error) {
+func replyAuthor(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (actor.Actor, error) {
 	if revisions.AssigneeKind(run.AssignedKind) == revisions.AssignBuiltin {
 		return revisions.AssigneeActor(run, ""), nil
 	}
@@ -110,7 +110,7 @@ func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) 
 	return sc, folder, true, nil
 }
 
-func placedReplyBody(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest, folder pgtype.UUID) (string, error) {
+func placedReplyBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, folder pgtype.UUID) (string, error) {
 	err := guard.Answer(ctx, q, run.ID, folder)
 	if errors.Is(err, folders.ErrRestrictedAnswer) {
 		return replyRestricted, nil
@@ -121,7 +121,7 @@ func placedReplyBody(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentReq
 	return replyBody(ctx, q, run)
 }
 
-func replyBody(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest) (string, error) {
+func replyBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (string, error) {
 	switch revisions.State(run.State) {
 	case revisions.StateSucceeded:
 		return succeededBody(ctx, q, run)
@@ -131,7 +131,7 @@ func replyBody(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest) 
 	return failedBody(run), nil
 }
 
-func succeededBody(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentRequest) (string, error) {
+func succeededBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (string, error) {
 	switch {
 	case run.ResultVersion.Valid:
 		return fmt.Sprintf("Saved version %d of this dashboard.", run.ResultVersion.Int32), nil
@@ -157,7 +157,7 @@ func succeededBody(ctx context.Context, q *dbsqlc.Queries, run dbsqlc.AgentReque
 	return replyFinished, nil
 }
 
-func failedBody(run dbsqlc.AgentRequest) string {
+func failedBody(run revisions.Run) string {
 	switch revisions.FailureCode(run.FailureCode.String) {
 	case revisions.FailureAgentUnavailable:
 		return replyUnclaimed

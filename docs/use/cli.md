@@ -310,9 +310,13 @@ version     ok      CLI 0.2.0, server 0.2.0
 datasource  ok      prom (prometheus)
 datasource  fail    logs (loki): The datasource is not answering (The server could not connect to the datasource's address)
 model       ok      anthropic claude-haiku-5-5, effort low
+schema      ok      every row is in its final table and every stored secret opens
 ```
 
 `doctor` exits 1 when any check fails and 0 otherwise, since a warning never fails it.
+The `schema` check needs an Admin key and is skipped for any other role.
+It fails when a row of the upgrade is missing from its final table or the server's `SLASHOBSERVE_SECRET_KEY` cannot open a datasource secret, and the detail says which.
+Rows the upgrade left out on purpose, such as chats of a service account that no longer exists and runs it copied as failed with `interrupted_by_upgrade`, are counted in the detail after `left out on purpose` and never fail the check.
 The `server` check fails with `this instance is stopping` when `/readyz` says the instance is shutting down; `doctor` does not wait for it, so run it again once the instance has restarted.
 It takes no flags.
 `--json` prints `{"ok": <bool>, "checks": [{"check", "status", "detail"}]}` instead of the table.
@@ -2644,7 +2648,7 @@ These commands need more.
 | Role | Commands |
 | --- | --- |
 | Editor | `investigate`, `folders create`, `health repair`, `annotate` without `--dashboard` |
-| Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run`, `workspace rotate-secret-key` |
+| Admin | `audit`, `webhooks`, `people`, `teams`, `grafana`, `health run`, `workspace rotate-secret-key`, the `schema` row of `doctor` |
 | Admin | `datasources get`, `add`, `edit`, `test` and `remove` |
 | Admin | `models providers` |
 | Admin | `requests list --scope all`, `chats list --scope all`, `folders permissions admins-only` |
