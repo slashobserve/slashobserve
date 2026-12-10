@@ -209,14 +209,19 @@ func TestTheDatasourceBackfillStopsOnAGeneratedGrafanaUidAlreadyTaken(t *testing
 	}
 }
 
-func TestTheOldDatasourceQueriesSeeOnlyQueryDatasources(t *testing.T) {
+func TestTheOldDatasourceQueriesStayTheSameAfterTheBackfill(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	datasourceOf(t, raw, "prom", "query", "prometheus")
-	datasourceOf(t, raw, "graf", "import", "grafana")
-	datasourceOf(t, raw, "code", "tools", "mcp")
-	ctx := workspace.With(t.Context(), workspace.Default())
 	raw.Exec(t, `UPDATE datasources SET config = '{"address": "http://prom.test"}' WHERE uid = 'prom'`)
+	raw.Exec(t, `INSERT INTO mcp_sources (workspace_id, uid, name, url, audience) VALUES ($1, 'code', 'Code', 'https://tools.test/mcp', 'admins')`, workspace.DefaultID)
+	raw.Exec(t, `INSERT INTO grafana_connections (workspace_id, name, url, token_ciphertext) VALUES ($1, 'Graf', 'https://grafana.test', '\x01')`, workspace.DefaultID)
+	raw.Exec(t, datasourceBackfillUp(t))
+	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM datasources`); got != 3 {
+		t.Fatalf("%d datasources after the backfill, want 3", got)
+	}
+	grafana := rawScalar[string](t, raw, `SELECT uid FROM datasources WHERE type = 'grafana'`)
+	ctx := workspace.With(t.Context(), workspace.Default())
 	q := raw.Queries()
 
 	rows, err := q.ListDatasources(ctx)
@@ -226,7 +231,7 @@ func TestTheOldDatasourceQueriesSeeOnlyQueryDatasources(t *testing.T) {
 	if n, err := q.CountDatasources(ctx); err != nil || n != 1 {
 		t.Errorf("CountDatasources = %d, %v, want 1", n, err)
 	}
-	for _, uid := range []string{"graf", "code"} {
+	for _, uid := range []string{"code", grafana} {
 		if _, err := q.GetDatasource(ctx, uid); err == nil {
 			t.Errorf("GetDatasource(%s) found a row that is not a query datasource", uid)
 		}
@@ -237,8 +242,8 @@ func TestTheOldDatasourceQueriesSeeOnlyQueryDatasources(t *testing.T) {
 	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM datasources`); got != 3 {
 		t.Errorf("%d datasources remain, want 3", got)
 	}
-	if audiences, err := q.AdminsOnlyDatasourceUIDs(ctx); err != nil || len(audiences) != 0 {
-		t.Errorf("AdminsOnlyDatasourceUIDs = %v, %v", audiences, err)
+	if uids, err := q.AdminsOnlyDatasourceUIDs(ctx); err != nil || len(uids) != 0 {
+		t.Errorf("AdminsOnlyDatasourceUIDs = %v, %v, want none although the copied rows are for Admins", uids, err)
 	}
 	users, err := q.ListOutboundUsers(ctx)
 	if err != nil {
@@ -246,7 +251,7 @@ func TestTheOldDatasourceQueriesSeeOnlyQueryDatasources(t *testing.T) {
 	}
 	for _, u := range users {
 		if u.Kind == "datasource" && u.Name != "prom" {
-			t.Errorf("the outbound users list a %s datasource", u.Name)
+			t.Errorf("the outbound users list the %s datasource", u.Name)
 		}
 	}
 }
