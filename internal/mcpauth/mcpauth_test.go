@@ -161,7 +161,7 @@ func TestAuthorizeAnswersAPageUntilTheClientAndItsRedirectAreKnown(t *testing.T)
 				t.Errorf("authorize %v = %d %v", q, rec.Code, rec.Header())
 			}
 		}
-		stored := e.scalar(`SELECT string_agg(redirect_uri, ' ' ORDER BY redirect_uri) FROM oauth_requests`)
+		stored := e.scalar(`SELECT string_agg(redirect_uri, ' ' ORDER BY redirect_uri) FROM login_states WHERE kind = 'oauth'`)
 		if stored != callback+" http://127.0.0.1:9999/callback" {
 			t.Errorf("stored redirects = %s", stored)
 		}
@@ -207,10 +207,10 @@ func TestAuthorizeSendsParameterErrorsBackToTheClient(t *testing.T) {
 			}
 		})
 	}
-	if n := e.scalar(`SELECT count(*)::text FROM oauth_requests WHERE state IS NULL`); n != "1" {
+	if n := e.scalar(`SELECT count(*)::text FROM login_states WHERE kind = 'oauth' AND data->>'state' IS NULL`); n != "1" {
 		t.Errorf("requests without state = %s", n)
 	}
-	if n := e.scalar(`SELECT count(*)::text FROM oauth_requests`); n != "1" {
+	if n := e.scalar(`SELECT count(*)::text FROM login_states WHERE kind = 'oauth'`); n != "1" {
 		t.Errorf("refused requests were stored: %s", n)
 	}
 }
@@ -230,7 +230,7 @@ func TestAConnectionRunsFromRegistrationToAnAuthenticatedAccessToken(t *testing.
 	if authorized.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("authorize headers = %v", authorized.Header())
 	}
-	stored := e.scalar(`SELECT encode(browser_hash, 'hex') || ' ' || state || ' ' || code_challenge || ' ' || resource FROM oauth_requests WHERE id = $1`, id)
+	stored := e.scalar(`SELECT encode(browser_hash, 'hex') || ' ' || (data->>'state') || ' ' || code_challenge || ' ' || (data->>'resource') FROM login_states WHERE id = $1`, id)
 	if want := fmt.Sprintf("%x %s %s %s", sha(cookie.Value), state, challengeOf(verifier), resourceURL); stored != want {
 		t.Errorf("stored request = %s, want %s", stored, want)
 	}
@@ -257,7 +257,7 @@ func TestAConnectionRunsFromRegistrationToAnAuthenticatedAccessToken(t *testing.
 	if !strings.HasPrefix(approved.RedirectTo, callback+"?") || !strings.HasPrefix(code, "soc_") || back.Get("state") != state || back.Get("iss") != publicURL || len(back) != 3 {
 		t.Fatalf("approve redirect = %s", approved.RedirectTo)
 	}
-	if n := e.scalar(`SELECT count(*)::text FROM oauth_requests WHERE id = $1`, id); n != "0" {
+	if n := e.scalar(`SELECT count(*)::text FROM login_states WHERE id = $1`, id); n != "0" {
 		t.Errorf("an approved request stayed pending")
 	}
 	if rec := e.api("Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie); rec.Code != http.StatusNotFound {
@@ -342,7 +342,7 @@ func TestConsentRoutesAnswerAnotherBrowser403AndNeitherShowNorConsumeTheRequest(
 		})
 	}
 	wantBody(t, e.api("Ana", http.MethodGet, "/oauth/requests/not-a-uuid", "", cookie), http.StatusNotFound, `{"error":"connection request not found","code":"not_found"}`)
-	if n := e.scalar(`SELECT count(*)::text FROM oauth_requests WHERE id = $1`, id); n != "1" {
+	if n := e.scalar(`SELECT count(*)::text FROM login_states WHERE id = $1`, id); n != "1" {
 		t.Fatalf("a refused browser consumed the request")
 	}
 	if e.approve("Ana", id, cookie) == "" {
@@ -372,7 +372,7 @@ func TestDenyingSendsAccessDeniedBackAndConsumesTheRequest(t *testing.T) {
 	if rec := e.api("Ana", http.MethodPost, "/oauth/requests/"+id+"/deny", "", cookie); rec.Code != http.StatusNotFound {
 		t.Errorf("denying twice = %d", rec.Code)
 	}
-	if n := e.scalar(`SELECT (SELECT count(*) FROM oauth_requests) + (SELECT count(*) FROM oauth_codes)`); n != "0" {
+	if n := e.scalar(`SELECT (SELECT count(*) FROM login_states) + (SELECT count(*) FROM oauth_codes)`); n != "0" {
 		t.Errorf("a denied request left rows: %s", n)
 	}
 	q := authorizeQuery(client)
@@ -761,7 +761,7 @@ func TestApprovingA21stClientAnswers409AndKeepsTheRequest(t *testing.T) {
 	id, cookie := e.pending(e.register("Twenty-first", callback))
 	wantBody(t, e.api("Ana", http.MethodPost, "/oauth/requests/"+id+"/approve", "", cookie), http.StatusConflict,
 		`{"error":"You have 20 connected agents. Disconnect one in Settings, then try again.","code":"too_many_grants"}`)
-	if n := e.scalar(`SELECT count(*)::text FROM oauth_requests WHERE id = $1`, id); n != "1" {
+	if n := e.scalar(`SELECT count(*)::text FROM login_states WHERE id = $1`, id); n != "1" {
 		t.Error("a refused approval consumed the request")
 	}
 
@@ -822,8 +822,6 @@ func TestPruneJobRemovesOnlyStaleRows(t *testing.T) {
 	e.d.Exec(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at, created_at, revoked_at, revoked_reason) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, now() + interval '1 day', now() - interval '40 days', now() - interval '31 days', 'person')`, live.clientID, ana.ID, resourceURL)
 	e.d.Exec(t, `INSERT INTO oauth_codes (workspace_id, code_hash, client_id, user_id, redirect_uri, code_challenge, resource, expires_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, now() - interval '11 minutes')`,
 		sha("old code"), live.clientID, ana.ID, callback, challengeOf(verifier), resourceURL)
-	e.d.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash) VALUES ($1, $2, $3, $4, now() - interval '1 second', $5)`,
-		live.clientID, callback, challengeOf(verifier), resourceURL, sha("browser"))
 	e.d.Exec(t, `UPDATE oauth_tokens SET expires_at = now() - interval '1 second' WHERE kind = 'access'`)
 	if err := PruneJob(e.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
@@ -831,7 +829,7 @@ func TestPruneJobRemovesOnlyStaleRows(t *testing.T) {
 	if err := PruneClientsJob(e.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	got := e.scalar(`SELECT concat_ws(' ', (SELECT count(*) FROM oauth_clients), (SELECT count(*) FROM oauth_grants), (SELECT count(*) FROM oauth_codes), (SELECT count(*) FROM oauth_tokens), (SELECT count(*) FROM oauth_requests))`)
+	got := e.scalar(`SELECT concat_ws(' ', (SELECT count(*) FROM oauth_clients), (SELECT count(*) FROM oauth_grants), (SELECT count(*) FROM oauth_codes), (SELECT count(*) FROM oauth_tokens), (SELECT count(*) FROM login_states WHERE kind = 'oauth'))`)
 	if got != "1 1 1 1 1" {
 		t.Errorf("clients grants codes tokens requests = %s", got)
 	}
@@ -901,7 +899,7 @@ func TestAFailingDatabaseAnswersServerErrorsAndLogsNoSecrets(t *testing.T) {
 	e.person("Root", auth.RoleAdmin)
 	c := e.connect("Ana")
 	id, cookie := e.pending(c.clientID)
-	e.d.Exec(t, `ALTER TABLE oauth_requests RENAME TO broken_requests`)
+	e.d.Exec(t, `ALTER TABLE login_states RENAME TO broken_states`)
 	rec := e.authorize(authorizeQuery(c.clientID), cookie)
 	if back := redirected(t, rec.Header().Get("Location")); rec.Code != http.StatusFound || back.Get("error") != "server_error" || back.Get("state") != state {
 		t.Errorf("authorize = %d %v", rec.Code, rec.Header())

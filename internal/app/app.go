@@ -63,6 +63,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/llm/listing"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/loginstates"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/modelproviders"
@@ -708,6 +709,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(kept, webhooks.PruneJob(database)))
 	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(kept, mcpauth.PruneJob(database)))
 	jobs.Register("oauth_clients_prune", time.Hour, mcpauth.PruneClientsJob(database))
+	jobs.Register("login_states_prune", time.Hour, loginstates.PruneJob(database))
 	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(kept, claims.PruneJob(database)))
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))

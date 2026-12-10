@@ -120,6 +120,7 @@ The server registers these jobs:
 | `webhook_deliveries_prune` | 1 hour | Deletes [webhook](../use/webhooks.md#attempts) attempts older than 7 days. |
 | `oauth_prune` | 1 hour | Deletes expired OAuth data. |
 | `oauth_clients_prune` | 1 hour | Deletes OAuth clients that no workspace uses. |
+| `login_states_prune` | 1 hour | Deletes expired sign-in handshakes. |
 | `run_tokens_prune` | 1 hour | Deletes expired run tokens. |
 | `agent_workers_prune` | 1 hour | Deletes stale agent worker records. |
 | `agent_requests_sweep` | 1 minute | Settles stuck agent requests. |
@@ -135,8 +136,13 @@ The `scheduler_heartbeat` job works as follows:
 
 The `oauth_prune` job works as follows:
 
-- It deletes expired OAuth codes, tokens and sign-in requests.
+- It deletes expired OAuth codes and tokens.
 - It deletes grants that expired or were revoked more than 30 days ago.
+
+The `login_states_prune` job works as follows:
+
+- It deletes every expired browser sign-in, MCP connection request and CLI sign-in, in one statement for the whole install.
+- A new sign-in counts only the live ones against its limit, so an expired one never blocks it.
 
 The `oauth_clients_prune` job works as follows:
 

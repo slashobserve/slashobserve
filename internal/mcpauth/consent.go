@@ -205,8 +205,8 @@ func (s *Server) approveRequest(c *gin.Context) {
 			return err
 		}
 		values := url.Values{"code": {code}, "iss": {s.issuer}}
-		if req.State.Valid {
-			values.Set("state", req.State.String)
+		if req.State != "" {
+			values.Set("state", req.State)
 		}
 		redirectTo = appendQuery(req.RedirectUri, values)
 		return nil
@@ -257,8 +257,8 @@ func (s *Server) denyRequest(c *gin.Context) {
 		return
 	}
 	values := url.Values{"error": {"access_denied"}, "iss": {s.issuer}}
-	if req.State.Valid {
-		values.Set("state", req.State.String)
+	if req.State != "" {
+		values.Set("state", req.State)
 	}
 	c.JSON(http.StatusOK, redirectJSON{RedirectTo: appendQuery(req.RedirectUri, values)})
 }

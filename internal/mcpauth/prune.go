@@ -24,9 +24,6 @@ func PruneJob(database *db.DB) func(context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := q.DeleteExpiredOAuthRequests(ctx); err != nil {
-			return err
-		}
 		slog.InfoContext(ctx, "oauth prune finished",
 			slog.Int64("codes", codes), slog.Int64("tokens", tokens), slog.Int64("grants", grants))
 		return nil

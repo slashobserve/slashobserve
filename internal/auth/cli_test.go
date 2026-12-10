@@ -314,6 +314,29 @@ func TestACLISignInGivesAPersonTokenThatReachesOnlyTheInstallAdminFloors(t *test
 	}
 }
 
+func TestACLISignInApprovedBeforeTheMoveStillExchanges(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.signIn("root@example.com")
+	c := newCLIClient(t)
+	code, codeHash, err := opaquetoken.New(cliCodePrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Exec(t, `INSERT INTO login_states (kind, user_id, redirect_uri, code_challenge, browser_hash, code_hash, data, expires_at)
+		SELECT 'cli', id, $1, $2, sha256('browser'::bytea), $3, jsonb_build_object('state', $4::text, 'label', 'laptop'), now() + interval '1 minute' FROM users`,
+		c.redirect, c.challenge, codeHash, c.state)
+	if w := e.exchangeCLI(c, code); w.Code != http.StatusOK {
+		t.Fatalf("exchange = %d %s", w.Code, w.Body)
+	}
+	if got := e.one(`SELECT label FROM sessions WHERE kind = 'cli'`); got != "laptop" {
+		t.Errorf("session label = %q, want the label carried in data", got)
+	}
+	if w := e.exchangeCLI(c, code); w.Code != http.StatusBadRequest {
+		t.Errorf("second exchange = %d", w.Code)
+	}
+}
+
 func TestACLISignInCodeWorksOnceForItsVerifierAndRedirect(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -347,7 +370,7 @@ func TestACLISignInCodeWorksOnceForItsVerifierAndRedirect(t *testing.T) {
 	refused("another redirect", e.exchangeCLI(moved, code), "invalid_grant")
 
 	c, code = approved()
-	e.d.Exec(t, `UPDATE cli_login_requests SET expires_at = now() - interval '1 second' WHERE code_hash IS NOT NULL`)
+	e.d.Exec(t, `UPDATE login_states SET expires_at = now() - interval '1 second' WHERE kind = 'cli' AND code_hash IS NOT NULL`)
 	expired := e.exchangeCLI(c, code)
 	refused("an expired code", expired, "invalid_grant")
 	if got := decode(t, expired)["error"]; got != "the sign-in code expired; run observe login --browser again" {
@@ -431,7 +454,7 @@ func TestOnlyTheSignedInBrowserThatStartedACLISignInAnswersIt(t *testing.T) {
 	if w := e.do(req{path: noState, cookies: []*http.Cookie{root}}); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), c.redirect+"?") || !strings.Contains(w.Header().Get("Location"), "error=invalid_request") {
 		t.Errorf("no state = %d, location %s", w.Code, w.Header().Get("Location"))
 	}
-	if got := e.one(`SELECT count(*)::text FROM cli_login_requests`); got != "0" {
+	if got := e.one(`SELECT count(*)::text FROM login_states WHERE kind = 'cli'`); got != "0" {
 		t.Fatalf("%s requests stored before a valid signed-in start", got)
 	}
 
