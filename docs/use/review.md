@@ -412,7 +412,7 @@ Your own messages never make a thread unread, and threads written before your ac
 To mark a thread as read for you alone, select the dot, or select or focus anywhere in the thread.
 Answering in a thread marks it read too.
 
-Over the API, each thread and comment carries `unread`, and `list_comments` shows it on the first comment of each thread.
+Over the API, each thread and comment carries `unread`, and `list_threads` shows it on the first comment of each thread.
 The `POST /api/v1/threads/{thread_id}/read` request marks one thread read for a person, and a service-account key never has unread threads.
 
 ## See who else is viewing

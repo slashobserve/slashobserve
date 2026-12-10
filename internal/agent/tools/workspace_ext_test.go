@@ -14,24 +14,24 @@ func TestCommentToolsKeepAThreadOnADashboard(t *testing.T) {
 	id := w.dashboard(w.editor, w.general, "Shop")
 	target := "dashboard:" + id
 
-	wantCode(t, w.call(w.viewer, "create_comment", map[string]any{"target": target, "body": "hi"}), "forbidden_role")
-	wantCode(t, w.call(carl, "create_comment", map[string]any{"target": id, "body": "hi"}), "invalid_request")
-	wantCode(t, w.call(carl, "create_comment", map[string]any{"target": "dashboard:" + unknownID, "body": "hi"}), "not_found")
-	created := w.ok(carl, "create_comment", map[string]any{"target": target, "body": "Why is this flat? @eve", "panel_id": "note"})
+	wantCode(t, w.call(w.viewer, "open_thread", map[string]any{"target": target, "body": "hi"}), "forbidden_role")
+	wantCode(t, w.call(carl, "open_thread", map[string]any{"target": id, "body": "hi"}), "invalid_request")
+	wantCode(t, w.call(carl, "open_thread", map[string]any{"target": "dashboard:" + unknownID, "body": "hi"}), "not_found")
+	created := w.ok(carl, "open_thread", map[string]any{"target": target, "body": "Why is this flat? @eve", "panel_id": "note"})
 	cid, _ := created.body["comment"].(map[string]any)["id"].(string)
 	if cid == "" {
-		t.Fatalf("create_comment = %s", created.raw)
+		t.Fatalf("open_thread = %s", created.raw)
 	}
-	listed := w.ok(w.viewer, "list_comments", map[string]any{"target": target})
+	listed := w.ok(w.viewer, "list_threads", map[string]any{"target": target})
 	wantIn(t, listed, cid, "Why is this flat?")
 	reply := w.ok(w.editor, "reply_to_comment", map[string]any{"comment_id": cid, "body": "Deploy at 10"})
 	wantCode(t, w.call(w.editor, "edit_comment", map[string]any{"comment_id": cid, "body": "not mine"}), "not_author")
 	w.ok(carl, "edit_comment", map[string]any{"comment_id": cid, "body": "Why is this flat now?"})
-	w.ok(carl, "resolve_comment", map[string]any{"comment_id": cid})
-	resolved := w.ok(w.viewer, "list_comments", map[string]any{"target": target, "status": "resolved"})
+	w.ok(carl, "resolve_thread", map[string]any{"comment_id": cid})
+	resolved := w.ok(w.viewer, "list_threads", map[string]any{"target": target, "status": "resolved"})
 	wantIn(t, resolved, cid, `"body":"Deploy at 10"`)
 	_ = reply
-	w.ok(carl, "reopen_comment", map[string]any{"comment_id": cid})
+	w.ok(carl, "reopen_thread", map[string]any{"comment_id": cid})
 	people := w.ok(carl, "list_mentionable_people", map[string]any{"target": target, "query": "ev"})
 	wantIn(t, people, "eve")
 
@@ -45,7 +45,7 @@ func TestCommentToolsKeepAThreadOnADashboard(t *testing.T) {
 	if done.body["done"] != true {
 		t.Errorf("set_inbox_item_done = %s", done.raw)
 	}
-	asked := w.call(carl, "create_comment", map[string]any{"target": target, "body": "agent, look", "to": "agent"})
+	asked := w.call(carl, "open_thread", map[string]any{"target": target, "body": "agent, look", "to": "agent"})
 	if asked.IsError && asked.code() != "agent_unavailable" {
 		t.Errorf("an ask to the agent = %s", asked.raw)
 	}

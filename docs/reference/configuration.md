@@ -76,6 +76,7 @@ These variables set the listen address, the database, logging and the workspace 
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
 | `SLASHOBSERVE_METRICS` | `true` | `true` serves `/metrics` without sign-in; `false` removes the route. |
 | `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace, each under its own base `/w/<slug>`, and mounts the install Admin routes; see [Workspaces](../concepts/workspaces.md), [Run several workspaces](../operate/workspaces.md) and [API behavior](api-behavior.md#call-a-workspaces-api). |
+| `SLASHOBSERVE_BUILTIN_AGENT` | `on` | `on` or `off`. `off` removes the built-in agent from the install; see [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off). |
 
 `SLASHOBSERVE_LOG_LEVEL` and `SLASHOBSERVE_LOG_FORMAT` ignore case, but `SLASHOBSERVE_METRICS` and the other true-or-false settings accept only lowercase `true` or `false`.
 Requests to `/healthz`, `/readyz` and `/metrics` are logged at `debug` only.
@@ -246,7 +247,7 @@ This variable points the server at a file of model providers.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SLASHOBSERVE_MODEL_PROVIDERS_FILE` | unset | Path to a YAML file of [model providers](../operate/provisioning.md#provision-model-providers) the first workspace keeps in step with its entries. |
+| `SLASHOBSERVE_MODEL_PROVIDERS_FILE` | unset | Path to a YAML file of [model providers](../operate/provisioning.md#provision-model-providers) the first workspace keeps in step with its entries. Refused when `SLASHOBSERVE_BUILTIN_AGENT` is `off`. |
 
 Unset means no model providers from a file.
 An Admin can still add them in the app.
@@ -388,7 +389,8 @@ Every webhook is disabled with the reason `secret_unreadable` until you rotate i
 ## LLM
 
 All LLM settings are optional.
-Unset `SLASHOBSERVE_LLM_PROVIDER` turns the built-in agent off.
+Unset `SLASHOBSERVE_LLM_PROVIDER` leaves the built-in agent without a model.
+With `SLASHOBSERVE_BUILTIN_AGENT=off` the server reads none of these variables.
 See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 The provider these variables define is the default provider of every workspace and is not stored; the Settings page shows it read only as "Set by the server's environment".
 An Admin adds more providers to a workspace in **Settings**, **Agents and models**, and their models are listed as `provider/model` after the server's own; see [Models and providers](../operate/models-and-providers.md).

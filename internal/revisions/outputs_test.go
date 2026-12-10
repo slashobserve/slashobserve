@@ -1,0 +1,94 @@
+package revisions
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/health/repairprompt"
+)
+
+func (w *world) savedBy(run, dashboard pgtype.UUID, version int32, by auth.Principal) {
+	w.t.Helper()
+	q := w.d.Queries()
+	if _, err := q.InsertDashboardVersion(w.t.Context(), dbsqlc.InsertDashboardVersionParams{
+		DashboardID: dashboard, Version: version, ParentVersion: pgtype.Int4{Int32: version - 1, Valid: true},
+		Spec: []byte(`{"title":"Checkout fixed","panels":[]}`), Summary: "Repaired",
+		AuthorKind: "user", AuthorID: mustUUID(w.t, by.ID), AuthorName: by.Name, RunID: run,
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	w.d.Exec(w.t, `UPDATE dashboards SET latest_version = $2 WHERE id = $1`, dashboard, version)
+}
+
+func (w *world) schemaProblems() string {
+	w.t.Helper()
+	var problems string
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT coalesce(string_agg(p, '; ' ORDER BY p), '') FROM schema_problems() p`).Scan(&problems); err != nil {
+		w.t.Fatal(err)
+	}
+	return problems
+}
+
+func TestACanceledRepairThatSavedEndsSucceededWithItsVersionAndReadsRepairedInTheInbox(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	prompt := repairprompt.Prefix + "\n" + repairprompt.PanelLine("p1", "Errors", "fails")
+	id := w.start(ada, map[string]any{"prompt": prompt, "kind": "revise", "dashboard_id": dash.String()})["id"].(string)
+	held := w.claim(builtin)
+	w.savedBy(held.Row.ID, dash, 2, ada)
+	if _, err := w.svc.Cancel(t.Context(), held.Row.ID, ada); err != nil {
+		t.Fatal(err)
+	}
+	w.expireLease(held.Row.ID)
+	w.sweep()
+
+	if got := w.get(ada, id); got["state"] != "succeeded" || got["result_kind"] != "version" || got["result_version"] != 2.0 {
+		t.Errorf("a canceled run that saved reads %v %v v%v", got["state"], got["result_kind"], got["result_version"])
+	}
+	var reason string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT coalesce(inbox_reason(a, $2::uuid, '{}', $3), 'none') FROM activity a WHERE a.run_id = $1 AND a.type = 'run.succeeded'`,
+		held.Row.ID, mustUUID(t, ada.ID), repairprompt.Prefix).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "repaired" {
+		t.Errorf("the requester's Inbox reason = %s", reason)
+	}
+	if problems := w.schemaProblems(); problems != "" {
+		t.Errorf("schema problems: %s", problems)
+	}
+}
+
+func TestARunThatProposesOutsideABuildEndsWithItsProposal(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	id := w.start(ada, map[string]any{"prompt": "Rename the dashboard", "kind": "revise", "dashboard_id": dash.String()})["id"].(string)
+	held := w.claim(builtin)
+	q := w.d.Queries()
+	proposal, err := q.InsertProposal(t.Context(), dbsqlc.InsertProposalParams{
+		DashboardID: dash, Title: "Rename", AuthorKind: "user", AuthorID: mustUUID(t, ada.ID), AuthorName: "Ada", RunID: held.Row.ID, Awaits: "requester",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.InsertProposalRevision(t.Context(), dbsqlc.InsertProposalRevisionParams{ProposalID: proposal.ID, Revision: 1, BaseVersion: 1, Spec: []byte(`{"title":"Renamed","panels":[]}`), Summary: "Rename"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := w.want(ada, http.MethodGet, "/observe/"+id, nil, http.StatusOK)["request"].(map[string]any); got["state"] != "succeeded" || got["result_kind"] != "proposal" {
+		t.Errorf("a run that proposed reads %v %v", got["state"], got["result_kind"])
+	}
+	if problems := w.schemaProblems(); problems != "" {
+		t.Errorf("schema problems: %s", problems)
+	}
+}

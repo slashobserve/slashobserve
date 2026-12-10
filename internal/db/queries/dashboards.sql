@@ -12,16 +12,26 @@ INSERT INTO dashboards (
 RETURNING *;
 
 -- name: InsertDashboardVersion :one
-INSERT INTO dashboard_versions (
-  dashboard_id, version, parent_version, restored_from, spec, summary,
-  author_kind, author_id, author_name, author_email, run_id, origin, origin_client, unverified, merged_proposal_id
-) VALUES (
-  @dashboard_id, @version, @parent_version, @restored_from, @spec, @summary,
-  @author_kind, @author_id, @author_name, @author_email, sqlc.narg('run_id')::uuid,
-  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('unverified')::jsonb, sqlc.narg('merged_proposal_id')::uuid
+WITH saved AS (
+  INSERT INTO dashboard_versions (
+    dashboard_id, version, parent_version, restored_from, spec, summary,
+    author_kind, author_id, author_name, author_email, run_id, origin, origin_client, unverified, merged_proposal_id
+  ) VALUES (
+    @dashboard_id, @version, @parent_version, @restored_from, @spec, @summary,
+    @author_kind, @author_id, @author_name, @author_email, sqlc.narg('run_id')::uuid,
+    sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('unverified')::jsonb, sqlc.narg('merged_proposal_id')::uuid
+  )
+  RETURNING dashboard_id, version, parent_version, restored_from, summary,
+    author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+), output AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
+  SELECT v.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = v.run_id), 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
+  FROM saved v
+  JOIN runs r ON r.id = v.run_id
 )
-RETURNING dashboard_id, version, parent_version, restored_from, summary,
-  author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at;
+SELECT dashboard_id, version, parent_version, restored_from, summary,
+  author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+FROM saved;
 
 -- name: BumpDashboardVersion :one
 UPDATE dashboards

@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -85,7 +86,11 @@ func TestACreateRunBuildsCommitsOnceAndThenAnswersOnlyThatItEnded(t *testing.T) 
 	}
 
 	dash := w.dashboard()
-	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, $2, 'Built', 'user', $3, 'Ada', $4)`, dash, []byte(minimalSpec), w.id(req), w.id(req))
+	if _, err := w.d.Queries().InsertDashboardVersion(t.Context(), dbsqlc.InsertDashboardVersionParams{
+		DashboardID: dash, Version: 2, Spec: []byte(minimalSpec), Summary: "Built", AuthorKind: "user", AuthorID: w.id(req), AuthorName: "Ada", RunID: w.id(req),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	w.builds.queue(commitOut{commit: dashboards.Commit{Dashboard: dashboards.Dashboard{ID: dash.String()}, Version: dashboards.Version{VersionMeta: dashboards.VersionMeta{Number: 2}}}})
 	done := w.finish(req, tools.RunFinish{Outcome: "succeeded", Commit: true})
 	if done.State != "succeeded" || done.ResultVersion == nil || *done.ResultVersion != 2 || done.Restarted {

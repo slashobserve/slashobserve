@@ -462,16 +462,26 @@ func (q *Queries) GetRunProposal(ctx context.Context, runID pgtype.UUID) (GetRun
 }
 
 const insertDashboardVersion = `-- name: InsertDashboardVersion :one
-INSERT INTO dashboard_versions (
-  dashboard_id, version, parent_version, restored_from, spec, summary,
-  author_kind, author_id, author_name, author_email, run_id, origin, origin_client, unverified, merged_proposal_id
-) VALUES (
-  $1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11::uuid,
-  $12::text, $13::text, $14::jsonb, $15::uuid
+WITH saved AS (
+  INSERT INTO dashboard_versions (
+    dashboard_id, version, parent_version, restored_from, spec, summary,
+    author_kind, author_id, author_name, author_email, run_id, origin, origin_client, unverified, merged_proposal_id
+  ) VALUES (
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11::uuid,
+    $12::text, $13::text, $14::jsonb, $15::uuid
+  )
+  RETURNING dashboard_id, version, parent_version, restored_from, summary,
+    author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+), output AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
+  SELECT v.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = v.run_id), 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
+  FROM saved v
+  JOIN runs r ON r.id = v.run_id
 )
-RETURNING dashboard_id, version, parent_version, restored_from, summary,
+SELECT dashboard_id, version, parent_version, restored_from, summary,
   author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+FROM saved
 `
 
 type InsertDashboardVersionParams struct {

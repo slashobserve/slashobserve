@@ -352,7 +352,7 @@ func (q *Queries) CountActiveSuggestRequestsBy(ctx context.Context, requestedByI
 const countBuiltinRunsStartedSince = `-- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= $1
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= $1 AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread')
 `
 
@@ -383,7 +383,7 @@ func (q *Queries) CountQueuedRunsBefore(ctx context.Context, arg CountQueuedRuns
 const countRunsAll = `-- name: CountRunsAll :one
 SELECT count(*) AS total, count(DISTINCT (r.requested_by_kind, r.requested_by_id)) AS people
 FROM run_rows r
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($1::uuid IS NULL OR r.dashboard_id = $1::uuid)
   AND ($2::uuid IS NULL OR r.chat_id = $2::uuid OR r.id = $2::uuid)
@@ -432,7 +432,7 @@ func (q *Queries) CountRunsAll(ctx context.Context, arg CountRunsAllParams) (Cou
 const countRunsBy = `-- name: CountRunsBy :one
 SELECT count(*) AS total
 FROM run_rows r
-WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($3::uuid IS NULL OR r.dashboard_id = $3::uuid)
   AND ($4::uuid IS NULL OR r.chat_id = $4::uuid OR r.id = $4::uuid)
@@ -1303,28 +1303,29 @@ func (q *Queries) GetSuggestRun(ctx context.Context, arg GetSuggestRunParams) (R
 const insertAgentOfAssignee = `-- name: InsertAgentOfAssignee :one
 WITH named AS (
   SELECT coalesce(
-    (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE $2::text = 'grant' AND g.id = $1::uuid),
-    (SELECT s.name FROM service_accounts s WHERE $2::text = 'service_account' AND s.id = $1::uuid),
+    (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE $3::text = 'grant' AND g.id = $2::uuid),
+    (SELECT s.name FROM service_accounts s WHERE $3::text = 'service_account' AND s.id = $2::uuid),
     'Connected agent')::text AS base
 )
 INSERT INTO agents (name, owner_kind, cost_cap_usd, grant_id, service_account_id)
-SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
-    ELSE left(n.base, 100) || ' (' || left(CAST($1::uuid AS text), 8) || ')' END,
+SELECT CASE WHEN NOT $1::boolean AND NOT EXISTS (SELECT 1 FROM agents a WHERE lower(a.name) = lower(n.base)) THEN n.base
+    ELSE left(n.base, 100) || ' (' || left(CAST($2::uuid AS text), 8) || ')' END,
   'user', 1,
-  CASE WHEN $2::text = 'grant' THEN $1::uuid END,
-  CASE WHEN $2::text = 'service_account' THEN $1::uuid END
+  CASE WHEN $3::text = 'grant' THEN $2::uuid END,
+  CASE WHEN $3::text = 'service_account' THEN $2::uuid END
 FROM named n
 ON CONFLICT DO NOTHING
 RETURNING id
 `
 
 type InsertAgentOfAssigneeParams struct {
-	ID   pgtype.UUID
-	Kind string
+	Suffixed bool
+	ID       pgtype.UUID
+	Kind     string
 }
 
 func (q *Queries) InsertAgentOfAssignee(ctx context.Context, arg InsertAgentOfAssigneeParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, insertAgentOfAssignee, arg.ID, arg.Kind)
+	row := q.db.QueryRow(ctx, insertAgentOfAssignee, arg.Suffixed, arg.ID, arg.Kind)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1724,7 +1725,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($2::uuid IS NULL OR r.dashboard_id = $2::uuid)
   AND ($3::uuid IS NULL OR r.chat_id = $3::uuid OR r.id = $3::uuid)
@@ -2002,7 +2003,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.requested_by_kind = $2 AND r.requested_by_id = $3 AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = $2 AND r.requested_by_id = $3 AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($4::uuid IS NULL OR r.dashboard_id = $4::uuid)
   AND ($5::uuid IS NULL OR r.chat_id = $5::uuid OR r.id = $5::uuid)
@@ -2701,17 +2702,23 @@ func (q *Queries) ShareRunTargets(ctx context.Context, id pgtype.UUID) error {
 
 const storeRunSession = `-- name: StoreRunSession :execrows
 UPDATE runs SET session = $1::jsonb || jsonb_build_object('attempt', $2::integer)
-WHERE id = $3 AND attempt = $2::integer
+WHERE id = $3 AND attempt = $2::integer AND claim_epoch = $4::integer
 `
 
 type StoreRunSessionParams struct {
-	State   []byte
-	Attempt int32
-	ID      pgtype.UUID
+	State      []byte
+	Attempt    int32
+	ID         pgtype.UUID
+	ClaimEpoch int32
 }
 
 func (q *Queries) StoreRunSession(ctx context.Context, arg StoreRunSessionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, storeRunSession, arg.State, arg.Attempt, arg.ID)
+	result, err := q.db.Exec(ctx, storeRunSession,
+		arg.State,
+		arg.Attempt,
+		arg.ID,
+		arg.ClaimEpoch,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -2791,12 +2798,6 @@ WITH done AS (
     finished_at = clock_timestamp()
   WHERE r.id = $2 AND r.state = ANY($3::text[]) AND r.claim_epoch = $4
   RETURNING r.id
-), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT d.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = d.id), 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
-  FROM done d
-  JOIN LATERAL (SELECT x.dashboard_id, x.version FROM dashboard_versions x WHERE x.run_id = d.id ORDER BY x.version DESC LIMIT 1) v ON true
-  WHERE NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = d.id AND o.kind = 'version' AND o.ref_id = v.dashboard_id AND o.ref_version = v.version)
 )
 SELECT id FROM done
 `
