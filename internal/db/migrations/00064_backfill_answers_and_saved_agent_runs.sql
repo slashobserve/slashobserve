@@ -24,19 +24,6 @@ BEGIN
   CREATE TEMP TABLE backfill_findings ON COMMIT DROP AS
   SELECT f.*, COALESCE(f.agent_request_id, f.id) AS run_id FROM findings f;
 
-  INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, run_id, created_by_kind, created_by_id, created_by_name,
-      origin, origin_client, created_at, updated_at)
-  SELECT f.workspace_id, f.observation_id, 'run',
-      (SELECT COALESCE(max(b.position), -1) FROM observation_blocks b WHERE b.observation_id = f.observation_id)
-          + row_number() OVER (PARTITION BY f.observation_id ORDER BY f.kept_at, f.id),
-      jsonb_build_object('run_id', f.run_id),
-      (SELECT r.id FROM agent_requests r WHERE r.workspace_id = f.workspace_id AND r.id = f.run_id),
-      f.created_by_kind, f.created_by_id, f.created_by_name, f.origin, f.origin_client, f.kept_at, f.kept_at
-  FROM backfill_findings f
-  WHERE f.kept_at IS NOT NULL AND f.observation_id IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM observation_blocks b WHERE b.workspace_id = f.workspace_id AND b.observation_id = f.observation_id AND b.kind = 'run'
-          AND (b.run_id = f.run_id OR b.body->>'run_id' = f.run_id::text));
-
   CREATE TEMP TABLE backfill_outputs ON COMMIT DROP AS
   SELECT f.workspace_id, f.run_id, 1 AS ord, 'answer' AS kind, NULL::text AS ref_kind, NULL::uuid AS ref_id, NULL::integer AS ref_version,
       (SELECT jsonb_object_agg(key, value) FROM jsonb_each(to_jsonb(f) - ARRAY['id', 'agent_request_id', 'run_id', 'workspace_id', 'dashboard_id', 'annotation_id',
@@ -83,6 +70,9 @@ BEGIN
           UNION ALL
           SELECT r.workspace_id, r.id, r.observation_id, NULL, COALESCE(r.finished_at, r.created_at), 2, 0
           FROM agent_requests r WHERE r.observation_id IS NOT NULL
+          UNION ALL
+          SELECT f.workspace_id, f.run_id, f.observation_id, NULL, f.kept_at, 2, 0
+          FROM backfill_findings f WHERE f.kept_at IS NOT NULL AND f.observation_id IS NOT NULL
       ) s
       ORDER BY s.run_id, s.observation_id, s.pick, s.position
   ) b
@@ -120,10 +110,6 @@ BEGIN
   FROM backfill_outputs o
   WHERE EXISTS (SELECT 1 FROM runs n WHERE n.workspace_id = o.workspace_id AND n.id = o.run_id);
 
-  UPDATE activity a SET run_id = f.run_id
-  FROM backfill_findings f
-  WHERE a.workspace_id = f.workspace_id AND a.finding_id = f.id AND a.run_id IS NULL;
-
   UPDATE messages m SET refs = jsonb_set(m.refs, '{anchor,run_id}', to_jsonb(f.run_id))
   FROM backfill_findings f
   WHERE m.workspace_id = f.workspace_id AND m.refs #>> '{anchor,kind}' = 'answer' AND m.refs #>> '{anchor,finding_id}' = f.id::text
@@ -142,22 +128,27 @@ BEGIN
   CREATE TEMP TABLE backfill_wakes ON COMMIT DROP AS
   SELECT gen_random_uuid() AS message_id, n.id AS run_id, n.workspace_id, n.conversation_id AS chat_id, c.id AS conversation_id,
       a.id AS agent_id, a.name AS agent_name, n.requested_by_kind, n.requested_by_id, n.requested_by_name, n.state, n.created_at, n.started_at, n.finished_at,
-      fr.id AS firing_id, fr.trigger_id, fr.trigger_kind, fr.hop, fr.fired_at, COALESCE(NULLIF(fr.summary, ''), NULLIF(fr.reason, '')) AS wake_text
+      fr.id AS firing_id, fr.fired_at, fr.hop, COALESCE(NULLIF(fr.summary, ''), NULLIF(fr.reason, '')) AS wake_text,
+      (fr.id IS NOT NULL OR n.origin = 'agent') AS woken,
+      COALESCE(fr.trigger_id::text, n.input #>> '{scope,agent,trigger_id}') AS trigger_id,
+      COALESCE(fr.trigger_kind, t.kind, NULLIF(r.trigger, 'person')) AS trigger_kind
   FROM runs n
+  JOIN agent_requests r ON r.workspace_id = n.workspace_id AND r.id = n.id
   JOIN agents a ON a.workspace_id = n.workspace_id AND a.id::text = n.input #>> '{scope,agent,id}' AND a.builtin AND a.owner_id IS NOT NULL
   JOIN conversations c ON c.workspace_id = a.workspace_id AND c.visibility = 'shared' AND c.subject_kind = 'agent' AND c.agent_id = a.id
   LEFT JOIN LATERAL (SELECT x.* FROM agent_trigger_firings x WHERE x.workspace_id = n.workspace_id AND x.run_id = n.id ORDER BY x.fired_at DESC, x.id LIMIT 1) fr ON true
-  WHERE n.conversation_id IS DISTINCT FROM c.id;
+  LEFT JOIN agent_triggers t ON t.workspace_id = n.workspace_id AND t.id::text = n.input #>> '{scope,agent,trigger_id}'
+  WHERE n.conversation_id IS DISTINCT FROM c.id AND NOT n.read_restricted;
 
   INSERT INTO messages (id, workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, body, refs, created_at)
   SELECT w.message_id, w.workspace_id, w.conversation_id,
-      CASE WHEN w.firing_id IS NOT NULL THEN 'wake' ELSE 'system' END, 'sent',
-      CASE WHEN w.firing_id IS NOT NULL THEN 'agent' ELSE w.requested_by_kind END,
-      CASE WHEN w.firing_id IS NOT NULL THEN w.agent_id ELSE w.requested_by_id END,
-      CASE WHEN w.firing_id IS NOT NULL THEN w.agent_name ELSE w.requested_by_name END,
-      CASE WHEN w.firing_id IS NOT NULL THEN left(COALESCE(w.wake_text, 'Woken by its ' || w.trigger_kind || ' trigger'), 4000)
+      CASE WHEN w.woken THEN 'wake' ELSE 'system' END, 'sent',
+      CASE WHEN w.woken THEN 'agent' ELSE w.requested_by_kind END,
+      CASE WHEN w.woken THEN w.agent_id ELSE w.requested_by_id END,
+      CASE WHEN w.woken THEN w.agent_name ELSE w.requested_by_name END,
+      CASE WHEN w.woken THEN left(COALESCE(w.wake_text, 'Woken by its ' || w.trigger_kind || ' trigger', 'Woken by a trigger'), 4000)
           ELSE left('Run now by ' || w.requested_by_name, 4000) END,
-      CASE WHEN w.firing_id IS NOT NULL THEN jsonb_build_object('wake', jsonb_build_object('firing_id', w.firing_id, 'trigger_id', w.trigger_id, 'trigger_kind', w.trigger_kind, 'hop', w.hop))
+      CASE WHEN w.woken THEN jsonb_build_object('wake', jsonb_strip_nulls(jsonb_build_object('firing_id', w.firing_id, 'trigger_id', w.trigger_id, 'trigger_kind', w.trigger_kind, 'hop', w.hop)))
           ELSE '{}'::jsonb END,
       COALESCE(w.fired_at, w.created_at)
   FROM backfill_wakes w;
@@ -186,9 +177,9 @@ BEGIN
   SELECT DISTINCT ON (c.id) c.workspace_id, c.owner_id, 'archive', 'conversation', c.id, w.created_at, w.created_at, w.created_at
   FROM backfill_wakes w
   JOIN conversations c ON c.workspace_id = w.workspace_id AND c.id = w.chat_id AND c.visibility = 'private' AND c.owner_kind = 'person'
-  WHERE NOT EXISTS (SELECT 1 FROM agent_requests r WHERE r.workspace_id = c.workspace_id AND r.chat_id = c.id AND r.id <> w.run_id)
+  WHERE NOT EXISTS (SELECT 1 FROM runs n WHERE n.workspace_id = c.workspace_id AND n.conversation_id = c.id)
       AND NOT EXISTS (SELECT 1 FROM chat_queued_turns q WHERE q.workspace_id = c.workspace_id AND q.chat_id = c.id)
-  ORDER BY c.id
+  ORDER BY c.id, w.created_at DESC
   ON CONFLICT DO NOTHING;
 END
 $$;
@@ -198,10 +189,12 @@ $$;
 UPDATE runs n SET message_id = NULL,
     conversation_id = (SELECT v.id FROM agent_requests r JOIN conversations v ON v.workspace_id = r.workspace_id AND v.id = r.chat_id AND v.visibility = 'private' WHERE r.id = n.id)
 WHERE n.conversation_id IN (SELECT id FROM conversations WHERE subject_kind = 'agent' AND visibility = 'shared');
-UPDATE agent_trigger_firings SET message_id = NULL WHERE message_id IS NOT NULL;
-DELETE FROM messages WHERE kind IN ('wake', 'system') OR conversation_id IN (SELECT id FROM conversations WHERE subject_kind = 'agent');
+DELETE FROM person_state p WHERE p.kind = 'archive' AND p.target_kind = 'conversation'
+    AND EXISTS (SELECT 1 FROM chats ch WHERE ch.id = p.target_id AND ch.archived_at IS NULL);
+DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE subject_kind = 'agent' AND visibility = 'shared');
 DELETE FROM conversations WHERE subject_kind = 'agent' AND visibility = 'shared';
-UPDATE runs SET applies_run_id = NULL WHERE applies_run_id IS NOT NULL;
-DELETE FROM observation_blocks b WHERE b.kind = 'run' AND b.run_id IS NULL AND EXISTS (SELECT 1 FROM findings f WHERE f.agent_request_id IS NULL AND b.body->>'run_id' = f.id::text);
+UPDATE runs n SET applies_run_id = NULL FROM agent_requests r WHERE r.id = n.id AND r.applies_finding_id IS NOT NULL;
+UPDATE messages SET refs = refs #- '{anchor,run_id}'
+WHERE refs #>> '{anchor,kind}' = 'answer' AND refs #>> '{anchor,run_id}' = refs #>> '{anchor,finding_id}';
 DELETE FROM run_outputs;
-DELETE FROM runs n WHERE EXISTS (SELECT 1 FROM findings f WHERE f.agent_request_id IS NULL AND f.id = n.id);
+DELETE FROM runs n WHERE n.origin = 'system' AND EXISTS (SELECT 1 FROM findings f WHERE f.agent_request_id IS NULL AND f.id = n.id);
