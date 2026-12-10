@@ -1,5 +1,5 @@
-export function commentsListCommand(dashboardId: string): string {
-  return `observe comments list ${dashboardId}`
+export function threadsListCommand(dashboardId: string): string {
+  return `observe threads list ${dashboardId}`
 }
 
 const hiddenCharacters =
@@ -21,7 +21,7 @@ export function claudeCodePrompt(input: {
 }): string {
   return [
     `Work through the open comments on the SlashObserve dashboard "${plainTitle(input.title)}" (${input.url}).`,
-    `List them with the SlashObserve MCP tool list_threads, or run: ${commentsListCommand(input.dashboardId)}`,
+    `List them with the SlashObserve MCP tool list_threads, or run: ${threadsListCommand(input.dashboardId)}`,
     "For each one, change the dashboard with update_dashboard, reply with reply_to_comment, and resolve it with resolve_thread, passing the version you saved.",
   ].join("\n")
 }

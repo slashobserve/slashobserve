@@ -237,7 +237,7 @@ The following table lists what the main kinds need.
 
 Over MCP, `start_run` and `open_thread` take the anchor as `anchor`, and `list_threads`, `list_runs`, and `get_run` give it back.
 [MCP](mcp.md) lists the tools.
-In the CLI, `--at` takes the anchor on [`observe` with a prompt](cli.md#send-a-prompt), on `observe investigate`, and on [`observe comments add`](cli.md#comments).
+In the CLI, `--at` takes the anchor on [`observe` with a prompt](cli.md#send-a-prompt), on `observe investigate`, and on [`observe threads open`](cli.md#comments).
 The CLI also takes short forms such as `row:service=payments,span=authorize_card` and `range:23:50Z..23:58Z` in place of the JSON.
 
 ## See also

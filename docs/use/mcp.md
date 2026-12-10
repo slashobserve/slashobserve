@@ -2053,7 +2053,7 @@ A private investigation, started in a chat with no observation, shares its findi
 - An answer whose evidence reads a datasource only Admins can query is refused with `restricted_answer`, unless the dashboard or observation is in a folder only Admins can read.
 - The run and the rest of the chat stay readable only by you and Admins.
 - Withdrawing a shared answer deletes the shared question and its answer, or the thread the share opened, so no MCP tool does it.
-  The person who asked uses `observe comments withdraw` or `DELETE /threads/{id}/share`.
+  The person who asked uses `observe threads withdraw` or `DELETE /threads/{id}/share`.
 
 ### Workspace tools
 

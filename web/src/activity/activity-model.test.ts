@@ -16,7 +16,7 @@ import {
   watchPostedDrafts,
 } from "./activity-store"
 import { clientNameFrom } from "./client-name"
-import { claudeCodePrompt, commentsListCommand } from "./copy-prompt"
+import { claudeCodePrompt, threadsListCommand } from "./copy-prompt"
 import { dayLabel, nextDayStart, withDayBreaks } from "./day-label"
 import { withoutEditor } from "./editor-entry"
 import { leavesDraft, type DraftLocation } from "./leaves-draft"
@@ -294,7 +294,7 @@ describe("prompts and names", () => {
       url: "http://x/d/d1",
     })
     expect(prompt).toContain('dashboard "Latency board" (http://x/d/d1)')
-    expect(prompt).toContain(commentsListCommand("d1"))
+    expect(prompt).toContain(threadsListCommand("d1"))
     expect(
       claudeCodePrompt({ dashboardId: "d1", title: "‎ ", url: "u" })
     ).toContain('"Untitled dashboard"')
