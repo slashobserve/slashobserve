@@ -54,13 +54,11 @@ func AssigneeActor(row dbsqlc.AgentRequest, assigneeName string) actor.Actor {
 	return RunActor(row)
 }
 
-const builtInAgentName = "Observe Agent"
-
 func AssignedAgent(row dbsqlc.AgentRequest, assigneeName string) audit.Agent {
 	id := uuid.NullUUID{UUID: row.AssignedID.Bytes, Valid: row.AssignedID.Valid}
 	switch AssigneeKind(row.AssignedKind) {
 	case AssignBuiltin:
-		return audit.Agent{Name: builtInAgentName}
+		return audit.Agent{Name: actor.ObserverName}
 	case AssignGrant:
 		return audit.Agent{ID: id, Name: origin.CleanClient(assigneeName)}
 	}

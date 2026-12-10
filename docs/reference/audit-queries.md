@@ -67,7 +67,7 @@ Events also carry `seq` and `data`, which a query cannot name.
 - `actor_email` is read from the user and not stored in the event.
   A service account has none, and a query can match it but not count it.
 - `agent_id` and `agent_name` appear on every event of a run session: its tool calls, the changes they make, and `run.start`, `run.finish` and `run.release`.
-  The value is `Observe Agent` with no id, a connected agent's grant id and client name, or a service account's id and name.
+  The value is `Observer` with no id (events recorded before the rename keep the old name), a connected agent's grant id and client name, or a service account's id and name.
   They are empty on what a person does to a run, such as `run.queue`, `run.cancel` and `run.keep`.
   They are also empty on the `run.finish` of a run that no agent took (canceled while queued, or expired unclaimed), and outside a run.
 - `origin` is `agent` for what the built-in agent does with its run key, and `unknown` for history copied from activity that recorded no origin.

@@ -79,7 +79,8 @@ export function RunningEntry({ entry }: Props) {
   return (
     <EntryFrame
       avatar={observeAgentMark}
-      who="Agent"
+      who="Observer"
+      acting={data === undefined ? null : `Asked by ${data.requested_by.name}`}
       verb="is working on it"
       at={entry.at}
     >

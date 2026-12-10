@@ -94,7 +94,7 @@ A connection approved on `<public url>/mcp` before the server had several worksp
 ### What an approved connection can do
 
 After you approve, the client acts with your role and your folder access, re-read on every call, so a role change takes effect at once.
-Everything it writes shows as `<your name> (via <client>)`.
+Everything it writes shows as `<your name>`, and the web app's tooltip on the name says `Via <client>`.
 The client chooses its own name and SlashObserve cannot verify it.
 The name is a label and never changes what the client can do.
 
@@ -607,7 +607,7 @@ This section has every rule that applies to all tools, then one entry for each t
 - For a key, `initialize` returns an `Mcp-Session-Id` that only carries the client's self-reported name and holds no state.
   For an OAuth client, the name it registered under is used and `clientInfo` is ignored.
 - Each version, agent request, finding and annotation records its origin (`web`, `cli`, `mcp` or `api`) and, for `mcp`, that client name.
-  The web app, the CLI and the API show the author as `<name> (via <client>)`.
+  The web app, the CLI and the API show the author as `<name>`, and the actor's `agent` names the client.
 
 ### Roles by tool
 
@@ -911,7 +911,7 @@ Mentions:
 
 - Write `@[Name](user:<id>)` for a person.
   `list_mentionable_people` gives the `id`.
-- Write `@observe` to address the built-in agent, `@[Name](grant:<id>)` for one of your own connected agents and `@[Name](service_account:<id>)` for a service account that takes runs.
+- Write `@observer` to address the built-in agent, `@[Name](grant:<id>)` for one of your own connected agents and `@[Name](service_account:<id>)` for a service account that takes runs.
 - A mention is recorded and appears in the activity log as `thread.mentioned`.
 - Mentioning a person who does not exist or cannot see the target answers `invalid_request` with the reason in its message.
   The HTTP API and the CLI say `invalid_mention`.
@@ -920,7 +920,7 @@ Mentions:
 Asking an agent:
 
 - A comment is for everyone and asks no agent unless the call sets `to` to `agent`.
-- With `to: agent` the comment asks the one agent it mentions, else the thread's agent, else `@observe`, in the same transaction as the comment.
+- With `to: agent` the comment asks the one agent it mentions, else the thread's agent, else `@observer`, in the same transaction as the comment.
   That agent becomes the thread's agent.
   A comment for everyone turns the thread's agent off.
 - The result carries `to`, and `run` (`id`, `status`, `assigned_kind`) or `run_refusal` (`code`, `message`) when the comment was stored without a run.
@@ -936,8 +936,8 @@ Asking an agent:
 When a run a comment started ends, whatever the outcome, the server posts one reply in the thread.
 The reply is written by the actor the run's agent writes as:
 
-- "Observe Agent for <person>" for the built-in agent.
-- "<person> (via <client>)" for a connected agent.
+- "Observer" for the built-in agent, with "Asked by <person>" in the web app's tooltip on the name.
+- "<person>" for a connected agent, with "Via <client>" in the tooltip.
 - The service account's own name for a service account.
 
 The reply is a status line the server writes, and it does not resolve the thread.

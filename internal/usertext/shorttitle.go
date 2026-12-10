@@ -10,7 +10,7 @@ const (
 	minShortTitleRunes = 3
 )
 
-var observeMention = regexp.MustCompile(`(?i)(^|\s)@observe\b[:,]?`)
+var observeMention = regexp.MustCompile(`(?i)(^|\s)@observer?\b[:,]?`)
 
 func ShortTitle(text string) string {
 	var line string

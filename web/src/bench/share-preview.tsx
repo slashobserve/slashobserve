@@ -180,7 +180,7 @@ function Sharer() {
   return (
     <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <AuthorMark mark={markOfAuthor(principal)} size={20} />
-      Shared by {principal.name} · answered by Observe Agent
+      Shared by {principal.name} · answered by Observer
     </p>
   )
 }

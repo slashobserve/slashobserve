@@ -27,7 +27,7 @@ The following table compares the three ways to ask and the one way to comment.
 | Ask about the dashboard in a conversation of your own | The **Chat** tab of the side pane. | You and Admins. |
 | Ask about one part of one panel | Ask mode, the **Ask** button of a panel or the `a` key. | You and Admins, until you share the answer into a thread. |
 
-A comment thread asks the agent when its message mentions `@observe` or its "To:" chip reads "To: Observe Agent".
+A comment thread asks the agent when its message mentions `@observer` or its "To:" chip reads "To: Observer".
 A reply in a thread that already has an agent asks the agent again, unless the reply mentions a person or goes to everyone.
 [Ask the agent from a comment](review.md#ask-the-agent-from-a-comment) describes the rule in full, the answer card, and **Revise the dashboard**.
 

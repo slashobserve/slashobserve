@@ -9,15 +9,13 @@ import (
 )
 
 type rcaRevisionRow struct {
-	ID               string  `json:"id"`
-	Revision         int     `json:"revision"`
-	Title            string  `json:"title"`
-	Summary          *string `json:"summary"`
-	ObservationState string  `json:"observation_state"`
-	CreatedBy        struct {
-		Label string `json:"label"`
-	} `json:"created_by"`
-	CreatedAt string `json:"created_at"`
+	ID               string    `json:"id"`
+	Revision         int       `json:"revision"`
+	Title            string    `json:"title"`
+	Summary          *string   `json:"summary"`
+	ObservationState string    `json:"observation_state"`
+	CreatedBy        actorText `json:"created_by"`
+	CreatedAt        string    `json:"created_at"`
 }
 
 type rcaBlockRow struct {
@@ -218,7 +216,7 @@ func printRCAList(out *output, data []byte) error {
 	}
 	rows := make([][]string, 0, len(listed.RCAs))
 	for _, r := range listed.RCAs {
-		rows = append(rows, []string{strconv.Itoa(r.Revision), text(r.Title), text(r.ObservationState), text(r.CreatedBy.Label), when(r.CreatedAt)})
+		rows = append(rows, []string{strconv.Itoa(r.Revision), text(r.Title), text(r.ObservationState), text(r.CreatedBy.String()), when(r.CreatedAt)})
 	}
 	out.table([]string{"REVISION", "TITLE", "STATE", "PUBLISHED BY", "PUBLISHED"}, rows)
 	return nil

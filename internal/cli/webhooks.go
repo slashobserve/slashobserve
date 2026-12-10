@@ -37,9 +37,7 @@ type webhookView struct {
 		Count int  `json:"count"`
 		More  bool `json:"more"`
 	} `json:"waiting_events"`
-	Owner struct {
-		Label string `json:"label"`
-	} `json:"owner"`
+	Owner actorText `json:"owner"`
 }
 
 type webhookList struct {
@@ -435,7 +433,7 @@ func printWebhook(out *output, w webhookView) {
 		{"URL", text(w.URL)},
 		{"Format", text(w.Format)},
 		{"Events", text(strings.Join(w.EventTypes, ", "))},
-		{"Owner", text(w.Owner.Label)},
+		{"Owner", text(w.Owner.String())},
 		{"Status", webhookStatus(w)},
 	})
 }

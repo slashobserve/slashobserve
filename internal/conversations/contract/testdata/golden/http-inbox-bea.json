@@ -2,6 +2,8 @@
   "items": [
     {
       "actor": {
+        "acting_for": null,
+        "agent": null,
         "client": null,
         "id": "ee46d04a-f3f3-4c5c-b36a-58431bfba77b",
         "kind": "user",
@@ -33,6 +35,8 @@
     },
     {
       "actor": {
+        "acting_for": null,
+        "agent": null,
         "client": null,
         "id": "e3c85218-b35f-43a4-9e67-ec2baf17d4c4",
         "kind": "user",

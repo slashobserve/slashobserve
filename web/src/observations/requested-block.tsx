@@ -21,14 +21,15 @@ type Props = {
 type Pressed = "keep" | "discard"
 
 function requestedCaption(
-  createdBy: Pick<Block["created_by"], "label" | "run_id">,
+  createdBy: Pick<Block["created_by"], "label" | "run_id" | "acting_for">,
   runAt: string | null
 ): string {
   if (createdBy.run_id === null) return `${createdBy.label} suggests this block`
+  const asker = createdBy.acting_for?.name ?? createdBy.label
   const ms = runAt === null ? Number.NaN : Date.parse(runAt)
   return Number.isNaN(ms)
-    ? `Requested by ${createdBy.label}`
-    : `Requested by ${createdBy.label} · from the run at ${formatDate(ms, "HH:mm")}`
+    ? `Requested by ${asker}`
+    : `Requested by ${asker} · from the run at ${formatDate(ms, "HH:mm")}`
 }
 
 export function RequestedBlock({

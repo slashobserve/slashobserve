@@ -18,7 +18,7 @@ const (
 	runID  = "22222222-2222-2222-2222-222222222222"
 )
 
-func TestTheLabelNamesTheAgentOrTheMCPClient(t *testing.T) {
+func TestTheLabelIsObserverForARunAndThePersonOtherwise(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		a    Actor
@@ -26,14 +26,28 @@ func TestTheLabelNamesTheAgentOrTheMCPClient(t *testing.T) {
 	}{
 		{Actor{Name: "Ada"}, "Ada"},
 		{Actor{}, "Unknown"},
-		{Actor{Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP}}, "Observe Agent for Ada"},
-		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: " claude-code "}}, "Ada (via Claude Code)"},
-		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: "My Tool"}}, "Ada (via My Tool)"},
-		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP}}, "Ada (via MCP)"},
+		{Actor{Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP}}, "Observer"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: " claude-code "}}, "Ada"},
+		{Actor{Origin: origin.Origin{Kind: origin.MCP}}, "Unknown"},
 	}
 	for _, c := range cases {
 		if got := c.a.Label(); got != c.want {
 			t.Errorf("Label(%+v) = %q, want %q", c.a, got, c.want)
+		}
+	}
+	long := []struct {
+		a    Actor
+		want string
+	}{
+		{Actor{Name: "Ada"}, "Ada"},
+		{Actor{}, "Unknown"},
+		{Actor{Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP}}, "Observer for Ada"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: " claude-code "}}, "Ada (via Claude Code)"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP}}, "Ada (via MCP)"},
+	}
+	for _, c := range long {
+		if got := c.a.LongLabel(); got != c.want {
+			t.Errorf("LongLabel(%+v) = %q, want %q", c.a, got, c.want)
 		}
 	}
 	for raw, want := range map[string]string{"Cursor-VSCode": "Cursor", "Visual Studio Code": "VS Code", "codex-mcp-client": "Codex", "  other ": "other"} {
@@ -102,7 +116,7 @@ func TestColumnsRoundTripAndFeedTheAuditLog(t *testing.T) {
 	}
 }
 
-func TestTheJSONShowsTheClientOnlyForMCP(t *testing.T) {
+func TestTheJSONNamesTheAgentAndWhoItActedFor(t *testing.T) {
 	t.Parallel()
 	s := func(v string) *string { return &v }
 	cases := []struct {
@@ -111,11 +125,27 @@ func TestTheJSONShowsTheClientOnlyForMCP(t *testing.T) {
 	}{
 		{
 			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}},
-			JSON{Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), Label: "Ada (via Cursor)"},
+			JSON{
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), Label: "Ada",
+				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
+				Agent:     &AgentJSON{Kind: "mcp", Name: "Cursor", Client: s("Cursor")},
+			},
+		},
+		{
+			Actor{Kind: auth.KindServiceAccount, ID: userID, Name: "ci", Origin: origin.Origin{Kind: origin.MCP}},
+			JSON{
+				Kind: "service_account", ID: userID, Name: "ci", Origin: s("mcp"), Label: "ci",
+				ActingFor: &ActingForJSON{Kind: "service_account", ID: userID, Name: "ci"},
+				Agent:     &AgentJSON{Kind: "mcp", Name: "MCP"},
+			},
 		},
 		{
 			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web, Client: "cursor"}},
-			JSON{Kind: "user", ID: userID, Name: "Ada", Origin: s("web"), RunID: s(runID), Label: "Observe Agent for Ada"},
+			JSON{
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("web"), RunID: s(runID), Label: "Observer",
+				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
+				Agent:     &AgentJSON{Kind: "builtin", Name: "Observer"},
+			},
 		},
 		{
 			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada"},

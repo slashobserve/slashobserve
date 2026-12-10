@@ -392,7 +392,7 @@ export function BlockList({
           tabIndex={-1}
           className="text-13 text-muted-foreground outline-none"
         >
-          Nothing on this page yet. Add a block, or ask @observe in the
+          Nothing on this page yet. Add a block, or ask @observer in the
           discussion.
         </p>
         <HeldDraft />

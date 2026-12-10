@@ -201,7 +201,9 @@ export function mentionSpans(
   displays: readonly string[]
 ): Span[] {
   const spans: Span[] = []
-  const names = [...displays, "@observe"].sort((a, b) => b.length - a.length)
+  const names = [...displays, "@observer", "@observe"].sort(
+    (a, b) => b.length - a.length
+  )
   for (const name of names) {
     if (name === "") continue
     let from = text.indexOf(name)

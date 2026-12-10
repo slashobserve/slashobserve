@@ -773,7 +773,7 @@ describe("the one-line composer", () => {
       screen.getByRole("button", { name: "To: everyone here. Ask the agent" })
     )
     expect(
-      screen.getByRole("button", { name: "Send and ask Observe Agent" })
+      screen.getByRole("button", { name: "Send and ask Observer" })
     ).toBeInTheDocument()
   })
 
@@ -893,7 +893,7 @@ describe("the one-line composer", () => {
     await user.type(field(), "hi")
     expect(screen.getByText(layoutEditingText)).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Send and ask Observe Agent" })
+      screen.getByRole("button", { name: "Send and ask Observer" })
     ).toHaveAttribute("aria-disabled", "true")
   })
 
@@ -1170,7 +1170,7 @@ describe("both sizes", () => {
       name: "Model: M1, effort High",
     })
     expect(form).not.toContainElement(picker)
-    expect(within(form).getByText("To: Observe Agent")).toBeVisible()
+    expect(within(form).getByText("To: Observer")).toBeVisible()
   })
 })
 

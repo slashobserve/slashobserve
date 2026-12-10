@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/popover"
 import { proposalLink } from "@/lib/links"
 import { dashboardProposalsQuery } from "@/proposals/queries"
+import { actorText } from "@/lib/author"
 
 export function ProposalsButton({ dashboardId }: { dashboardId: string }) {
   const open = useQuery(dashboardProposalsQuery(dashboardId, "open")).data
@@ -36,7 +37,7 @@ export function ProposalsButton({ dashboardId }: { dashboardId: string }) {
                   {proposal.title}
                 </span>
                 <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                  <span>{proposal.actor.label}</span>
+                  <span>{actorText(proposal.actor)}</span>
                   <RelativeTime iso={proposal.created_at} />
                   {proposal.behind ? <span>Behind</span> : null}
                 </span>
