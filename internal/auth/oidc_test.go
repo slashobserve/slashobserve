@@ -263,7 +263,7 @@ func TestAnInviteSetsTheRoleOfThePersonWhoSignsInWithItsEmail(t *testing.T) {
 		c.RolePolicy = RolePolicy{AdminEmails: []string{"Boss@Example.com"}, GroupRoles: []GroupRole{{Group: "ops", Role: RoleCommenter}, {Group: "leads", Role: RoleAdmin}}}
 	})
 	e.signIn("boss@example.com")
-	e.d.Exec(t, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'Vera@example.com', 'viewer', 'user', gen_random_uuid(), 'Boss')`)
+	e.d.Exec(t, `INSERT INTO workspace_members (workspace_id, state, email, role, invited_by_kind, invited_by_id, invited_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'invited', 'Vera@example.com', 'viewer', 'user', gen_random_uuid(), 'Boss')`)
 	e.signIn("vera@example.com")
 	e.signIn("olga@example.com", func(c map[string]any) { c["groups"] = []any{"ops", "leads"} })
 	e.signIn("pat@example.com")
@@ -272,7 +272,7 @@ func TestAnInviteSetsTheRoleOfThePersonWhoSignsInWithItsEmail(t *testing.T) {
 	if got != want {
 		t.Errorf("users = %s\nwant  %s", got, want)
 	}
-	if n := e.one(`SELECT count(*)::text FROM user_invites`); n != "0" {
+	if n := e.one(`SELECT count(*)::text FROM workspace_members WHERE state = 'invited'`); n != "0" {
 		t.Errorf("the invite was not used up")
 	}
 }

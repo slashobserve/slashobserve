@@ -108,7 +108,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 const getSessionUser = `-- name: GetSessionUser :one
 SELECT u.id, u.email, u.name, u.last_seen_at, coalesce(m.role, '')::text AS role, u.install_admin_source, s.id AS session_id, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
 FROM sessions s JOIN users u ON u.id = s.user_id
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE s.token_hash = $1 AND s.kind = $2 AND s.expires_at > now() AND u.deactivated_at IS NULL
 `
 
@@ -179,7 +179,7 @@ func (q *Queries) ListInstallAdminContacts(ctx context.Context, rowLimit int32) 
 const listPersonWorkspaces = `-- name: ListPersonWorkspaces :many
 SELECT w.id, w.slug, w.name, w.state, m.role FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id
-WHERE m.user_id = $1 AND w.state IN ('active', 'suspended')
+WHERE m.user_id = $1 AND m.state = 'active' AND w.state IN ('active', 'suspended')
 ORDER BY m.created_at, m.workspace_id
 `
 
