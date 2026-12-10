@@ -93,6 +93,7 @@ function run(partial: Partial<WorkingRun>): WorkingRun {
     intent: "ask",
     investigation: false,
     state: "running",
+    origin: "person",
     created_at: "2026-12-04T10:00:00Z",
     started_at: null,
     mine: false,
