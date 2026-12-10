@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { EveryonesAgentsCard } from "@/connected-agents/connected-agents-card"
 import { useAgentInfo } from "@/observe/queries"
 import { ApiKeysCard } from "@/settings/api-keys-card"
@@ -64,6 +65,19 @@ function AgentsOnly() {
       title="Agents"
       description="Who may connect agents from outside the browser, and how long a run may take. The built-in agent is off on this server, so it has no models or spend limits to set."
     >
+      <SettingsCard
+        title="Built-in agent"
+        hint="Observer and saved agents."
+        action={<EnvChip name="SLASHOBSERVE_BUILTIN_AGENT=off" />}
+      >
+        <SettingsRow label="Observer and saved agents">
+          <Switch
+            checked={false}
+            disabled
+            aria-label="Observer and saved agents"
+          />
+        </SettingsRow>
+      </SettingsCard>
       <WorkspaceSettingsForm part="runs" />
       <EveryonesAgentsCard />
       <ApiKeysCard />
