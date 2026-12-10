@@ -34,9 +34,28 @@ func (r *Registry) Renamed() []Tool {
 	return out
 }
 
-func (r *Registry) currentName(name string) string {
-	if current, ok := r.renamed[name]; ok {
+var currentOf = func() map[string]string {
+	out := map[string]string{}
+	for _, row := range renamedTools {
+		out[row.old] = row.current
+	}
+	return out
+}()
+
+func currentName(name string) string {
+	if current, ok := currentOf[name]; ok {
 		return current
 	}
 	return name
+}
+
+func currentNames(names []string) []string {
+	if names == nil {
+		return nil
+	}
+	out := make([]string, len(names))
+	for i, name := range names {
+		out[i] = currentName(name)
+	}
+	return out
 }

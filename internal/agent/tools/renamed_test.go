@@ -76,3 +76,28 @@ func TestTheMCPDocsListEveryOldNameWithItsReplacement(t *testing.T) {
 		t.Errorf("the old-name table lists %v, want %v", got, want)
 	}
 }
+
+func TestAnOldNameHasThePhaseOfItsCurrentTool(t *testing.T) {
+	t.Parallel()
+	for _, row := range renamedTools {
+		if got, want := Phase(row.old), Phase(row.current); got != want {
+			t.Errorf("Phase(%s) = %s, Phase(%s) = %s", row.old, got, row.current, want)
+		}
+	}
+	if got := Phase("create_comment"); got != PhaseWrite {
+		t.Errorf("Phase(create_comment) = %s, want %s", got, PhaseWrite)
+	}
+}
+
+func TestStoredToolNamesBecomeCurrentOnesAndOtherNamesStay(t *testing.T) {
+	t.Parallel()
+	if got := currentNames([]string{"list_comments", "query_range", "resolve_comment"}); !slices.Equal(got, []string{"list_threads", "query_range", "resolve_thread"}) {
+		t.Errorf("currentNames = %v", got)
+	}
+	if kept, left := keepOffered(currentNames([]string{"list_comments"}), []string{"list_threads"}, "tool", nil); !slices.Equal(kept, []string{"list_threads"}) || len(left) != 0 {
+		t.Errorf("a draft naming list_comments keeps %v and leaves out %v", kept, left)
+	}
+	if currentNames(nil) != nil {
+		t.Error("a nil list became non-nil")
+	}
+}

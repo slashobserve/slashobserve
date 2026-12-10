@@ -5,6 +5,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func TestTheOldNamesOfTheThreadToolsAnswerLikeTheNewOnes(t *testing.T) {
@@ -32,5 +33,28 @@ func TestTheOldNamesOfTheThreadToolsAnswerLikeTheNewOnes(t *testing.T) {
 	inv := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}
 	if got := w.callIn(w.editor, inv, "list_comments", map[string]any{"target": target}); got.raw != w.callIn(w.editor, inv, "list_threads", map[string]any{"target": target}).raw {
 		t.Errorf("list_comments in a run = %s", got.raw)
+	}
+}
+
+func TestASavedAgentWithAnOldNameOnItsAllowlistKeepsTheToolAndCanBeEdited(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	target := "dashboard:" + w.dashboard(w.editor, w.general, "Shop")
+	req := revisions.Request{
+		ID: "0190a5c0-0000-7000-8000-00000000abcd", Intent: revisions.IntentAsk, Investigation: true,
+		SavedAgent: &revisions.AgentScope{ID: "a1", Tools: []string{"list_comments"}},
+	}
+	run, err := tools.RunFor(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.RequestID = w.request(w.editor, "ask", nil)
+	for _, name := range []string{"list_comments", "list_threads"} {
+		if o := w.callIn(w.editor, run, name, map[string]any{"target": target}); o.IsError {
+			t.Errorf("%s on an allowlist naming list_comments = %s", name, o.raw)
+		}
+	}
+	if err := w.reg.CheckAllowlist(w.t.Context(), w.editor, []string{"list_comments", "query_range"}); err != nil {
+		t.Errorf("editing an allowlist that names list_comments: %v", err)
 	}
 }
