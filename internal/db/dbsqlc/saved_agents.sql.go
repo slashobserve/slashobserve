@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countA2AAgents = `-- name: CountA2AAgents :one
+SELECT count(*)::integer FROM agents WHERE protocol = 'a2a'
+`
+
+func (q *Queries) CountA2AAgents(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countA2AAgents)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countSavedAgents = `-- name: CountSavedAgents :one
 SELECT count(*)::integer FROM agents a
 LEFT JOIN observations o ON o.id = a.observation_id
@@ -60,6 +71,109 @@ SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_ui
 
 func (q *Queries) GetSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
 	row := q.db.QueryRow(ctx, getSavedAgent, id)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.OwnerKind,
+		&i.OwnerID,
+		&i.Instructions,
+		&i.DatasourceUids,
+		&i.FolderIds,
+		&i.Tools,
+		&i.TellUserIds,
+		&i.TellTeamIds,
+		&i.Model,
+		&i.Effort,
+		&i.Activation,
+		&i.CostCapUsd,
+		&i.State,
+		&i.ObservationID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
+	)
+	return i, err
+}
+
+const insertA2AAgent = `-- name: InsertA2AAgent :one
+INSERT INTO agents (id, name, owner_kind, owner_id, datasource_uids, folder_ids, tell_user_ids, tell_team_ids,
+  cost_cap_usd, monthly_cap_usd, observation_id, protocol, builtin, role, write_mode, allow_private,
+  card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret)
+VALUES ($1, $2, $3, $4, $5::text[], $6::uuid[], $7::uuid[], $8::uuid[],
+  $9, $10, $11::uuid, 'a2a', false, $12, $13, $14,
+  $15, $16, clock_timestamp(), $17, $18, $19, $20::text, $21::bytea)
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
+`
+
+type InsertA2AAgentParams struct {
+	ID             pgtype.UUID
+	Name           string
+	OwnerKind      string
+	OwnerID        pgtype.UUID
+	DatasourceUids []string
+	FolderIds      []pgtype.UUID
+	TellUserIds    []pgtype.UUID
+	TellTeamIds    []pgtype.UUID
+	CostCapUsd     float64
+	MonthlyCapUsd  float64
+	ObservationID  pgtype.UUID
+	Role           pgtype.Text
+	WriteMode      pgtype.Text
+	AllowPrivate   bool
+	CardUrl        pgtype.Text
+	Card           []byte
+	Skills         []byte
+	Binding        pgtype.Text
+	EndpointUrl    pgtype.Text
+	AuthKind       pgtype.Text
+	Secret         []byte
+}
+
+func (q *Queries) InsertA2AAgent(ctx context.Context, arg InsertA2AAgentParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, insertA2AAgent,
+		arg.ID,
+		arg.Name,
+		arg.OwnerKind,
+		arg.OwnerID,
+		arg.DatasourceUids,
+		arg.FolderIds,
+		arg.TellUserIds,
+		arg.TellTeamIds,
+		arg.CostCapUsd,
+		arg.MonthlyCapUsd,
+		arg.ObservationID,
+		arg.Role,
+		arg.WriteMode,
+		arg.AllowPrivate,
+		arg.CardUrl,
+		arg.Card,
+		arg.Skills,
+		arg.Binding,
+		arg.EndpointUrl,
+		arg.AuthKind,
+		arg.Secret,
+	)
 	var i Agent
 	err := row.Scan(
 		&i.ID,
@@ -351,6 +465,15 @@ func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockA2AAgents = `-- name: LockA2AAgents :exec
+SELECT pg_advisory_xact_lock(hashtextextended('a2a_agents:' || current_setting('slashobserve.workspace_id'), 0))
+`
+
+func (q *Queries) LockA2AAgents(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockA2AAgents)
+	return err
 }
 
 const lockSavedAgent = `-- name: LockSavedAgent :one
@@ -703,6 +826,103 @@ type SetSavedAgentStateParams struct {
 
 func (q *Queries) SetSavedAgentState(ctx context.Context, arg SetSavedAgentStateParams) (Agent, error) {
 	row := q.db.QueryRow(ctx, setSavedAgentState, arg.State, arg.ID)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.OwnerKind,
+		&i.OwnerID,
+		&i.Instructions,
+		&i.DatasourceUids,
+		&i.FolderIds,
+		&i.Tools,
+		&i.TellUserIds,
+		&i.TellTeamIds,
+		&i.Model,
+		&i.Effort,
+		&i.Activation,
+		&i.CostCapUsd,
+		&i.State,
+		&i.ObservationID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
+	)
+	return i, err
+}
+
+const updateA2AAgent = `-- name: UpdateA2AAgent :one
+UPDATE agents
+SET name = $1, datasource_uids = $2::text[], folder_ids = $3::uuid[],
+    tell_user_ids = $4::uuid[], tell_team_ids = $5::uuid[],
+    role = $6, write_mode = $7, allow_private = $8,
+    card_url = $9, card = $10, card_fetched_at = $11, skills = $12, binding = $13, endpoint_url = $14,
+    auth_kind = $15::text, secret = $16::bytea,
+    updated_at = clock_timestamp()
+WHERE id = $17 AND protocol = 'a2a' AND owner_id IS NOT NULL
+RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
+`
+
+type UpdateA2AAgentParams struct {
+	Name           string
+	DatasourceUids []string
+	FolderIds      []pgtype.UUID
+	TellUserIds    []pgtype.UUID
+	TellTeamIds    []pgtype.UUID
+	Role           pgtype.Text
+	WriteMode      pgtype.Text
+	AllowPrivate   bool
+	CardUrl        pgtype.Text
+	Card           []byte
+	CardFetchedAt  pgtype.Timestamptz
+	Skills         []byte
+	Binding        pgtype.Text
+	EndpointUrl    pgtype.Text
+	AuthKind       pgtype.Text
+	Secret         []byte
+	ID             pgtype.UUID
+}
+
+func (q *Queries) UpdateA2AAgent(ctx context.Context, arg UpdateA2AAgentParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, updateA2AAgent,
+		arg.Name,
+		arg.DatasourceUids,
+		arg.FolderIds,
+		arg.TellUserIds,
+		arg.TellTeamIds,
+		arg.Role,
+		arg.WriteMode,
+		arg.AllowPrivate,
+		arg.CardUrl,
+		arg.Card,
+		arg.CardFetchedAt,
+		arg.Skills,
+		arg.Binding,
+		arg.EndpointUrl,
+		arg.AuthKind,
+		arg.Secret,
+		arg.ID,
+	)
 	var i Agent
 	err := row.Scan(
 		&i.ID,

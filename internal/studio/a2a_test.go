@@ -1,0 +1,387 @@
+package studio
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/a2a"
+	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/egress/domains"
+	"github.com/slashobserve/slashobserve/internal/egress/egresstest"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/sealed"
+)
+
+const testSecret = "tok-very-secret-value"
+
+type allowHosts []string
+
+func (a allowHosts) Allowed(context.Context) (domains.List, error) {
+	var list domains.List
+	for _, h := range a {
+		p, err := domains.ParsePattern(h)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return list, nil
+}
+
+func (e *env) withA2A(script a2atest.Script, allow ...string) *a2atest.Agent {
+	e.t.Helper()
+	if allow == nil {
+		allow = []string{a2atest.Host}
+	}
+	fake := a2atest.New(e.t, script)
+	e.service.Key = sealed.Key(bytes.Repeat([]byte{7}, 32))
+	e.service.Egress = fake.Serve(e.t, allowHosts(allow))
+	return fake
+}
+
+func a2aInput(fake *a2atest.Agent, auth a2a.AuthKind, secret string) Input {
+	in := Input{A2A: &A2AInput{CardURL: fake.CardURL(), AuthKind: string(auth), AllowPrivate: true}}
+	if secret != "" {
+		in.A2A.Secret = ptr(secret)
+	}
+	return in
+}
+
+func TestAnAdminAddsAnA2AAgentFromItsCardWithItsSecretSealed(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{Bearer: testSecret, Binding: a2a.BindingHTTPJSON})
+	got := e.create("Ada", a2aInput(fake, a2a.AuthBearer, testSecret))
+
+	if got.Name != "Fake agent" || got.Protocol != ProtocolA2A || got.State != StateActive || got.ObservationID == "" {
+		t.Fatalf("added %+v", got)
+	}
+	want := A2A{
+		CardURL: fake.CardURL(), Binding: string(a2a.BindingHTTPJSON), EndpointURL: "https://" + a2atest.Host + a2atest.RESTPath,
+		AuthKind: string(a2a.AuthBearer), SecretSet: true, Role: string(auth.RoleViewer), WriteMode: WritePropose, AllowPrivate: true,
+	}
+	have := *got.A2A
+	have.Skills, have.CardFetchedAt = nil, want.CardFetchedAt
+	if fmt.Sprint(have) != fmt.Sprint(want) {
+		t.Errorf("a2a %+v, want %+v", have, want)
+	}
+	if len(got.A2A.Skills) != 1 || got.A2A.Skills[0].ID != "investigate" || got.A2A.CardFetchedAt.IsZero() {
+		t.Errorf("skills %+v fetched %v", got.A2A.Skills, got.A2A.CardFetchedAt)
+	}
+	if want := []Action{ActionUpdate, ActionPause, ActionRun, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
+		t.Errorf("an Admin may %v, want %v", got.AllowedActions, want)
+	}
+
+	row, err := e.service.store.get(t.Context(), e.id(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(row.Secret, []byte(testSecret)) {
+		t.Fatal("the secret is stored in the clear")
+	}
+	if _, err := e.service.Key.Open(t.Context(), sealed.PurposeA2AAgentSecret, pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, row.Secret); err == nil {
+		t.Error("the secret opens for another row's id")
+	}
+	opened, err := e.service.A2AAuth(t.Context(), row)
+	if err != nil || opened != (a2a.Auth{Kind: a2a.AuthBearer, Secret: testSecret}) {
+		t.Errorf("A2AAuth = %+v, %v", opened, err)
+	}
+	if audit := e.scalar(`SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_events`); strings.Contains(audit, testSecret) {
+		t.Errorf("the audit trail holds the secret: %s", audit)
+	}
+}
+
+func TestOnlyAnAdminAddsChangesOrRemovesAnA2AAgent(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	for _, who := range []string{"Ed", "Vic"} {
+		if _, err := e.service.Create(t.Context(), e.people[who], a2aInput(fake, "", "")); !errors.Is(err, folders.ErrForbidden) {
+			t.Errorf("%s adds: %v, want forbidden", who, err)
+		}
+	}
+	got := e.create("Ada", a2aInput(fake, "", ""))
+	id := e.id(got)
+	demoted := e.people["Ada"]
+	demoted.Role = auth.RoleEditor
+	if _, err := e.service.Update(t.Context(), demoted, id, Patch{Name: ptr("Renamed")}); !errors.Is(err, folders.ErrForbidden) {
+		t.Errorf("its owner, no longer an Admin, changes it: %v", err)
+	}
+	if err := e.service.Delete(t.Context(), demoted, id); !errors.Is(err, folders.ErrForbidden) {
+		t.Errorf("its owner, no longer an Admin, deletes it: %v", err)
+	}
+	if _, err := e.service.Pause(t.Context(), demoted, id); err == nil {
+		t.Error("its owner, no longer an Admin, pauses it")
+	}
+	admin := e.people["Ada"]
+	if err := e.service.Delete(t.Context(), admin, id); err != nil {
+		t.Errorf("an Admin deletes it: %v", err)
+	}
+}
+
+func TestTheTwentyFirstA2AAgentIsRefused(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	for i := range MaxA2AAgents {
+		e.d.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, cost_cap_usd, protocol, card_url, endpoint_url) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2, 1, 'a2a', 'https://a.example', 'https://a.example/a2a')`, fmt.Sprintf("agent %d", i), e.people["Ada"].ID)
+	}
+	_, err := e.service.Create(t.Context(), e.people["Ada"], a2aInput(fake, "", ""))
+	wantInvalid(t, err, CodeA2ALimit)
+	if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "0" {
+		t.Errorf("a refused add left %s observations", n)
+	}
+}
+
+func TestACardTheServerCannotUseIsRefusedWithACode(t *testing.T) {
+	cards := map[string]string{
+		"/grpc.json":    `{"name":"G","supportedInterfaces":[{"url":"https://agent.example/grpc","protocolBinding":"GRPC","protocolVersion":"1.0"}]}`,
+		"/invalid.json": `{"name":`,
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		card, ok := cards[r.URL.Path]
+		if !ok {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(card))
+	})
+	cases := []struct {
+		name string
+		in   A2AInput
+		code string
+	}{
+		{"gRPC only", A2AInput{CardURL: "https://agent.example/grpc.json", AllowPrivate: true}, CodeA2ANoBinding},
+		{"not JSON", A2AInput{CardURL: "https://agent.example/invalid.json", AllowPrivate: true}, CodeA2ACardInvalid},
+		{"server error", A2AInput{CardURL: "https://agent.example/missing.json", AllowPrivate: true}, CodeA2ACardUnreachable},
+		{"off the allowlist", A2AInput{CardURL: "https://elsewhere.example/card.json", AllowPrivate: true}, CodeA2ACardRefused},
+		{"plain http", A2AInput{CardURL: "http://agent.example/grpc.json"}, CodeA2ACardRefused},
+		{"a private address", A2AInput{CardURL: "https://agent.example/grpc.json"}, CodeA2ACardRefused},
+	}
+	e := newEnv(t)
+	e.service.Key = sealed.Key(bytes.Repeat([]byte{7}, 32))
+	e.service.Egress = egresstest.NewClient(t, allowHosts{"agent.example"}, handler, "agent.example", "elsewhere.example")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := e.service.Create(t.Context(), e.people["Ada"], Input{A2A: &c.in})
+			wantInvalid(t, err, c.code)
+		})
+	}
+
+	fake := e.withA2A(a2atest.Script{})
+	_, err := e.service.Create(t.Context(), e.people["Ada"], a2aInput(fake, a2a.AuthAPIKey, testSecret))
+	wantInvalid(t, err, CodeA2AAuthNotOffered)
+	var refused *InvalidInputError
+	if errors.As(err, &refused) && strings.Contains(refused.Message, testSecret) {
+		t.Errorf("the refusal echoes the secret: %s", refused.Message)
+	}
+}
+
+func TestAnA2AAgentRefusesWhatOnlyTheObserverUses(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	for name, change := range map[string]func(*Input){
+		"instructions": func(in *Input) { in.Instructions = "Watch checkout" },
+		"tools":        func(in *Input) { in.Tools = []string{"query_range"} },
+		"model":        func(in *Input) { in.Model = ptr("m") },
+		"budget":       func(in *Input) { in.MonthlyCapUSD = ptr(5.0) },
+	} {
+		in := a2aInput(fake, "", "")
+		change(&in)
+		_, err := e.service.Create(t.Context(), e.people["Ada"], in)
+		if wantCode := CodeInvalid; !isInvalid(err, wantCode) {
+			t.Errorf("%s: %v, want %s", name, err, wantCode)
+		}
+	}
+	got := e.create("Ada", a2aInput(fake, "", ""))
+	if _, err := e.service.Update(t.Context(), e.people["Ada"], e.id(got), Patch{Instructions: ptr("x")}); !isInvalid(err, CodeInvalid) {
+		t.Errorf("patching instructions: %v", err)
+	}
+	saved := e.create("Ed", basic("Checkout"))
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], e.id(saved), Patch{A2A: &A2APatch{Role: ptr("editor")}}); !isInvalid(err, CodeInvalid) {
+		t.Errorf("an A2A field on a saved agent: %v", err)
+	}
+}
+
+func isInvalid(err error, code string) bool {
+	var invalid *InvalidInputError
+	return errors.As(err, &invalid) && invalid.Code == code
+}
+
+func TestAnAdminChangesAnA2AAgentAndItsCredentialIsSealedAgain(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{OAuth: &a2atest.OAuth{ClientID: "client", Secret: testSecret, Token: "t"}})
+	added := e.create("Ada", a2aInput(fake, a2a.AuthNone, ""))
+	id := e.id(added)
+
+	if _, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{AuthKind: ptr(string(a2a.AuthOAuth2ClientCredentials)), Secret: ptr(testSecret)}}); !isInvalid(err, CodeInvalid) {
+		t.Errorf("OAuth without a client id: %v", err)
+	}
+	got, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{
+		Name: ptr("Triage"),
+		A2A:  &A2APatch{AuthKind: ptr(string(a2a.AuthOAuth2ClientCredentials)), Secret: ptr(testSecret), ClientID: ptr("client"), Role: ptr("editor"), WriteMode: ptr(WriteDirect)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Triage" || got.A2A.AuthKind != string(a2a.AuthOAuth2ClientCredentials) || !got.A2A.SecretSet || got.A2A.Role != "editor" || got.A2A.WriteMode != WriteDirect {
+		t.Errorf("changed %+v %+v", got, got.A2A)
+	}
+	row, err := e.service.store.get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := e.service.A2AAuth(t.Context(), row); err != nil || opened != (a2a.Auth{Kind: a2a.AuthOAuth2ClientCredentials, Secret: testSecret, ClientID: "client"}) {
+		t.Errorf("A2AAuth = %+v, %v", opened, err)
+	}
+	changed := e.scalar(`SELECT data->>'changed' FROM audit_events WHERE action = 'saved_agent.update' ORDER BY seq DESC LIMIT 1`)
+	for _, f := range []string{"name", "auth_kind", "secret", "role", "write_mode", "card"} {
+		if !strings.Contains(changed, `"`+f+`"`) {
+			t.Errorf("the update records %s, missing %s", changed, f)
+		}
+	}
+	if strings.Contains(e.scalar(`SELECT string_agg(data::text, ' ') FROM audit_events`), testSecret) {
+		t.Error("the audit trail holds the secret")
+	}
+
+	same, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{Name: ptr("Triage")})
+	if err != nil || !same.UpdatedAt.Equal(got.UpdatedAt) {
+		t.Errorf("an unchanged patch wrote: %v", err)
+	}
+	refreshed, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{RefreshCard: true}})
+	if err != nil || !refreshed.A2A.CardFetchedAt.After(got.A2A.CardFetchedAt) {
+		t.Errorf("refresh_card: %v fetched %v after %v", err, refreshed.A2A.CardFetchedAt, got.A2A.CardFetchedAt)
+	}
+	cleared, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{AuthKind: ptr("")}})
+	if err != nil || cleared.A2A.AuthKind != "" || cleared.A2A.SecretSet {
+		t.Errorf("clearing the credential: %+v %v", cleared.A2A, err)
+	}
+}
+
+func TestAnA2AAgentMovesToAndFromUnreachable(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	state := func() State {
+		t.Helper()
+		row, err := e.service.store.get(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return State(row.State)
+	}
+
+	if err := e.service.SetReachable(t.Context(), id, false); err != nil || state() != StateUnreachable {
+		t.Fatalf("unreachable: %v, state %s", err, state())
+	}
+	_, err := e.service.RunNow(t.Context(), e.people["Ada"], id)
+	var refusal *lifecycle.Refusal
+	if !errors.As(err, &refusal) || refusal.State != string(StateUnreachable) {
+		t.Errorf("Run now on an unreachable agent: %v", err)
+	}
+	if err := e.service.SetReachable(t.Context(), id, true); err != nil || state() != StateActive {
+		t.Fatalf("reachable: %v, state %s", err, state())
+	}
+	if _, err := e.service.Pause(t.Context(), e.people["Ada"], id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.service.SetReachable(t.Context(), id, false); err != nil || state() != StatePaused {
+		t.Errorf("a paused agent that stops answering: %v, state %s", err, state())
+	}
+	if err := e.service.SetReachable(t.Context(), id, true); err != nil || state() != StatePaused {
+		t.Errorf("a paused agent that answers: %v, state %s", err, state())
+	}
+
+	saved := e.id(e.create("Ed", basic("Checkout")))
+	if err := e.service.SetReachable(t.Context(), saved, false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a saved agent made unreachable: %v", err)
+	}
+	if moved := e.scalar(`SELECT string_agg(action, ',' ORDER BY seq) FROM audit_events WHERE action IN ('saved_agent.unreachable', 'saved_agent.reachable')`); moved != "saved_agent.unreachable,saved_agent.reachable" {
+		t.Errorf("audited moves %s", moved)
+	}
+}
+
+func TestAnA2AAgentsRunIsRefusedUntilRunsAreHandedToIt(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	_, err := e.service.RunNow(t.Context(), e.people["Ada"], id)
+	wantInvalid(t, err, CodeA2ANotDispatched)
+	if reason, ok := preparationRefusal(err); !ok || reason != ReasonNotDispatched || ReasonText(reason) == "" {
+		t.Errorf("a wake would record %q, %v", reason, ok)
+	}
+	if len(e.runs.started) != 0 {
+		t.Errorf("runs started: %v", e.runs.started)
+	}
+}
+
+func TestCleanConnectionChecksTheCredential(t *testing.T) {
+	cases := []struct {
+		name string
+		in   A2AInput
+		ok   bool
+	}{
+		{"none", A2AInput{CardURL: "https://a.example"}, true},
+		{"bearer", A2AInput{CardURL: "https://a.example", AuthKind: "bearer", Secret: ptr("t")}, true},
+		{"bearer without a secret", A2AInput{CardURL: "https://a.example", AuthKind: "bearer"}, false},
+		{"a secret with no kind", A2AInput{CardURL: "https://a.example", Secret: ptr("t")}, false},
+		{"a two-line secret", A2AInput{CardURL: "https://a.example", AuthKind: "bearer", Secret: ptr("a\nb")}, false},
+		{"a client id for an API key", A2AInput{CardURL: "https://a.example", AuthKind: "api_key", Secret: ptr("t"), ClientID: ptr("c")}, false},
+		{"an unknown kind", A2AInput{CardURL: "https://a.example", AuthKind: "basic", Secret: ptr("t")}, false},
+		{"an unknown role", A2AInput{CardURL: "https://a.example", Role: "owner"}, false},
+		{"an unknown write mode", A2AInput{CardURL: "https://a.example", WriteMode: "maybe"}, false},
+		{"no card", A2AInput{}, false},
+		{"a secret too long", A2AInput{CardURL: "https://a.example", AuthKind: "bearer", Secret: ptr(strings.Repeat("x", maxSecretBytes+1))}, false},
+	}
+	for _, c := range cases {
+		_, err := cleanConnection(c.in)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "a\nb") {
+			t.Errorf("%s echoes the secret", c.name)
+		}
+	}
+}
+
+func TestTheAPIAddsAnA2AAgentAndNeverReturnsItsSecret(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{Bearer: testSecret})
+	body := fmt.Sprintf(`{"protocol":"a2a","card_url":%q,"auth_kind":"bearer","secret":%q,"role":"editor","name":"Triage","allow_private":true}`, fake.CardURL(), testSecret)
+	rec := e.do("Ada", http.MethodPost, "/saved-agents", body)
+	if strings.Contains(rec.Body.String(), testSecret) {
+		t.Fatalf("the response holds the secret: %s", rec.Body)
+	}
+	created := decodeBody(t, rec, http.StatusCreated)
+	a2aBody, _ := created["a2a"].(map[string]any)
+	if created["protocol"] != ProtocolA2A || a2aBody["secret_set"] != true || a2aBody["role"] != "editor" || a2aBody["binding"] != "JSONRPC" {
+		t.Errorf("created %v", created)
+	}
+	listed := e.do("Ada", http.MethodGet, "/saved-agents", "")
+	if strings.Contains(listed.Body.String(), testSecret) {
+		t.Errorf("the list holds the secret")
+	}
+	decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", body), http.StatusForbidden)
+	decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents", `{"protocol":"smtp","card_url":"https://a.example"}`), http.StatusBadRequest)
+	decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents", `{"protocol":"a2a"}`), http.StatusBadRequest)
+	decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"x","instructions":"y","card_url":"https://a.example"}`), http.StatusBadRequest)
+	refused := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents", `{"protocol":"a2a","card_url":"https://elsewhere.example","allow_private":true}`), http.StatusUnprocessableEntity)
+	if refused["code"] != CodeA2ACardRefused {
+		t.Errorf("refused %v", refused)
+	}
+	patched := decodeBody(t, e.do("Ada", http.MethodPatch, "/saved-agents/"+created["id"].(string), `{"write_mode":"direct","refresh_card":true}`), http.StatusOK)
+	if patched["a2a"].(map[string]any)["write_mode"] != WriteDirect {
+		t.Errorf("patched %v", patched)
+	}
+	saved := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"Watch it"}`), http.StatusCreated)
+	if saved["protocol"] != ProtocolMCP || saved["a2a"] != nil {
+		t.Errorf("a saved agent reads %v %v", saved["protocol"], saved["a2a"])
+	}
+}

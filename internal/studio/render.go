@@ -181,6 +181,8 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
 			AllowedActions: ownActions(Machine.Allowed(State(row.State), capabilities(by, row))),
+			Protocol:       row.Protocol,
+			A2A:            a2aOf(row),
 		}
 		out[i].Model, out[i].Effort = textPtr(row.Model), textPtr(row.Effort)
 	}

@@ -54,6 +54,9 @@ type runVia struct {
 }
 
 func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, error) {
+	if isA2A(row) {
+		return auth.Principal{}, &InvalidInputError{Code: CodeA2ANotDispatched, Message: row.Name + " is an A2A agent, and this server does not hand runs to A2A agents yet"}
+	}
 	owner, err := s.ownerOf(ctx, by, row)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone):

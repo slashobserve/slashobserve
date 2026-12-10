@@ -16,6 +16,7 @@ type Resealed struct {
 	GrafanaConnections int `json:"grafana_connections"`
 	Webhooks           int `json:"webhooks"`
 	ModelProviders     int `json:"model_providers"`
+	A2AAgents          int `json:"a2a_agents"`
 	Unreadable         int `json:"unreadable"`
 }
 
@@ -116,6 +117,21 @@ var columns = []column{
 		},
 		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
 			return q.ResealModelProviderKey(ctx, dbsqlc.ResealModelProviderKeyParams{ID: id, KeyCiphertext: value})
+		},
+	},
+	{
+		purpose: sealed.PurposeA2AAgentSecret,
+		count:   func(r *Resealed) *int { return &r.A2AAgents },
+		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
+			rows, err := q.ListSealedA2AAgentSecrets(ctx)
+			out := make([]stored, len(rows))
+			for i, r := range rows {
+				out[i] = stored{r.ID, r.Secret}
+			}
+			return out, err
+		},
+		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
+			return q.ResealA2AAgentSecret(ctx, dbsqlc.ResealA2AAgentSecretParams{ID: id, Secret: value})
 		},
 	},
 }

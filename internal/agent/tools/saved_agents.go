@@ -59,7 +59,7 @@ const (
 	schemaUpdateSavedAgent = `{"type":"object","properties":{` + propAgentID + `,` + propAgentFields + `},"required":["id"],"additionalProperties":false}`
 	schemaSavedAgentID     = `{"type":"object","properties":{` + propAgentID + `},"required":["id"],"additionalProperties":false}`
 	schemaListSavedAgents  = `{"type":"object","properties":{` +
-		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access"],"description":"Only agents in this state."},` +
+		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access","unreachable"],"description":"Only agents in this state."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Agents per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"additionalProperties":false}`
 )

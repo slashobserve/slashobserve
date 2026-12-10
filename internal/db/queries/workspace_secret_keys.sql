@@ -49,3 +49,9 @@ SELECT id, secret_ciphertext FROM webhooks ORDER BY id FOR UPDATE;
 
 -- name: ResealWebhookSecret :exec
 UPDATE webhooks SET secret_ciphertext = @secret_ciphertext WHERE id = @id;
+
+-- name: ListSealedA2AAgentSecrets :many
+SELECT id, secret FROM agents WHERE secret IS NOT NULL ORDER BY id FOR UPDATE;
+
+-- name: ResealA2AAgentSecret :exec
+UPDATE agents SET secret = @secret WHERE id = @id;

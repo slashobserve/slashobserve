@@ -15,7 +15,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `tctest`: every testcontainer start in tests goes through its ryuk retry.
 - `egress`: the only fetcher of user-supplied URLs; never fetch one with your own `http.Client`.
   `egress/allowlist/` holds the outbound domain table and the `SLASHOBSERVE_OUTBOUND_DOMAINS` lock.
-  `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
+  `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` or an A2A agent whose Admin set `allow_private` reaches it.
   `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, `datasource.NewDialer` included.
 - `a2a`: the only A2A client, behind its own `Agent`, `Task` and `Event` types; a card is fetched through `egress.Client.FetchAuthorized` and calls go through `CallTripper`, or `PrivateCallTripper` only for an agent that allows private addresses; gRPC interfaces are refused; `a2atest` is the scripted fake agent for tests.
 - `sealed`: the only place a stored secret is sealed or opened, with one HKDF purpose per kind and the owning row's id as additional data; a `Key` is the install key (`SLASHOBSERVE_SECRET_KEY`), a `DataKey` a workspace's.

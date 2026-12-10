@@ -70,6 +70,7 @@ type app struct {
 	savedSearchMove   savedSearchMoveOptions
 	agentList         savedAgentListOptions
 	agentSave         savedAgentFlags
+	agentA2A          a2aAgentFlags
 	agentDraft        draftFlags
 	agentUpdate       savedAgentFlags
 	triggerFlags      triggerFlags

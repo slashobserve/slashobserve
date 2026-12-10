@@ -50,7 +50,7 @@ func TestSavedAgents(t *testing.T) {
 			out:   tab("ID\tNAME\tOWNER\tSTATE\tUPDATED", id1+"\tCheckout\tbot\tactive\t2026-01-02T03:04Z"),
 			err:   "Page 1 of 3 (3 total). Next: --page 2.\n",
 		},
-		{name: "list refuses an unknown state", args: []string{"agents", "list", "--state", "x"}, code: 2, err: "--state must be active, paused, paused_budget, paused_admin or stopped_lost_access, not \"x\"\n"},
+		{name: "list refuses an unknown state", args: []string{"agents", "list", "--state", "x"}, code: 2, err: "--state must be active, paused, paused_budget, paused_admin, stopped_lost_access or unreachable, not \"x\"\n"},
 		{name: "list refuses a bad limit", args: []string{"agents", "list", "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},
 		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "agents", "list"}, code: 1, err: msgSignIn + "\n"},
 		{
