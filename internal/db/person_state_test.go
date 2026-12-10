@@ -113,6 +113,25 @@ func TestObservationLinksKeepOneLinkPerBlockAndOnePinPerDashboard(t *testing.T) 
 	})
 }
 
+func TestObservationLinksIndexEveryKeyTheirCascadesFollow(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	for index, want := range map[string]string{
+		"observation_links_observation_idx": "(observation_id)",
+		"observation_links_block_idx":       "(block_id) WHERE (block_id IS NOT NULL)",
+		"observation_links_dashboard_idx":   "(dashboard_id)",
+		"observation_links_annotation_idx":  "(annotation_id) WHERE (annotation_id IS NOT NULL)",
+	} {
+		var def string
+		if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT indexdef FROM pg_indexes WHERE indexname = $1`, index).Scan(&def); err != nil {
+			t.Fatalf("%s: %v", index, err)
+		}
+		if !strings.Contains(def, want) {
+			t.Errorf("%s = %s, want it on %s", index, def, want)
+		}
+	}
+}
+
 func TestAccessRequestsTakeDatasourceRequestsBesideDashboardAndObservationOnes(t *testing.T) {
 	t.Parallel()
 	datasource := func(extra string) string {

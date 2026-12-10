@@ -63,6 +63,8 @@ CREATE TABLE observation_links (
 CREATE UNIQUE INDEX observation_links_pin_key ON observation_links USING btree (observation_id, dashboard_id) WHERE (kind = 'pin');
 CREATE UNIQUE INDEX observation_links_observation_key ON observation_links USING btree (observation_id, created_by_kind, created_by_id) WHERE (kind = 'link' AND block_id IS NULL);
 CREATE UNIQUE INDEX observation_links_block_key ON observation_links USING btree (block_id, created_by_kind, created_by_id) WHERE (kind = 'link' AND block_id IS NOT NULL);
+CREATE INDEX observation_links_observation_idx ON observation_links USING btree (observation_id);
+CREATE INDEX observation_links_block_idx ON observation_links USING btree (block_id) WHERE (block_id IS NOT NULL);
 CREATE INDEX observation_links_dashboard_idx ON observation_links USING btree (dashboard_id);
 CREATE INDEX observation_links_annotation_idx ON observation_links USING btree (annotation_id) WHERE (annotation_id IS NOT NULL);
 ALTER TABLE observation_links ENABLE ROW LEVEL SECURITY;
