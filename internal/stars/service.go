@@ -37,8 +37,8 @@ func (s *Service) Star(ctx context.Context, by auth.Principal, dashboardID pgtyp
 	if err != nil {
 		return err
 	}
-	err = s.db.Queries().StarDashboard(ctx, dbsqlc.StarDashboardParams{UserID: userID, DashboardID: dashboardID})
-	if db.IsForeignKeyViolation(err) {
+	found, err := s.db.Queries().StarDashboard(ctx, dbsqlc.StarDashboardParams{UserID: userID, DashboardID: dashboardID})
+	if db.IsForeignKeyViolation(err) || (err == nil && !found) {
 		return ErrNotFound
 	}
 	return err
