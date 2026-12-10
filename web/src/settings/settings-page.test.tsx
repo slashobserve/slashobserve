@@ -696,6 +696,21 @@ describe("Settings with the built-in agent off", () => {
     expect(
       screen.queryByRole("form", { name: "Agent limits" })
     ).not.toBeInTheDocument()
+    const limits = await screen.findByRole("form", { name: "Run limits" })
+    expect(
+      within(limits).getByRole("textbox", { name: "Spend a run" })
+    ).toBeInTheDocument()
+    expect(
+      within(limits).getByRole("textbox", { name: "Run time limit" })
+    ).toBeInTheDocument()
+    expect(
+      within(limits).queryByRole("textbox", { name: "Spend a day" })
+    ).not.toBeInTheDocument()
+    expect(
+      within(limits).queryByRole("textbox", {
+        name: "Model calls an investigation may grow to",
+      })
+    ).not.toBeInTheDocument()
   })
 
   it("keeps Agents and models when the built-in agent is on", async () => {

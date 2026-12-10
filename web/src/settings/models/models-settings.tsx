@@ -62,8 +62,9 @@ function AgentsOnly() {
   return (
     <SettingsSection
       title="Agents"
-      description="Who may connect agents from outside the browser. The built-in agent is off on this server, so it has no models or limits to set."
+      description="Who may connect agents from outside the browser, and the limits on a run. The built-in agent is off on this server, so it has no models or daily spend to set."
     >
+      <WorkspaceSettingsForm part="runs" />
       <EveryonesAgentsCard />
       <ApiKeysCard />
     </SettingsSection>
