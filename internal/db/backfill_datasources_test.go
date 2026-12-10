@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	beforeDatasourceBackfill = 60
-	datasourceBackfill       = 61
-	datasourceBackfillFile   = "migrations/00061_backfill_datasources_and_provisioned_files.sql"
+	beforeDatasourceBackfill = 62
+	datasourceBackfill       = 63
+	datasourceBackfillFile   = "migrations/00063_backfill_datasources_and_provisioned_files.sql"
 )
 
 func datasourceBackfillUp(t *testing.T) string {
