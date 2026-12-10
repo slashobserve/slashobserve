@@ -87,19 +87,20 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	limit, offset := window.SQL()
 	q := h.db.Queries()
 	count := dbsqlc.CountAgentsParams{
-		CallerID: callerID,
-		SeesAll:  caller.Role.AtLeast(auth.RoleAdmin),
-		Folders:  levels.Visible(),
-		Kind:     optionalFilter(f.Kind),
-		State:    optionalFilter(f.State),
-		Owner:    f.Owner,
+		CallerID:   callerID,
+		CallerKind: string(caller.Kind),
+		SeesAll:    caller.Role.AtLeast(auth.RoleAdmin),
+		Folders:    levels.Visible(),
+		Kind:       optionalFilter(f.Kind),
+		State:      optionalFilter(f.State),
+		Owner:      f.Owner,
 	}
 	total, err := q.CountAgents(ctx, count)
 	if err != nil {
 		return Listing{}, fmt.Errorf("count agents: %w", err)
 	}
 	rows, err := q.ListAgents(ctx, dbsqlc.ListAgentsParams{
-		CallerID: count.CallerID, SeesAll: count.SeesAll, Folders: count.Folders,
+		CallerID: count.CallerID, CallerKind: count.CallerKind, SeesAll: count.SeesAll, Folders: count.Folders,
 		Kind: count.Kind, State: count.State, Owner: count.Owner,
 		MonthStart: pgtype.Timestamptz{Time: monthStart(time.Now()), Valid: true},
 		RowLimit:   limit.Int32,

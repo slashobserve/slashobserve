@@ -77,9 +77,8 @@ function Unloaded({ query }: { query: UseQueryResult }) {
 
 function ObserveTab() {
   const query = useQuery(agentsQuery())
-  return query.data === undefined ? (
-    <Unloaded query={query} />
-  ) : (
+  if (query.data === undefined) return <Unloaded query={query} />
+  return query.data.observe_agent === null ? null : (
     <ObserveAgentCard agent={query.data.observe_agent} />
   )
 }

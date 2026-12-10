@@ -45,7 +45,8 @@ The table shows 50 connections at a time, and the pager under it sets 50, 100 or
 An Admin also sees each account's runs and failures for the last 7 days, and an **API keys** link that opens the page that creates keys (`/keys`).
 The table pages like the connected agents.
 
-The page, `GET /api/v1/agents`, `GET /api/v1/agents/connected` and `GET /api/v1/agents/service-accounts` need a signed-in person.
+The page, `GET /api/v1/agents/connected` and `GET /api/v1/agents/service-accounts` need a signed-in person.
+`GET /api/v1/agents` also answers a service-account key, with `observe_agent` null.
 
 ## Connect an agent
 
@@ -183,6 +184,7 @@ Observer's `last_run` and `month_cost_usd` count only the runs a person or a men
 
 The `observe_agent` part follows these rules:
 
+- It is null for a service-account key, which reads only `agents`, and the key sees the saved agents it owns.
 - The provider and model are names only, never an address or a key.
 - `runtime` is always `sidecar`.
 - `scope` is `workspace` for an Admin, whose seven days cover every run in the workspace, and `you` for anyone else, whose seven days cover only their own runs.

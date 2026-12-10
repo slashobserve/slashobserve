@@ -192,8 +192,13 @@ func TestAnAgentShowsItsLastRunAndMonthSpendAndNeverPricesAnUnpricedRunAsZero(t 
 	unpriced := f.savedAgent(ada, "Unpriced")
 	mixed := f.savedAgent(ada, "Mixed")
 	f.savedAgent(ada, "Quiet")
+	canceled := f.savedAgent(ada, "Canceled")
 	run := func(agent, state, cost string, age time.Duration, origin string) string {
-		return f.run(run{by: ada, state: state, cost: cost, origin: origin, saved: agent, age: age})
+		calls := 0
+		if cost == "" && state != "queued" && state != "running" {
+			calls = 2
+		}
+		return f.run(run{by: ada, state: state, cost: cost, origin: origin, saved: agent, age: age, calls: calls})
 	}
 	run(priced, "succeeded", "0.25", 0, "agent")
 	run(priced, "succeeded", "0.5", 0, "agent")
@@ -203,6 +208,7 @@ func TestAnAgentShowsItsLastRunAndMonthSpendAndNeverPricesAnUnpricedRunAsZero(t 
 	run(mixed, "succeeded", "", time.Hour, "agent")
 	latest := run(mixed, "running", "", 0, "agent")
 	run(mixed, "queued", "", 0, "system")
+	run(canceled, "canceled", "", 0, "agent")
 
 	got := byName(agentList(t, router(f.d, ada, Observe{}), "?kind=saved"))
 	if c := got["Priced"].MonthCostUSD; c == nil || *c != 0.75 || got["Priced"].MonthUnpricedRuns != 0 {
@@ -216,6 +222,9 @@ func TestAnAgentShowsItsLastRunAndMonthSpendAndNeverPricesAnUnpricedRunAsZero(t 
 	}
 	if lr := got["Mixed"].LastRun; lr == nil || lr.ID != latest || lr.State != "running" {
 		t.Errorf("Mixed last run = %+v, want the running run and not the system run", lr)
+	}
+	if got["Canceled"].MonthCostUSD != nil || got["Canceled"].MonthUnpricedRuns != 1 {
+		t.Errorf("Canceled = %v %d, want no cost and 1 unpriced run: a canceled run that called a model and has no cost is not free", got["Canceled"].MonthCostUSD, got["Canceled"].MonthUnpricedRuns)
 	}
 	if c := got["Quiet"].MonthCostUSD; c == nil || *c != 0 || got["Quiet"].LastRun != nil {
 		t.Errorf("Quiet = %v %+v, want zero spend for no runs and no last run", c, got["Quiet"].LastRun)
@@ -258,5 +267,32 @@ func TestAServiceAccountsRunsAreShownToAnAdminOnly(t *testing.T) {
 	asRoot := byName(agentList(t, router(f.d, root, Observe{}), ""))["ci"]
 	if asAda.LastRun != nil || asRoot.LastRun == nil {
 		t.Errorf("last run for ada %+v and for root %+v, want only root to see it", asAda.LastRun, asRoot.LastRun)
+	}
+}
+
+func TestAKeyListsAgentsWithoutObserveAgentAndSeesTheSavedAgentsItOwns(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	closed := foldertest.AdminsOnly(f.t, f.d, "Private")
+	account := f.serviceAccount("ci", true)
+	f.accountAgent("ci", account)
+	f.savedAgentWatching(ada, "Ada's agent", closed.String())
+	owned := f.one(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, builtin) VALUES ($1, 'Key-owned', 'service_account', $2, 'watch', 1, true) RETURNING id`, workspaceID, account)
+	editor := auth.Principal{Kind: auth.KindServiceAccount, ID: account, Name: "ci", Role: auth.RoleEditor}
+	admin := auth.Principal{Kind: auth.KindServiceAccount, ID: account, Name: "ci", Role: auth.RoleAdmin}
+
+	var asEditor map[string]any
+	if code := get(t, router(f.d, editor, Observe{}), "/api/v1/agents", &asEditor); code != http.StatusOK || asEditor["observe_agent"] != nil {
+		t.Fatalf("an Editor key: %d %v, want 200 and a null observe_agent", code, asEditor["observe_agent"])
+	}
+	if got := names(agentList(t, router(f.d, editor, Observe{}), "")); !slices.Equal(got, []string{"Key-owned", "Observer", "ci"}) {
+		t.Errorf("an Editor key sees %v, want Observer, the account and the saved agent it owns outside every folder", got)
+	}
+	if got := agentList(t, router(f.d, editor, Observe{}), "?owner="+account); len(got.Agents) != 1 || got.Agents[0].ID != owned {
+		t.Errorf("owner filter for the key = %+v", got.Agents)
+	}
+	if got := names(agentList(t, router(f.d, admin, Observe{}), "")); !slices.Equal(got, []string{"Ada's agent", "Key-owned", "Observer", "ci"}) {
+		t.Errorf("an Admin key sees %v, want every saved agent", got)
 	}
 }

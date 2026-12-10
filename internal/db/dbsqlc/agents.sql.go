@@ -15,8 +15,8 @@ const agentRunStats = `-- name: AgentRunStats :one
 SELECT count(*)::int AS runs,
        (count(*) FILTER (WHERE r.state = 'failed'))::int AS failed,
        coalesce(sum((r.run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd,
-       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NULL))::int AS unpriced,
-       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
+       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.run_usage IS NOT NULL AND (r.run_usage->>'cost_usd') IS NULL AND coalesce((r.run_usage->>'model_calls')::int, 0) > 0))::int AS unpriced,
+       (count(*) FILTER (WHERE (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
        (count(*) FILTER (WHERE r.started_at IS NOT NULL))::int AS started,
        coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.started_at - r.created_at)) FILTER (WHERE r.started_at IS NOT NULL), 0)::float8 AS median_queue_wait_seconds
 FROM run_rows r
@@ -141,26 +141,28 @@ FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructi
       OR (a.kind = 'service_account' AND sa.takes_runs)
       OR (a.kind = 'mcp' AND g.user_id = $1::uuid AND oauth_grant_live(g))
       OR (a.kind IN ('saved', 'a2a') AND ($2::boolean
-        OR (a.owner_kind = 'user' AND a.owner_id = $1::uuid)
-        OR o.folder_id = ANY($3::uuid[]))))
-    AND ($4::text IS NULL OR a.kind = $4::text)
-    AND ($5::text IS NULL OR a.state = $5::text)
-    AND ($6::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $6::uuid)
+        OR (a.owner_kind = $3::text AND a.owner_id = $1::uuid)
+        OR o.folder_id = ANY($4::uuid[]))))
+    AND ($5::text IS NULL OR a.kind = $5::text)
+    AND ($6::text IS NULL OR a.state = $6::text)
+    AND ($7::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $7::uuid)
 `
 
 type CountAgentsParams struct {
-	CallerID pgtype.UUID
-	SeesAll  bool
-	Folders  []pgtype.UUID
-	Kind     pgtype.Text
-	State    pgtype.Text
-	Owner    pgtype.UUID
+	CallerID   pgtype.UUID
+	SeesAll    bool
+	CallerKind string
+	Folders    []pgtype.UUID
+	Kind       pgtype.Text
+	State      pgtype.Text
+	Owner      pgtype.UUID
 }
 
 func (q *Queries) CountAgents(ctx context.Context, arg CountAgentsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countAgents,
 		arg.CallerID,
 		arg.SeesAll,
+		arg.CallerKind,
 		arg.Folders,
 		arg.Kind,
 		arg.State,
@@ -345,15 +347,15 @@ WITH listed AS (
   LEFT JOIN service_accounts sa ON sa.id = a.service_account_id
   WHERE (a.kind = 'builtin'
       OR (a.kind = 'service_account' AND sa.takes_runs)
-      OR (a.kind = 'mcp' AND g.user_id = $2::uuid AND oauth_grant_live(g))
+      OR (a.kind = 'mcp' AND g.user_id = $3::uuid AND oauth_grant_live(g))
       OR (a.kind IN ('saved', 'a2a') AND ($1::boolean
-        OR (a.owner_kind = 'user' AND a.owner_id = $2::uuid)
-        OR o.folder_id = ANY($4::uuid[]))))
-    AND ($5::text IS NULL OR a.kind = $5::text)
-    AND ($6::text IS NULL OR a.state = $6::text)
-    AND ($7::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $7::uuid)
+        OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
+        OR o.folder_id = ANY($5::uuid[]))))
+    AND ($6::text IS NULL OR a.kind = $6::text)
+    AND ($7::text IS NULL OR a.state = $7::text)
+    AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $8::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
-  LIMIT $9 OFFSET $8
+  LIMIT $10 OFFSET $9
 )
 SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
        coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
@@ -377,28 +379,29 @@ LEFT JOIN LATERAL (
   SELECT r.id, r.state, r.created_at FROM runs r
   WHERE r.origin <> 'system'
       AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
-          AND ($1::boolean OR (r.requested_by_kind = 'user' AND r.requested_by_id = $2::uuid)))
+          AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
         OR (l.kind = 'service_account' AND $1::boolean AND r.agent_id = l.id)
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
   ORDER BY r.created_at DESC, r.id DESC LIMIT 1
 ) lr ON true
 LEFT JOIN LATERAL (
   SELECT sum((r.usage->>'cost_usd')::float8) AS cost_usd,
-         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.usage->>'cost_usd') IS NULL)) AS unpriced,
-         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.usage->>'cost_usd') IS NOT NULL)) AS priced
+         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.usage IS NOT NULL AND (r.usage->>'cost_usd') IS NULL AND coalesce((r.usage->>'model_calls')::int, 0) > 0)) AS unpriced,
+         (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
   FROM runs r
   WHERE r.origin <> 'system'
       AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
-          AND ($1::boolean OR (r.requested_by_kind = 'user' AND r.requested_by_id = $2::uuid)))
+          AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
         OR (l.kind = 'service_account' AND $1::boolean AND r.agent_id = l.id)
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
-    AND coalesce(r.finished_at, r.created_at) >= $3::timestamptz
+    AND coalesce(r.finished_at, r.created_at) >= $4::timestamptz
 ) sp ON true
 ORDER BY (l.kind = 'builtin') DESC, l.updated_at DESC, l.id DESC
 `
 
 type ListAgentsParams struct {
 	SeesAll    bool
+	CallerKind string
 	CallerID   pgtype.UUID
 	MonthStart pgtype.Timestamptz
 	Folders    []pgtype.UUID
@@ -432,6 +435,7 @@ type ListAgentsRow struct {
 func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListAgentsRow, error) {
 	rows, err := q.db.Query(ctx, listAgents,
 		arg.SeesAll,
+		arg.CallerKind,
 		arg.CallerID,
 		arg.MonthStart,
 		arg.Folders,

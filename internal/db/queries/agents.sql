@@ -2,8 +2,8 @@
 SELECT count(*)::int AS runs,
        (count(*) FILTER (WHERE r.state = 'failed'))::int AS failed,
        coalesce(sum((r.run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd,
-       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NULL))::int AS unpriced,
-       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
+       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.run_usage IS NOT NULL AND (r.run_usage->>'cost_usd') IS NULL AND coalesce((r.run_usage->>'model_calls')::int, 0) > 0))::int AS unpriced,
+       (count(*) FILTER (WHERE (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
        (count(*) FILTER (WHERE r.started_at IS NOT NULL))::int AS started,
        coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.started_at - r.created_at)) FILTER (WHERE r.started_at IS NOT NULL), 0)::float8 AS median_queue_wait_seconds
 FROM run_rows r
@@ -32,7 +32,7 @@ WITH listed AS (
       OR (a.kind = 'service_account' AND sa.takes_runs)
       OR (a.kind = 'mcp' AND g.user_id = @caller_id::uuid AND oauth_grant_live(g))
       OR (a.kind IN ('saved', 'a2a') AND (@sees_all::boolean
-        OR (a.owner_kind = 'user' AND a.owner_id = @caller_id::uuid)
+        OR (a.owner_kind = @caller_kind::text AND a.owner_id = @caller_id::uuid)
         OR o.folder_id = ANY(@folders::uuid[]))))
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text)
@@ -62,19 +62,19 @@ LEFT JOIN LATERAL (
   SELECT r.id, r.state, r.created_at FROM runs r
   WHERE r.origin <> 'system'
       AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
-          AND (@sees_all::boolean OR (r.requested_by_kind = 'user' AND r.requested_by_id = @caller_id::uuid)))
+          AND (@sees_all::boolean OR (r.requested_by_kind = @caller_kind::text AND r.requested_by_id = @caller_id::uuid)))
         OR (l.kind = 'service_account' AND @sees_all::boolean AND r.agent_id = l.id)
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
   ORDER BY r.created_at DESC, r.id DESC LIMIT 1
 ) lr ON true
 LEFT JOIN LATERAL (
   SELECT sum((r.usage->>'cost_usd')::float8) AS cost_usd,
-         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.usage->>'cost_usd') IS NULL)) AS unpriced,
-         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.usage->>'cost_usd') IS NOT NULL)) AS priced
+         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.usage IS NOT NULL AND (r.usage->>'cost_usd') IS NULL AND coalesce((r.usage->>'model_calls')::int, 0) > 0)) AS unpriced,
+         (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
   FROM runs r
   WHERE r.origin <> 'system'
       AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
-          AND (@sees_all::boolean OR (r.requested_by_kind = 'user' AND r.requested_by_id = @caller_id::uuid)))
+          AND (@sees_all::boolean OR (r.requested_by_kind = @caller_kind::text AND r.requested_by_id = @caller_id::uuid)))
         OR (l.kind = 'service_account' AND @sees_all::boolean AND r.agent_id = l.id)
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
     AND coalesce(r.finished_at, r.created_at) >= @month_start::timestamptz
@@ -97,7 +97,7 @@ FROM (SELECT x.*, CASE
       OR (a.kind = 'service_account' AND sa.takes_runs)
       OR (a.kind = 'mcp' AND g.user_id = @caller_id::uuid AND oauth_grant_live(g))
       OR (a.kind IN ('saved', 'a2a') AND (@sees_all::boolean
-        OR (a.owner_kind = 'user' AND a.owner_id = @caller_id::uuid)
+        OR (a.owner_kind = @caller_kind::text AND a.owner_id = @caller_id::uuid)
         OR o.folder_id = ANY(@folders::uuid[]))))
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR a.state = sqlc.narg('state')::text)

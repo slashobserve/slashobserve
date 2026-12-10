@@ -86,7 +86,7 @@ type serviceAccountJSON struct {
 }
 
 type overviewJSON struct {
-	ObserveAgent observeJSON `json:"observe_agent"`
+	ObserveAgent *observeJSON `json:"observe_agent"`
 	Listing
 }
 
@@ -105,7 +105,7 @@ func NewHandler(database *db.DB, observe Observe, logger *slog.Logger) *Handler 
 }
 
 func (h *Handler) Register(api auth.Routes) {
-	api.GET("/agents", auth.RoleViewer, requireSession, h.list)
+	api.GET("/agents", auth.RoleViewer, h.list)
 	api.GET("/agents/connected", auth.RoleViewer, requireSession, h.listConnected)
 	api.GET("/agents/service-accounts", auth.RoleViewer, requireSession, h.listServiceAccounts)
 	api.GET("/agents/runs", auth.RoleViewer, requireSession, h.runs)
@@ -158,29 +158,38 @@ func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
 }
 
 func (h *Handler) overview(ctx context.Context, caller auth.Principal, filter Filter, window httpapi.OffsetPage) (overviewJSON, error) {
-	userID, err := db.ParseUUID(caller.ID)
-	if err != nil {
-		return overviewJSON{}, fmt.Errorf("caller id: %w", err)
-	}
-	observeScope := dbsqlc.AgentRunStatsParams{AssignedKind: "builtin", RequestedBy: userID}
-	out := overviewJSON{
-		ObserveAgent: observeJSON{
-			Enabled:  h.observe.Enabled,
-			Provider: httpapi.OptionalString(h.observe.Provider),
-			Model:    httpapi.OptionalString(h.observe.Model),
-			Runtime:  runtimeSidecar,
-			Scope:    scopeYou,
-		},
-	}
-	if caller.Role.AtLeast(auth.RoleAdmin) {
-		observeScope.RequestedBy = pgtype.UUID{}
-		out.ObserveAgent.Scope = scopeWorkspace
-	}
-	if out.ObserveAgent.Last7Days, err = h.stats(ctx, observeScope); err != nil {
-		return overviewJSON{}, err
+	var out overviewJSON
+	var err error
+	if caller.Kind == auth.KindUser {
+		if out.ObserveAgent, err = h.observeAgent(ctx, caller); err != nil {
+			return overviewJSON{}, err
+		}
 	}
 	if out.Listing, err = h.List(ctx, caller, filter, window); err != nil {
 		return overviewJSON{}, err
+	}
+	return out, nil
+}
+
+func (h *Handler) observeAgent(ctx context.Context, caller auth.Principal) (*observeJSON, error) {
+	userID, err := db.ParseUUID(caller.ID)
+	if err != nil {
+		return nil, fmt.Errorf("caller id: %w", err)
+	}
+	observeScope := dbsqlc.AgentRunStatsParams{AssignedKind: "builtin", RequestedBy: userID}
+	out := &observeJSON{
+		Enabled:  h.observe.Enabled,
+		Provider: httpapi.OptionalString(h.observe.Provider),
+		Model:    httpapi.OptionalString(h.observe.Model),
+		Runtime:  runtimeSidecar,
+		Scope:    scopeYou,
+	}
+	if caller.Role.AtLeast(auth.RoleAdmin) {
+		observeScope.RequestedBy = pgtype.UUID{}
+		out.Scope = scopeWorkspace
+	}
+	if out.Last7Days, err = h.stats(ctx, observeScope); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

@@ -1478,6 +1478,8 @@ components:
         observe_agent:
           type: object
           additionalProperties: false
+          nullable: true
+          description: Null for a service-account key.
           required: [enabled, provider, model, runtime, scope, last_7_days]
           properties:
             enabled:
