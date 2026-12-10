@@ -47,7 +47,7 @@ export function askedAgentName(
   message: Pick<Message, "mentions">,
   run: Pick<Run, "assigned_kind">
 ): string {
-  if (run.assigned_kind === "builtin") return "Observe Agent"
+  if (run.assigned_kind === "builtin") return "Observer"
   const named = message.mentions.find(
     (mention) => mention.kind === run.assigned_kind
   )

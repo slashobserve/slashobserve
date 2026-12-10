@@ -100,10 +100,10 @@ afterEach(() => {
 })
 
 describe("Agents page", () => {
-  it("shows the Observe Agent, connected agents and service accounts on their tabs", async () => {
+  it("shows Observer, connected agents and service accounts on their tabs", async () => {
     const { user } = agentsApp("/agents?tab=observe")
     expect(
-      await screen.findByRole("link", { name: "Observe Agent" })
+      await screen.findByRole("link", { name: "Observer" })
     ).toHaveAttribute("href", "/agents/observe")
     expect(screen.getByText("On")).toBeInTheDocument()
     expect(screen.getByText("anthropic claude-opus")).toBeInTheDocument()
@@ -366,7 +366,7 @@ describe("Agents page", () => {
 })
 
 describe("Agent page", () => {
-  it("shows the Observe Agent with its numbers and everyone's recent work", async () => {
+  it("shows Observer with its numbers and everyone's recent work", async () => {
     const { calls } = agentsApp("/agents/observe", {
       "GET /agents/runs": {
         scope: "workspace",
@@ -378,7 +378,7 @@ describe("Agent page", () => {
       },
     })
     expect(
-      await screen.findByRole("heading", { name: "Observe Agent", level: 1 })
+      await screen.findByRole("heading", { name: "Observer", level: 1 })
     ).toBeInTheDocument()
     expect(screen.getByText("Runs for anyone who asks")).toBeInTheDocument()
     expect(screen.getByText("Last 7 days, everyone")).toBeInTheDocument()

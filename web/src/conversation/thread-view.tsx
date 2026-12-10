@@ -23,7 +23,7 @@ import {
   type Message,
   type ThreadWithMessages,
 } from "@/comments/thread-queries"
-import { markOf } from "@/lib/author"
+import { actingLine, markOf } from "@/lib/author"
 import { cn } from "@/lib/utils"
 
 import type { AgentGate } from "./delivery"
@@ -71,6 +71,7 @@ function MessageRow({
       nested
       avatar={markOf(message.actor)}
       who={message.actor.label}
+      acting={actingLine(message.actor)}
       at={message.created_at}
       edited={message.edited_at !== null}
       className={arriving ? arrivingClass : undefined}
@@ -229,6 +230,7 @@ export function ThreadView({
     <EntryFrame
       avatar={markOf(root.actor)}
       who={root.actor.label}
+      acting={actingLine(root.actor)}
       verb={panelText(panelId, panelTitle)}
       panel={panel}
       at={root.created_at}

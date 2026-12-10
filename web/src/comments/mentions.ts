@@ -30,10 +30,11 @@ export type MentionPick = { display: string; token: string }
 export const observeAgent: MentionAgent = {
   kind: "observe",
   id: "",
-  name: "Observe Agent",
+  name: "Observer",
 }
 
 const observeHandle = "observe"
+const observerHandle = "@observer"
 const agentMention: MentionRef = { kind: "agent", id: observeHandle }
 
 const uuid =
@@ -42,7 +43,7 @@ const handleRune = "[\\p{L}\\p{Nd}_-]"
 const linkedKinds = ["user", "grant", "service_account"] as const
 
 const mentionPattern = new RegExp(
-  `@\\[([^\\]\\n]*)\\]\\((${linkedKinds.join("|")}):(${uuid})\\)|(?<!${handleRune})@${observeHandle}(?!${handleRune})`,
+  `@\\[([^\\]\\n]*)\\]\\((${linkedKinds.join("|")}):(${uuid})\\)|(?<!${handleRune})@${observeHandle}r?(?!${handleRune})`,
   "gu"
 )
 
@@ -76,12 +77,12 @@ export function mentionToken(person: MentionPerson): string {
 }
 
 export function agentToken(agent: MentionAgent): string {
-  if (agent.kind === "observe") return `@${observeHandle}`
+  if (agent.kind === "observe") return observerHandle
   return `@[${tokenName(agent.name, "agent")}](${agent.kind}:${agent.id})`
 }
 
 const agentHints: Record<MentionAgent["kind"], string> = {
-  observe: `@${observeHandle}`,
+  observe: observerHandle,
   grant: "Your agent",
   service_account: "Service account",
 }

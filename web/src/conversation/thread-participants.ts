@@ -6,7 +6,7 @@ function participantOf(actor: Actor): Participant {
   const mark = markOf(actor)
   switch (mark.kind) {
     case "observe-agent":
-      return { key: "observe-agent", mark, label: "Observe Agent" }
+      return { key: "observe-agent", mark, label: "Observer" }
     case "outside-agent":
       return {
         key: `agent:${actor.kind}:${actor.id}:${actor.client ?? ""}`,

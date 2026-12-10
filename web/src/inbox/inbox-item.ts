@@ -93,7 +93,7 @@ function titleOf(item: InboxItem): string | null {
     : plainTitle(item.target_title)
 }
 
-const builtInAgentName = "Observe Agent"
+const builtInAgentName = "Observer"
 
 function answeringActor(item: InboxItem): string {
   return item.actor.run_id === null ? item.actor.label : builtInAgentName

@@ -127,12 +127,36 @@ describe("mentions", () => {
     ])
   })
 
+  it("reads both spellings of the built-in handle as one agent", () => {
+    expect(
+      mentionSegments("@observer, @observe and @observers").filter(
+        (segment) => segment.kind === "mention"
+      )
+    ).toEqual([
+      {
+        kind: "mention",
+        ref: { kind: "agent", id: "observe" },
+        name: "observe",
+        raw: "@observer",
+      },
+      {
+        kind: "mention",
+        ref: { kind: "agent", id: "observe" },
+        name: "observe",
+        raw: "@observe",
+      },
+    ])
+    expect(mentionedAgents("@observer and @observe")).toEqual([
+      { key: "agent:observe", name: "Observer" },
+    ])
+  })
+
   it("writes tokens with safe names", () => {
     expect(mentionToken({ id: ada, name: " [Ada]\n" })).toBe(
       `@[Ada](user:${ada})`
     )
     expect(mentionToken({ id: ada, name: "[]" })).toBe(`@[user](user:${ada})`)
-    expect(agentToken(observeAgent)).toBe("@observe")
+    expect(agentToken(observeAgent)).toBe("@observer")
     expect(agentToken({ kind: "service_account", id: bot, name: "" })).toBe(
       `@[agent](service_account:${bot})`
     )
@@ -141,7 +165,7 @@ describe("mentions", () => {
   it("names each mentioned agent once", () => {
     const body = `@observe @OBSERVE @[Bot](grant:${bot}) @[Bot](grant:${bot.toUpperCase()}) @[Ada](user:${ada})`
     expect(mentionedAgents(body)).toEqual([
-      { key: "agent:observe", name: "Observe Agent" },
+      { key: "agent:observe", name: "Observer" },
       { key: `grant:${bot}`, name: "Bot" },
     ])
     expect(agentMentionsIn("no one")).toBe(0)
@@ -163,7 +187,7 @@ describe("mentions", () => {
     expect(
       options.map((option) => [option.value, option.label, option.hint])
     ).toEqual([
-      ["agent:observe", "Observe Agent", "@observe"],
+      ["agent:observe", "Observer", "@observer"],
       ["grant:g1", "Cursor", "Your agent"],
       ["service_account:s1", "CI", "Service account"],
       [`user:${ada}`, "Ada", "ada@example.com"],

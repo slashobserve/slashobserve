@@ -25,10 +25,10 @@ Make sure you have the following:
 2. At the bottom of the card, in **On**, select a panel, or leave "The whole dashboard".
 3. In the box labelled "Comment or request", enter your comment and press Enter.
    Your comment appears at the bottom of the timeline.
-4. Optional: To ask the agent instead, mention it, for example `@observe why did the error rate rise at 09:12?`.
-   The send button then reads "Send and ask Observe Agent".
+4. Optional: To ask the agent instead, mention it, for example `@observer why did the error rate rise at 09:12?`.
+   The send button then reads "Send and ask Observer".
 5. Wait for the answer.
-   The answer arrives as a reply in the same thread, and the line under your message says "Observe Agent is working on it" while the run continues.
+   The answer arrives as a reply in the same thread, and the line under your message says "Observer is working on it" while the run continues.
 6. When the question is settled, select **Resolve** on the thread.
 
 A comment that mentions no agent goes to the team and starts nothing.
@@ -69,12 +69,12 @@ The entries come in six kinds.
 
 A thread shows the author's name with no verb and, when the comment is about a panel, "on `<panel>`".
 The name is the same label that versions use.
-A comment written through an MCP client reads "Ada (via Claude Code)", and a thread that the agent resolved after a request reads "Resolved by Observe Agent for Ada".
+A comment written through an MCP client reads "Ada", with "Via Claude Code" in the tooltip on the name, and a thread that the agent resolved after a request reads "Resolved by Observer".
 
 - Selecting the panel name scrolls to the panel and highlights it.
 - A comment on a panel that no longer exists reads "on a removed panel".
 - Replies sit under the first message, each with its author's name and no verb.
-  An agent's reply speaks as the agent, such as "Observe Agent for Ada".
+  An agent's reply speaks as the agent, such as "Observer", and the tooltip on the name says "Asked by Ada".
 - A message that arrives while the card is open slides in, and the messages already there stay put.
 
 ### Agent requests
@@ -82,7 +82,7 @@ A comment written through an MCP client reads "Ada (via Claude Code)", and a thr
 An agent request that someone sent from a comment appears inside its thread, as one status line per run under the message that asked.
 The status line is one of the following:
 
-- "Observe Agent is working on it · View the run" while the agent works, with a Stop button beside it that only the person who asked sees.
+- "Observer is working on it · View the run" while the agent works, with a Stop button beside it that only the person who asked sees.
   Stop cancels the run, and the line reads "Stopping." and then "Stopped.", or finishes normally if the run completed first.
 - "`<name>` was asked" for a connected agent.
 - The agent's reply once the run ends.
@@ -120,7 +120,7 @@ It reads "Queued, position N" while it is queued, and "Canceling" after its requ
 
 ### Versions
 
-A version shows who saved it as their label and "saved", such as "Ada saved", "Ada (via Claude Code) saved", or "Observe Agent for Ada saved".
+A version shows who saved it as their label and "saved", such as "Ada saved" or "Observer saved", and the tooltip on the name says who an agent acted for.
 Then it shows "Version N" with its summary, or "No summary".
 **See changes** opens the comparison with the previous version, on the dashboard's version history page at `/d/<dashboard id>/versions`, headed "Versions of `<title>`".
 A version saved by merging a proposal adds "Proposed by `<name>`, merged by `<name>`".
@@ -131,7 +131,7 @@ The button appears while the filters keep versions in the list, so it is hidden 
 
 ### Imports
 
-An import shows "`<label>` imported this dashboard from Grafana", where the label is the importer's, such as "Ada" or "Ada (via Claude Code)".
+An import shows "`<label>` imported this dashboard from Grafana", where the label is the importer's, such as "Ada" or "Observer".
 The entry shows the conversion counts.
 It lists the panels that are still unverified in the latest version, with the reason each failed, and an **Ask the agent to fix** button where you can send requests.
 For more information, see [Import Grafana dashboards](import-grafana.md).
@@ -218,7 +218,7 @@ Editing never reopens a resolved thread and never changes who wrote the comment.
 
 The @ button next to a comment box opens a list.
 Entering `@` at the start of the box or after a space opens the same list.
-The list holds the built-in agent (Observe Agent, `@observe`), your own connected agents, and the people who can see what the comment is about.
+The list holds the built-in agent (Observer, `@observer`, and `@observe` still works), your own connected agents, and the people who can see what the comment is about.
 It works in the Activity box, in thread replies, in an observation's discussion, and in the edit box.
 
 The button opens a search field for a name or an email.
@@ -269,7 +269,7 @@ The [activity log](activity.md) records a deletion as `thread.deleted`.
 ## Ask the agent from a comment
 
 Mention one agent in a comment and send it.
-The send button then reads "Send and ask Observe Agent" (or the connected agent's name), and the agent gets a run for that message.
+The send button then reads "Send and ask Observer" (or the connected agent's name), and the agent gets a run for that message.
 Asking needs Comment on the dashboard's folder.
 
 Only a thread on a dashboard or an observation can ask the agent.
@@ -277,7 +277,7 @@ A thread whose agent is someone else's connected agent saves your message and st
 The agent answers in the thread and changes nothing: it reads the latest version, your message, the panel that you chose, and its data.
 It saves no version and opens no observation.
 
-When the box asks Observe Agent, its model appears under the box.
+When the box asks Observer, its model appears under the box.
 When more than one model is offered, the model is a menu labelled "Model" that lists the server's default first, marked "default".
 Models are offered when an Admin entered more in `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models)) or when the provider lists them (see [Models and providers](../operate/models-and-providers.md#fetched-model-lists)).
 The choice is the same one that the chat box keeps, and the run of that message uses it.
@@ -285,7 +285,7 @@ A connected agent runs on its own model.
 
 ### From the form
 
-Write your question, mention `@observe`, and send.
+Write your question, mention `@observer`, and send.
 To tell the agent which panel you mean, select a panel in **On**.
 The server attaches the comment to the latest version and the panel that you chose.
 
@@ -308,7 +308,7 @@ Someone sends a message to everyone by changing the "To:" chip, or through the A
 
 Under the form, the card says one of the following:
 
-- "Observe Agent is working on it", with a link to the run and, for the person who asked, a Stop button.
+- "Observer is working on it", with a link to the run and, for the person who asked, a Stop button.
 - "`<name>` was asked", for a connected agent.
 - Why no run started.
   One reason is that the dashboard already has 5 runs waiting.
@@ -317,7 +317,7 @@ After you select Stop, the line reads "Stopping." and then "Stopped.", or it fin
 The server saves the comment in every case, and a refusal never loses it.
 
 When the run ends, its answer arrives as a reply in the same thread.
-The reply comes from "Observe Agent for `<your name>`" or, for a connected agent, "`<your name>` (via `<client>`)".
+The reply comes from "Observer", with "Asked by `<your name>`" in the tooltip on the name, or, for a connected agent, from "`<your name>`" with "Via `<client>`".
 A run never resolves or reopens the thread.
 **Revise the dashboard** on an answer posts its result in the thread and leaves the thread as it was.
 
@@ -333,7 +333,7 @@ A mention doesn't start a run, and the form says why, in these cases:
 - You are editing the layout: "Finish editing the layout to send this to the agent."
 
 When the server has no model, the box reads "Leave a comment for the team and Claude Code".
-The server saves a comment that mentions `@observe` with a line that says no run started.
+The server saves a comment that mentions `@observer` with a line that says no run started.
 An external agent can pick up the comment over [MCP](mcp.md).
 
 ### Read and use the answer

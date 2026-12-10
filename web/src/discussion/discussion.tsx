@@ -42,7 +42,7 @@ import {
 } from "@/conversation/thread-participants"
 import { askedAgentName, unansweredRun } from "@/conversation/thread-state"
 import { useComposer } from "@/conversation/use-composer"
-import { markOf } from "@/lib/author"
+import { actingLine, markOf } from "@/lib/author"
 import { liveRegionText } from "@/lib/live-region"
 import { cn } from "@/lib/utils"
 
@@ -314,6 +314,7 @@ export function DiscussionFeed({
                 key={entry.key}
                 avatar={markOf(message.actor)}
                 who={message.actor.label}
+                acting={actingLine(message.actor)}
                 verb={entry.verb}
                 at={message.created_at}
                 edited={message.edited_at !== null}
@@ -379,6 +380,7 @@ export function DiscussionFeed({
               key={entry.key}
               avatar={markOf(change.actor)}
               who={change.actor.label}
+              acting={actingLine(change.actor)}
               verb={change.verb}
               at={change.at}
               panel={

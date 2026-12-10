@@ -48,8 +48,28 @@ export function markOf(
     return {
       kind: "outside-agent",
       text: initials(actor.client ?? "MCP"),
-      tint: null,
+      tint: personTint(actor.id),
     }
   }
   return markOfAuthor(actor)
+}
+
+export function actingLine(
+  actor: Pick<Actor, "acting_for" | "agent">
+): string | null {
+  const { agent } = actor
+  if (agent === null) return null
+  const person = actor.acting_for?.name ?? null
+  switch (agent.kind) {
+    case "builtin":
+      return person === null ? null : `Asked by ${person}`
+    case "saved":
+      return person === null ? "Saved agent" : `${person}'s saved agent`
+    case "connected":
+      return person === null ? "Connected agent" : `${person}'s agent`
+    case "a2a":
+      return "A2A agent"
+    case "mcp":
+      return `Via ${agent.client ?? agent.name}`
+  }
 }

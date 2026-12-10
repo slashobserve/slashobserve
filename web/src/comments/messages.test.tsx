@@ -47,6 +47,8 @@ const person = {
   origin: null,
   client: null,
   run_id: null,
+  acting_for: null,
+  agent: null,
 }
 
 type MessageProps = Parameters<typeof MessageText>[0]
@@ -461,7 +463,7 @@ describe("thread requests", () => {
     expect(result.current.threads.canComment).toBe(true)
     await waitFor(() =>
       expect(result.current.agents.map((agent) => agent.name)).toEqual([
-        "Observe Agent",
+        "Observer",
         "Cursor",
       ])
     )

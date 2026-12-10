@@ -97,7 +97,7 @@ function run(partial: Partial<WorkingRun>): WorkingRun {
     started_at: null,
     mine: false,
     title: null,
-    agent: { kind: "builtin", name: "Observe Agent" },
+    agent: { kind: "builtin", name: "Observer" },
     requested_by: { kind: "user", name: "Ada" },
     dashboard: null,
     observation: null,
@@ -303,7 +303,7 @@ describe("home helpers", () => {
   })
 
   it("describes running work", () => {
-    expect(agentMark({ kind: "builtin", name: "Observe Agent" })).not.toEqual(
+    expect(agentMark({ kind: "builtin", name: "Observer" })).not.toEqual(
       agentMark({ kind: "service_account", name: "bot" })
     )
     const onDashboard = run({
@@ -571,7 +571,7 @@ describe("home lists", () => {
     renderAuthed(<WorkingNowList />)
     expect(
       await screen.findByRole("link", {
-        name: /Observe Agent is working on Why slow\?/,
+        name: /Observer is working on Why slow\?/,
       })
     ).toHaveAttribute("href", "/c/r1")
     expect(
@@ -581,7 +581,7 @@ describe("home lists", () => {
       screen.getByRole("link", { name: /working on Outage/ })
     ).toHaveAttribute("href", "/o/o1")
     expect(
-      screen.getByText("Observe Agent is working on something of yours")
+      screen.getByText("Observer is working on something of yours")
     ).toBeInTheDocument()
     expect(screen.getAllByText("Queued").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "All agents" })).toHaveAttribute(

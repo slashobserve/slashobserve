@@ -116,26 +116,37 @@ func ClientName(raw string) string {
 	return trimmed
 }
 
+const ObserverName = "Observer"
+
 func (a Actor) Label() string {
-	name := cmp.Or(a.Name, "Unknown")
-	switch {
-	case a.RunID != "":
-		return "Observe Agent for " + name
-	case a.Origin.Kind == origin.MCP:
-		return name + " (via " + cmp.Or(ClientName(a.Origin.Client), "MCP") + ")"
-	default:
-		return name
+	if a.RunID != "" {
+		return ObserverName
 	}
+	return cmp.Or(a.Name, "Unknown")
 }
 
 type JSON struct {
+	Kind      string         `json:"kind"`
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	Origin    *string        `json:"origin"`
+	Client    *string        `json:"client"`
+	RunID     *string        `json:"run_id"`
+	Label     string         `json:"label"`
+	ActingFor *ActingForJSON `json:"acting_for"`
+	Agent     *AgentJSON     `json:"agent"`
+}
+
+type ActingForJSON struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type AgentJSON struct {
 	Kind   string  `json:"kind"`
-	ID     string  `json:"id"`
 	Name   string  `json:"name"`
-	Origin *string `json:"origin"`
 	Client *string `json:"client"`
-	RunID  *string `json:"run_id"`
-	Label  string  `json:"label"`
 }
 
 func (a Actor) JSON() JSON {
@@ -150,7 +161,21 @@ func (a Actor) JSON() JSON {
 	if a.Origin.Kind == origin.MCP {
 		j.Client = nonEmpty(ClientName(a.Origin.Client))
 	}
+	if j.Agent = a.agent(); j.Agent != nil {
+		j.ActingFor = &ActingForJSON{Kind: string(a.Kind), ID: a.ID, Name: cmp.Or(a.Name, "Unknown")}
+	}
 	return j
+}
+
+func (a Actor) agent() *AgentJSON {
+	switch {
+	case a.RunID != "":
+		return &AgentJSON{Kind: "builtin", Name: ObserverName}
+	case a.Origin.Kind == origin.MCP:
+		client := ClientName(a.Origin.Client)
+		return &AgentJSON{Kind: "mcp", Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
+	}
+	return nil
 }
 
 func nonEmpty(s string) *string {

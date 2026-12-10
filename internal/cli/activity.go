@@ -524,7 +524,7 @@ func objectPhrase(kind string) string {
 func mentionedPhrase(kind, name string) string {
 	switch {
 	case kind == "agent":
-		return "@observe"
+		return "@observer"
 	case name == "":
 		return "someone"
 	}

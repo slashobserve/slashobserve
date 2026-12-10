@@ -218,7 +218,7 @@ func TestAQueuedTurnKeepsItsContextAndLeavesOutAnUnreadableOne(t *testing.T) {
 func TestAPersonOrAnAgentIsReferencedOnlyWhenTheRequesterMaySeeThem(t *testing.T) {
 	t.Parallel()
 	seen, unseen := uuid.NewString(), uuid.NewString()
-	w := newWorld(t, WithMentionables(namedMentionables{seen: map[string]string{seen: "Ann", "observe": "Observe Agent"}}))
+	w := newWorld(t, WithMentionables(namedMentionables{seen: map[string]string{seen: "Ann", "observe": "Observer"}}))
 	ada := w.user("Ada", auth.RoleEditor)
 	dashboard := w.dashboard("Checkout", pgtype.UUID{})
 
@@ -226,7 +226,7 @@ func TestAPersonOrAnAgentIsReferencedOnlyWhenTheRequesterMaySeeThem(t *testing.T
 		{"kind": "person", "id": seen}, {"kind": "agent", "id": "observe"},
 	}})
 	refs := contextRefs(t, view)
-	if len(refs) != 2 || refs[0]["kind"] != "person" || refs[0]["name"] != "Ann" || refs[1]["name"] != "Observe Agent" {
+	if len(refs) != 2 || refs[0]["kind"] != "person" || refs[0]["name"] != "Ann" || refs[1]["name"] != "Observer" {
 		t.Errorf("the run records %v", refs)
 	}
 

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -21,7 +22,6 @@ import (
 const (
 	defaultWorkingLimit = 20
 	maxWorkingLimit     = 50
-	builtinAgentName    = "Observe Agent"
 )
 
 type workingAgentJSON struct {
@@ -105,7 +105,7 @@ func (h *Handler) workingPage(ctx context.Context, caller auth.Principal, limit 
 
 func (h *Handler) workingAgent(ctx context.Context, row dbsqlc.ListWorkingRunsRow, names map[pgtype.UUID]string) (workingAgentJSON, error) {
 	if row.AssignedKind == kindBuiltin {
-		return workingAgentJSON{Kind: kindBuiltin, Name: builtinAgentName}, nil
+		return workingAgentJSON{Kind: kindBuiltin, Name: actor.ObserverName}, nil
 	}
 	name, cached := names[row.AssignedID]
 	if !cached {

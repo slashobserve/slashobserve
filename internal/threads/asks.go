@@ -280,7 +280,7 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 			r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
 			return r.writeSticky(q, thread, nil, false)
 		case reached == reachNotYours:
-			r.refusal = &RunRefusal{Code: RefusalNotYourAgent, Message: "this thread's agent is someone else's connected agent; mention your own agent or @observe to ask, the message was saved without a run"}
+			r.refusal = &RunRefusal{Code: RefusalNotYourAgent, Message: "this thread's agent is someone else's connected agent; mention your own agent or @observer to ask, the message was saved without a run"}
 			return nil
 		}
 	}

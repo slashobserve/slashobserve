@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
 import { AgentMark } from "@/components/agent-mark"
+import { BylineName } from "@/components/byline-name"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import {
   dataCell,
@@ -15,6 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Pager } from "@/components/pager"
 import { dashboardSearchFromBack } from "@/dashboards/search"
 import { offsetPageState, pagingOf, pagingSearch } from "@/lib/paging"
+import { actingLine } from "@/lib/author"
 import { formatDateTime, formatRelative } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { dashboardLink } from "@/lib/links"
@@ -37,7 +39,7 @@ function Author({ meta }: { meta: VersionMeta }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <AgentMark className="size-3.5" />
-      <span>{meta.actor.label}</span>
+      <BylineName name={meta.actor.label} acting={actingLine(meta.actor)} />
       <Link
         to="/c/$requestId"
         params={{ requestId: meta.agent_request_id }}
