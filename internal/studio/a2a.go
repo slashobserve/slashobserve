@@ -43,6 +43,7 @@ const (
 	CodeA2ANoBinding       = "a2a_no_supported_binding"
 	CodeA2AAuthNotOffered  = "a2a_auth_not_offered"
 	CodeA2ANotDispatched   = "a2a_runs_not_dispatched"
+	CodeA2ASecretNeeded    = "a2a_secret_needed"
 )
 
 type A2AInput struct {
@@ -429,30 +430,72 @@ func (s *Service) mergeA2A(ctx context.Context, row dbsqlc.Agent, p Patch) (a2aC
 	out := a2aChange{common: common, conn: storedConnection(row), secret: row.Secret}
 	out.changed = slices.DeleteFunc(common.differences(storedOf(row)), func(f string) bool { return f == "instructions" })
 	out.rescoped = slices.Contains(out.changed, "datasource_uids") || slices.Contains(out.changed, "folder_ids")
-	ap := p.A2A
-	if ap == nil {
+	if p.A2A == nil {
 		return out, nil
 	}
-	if out.conn, err = patchConnection(out.conn, ap); err != nil {
+	if err := s.mergeConnection(ctx, row, p.A2A, &out); err != nil {
 		return a2aChange{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) mergeConnection(ctx context.Context, row dbsqlc.Agent, ap *A2APatch, out *a2aChange) error {
+	ap, err := s.keepClientID(ctx, row, ap)
+	if err != nil {
+		return err
+	}
+	if out.conn, err = patchConnection(out.conn, ap); err != nil {
+		return err
 	}
 	recredential := ap.AuthKind != nil || ap.Secret != nil || ap.ClientID != nil
 	if recredential {
 		if out.secret, err = s.sealCredential(ctx, row.ID, out.conn.auth); err != nil {
-			return a2aChange{}, err
+			return err
 		}
 	}
 	was := storedConnection(row)
 	out.changed = append(out.changed, connectionChanges(was, out.conn, recredential)...)
-	if ap.RefreshCard || recredential || out.conn.cardURL != was.cardURL || out.conn.allowPrivate != was.allowPrivate {
-		card, err := s.fetchCard(ctx, out.conn)
-		if err != nil {
-			return a2aChange{}, err
-		}
-		out.card = &card
-		out.changed = append(out.changed, "card")
+	if !ap.RefreshCard && !recredential && out.conn.cardURL == was.cardURL && out.conn.allowPrivate == was.allowPrivate {
+		return nil
 	}
-	return out, nil
+	card, err := s.fetchCard(ctx, out.conn)
+	if err != nil {
+		return err
+	}
+	if ap.Secret == nil {
+		if err := sameCredentialHosts(row, card.card, out.conn.auth.Kind); err != nil {
+			return err
+		}
+	}
+	out.card = &card
+	out.changed = append(out.changed, "card")
+	return nil
+}
+
+func (s *Service) keepClientID(ctx context.Context, row dbsqlc.Agent, ap *A2APatch) (*A2APatch, error) {
+	stored := a2a.AuthKind(row.AuthKind.String)
+	rotatesSecretOnly := ap.Secret != nil && ap.ClientID == nil && (ap.AuthKind == nil || a2a.AuthKind(*ap.AuthKind) == stored)
+	if !rotatesSecretOnly || stored != a2a.AuthOAuth2ClientCredentials {
+		return ap, nil
+	}
+	was, err := s.A2AAuth(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	kept := *ap
+	kept.ClientID = &was.ClientID
+	return &kept, nil
+}
+
+func sameCredentialHosts(row dbsqlc.Agent, card a2a.Card, kind a2a.AuthKind) error {
+	if kind == a2a.AuthNone {
+		return nil
+	}
+	stored, err := a2a.ParseCard(row.Card, row.AllowPrivate)
+	if err == nil && slices.Equal(stored.CredentialHosts(kind), card.CredentialHosts(kind)) {
+		return nil
+	}
+	return &InvalidInputError{Code: CodeA2ASecretNeeded, Message: "the card sends the agent's credential to a new host; send the secret again, or clear auth_kind"}
 }
 
 func patchConnection(c connection, ap *A2APatch) (connection, error) {

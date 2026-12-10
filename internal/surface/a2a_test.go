@@ -8,7 +8,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 )
 
-const a2aAdminOnly = "Only an Admin adds, changes or removes an A2A agent, signed in or with an Admin service-account key; no agent or MCP tool registers one."
+const a2aAdminOnly = "Only an Admin adds, changes or removes an A2A agent, signed in or with an Admin service-account key; no agent or MCP tool adds, changes or removes one."
 
 func TestNoMCPToolRegistersAnA2AAgent(t *testing.T) {
 	t.Parallel()

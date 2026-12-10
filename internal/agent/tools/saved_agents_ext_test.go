@@ -203,3 +203,19 @@ func TestCreateSavedAgentRefusesAProtocolSoNoMCPToolAddsAnA2AAgent(t *testing.T)
 		t.Errorf("%d agents saved", n)
 	}
 }
+
+func TestNoMCPToolChangesPausesOrResumesAnA2AAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.ok(w.admin, "create_saved_agent", map[string]any{"name": "Triage", "instructions": "x"}).body["id"]
+	w.exec(`UPDATE agents SET builtin = false, protocol = 'a2a', card_url = 'https://triage.example.com', endpoint_url = 'https://triage.example.com/a2a' WHERE id = $1`, id)
+
+	wantCode(t, w.call(w.admin, "update_saved_agent", map[string]any{"id": id, "name": "Renamed"}), "a2a_agent_admin_only")
+	wantCode(t, w.call(w.admin, "pause_saved_agent", map[string]any{"id": id}), "a2a_agent_admin_only")
+	w.exec(`UPDATE agents SET state = 'paused' WHERE id = $1`, id)
+	wantCode(t, w.call(w.admin, "resume_saved_agent", map[string]any{"id": id}), "a2a_agent_admin_only")
+	if n := w.count(`SELECT count(*) FROM agents WHERE id = $1 AND name = 'Triage' AND state = 'paused'`, id); n != 1 {
+		t.Error("an MCP tool changed the A2A agent")
+	}
+	wantCode(t, w.call(w.viewer, "pause_saved_agent", map[string]any{"id": id}), "not_found")
+}

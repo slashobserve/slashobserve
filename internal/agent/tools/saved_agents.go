@@ -27,6 +27,8 @@ const (
 	nameResumeSavedAgent = "resume_saved_agent"
 	nameRunSavedAgent    = "run_saved_agent"
 
+	codeA2AAgentAdminOnly = "a2a_agent_admin_only"
+
 	defaultListSavedAgents = 20
 	maxListSavedAgents     = 50
 
@@ -219,6 +221,9 @@ func (r *Registry) updateSavedAgent(ctx context.Context, input json.RawMessage) 
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	saved, err := r.deps.SavedAgents.Update(ctx, principal, id, p)
 	if errors.Is(err, studio.ErrNothingChanged) {
 		return invalid("give at least one field to change"), nil
@@ -280,11 +285,26 @@ func (r *Registry) moveSavedAgent(ctx context.Context, input json.RawMessage, do
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	saved, err := pick(r.deps.SavedAgents)(ctx, principal, id)
 	if err != nil {
 		return savedAgentFailure(ctx, err)
 	}
 	return success(done+" saved agent "+saved.ID, studio.JSONOf(saved)), nil
+}
+
+func (r *Registry) refuseA2A(ctx context.Context, principal auth.Principal, id pgtype.UUID) (Result, bool, error) {
+	saved, err := r.deps.SavedAgents.Get(ctx, principal, id)
+	if err != nil {
+		res, err := savedAgentFailure(ctx, err)
+		return res, true, err
+	}
+	if saved.Protocol != studio.ProtocolA2A {
+		return Result{}, false, nil
+	}
+	return toolError(codeA2AAgentAdminOnly, saved.Name+" is an A2A agent; only an Admin changes, pauses or resumes one, signed in or with an Admin service-account key"), true, nil
 }
 
 func (r *Registry) runSavedAgent(ctx context.Context, input json.RawMessage) (Result, error) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,10 +15,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/a2a"
 	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/egress/egresstest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 )
 
@@ -405,5 +408,132 @@ func TestOnlyAnAdminServiceAccountKeyAddsAnA2AAgent(t *testing.T) {
 				t.Errorf("an Admin key adds: %+v, %v", got.Owner, err)
 			}
 		}
+	}
+}
+
+type movingCard struct {
+	mu       sync.Mutex
+	endpoint string
+	issuer   string
+}
+
+func (m *movingCard) set(endpoint, issuer string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.endpoint, m.issuer = endpoint, issuer
+}
+
+func (m *movingCard) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(w, `{"name":"Moving","supportedInterfaces":[{"url":%q,"protocolBinding":"JSONRPC","protocolVersion":"1.0"}],"securitySchemes":{"oauth":{"oauth2SecurityScheme":{"flows":{"clientCredentials":{"tokenUrl":%q,"scopes":{}}}}}}}`, m.endpoint, m.issuer)
+}
+
+func movingEnv(t *testing.T) (*env, *movingCard) {
+	e := newEnv(t)
+	card := &movingCard{endpoint: "https://agent.example/a2a", issuer: "https://agent.example/token"}
+	e.service.Key = sealed.Key(bytes.Repeat([]byte{7}, 32))
+	e.service.Egress = egresstest.NewClient(t, allowHosts{"agent.example", "other.example"}, card, "agent.example", "other.example")
+	return e, card
+}
+
+func (e *env) addMoving(kind a2a.AuthKind) (pgtype.UUID, dbsqlc.Agent) {
+	e.t.Helper()
+	in := A2AInput{CardURL: "https://agent.example/card.json", AuthKind: string(kind), Secret: ptr(testSecret), AllowPrivate: true}
+	if kind == a2a.AuthOAuth2ClientCredentials {
+		in.ClientID = ptr("client")
+	}
+	id := e.id(e.create("Ada", Input{A2A: &in}))
+	row, err := e.service.store.get(e.t.Context(), id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return id, row
+}
+
+func (e *env) wantUnchanged(id pgtype.UUID, before dbsqlc.Agent) {
+	e.t.Helper()
+	after, err := e.service.store.get(e.t.Context(), id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if after.CardUrl != before.CardUrl || after.EndpointUrl != before.EndpointUrl || !bytes.Equal(after.Card, before.Card) || !after.UpdatedAt.Time.Equal(before.UpdatedAt.Time) {
+		e.t.Errorf("a refused change wrote the row: %s %s", after.CardUrl.String, after.EndpointUrl.String)
+	}
+}
+
+func TestANewCardURLWhoseEndpointMovesHostNeedsTheSecretAgain(t *testing.T) {
+	e, card := movingEnv(t)
+	id, before := e.addMoving(a2a.AuthBearer)
+	card.set("https://other.example/a2a", "https://agent.example/token")
+
+	_, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{CardURL: ptr("https://other.example/card.json")}})
+	wantInvalid(t, err, CodeA2ASecretNeeded)
+	e.wantUnchanged(id, before)
+
+	got, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{CardURL: ptr("https://other.example/card.json"), Secret: ptr("tok-for-other")}})
+	if err != nil || got.A2A.EndpointURL != "https://other.example/a2a" {
+		t.Fatalf("with the secret again: %+v %v", got.A2A, err)
+	}
+}
+
+func TestARefreshedCardWhoseEndpointMovesHostNeedsTheSecretAgain(t *testing.T) {
+	e, card := movingEnv(t)
+	id, before := e.addMoving(a2a.AuthBearer)
+	card.set("https://other.example/a2a", "https://agent.example/token")
+
+	_, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{RefreshCard: true}})
+	wantInvalid(t, err, CodeA2ASecretNeeded)
+	e.wantUnchanged(id, before)
+
+	got, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{RefreshCard: true, AuthKind: ptr("")}})
+	if err != nil || got.A2A.SecretSet || got.A2A.EndpointURL != "https://other.example/a2a" {
+		t.Fatalf("clearing the credential: %+v %v", got.A2A, err)
+	}
+}
+
+func TestARefreshedCardWhoseTokenURLMovesHostNeedsTheOAuthSecretAgain(t *testing.T) {
+	e, card := movingEnv(t)
+	id, before := e.addMoving(a2a.AuthOAuth2ClientCredentials)
+	card.set("https://agent.example/a2a", "https://other.example/token")
+
+	_, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{RefreshCard: true}})
+	wantInvalid(t, err, CodeA2ASecretNeeded)
+	e.wantUnchanged(id, before)
+}
+
+func TestARefreshedCardOnTheSameHostsKeepsTheSecret(t *testing.T) {
+	e, card := movingEnv(t)
+	id, _ := e.addMoving(a2a.AuthBearer)
+	card.set("https://agent.example/a2a/v2", "https://agent.example/token")
+	got, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{RefreshCard: true}})
+	if err != nil || !got.A2A.SecretSet || got.A2A.EndpointURL != "https://agent.example/a2a/v2" {
+		t.Fatalf("refresh on the same host: %+v %v", got.A2A, err)
+	}
+}
+
+func TestRotatingOnlyTheOAuthSecretKeepsTheClientID(t *testing.T) {
+	e, _ := movingEnv(t)
+	id, _ := e.addMoving(a2a.AuthOAuth2ClientCredentials)
+	if _, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{A2A: &A2APatch{Secret: ptr("rotated")}}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := e.service.store.get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := e.service.A2AAuth(t.Context(), row); err != nil || opened != (a2a.Auth{Kind: a2a.AuthOAuth2ClientCredentials, Secret: "rotated", ClientID: "client"}) {
+		t.Errorf("A2AAuth = %+v, %v", opened, err)
+	}
+}
+
+func TestAdmitRefusesARunOfAnA2AAgent(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	got := e.create("Ada", a2aInput(fake, "", ""))
+	var refusal *revisions.SavedAgentRefusal
+	if err := e.service.Admit(t.Context(), got.ID); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "A2A") {
+		t.Errorf("Admit = %v, want a refusal naming A2A", err)
 	}
 }

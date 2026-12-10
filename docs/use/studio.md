@@ -242,10 +242,12 @@ An A2A agent takes these settings:
 It also takes the datasource and folder scope, the Tell list and the triggers of a saved agent, and it can be paused, resumed and paused with every agent.
 It takes no instructions, tools, model, effort or budget, because it runs on its own service.
 A workspace has at most 20 A2A agents.
-Only an Admin adds, changes or removes one, and no MCP tool registers one.
+Only an Admin adds, changes or removes one, and no MCP tool adds, changes, pauses or resumes one: those tools answer `a2a_agent_admin_only`.
 
 When the server can't use a card, the add answers 422 with one of these codes: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`.
 A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
+When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
+To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
 This server doesn't hand runs to A2A agents yet, so **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
 
 ## Manage agents from the API, MCP, and the CLI

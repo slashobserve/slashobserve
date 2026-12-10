@@ -4039,7 +4039,7 @@ export interface paths {
         head?: never;
         /**
          * Change a saved agent.
-         * @description Open to the owner and Admins, in any state. A field that is sent replaces the saved value whole, a field left out keeps it, and an empty `model` or `effort` clears it. Only the fields that changed are checked again, against the owner: scope, tools, and model and effort, with the codes of a save. A rename renames the agent's observation too. A body with no field answers 400. Changing a stopped agent does not start it; resume it. An A2A agent is changed only by an Admin and takes no `instructions`, `tools`, `model`, `effort` or budget (422 `invalid_saved_agent`); the A2A fields apply only to it. A new `card_url`, `allow_private` or credential, or `refresh_card`, fetches the card again, with the codes of an add.
+         * @description Open to the owner and Admins, in any state. A field that is sent replaces the saved value whole, a field left out keeps it, and an empty `model` or `effort` clears it. Only the fields that changed are checked again, against the owner: scope, tools, and model and effort, with the codes of a save. A rename renames the agent's observation too. A body with no field answers 400. Changing a stopped agent does not start it; resume it. An A2A agent is changed only by an Admin and takes no `instructions`, `tools`, `model`, `effort` or budget (422 `invalid_saved_agent`); the A2A fields apply only to it. A new `card_url`, `allow_private` or credential, or `refresh_card`, fetches the card again, with the codes of an add. A card that sends the stored credential to another host answers 422 `a2a_secret_needed` unless the change carries `secret` or clears `auth_kind`; a new `secret` alone keeps the stored `client_id`.
          */
         patch: operations["updateSavedAgent"];
         trace?: never;
@@ -22651,7 +22651,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
-            /** @description A field breaks a rule, the name is taken, the scope is not readable by the owner, a tool is not allowed or an A2A card cannot be used, with the codes of a save. */
+            /** @description A field breaks a rule, the name is taken, the scope is not readable by the owner, a tool is not allowed or an A2A card cannot be used, with the codes of a save, or a moved A2A card needs the secret again (`a2a_secret_needed`). */
             422: {
                 headers: {
                     [name: string]: unknown;

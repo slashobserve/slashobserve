@@ -3,6 +3,7 @@ package a2a_test
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
@@ -157,5 +158,23 @@ func TestAnAgentRedirectIsNotFollowed(t *testing.T) {
 	}
 	if _, err := agent.Send(t.Context(), handoff().Message()); !errors.Is(err, a2a.ErrFailed) || followed {
 		t.Fatalf("got %v, followed %v", err, followed)
+	}
+}
+
+func TestACredentialGoesToTheEndpointAndTheTokenURLHosts(t *testing.T) {
+	t.Parallel()
+	card, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://Agent.Example:8443/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}],"securitySchemes":{"o":{"oauth2SecurityScheme":{"flows":{"clientCredentials":{"tokenUrl":"https://login.example/token","scopes":{}}}}}}}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[a2a.AuthKind][]string{
+		a2a.AuthNone:                    nil,
+		a2a.AuthBearer:                  {"agent.example:8443"},
+		a2a.AuthAPIKey:                  {"agent.example:8443"},
+		a2a.AuthOAuth2ClientCredentials: {"agent.example:8443", "login.example"},
+	} {
+		if got := card.CredentialHosts(kind); !slices.Equal(got, want) {
+			t.Errorf("CredentialHosts(%q) = %v, want %v", kind, got, want)
+		}
 	}
 }

@@ -179,6 +179,7 @@ saved-agents-id:
       Changing a stopped agent does not start it; resume it.
       An A2A agent is changed only by an Admin and takes no `instructions`, `tools`, `model`, `effort` or budget (422 `invalid_saved_agent`); the A2A fields apply only to it.
       A new `card_url`, `allow_private` or credential, or `refresh_card`, fetches the card again, with the codes of an add.
+      A card that sends the stored credential to another host answers 422 `a2a_secret_needed` unless the change carries `secret` or clears `auth_kind`; a new `secret` alone keeps the stored `client_id`.
     requestBody:
       required: true
       content:
@@ -203,7 +204,7 @@ saved-agents-id:
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":
-        description: A field breaks a rule, the name is taken, the scope is not readable by the owner, a tool is not allowed or an A2A card cannot be used, with the codes of a save.
+        description: A field breaks a rule, the name is taken, the scope is not readable by the owner, a tool is not allowed or an A2A card cannot be used, with the codes of a save, or a moved A2A card needs the secret again (`a2a_secret_needed`).
         content:
           application/json:
             schema:
