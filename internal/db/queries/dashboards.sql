@@ -64,7 +64,7 @@ SELECT sqlc.embed(d),
   coalesce(v.spec ->> 'description', '')::text AS description,
   (SELECT count(*) FROM threads t
     WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
-  (SELECT count(*) FROM dashboard_view_days w
+  (SELECT count(*) FROM dashboard_views w
     WHERE w.dashboard_id = d.id AND w.day >= @views_since::date)::integer AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
   lower(d.title)::text AS title_sort
@@ -110,7 +110,7 @@ FROM dashboards d
 JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
 JOIN folders f ON f.id = d.folder_id
 CROSS JOIN LATERAL (
-  SELECT count(*)::integer AS n FROM dashboard_view_days w
+  SELECT count(*)::integer AS n FROM dashboard_views w
   WHERE w.dashboard_id = d.id AND w.day >= @views_since::date
 ) vc
 WHERE (sqlc.narg('cursor_views')::integer IS NULL
@@ -145,7 +145,7 @@ SELECT sqlc.embed(d),
   coalesce(v.spec ->> 'description', '')::text AS description,
   (SELECT count(*) FROM threads t
     WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
-  (SELECT count(*) FROM dashboard_view_days w
+  (SELECT count(*) FROM dashboard_views w
     WHERE w.dashboard_id = d.id AND w.day >= @views_since::date)::integer AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
   lower(d.title)::text AS title_sort
@@ -184,7 +184,7 @@ SELECT sqlc.embed(d),
   coalesce(v.spec ->> 'description', '')::text AS description,
   (SELECT count(*) FROM threads t
     WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
-  (SELECT count(*) FROM dashboard_view_days w
+  (SELECT count(*) FROM dashboard_views w
     WHERE w.dashboard_id = d.id AND w.day >= @views_since::date)::integer AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
   lower(d.title)::text AS title_sort
