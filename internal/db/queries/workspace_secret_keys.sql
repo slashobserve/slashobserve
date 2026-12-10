@@ -29,18 +29,6 @@ SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL AND kind = @kind O
 -- name: ResealDatasourceSecrets :exec
 UPDATE datasources SET secrets = @secrets WHERE id = @id;
 
--- name: ListSealedGrafanaConnectionTokens :many
-SELECT id, token_ciphertext FROM grafana_connections ORDER BY id FOR UPDATE;
-
--- name: ResealGrafanaConnectionToken :exec
-UPDATE grafana_connections SET token_ciphertext = @token_ciphertext WHERE id = @id;
-
--- name: ListSealedMCPSourceSecrets :many
-SELECT id, secret FROM mcp_sources WHERE secret IS NOT NULL ORDER BY id FOR UPDATE;
-
--- name: ResealMCPSourceSecret :exec
-UPDATE mcp_sources SET secret = @secret WHERE id = @id;
-
 -- name: ListSealedWebhookSecrets :many
 SELECT id, secret_ciphertext FROM webhooks ORDER BY id FOR UPDATE;
 

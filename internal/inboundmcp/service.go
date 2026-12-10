@@ -125,12 +125,12 @@ type Source struct {
 	UpdatedAt    time.Time
 }
 
-func sourceOf(row dbsqlc.McpSource, counts ToolCounts) Source {
+func sourceOf(row sourceRow, counts ToolCounts) Source {
 	s := Source{
-		UID:          row.Uid,
+		UID:          row.UID,
 		Name:         row.Name,
 		Description:  row.Description.String,
-		URL:          row.Url,
+		URL:          row.URL,
 		Audience:     datasource.Audience(row.Audience),
 		SecretHeader: row.SecretHeader.String,
 		SecretSet:    len(row.Secret) > 0,
@@ -171,14 +171,14 @@ func toolOf(row dbsqlc.McpSourceTool) Tool {
 
 func putParams(sourceID pgtype.UUID, t Tool) dbsqlc.PutMCPSourceToolParams {
 	p := dbsqlc.PutMCPSourceToolParams{
-		SourceID:    sourceID,
-		Name:        t.Name,
-		State:       string(t.State),
-		Refusal:     text(t.Refusal),
-		Description: t.Pinned.Description,
-		InputSchema: t.Pinned.InputSchema,
-		ReadOnly:    t.Pinned.ReadOnly,
-		Hash:        t.Pinned.Hash,
+		DatasourceID: sourceID,
+		Name:         t.Name,
+		State:        string(t.State),
+		Refusal:      text(t.Refusal),
+		Description:  t.Pinned.Description,
+		InputSchema:  t.Pinned.InputSchema,
+		ReadOnly:     t.Pinned.ReadOnly,
+		Hash:         t.Pinned.Hash,
 	}
 	if t.Seen != nil {
 		p.SeenDescription = pgtype.Text{String: t.Seen.Description, Valid: true}
@@ -216,10 +216,10 @@ func countsOf(rows []dbsqlc.McpSourceTool) ToolCounts {
 	return c
 }
 
-func (s *Service) row(ctx context.Context, uid string) (dbsqlc.McpSource, error) {
-	row, err := s.db.Queries().GetMCPSource(ctx, uid)
+func (s *Service) row(ctx context.Context, uid string) (sourceRow, error) {
+	row, err := getSource(ctx, s.db.Queries(), uid)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.McpSource{}, ErrNotFound
+		return sourceRow{}, ErrNotFound
 	}
 	return row, err
 }
@@ -240,7 +240,7 @@ func (s *Service) Page(ctx context.Context, w paging.Window) ([]Source, int, err
 
 func (s *Service) sources(ctx context.Context, window dbsqlc.ListMCPSourcesParams) ([]Source, error) {
 	q := s.db.Queries()
-	rows, err := q.ListMCPSources(ctx, window)
+	rows, err := listSources(ctx, q, window)
 	if err != nil {
 		return nil, err
 	}
@@ -250,10 +250,10 @@ func (s *Service) sources(ctx context.Context, window dbsqlc.ListMCPSourcesParam
 	}
 	counts := map[pgtype.UUID]*ToolCounts{}
 	for _, t := range tally {
-		c := counts[t.SourceID]
+		c := counts[t.DatasourceID]
 		if c == nil {
 			c = &ToolCounts{}
-			counts[t.SourceID] = c
+			counts[t.DatasourceID] = c
 		}
 		c.add(ToolState(t.State), int(t.N))
 	}
@@ -300,14 +300,14 @@ func (s *Service) seal(ctx context.Context, id pgtype.UUID, secret string) ([]by
 	if !s.key.Set() {
 		return nil, ErrNoSecretKey
 	}
-	return s.key.Seal(ctx, sealed.PurposeMCPSourceSecret, id, []byte(secret))
+	return s.key.Seal(ctx, sealed.DatasourcePurpose(datasource.KindTools), id, []byte(secret))
 }
 
-func (s *Service) open(ctx context.Context, row dbsqlc.McpSource) (datasource.Secret, string, error) {
+func (s *Service) open(ctx context.Context, row sourceRow) (datasource.Secret, string, error) {
 	if len(row.Secret) == 0 {
 		return datasource.Secret{}, "", nil
 	}
-	plain, err := s.key.Open(ctx, sealed.PurposeMCPSourceSecret, row.ID, row.Secret)
+	plain, err := s.key.Open(ctx, sealed.DatasourcePurpose(datasource.KindTools), row.ID, row.Secret)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return datasource.Secret{}, FailureNoSecretKey, nil
@@ -428,7 +428,7 @@ func (s *Service) create(ctx context.Context, by auth.Principal, in Input, provi
 	if creator, err := db.ParseUUID(by.ID); err == nil && by.Kind == auth.KindUser {
 		params.CreatedBy = creator
 	}
-	var row dbsqlc.McpSource
+	var row sourceRow
 	err = s.saveOnAllowedHost(ctx, by, host, func(q *dbsqlc.Queries) error {
 		if err := lockCount(ctx, q); err != nil {
 			return err
@@ -443,7 +443,7 @@ func (s *Service) create(ctx context.Context, by auth.Principal, in Input, provi
 		if err := q.LockMCPSourceUID(ctx, workspace.LockKey(ctx, in.UID)); err != nil {
 			return err
 		}
-		if row, err = q.InsertMCPSource(ctx, params); err != nil {
+		if row, err = insertSource(ctx, q, params); err != nil {
 			return err
 		}
 		return recordCreated(ctx, q, row, host)
@@ -455,7 +455,7 @@ func (s *Service) create(ctx context.Context, by auth.Principal, in Input, provi
 	if err != nil {
 		return Source{}, err
 	}
-	s.logger.InfoContext(ctx, "MCP source added", slog.String("actor_id", by.ID), slog.String("uid", row.Uid))
+	s.logger.InfoContext(ctx, "MCP source added", slog.String("actor_id", by.ID), slog.String("uid", row.UID))
 	return sourceOf(row, ToolCounts{}), nil
 }
 
@@ -496,8 +496,8 @@ func assign[T any](dst *T, src *T) {
 	}
 }
 
-func (p Patch) applied(row dbsqlc.McpSource) Input {
-	in := Input{UID: row.Uid, Name: row.Name, Description: row.Description.String, URL: row.Url, Audience: datasource.Audience(row.Audience), SecretHeader: row.SecretHeader.String}
+func (p Patch) applied(row sourceRow) Input {
+	in := Input{UID: row.UID, Name: row.Name, Description: row.Description.String, URL: row.URL, Audience: datasource.Audience(row.Audience), SecretHeader: row.SecretHeader.String}
 	assign(&in.Name, p.Name)
 	assign(&in.Description, p.Description)
 	assign(&in.URL, p.URL)
@@ -517,20 +517,20 @@ func (p Patch) checkSecretChange() error {
 	return nil
 }
 
-func (p Patch) checkStoredSecret(row dbsqlc.McpSource, in Input, host string) error {
+func (p Patch) checkStoredSecret(row sourceRow, in Input, host string) error {
 	if len(row.Secret) == 0 || p.ClearSecret {
 		return nil
 	}
 	if in.SecretHeader == "" {
 		return invalid("secret_header", "cannot be empty while a secret is stored; clear the secret to remove both")
 	}
-	if hostOfURL(row.Url) != host && p.Secret == nil {
+	if hostOfURL(row.URL) != host && p.Secret == nil {
 		return invalid("secret", "a new host needs the secret again; send it, or clear it")
 	}
 	return nil
 }
 
-func (s *Service) patched(ctx context.Context, row dbsqlc.McpSource, p Patch) (revision, error) {
+func (s *Service) patched(ctx context.Context, row sourceRow, p Patch) (revision, error) {
 	in := p.applied(row).normalized()
 	if err := p.checkSecretChange(); err != nil {
 		return revision{}, err
@@ -544,7 +544,7 @@ func (s *Service) patched(ctx context.Context, row dbsqlc.McpSource, p Patch) (r
 	}
 	stored := len(row.Secret) > 0
 	out := revision{host: host, params: dbsqlc.UpdateMCPSourceParams{
-		Uid: row.Uid, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Secret: row.Secret,
+		Uid: row.UID, Name: in.Name, Description: text(in.Description), Url: in.URL, Audience: string(in.Audience), SecretHeader: text(in.SecretHeader), Secret: row.Secret,
 	}}
 	switch {
 	case p.Secret != nil:
@@ -559,24 +559,24 @@ func (s *Service) patched(ctx context.Context, row dbsqlc.McpSource, p Patch) (r
 	if stored && !p.ClearSecret && in.SecretHeader != row.SecretHeader.String {
 		out.credentials = true
 	}
-	out.params.ResetCheck = in.URL != row.Url || out.credentials
+	out.params.ResetCheck = in.URL != row.URL || out.credentials
 	return out, nil
 }
 
-func (s *Service) apply(ctx context.Context, by auth.Principal, row dbsqlc.McpSource, next revision) (Source, error) {
+func (s *Service) apply(ctx context.Context, by auth.Principal, row sourceRow, next revision) (Source, error) {
 	before := row
-	addressChanged := next.params.Url != row.Url
-	hostChanged := next.host != hostOfURL(row.Url)
-	var updated dbsqlc.McpSource
+	addressChanged := next.params.Url != row.URL
+	hostChanged := next.host != hostOfURL(row.URL)
+	var updated sourceRow
 	save := func(q *dbsqlc.Queries) error {
-		locked, err := q.LockMCPSource(ctx, row.Uid)
+		locked, err := lockSource(ctx, q, row.UID)
 		if err != nil {
 			return err
 		}
 		if !locked.UpdatedAt.Time.Equal(before.UpdatedAt.Time) {
 			return ErrSourceChanged
 		}
-		if updated, err = q.UpdateMCPSource(ctx, next.params); err != nil {
+		if updated, err = updateSource(ctx, q, next.params); err != nil {
 			return err
 		}
 		if addressChanged {
@@ -584,7 +584,7 @@ func (s *Service) apply(ctx context.Context, by auth.Principal, row dbsqlc.McpSo
 				return err
 			}
 		}
-		return recordUpdated(ctx, q, before, updated, next, hostOfURL(before.Url))
+		return recordUpdated(ctx, q, before, updated, next, hostOfURL(before.URL))
 	}
 	var err error
 	if hostChanged {
@@ -599,12 +599,12 @@ func (s *Service) apply(ctx context.Context, by auth.Principal, row dbsqlc.McpSo
 		return Source{}, err
 	}
 	if hostChanged {
-		if previous := hostOfURL(before.Url); previous != "" {
+		if previous := hostOfURL(before.URL); previous != "" {
 			s.releaseHost(ctx, by, previous)
 		}
 	}
-	s.logger.InfoContext(ctx, "MCP source updated", slog.String("actor_id", by.ID), slog.String("uid", row.Uid), slog.Bool("credentials_changed", next.credentials))
-	return s.Get(ctx, row.Uid)
+	s.logger.InfoContext(ctx, "MCP source updated", slog.String("actor_id", by.ID), slog.String("uid", row.UID), slog.Bool("credentials_changed", next.credentials))
+	return s.Get(ctx, row.UID)
 }
 
 func (s *Service) Delete(ctx context.Context, by auth.Principal, uid string) error {
@@ -628,7 +628,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, uid string) err
 	if n == 0 {
 		return ErrNotFound
 	}
-	if host := hostOfURL(row.Url); host != "" {
+	if host := hostOfURL(row.URL); host != "" {
 		s.releaseHost(ctx, by, host)
 	}
 	s.logger.InfoContext(ctx, "MCP source removed", slog.String("actor_id", by.ID), slog.String("uid", uid))

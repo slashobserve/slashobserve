@@ -82,8 +82,13 @@ var coreSeeds = []Seed{
 	{"inbox_item_states", `INSERT INTO inbox_item_states (workspace_id, user_id, seq, unread) VALUES (` + ws + `, ` + person + `, ` + itsSeq() + `, true)`},
 	{"person_state", `INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done) VALUES (` + ws + `, ` + person + `, 'inbox_item', ` + itsSeq() + `, true, false)`},
 	{"mcp_sources", `INSERT INTO mcp_sources (workspace_id, uid, name, url) VALUES (` + ws + `, 'seed', 'Seed', 'https://mcp.seed.test')`},
-	{"mcp_source_tools", `INSERT INTO mcp_source_tools (workspace_id, source_id, name, state, description, input_schema, hash)
-		VALUES (` + ws + `, ` + its("mcp_sources") + `, 'seed', 'offered', 'Seed', '{}', ` + hex64 + `)`},
+	{"mcp_source_tools", `WITH d AS (
+			INSERT INTO datasources (workspace_id, uid, kind, type, name, config)
+			SELECT ` + ws + `, 'seed-tools', 'tools', 'mcp', 'Seed', '{}'
+			WHERE EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'mcp_source_tools' AND column_name = 'source_id' AND is_nullable = 'YES')
+			RETURNING id)
+		INSERT INTO mcp_source_tools (workspace_id, source_id, datasource_id, name, state, description, input_schema, hash)
+		VALUES (` + ws + `, ` + its("mcp_sources") + `, (SELECT id FROM d), 'seed', 'offered', 'Seed', '{}', ` + hex64 + `)`},
 	{"model_provider_lists", `INSERT INTO model_provider_lists (workspace_id, provider) VALUES (` + ws + `, 'seed')`},
 	{"model_providers", `INSERT INTO model_providers (workspace_id, id, uid, kind, label, models) VALUES (` + ws + `, gen_random_uuid(), 'seed', 'anthropic', 'Seed', ARRAY['seed'])`},
 	{"oauth_grants", `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at)
