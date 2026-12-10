@@ -28,6 +28,9 @@ func TestTheDashboardRecordBackfillMovesHealthImportsAndStarters(t *testing.T) {
 	raw, d := fixtureBefore(t, "backfill_dashboard_records")
 	raw.Exec(t, strings.NewReplacer("${checkout}", checkoutBoard, "${dataAccess}", dataAccessBoard, "${ada}", adaID, "${principal}", provisioningID).Replace(dashboardExtras))
 
+	_, agentsStep := stepFile(t, "backfill_agents")
+	raw.Exec(t, agentsStep)
+
 	runStep(t, raw, d, "backfill_dashboard_records", "dashboards")
 
 	if got := rawScalar[string](t, raw, `SELECT concat_ws('|', health->>'version', health->>'checked_at', health->>'skipped', health->'issues'->0->>'code') FROM dashboards WHERE id = $1`, checkoutBoard); got != "1|2026-12-09T10:00:00.000000Z||slow" {
