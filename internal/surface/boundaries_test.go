@@ -18,6 +18,8 @@ var forbiddenImports = []struct{ within, never string }{
 	{"internal/revisions", "internal/findings"},
 	{"internal/revisions", "internal/observations"},
 	{"internal/revisions", "internal/threads"},
+	{"internal/revisions", "internal/transcript"},
+	{"internal/conversations", "internal/transcript"},
 	{"internal/threads", "internal/findings"},
 	{"internal/search", "internal/findings"},
 	{"internal/auth", "internal/mcpauth"},

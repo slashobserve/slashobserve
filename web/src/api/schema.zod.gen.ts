@@ -411,6 +411,18 @@ const schemaAuditHistogram = z.strictObject({ step_ms: z.number(), total: z.numb
 const schemaAuditAggregation = z.strictObject({ levels: z.array(z.strictObject({ name: z.string(), type: z.enum(["date_histogram","terms"]), field: z.string() })), metrics: z.array(z.strictObject({ name: z.string(), type: z.string(), key: z.nullable(z.string()) })), rows: z.array(z.strictObject({ keys: z.array(z.nullable(z.string())), doc_count: z.number(), values: z.array(z.nullable(z.number())) })), truncated: z.boolean(), form: z.enum(["kql","lucene","dsl"]), since: z.string(), until: z.string(), warnings: z.array(z.string()) })
 const schemaAuditFieldList = z.strictObject({ fields: z.array(z.strictObject({ name: z.string(), aliases: z.array(z.string()), type: z.enum(["text","enum","int","uuid","ip","date","target"]), description: z.string(), values: z.array(z.string()) })) })
 const schemaAuditQueryError = z.strictObject({ error: z.string(), code: z.enum(["query_invalid","query_timeout"]), start: z.exactOptional(z.number()), end: z.exactOptional(z.number()) })
+const schemaRunInputRun = z.strictObject({ id: z.string(), kind: z.string(), intent: z.string(), place: z.strictObject({ chat_id: z.string(), thread_id: z.nullable(z.string()), message_id: z.string() }) })
+const schemaRunInputDefinition = z.strictObject({ kind: z.enum(["observer","saved_agent","connected_agent","service_account","a2a"]), name: z.string(), instructions: z.string(), scope: z.string() })
+const schemaRunInputRef = z.strictObject({ kind: z.string(), id: z.exactOptional(z.string()), parent_id: z.exactOptional(z.string()), name: z.exactOptional(z.string()), from: z.exactOptional(z.string()), to: z.exactOptional(z.string()) })
+const schemaRunInputCard = z.strictObject({ kind: z.string(), id: z.string(), parent: z.exactOptional(z.string()), title: z.string(), text: z.string(), links: z.array(schemaRunInputRef) })
+const schemaRunInputMessage = z.strictObject({ id: z.string(), author: z.string(), kind: z.enum(["message","wake","run","system"]), created_at: z.string(), body: z.string(), reactions: z.string(), digested: z.boolean() })
+const schemaRunInputCause = z.strictObject({ kind: z.enum(["message","wake","system"]), message: schemaRunInputMessage, refs: z.array(schemaRunInputRef), pointer: z.strictObject({ anchor: z.nullable(z.record(z.string(), z.unknown())), block_id: z.nullable(z.string()), observation_id: z.nullable(z.string()), thread_ask: z.boolean() }), wake: z.nullable(z.strictObject({ trigger: z.string(), rule: z.string(), value: z.string(), at: z.string(), hop: z.number() })), continue_note: z.string() })
+const schemaRunInputDigest = z.strictObject({ thread_id: z.string(), text: z.string(), state: z.string(), result_kind: z.string(), title: z.string() })
+const schemaRunInputChat = z.strictObject({ root: z.nullable(schemaRunInputMessage), digests: z.array(schemaRunInputDigest), messages: z.array(schemaRunInputMessage) })
+const schemaRunInputLayers = z.strictObject({ definition: schemaRunInputDefinition, subject: z.nullable(schemaRunInputCard), cause: schemaRunInputCause, thread: z.array(schemaRunInputMessage), chat: schemaRunInputChat, siblings: z.array(schemaRunInputDigest), references: z.array(schemaRunInputCard), changes: z.array(z.string()) })
+const schemaRunInputLeftOut = z.strictObject({ definition: z.number(), subject: z.number(), cause: z.number(), thread: z.number(), chat: z.number(), siblings: z.number(), references: z.number(), changes: z.number() })
+const schemaRunInputFinish = z.strictObject({ result: z.enum(["save_answer","proposal","version"]), tool: z.literal("finish_run") })
+const schemaRunInputV1 = z.strictObject({ version: z.literal("run_input.v1"), run: schemaRunInputRun, layers: schemaRunInputLayers, left_out: schemaRunInputLeftOut, finish: schemaRunInputFinish })
 
 export const componentSchemas = {
   NextCursor: schemaNextCursor,
@@ -821,6 +833,18 @@ export const componentSchemas = {
   AuditAggregation: schemaAuditAggregation,
   AuditFieldList: schemaAuditFieldList,
   AuditQueryError: schemaAuditQueryError,
+  RunInputRun: schemaRunInputRun,
+  RunInputDefinition: schemaRunInputDefinition,
+  RunInputRef: schemaRunInputRef,
+  RunInputCard: schemaRunInputCard,
+  RunInputMessage: schemaRunInputMessage,
+  RunInputCause: schemaRunInputCause,
+  RunInputDigest: schemaRunInputDigest,
+  RunInputChat: schemaRunInputChat,
+  RunInputLayers: schemaRunInputLayers,
+  RunInputLeftOut: schemaRunInputLeftOut,
+  RunInputFinish: schemaRunInputFinish,
+  RunInputV1: schemaRunInputV1,
 }
 
 export const responseSchemas = {
