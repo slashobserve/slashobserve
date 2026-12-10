@@ -5738,7 +5738,7 @@ export interface paths {
         };
         /**
          * List the active runs working on the caller's things.
-         * @description Lists the runs that are queued, running or canceling and that the caller requested, or that act on a dashboard or observation the caller created, newest first. A dashboard or observation counts only while it is in a folder the caller can see, and comes back as null otherwise, never with its id or title. An Admin gets no wider view: the list is about the caller's own runs and things. Suggestion runs and archived runs are left out. `mine` is true when the caller requested the run. `title` is the requester's title or the start of the prompt for a run the caller requested, and null for a run someone else requested, because a request is private to its author. `agent` names who works on it: `Observer` for the built-in agent, the client name of a connected agent or the name of a service account. There is no cursor: `limit` caps the list and `truncated` is true when more active runs exist. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
+         * @description Lists the runs that are queued, running or canceling and that the caller requested, or that act on a dashboard or observation the caller created, newest first. A dashboard or observation counts only while it is in a folder the caller can see, and comes back as null otherwise, never with its id or title. An Admin gets no wider view: the list is about the caller's own runs and things. Suggestion runs, archived runs and the server's own system runs are left out. `origin` says who started the run: runs a saved agent started are listed with `origin` `agent` and `agent` `Observer`. `mine` is true when the caller requested the run. `title` is the requester's title or the start of the prompt for a run the caller requested, and null for a run someone else requested, because a request is private to its author. `agent` names who works on it: `Observer` for the built-in agent, the client name of a connected agent or the name of a service account. There is no cursor: `limit` caps the list and `truncated` is true when more active runs exist. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
          */
         get: operations["listWorkingRuns"];
         put?: never;
@@ -6263,6 +6263,11 @@ export interface components {
                 investigation: boolean;
                 /** @enum {string} */
                 state: "queued" | "running" | "canceling";
+                /**
+                 * @description Who started the run, so a saved agent's run, whose `agent` is `Observer`, is told apart from one a person started.
+                 * @enum {string}
+                 */
+                origin: "person" | "mention" | "agent" | "a2a";
                 /** Format: date-time */
                 created_at: string;
                 /** Format: date-time */

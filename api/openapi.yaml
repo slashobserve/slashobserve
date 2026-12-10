@@ -1389,7 +1389,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, intent, investigation, state, created_at, started_at, mine, title, agent, requested_by, dashboard, observation]
+            required: [id, intent, investigation, state, origin, created_at, started_at, mine, title, agent, requested_by, dashboard, observation]
             properties:
               id:
                 type: string
@@ -1403,6 +1403,10 @@ components:
               state:
                 type: string
                 enum: [queued, running, canceling]
+              origin:
+                type: string
+                enum: [person, mention, agent, a2a]
+                description: Who started the run, so a saved agent's run, whose `agent` is `Observer`, is told apart from one a person started.
               created_at:
                 type: string
                 format: date-time
