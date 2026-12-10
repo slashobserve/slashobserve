@@ -177,3 +177,36 @@ func TestAnAccessRequestIsChecked(t *testing.T) {
 		t.Errorf("activity = %q", got)
 	}
 }
+
+func TestARequestIsARowOfAccessRequestsUntilItsDatasourceGoes(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	e.adminsOnly(t, "secret")
+	stale := e.ask(t, viewer, "secret", "old")
+	e.db.Exec(t, `UPDATE access_requests SET created_at = now() - interval '31 days' WHERE id = $1`, stale.ID)
+	fresh := e.ask(t, viewer, "secret", "on call")
+	declined := e.ask(t, editor, "secret", "")
+	if rec := e.do(t, admin, http.MethodPost, "/datasource-access-requests/"+declined.ID+"/decline", nil); rec.Code != http.StatusOK {
+		t.Fatalf("decline = %d %s", rec.Code, rec.Body)
+	}
+	stored := `SELECT string_agg(note || ':' || coalesce(decision, 'open') || ':' || coalesce(decided_by_name, '-'), ',' ORDER BY created_at) FROM access_requests
+		WHERE target_kind = 'datasource' AND target_id = (SELECT id FROM datasources WHERE uid = 'secret') AND requester_kind = 'user' AND granters = '{}' AND dashboard_id IS NULL AND observation_id IS NULL`
+	var got string
+	if err := e.db.SQLDB(t).QueryRowContext(t.Context(), stored).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "old:expired:-,on call:open:-,:declined:" + admin.Name; got != want {
+		t.Errorf("stored = %q, want %q", got, want)
+	}
+	if n := rawCount(t, e.db, `SELECT count(*)::int FROM datasource_access_requests`); n != 0 {
+		t.Errorf("%d requests written to the old table", n)
+	}
+
+	if rec := e.do(t, admin, http.MethodDelete, "/datasources/secret", nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if n := rawCount(t, e.db, `SELECT count(*)::int FROM access_requests WHERE target_kind = 'datasource'`); n != 0 {
+		t.Errorf("deleting the datasource left %d of its access requests", n)
+	}
+	wantError(t, e.do(t, admin, http.MethodPost, "/datasource-access-requests/"+fresh.ID+"/grant", nil), http.StatusNotFound, "not_found", "")
+}

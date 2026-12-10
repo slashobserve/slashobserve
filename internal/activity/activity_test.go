@@ -975,14 +975,14 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, 'discarded', 'Faster p99', '
 	opened := insert(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Add an error panel', 'user', $2, 'Bob')`, w.dash, w.bob.ID)
 	e.add(t, Entry{Type: TypeProposalOpened, TargetID: uid(t, opened), Owner: OnDashboard(dash), Actor: by(w.bob)})
 
-	request := insert(`INSERT INTO access_requests (workspace_id, id, dashboard_id, requester_kind, requester_id, requester_name, note, granters) VALUES ((SELECT workspace_id FROM dashboards WHERE id = $1), gen_random_uuid(), $1, 'user', $2, 'Bob', 'need it for on-call', ARRAY[$3::uuid])`, w.dash, w.bob.ID, w.ann.ID)
+	request := insert(`INSERT INTO access_requests (workspace_id, id, target_kind, target_id, dashboard_id, requester_kind, requester_id, requester_name, note, granters) VALUES ((SELECT workspace_id FROM dashboards WHERE id = $1), gen_random_uuid(), 'dashboard', $1, $1, 'user', $2, 'Bob', 'need it for on-call', ARRAY[$3::uuid])`, w.dash, w.bob.ID, w.ann.ID)
 	e.add(t, Entry{Type: TypeAccessRequestOpened, TargetID: uid(t, request), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"object": map[string]any{"kind": "dashboard", "id": w.dash}}})
 
 	source := insert(`INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES ('loki', 'loki', 'Prod Loki', '{}', '00000000-0000-0000-0000-000000000001')`)
 	read := "0190a0b0-0000-7000-8000-0000000000ff"
 	seq := e.add(t, Entry{Type: TypeDatasourceAccessRequested, TargetID: uid(t, read), Actor: by(w.bob)})
-	e.d.Exec(t, `INSERT INTO datasource_access_requests (id, datasource_id, requester_id, requester_name, reason, activity_seq, workspace_id) VALUES ($1, $2, $3, 'Bob', 'debugging checkout', $4, '00000000-0000-0000-0000-000000000001')`, read, source, w.bob.ID, seq)
+	e.d.Exec(t, `INSERT INTO access_requests (id, target_kind, target_id, requester_kind, requester_id, requester_name, note, granters, activity_seq, workspace_id) VALUES ($1, 'datasource', $2, 'user', $3, 'Bob', 'debugging checkout', '{}', $4, '00000000-0000-0000-0000-000000000001')`, read, source, w.bob.ID, seq)
 	return w
 }
 
@@ -1048,6 +1048,57 @@ func TestTheInboxListsWhatNeedsEachPersonWithItsText(t *testing.T) {
 	}
 	if !reflect.DeepEqual(paged, forYou) {
 		t.Errorf("paged inbox = %v", paged)
+	}
+}
+
+func TestAnAccessRequestItemFollowsItsDecisionAndItsDatasource(t *testing.T) {
+	e := newEnv(t)
+	e.inboxWorld(t)
+	access := func(as, query string) []string {
+		t.Helper()
+		out := []string{}
+		for _, item := range items(decode[InboxJSON](t, e.do(as, http.MethodGet, "/api/v1/inbox?"+query, ""))) {
+			if strings.Contains(item, "access") {
+				out = append(out, item)
+			}
+		}
+		return out
+	}
+	opened := scalar[int64](t, e.d, `SELECT seq FROM activity WHERE type = 'access_request.opened'`)
+	if rec := e.do("Ann", http.MethodPut, fmt.Sprintf("/api/v1/inbox/items/%d", opened), `{"done":true}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("done = %d %s", rec.Code, rec.Body)
+	}
+	finished := []string{"access_request.opened | access_request | done | Checkout | need it for on-call | -"}
+	for _, step := range []struct {
+		decision string
+		want     []string
+	}{
+		{"NULL", finished},
+		{"'expired'", finished},
+		{"'granted'", []string{}},
+	} {
+		e.d.Exec(t, `UPDATE access_requests SET decision = `+step.decision+`, decided_at = CASE WHEN `+step.decision+` IS NULL THEN NULL ELSE now() END WHERE target_kind = 'dashboard'`)
+		if got := access("Ann", "filter=done"); !reflect.DeepEqual(got, step.want) {
+			t.Errorf("Ann's done items with decision %s = %v, want %v", step.decision, got, step.want)
+		}
+	}
+	if got := access("Ann", ""); len(got) != 0 {
+		t.Errorf("Ann's open access items = %v", got)
+	}
+
+	asked := []string{"datasource_access.requested | datasource_access | unread | Prod Loki | debugging checkout | -"}
+	for _, step := range []struct {
+		change string
+		want   []string
+	}{
+		{`UPDATE access_requests SET decision = 'declined', decided_at = now() WHERE target_kind = 'datasource'`, []string{}},
+		{`UPDATE access_requests SET decision = NULL, decided_at = NULL WHERE target_kind = 'datasource'`, asked},
+		{`DELETE FROM datasources WHERE uid = 'loki'`, []string{}},
+	} {
+		e.d.Exec(t, step.change)
+		if got := access("Ada", ""); !reflect.DeepEqual(got, step.want) {
+			t.Errorf("after %s Ada's access items = %v, want %v", step.change, got, step.want)
+		}
 	}
 }
 

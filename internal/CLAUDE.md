@@ -30,7 +30,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
-- `datasourceadmin` (`access.go`): the one writer of `datasource_access_requests`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
+- `datasourceadmin` (`access.go`): the one writer of `access_requests` rows of `target_kind` `datasource`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
   A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).

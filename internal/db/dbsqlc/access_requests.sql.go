@@ -69,7 +69,7 @@ func (q *Queries) AccessGranterCandidates(ctx context.Context, folderID pgtype.U
 }
 
 const accessRequestsToSettle = `-- name: AccessRequestsToSettle :many
-SELECT r.id, r.dashboard_id, r.observation_id, coalesce(d.title, o.title)::text AS title,
+SELECT r.id, r.target_kind::text AS target_kind, r.target_id::uuid AS target_id, coalesce(d.title, o.title)::text AS title,
   r.requester_kind, r.requester_id, r.requester_name,
   coalesce(um.role, sa.role, '')::text AS role,
   f.personal, f.admins_only,
@@ -81,8 +81,8 @@ SELECT r.id, r.dashboard_id, r.observation_id, coalesce(d.title, o.title)::text 
   )::text[] AS grants,
   coalesce(f.created_by_kind = r.requester_kind AND f.created_by_id = r.requester_id, false)::boolean AS creator
 FROM access_requests r
-LEFT JOIN dashboards d ON d.id = r.dashboard_id
-LEFT JOIN observations o ON o.id = r.observation_id
+LEFT JOIN dashboards d ON r.target_kind = 'dashboard' AND d.id = r.target_id
+LEFT JOIN observations o ON r.target_kind = 'observation' AND o.id = r.target_id
 JOIN folders f ON f.id = coalesce(d.folder_id, o.folder_id)
 LEFT JOIN users u ON r.requester_kind = 'user' AND u.id = r.requester_id AND u.deactivated_at IS NULL
 LEFT JOIN workspace_members um ON um.user_id = u.id AND um.workspace_id = current_setting('slashobserve.workspace_id')::uuid
@@ -101,8 +101,8 @@ type AccessRequestsToSettleParams struct {
 
 type AccessRequestsToSettleRow struct {
 	ID            pgtype.UUID
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
+	TargetKind    string
+	TargetID      pgtype.UUID
 	Title         string
 	RequesterKind string
 	RequesterID   pgtype.UUID
@@ -127,8 +127,8 @@ func (q *Queries) AccessRequestsToSettle(ctx context.Context, arg AccessRequests
 		var i AccessRequestsToSettleRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.DashboardID,
-			&i.ObservationID,
+			&i.TargetKind,
+			&i.TargetID,
 			&i.Title,
 			&i.RequesterKind,
 			&i.RequesterID,
@@ -176,36 +176,204 @@ func (q *Queries) ActiveAdminIDs(ctx context.Context) ([]pgtype.UUID, error) {
 	return items, nil
 }
 
-const grantAccessRequest = `-- name: GrantAccessRequest :execrows
-UPDATE access_requests
-SET granted_at = now(), granted_by_kind = $1::text, granted_by_id = $2::uuid
-WHERE id = $3 AND granted_at IS NULL
+const decideAccessRequest = `-- name: DecideAccessRequest :one
+UPDATE access_requests r
+SET decision = $1::text, decided_at = clock_timestamp(), decided_by_kind = $2::text, decided_by_id = $3::uuid, decided_by_name = $4::text
+WHERE r.id = $5 AND r.decision IS NULL
+RETURNING r.id, r.requester_id, r.requester_name
 `
 
-type GrantAccessRequestParams struct {
-	GrantedByKind string
-	GrantedByID   pgtype.UUID
+type DecideAccessRequestParams struct {
+	Decision      string
+	DecidedByKind string
+	DecidedByID   pgtype.UUID
+	DecidedByName string
 	ID            pgtype.UUID
 }
 
-func (q *Queries) GrantAccessRequest(ctx context.Context, arg GrantAccessRequestParams) (int64, error) {
-	result, err := q.db.Exec(ctx, grantAccessRequest, arg.GrantedByKind, arg.GrantedByID, arg.ID)
+type DecideAccessRequestRow struct {
+	ID            pgtype.UUID
+	RequesterID   pgtype.UUID
+	RequesterName string
+}
+
+func (q *Queries) DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (DecideAccessRequestRow, error) {
+	row := q.db.QueryRow(ctx, decideAccessRequest,
+		arg.Decision,
+		arg.DecidedByKind,
+		arg.DecidedByID,
+		arg.DecidedByName,
+		arg.ID,
+	)
+	var i DecideAccessRequestRow
+	err := row.Scan(&i.ID, &i.RequesterID, &i.RequesterName)
+	return i, err
+}
+
+const deleteDatasourceAccessRequests = `-- name: DeleteDatasourceAccessRequests :exec
+DELETE FROM access_requests WHERE target_kind = 'datasource' AND target_id = $1::uuid
+`
+
+func (q *Queries) DeleteDatasourceAccessRequests(ctx context.Context, datasourceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDatasourceAccessRequests, datasourceID)
+	return err
+}
+
+const expireAccessRequests = `-- name: ExpireAccessRequests :exec
+UPDATE access_requests r
+SET decision = 'expired', decided_at = clock_timestamp()
+WHERE r.target_kind = $1::text AND r.target_id = $2::uuid
+  AND r.requester_kind = $3::text AND r.requester_id = $4::uuid
+  AND r.decision IS NULL AND NOT access_request_open(r)
+`
+
+type ExpireAccessRequestsParams struct {
+	TargetKind    string
+	TargetID      pgtype.UUID
+	RequesterKind string
+	RequesterID   pgtype.UUID
+}
+
+func (q *Queries) ExpireAccessRequests(ctx context.Context, arg ExpireAccessRequestsParams) error {
+	_, err := q.db.Exec(ctx, expireAccessRequests,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.RequesterKind,
+		arg.RequesterID,
+	)
+	return err
+}
+
+const getDatasourceAccessRequest = `-- name: GetDatasourceAccessRequest :one
+SELECT r.id, d.uid, d.name AS datasource_name, d.audience, r.requester_id, r.requester_name, r.note, r.created_at,
+       access_request_open(r)::boolean AS open, r.decision
+FROM access_requests r
+JOIN datasources d ON d.id = r.target_id AND d.kind = 'query'
+WHERE r.id = $1 AND r.target_kind = 'datasource'
+`
+
+type GetDatasourceAccessRequestRow struct {
+	ID             pgtype.UUID
+	Uid            string
+	DatasourceName string
+	Audience       string
+	RequesterID    pgtype.UUID
+	RequesterName  string
+	Note           string
+	CreatedAt      pgtype.Timestamptz
+	Open           bool
+	Decision       pgtype.Text
+}
+
+func (q *Queries) GetDatasourceAccessRequest(ctx context.Context, id pgtype.UUID) (GetDatasourceAccessRequestRow, error) {
+	row := q.db.QueryRow(ctx, getDatasourceAccessRequest, id)
+	var i GetDatasourceAccessRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.Uid,
+		&i.DatasourceName,
+		&i.Audience,
+		&i.RequesterID,
+		&i.RequesterName,
+		&i.Note,
+		&i.CreatedAt,
+		&i.Open,
+		&i.Decision,
+	)
+	return i, err
+}
+
+const grantDatasourceAccessRequests = `-- name: GrantDatasourceAccessRequests :many
+UPDATE access_requests r
+SET decision = 'granted', decided_at = clock_timestamp(), decided_by_kind = $1::text, decided_by_id = $2::uuid, decided_by_name = $3::text
+WHERE r.target_kind = 'datasource' AND r.target_id = $4::uuid AND r.decision IS NULL
+RETURNING r.id, r.requester_id, r.requester_name
+`
+
+type GrantDatasourceAccessRequestsParams struct {
+	DecidedByKind string
+	DecidedByID   pgtype.UUID
+	DecidedByName string
+	DatasourceID  pgtype.UUID
+}
+
+type GrantDatasourceAccessRequestsRow struct {
+	ID            pgtype.UUID
+	RequesterID   pgtype.UUID
+	RequesterName string
+}
+
+func (q *Queries) GrantDatasourceAccessRequests(ctx context.Context, arg GrantDatasourceAccessRequestsParams) ([]GrantDatasourceAccessRequestsRow, error) {
+	rows, err := q.db.Query(ctx, grantDatasourceAccessRequests,
+		arg.DecidedByKind,
+		arg.DecidedByID,
+		arg.DecidedByName,
+		arg.DatasourceID,
+	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []GrantDatasourceAccessRequestsRow
+	for rows.Next() {
+		var i GrantDatasourceAccessRequestsRow
+		if err := rows.Scan(&i.ID, &i.RequesterID, &i.RequesterName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inboxDatasourceAccessTexts = `-- name: InboxDatasourceAccessTexts :many
+SELECT r.id, r.note, d.name AS datasource_name
+FROM access_requests r
+JOIN datasources d ON d.id = r.target_id AND d.kind = 'query'
+WHERE r.target_kind = 'datasource' AND r.id = ANY($1::uuid[])
+`
+
+type InboxDatasourceAccessTextsRow struct {
+	ID             pgtype.UUID
+	Note           string
+	DatasourceName string
+}
+
+func (q *Queries) InboxDatasourceAccessTexts(ctx context.Context, ids []pgtype.UUID) ([]InboxDatasourceAccessTextsRow, error) {
+	rows, err := q.db.Query(ctx, inboxDatasourceAccessTexts, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxDatasourceAccessTextsRow
+	for rows.Next() {
+		var i InboxDatasourceAccessTextsRow
+		if err := rows.Scan(&i.ID, &i.Note, &i.DatasourceName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertAccessRequest = `-- name: InsertAccessRequest :one
-INSERT INTO access_requests (id, dashboard_id, observation_id, requester_kind, requester_id, requester_name, note, granters, activity_seq)
-VALUES ($1, $2::uuid, $3::uuid, $4::text, $5::uuid, $6::text, $7::text, $8::uuid[], $9::bigint)
+INSERT INTO access_requests (id, target_kind, target_id, dashboard_id, observation_id, requester_kind, requester_id, requester_name, note, granters, activity_seq)
+VALUES ($1, $2::text, $3::uuid,
+  CASE WHEN $2::text = 'dashboard' THEN $3::uuid END,
+  CASE WHEN $2::text = 'observation' THEN $3::uuid END,
+  $4::text, $5::uuid, $6::text, $7::text, $8::uuid[], $9::bigint)
 RETURNING created_at
 `
 
 type InsertAccessRequestParams struct {
 	ID            pgtype.UUID
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
+	TargetKind    string
+	TargetID      pgtype.UUID
 	RequesterKind string
 	RequesterID   pgtype.UUID
 	RequesterName string
@@ -217,8 +385,8 @@ type InsertAccessRequestParams struct {
 func (q *Queries) InsertAccessRequest(ctx context.Context, arg InsertAccessRequestParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, insertAccessRequest,
 		arg.ID,
-		arg.DashboardID,
-		arg.ObservationID,
+		arg.TargetKind,
+		arg.TargetID,
 		arg.RequesterKind,
 		arg.RequesterID,
 		arg.RequesterName,
@@ -232,12 +400,12 @@ func (q *Queries) InsertAccessRequest(ctx context.Context, arg InsertAccessReque
 }
 
 const listOpenAccessRequests = `-- name: ListOpenAccessRequests :many
-SELECT r.id, r.dashboard_id, r.observation_id, coalesce(d.title, o.title)::text AS title,
+SELECT r.id, r.target_kind::text AS target_kind, r.target_id::uuid AS target_id, coalesce(d.title, o.title)::text AS title,
   coalesce(d.folder_id, o.folder_id)::uuid AS folder_id,
   r.requester_kind, r.requester_id, r.requester_name, r.note, r.created_at
 FROM access_requests r
-LEFT JOIN dashboards d ON d.id = r.dashboard_id
-LEFT JOIN observations o ON o.id = r.observation_id
+LEFT JOIN dashboards d ON r.target_kind = 'dashboard' AND d.id = r.target_id
+LEFT JOIN observations o ON r.target_kind = 'observation' AND o.id = r.target_id
 WHERE access_request_open(r) AND coalesce(d.folder_id, o.folder_id) = ANY($1::uuid[])
 ORDER BY r.created_at DESC, r.id DESC
 LIMIT $2
@@ -250,8 +418,8 @@ type ListOpenAccessRequestsParams struct {
 
 type ListOpenAccessRequestsRow struct {
 	ID            pgtype.UUID
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
+	TargetKind    string
+	TargetID      pgtype.UUID
 	Title         string
 	FolderID      pgtype.UUID
 	RequesterKind string
@@ -272,8 +440,8 @@ func (q *Queries) ListOpenAccessRequests(ctx context.Context, arg ListOpenAccess
 		var i ListOpenAccessRequestsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.DashboardID,
-			&i.ObservationID,
+			&i.TargetKind,
+			&i.TargetID,
 			&i.Title,
 			&i.FolderID,
 			&i.RequesterKind,
@@ -292,25 +460,75 @@ func (q *Queries) ListOpenAccessRequests(ctx context.Context, arg ListOpenAccess
 	return items, nil
 }
 
+const listOpenDatasourceAccessRequests = `-- name: ListOpenDatasourceAccessRequests :many
+SELECT r.id, d.uid, r.requester_id, r.requester_name, r.note, r.created_at
+FROM access_requests r
+JOIN datasources d ON d.id = r.target_id AND d.kind = 'query'
+WHERE r.target_kind = 'datasource' AND d.uid = $1 AND access_request_open(r)
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT $2
+`
+
+type ListOpenDatasourceAccessRequestsParams struct {
+	Uid      string
+	RowLimit int32
+}
+
+type ListOpenDatasourceAccessRequestsRow struct {
+	ID            pgtype.UUID
+	Uid           string
+	RequesterID   pgtype.UUID
+	RequesterName string
+	Note          string
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListOpenDatasourceAccessRequests(ctx context.Context, arg ListOpenDatasourceAccessRequestsParams) ([]ListOpenDatasourceAccessRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenDatasourceAccessRequests, arg.Uid, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenDatasourceAccessRequestsRow
+	for rows.Next() {
+		var i ListOpenDatasourceAccessRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uid,
+			&i.RequesterID,
+			&i.RequesterName,
+			&i.Note,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnAccessRequests = `-- name: ListOwnAccessRequests :many
-SELECT r.id, r.dashboard_id, r.observation_id, coalesce(d.title, o.title)::text AS title,
+SELECT r.id, r.target_kind::text AS target_kind, r.target_id::uuid AS target_id, coalesce(d.title, o.title)::text AS title,
   coalesce(d.folder_id, o.folder_id)::uuid AS folder_id,
   r.requester_kind, r.requester_id, r.requester_name, r.note, r.created_at,
-  (r.granted_at IS NOT NULL)::boolean AS granted,
+  (r.decision IS NOT DISTINCT FROM 'granted')::boolean AS granted,
   EXISTS (
     SELECT 1 FROM person_state s
     WHERE s.kind = 'inbox_item' AND s.seq = r.activity_seq AND s.done AND s.user_id = ANY(r.granters)
   )::boolean AS dismissed,
   EXISTS (
     SELECT 1 FROM access_requests n
-    WHERE coalesce(n.dashboard_id, n.observation_id) = coalesce(r.dashboard_id, r.observation_id)
+    WHERE n.target_kind = r.target_kind AND n.target_id = r.target_id
       AND n.requester_kind = r.requester_kind AND n.requester_id = r.requester_id
       AND (n.created_at, n.id) > (r.created_at, r.id)
   )::boolean AS superseded,
   now()::timestamptz AS read_at
 FROM access_requests r
-LEFT JOIN dashboards d ON d.id = r.dashboard_id
-LEFT JOIN observations o ON o.id = r.observation_id
+LEFT JOIN dashboards d ON r.target_kind = 'dashboard' AND d.id = r.target_id
+LEFT JOIN observations o ON r.target_kind = 'observation' AND o.id = r.target_id
 WHERE r.requester_kind = $1::text AND r.requester_id = $2::uuid
   AND coalesce(d.folder_id, o.folder_id) = ANY($3::uuid[])
 ORDER BY r.created_at DESC, r.id DESC
@@ -326,8 +544,8 @@ type ListOwnAccessRequestsParams struct {
 
 type ListOwnAccessRequestsRow struct {
 	ID            pgtype.UUID
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
+	TargetKind    string
+	TargetID      pgtype.UUID
 	Title         string
 	FolderID      pgtype.UUID
 	RequesterKind string
@@ -357,8 +575,8 @@ func (q *Queries) ListOwnAccessRequests(ctx context.Context, arg ListOwnAccessRe
 		var i ListOwnAccessRequestsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.DashboardID,
-			&i.ObservationID,
+			&i.TargetKind,
+			&i.TargetID,
 			&i.Title,
 			&i.FolderID,
 			&i.RequesterKind,
@@ -416,32 +634,62 @@ func (q *Queries) LockAccessRequestObservation(ctx context.Context, id pgtype.UU
 }
 
 const lockAccessRequestSlot = `-- name: LockAccessRequestSlot :exec
-SELECT pg_advisory_xact_lock(hashtextextended('access_request:' || CAST($1::uuid AS text) || ':' || $2::text || ':' || CAST($3::uuid AS text), 0))
+SELECT pg_advisory_xact_lock(hashtextextended('access_request:' || $1::text || ':' || CAST($2::uuid AS text) || ':' || $3::text || ':' || CAST($4::uuid AS text), 0))
 `
 
 type LockAccessRequestSlotParams struct {
-	ObjectID      pgtype.UUID
+	TargetKind    string
+	TargetID      pgtype.UUID
 	RequesterKind string
 	RequesterID   pgtype.UUID
 }
 
 func (q *Queries) LockAccessRequestSlot(ctx context.Context, arg LockAccessRequestSlotParams) error {
-	_, err := q.db.Exec(ctx, lockAccessRequestSlot, arg.ObjectID, arg.RequesterKind, arg.RequesterID)
+	_, err := q.db.Exec(ctx, lockAccessRequestSlot,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.RequesterKind,
+		arg.RequesterID,
+	)
 	return err
+}
+
+const lockDatasourceForAccessRequest = `-- name: LockDatasourceForAccessRequest :one
+SELECT d.id, d.uid, d.name, d.audience FROM datasources d WHERE d.uid = $1 AND d.kind = 'query' FOR KEY SHARE
+`
+
+type LockDatasourceForAccessRequestRow struct {
+	ID       pgtype.UUID
+	Uid      string
+	Name     string
+	Audience string
+}
+
+func (q *Queries) LockDatasourceForAccessRequest(ctx context.Context, uid string) (LockDatasourceForAccessRequestRow, error) {
+	row := q.db.QueryRow(ctx, lockDatasourceForAccessRequest, uid)
+	var i LockDatasourceForAccessRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.Uid,
+		&i.Name,
+		&i.Audience,
+	)
+	return i, err
 }
 
 const openAccessRequestFor = `-- name: OpenAccessRequestFor :one
 SELECT r.id, r.created_at, r.note
 FROM access_requests r
-WHERE coalesce(r.dashboard_id, r.observation_id) = $1::uuid
-  AND r.requester_kind = $2::text AND r.requester_id = $3::uuid
+WHERE r.target_kind = $1::text AND r.target_id = $2::uuid
+  AND r.requester_kind = $3::text AND r.requester_id = $4::uuid
   AND access_request_open(r)
 ORDER BY r.created_at DESC
 LIMIT 1
 `
 
 type OpenAccessRequestForParams struct {
-	ObjectID      pgtype.UUID
+	TargetKind    string
+	TargetID      pgtype.UUID
 	RequesterKind string
 	RequesterID   pgtype.UUID
 }
@@ -453,7 +701,12 @@ type OpenAccessRequestForRow struct {
 }
 
 func (q *Queries) OpenAccessRequestFor(ctx context.Context, arg OpenAccessRequestForParams) (OpenAccessRequestForRow, error) {
-	row := q.db.QueryRow(ctx, openAccessRequestFor, arg.ObjectID, arg.RequesterKind, arg.RequesterID)
+	row := q.db.QueryRow(ctx, openAccessRequestFor,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.RequesterKind,
+		arg.RequesterID,
+	)
 	var i OpenAccessRequestForRow
 	err := row.Scan(&i.ID, &i.CreatedAt, &i.Note)
 	return i, err
