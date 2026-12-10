@@ -76,6 +76,20 @@ func TestToolsAndSyncsPointOnlyAtTheirKindOfDatasource(t *testing.T) {
 	}
 }
 
+func TestToolsAndSyncsOfANewDatasourceNeedNoRowInAnOldTable(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	tools := datasourceOf(t, raw, "code", "tools", "mcp")
+	grafana := datasourceOf(t, raw, "graf", "import", "grafana")
+	const tool = `INSERT INTO mcp_source_tools (workspace_id, datasource_id, name, state, description, input_schema, hash)
+		VALUES ($1, $2, 'echo', 'offered', 'd', '{}', repeat('a', 64))`
+	raw.Exec(t, tool, workspace.DefaultID, tools)
+	refused(t, raw, "mcp_source_tools_pkey", tool, workspace.DefaultID, tools)
+	refused(t, raw, "null value in column \"datasource_id\"", `INSERT INTO mcp_source_tools (workspace_id, name, state, description, input_schema, hash) VALUES ($1, 'echo', 'offered', 'd', '{}', repeat('a', 64))`, workspace.DefaultID)
+	raw.Exec(t, `INSERT INTO grafana_syncs (workspace_id, connection_id, datasource_id, state, request, started_by_kind, started_by_id)
+		VALUES ($1, $2, $2, 'running', '{}', 'user', gen_random_uuid())`, workspace.DefaultID, grafana)
+}
+
 func TestAModelProviderCarriesItsFetchedModelList(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
