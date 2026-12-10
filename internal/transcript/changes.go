@@ -48,13 +48,22 @@ func (s Summary) Text() string {
 	return strings.Join(lines, "\n")
 }
 
-func Changes(ctx context.Context, log *activity.Store, reader folders.Audience, agentFolders []pgtype.UUID, from activity.Position, now time.Time, budget int) (Summary, error) {
-	audience := narrowed(reader, agentFolders)
+type Scope struct {
+	Folders      []pgtype.UUID
+	WriteFolders []pgtype.UUID
+	Scoped       bool
+}
+
+func Changes(ctx context.Context, log *activity.Store, reader folders.Audience, scope Scope, from activity.Position, now time.Time, budget int) (Summary, error) {
+	audience := narrowed(reader, scope)
 	filter := activity.Filter{}
-	if from == (activity.Position{}) {
+	recent, err := onlyRecent(ctx, log, from, now)
+	if err != nil {
+		return Summary{}, err
+	}
+	if recent {
 		filter.Since = now.Add(-firstRunWindow)
 	}
-	staleChecked := !filter.Since.IsZero()
 	var tally tally
 	tally.budget = budget
 	at := from
@@ -62,13 +71,6 @@ func Changes(ctx context.Context, log *activity.Store, reader folders.Audience, 
 		page, to, held, err := log.Next(ctx, audience, filter, at, changesPageSize)
 		if err != nil {
 			return Summary{}, err
-		}
-		if !staleChecked {
-			staleChecked = true
-			if len(page) > 0 && page[0].CreatedAt.Before(now.Add(-staleBookmark)) {
-				filter.Since = now.Add(-firstRunWindow)
-				continue
-			}
 		}
 		for _, e := range page {
 			if !tally.add(e) {
@@ -83,10 +85,25 @@ func Changes(ctx context.Context, log *activity.Store, reader folders.Audience, 
 	}
 }
 
-func narrowed(reader folders.Audience, agentFolders []pgtype.UUID) folders.Audience {
+func onlyRecent(ctx context.Context, log *activity.Store, from activity.Position, now time.Time) (bool, error) {
+	if from == (activity.Position{}) {
+		return true, nil
+	}
+	seenAt, found, err := log.CreatedAt(ctx, from)
+	if err != nil {
+		return false, err
+	}
+	return !found || seenAt.Before(now.Add(-staleBookmark)), nil
+}
+
+func narrowed(reader folders.Audience, scope Scope) folders.Audience {
+	if !scope.Scoped {
+		return folders.Audience{Folders: reader.Folders}
+	}
+	readable := slices.Concat(scope.Folders, scope.WriteFolders)
 	var kept []pgtype.UUID
 	for _, f := range reader.Folders {
-		if slices.Contains(agentFolders, f) {
+		if slices.Contains(readable, f) {
 			kept = append(kept, f)
 		}
 	}

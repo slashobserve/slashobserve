@@ -97,9 +97,9 @@ func (e *changesEnv) append(t *testing.T, d *db.DB, entry activity.Entry) {
 	}
 }
 
-func (e *changesEnv) read(t *testing.T, reader folders.Audience, agent []pgtype.UUID, from activity.Position, budget int) Summary {
+func (e *changesEnv) read(t *testing.T, reader folders.Audience, scope Scope, from activity.Position, budget int) Summary {
 	t.Helper()
-	s, err := Changes(t.Context(), e.store, reader, agent, from, time.Now(), budget)
+	s, err := Changes(t.Context(), e.store, reader, scope, from, time.Now(), budget)
 	if err != nil {
 		t.Fatalf("changes: %v", err)
 	}
@@ -122,6 +122,8 @@ func sameTitles(got []string, want ...string) bool {
 
 const roomy = 100000
 
+func scoped(read ...pgtype.UUID) Scope { return Scope{Folders: read, Scoped: true} }
+
 func TestAChangeTheRequesterCannotReadNeverAppears(t *testing.T) {
 	e := newChangesEnv(t)
 	mine := e.dashboard(t, e.one, "Checkout latency")
@@ -129,7 +131,7 @@ func TestAChangeTheRequesterCannotReadNeverAppears(t *testing.T) {
 	e.changed(t, mine, "Checkout latency")
 	e.changed(t, theirs, "Payments errors")
 
-	both := []pgtype.UUID{e.one, e.two}
+	both := scoped(e.one, e.two)
 	if got := titles(e.read(t, e.audience(t, e.one), both, activity.Position{}, roomy)); !sameTitles(got, "Checkout latency") {
 		t.Errorf("a requester who sees one folder got %v, want only its change", got)
 	}
@@ -138,16 +140,35 @@ func TestAChangeTheRequesterCannotReadNeverAppears(t *testing.T) {
 	}
 }
 
-func TestAnAgentSeesOnlyChangesInItsOwnFolders(t *testing.T) {
+func TestAScopedAgentSeesOnlyChangesInItsOwnReadAndWriteFolders(t *testing.T) {
+	e := newChangesEnv(t)
+	third := foldertest.Open(t, e.d, "Infra")
+	e.reader = e.audience(t, e.one, e.two, third)
+	e.changed(t, e.dashboard(t, e.one, "Checkout latency"), "Checkout latency")
+	e.changed(t, e.dashboard(t, e.two, "Payments errors"), "Payments errors")
+	e.changed(t, e.dashboard(t, third, "Nodes"), "Nodes")
+
+	if got := titles(e.read(t, e.reader, scoped(e.two), activity.Position{}, roomy)); !sameTitles(got, "Payments errors") {
+		t.Errorf("an agent scoped to Payments got %v", got)
+	}
+	withWrite := Scope{Folders: []pgtype.UUID{e.one}, WriteFolders: []pgtype.UUID{third}, Scoped: true}
+	if got := titles(e.read(t, e.reader, withWrite, activity.Position{}, roomy)); !sameTitles(got, "Checkout latency", "Nodes") {
+		t.Errorf("an agent that reads Checkout and writes Infra got %v", got)
+	}
+	if got := titles(e.read(t, e.reader, Scope{Scoped: true}, activity.Position{}, roomy)); len(got) != 0 {
+		t.Errorf("a scoped agent with no folder got %v", got)
+	}
+}
+
+func TestAnUnscopedAgentSeesEverythingTheRequesterSees(t *testing.T) {
 	e := newChangesEnv(t)
 	e.changed(t, e.dashboard(t, e.one, "Checkout latency"), "Checkout latency")
 	e.changed(t, e.dashboard(t, e.two, "Payments errors"), "Payments errors")
+	hidden := foldertest.Open(t, e.d, "Hidden")
+	e.changed(t, e.dashboard(t, hidden, "Secret"), "Secret")
 
-	if got := titles(e.read(t, e.reader, []pgtype.UUID{e.two}, activity.Position{}, roomy)); !sameTitles(got, "Payments errors") {
-		t.Errorf("an agent scoped to Payments got %v", got)
-	}
-	if got := titles(e.read(t, e.reader, nil, activity.Position{}, roomy)); len(got) != 0 {
-		t.Errorf("an agent with no folder got %v", got)
+	if got := titles(e.read(t, e.reader, Scope{}, activity.Position{}, roomy)); !sameTitles(got, "Checkout latency", "Payments errors") {
+		t.Errorf("an unscoped agent got %v, want both folders the requester sees and not the hidden one", got)
 	}
 }
 
@@ -158,14 +179,14 @@ func TestAChangeWithNoFolderOrForAdminsOnlyIsNeverShownEvenToItsActor(t *testing
 	admin := e.reader
 	admin.Admin = true
 
-	if s := e.read(t, admin, []pgtype.UUID{e.one}, activity.Position{}, roomy); len(s.Groups) != 0 {
+	if s := e.read(t, admin, scoped(e.one), activity.Position{}, roomy); len(s.Groups) != 0 {
 		t.Errorf("got %v, want nothing", s.Groups)
 	}
 }
 
 func TestTwoReadsInARowShowEachChangeOnce(t *testing.T) {
 	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
+	agent := scoped(e.one)
 	dash := e.dashboard(t, e.one, "Checkout latency")
 	e.changed(t, dash, "Checkout latency")
 
@@ -186,7 +207,7 @@ func TestTwoReadsInARowShowEachChangeOnce(t *testing.T) {
 
 func TestATransactionThatCommitsLateAppearsOnceAndNeverBehindTheBookmark(t *testing.T) {
 	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
+	agent := scoped(e.one)
 	slow := e.dashboard(t, e.one, "Slow")
 	fast := e.dashboard(t, e.one, "Fast")
 	before := e.dashboard(t, e.one, "Before")
@@ -225,7 +246,7 @@ func TestATransactionThatCommitsLateAppearsOnceAndNeverBehindTheBookmark(t *test
 
 func TestChangesAreGroupedByKindAndObject(t *testing.T) {
 	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
+	agent := scoped(e.one)
 	checkout := e.dashboard(t, e.one, "checkout latency")
 	nodes := e.dashboard(t, e.one, "nodes")
 	e.changed(t, checkout, "checkout latency")
@@ -243,7 +264,7 @@ func TestChangesAreGroupedByKindAndObject(t *testing.T) {
 
 func TestTheBudgetCutsTheSummaryAndTheNextReadContinuesWithoutRepeats(t *testing.T) {
 	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
+	agent := scoped(e.one)
 	var names []string
 	for _, name := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
 		e.changed(t, e.dashboard(t, e.one, name), name)
@@ -275,7 +296,7 @@ func TestTheBudgetCutsTheSummaryAndTheNextReadContinuesWithoutRepeats(t *testing
 
 func TestABudgetSmallerThanOneLineStillMakesProgress(t *testing.T) {
 	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
+	agent := scoped(e.one)
 	e.changed(t, e.dashboard(t, e.one, "alpha"), "alpha")
 	e.changed(t, e.dashboard(t, e.one, "bravo"), "bravo")
 
@@ -286,33 +307,63 @@ func TestABudgetSmallerThanOneLineStillMakesProgress(t *testing.T) {
 	}
 }
 
-func TestAFirstRunAndAStaleBookmarkReadOnlyTheLastSevenDays(t *testing.T) {
-	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
-	e.changed(t, e.dashboard(t, e.one, "ancient"), "ancient")
-	e.changed(t, e.dashboard(t, e.one, "old"), "old")
-	e.changed(t, e.dashboard(t, e.one, "recent"), "recent")
-	e.d.Exec(t, `UPDATE activity SET created_at = now() - interval '40 days' WHERE data->>'title' = 'ancient'`)
-	e.d.Exec(t, `UPDATE activity SET created_at = now() - interval '10 days' WHERE data->>'title' = 'old'`)
-	e.d.Exec(t, `UPDATE activity SET created_at = now() - interval '2 days' WHERE data->>'title' = 'recent'`)
+func (e *changesEnv) bookmark(t *testing.T, age string) activity.Position {
+	t.Helper()
+	e.changed(t, e.dashboard(t, e.one, "anchor"), "anchor")
+	head, _, err := e.store.Start(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Exec(t, `UPDATE activity SET created_at = now() - $1::interval WHERE seq = $2`, age, head.Seq())
+	return head
+}
 
-	if got := titles(e.read(t, e.reader, agent, activity.Position{}, roomy)); !sameTitles(got, "recent") {
+func (e *changesEnv) aged(t *testing.T, title, age string) {
+	t.Helper()
+	e.changed(t, e.dashboard(t, e.one, title), title)
+	e.d.Exec(t, `UPDATE activity SET created_at = now() - $1::interval WHERE data->>'title' = $2`, age, title)
+}
+
+func TestAFirstRunReadsOnlyTheLastSevenDays(t *testing.T) {
+	e := newChangesEnv(t)
+	e.aged(t, "ancient", "40 days")
+	e.aged(t, "old", "10 days")
+	e.aged(t, "recent", "2 days")
+
+	if got := titles(e.read(t, e.reader, scoped(e.one), activity.Position{}, roomy)); !sameTitles(got, "recent") {
 		t.Errorf("first run = %v, want only the last 7 days", got)
 	}
-	if got := titles(e.read(t, e.reader, agent, activity.At(1, 1), roomy)); !sameTitles(got, "recent") {
-		t.Errorf("a bookmark whose next change is 40 days old = %v, want only the last 7 days", got)
+}
+
+func TestABookmarkOlderThanThirtyDaysReadsOnlyTheLastSevenDays(t *testing.T) {
+	e := newChangesEnv(t)
+	bookmark := e.bookmark(t, "40 days")
+	e.aged(t, "old", "10 days")
+	e.aged(t, "recent", "2 days")
+
+	if got := titles(e.read(t, e.reader, scoped(e.one), bookmark, roomy)); !sameTitles(got, "recent") {
+		t.Errorf("a 40 day old bookmark = %v, want only the last 7 days", got)
+	}
+}
+
+func TestABookmarkWhoseRowWasPrunedReadsOnlyTheLastSevenDays(t *testing.T) {
+	e := newChangesEnv(t)
+	e.aged(t, "old", "10 days")
+	e.aged(t, "recent", "2 days")
+
+	if got := titles(e.read(t, e.reader, scoped(e.one), activity.At(1, 999999), roomy)); !sameTitles(got, "recent") {
+		t.Errorf("a bookmark with no row = %v, want only the last 7 days", got)
 	}
 }
 
 func TestABookmarkWithinThirtyDaysReadsEverythingSinceIt(t *testing.T) {
 	e := newChangesEnv(t)
-	agent := []pgtype.UUID{e.one}
-	e.changed(t, e.dashboard(t, e.one, "old"), "old")
-	e.changed(t, e.dashboard(t, e.one, "recent"), "recent")
-	e.d.Exec(t, `UPDATE activity SET created_at = now() - interval '10 days' WHERE data->>'title' = 'old'`)
+	bookmark := e.bookmark(t, "12 days")
+	e.aged(t, "old", "10 days")
+	e.aged(t, "recent", "2 days")
 
-	if got := titles(e.read(t, e.reader, agent, activity.At(1, 1), roomy)); !sameTitles(got, "old", "recent") {
-		t.Errorf("a recent bookmark = %v, want both changes", got)
+	if got := titles(e.read(t, e.reader, scoped(e.one), bookmark, roomy)); !sameTitles(got, "old", "recent") {
+		t.Errorf("a 12 day old bookmark = %v, want both changes", got)
 	}
 }
 
@@ -320,7 +371,7 @@ func TestAnErrorFromTheLogIsReturned(t *testing.T) {
 	e := newChangesEnv(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := Changes(ctx, e.store, e.reader, nil, activity.Position{}, time.Now(), roomy); err == nil {
+	if _, err := Changes(ctx, e.store, e.reader, Scope{}, activity.Position{}, time.Now(), roomy); err == nil {
 		t.Error("a canceled read returned no error")
 	}
 }
