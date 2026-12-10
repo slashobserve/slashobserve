@@ -22,6 +22,9 @@ INSERT INTO workspaces (id, slug, name) VALUES (gen_random_uuid(), @slug, @name)
 -- name: CreateGeneralFolder :exec
 INSERT INTO folders (workspace_id, title, general) VALUES (@workspace_id, 'General', true);
 
+-- name: CreateObserverAgent :exec
+INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, builtin) VALUES (@workspace_id, 'Observer', 'user', 1, true);
+
 -- name: CopyFirstWorkspaceSettings :exec
 INSERT INTO workspace_settings (workspace_id, key, value, source)
 SELECT @workspace_id, key, value, source FROM workspace_settings

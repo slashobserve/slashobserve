@@ -104,6 +104,9 @@ func TestANewWorkspaceStartsWithWhatAFreshFirstWorkspaceHasAndItsSettings(t *tes
 	if got := e.one(`SELECT title || ':' || general::text FROM folders WHERE workspace_id = $1`, w.ID); got != "General:true" {
 		t.Errorf("folder = %s", got)
 	}
+	if got := e.one(`SELECT count(*)::text FROM agents WHERE workspace_id = $1 AND builtin AND owner_id IS NULL AND name = 'Observer'`, w.ID); got != "1" {
+		t.Errorf("%s Observer rows in the new workspace, want 1", got)
+	}
 }
 
 func TestCreatingRefusesABadSlugABadNameAndATakenSlug(t *testing.T) {
