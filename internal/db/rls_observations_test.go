@@ -168,7 +168,7 @@ func TestObservationsAndFindingsOfTwoWorkspacesStayApart(t *testing.T) {
 	if n, err := q.DeleteObservation(w.b, obsB.ID); err != nil || n != 1 {
 		t.Fatalf("workspace B deleted %d of its observations, %v", n, err)
 	}
-	for _, table := range []string{"observation_blocks", "snapshots", "observation_rcas", "observation_dashboards", "observation_pins", "findings"} {
+	for _, table := range []string{"observation_blocks", "snapshots", "observation_rcas", "observation_links", "findings"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, w.bID); n != 0 {
 			t.Errorf("deleting the observation left %d rows in %s", n, table)
 		}
