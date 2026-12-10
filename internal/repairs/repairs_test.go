@@ -186,7 +186,7 @@ func TestARequestQueuesOneRepairPerDashboardAndSaysWhyItSkipsTheRest(t *testing.
 	if strings.Join(skipped, ",") != "nothing_to_repair,not_found,not_found,provisioned" {
 		t.Errorf("skipped = %+v", got.Skipped)
 	}
-	if n := e.count(t, `SELECT count(*) FROM agent_requests WHERE id = $1 AND dashboard_id = $2 AND prompt = $3 AND base_version = 1 AND requested_by_id = $4`, got.Queued[0].RequestID, e.broken, repairs.Prompt, e.editor.ID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM run_rows WHERE id = $1 AND dashboard_id = $2 AND prompt = $3 AND base_version = 1 AND requested_by_id = $4`, got.Queued[0].RequestID, e.broken, repairs.Prompt, e.editor.ID); n != 1 {
 		t.Errorf("agent requests = %d", n)
 	}
 	again := e.request(t, "editor", `{"dashboard_ids":["`+e.broken.String()+`"]}`)
@@ -247,7 +247,7 @@ func TestWithoutAnAgentNothingIsQueued(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"all":true}`), 503, "agent_unavailable", "no agent is configured")
-	if n := e.count(t, `SELECT count(*) FROM agent_requests`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("agent requests = %d", n)
 	}
 }

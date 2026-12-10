@@ -183,12 +183,18 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d reads of workspace B", n)
 	}
 
-	_, err = scoped.Exec(w.a, `UPDATE agent_requests SET comment_id = $1 WHERE id = $2`, threadB.ID, runA.ID)
-	refused("a run of workspace A on workspace B's thread", err)
-	_, err = scoped.Exec(w.a, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, messageB.ID, runA.ID)
-	refused("a run of workspace A answering workspace B's message", err)
-	if _, err := scoped.Exec(w.b, `UPDATE agent_requests SET comment_id = $1, thread_message_id = $2 WHERE id = $3`, threadB.ID, messageB.ID, runB.ID); err != nil {
+	naming := `UPDATE runs SET input = input || jsonb_build_object('comment_id', $1::uuid, 'thread_message_id', $2::uuid) WHERE id = $3`
+	if _, err := scoped.Exec(w.a, naming, threadB.ID, messageB.ID, runA.ID); err != nil {
 		t.Fatal(err)
+	}
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM run_rows WHERE id = $1 AND comment_id IS NULL AND thread_message_id IS NULL`, runA.ID); n != 1 {
+		t.Error("a run of workspace A reads workspace B's thread and message")
+	}
+	if _, err := scoped.Exec(w.b, naming, threadB.ID, messageB.ID, runB.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.countIn(w.b, t, `SELECT count(*) FROM run_rows WHERE id = $1 AND comment_id = $2 AND thread_message_id = $3`, runB.ID, threadB.ID, messageB.ID); n != 1 {
+		t.Error("a run of workspace B does not read its own thread and message")
 	}
 
 	if tag, err := scoped.Exec(w.b, `DELETE FROM threads WHERE id = $1`, threadB.ID); err != nil || tag.RowsAffected() != 1 {
@@ -203,8 +209,8 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 			t.Errorf("deleting the thread left %d rows in %s", n, table)
 		}
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM agent_requests WHERE id = $1 AND comment_id IS NULL AND thread_message_id IS NULL`, runB.ID); got != w.bID {
-		t.Errorf("deleting the thread left the run in workspace %s or still pointing at it", got)
+	if n := w.countIn(w.b, t, `SELECT count(*) FROM run_rows WHERE id = $1 AND comment_id IS NULL AND thread_message_id IS NULL`, runB.ID); n != 1 {
+		t.Error("deleting the thread left the run gone or still pointing at it")
 	}
 	if !enforced(t, w.d) {
 		t.Error("row security reads as not enforced")
@@ -390,7 +396,7 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ScopedPool(w.d).Exec(w.b, `UPDATE agent_requests SET comment_id = $1 WHERE id = $2`, threadB.ID, runB.ID); err != nil {
+	if _, err := db.ScopedPool(w.d).Exec(w.b, `UPDATE runs SET input = input || jsonb_build_object('comment_id', $1::uuid) WHERE id = $2`, threadB.ID, runB.ID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -92,7 +92,6 @@ type run struct {
 
 func (f fixture) run(r run) string {
 	f.t.Helper()
-	status := map[string]string{"queued": "queued", "running": "running", "canceling": "running", "succeeded": "succeeded", "failed": "failed"}[r.state]
 	failure := ""
 	if r.state == "failed" {
 		failure = "agent_error"
@@ -120,15 +119,27 @@ func (f fixture) run(r run) string {
 	if r.state == "canceling" {
 		cancel = "now()"
 	}
-	return f.one(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, state, status, failure_code,
-		assigned_kind, assigned_id, dashboard_id, title, run_usage, created_at, started_at, base_version, panel_id,
-		cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4, $5, $6, nullif($7, ''), $8, nullif($9, '')::uuid, nullif($10, '')::uuid, nullif($11, ''), nullif($12, '')::jsonb, $13, $14,
-		CASE WHEN $2 = 'suggest' THEN 1 END, CASE WHEN $2 = 'suggest' THEN 'p1' END,
-		CASE WHEN $15 <> '' THEN now() END, CASE WHEN $15 <> '' THEN 'user' END, CASE WHEN $15 <> '' THEN $3::uuid END, CASE WHEN $15 <> '' THEN $4 END)
+	if r.assigned != "builtin" {
+		f.d.Exec(f.t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, grant_id, service_account_id)
+			SELECT '00000000-0000-0000-0000-000000000001', 'Agent ' || $2, 'user', 1, CASE WHEN $1 = 'grant' THEN $2::uuid END, CASE WHEN $1 = 'service_account' THEN $2::uuid END
+			WHERE NOT EXISTS (SELECT 1 FROM agents WHERE grant_id = $2::uuid OR service_account_id = $2::uuid)`, r.assigned, r.agentID)
+	}
+	id := f.one(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, state, failure_code,
+		agent_id, dashboard_id, title, usage, created_at, started_at, cancel_requested_at)
+		VALUES ('00000000-0000-0000-0000-000000000001', CASE WHEN $10 <> '' THEN 'revise' ELSE 'ask' END, $2,
+		jsonb_strip_nulls(jsonb_build_object('prompt', $1::text, 'base_version', CASE WHEN $2 = 'suggest' THEN 1 END, 'panel_id', CASE WHEN $2 = 'suggest' THEN 'p1' END)),
+		'user', $3, $4, 'person', $5, nullif($6, ''),
+		(SELECT a.id FROM agents a WHERE ($7 = 'grant' AND a.grant_id = nullif($8, '')::uuid) OR ($7 = 'service_account' AND a.service_account_id = nullif($8, '')::uuid)),
+		nullif($9, '')::uuid, nullif($10, ''), nullif($11, '')::jsonb, $12, $13, CASE WHEN $14 <> '' THEN now() END)
 		RETURNING id`,
-		cmp.Or(r.prompt, "why is checkout slow"), intent, r.by.ID, r.by.Name, r.state, status, failure,
+		cmp.Or(r.prompt, "why is checkout slow"), intent, r.by.ID, r.by.Name, r.state, failure,
 		r.assigned, r.agentID, r.dashboard, r.title, usage, created, started, cancel)
+	if cancel != "" {
+		f.d.Exec(f.t, `INSERT INTO run_events (workspace_id, run_id, seq, kind, data)
+			VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'state', jsonb_build_object('state', 'canceling', 'by', jsonb_build_object('kind', 'user', 'id', $2::uuid, 'name', $3::text)))`, id, r.by.ID, r.by.Name)
+		f.d.Exec(f.t, `UPDATE runs SET last_event_seq = 1 WHERE id = $1`, id)
+	}
+	return id
 }
 
 func router(d *dbtest.Database, p auth.Principal, observe Observe, mw ...gin.HandlerFunc) *gin.Engine {
@@ -235,7 +246,7 @@ func TestTheOverviewListsTheCallersLiveGrantsAndRunTakingServiceAccounts(t *test
 	f.d.Exec(t, `INSERT INTO agent_workers (id, principal_kind, principal_id, seen_at) VALUES ('service_account:' || $1, 'service_account', $1::uuid, now() - interval '1 hour')`, ci)
 	f.run(run{by: ada, state: "succeeded", assigned: "grant", agentID: claude, cost: "0.5"})
 	working := f.run(run{by: ada, state: "running", assigned: "service_account", agentID: ci})
-	f.d.Exec(t, `UPDATE agent_requests SET claimed_by = 'service_account:' || $2, lease_until = now() + interval '1 minute' WHERE id = $1`, working, ci)
+	f.d.Exec(t, `UPDATE runs SET lease_until = now() + interval '1 minute' WHERE id = $1`, working)
 
 	var connected connectedListJSON
 	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents/connected", &connected); code != http.StatusOK {

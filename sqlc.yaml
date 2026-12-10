@@ -8,3 +8,36 @@ sql:
         package: dbsqlc
         out: internal/db/dbsqlc
         sql_package: pgx/v5
+        overrides:
+          - column: run_rows.result_version
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Int4
+          - column: run_rows.committed_kind
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_rows.committed_version
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Int4
+          - column: run_rows.requested_by_email
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_rows.canceled_by_kind
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_rows.canceled_by_name
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_rows.thread_context
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_rows.base_version
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Int4

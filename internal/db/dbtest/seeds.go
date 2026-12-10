@@ -39,6 +39,11 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("folders") + `, 'Seed', 'user', ` + person + `, 'Seed')`},
 	{"agent_requests", `INSERT INTO agent_requests (workspace_id, prompt, requested_by_kind, requested_by_id, requested_by_name, intent)
 		VALUES (` + ws + `, 'Seed', 'user', ` + person + `, 'Seed', 'ask')`},
+	{"conversations", `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES (` + ws + `, 'home', 'private', 'person', ` + person + `)`},
+	{"messages", `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body)
+		VALUES (` + ws + `, ` + its("conversations") + `, 'user', ` + person + `, 'Seed', 'Seed')`},
+	{"runs", `INSERT INTO runs (id, workspace_id, conversation_id, message_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES (` + its("agent_requests") + `, ` + ws + `, ` + its("conversations") + `, ` + its("messages") + `, 'ask', 'ask', 'user', ` + person + `, 'Seed', 'person')`},
 	{"agent_request_builds", `INSERT INTO agent_request_builds (workspace_id, agent_request_id, spec, summary)
 		VALUES (` + ws + `, ` + its("agent_requests") + `, '{}', 'Seed')`},
 	{"chats", `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES (` + ws + `, 'user', ` + person + `)`},
@@ -115,8 +120,8 @@ var coreSeeds = []Seed{
 	{"query_terms", `INSERT INTO query_terms (workspace_id, dashboard_id, subject_kind, version, extractor, datasource_uids, datasource_types, metrics, metric_prefixes, selectors, services, tables, data_panels, unparsed, truncated)
 		VALUES (` + ws + `, ` + its("dashboards") + `, 'dashboard', 1, 1, '{}', '{}', '{}', '{}', '{}', '{}', '{}', 0, 0, false)`},
 	{"run_sessions", `INSERT INTO run_sessions (workspace_id, agent_request_id, attempt, state) VALUES (` + ws + `, ` + its("agent_requests") + `, 1, '{}')`},
-	{"run_tokens", `INSERT INTO run_tokens (workspace_id, token_hash, agent_request_id, attempt, expires_at, claim_epoch)
-		VALUES (` + ws + `, ` + digest + `, ` + its("agent_requests") + `, 1, now() + interval '1 hour', 1)`},
+	{"run_tokens", `INSERT INTO run_tokens (workspace_id, token_hash, agent_request_id, run_id, attempt, expires_at, claim_epoch)
+		VALUES (` + ws + `, ` + digest + `, ` + its("agent_requests") + `, ` + its("agent_requests") + `, 1, now() + interval '1 hour', 1)`},
 	{"saved_prompts", `INSERT INTO saved_prompts (workspace_id, owner_id, name, body) VALUES (` + ws + `, ` + person + `, 'Seed', 'Seed')`},
 	{"saved_searches", `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
 		VALUES (` + ws + `, 'logs', 'Seed', 'seed', 'seed', 'now-1h', 'now', ` + its("folders") + `, 'user', ` + person + `, 'Seed')`},
@@ -133,11 +138,6 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("threads") + `, 'Seed', 'user', ` + person + `, 'Seed')`},
 	{"thread_mentions", `INSERT INTO thread_mentions (workspace_id, message_id, name, user_id) VALUES (` + ws + `, ` + its("thread_messages") + `, 'Seed', ` + person + `)`},
 	{"thread_reads", `INSERT INTO thread_reads (workspace_id, user_id, thread_id, read_at) VALUES (` + ws + `, ` + person + `, ` + its("threads") + `, now())`},
-	{"conversations", `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES (` + ws + `, 'home', 'private', 'person', ` + person + `)`},
-	{"messages", `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body)
-		VALUES (` + ws + `, ` + its("conversations") + `, 'user', ` + person + `, 'Seed', 'Seed')`},
-	{"runs", `INSERT INTO runs (workspace_id, conversation_id, message_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin)
-		VALUES (` + ws + `, ` + its("conversations") + `, ` + its("messages") + `, 'ask', 'ask', 'user', ` + person + `, 'Seed', 'person')`},
 	{"thread_id_map", `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES (` + ws + `, gen_random_uuid(), ` + its("conversations") + `, ` + its("messages") + `)`},
 	{"run_events", `INSERT INTO run_events (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'step')`},
 	{"run_outputs", `INSERT INTO run_outputs (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'answer')`},

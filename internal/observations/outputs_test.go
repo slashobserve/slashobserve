@@ -191,8 +191,8 @@ func TestADashboardMadeFromARunsPanelTakesItsChat(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.run(t, ed, nil, "why is checkout slow")
-	w.db.Exec(t, `INSERT INTO chats (workspace_id, id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2)`, run, ed.ID)
-	w.db.Exec(t, `UPDATE agent_requests SET chat_id = id, state = 'failed', status = 'failed' WHERE id = $1`, run)
+	w.chatOf(t, run)
+	w.db.Exec(t, `UPDATE runs SET state = 'failed' WHERE id = $1`, run)
 	o := w.create(t, ed, w.general, "Run panels", panelBlock(errorsPanel))
 	block := w.blocks(t, "ed", o.ID)[0].ID
 	w.db.Exec(t, `UPDATE observation_blocks SET run_id = $2 WHERE id = $1`, block, run)
@@ -249,7 +249,7 @@ func TestPinningMarksTheObservationOnADashboardOnce(t *testing.T) {
 	}
 	w.db.Exec(t, `ALTER TABLE observation_links_gone RENAME TO observation_links`)
 	w.db.Exec(t, `ALTER TABLE annotations RENAME TO annotations_gone`)
-	w.db.Exec(t, `UPDATE agent_requests SET state = 'failed', status = 'failed' WHERE id = $1`, run)
+	w.db.Exec(t, `UPDATE runs SET state = 'failed' WHERE id = $1`, run)
 	admin := w.user(t, "root", auth.RoleAdmin)
 	if err := w.svc.Delete(ctxAs(t, admin), admin, id(t, o.ID)); err != nil {
 		t.Fatal(err)

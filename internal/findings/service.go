@@ -137,7 +137,7 @@ func inheritingRestricted(ctx context.Context, runID pgtype.UUID, next conclude)
 		return next
 	}
 	return func(q *dbsqlc.Queries) (pgtype.UUID, bool, error) {
-		row, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
+		row, err := revisions.RunResult(q.GetRun(ctx, runID))
 		if err != nil {
 			return pgtype.UUID{}, false, fmt.Errorf("read the run of the answer: %w", err)
 		}

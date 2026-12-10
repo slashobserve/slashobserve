@@ -232,7 +232,7 @@ func TestAQueuedTurnStartsInTheWorkspaceOfTheLoopThatStartsIt(t *testing.T) {
 		t.Fatalf("started = %d, %v", n, err)
 	}
 	var state string
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare'`, mustUUID(t, chat)).Scan(&state); err != nil || state != "queued" {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM run_rows WHERE chat_id = $1 AND prompt = 'Then compare'`, mustUUID(t, chat)).Scan(&state); err != nil || state != "queued" {
 		t.Fatalf("the queued turn = %s, %v", state, err)
 	}
 	mu.Lock()
@@ -270,7 +270,7 @@ func TestAQueuedTurnThatCannotStartBecomesAFailedTurn(t *testing.T) {
 		t.Fatalf("started = %d, %v", n, err)
 	}
 	var state, failure string
-	if err := w.d.SQLDB(t).QueryRow(`SELECT state, failure_code FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare'`, chat).Scan(&state, &failure); err != nil {
+	if err := w.d.SQLDB(t).QueryRow(`SELECT state, failure_code FROM run_rows WHERE chat_id = $1 AND prompt = 'Then compare'`, chat).Scan(&state, &failure); err != nil {
 		t.Fatal(err)
 	}
 	if state != "failed" || failure != string(FailureRequesterGone) {

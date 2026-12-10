@@ -203,15 +203,17 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 	return nil
 }
 
-// RebaseBuild runs datasource queries, so it runs between session transactions: an open one holds the session's row lock and holds back the snapshot horizon that activity readers wait on.
+// RebaseBuild runs datasource queries, so it runs between session transactions: an open one holds the session's lock and holds back the snapshot horizon that activity readers wait on.
 func (s *Service) rebaseOutside(ctx context.Context, req revisions.Request, id pgtype.UUID) *rebaseResult {
 	onto, rebased, err := s.builds.RebaseBuild(ctx, req.RequestedBy, id, req.ClaimEpoch)
 	return &rebaseResult{onto: onto, rebased: rebased, err: err}
 }
 
 func (s *Service) open(ctx context.Context, q *dbsqlc.Queries, req revisions.Request, id pgtype.UUID) (*session, error) {
-	key := dbsqlc.GetRunSessionForUpdateParams{AgentRequestID: id, Attempt: httpapi.Int32(req.Attempt)}
-	stored, err := q.GetRunSessionForUpdate(ctx, key)
+	if err := q.LockRunSession(ctx, id); err != nil {
+		return nil, fmt.Errorf("lock run session: %w", err)
+	}
+	stored, err := q.GetRunSession(ctx, dbsqlc.GetRunSessionParams{ID: id, Attempt: httpapi.Int32(req.Attempt)})
 	created := errors.Is(err, pgx.ErrNoRows)
 	if created {
 		stored, err = s.create(ctx, q, req, id)
@@ -222,7 +224,10 @@ func (s *Service) open(ctx context.Context, q *dbsqlc.Queries, req revisions.Req
 	if int(stored.ClaimEpoch) != req.ClaimEpoch {
 		return nil, errRunNotRunning
 	}
-	sess := &session{s: s, q: q, req: req, id: id, loaded: stored.State}
+	sess := &session{s: s, q: q, req: req, id: id}
+	if !created {
+		sess.loaded = stored.State
+	}
 	if err := json.Unmarshal(stored.State, &sess.state); err != nil {
 		return nil, fmt.Errorf("decode run session: %w", err)
 	}
@@ -232,9 +237,9 @@ func (s *Service) open(ctx context.Context, q *dbsqlc.Queries, req revisions.Req
 	return sess, nil
 }
 
-func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.Request, id pgtype.UUID) (dbsqlc.GetRunSessionForUpdateRow, error) {
-	var none dbsqlc.GetRunSessionForUpdateRow
-	row, err := revisions.RunResult(q.GetAgentRequestByID(ctx, id))
+func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.Request, id pgtype.UUID) (dbsqlc.GetRunSessionRow, error) {
+	var none dbsqlc.GetRunSessionRow
+	row, err := revisions.RunResult(q.GetRun(ctx, id))
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (revisions.State(row.State).Terminal() || int(row.ClaimEpoch) != req.ClaimEpoch)) {
 		return none, errRunNotRunning
 	}
@@ -260,13 +265,7 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 	if err != nil {
 		return none, fmt.Errorf("encode run session: %w", err)
 	}
-	if _, err := q.InsertRunSession(ctx, dbsqlc.InsertRunSessionParams{AgentRequestID: id, Attempt: attempt, State: raw}); err != nil {
-		return none, fmt.Errorf("insert run session: %w", err)
-	}
-	if err := q.DeleteOlderRunSessions(ctx, dbsqlc.DeleteOlderRunSessionsParams{AgentRequestID: id, Attempt: attempt}); err != nil {
-		return none, fmt.Errorf("delete older run sessions: %w", err)
-	}
-	return q.GetRunSessionForUpdate(ctx, dbsqlc.GetRunSessionForUpdateParams{AgentRequestID: id, Attempt: attempt})
+	return dbsqlc.GetRunSessionRow{State: raw, ClaimEpoch: row.ClaimEpoch}, nil
 }
 
 func (s *Service) initialWithLimits(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {
@@ -342,8 +341,12 @@ func (sess *session) store(ctx context.Context) error {
 	if bytes.Equal(raw, sess.loaded) {
 		return nil
 	}
-	if err := sess.q.UpsertRunSession(ctx, dbsqlc.UpsertRunSessionParams{AgentRequestID: sess.id, Attempt: httpapi.Int32(sess.req.Attempt), State: raw}); err != nil {
+	stored, err := sess.q.StoreRunSession(ctx, dbsqlc.StoreRunSessionParams{ID: sess.id, Attempt: httpapi.Int32(sess.req.Attempt), State: raw})
+	if err != nil {
 		return fmt.Errorf("store run session: %w", err)
+	}
+	if stored == 0 {
+		return errRunNotRunning
 	}
 	return nil
 }

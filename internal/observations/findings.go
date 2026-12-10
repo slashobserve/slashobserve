@@ -129,7 +129,7 @@ func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by
 		return pgtype.UUID{}, err
 	}
 	if c.RunID.Valid {
-		if _, err := revisions.RunResult(q.SetRequestObservation(ctx, dbsqlc.SetRequestObservationParams{ID: c.RunID, ObservationID: created.ID})); err != nil {
+		if err := q.SetRunObservation(ctx, dbsqlc.SetRunObservationParams{ID: c.RunID, ObservationID: created.ID}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("link run to observation: %w", err)
 		}
 	}
@@ -160,7 +160,7 @@ func (s *Service) addConclusionRunBlock(ctx context.Context, q *dbsqlc.Queries, 
 }
 
 func runWindow(ctx context.Context, q *dbsqlc.Queries, runID pgtype.UUID) (from, to pgtype.Timestamptz, err error) {
-	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return from, to, nil

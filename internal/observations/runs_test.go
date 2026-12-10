@@ -22,7 +22,7 @@ import (
 
 func (w *world) request(t *testing.T, run pgtype.UUID) revisions.Run {
 	t.Helper()
-	row, err := revisions.RunResult(w.db.Queries().GetAgentRequestByID(t.Context(), run))
+	row, err := revisions.RunResult(w.db.Queries().GetRun(t.Context(), run))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestARunOpensItsBlockInTheObservationItWasAskedOn(t *testing.T) {
 	o := w.create(t, ed, w.general, "Asked on", textBlock("first"), textBlock("second"))
 	blocks := w.blocks(t, "ed", o.ID)
 	run := w.run(t, ed, nil, "why")
-	w.db.Exec(t, `UPDATE agent_requests SET block_id = $2 WHERE id = $1`, run, blocks[0].ID)
+	w.db.Exec(t, `UPDATE runs SET input = input || jsonb_build_object('block_id', $2::uuid) WHERE id = $1`, run, blocks[0].ID)
 	got, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID), Strict: true})
 	if err != nil || got.String() != o.ID {
 		t.Fatalf("open = %v %v", got, err)
@@ -104,7 +104,7 @@ func TestARunWithNoObservationOpensOneWhereItsRequesterMayWrite(t *testing.T) {
 	ops := foldertest.Open(t, w.db, "Ops")
 	board := w.dashboard(t, ed, ops, "Board")
 	run := w.run(t, ed, board, strings.Repeat("why is checkout slow ", 3))
-	w.db.Exec(t, `UPDATE agent_requests SET context_from = '2026-11-01T09:00:00Z', context_to = '2026-11-01T10:00:00Z' WHERE id = $1`, run)
+	w.db.Exec(t, `UPDATE runs SET input = input || '{"window": {"from": "2026-11-01T09:00:00+00:00", "to": "2026-11-01T10:00:00+00:00"}}' WHERE id = $1`, run)
 	made, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed})
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestAConclusionWritesItsTextAndEvidenceOnce(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	o := w.create(t, ed, w.general, "Into")
 	run := w.run(t, ed, nil, "why")
-	w.db.Exec(t, `UPDATE agent_requests SET observation_id = $2 WHERE id = $1`, run, o.ID)
+	w.runOn(t, run, o.ID)
 	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID)}); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,8 @@ func TestAConclusionAskedOnABlockLandsUnderItsRunBlock(t *testing.T) {
 	o := w.create(t, ed, w.general, "Anchored", textBlock("top"), textBlock("bottom"))
 	top := w.blocks(t, "ed", o.ID)[0].ID
 	run := w.run(t, ed, nil, "about the top")
-	w.db.Exec(t, `UPDATE agent_requests SET block_id = $2, observation_id = $3 WHERE id = $1`, run, top, o.ID)
+	w.db.Exec(t, `UPDATE runs SET input = input || jsonb_build_object('block_id', $2::uuid) WHERE id = $1`, run, top)
+	w.runOn(t, run, o.ID)
 	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID)}); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestAConclusionAskedOnABlockLandsUnderItsRunBlock(t *testing.T) {
 		t.Errorf("blocks = %q", got)
 	}
 	other := w.run(t, ed, nil, "no run block")
-	w.db.Exec(t, `UPDATE agent_requests SET block_id = $2 WHERE id = $1`, other, top)
+	w.db.Exec(t, `UPDATE runs SET input = input || jsonb_build_object('block_id', $2::uuid) WHERE id = $1`, other, top)
 	err = w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
 		_, _, err := w.svc.WriteConclusion(ctxAs(t, ed), q, ed, findings.Conclusion{RunID: other, Into: id(t, o.ID), Title: "Second", Markdown: "below top"})
 		return err
@@ -233,7 +234,7 @@ func TestAConclusionWithNoObservationCreatesOneWhereItBelongs(t *testing.T) {
 	ops := foldertest.Open(t, w.db, "Ops")
 	board := w.dashboard(t, ed, ops, "Board")
 	run := w.run(t, ed, nil, "why")
-	w.db.Exec(t, `UPDATE agent_requests SET context_from = '2026-11-01T09:00:00Z', context_to = '2026-11-01T10:00:00Z' WHERE id = $1`, run)
+	w.db.Exec(t, `UPDATE runs SET input = input || '{"window": {"from": "2026-11-01T09:00:00+00:00", "to": "2026-11-01T10:00:00+00:00"}}' WHERE id = $1`, run)
 	write := func(c findings.Conclusion) (pgtype.UUID, bool, error) {
 		var id pgtype.UUID
 		var created bool
@@ -251,7 +252,7 @@ func TestAConclusionWithNoObservationCreatesOneWhereItBelongs(t *testing.T) {
 	if row := w.text(t, `SELECT folder_id::text || '|' || length(title) || '|' || to_char(time_from AT TIME ZONE 'UTC', 'HH24') FROM observations WHERE id = $1`, made); row != ops.String()+"|200|09" {
 		t.Errorf("observation = %s", row)
 	}
-	if linked := w.text(t, `SELECT observation_id::text FROM agent_requests WHERE id = $1`, run); linked != made.String() {
+	if linked := w.text(t, `SELECT observation_id::text FROM run_rows WHERE id = $1`, run); linked != made.String() {
 		t.Errorf("run observation = %s", linked)
 	}
 	if got := kinds(w.blocks(t, "ed", made.String())); !strings.HasPrefix(got, "run@0,## ") {
@@ -304,8 +305,7 @@ func TestAChatAndItsObservationShareRenames(t *testing.T) {
 	w.user(t, "other", auth.RoleEditor)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	chat := w.run(t, ed, nil, "chat")
-	w.db.Exec(t, `INSERT INTO chats (workspace_id, id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2)`, chat, ed.ID)
-	w.db.Exec(t, `UPDATE agent_requests SET chat_id = id WHERE id = $1`, chat)
+	w.chatOf(t, chat)
 	o := w.create(t, ed, w.general, "Shared title")
 	w.db.Exec(t, `UPDATE observations SET run_id = $2 WHERE id = $1`, o.ID, chat)
 	rec := w.api.do(t, "ed", http.MethodPatch, "/api/v1/observations/"+o.ID, `{"title":"Renamed by me"}`)
@@ -313,7 +313,7 @@ func TestAChatAndItsObservationShareRenames(t *testing.T) {
 	if got := decode[envelopeJSON](t, rec).Observation.ChatRename; got != "renamed" {
 		t.Errorf("chat rename = %q", got)
 	}
-	if title := w.text(t, `SELECT title FROM agent_requests WHERE id = $1`, chat); title != "Renamed by me" {
+	if title := w.text(t, `SELECT title FROM runs WHERE id = $1`, chat); title != "Renamed by me" {
 		t.Errorf("chat title = %q", title)
 	}
 	rec = w.api.do(t, "other", http.MethodPatch, "/api/v1/observations/"+o.ID, `{"title":"Renamed by other"}`)

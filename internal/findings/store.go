@@ -125,7 +125,7 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 		if err := insert(q); err != nil {
 			return err
 		}
-		return markRunCommitted(ctx, q, in)
+		return recordRun(ctx, q, in, row.ID)
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -165,11 +165,17 @@ func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row d
 	return err
 }
 
-func markRunCommitted(ctx context.Context, q *dbsqlc.Queries, in SaveInput) error {
-	if !in.AgentRequestID.Valid || in.ClaimEpoch == 0 {
+func recordRun(ctx context.Context, q *dbsqlc.Queries, in SaveInput, finding pgtype.UUID) error {
+	if !in.AgentRequestID.Valid {
+		if err := q.InsertFindingSystemRun(ctx, finding); err != nil {
+			return fmt.Errorf("record the run of an answer saved without one: %w", err)
+		}
 		return nil
 	}
-	n, err := q.MarkAgentRequestFindingCommitted(ctx, dbsqlc.MarkAgentRequestFindingCommittedParams{ID: in.AgentRequestID, ClaimEpoch: httpapi.Int32(in.ClaimEpoch)})
+	if in.ClaimEpoch == 0 {
+		return nil
+	}
+	n, err := q.MarkRunFindingCommitted(ctx, dbsqlc.MarkRunFindingCommittedParams{ID: in.AgentRequestID, ClaimEpoch: httpapi.Int32(in.ClaimEpoch)})
 	if err != nil {
 		return fmt.Errorf("mark the run's answer committed: %w", err)
 	}

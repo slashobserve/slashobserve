@@ -212,7 +212,7 @@ func TestAnAnswerSharedInAThreadIsReadByThoseWhoReadTheThread(t *testing.T) {
 	obs := w.observation(t, w.user(t, "ed", auth.RoleEditor), w.general, "Thread home")
 	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, obs)
 	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'vi', $3) RETURNING id`, thread, vi.ID, run)
-	w.exec(t, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, message, run)
+	w.exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, message, run)
 
 	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/findings/"+f.ID), 404)
 
@@ -245,11 +245,12 @@ func TestASavedAnswerWhoseObservationIsHiddenStaysReadableThroughItsThread(t *te
 	reader := w.user(t, "reader", auth.RoleViewer)
 	run := w.run(t, admin, nil)
 	hidden := w.observation(t, admin, foldertest.AdminsOnly(t, w.db, "Admins"), "Hidden")
-	w.exec(t, `UPDATE agent_requests SET observation_id = $1 WHERE id = $2`, hidden, run)
+	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
+		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, hidden, run)
 	f := w.save(t, admin, findings.SaveInput{AgentRequestID: run})
 	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, hidden)
 	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'admin', $3) RETURNING id`, thread, admin.ID, run)
-	w.exec(t, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, message, run)
+	w.exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, message, run)
 	w.svc.ReadThreadsWith(func(context.Context, auth.Principal, pgtype.UUID) error { return nil })
 
 	got, err := w.svc.Get(ctxAs(t, reader), reader, id(t, f.ID))
@@ -421,7 +422,7 @@ func TestSavingAnAnswerAsADashboardMakesOneFromItsEvidence(t *testing.T) {
 	if got := w.text(t, `SELECT spec->>'description' FROM dashboard_versions WHERE dashboard_id = $1`, dash["id"]); got != "Pods ran out of memory" {
 		t.Errorf("description = %q", got)
 	}
-	if got := w.text(t, `SELECT coalesce(c.dashboard_id::text, '') FROM chats c JOIN agent_requests r ON r.chat_id = c.id WHERE r.id = $1`, run); got != dash["id"] {
+	if got := w.text(t, `SELECT coalesce(c.dashboard_id::text, '') FROM chats c JOIN runs r ON r.conversation_id = c.id WHERE r.id = $1`, run); got != dash["id"] {
 		t.Errorf("chat dashboard = %q, want the made dashboard", got)
 	}
 }

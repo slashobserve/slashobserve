@@ -69,7 +69,7 @@ func TestARunOfASavedAgentKeepsItsFindingInTheAgentsObservation(t *testing.T) {
 		t.Fatalf("run_saved_agent = %s", started.raw)
 	}
 
-	row, err := revisions.RunResult(w.db.Queries().GetAgentRequestByID(w.t.Context(), mustID(t, runID)))
+	row, err := revisions.RunResult(w.db.Queries().GetRun(w.t.Context(), mustID(t, runID)))
 	if err != nil {
 		t.Fatal(err)
 	}

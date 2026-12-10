@@ -38,7 +38,7 @@ func (s *Service) RunSummary(ctx context.Context, id pgtype.UUID, by auth.Princi
 	if view == viewNone {
 		return RunSummary{}, false, nil
 	}
-	steps, err := row.Steps()
+	steps, err := row.Steps(ctx, s.db.Queries())
 	if err != nil {
 		return RunSummary{}, false, err
 	}

@@ -193,7 +193,7 @@ func (s *Service) viewRow(ctx context.Context, requestID pgtype.UUID) (Build, bo
 	}
 	build.requestedByKind = row.RequestedByKind
 	build.requestedByID = row.RequestedByID
-	build.origin = origin.Origin{Kind: origin.Kind(row.Origin.String), Client: row.OriginClient.String}
+	build.origin = origin.Origin{Kind: origin.Kind(row.Origin), Client: row.OriginClient}
 	return build, true, nil
 }
 
@@ -328,12 +328,12 @@ func commitBuildFenced(ctx context.Context, read Build, claimEpoch int) func(q *
 		if n == 0 {
 			return missedBuildWrite(ctx, q, requestID, claimEpoch)
 		}
-		marker := dbsqlc.MarkAgentRequestCommittedParams{Kind: kind, ID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)}
+		marker := dbsqlc.MarkRunCommittedParams{Kind: kind, ID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)}
 		if kind == committedVersion {
 			marker.DashboardID = dashboardID
 			marker.Version = pgtype.Int4{Int32: httpapi.Int32(version), Valid: true}
 		}
-		n, err = q.MarkAgentRequestCommitted(ctx, marker)
+		n, err = q.MarkRunCommitted(ctx, marker)
 		if err != nil {
 			return fmt.Errorf("mark agent request committed: %w", err)
 		}

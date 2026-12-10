@@ -7,7 +7,7 @@ SELECT EXISTS (
 
 -- name: PinnableEvidence :one
 SELECT EXISTS (
-  SELECT 1 FROM agent_requests r
+  SELECT 1 FROM run_rows r
   JOIN chats c ON c.id = r.chat_id
   JOIN findings f ON f.agent_request_id = r.id
   WHERE r.id = @agent_request_id AND c.id = @chat_id AND c.archived_at IS NULL

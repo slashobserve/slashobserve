@@ -33,7 +33,7 @@ const (
 	viaAgent  = "agent"
 
 	uniqueViolation          = "23505"
-	requestVersionConstraint = "dashboard_versions_agent_request_id_key"
+	requestVersionConstraint = "dashboard_versions_run_id_key"
 	foreignKeyViolation      = "23503"
 	dashboardFolderFK        = "dashboards_folder_id_fkey"
 )
@@ -372,7 +372,7 @@ func (st store) addVersionWith(ctx context.Context, in newVersion, inTx func(q *
 }
 
 func (st store) savedByRequest(ctx context.Context, requestID, dashboardID pgtype.UUID) (Dashboard, Version, bool, error) {
-	row, err := st.db.Queries().GetAgentRequestSavedVersion(ctx, dbsqlc.GetAgentRequestSavedVersionParams{AgentRequestID: requestID, DashboardID: dashboardID})
+	row, err := st.db.Queries().GetRunSavedVersion(ctx, dbsqlc.GetRunSavedVersionParams{RunID: requestID, DashboardID: dashboardID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Dashboard{}, Version{}, false, nil
 	}
@@ -398,7 +398,7 @@ func insertVersion(ctx context.Context, q *dbsqlc.Queries, in newVersion, number
 		AuthorID:         authorID,
 		AuthorName:       in.author.Name,
 		AuthorEmail:      pgtype.Text{String: in.author.Email, Valid: in.author.Email != ""},
-		AgentRequestID:   in.requestID,
+		RunID:            in.requestID,
 		Origin:           originKind,
 		OriginClient:     originClient,
 		MergedProposalID: in.mergedProposal,
@@ -425,7 +425,7 @@ func insertVersion(ctx context.Context, q *dbsqlc.Queries, in newVersion, number
 	if err := termsindex.Write(ctx, q, termsindex.Subject{Dashboard: in.dashboardID}, number, *in.terms); err != nil {
 		return VersionMeta{}, err
 	}
-	meta := metaFromRow(row.Version, row.ParentVersion, row.RestoredFrom, row.Summary, authorFromRow(row.AuthorKind, row.AuthorID, row.AuthorName, row.AuthorEmail), row.CreatedAt, row.Origin, row.OriginClient, row.AgentRequestID, row.MergedProposalID)
+	meta := metaFromRow(row.Version, row.ParentVersion, row.RestoredFrom, row.Summary, authorFromRow(row.AuthorKind, row.AuthorID, row.AuthorName, row.AuthorEmail), row.CreatedAt, row.Origin, row.OriginClient, row.RunID, row.MergedProposalID)
 	ev := versionEvent(in.dashboardID, meta)
 	entry := activity.Entry{
 		Type:     versionActivityType(meta),
@@ -791,7 +791,7 @@ func (st store) listVersions(ctx context.Context, id pgtype.UUID, before, limit,
 	}
 	items := make([]VersionMeta, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, metaFromRow(r.Version, r.ParentVersion, r.RestoredFrom, r.Summary, authorFromRow(r.AuthorKind, r.AuthorID, r.AuthorName, r.AuthorEmail), r.CreatedAt, r.Origin, r.OriginClient, r.AgentRequestID, r.MergedProposalID))
+		items = append(items, metaFromRow(r.Version, r.ParentVersion, r.RestoredFrom, r.Summary, authorFromRow(r.AuthorKind, r.AuthorID, r.AuthorName, r.AuthorEmail), r.CreatedAt, r.Origin, r.OriginClient, r.RunID, r.MergedProposalID))
 	}
 	return items, nil
 }
@@ -825,7 +825,7 @@ func versionFromRow(row dbsqlc.DashboardVersion) (Version, error) {
 	if err != nil {
 		return Version{}, err
 	}
-	meta := metaFromRow(row.Version, row.ParentVersion, row.RestoredFrom, row.Summary, authorFromRow(row.AuthorKind, row.AuthorID, row.AuthorName, row.AuthorEmail), row.CreatedAt, row.Origin, row.OriginClient, row.AgentRequestID, row.MergedProposalID)
+	meta := metaFromRow(row.Version, row.ParentVersion, row.RestoredFrom, row.Summary, authorFromRow(row.AuthorKind, row.AuthorID, row.AuthorName, row.AuthorEmail), row.CreatedAt, row.Origin, row.OriginClient, row.RunID, row.MergedProposalID)
 	unverified, err := decodeUnverified(row.Unverified)
 	if err != nil {
 		return Version{}, err

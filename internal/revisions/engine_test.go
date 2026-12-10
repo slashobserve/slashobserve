@@ -1,0 +1,227 @@
+package revisions
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func TestTwoWorkersRacingForRevisionsOfOneDashboardRunOnlyOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	for _, prompt := range []string{"Add a latency panel", "Add an error panel"} {
+		if _, err := w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, Prompt: prompt, BaseVersion: 1, By: ada}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var mu sync.Mutex
+	claimed := 0
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			_, found, err := w.svc.Claim(t.Context(), builtin)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if found {
+				mu.Lock()
+				claimed++
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+
+	if claimed != 1 {
+		t.Errorf("%d workers took a revision of one dashboard, want 1", claimed)
+	}
+	var running, queued int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FILTER (WHERE state = 'running'), count(*) FILTER (WHERE state = 'queued') FROM runs WHERE dashboard_id = $1`, dash).Scan(&running, &queued); err != nil {
+		t.Fatal(err)
+	}
+	if running != 1 || queued != 1 {
+		t.Errorf("%d running and %d queued, want 1 and 1", running, queued)
+	}
+}
+
+func TestAResendOnTwoConnectionsGivesOneMessageAndOneRun(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	client := uuid.NewString()
+
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	for i := range codes {
+		wg.Go(func() {
+			codes[i], _ = w.do(ada, http.MethodPost, "/observe", map[string]any{"prompt": "Why is checkout slow?", "client_id": client})
+		})
+	}
+	wg.Wait()
+
+	for _, code := range codes {
+		if code != http.StatusAccepted && code != http.StatusOK {
+			t.Errorf("a send answered %d", code)
+		}
+	}
+	var messages, runs int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM messages WHERE client_id = $1), (SELECT count(*) FROM runs r JOIN messages m ON m.id = r.message_id WHERE m.client_id = $1)`, client).Scan(&messages, &runs); err != nil {
+		t.Fatal(err)
+	}
+	if messages != 1 || runs != 1 {
+		t.Errorf("%d messages and %d runs for one client id, want 1 and 1", messages, runs)
+	}
+}
+
+func TestACancelFromAnotherConnectionStopsTheRunAtItsNextRenewalAndNamesWhoAsked(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.ask(ada, "Why is checkout slow?")
+	held := w.claim(builtin)
+
+	w.want(ada, http.MethodPost, "/observe/"+id+"/cancel", nil, http.StatusOK)
+
+	renewal, err := w.svc.RenewLease(t.Context(), held.Row)
+	if err != nil || !renewal.Canceled {
+		t.Fatalf("the renewal after a cancel = %+v, %v", renewal, err)
+	}
+	var by string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT data #>> '{by,id}' FROM run_events WHERE run_id = $1 AND kind = 'state' AND data ->> 'state' = 'canceling'`, id).Scan(&by); err != nil {
+		t.Fatal(err)
+	}
+	if by != ada.ID {
+		t.Errorf("the cancel names %s, want %s", by, ada.ID)
+	}
+}
+
+func TestEventNumbersHaveNoGapsUnderConcurrentAppends(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	id := w.ask(w.user("Ada", auth.RoleEditor), "Why is checkout slow?")
+	held := w.claim(builtin)
+	steps := NewSteps(w.d.DB, w.svc.logger)
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			steps.RecordStep(t.Context(), held.Request, Step{Phase: "query", Tool: fmt.Sprint("tool", i), Status: "ok"})
+		})
+	}
+	wg.Wait()
+
+	var events, highest, counter, stepEvents int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*), coalesce(max(seq), 0), (SELECT last_event_seq FROM runs WHERE id = $1), count(*) FILTER (WHERE kind = 'step') FROM run_events WHERE run_id = $1`, id).Scan(&events, &highest, &counter, &stepEvents); err != nil {
+		t.Fatal(err)
+	}
+	if stepEvents != 20 || events != highest || highest != counter {
+		t.Errorf("%d step events, %d events numbered up to %d with the counter at %d", stepEvents, events, highest, counter)
+	}
+}
+
+func TestAClaimKeepsTheSessionOfTheAttempt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	id := w.ask(w.user("Ada", auth.RoleEditor), "Why is checkout slow?")
+	first := w.claim(builtin)
+	w.d.Exec(t, `UPDATE runs SET session = '{"turn": 3, "attempt": 1}' WHERE id = $1`, id)
+	if err := w.svc.Release(t.Context(), first.Row); err != nil {
+		t.Fatal(err)
+	}
+
+	again := w.claim(builtin)
+
+	if again.Row.Attempts != 1 || again.Row.ClaimEpoch <= first.Row.ClaimEpoch {
+		t.Fatalf("the next claim = attempt %d epoch %d after epoch %d", again.Row.Attempts, again.Row.ClaimEpoch, first.Row.ClaimEpoch)
+	}
+	var session string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT session::text FROM runs WHERE id = $1`, id).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	if session != `{"turn": 3, "attempt": 1}` {
+		t.Errorf("the session after a claim = %s", session)
+	}
+}
+
+func TestARunAssignedToAnAccountOrGrantWithNoAgentRowGetsOneOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	sql := w.d.SQLDB(t)
+	var account, grant pgtype.UUID
+	var client string
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, takes_runs, workspace_id) VALUES ('runner', true, $1) RETURNING id`, workspace.DefaultID).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id`, workspace.DefaultID, client, ada.ID).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, assignee := range []Assignee{{Kind: AssignServiceAccount, ID: account}, {Kind: AssignGrant, ID: grant}} {
+		var agents []string
+		for range 2 {
+			row, err := w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, Prompt: "Add a panel", BaseVersion: 1, By: ada, Assignee: assignee})
+			if err != nil {
+				t.Fatal(err)
+			}
+			agents = append(agents, row.AgentID.String())
+			w.d.Exec(t, `UPDATE runs SET state = 'failed', finished_at = now() WHERE id = $1`, row.ID)
+		}
+		var rows int
+		if err := sql.QueryRowContext(t.Context(), `SELECT count(*) FROM agents WHERE grant_id = $1 OR service_account_id = $1`, assignee.ID).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		if rows != 1 || agents[0] != agents[1] || agents[0] == "" {
+			t.Errorf("%s: %d agent rows, runs on %v", assignee.Kind, rows, agents)
+		}
+	}
+}
+
+func TestACopiedQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["chat_id"].(string)
+	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare to last week"}, http.StatusOK)
+	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, body, client_id)
+		SELECT workspace_id, chat_id, 'message', 'queued', 'user', $2, 'Ada', prompt, client_id::text FROM chat_queued_turns WHERE chat_id = $1`, chat, ada.ID)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); w.svc.RunQueuedTurns(ctx, workspace.NewServed(workspace.Default())) }()
+	defer func() { cancel(); <-done }()
+	held := w.claim(builtin)
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
+		t.Fatal(err)
+	}
+
+	eventually(t, "the queued turn to start", func() bool {
+		var n int
+		err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM runs WHERE conversation_id = $1`, chat).Scan(&n)
+		return err == nil && n == 2
+	})
+	var sent, queued, runs int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FILTER (WHERE m.state = 'sent'), count(*) FILTER (WHERE m.state = 'queued'), count(r.id)
+		FROM messages m LEFT JOIN runs r ON r.message_id = m.id WHERE m.conversation_id = $1 AND m.body = 'Then compare to last week'`, chat).Scan(&sent, &queued, &runs); err != nil {
+		t.Fatal(err)
+	}
+	if sent != 1 || queued != 0 || runs != 1 {
+		t.Errorf("the started turn has %d sent and %d queued messages and %d runs, want 1, 0 and 1", sent, queued, runs)
+	}
+}

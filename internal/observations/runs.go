@@ -280,7 +280,7 @@ func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, r
 	if !runID.Valid {
 		return nil, nil
 	}
-	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, nil

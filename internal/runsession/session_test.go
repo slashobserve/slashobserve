@@ -85,7 +85,7 @@ func TestACreateRunBuildsCommitsOnceAndThenAnswersOnlyThatItEnded(t *testing.T) 
 	}
 
 	dash := w.dashboard()
-	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name, agent_request_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, $2, 'Built', 'user', $3, 'Ada', $4)`, dash, []byte(minimalSpec), w.id(req), w.id(req))
+	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, $2, 'Built', 'user', $3, 'Ada', $4)`, dash, []byte(minimalSpec), w.id(req), w.id(req))
 	w.builds.queue(commitOut{commit: dashboards.Commit{Dashboard: dashboards.Dashboard{ID: dash.String()}, Version: dashboards.Version{VersionMeta: dashboards.VersionMeta{Number: 2}}}})
 	done := w.finish(req, tools.RunFinish{Outcome: "succeeded", Commit: true})
 	if done.State != "succeeded" || done.ResultVersion == nil || *done.ResultVersion != 2 || done.Restarted {
@@ -469,7 +469,7 @@ func TestASessionStoredWithoutACostLimitReadsTheWorkspaceSettingOnceAndKeepsIt(t
 	if _, err := w.svc.Brief(t.Context(), req, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.d.SQLDB(t).ExecContext(t.Context(), `UPDATE run_sessions SET state = state - 'max_run_cost_usd' WHERE agent_request_id = $1`, w.id(req)); err != nil {
+	if _, err := w.d.SQLDB(t).ExecContext(t.Context(), `UPDATE runs SET session = session - 'max_run_cost_usd' WHERE id = $1`, w.id(req)); err != nil {
 		t.Fatal(err)
 	}
 	if state, _ := w.session(req); state.MaxRunCostUSD != nil {
@@ -667,7 +667,7 @@ func TestAFinishThatLosesItsLeaseAnswersTheSettledRun(t *testing.T) {
 	ada := w.user("Ada")
 	req := w.claimed(ada, ask("Build"))
 	ctx := t.Context()
-	w.d.Exec(t, `UPDATE agent_requests SET lease_until = now() - interval '1 second' WHERE id = $1`, w.id(req))
+	w.d.Exec(t, `UPDATE runs SET lease_until = now() - interval '1 second' WHERE id = $1`, w.id(req))
 	if _, err := w.runs.Cancel(ctx, w.id(req), ada); err != nil {
 		t.Fatal(err)
 	}
@@ -687,7 +687,7 @@ func TestAContinuedInvestigationStartsFromTheStoppedRunsAgentStateAndLedger(t *t
 	if err := w.svc.NoteAgent(ctx, req, tools.AgentReport{State: &tools.AgentState{Session: []byte(`{"turn":9}`), Carry: carry}}); err != nil {
 		t.Fatal(err)
 	}
-	w.d.Exec(t, `UPDATE agent_requests SET lease_until = now() - interval '1 second' WHERE id = $1`, w.id(req))
+	w.d.Exec(t, `UPDATE runs SET lease_until = now() - interval '1 second' WHERE id = $1`, w.id(req))
 	if err := w.runs.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -700,7 +700,7 @@ func TestAContinuedInvestigationStartsFromTheStoppedRunsAgentStateAndLedger(t *t
 		t.Fatalf("the next attempt's brief = %+v, %v", answer.AgentState, err)
 	}
 	var older int
-	if err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT count(*) FROM run_sessions WHERE agent_request_id = $1 AND attempt < $2`, w.id(again), again.Attempt).Scan(&older); err != nil || older != 0 {
+	if err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT count(*) FROM runs WHERE id = $1 AND (session ->> 'attempt')::integer < $2`, w.id(again), again.Attempt).Scan(&older); err != nil || older != 0 {
 		t.Errorf("older sessions = %d, %v", older, err)
 	}
 

@@ -42,7 +42,7 @@ func (w twoWorkspaces) askIn(ctx context.Context, by auth.Principal, text string
 func (w twoWorkspaces) workspaceOf(run string) string {
 	w.t.Helper()
 	var got string
-	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT workspace_id::text FROM agent_requests WHERE id = $1`, run).Scan(&got); err != nil {
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT workspace_id::text FROM runs WHERE id = $1`, run).Scan(&got); err != nil {
 		w.t.Fatal(err)
 	}
 	return got
@@ -148,7 +148,7 @@ func TestReleasingTheRunsAClaimerHoldsReachesEveryServedWorkspace(t *testing.T) 
 	}
 	for _, run := range []string{runA, runB} {
 		var state string
-		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM agent_requests WHERE id = $1`, run).Scan(&state); err != nil || state != "queued" {
+		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM runs WHERE id = $1`, run).Scan(&state); err != nil || state != "queued" {
 			t.Errorf("run %s is %s after the claimer's runs were released, %v", run, state, err)
 		}
 	}

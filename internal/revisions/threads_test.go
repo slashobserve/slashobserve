@@ -26,7 +26,14 @@ func (f *threadsFake) RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) 
 	if f.fail {
 		return errors.New("thread store down")
 	}
-	return q.MarkRunReplied(ctx, run.ID)
+	thread, err := q.GetThreadOfMessage(ctx, run.ThreadMessageID)
+	if err != nil {
+		return err
+	}
+	_, err = q.InsertRunReply(ctx, dbsqlc.InsertRunReplyParams{
+		ThreadID: thread.ID, Body: "answered", AuthorKind: run.RequestedByKind, AuthorID: run.RequestedByID, AuthorName: run.RequestedByName, RunID: run.ID, RunAssignedKind: run.AssignedKind,
+	})
+	return err
 }
 
 func (f *threadsFake) calls() int {
@@ -109,7 +116,7 @@ func TestAThreadReplyIsRetriedUntilItPostsAndAbandonedAfterADay(t *testing.T) {
 	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
 		t.Fatal(err)
 	}
-	w.d.Exec(t, `UPDATE agent_requests SET finished_at = now() - interval '25 hours' WHERE id = $1`, late.ID)
+	w.d.Exec(t, `UPDATE runs SET finished_at = now() - interval '25 hours' WHERE id = $1`, late.ID)
 	if got := w.get(ada, late.ID.String())["reply"].(map[string]any)["state"]; got != "abandoned" {
 		t.Errorf("a reply past its window = %v", got)
 	}
@@ -175,7 +182,7 @@ func TestARunAssignedToAServiceAccountGoesOnlyToItAndExpiresUnclaimed(t *testing
 		t.Errorf("retried = %v", retried)
 	}
 
-	w.d.Exec(t, `UPDATE agent_requests SET created_at = now() - interval '11 minutes' WHERE state = 'queued'`)
+	w.d.Exec(t, `UPDATE runs SET created_at = now() - interval '11 minutes' WHERE state = 'queued'`)
 	w.sweep()
 	expired := w.get(ada, retried["id"].(string))
 	if expired["state"] != "failed" || expired["failure_code"] != string(FailureAgentUnavailable) {

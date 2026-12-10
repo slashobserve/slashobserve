@@ -13,7 +13,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
-	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -34,48 +33,27 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 	if err := s.checkSuggestion(ctx, dashboardID, version, panelID, draft); err != nil {
 		return Run{}, err
 	}
-	originKind, originClient := origin.From(ctx).Columns()
 	modelColumn, effortColumn, err := s.runColumns(ctx, Assignee{})
 	if err != nil {
 		return Run{}, err
 	}
 	var row Run
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockSuggestRequests(ctx, workspace.LockKey(ctx, "agent_requests:suggest")); err != nil {
-			return fmt.Errorf("lock suggest requests: %w", err)
+		if err := takeSuggestSlot(ctx, q, requesterID); err != nil {
+			return err
 		}
-		mine, err := q.CountActiveSuggestRequestsBy(ctx, requesterID)
-		if err != nil {
-			return fmt.Errorf("count active suggest requests of requester: %w", err)
-		}
-		if mine >= MaxActiveSuggestPerPrincipal {
-			return ErrTooManySuggestions
-		}
-		all, err := q.CountActiveSuggestRequests(ctx)
-		if err != nil {
-			return fmt.Errorf("count active suggest requests: %w", err)
-		}
-		if all >= MaxActiveSuggest {
-			return ErrAgentBusy
-		}
-		row, err = RunResult(q.EnqueueSuggestRequest(ctx, dbsqlc.EnqueueSuggestRequestParams{
-			DashboardID:      dashboardID,
-			Prompt:           prompt,
-			PanelID:          pgtype.Text{String: panelID, Valid: true},
-			BaseVersion:      httpapi.Int32(version),
-			Draft:            draft,
-			RequestedByKind:  string(by.Kind),
-			RequestedByID:    requesterID,
-			RequestedByName:  by.Name,
-			RequestedByEmail: pgtype.Text{String: by.Email, Valid: by.Email != ""},
-			Origin:           originKind,
-			OriginClient:     originClient,
-			Model:            modelColumn,
-			Effort:           effortColumn,
-		}))
-		if err != nil {
+		input := requestInput(ctx, prompt)
+		input.PanelID = pgtype.Text{String: panelID, Valid: true}
+		input.BaseVersion = pgtype.Int4{Int32: httpapi.Int32(version), Valid: true}
+		if row, err = insertRun(ctx, q, newRun{
+			kind: runKindRevise, intent: IntentSuggest, by: by, dashboard: dashboardID, model: modelColumn, effort: effortColumn, input: input,
+		}); err != nil {
 			return fmt.Errorf("enqueue suggest request: %w", err)
 		}
+		if err := insertDraft(ctx, q, row, draft); err != nil {
+			return err
+		}
+		row.Draft = draft
 		if row, err = InheritRestricted(ctx, q, row); err != nil {
 			return err
 		}
@@ -115,7 +93,7 @@ func (s *Service) checkSuggestion(ctx context.Context, dashboardID pgtype.UUID, 
 }
 
 func (s *Service) GetSuggestion(ctx context.Context, dashboardID, id pgtype.UUID, by auth.Principal) (Run, error) {
-	row, err := RunResult(s.db.Queries().GetSuggestRequest(ctx, dbsqlc.GetSuggestRequestParams{ID: id, DashboardID: dashboardID}))
+	row, err := RunResult(s.db.Queries().GetSuggestRun(ctx, dbsqlc.GetSuggestRunParams{ID: id, DashboardID: dashboardID}))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Run{}, ErrRequestNotFound
 	}
@@ -170,4 +148,41 @@ func placedPanel(candidate *spec.Dashboard, entry spec.PanelEntry) (*spec.Panel,
 		}
 	}
 	return nil, false
+}
+
+func takeSuggestSlot(ctx context.Context, q *dbsqlc.Queries, requesterID pgtype.UUID) error {
+	if err := q.LockRunQueue(ctx, workspace.LockKey(ctx, "agent_requests:suggest")); err != nil {
+		return fmt.Errorf("lock suggest requests: %w", err)
+	}
+	mine, err := q.CountActiveSuggestRequestsBy(ctx, requesterID)
+	if err != nil {
+		return fmt.Errorf("count active suggest requests of requester: %w", err)
+	}
+	if mine >= MaxActiveSuggestPerPrincipal {
+		return ErrTooManySuggestions
+	}
+	all, err := q.CountActiveSuggestRequests(ctx)
+	if err != nil {
+		return fmt.Errorf("count active suggest requests: %w", err)
+	}
+	if all >= MaxActiveSuggest {
+		return ErrAgentBusy
+	}
+	return nil
+}
+
+func insertDraft(ctx context.Context, q *dbsqlc.Queries, row Run, draft json.RawMessage) error {
+	if len(draft) == 0 {
+		return nil
+	}
+	body, err := json.Marshal(map[string]any{"panel_id": row.Input.PanelID.String, "draft": draft})
+	if err != nil {
+		return fmt.Errorf("encode the suggestion draft: %w", err)
+	}
+	if err := q.InsertRunOutput(ctx, dbsqlc.InsertRunOutputParams{
+		RunID: row.ID, Kind: "draft", RefKind: pgtype.Text{String: "dashboard", Valid: true}, RefID: row.DashboardID, RefVersion: row.Input.BaseVersion, Body: body,
+	}); err != nil {
+		return fmt.Errorf("store the suggestion draft: %w", err)
+	}
+	return nil
 }

@@ -15,6 +15,24 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 )
 
+func TestAnAnswerSavedWithoutARunGetsASystemRunAnApplyCanName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+
+	f := w.save(t, ed, findings.SaveInput{DashboardID: board, SuggestedChange: "raise the limit"})
+
+	if got := w.text(t, `SELECT concat_ws('|', origin, state, kind, requested_by_name, dashboard_id = $2, title) FROM runs WHERE id = $1`, f.ID, board); got != "system|succeeded|ask|ed|t|Checkout errors" {
+		t.Errorf("the answer's run reads %q", got)
+	}
+	apply := w.run(t, ed, board)
+	w.exec(t, `UPDATE runs SET applies_run_id = $1 WHERE id = $2`, f.ID, apply)
+	if got := w.text(t, `SELECT applies_finding_id::text FROM run_rows WHERE id = $1`, apply); got != f.ID {
+		t.Errorf("the apply names the answer %q, want %q", got, f.ID)
+	}
+}
+
 func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -146,7 +164,7 @@ func TestASaveFromALostClaimLeavesNothing(t *testing.T) {
 	w := newWorld(t)
 	vi := w.user(t, "vi", auth.RoleViewer)
 	run := w.chatRun(t, vi)
-	w.exec(t, `UPDATE agent_requests SET state = 'running', status = 'running', claim_epoch = 2 WHERE id = $1`, run)
+	w.exec(t, `UPDATE runs SET state = 'running', claim_epoch = 2 WHERE id = $1`, run)
 
 	_, _, err := w.svc.Save(ctxAs(t, vi), vi, findings.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to, ClaimEpoch: 1})
 	if !errors.Is(err, findings.ErrRunLost) {
@@ -157,7 +175,7 @@ func TestASaveFromALostClaimLeavesNothing(t *testing.T) {
 	}
 
 	w.save(t, vi, findings.SaveInput{AgentRequestID: run, ClaimEpoch: 2})
-	if got := w.text(t, `SELECT committed_kind FROM agent_requests WHERE id = $1`, run); got != "finding" {
+	if got := w.text(t, `SELECT committed_kind FROM run_rows WHERE id = $1`, run); got != "finding" {
 		t.Errorf("committed_kind = %q, want finding", got)
 	}
 }
@@ -168,7 +186,9 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	obs := w.observation(t, ed, w.general, "Checkout incident")
 	run := w.run(t, ed, nil)
-	w.exec(t, `UPDATE agent_requests SET observation_id = $1, kind = 'investigate', investigation = true WHERE id = $2`, obs, run)
+	w.exec(t, `UPDATE runs SET kind = 'investigate' WHERE id = $1`, run)
+	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
+		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
 	in := findings.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1), Structured: findings.Structured{Causes: []findings.Cause{{
 		Component: findings.Component{Kind: "pod", Name: "checkout"}, Kind: "resource", Mechanism: "ran out of memory", Stated: true,
 	}}}}
@@ -197,7 +217,8 @@ func TestAConclusionTheObservationRefusesRollsBackTheAnswer(t *testing.T) {
 	vi := w.user(t, "vi", auth.RoleViewer)
 	obs := w.observation(t, admin, w.general, "Admin notes")
 	run := w.run(t, vi, nil)
-	w.exec(t, `UPDATE agent_requests SET observation_id = $1 WHERE id = $2`, obs, run)
+	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
+		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
 
 	_, _, err := w.svc.Save(ctxAs(t, vi), vi, findings.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to})
 
@@ -339,7 +360,8 @@ func TestAnotherReaderOfASavedAnswerGetsItUnchanged(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.run(t, ed, nil)
 	obs := w.observation(t, ed, w.general, "Shared")
-	w.exec(t, `UPDATE agent_requests SET observation_id = $1 WHERE id = $2`, obs, run)
+	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
+		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
 	w.save(t, ed, findings.SaveInput{AgentRequestID: run})
 
 	f, outcome, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
@@ -433,7 +455,7 @@ func TestSavingAnAnswerThatReadAdminOnlyDataNeedsAnAdminsOnlyFolder(t *testing.T
 	vi := w.user(t, "vi", auth.RoleViewer)
 	run := w.chatRun(t, vi)
 	w.save(t, vi, findings.SaveInput{AgentRequestID: run})
-	w.exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, run)
+	w.exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, run)
 
 	_, _, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
 

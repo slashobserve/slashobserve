@@ -25,6 +25,16 @@ func (w *world) startAgentRun(by auth.Principal, obs pgtype.UUID, agent AgentSco
 	return started
 }
 
+func (w *world) savedAgent(owner auth.Principal, name string) string {
+	w.t.Helper()
+	var id string
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2, 'watch', 2) RETURNING id`, name, mustUUID(w.t, owner.ID)).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
 func TestASavedAgentRunCarriesItsLimitsFromTheQueueToTheClaimAndTheRunView(t *testing.T) {
 	t.Parallel()
 	var asked []string
@@ -36,25 +46,26 @@ func TestASavedAgentRunCarriesItsLimitsFromTheQueueToTheClaimAndTheRunView(t *te
 	}))
 	ed := w.user("Ed", auth.RoleEditor)
 	obs := w.observation(pgtype.UUID{}, ed)
-	agent := AgentScope{ID: "agent-1", Name: "Checkout watcher", Tools: []string{"query_range"}, FolderIDs: []string{"6f1b2f2e-0000-4000-8000-000000000001"}, CostCapUSD: 2}
+	watcher, idle := w.savedAgent(ed, "Checkout watcher"), w.savedAgent(ed, "Idle")
+	agent := AgentScope{ID: watcher, Name: "Checkout watcher", Tools: []string{"query_range"}, FolderIDs: []string{"6f1b2f2e-0000-4000-8000-000000000001"}, CostCapUSD: 2}
 
 	started := w.startAgentRun(ed, obs, agent)
 	claimed := w.claim(builtin)
 	if claimed.Request.ID != started.ID.String() || !reflect.DeepEqual(claimed.Request.SavedAgent, &agent) {
 		t.Errorf("claimed saved agent %+v, want %+v", claimed.Request.SavedAgent, agent)
 	}
-	if !reflect.DeepEqual(asked, []string{"agent-1"}) {
-		t.Errorf("the guard was asked about %v at claim, want agent-1 once", asked)
+	if !reflect.DeepEqual(asked, []string{watcher}) {
+		t.Errorf("the guard was asked about %v at claim, want the watcher once", asked)
 	}
 	scope, _ := w.get(ed, started.ID.String())["scope"].(map[string]any)
-	if got, _ := scope["saved_agent"].(map[string]any); got["id"] != "agent-1" || got["name"] != "Checkout watcher" {
+	if got, _ := scope["saved_agent"].(map[string]any); got["id"] != watcher || got["name"] != "Checkout watcher" {
 		t.Errorf("the run's scope shows %v, want the agent it ran for", scope)
 	}
-	runs, err := w.svc.SavedAgentRuns(t.Context(), "agent-1", 5)
+	runs, err := w.svc.SavedAgentRuns(t.Context(), watcher, 5)
 	if err != nil || len(runs) != 1 || runs[0].ID != started.ID.String() || runs[0].State != StateRunning {
 		t.Errorf("runs of the agent: %+v %v", runs, err)
 	}
-	if other, err := w.svc.SavedAgentRuns(t.Context(), "agent-2", 5); err != nil || len(other) != 0 {
+	if other, err := w.svc.SavedAgentRuns(t.Context(), idle, 5); err != nil || len(other) != 0 {
 		t.Errorf("runs of another agent: %+v %v", other, err)
 	}
 }
@@ -68,8 +79,9 @@ func TestAClaimEndsTheRunOfASavedAgentThatMayNoLongerRun(t *testing.T) {
 	w.svc.SavedAgentsWith(guardFunc(func(context.Context, string) error { return err }))
 	ed := w.user("Ed", auth.RoleEditor)
 	obs := w.observation(pgtype.UUID{}, ed)
+	agent := w.savedAgent(ed, "a")
 
-	refused := w.startAgentRun(ed, obs, AgentScope{ID: "agent-1", Name: "a"})
+	refused := w.startAgentRun(ed, obs, AgentScope{ID: agent, Name: "a"})
 	w.noClaim(builtin)
 	got := w.get(ed, refused.ID.String())
 	if got["state"] != "failed" || got["failure_code"] != string(FailureRequesterForbidden) || got["error"] != verdict.Message {
@@ -77,7 +89,7 @@ func TestAClaimEndsTheRunOfASavedAgentThatMayNoLongerRun(t *testing.T) {
 	}
 
 	err = errors.New("agent store at 10.0.0.9 down")
-	pending := w.startAgentRun(ed, obs, AgentScope{ID: "agent-1", Name: "a"})
+	pending := w.startAgentRun(ed, obs, AgentScope{ID: agent, Name: "a"})
 	w.noClaim(builtin)
 	if row := w.row(pending.ID.String()); row.State != "queued" || row.CheckFailures != 1 {
 		t.Errorf("a failed check left the run %s with %d check failures, want queued with 1", row.State, row.CheckFailures)

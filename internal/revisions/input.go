@@ -37,6 +37,10 @@ type Input struct {
 	ContinueNote         pgtype.Text
 	ExtraCalls           int32
 	BuildNew             bool
+	CommentID            pgtype.UUID
+	ThreadMessageID      pgtype.UUID
+	ThreadContext        pgtype.Text
+	Retry                bool
 }
 
 type inputWindow struct {
@@ -62,6 +66,10 @@ type inputWire struct {
 	ContinueNote         string          `json:"continue_note,omitempty"`
 	ExtraCalls           int32           `json:"extra_calls,omitempty"`
 	BuildNew             bool            `json:"build_new,omitempty"`
+	CommentID            string          `json:"comment_id,omitempty"`
+	ThreadMessageID      string          `json:"thread_message_id,omitempty"`
+	ThreadContext        string          `json:"thread_context,omitempty"`
+	Retry                bool            `json:"retry,omitempty"`
 }
 
 func (in Input) MarshalJSON() ([]byte, error) {
@@ -69,6 +77,7 @@ func (in Input) MarshalJSON() ([]byte, error) {
 		Prompt: in.Prompt, Origin: in.Origin.String, OriginClient: in.OriginClient.String, TimeZone: in.TimeZone.String,
 		Scope: in.Scope, Context: in.Context, PanelID: in.PanelID.String, Anchor: in.Anchor,
 		ContinueNote: in.ContinueNote.String, ExtraCalls: in.ExtraCalls, BuildNew: in.BuildNew,
+		ThreadContext: in.ThreadContext.String, Retry: in.Retry,
 	}
 	if in.AsOf.Valid {
 		wire.AsOf = &in.AsOf.Time
@@ -85,8 +94,17 @@ func (in Input) MarshalJSON() ([]byte, error) {
 	if in.SubjectObservationID.Valid {
 		wire.SubjectObservationID = in.SubjectObservationID.String()
 	}
-	if in.AskDashboardID.Valid {
-		wire.AskDashboardID = in.AskDashboardID.String()
+	for _, pair := range []struct {
+		id     pgtype.UUID
+		target *string
+	}{
+		{in.AskDashboardID, &wire.AskDashboardID},
+		{in.CommentID, &wire.CommentID},
+		{in.ThreadMessageID, &wire.ThreadMessageID},
+	} {
+		if pair.id.Valid {
+			*pair.target = pair.id.String()
+		}
 	}
 	return json.Marshal(wire)
 }
@@ -105,6 +123,7 @@ func (in *Input) UnmarshalJSON(raw []byte) error {
 		Prompt: wire.Prompt, Origin: text(wire.Origin), OriginClient: text(wire.OriginClient), TimeZone: text(wire.TimeZone),
 		Scope: present(wire.Scope), Context: present(wire.Context), PanelID: text(wire.PanelID), Anchor: present(wire.Anchor),
 		ContinueNote: text(wire.ContinueNote), ExtraCalls: wire.ExtraCalls, BuildNew: wire.BuildNew,
+		ThreadContext: text(wire.ThreadContext), Retry: wire.Retry,
 	}
 	if wire.AsOf != nil {
 		out.AsOf = pgtype.Timestamptz{Time: *wire.AsOf, Valid: true}
@@ -122,6 +141,8 @@ func (in *Input) UnmarshalJSON(raw []byte) error {
 		{wire.BlockID, &out.BlockID},
 		{wire.SubjectObservationID, &out.SubjectObservationID},
 		{wire.AskDashboardID, &out.AskDashboardID},
+		{wire.CommentID, &out.CommentID},
+		{wire.ThreadMessageID, &out.ThreadMessageID},
 	} {
 		if pair.key == "" {
 			continue

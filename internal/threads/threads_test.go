@@ -167,7 +167,7 @@ func TestBadInputIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {
 		t.Errorf("threads = %d, want none", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("runs = %d, want none", n)
 	}
 }

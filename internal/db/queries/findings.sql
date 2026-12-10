@@ -12,12 +12,12 @@ ON CONFLICT (agent_request_id) WHERE agent_request_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetFinding :one
-SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, r.context_to AS request_to,
+SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, (r.input #>> '{window,to}')::timestamptz AS request_to,
   r.requested_by_kind AS requested_by_kind, r.requested_by_id AS requested_by_id, ask.title AS ask_dashboard_title,
   r.thread_message_id AS request_thread_message_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
 FROM findings f
 LEFT JOIN observations o ON o.id = f.observation_id
-LEFT JOIN agent_requests r ON r.id = f.agent_request_id
+LEFT JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
 WHERE f.id = @id;
 
@@ -27,7 +27,7 @@ SELECT sqlc.embed(f), o.folder_id AS observation_folder_id,
   r.thread_message_id AS request_thread_message_id, run_answer_kept_with_admins(r.id, '{}')::boolean AS kept_with_admins
 FROM findings f
 LEFT JOIN observations o ON o.id = f.observation_id
-JOIN agent_requests r ON r.id = f.agent_request_id
+JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
 WHERE f.agent_request_id = @agent_request_id;
 
@@ -35,7 +35,7 @@ WHERE f.agent_request_id = @agent_request_id;
 SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
 FROM findings f
 JOIN observations o ON o.id = f.observation_id
-LEFT JOIN agent_requests r ON r.id = f.agent_request_id
+LEFT JOIN run_rows r ON r.id = f.agent_request_id
 WHERE f.dashboard_id = @dashboard_id
   AND o.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
@@ -47,7 +47,7 @@ LIMIT @row_limit;
 SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
 FROM findings f
 JOIN observations o ON o.id = f.observation_id
-LEFT JOIN agent_requests r ON r.id = f.agent_request_id
+LEFT JOIN run_rows r ON r.id = f.agent_request_id
 WHERE f.created_by_kind = @created_by_kind AND f.created_by_id = @created_by_id
   AND o.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
@@ -59,7 +59,7 @@ LIMIT @row_limit;
 SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
 FROM findings f
 JOIN observations o ON o.id = f.observation_id
-LEFT JOIN agent_requests r ON r.id = f.agent_request_id
+LEFT JOIN run_rows r ON r.id = f.agent_request_id
 WHERE o.folder_id = @folder_id AND f.dashboard_id IS NULL
   AND o.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
@@ -93,6 +93,22 @@ WHERE f.observation_id = @observation_id
     OR ruled_out IS NOT NULL OR next_steps IS NOT NULL OR no_incident IS NOT NULL OR unverified IS NOT NULL OR causes IS NOT NULL)
 ORDER BY f.created_at, f.id;
 
--- name: MarkAgentRequestFindingCommitted :execrows
-UPDATE agent_requests SET committed_kind = 'finding'
-WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch;
+-- name: MarkRunFindingCommitted :execrows
+SELECT r.id FROM runs r
+WHERE r.id = @id AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch
+FOR NO KEY UPDATE;
+
+-- name: InsertFindingSystemRun :exec
+INSERT INTO runs (id, kind, intent, title, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin, state,
+    dashboard_id, input, created_at, started_at, finished_at)
+SELECT f.id, 'ask', 'ask', left(f.title, 120), (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
+    f.created_by_kind, f.created_by_id, f.created_by_name, 'system', 'succeeded', f.dashboard_id,
+    jsonb_strip_nulls(jsonb_build_object(
+        'anchor', CASE WHEN f.annotation_id IS NOT NULL THEN jsonb_build_object('annotation_id', f.annotation_id) END,
+        'ask_dashboard_id', f.ask_dashboard_id,
+        'subject_observation_id', f.observation_id,
+        'origin', f.origin,
+        'origin_client', f.origin_client)),
+    f.created_at, f.created_at, f.created_at
+FROM findings f
+WHERE f.id = @finding_id AND f.agent_request_id IS NULL;

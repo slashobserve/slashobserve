@@ -611,7 +611,7 @@ func (s *Service) ForDashboard(ctx context.Context, dashboardID pgtype.UUID) (Re
 		CreatedBy:       author(row.CreatedByKind, row.CreatedByID, row.CreatedByName, row.CreatedByEmail),
 		Actor: actor.FromColumns(actor.Columns{
 			Kind: row.CreatedByKind, ID: row.CreatedByID, Name: cmp.Or(row.CreatedByName, row.CreatedByEmail.String),
-			Origin: row.Origin, Client: row.OriginClient, RunID: row.AgentRequestID,
+			Origin: row.Origin, Client: row.OriginClient, RunID: row.RunID,
 		}),
 		CreatedAt: row.CreatedAt.Time.UTC(),
 	}

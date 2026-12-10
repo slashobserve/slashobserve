@@ -4,9 +4,10 @@ Every call of a run token session, and a claimer's `report_run`, `finish_run` an
 It holds the run's lifecycle (build, settle, usage, the single `Finish`) and none of the agent's guards; the harness owns guards, grounding, the sweep and routing.
 The one thing it keeps for a refusal is the state a tool reads: `State.ExistingChecked` and `State.Existing`, set by a successful `find_existing`, which `Scope` hands to `tools.Run` so the tools refuse a create (`check_existing_first`) before the check; the refusal is the tool's and shows as a step with its code.
 
-- State lives in `run_sessions`, so a restart or another replica resumes it; a row goes only when a later attempt replaces it or by cascade delete.
+- State lives in `runs.session` with the attempt it belongs to (`session->'attempt'`), so a restart or another replica resumes it; a later attempt replaces it.
   An attempt that ends keeps its last state, marked `ended`, for `continuedFrom`, and `open` answers it as not running.
-- `with` takes the per-run in-process lock (`runLocks`) before an `inFlight` slot, so a busy run waits without holding a slot or a pool connection (`TestARunWaitsForItsLockOrGivesUpWithItsContext`); the `FOR UPDATE` row lock stays the guard across replicas.
+- A session transaction writes the run row only in its last statement (`store`, and `create` writes nothing): every other write to that row (`End`, steps, a commit marker) runs in its own transaction while the session one is open, and would wait on the row lock forever.
+- `with` takes the per-run in-process lock (`runLocks`) before an `inFlight` slot, so a busy run waits without holding a slot or a pool connection (`TestARunWaitsForItsLockOrGivesUpWithItsContext`); the session advisory lock (`LockRunSession`) stays the guard across replicas.
 - `with` releases the lock and the slot before it records steps, except the steps of a call that ends the run: steps are written only to a running run, so `finish` writes them before `End`.
 - `with` runs no datasource query inside its transaction: a call that needs a rebase rolls back with `errRebaseOutside`, `RebaseBuild` runs between transactions, and the call runs again with its result, at most `maxRebases` times before it treats the build as one that cannot rebase.
   So everything a session call does before it asks for a rebase must be safe to run twice.

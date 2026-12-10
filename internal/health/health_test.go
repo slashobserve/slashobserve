@@ -303,7 +303,7 @@ func TestAFailingDashboardGetsOneRepairWhosePromptNamesItsProblems(t *testing.T)
 		t.Errorf("skipped = %s", rec.Body)
 	}
 	var prompt string
-	if err := e.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT prompt FROM agent_requests WHERE id = $1`, out.Queued[0].RequestID).Scan(&prompt); err != nil {
+	if err := e.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT prompt FROM run_rows WHERE id = $1`, out.Queued[0].RequestID).Scan(&prompt); err != nil {
 		t.Fatal(err)
 	}
 	if !repairprompt.Is(prompt) || !strings.Contains(prompt, `- panel bad ("Panel bad") fails`) || !strings.Contains(prompt, `- panel empty ("Panel empty") returns no data`) || !strings.Contains(prompt, "- variable job resolves to nothing") {
@@ -318,19 +318,21 @@ func TestAFailingDashboardGetsOneRepairWhosePromptNamesItsProblems(t *testing.T)
 		return byTitle(e.list(t, "editor", "?dashboard_id="+e.broken.String()))["Broken"].Repair.Outcome
 	}
 	run := out.Queued[0].RequestID
-	e.db.Exec(t, `UPDATE agent_requests SET state = 'running', status = 'running' WHERE id = $1`, run)
+	e.db.Exec(t, `UPDATE runs SET state = 'running' WHERE id = $1`, run)
 	if got := outcome(); got != "running" {
 		t.Errorf("running outcome = %s", got)
 	}
-	e.db.Exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded', result_kind = 'version', result_version = 1 WHERE id = $1`, run)
+	e.db.Exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
+	e.db.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) SELECT workspace_id, id, 1, 'version', 'dashboard', dashboard_id, 1, '{}' FROM runs WHERE id = $1`, run)
 	if got := outcome(); got != "still_failing" {
 		t.Errorf("a version the check still fails on = %s", got)
 	}
-	e.db.Exec(t, `UPDATE agent_requests SET result_kind = 'proposal', result_version = NULL WHERE id = $1`, run)
+	e.db.Exec(t, `UPDATE run_outputs SET kind = 'proposal', ref_kind = 'proposal', ref_id = gen_random_uuid(), ref_version = NULL WHERE run_id = $1`, run)
 	if got := outcome(); got != "proposed" {
 		t.Errorf("proposal outcome = %s", got)
 	}
-	e.db.Exec(t, `UPDATE agent_requests SET state = 'failed', status = 'failed', result_kind = 'none', error = 'boom' WHERE id = $1`, run)
+	e.db.Exec(t, `DELETE FROM run_outputs WHERE run_id = $1`, run)
+	e.db.Exec(t, `UPDATE runs SET state = 'failed', error = 'boom' WHERE id = $1`, run)
 	item = byTitle(e.list(t, "editor", "?dashboard_id="+e.broken.String()))["Broken"]
 	if item.Repair.Outcome != "failed" || item.Repair.Error == nil || *item.Repair.Error != "boom" {
 		t.Errorf("failed repair = %+v", item.Repair)
@@ -487,7 +489,7 @@ func TestARepairPromptDropsUnprintableCharactersAndCapsLongTitles(t *testing.T) 
 	rec := e.api.do(t, "editor", http.MethodPost, "/api/v1/health/repairs", `{"dashboard_ids":["`+odd.String()+`"]}`)
 	wantStatus(t, rec, http.StatusAccepted)
 	var prompt string
-	if err := e.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT prompt FROM agent_requests WHERE dashboard_id = $1`, odd).Scan(&prompt); err != nil {
+	if err := e.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT prompt FROM run_rows WHERE dashboard_id = $1`, odd).Scan(&prompt); err != nil {
 		t.Fatal(err)
 	}
 	want := `- panel bad ("Bell ` + strings.Repeat("é", 75) + `") fails`

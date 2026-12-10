@@ -18,17 +18,33 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-func runOnDashboardIn(ctx context.Context, q *dbsqlc.Queries, dashboard, by pgtype.UUID) (dbsqlc.AgentRequest, error) {
-	return q.EnqueueAgentRequest(ctx, dbsqlc.EnqueueAgentRequestParams{
-		DashboardID: dashboard, Intent: "apply", Prompt: "why", BaseVersion: 1,
-		RequestedByKind: "user", RequestedByID: by, RequestedByName: "Ada",
+func runOnDashboardIn(ctx context.Context, q *dbsqlc.Queries, dashboard, by pgtype.UUID) (dbsqlc.RunRow, error) {
+	id, err := q.InsertRun(ctx, dbsqlc.InsertRunParams{
+		Kind: "revise", Intent: "apply", RequestedByKind: "user", RequestedByID: by, RequestedByName: "Ada", Origin: "person",
+		DashboardID: dashboard, Input: []byte(`{"prompt": "why", "base_version": 1}`),
 	})
+	if err != nil {
+		return dbsqlc.RunRow{}, err
+	}
+	return q.GetRun(ctx, id)
 }
 
-func observeRunIn(ctx context.Context, q *dbsqlc.Queries, by pgtype.UUID, client pgtype.UUID) (dbsqlc.AgentRequest, error) {
-	return q.EnqueueObserveRequest(ctx, dbsqlc.EnqueueObserveRequestParams{
-		Prompt: "why", RequestedByKind: "user", RequestedByID: by, RequestedByName: "Ada", ClientID: client,
+func chatTurnIn(ctx context.Context, q *dbsqlc.Queries, chat, by pgtype.UUID, client string) (dbsqlc.RunRow, error) {
+	id := pgUUID2()
+	message, err := q.InsertChatTurnMessage(ctx, dbsqlc.InsertChatTurnMessageParams{
+		ID: id, ConversationID: chat, AuthorKind: "user", AuthorID: by, AuthorName: "Ada", Body: "why", Refs: []byte(`{}`),
+		ClientID: pgtype.Text{String: client, Valid: true},
 	})
+	if err != nil {
+		return dbsqlc.RunRow{}, err
+	}
+	if _, err := q.InsertRun(ctx, dbsqlc.InsertRunParams{
+		ID: id, ConversationID: chat, MessageID: message, Kind: "build", Intent: "ask",
+		RequestedByKind: "user", RequestedByID: by, RequestedByName: "Ada", Origin: "person", Input: []byte(`{}`),
+	}); err != nil {
+		return dbsqlc.RunRow{}, err
+	}
+	return q.GetRun(ctx, id)
 }
 
 func chatIn(ctx context.Context, q *dbsqlc.Queries, by, dashboard, observation pgtype.UUID) (dbsqlc.Chat, error) {
@@ -63,16 +79,16 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM agent_requests WHERE id = $1`, runB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM runs WHERE id = $1`, runB.ID); got != w.bID {
 		t.Errorf("a run enqueued in workspace B landed in %s", got)
 	}
-	if _, err := q.GetAgentRequestByID(w.a, runB.ID); err == nil {
+	if _, err := q.GetRun(w.a, runB.ID); err == nil {
 		t.Error("workspace A reads workspace B's run")
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM agent_requests`); n != 1 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM runs`); n != 1 {
 		t.Errorf("workspace A sees %d runs, want its own 1", n)
 	}
-	tag, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE agent_requests SET prompt = 'changed' WHERE id = $1`, runB.ID)
+	tag, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE runs SET title = 'changed' WHERE id = $1`, runB.ID)
 	if err != nil || tag.RowsAffected() != 0 {
 		t.Errorf("workspace A updated workspace B's run: %v, %v", tag, err)
 	}
@@ -102,8 +118,8 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := chatIn(w.a, q, w.user, pgtype.UUID{}, obsA.ID); err != nil {
 		t.Errorf("workspace A makes a chat on its own observation: %v", err)
 	}
-	raw.Exec(t, `UPDATE agent_requests SET chat_id = $1 WHERE id = $2`, chatB.ID, runB.ID)
-	if _, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE agent_requests SET chat_id = $1 WHERE id = $2`, chatB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
+	raw.Exec(t, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB.ID, runB.ID)
+	if _, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a run of workspace A joined to workspace B's chat = %v, want a foreign key refusal", err)
 	}
 	if _, err := q.UpsertChatQueuedTurn(w.a, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB.ID, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); sqlState(err) != foreignKeyViolation {
@@ -151,7 +167,7 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d proposal rows of workspace B", n)
 	}
 
-	raw.Exec(t, `UPDATE agent_requests SET state = 'running', status = 'running', attempts = 1, lease_until = now() + interval '1 hour' WHERE id = $1`, runB.ID)
+	raw.Exec(t, `UPDATE runs SET state = 'running', attempt = 1, lease_until = now() + interval '1 hour' WHERE id = $1`, runB.ID)
 	build := func(ctx context.Context, run pgtype.UUID) error {
 		_, err := q.InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{AgentRequestID: run, Spec: []byte(`{}`), PlannedPanels: 1, Summary: "s", Panels: 1})
 		return err
@@ -173,26 +189,23 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("a build of workspace A on workspace B's run = %v, want a foreign key refusal", err)
 	}
 
-	if _, err := q.InsertRunSession(w.b, dbsqlc.InsertRunSessionParams{AgentRequestID: runB.ID, Attempt: 1, State: []byte(`{}`)}); err != nil {
-		t.Fatal(err)
+	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, State: []byte(`{}`)}); err != nil || n != 1 {
+		t.Fatalf("workspace B stores its run's session: %d, %v", n, err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_sessions WHERE agent_request_id = $1`, runB.ID); got != w.bID {
-		t.Errorf("a run session made in workspace B landed in %s", got)
+	if n, err := q.StoreRunSession(w.a, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, State: []byte(`{"stray": true}`)}); err != nil || n != 0 {
+		t.Errorf("workspace A stored workspace B's run session: %d, %v", n, err)
 	}
-	if _, err := q.InsertRunSession(w.a, dbsqlc.InsertRunSessionParams{AgentRequestID: runB.ID, Attempt: 2, State: []byte(`{}`)}); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a run session of workspace A on workspace B's run = %v, want a foreign key refusal", err)
-	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM run_sessions`); n != 0 {
-		t.Errorf("workspace A sees %d run sessions of workspace B", n)
+	if _, err := q.GetRunSession(w.a, dbsqlc.GetRunSessionParams{ID: runB.ID, Attempt: 1}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("workspace A reads workspace B's run session = %v, want no rows", err)
 	}
 
 	token := func(ctx context.Context, run pgtype.UUID, secret string) error {
-		return q.InsertRunToken(ctx, dbsqlc.InsertRunTokenParams{TokenHash: opaquetoken.Hash(secret), AgentRequestID: run, Attempt: 1, ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true}})
+		return q.InsertRunToken(ctx, dbsqlc.InsertRunTokenParams{TokenHash: opaquetoken.Hash(secret), RunID: run, Attempt: 1, ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true}})
 	}
 	if err := token(w.b, runB.ID, "sot_b"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_tokens WHERE agent_request_id = $1`, runB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_tokens WHERE run_id = $1`, runB.ID); got != w.bID {
 		t.Errorf("a run token made in workspace B landed in %s", got)
 	}
 	if err := token(w.a, runB.ID, "sot_stray"); sqlState(err) != foreignKeyViolation {
@@ -201,8 +214,8 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.GetRunTokenRun(w.a, opaquetoken.Hash("sot_b")); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("workspace A looks up workspace B's run token = %v, want no rows", err)
 	}
-	if got, err := q.GetRunTokenRun(w.b, opaquetoken.Hash("sot_b")); err != nil || got.AgentRequest.ID != runB.ID {
-		t.Errorf("workspace B looks up its run token = %v, %v", got.AgentRequest.ID, err)
+	if got, err := q.GetRunTokenRun(w.b, opaquetoken.Hash("sot_b")); err != nil || got.RunRow.ID != runB.ID {
+		t.Errorf("workspace B looks up its run token = %v, %v", got.RunRow.ID, err)
 	}
 
 	if !enforced(t, w.d) {
@@ -228,10 +241,10 @@ func TestACommittedBuildKeepsItsDashboardAndChatKeysInOneWorkspace(t *testing.T)
 		t.Fatal(err)
 	}
 	scoped := db.ScopedPool(w.d)
-	if _, err := scoped.Exec(w.a, `UPDATE dashboard_versions SET agent_request_id = $1 WHERE dashboard_id = $2`, runB.ID, boardA.ID); sqlState(err) != foreignKeyViolation {
+	if _, err := scoped.Exec(w.a, `UPDATE dashboard_versions SET run_id = $1 WHERE dashboard_id = $2`, runB.ID, boardA.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a version of workspace A saved by workspace B's run = %v, want a foreign key refusal", err)
 	}
-	if _, err := scoped.Exec(w.a, `UPDATE dashboard_versions SET agent_request_id = $1 WHERE dashboard_id = $2`, runA.ID, boardA.ID); err != nil {
+	if _, err := scoped.Exec(w.a, `UPDATE dashboard_versions SET run_id = $1 WHERE dashboard_id = $2`, runA.ID, boardA.ID); err != nil {
 		t.Errorf("a version of workspace A saved by its own run: %v", err)
 	}
 	if _, err := scoped.Exec(w.a, `UPDATE dashboards SET created_run_id = $1 WHERE id = $2`, runB.ID, boardA.ID); sqlState(err) != foreignKeyViolation {
@@ -241,14 +254,7 @@ func TestACommittedBuildKeepsItsDashboardAndChatKeysInOneWorkspace(t *testing.T)
 	if _, err := scoped.Exec(w.a, `UPDATE observations SET run_id = $1 WHERE id = $2`, runB.ID, obsA.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("an observation of workspace A made by workspace B's run = %v, want a foreign key refusal", err)
 	}
-	if _, err := scoped.Exec(w.a, `UPDATE agent_requests SET observation_id = $1 WHERE id = $2`, obsA.ID, runA.ID); err != nil {
-		t.Errorf("a run of workspace A on its own observation: %v", err)
-	}
-	obsB := observationIn(w.b, t, q, opsB.ID, w.user, "Outage")
-	if _, err := scoped.Exec(w.a, `UPDATE agent_requests SET observation_id = $1 WHERE id = $2`, obsB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a run of workspace A on workspace B's observation = %v, want a foreign key refusal", err)
-	}
-	if _, err := scoped.Exec(w.a, `UPDATE agent_requests SET continues_id = $1 WHERE id = $2`, runB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
+	if _, err := scoped.Exec(w.a, `UPDATE runs SET continues_id = $1 WHERE id = $2`, runB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a run of workspace A continuing workspace B's run = %v, want a foreign key refusal", err)
 	}
 }
@@ -258,26 +264,34 @@ func TestTheClientKeyOfARunIsPerWorkspace(t *testing.T) {
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
-	client := pgUUID2()
-
-	first, err := observeRunIn(w.a, q, w.user, client)
+	client := pgUUID2().String()
+	chatA, err := chatIn(w.a, q, w.user, pgtype.UUID{}, pgtype.UUID{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := observeRunIn(w.a, q, w.user, client); !errors.Is(err, pgx.ErrNoRows) {
+	chatB, err := chatIn(w.b, q, w.user, pgtype.UUID{}, pgtype.UUID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := chatTurnIn(w.a, q, chatA.ID, w.user, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chatTurnIn(w.a, q, chatA.ID, w.user, client); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("the same client id twice in workspace A = %v, want the second to be a no-op", err)
 	}
-	other, err := observeRunIn(w.b, q, w.user, client)
+	other, err := chatTurnIn(w.b, q, chatB.ID, w.user, client)
 	if err != nil {
 		t.Fatalf("the same client id in workspace B: %v", err)
 	}
 	if other.ID == first.ID {
 		t.Error("workspace B returned workspace A's run for the same client id")
 	}
-	if got, err := q.GetAgentRequestByClient(w.b, dbsqlc.GetAgentRequestByClientParams{RequestedByKind: "user", RequestedByID: w.user, ClientID: client}); err != nil || got.ID != other.ID {
+	if got, err := q.GetRunByClient(w.b, dbsqlc.GetRunByClientParams{RequestedByKind: "user", RequestedByID: w.user, ClientID: client}); err != nil || got.ID != other.ID {
 		t.Errorf("workspace B finds its run by client id as %v, %v", got.ID, err)
 	}
-	if got, err := q.GetAgentRequestByClient(w.a, dbsqlc.GetAgentRequestByClientParams{RequestedByKind: "user", RequestedByID: w.user, ClientID: client}); err != nil || got.ID != first.ID {
+	if got, err := q.GetRunByClient(w.a, dbsqlc.GetRunByClientParams{RequestedByKind: "user", RequestedByID: w.user, ClientID: client}); err != nil || got.ID != first.ID {
 		t.Errorf("workspace A finds its run by client id as %v, %v", got.ID, err)
 	}
 }
@@ -292,7 +306,7 @@ func TestRunLockKeysOfTwoWorkspacesNeverShareAKey(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- d.InTx(mine, func(q *dbsqlc.Queries) error {
-			if err := q.LockAgentRequestClaims(mine, workspace.LockKey(mine, "agent_requests:claim")); err != nil {
+			if err := q.LockRunQueue(mine, workspace.LockKey(mine, "agent_requests:claim")); err != nil {
 				return err
 			}
 			close(held)
@@ -302,14 +316,14 @@ func TestRunLockKeysOfTwoWorkspacesNeverShareAKey(t *testing.T) {
 	}()
 	<-held
 	if err := d.InTx(theirs, func(q *dbsqlc.Queries) error {
-		return q.LockAgentRequestClaims(theirs, workspace.LockKey(theirs, "agent_requests:claim"))
+		return q.LockRunQueue(theirs, workspace.LockKey(theirs, "agent_requests:claim"))
 	}); err != nil {
 		t.Errorf("the claim lock of another workspace waited: %v", err)
 	}
 	short, cancel := context.WithTimeout(mine, 200*time.Millisecond)
 	defer cancel()
 	err := d.InTx(short, func(q *dbsqlc.Queries) error {
-		return q.LockAgentRequestClaims(short, workspace.LockKey(short, "agent_requests:claim"))
+		return q.LockRunQueue(short, workspace.LockKey(short, "agent_requests:claim"))
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("the claim lock of the same workspace = %v, want to wait", err)
@@ -347,7 +361,7 @@ func TestDeletingARunWritesInTheRunsWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw.Exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, run.ID)
+		raw.Exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, run.ID)
 		raw.Exec(t, `UPDATE dashboards SET created_run_id = $1 WHERE id = $2`, run.ID, board.ID)
 		raw.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, run_id, created_by_kind, created_by_id, created_by_name)
 			VALUES ($1, $2, 'text', 0, '{}', $3, 'user', $4, 'Ada')`, id, obs.ID, run.ID, w.user)
@@ -364,7 +378,7 @@ func TestDeletingARunWritesInTheRunsWorkspace(t *testing.T) {
 	a := build(w.a, w.aID)
 	b := build(w.b, w.bID)
 
-	if _, err := scoped.Exec(b.ctx, `DELETE FROM agent_requests WHERE id = $1`, b.run); err != nil {
+	if _, err := scoped.Exec(b.ctx, `DELETE FROM runs WHERE id = $1`, b.run); err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[bool](t, raw, `SELECT copied_restricted_answer FROM dashboards WHERE id = $1`, b.board); !got {
@@ -388,7 +402,7 @@ func TestDeletingARunWritesInTheRunsWorkspace(t *testing.T) {
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM findings WHERE id = $1`, a.unsaved); n != 1 {
 		t.Error("deleting a run in workspace B removed workspace A's unsaved finding")
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM agent_requests WHERE id = $1`, a.run); n != 1 {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM runs WHERE id = $1`, a.run); n != 1 {
 		t.Error("deleting a run in workspace B removed workspace A's run")
 	}
 
@@ -466,11 +480,11 @@ func TestRunsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	q := d.Queries()
-	if got, err := q.GetAgentRequestByID(ctx, pgUUID(t, run)); err != nil || got.Prompt != "why" {
+	if got, err := q.GetRun(ctx, pgUUID(t, run)); err != nil || got.Prompt != "why" {
 		t.Errorf("the one workspace reads its run as %q, %v", got.Prompt, err)
 	}
 	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
-	if _, err := q.GetAgentRequestByID(other, pgUUID(t, run)); err == nil {
+	if _, err := q.GetRun(other, pgUUID(t, run)); err == nil {
 		t.Error("another workspace reads the run")
 	}
 	if !enforced(t, d) {
@@ -481,34 +495,38 @@ func TestRunsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 80); err != nil {
+		t.Fatal(err)
+	}
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	opsA := folderIn(w.a, t, q, "Kept")
 	boardA := dashboardIn(w.a, t, q, opsA.ID, w.user, "Kept")
 	opsB := folderIn(w.b, t, q, "Ops")
 	boardB := dashboardIn(w.b, t, q, opsB.ID, w.user, "Gone")
-	runA, err := runOnDashboardIn(w.a, q, boardA.ID, w.user)
-	if err != nil {
-		t.Fatal(err)
+	legacyRun := func(ctx context.Context, dashboard pgtype.UUID) pgtype.UUID {
+		var id pgtype.UUID
+		if err := db.ScopedPool(w.d).QueryRow(ctx, `INSERT INTO agent_requests (dashboard_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name)
+			VALUES ($1, 'why', 'apply', 'user', $2, 'Ada') RETURNING id`, dashboard, w.user).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
 	}
-	runB, err := runOnDashboardIn(w.b, q, boardB.ID, w.user)
-	if err != nil {
-		t.Fatal(err)
-	}
+	runA, runB := legacyRun(w.a, boardA.ID), legacyRun(w.b, boardB.ID)
 	if _, err := chatIn(w.a, q, w.user, boardA.ID, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := chatIn(w.b, q, w.user, boardB.ID, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
-	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, runB.ID)
+	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, runB)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := q.InsertProposalRevision(w.b, dbsqlc.InsertProposalRevisionParams{ProposalID: proposalB.ID, Revision: 1, BaseVersion: 1, Spec: []byte(`{}`), Summary: "s"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.InsertRunToken(w.b, dbsqlc.InsertRunTokenParams{TokenHash: opaquetoken.Hash("sot_gone"), AgentRequestID: runB.ID, Attempt: 1, ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true}}); err != nil {
+	if _, err := db.ScopedPool(w.d).Exec(w.b, `INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at) VALUES ($1, $2, 1, 0, now() + interval '1 hour')`, opaquetoken.Hash("sot_gone"), runB); err != nil {
 		t.Fatal(err)
 	}
 
@@ -520,7 +538,7 @@ func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing
 			t.Errorf("%d rows in %s after the way back, want %d", n, table, want)
 		}
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM agent_requests WHERE id = $1`, runA.ID); n != 1 {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM agent_requests WHERE id = $1`, runA); n != 1 {
 		t.Error("the default workspace's run is gone after the way back")
 	}
 	for index, want := range map[string]string{

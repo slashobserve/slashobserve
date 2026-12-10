@@ -121,7 +121,7 @@ func (q *Queries) InboxProposalCloseReasons(ctx context.Context, ids []pgtype.UU
 }
 
 const inboxRunTexts = `-- name: InboxRunTexts :many
-SELECT r.id, coalesce(r.error, '')::text AS error, r.prompt, r.dashboard_id, r.subject_observation_id, r.observation_id, r.thread_message_id, r.trigger FROM agent_requests r WHERE r.id = ANY($1::uuid[])
+SELECT r.id, coalesce(r.error, '')::text AS error, r.prompt, r.dashboard_id, r.subject_observation_id, r.observation_id, r.thread_message_id, r.trigger FROM run_rows r WHERE r.id = ANY($1::uuid[])
 `
 
 type InboxRunTextsRow struct {
@@ -168,7 +168,7 @@ const inboxThreadTexts = `-- name: InboxThreadTexts :many
 SELECT m.id, m.body, q.body AS question
 FROM thread_messages m
 JOIN threads t ON t.id = m.thread_id
-LEFT JOIN agent_requests r ON r.id = m.run_id
+LEFT JOIN run_rows r ON r.id = m.run_id
 LEFT JOIN thread_messages q ON q.id = r.thread_message_id AND q.thread_id = m.thread_id
 WHERE m.id = ANY($1::uuid[])
   AND ($2::boolean OR coalesce(

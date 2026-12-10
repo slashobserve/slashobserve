@@ -2,6 +2,7 @@ package revisions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -466,12 +467,20 @@ func (s *Service) refuseQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTu
 		if deleted == 0 {
 			return nil
 		}
-		row, err := RunResult(q.InsertRefusedChatTurn(ctx, refusedTurnParams(turn, chat, refusal)))
+		params, err := refusedTurnParams(turn, chat, refusal)
+		if err != nil {
+			return err
+		}
+		id, err := q.InsertRefusedChatTurn(ctx, params)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return nil
 		case err != nil:
 			return fmt.Errorf("insert refused chat turn: %w", err)
+		}
+		row, err := getRun(ctx, q, id)
+		if err != nil {
+			return err
 		}
 		if err := q.TouchQueuedChat(ctx, turn.ChatID); err != nil {
 			return fmt.Errorf("touch chat of refused turn: %w", err)
@@ -480,29 +489,36 @@ func (s *Service) refuseQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTu
 	})
 }
 
-func refusedTurnParams(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) dbsqlc.InsertRefusedChatTurnParams {
+func refusedTurnParams(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) (dbsqlc.InsertRefusedChatTurnParams, error) {
 	p := dbsqlc.InsertRefusedChatTurnParams{
 		ChatID:          turn.ChatID,
 		Intent:          string(IntentAsk),
-		Kind:            "build",
+		Kind:            runKindBuild,
 		Prompt:          turn.Prompt,
 		RequestedByKind: chat.OwnerKind,
 		RequestedByID:   chat.OwnerID,
 		RequestedByName: turn.RequestedByName,
 		Origin:          turn.Origin,
-		ClientID:        turn.ClientID,
-		FailureCode:     pgtype.Text{String: string(refusal.failure), Valid: true},
-		Error:           pgtype.Text{String: refusal.message, Valid: true},
+		ClientID:        turn.ClientID.String(),
+		FailureCode:     string(refusal.failure),
+		Error:           refusal.message,
 	}
+	input := Input{Origin: turn.Origin}
 	switch {
 	case turn.Kind == KindRevise:
-		p.Intent, p.DashboardID = string(IntentApply), chat.DashboardID
-		return p
+		p.Intent, p.Kind, p.DashboardID = string(IntentApply), runKindRevise, chat.DashboardID
 	case turn.Kind == KindInvestigate:
-		p.Kind, p.Investigation = KindInvestigate, true
+		p.Kind = runKindInvestigate
 	case chat.DashboardID.Valid || chat.ObservationID.Valid:
-		p.Kind = KindInvestigate
+		p.Kind = runKindAsk
 	}
-	p.DashboardID, p.SubjectObservationID = chat.DashboardID, chat.ObservationID
-	return p
+	if turn.Kind != KindRevise {
+		p.DashboardID, input.SubjectObservationID = chat.DashboardID, chat.ObservationID
+	}
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		return p, fmt.Errorf("encode the refused turn's input: %w", err)
+	}
+	p.Input = encoded
+	return p, nil
 }

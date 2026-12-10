@@ -50,7 +50,7 @@ func TestDraftAgentReturnsANumberedDraftAndSavesNothing(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM agents WHERE owner_id IS NOT NULL`); n != 0 {
 		t.Errorf("%d agents saved by a draft, want none", n)
 	}
-	if n := w.count(`SELECT count(*) FROM agent_requests`); n != 0 {
+	if n := w.count(`SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("%d runs started by a draft, want none", n)
 	}
 }

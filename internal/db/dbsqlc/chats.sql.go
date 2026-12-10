@@ -16,13 +16,25 @@ WITH unqueued AS (
   DELETE FROM chat_queued_turns q
   USING chats c
   WHERE q.chat_id = c.id AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3
+), unqueued_messages AS (
+  DELETE FROM messages m
+  USING chats c
+  WHERE m.conversation_id = c.id AND m.state = 'queued' AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3
 ), archived AS (
   UPDATE chats SET archived_at = coalesce(archived_at, clock_timestamp())
   WHERE chats.id = $1 AND owner_kind = $2 AND owner_id = $3
   RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
+), archived_for_owner AS (
+  INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
+  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM archived c
+  WHERE c.owner_kind = 'user'
+  ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 ), turns AS (
-  UPDATE agent_requests SET archived_at = coalesce(agent_requests.archived_at, clock_timestamp())
-  FROM archived WHERE agent_requests.chat_id = archived.id
+  INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
+  SELECT r.requested_by_id, 'archive', 'run', r.id, clock_timestamp()
+  FROM archived a JOIN runs r ON r.conversation_id = a.id
+  WHERE r.requested_by_kind = 'user'
+  ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 )
 SELECT id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id FROM archived
 `
@@ -69,11 +81,16 @@ func (q *Queries) ArchiveChat(ctx context.Context, arg ArchiveChatParams) (Archi
 }
 
 const attachRunChatToDashboard = `-- name: AttachRunChatToDashboard :exec
-UPDATE chats SET dashboard_id = $1
-FROM agent_requests r
-WHERE r.id = $2 AND chats.id = r.chat_id
-  AND chats.owner_kind = $3 AND chats.owner_id = $4
-  AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+WITH chat AS (
+  UPDATE chats SET dashboard_id = $1
+  FROM runs r
+  WHERE r.id = $2 AND chats.id = r.conversation_id
+    AND chats.owner_kind = $3 AND chats.owner_id = $4
+    AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+  RETURNING chats.id
+)
+UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
+FROM chat WHERE conversations.id = chat.id AND conversations.subject_kind = 'home'
 `
 
 type AttachRunChatToDashboardParams struct {
@@ -94,14 +111,14 @@ func (q *Queries) AttachRunChatToDashboard(ctx context.Context, arg AttachRunCha
 }
 
 const countChats = `-- name: CountChats :one
-SELECT count(*) FROM chats c
+SELECT count(*) FROM chat_rows c
 WHERE ($1::uuid IS NULL OR (c.owner_kind = $2::text AND c.owner_id = $1::uuid))
   AND c.archived_at IS NULL
   AND ($3::uuid IS NULL OR c.dashboard_id = $3::uuid)
   AND ($4::uuid IS NULL OR c.observation_id = $4::uuid)
   AND ($5::boolean IS NULL OR (c.pinned_at IS NOT NULL) = $5::boolean)
   AND ($6::text IS NULL OR c.title ILIKE $6::text OR EXISTS (
-    SELECT 1 FROM agent_requests t WHERE t.chat_id = c.id AND t.prompt ILIKE $6::text))
+    SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE $6::text))
 `
 
 type CountChatsParams struct {
@@ -128,8 +145,19 @@ func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, 
 }
 
 const createChat = `-- name: CreateChat :one
+WITH conversation AS (
+  INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id, title, responder_id, scope)
+  VALUES ($1, CASE WHEN $5::uuid IS NOT NULL THEN 'dashboard' WHEN $6::uuid IS NOT NULL THEN 'observation' ELSE 'home' END,
+    $5::uuid, $6::uuid, 'private',
+    CASE WHEN $2::text = 'user' THEN 'person' ELSE 'agent' END,
+    CASE WHEN $2::text = 'user' THEN $3::uuid ELSE (SELECT a.id FROM agents a WHERE a.service_account_id = $3::uuid) END,
+    $4::text,
+    (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
+    $7::jsonb)
+  ON CONFLICT DO NOTHING
+)
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
-VALUES ($1, $2, $3, $4::text, $5::uuid, $6::uuid, $7::jsonb)
+VALUES ($1, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid, $7::jsonb)
 RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
@@ -171,25 +199,30 @@ func (q *Queries) CreateChat(ctx context.Context, arg CreateChatParams) (Chat, e
 	return i, err
 }
 
-const deleteChatsEmptiedByDashboardDelete = `-- name: DeleteChatsEmptiedByDashboardDelete :execrows
-DELETE FROM chats c
-WHERE c.dashboard_id = $1
-  AND NOT EXISTS (SELECT 1 FROM agent_requests r WHERE r.chat_id = c.id AND r.dashboard_id IS DISTINCT FROM $1)
+const deleteChatsEmptiedByDashboardDelete = `-- name: DeleteChatsEmptiedByDashboardDelete :one
+WITH emptied AS (
+  DELETE FROM chats c
+  WHERE c.dashboard_id = $1
+    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.dashboard_id IS DISTINCT FROM $1)
+  RETURNING c.id
+), conversations_gone AS (
+  DELETE FROM conversations v USING emptied e WHERE v.id = e.id AND v.visibility = 'private'
+)
+SELECT count(*) AS deleted FROM emptied
 `
 
 func (q *Queries) DeleteChatsEmptiedByDashboardDelete(ctx context.Context, dashboardID pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteChatsEmptiedByDashboardDelete, dashboardID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, deleteChatsEmptiedByDashboardDelete, dashboardID)
+	var deleted int64
+	err := row.Scan(&deleted)
+	return deleted, err
 }
 
 const getChat = `-- name: GetChat :one
 SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, c.workspace_id, coalesce(owner.requested_by_name, '')::text AS owner_name, d.title AS dashboard_title
-FROM chats c
+FROM chat_rows c
 LEFT JOIN LATERAL (
-  SELECT t.requested_by_name FROM agent_requests t WHERE t.chat_id = c.id ORDER BY t.created_at, t.id LIMIT 1
+  SELECT t.requested_by_name FROM runs t WHERE t.conversation_id = c.id ORDER BY t.created_at, t.id LIMIT 1
 ) owner ON true
 LEFT JOIN dashboards d ON d.id = c.dashboard_id AND d.folder_id = ANY($1::uuid[])
 WHERE c.id = $2
@@ -248,7 +281,7 @@ func (q *Queries) GetChat(ctx context.Context, arg GetChatParams) (GetChatRow, e
 }
 
 const getOwnChatScope = `-- name: GetOwnChatScope :one
-SELECT scope FROM chats
+SELECT scope FROM chat_rows
 WHERE id = $1 AND owner_kind = $2 AND owner_id = $3 AND archived_at IS NULL
 `
 
@@ -266,31 +299,36 @@ func (q *Queries) GetOwnChatScope(ctx context.Context, arg GetOwnChatScopeParams
 }
 
 const listChatRequests = `-- name: ListChatRequests :many
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new, workspace_id, context FROM agent_requests WHERE chat_id = $1 ORDER BY created_at, id
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows WHERE conversation_id = $1 ORDER BY created_at, id
 `
 
-func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]AgentRequest, error) {
+func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]RunRow, error) {
 	rows, err := q.db.Query(ctx, listChatRequests, chatID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AgentRequest
+	var items []RunRow
 	for rows.Next() {
-		var i AgentRequest
+		var i RunRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.WorkspaceID,
 			&i.DashboardID,
 			&i.CommentID,
-			&i.Prompt,
-			&i.PanelID,
-			&i.BaseVersion,
 			&i.Status,
+			&i.State,
 			&i.Attempts,
 			&i.CheckFailures,
 			&i.LeaseUntil,
 			&i.ResultVersion,
+			&i.ResultKind,
+			&i.BuildSavedAt,
+			&i.CommittedKind,
+			&i.CommittedVersion,
+			&i.CommittedDashboardID,
 			&i.Error,
+			&i.FailureCode,
 			&i.RequestedByKind,
 			&i.RequestedByID,
 			&i.RequestedByName,
@@ -298,62 +336,50 @@ func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]A
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
-			&i.Steps,
 			&i.RunUsage,
-			&i.Origin,
-			&i.OriginClient,
 			&i.Draft,
 			&i.Suggestion,
-			&i.FailureCode,
-			&i.BuildSavedAt,
 			&i.CancelRequestedAt,
 			&i.CanceledByKind,
 			&i.CanceledByID,
 			&i.CanceledByName,
+			&i.ConcludeRequestedAt,
 			&i.ContinuesID,
-			&i.ContinueNote,
-			&i.ContextFrom,
-			&i.ContextTo,
+			&i.RetriesID,
+			&i.RerunOf,
+			&i.AppliesFindingID,
 			&i.Title,
 			&i.PinnedAt,
 			&i.ArchivedAt,
 			&i.Trigger,
-			&i.State,
-			&i.ResultKind,
 			&i.AssignedKind,
 			&i.AssignedID,
-			&i.ClaimedBy,
+			&i.ClaimEpoch,
 			&i.ObservationID,
 			&i.ThreadMessageID,
 			&i.ThreadContext,
-			&i.ChatID,
-			&i.RetriesID,
-			&i.TimeZone,
 			&i.ThreadRepliedAt,
-			&i.Anchor,
-			&i.BlockID,
+			&i.ThreadReplyAbandonedAt,
+			&i.ChatID,
 			&i.ClientID,
 			&i.Intent,
 			&i.Kind,
-			&i.AppliesFindingID,
-			&i.SubjectObservationID,
 			&i.Investigation,
 			&i.ReadRestricted,
-			&i.AsOf,
-			&i.ClaimEpoch,
-			&i.ThreadReplyAbandonedAt,
-			&i.CommittedKind,
-			&i.CommittedVersion,
-			&i.CommittedDashboardID,
-			&i.Scope,
-			&i.RerunOf,
-			&i.ConcludeRequestedAt,
-			&i.ExtraCalls,
 			&i.Model,
 			&i.Effort,
-			&i.BuildNew,
-			&i.WorkspaceID,
-			&i.Context,
+			&i.Input,
+			&i.Prompt,
+			&i.ConversationID,
+			&i.MessageID,
+			&i.AgentID,
+			&i.AppliesRunID,
+			&i.RunKind,
+			&i.RunOrigin,
+			&i.SubjectObservationID,
+			&i.BaseVersion,
+			&i.Anchor,
+			&i.HasFinding,
 		); err != nil {
 			return nil, err
 		}
@@ -371,14 +397,15 @@ SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id
   coalesce(last.investigation, false)::boolean AS last_turn_investigation, last.subject_observation_id AS last_turn_subject_observation_id,
   last.anchor AS last_turn_anchor, last.block_id AS last_turn_block_id,
   d.title AS dashboard_title
-FROM chats c
+FROM chat_rows c
 LEFT JOIN dashboards d ON d.id = c.dashboard_id AND d.folder_id = ANY($1::uuid[])
-CROSS JOIN LATERAL (SELECT count(*) AS count FROM agent_requests t WHERE t.chat_id = c.id) turns
+CROSS JOIN LATERAL (SELECT count(*) AS count FROM runs t WHERE t.conversation_id = c.id) turns
 LEFT JOIN LATERAL (
-  SELECT t.prompt, t.requested_by_name FROM agent_requests t WHERE t.chat_id = c.id ORDER BY t.created_at, t.id LIMIT 1
+  SELECT t.prompt, t.requested_by_name FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at, t.id LIMIT 1
 ) first ON true
 LEFT JOIN LATERAL (
-  SELECT t.id, t.state, t.prompt, t.investigation, t.subject_observation_id, t.anchor, t.block_id FROM agent_requests t WHERE t.chat_id = c.id ORDER BY t.created_at DESC, t.id DESC LIMIT 1
+  SELECT t.id, t.state, t.prompt, t.investigation, t.subject_observation_id, t.anchor, (t.input ->> 'block_id')::uuid AS block_id
+  FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at DESC, t.id DESC LIMIT 1
 ) last ON true
 WHERE ($2::uuid IS NULL OR (c.owner_kind = $3::text AND c.owner_id = $2::uuid))
   AND c.archived_at IS NULL
@@ -386,7 +413,7 @@ WHERE ($2::uuid IS NULL OR (c.owner_kind = $3::text AND c.owner_id = $2::uuid))
   AND ($5::uuid IS NULL OR c.observation_id = $5::uuid)
   AND ($6::boolean IS NULL OR (c.pinned_at IS NOT NULL) = $6::boolean)
   AND ($7::text IS NULL OR c.title ILIKE $7::text OR EXISTS (
-    SELECT 1 FROM agent_requests t WHERE t.chat_id = c.id AND t.prompt ILIKE $7::text))
+    SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE $7::text))
   AND ($8::timestamptz IS NULL
     OR (($9::boolean AND c.pinned_at IS NOT NULL) = $10::boolean
       AND (c.last_turn_at, c.id) < ($8::timestamptz, $11::uuid))
@@ -496,8 +523,11 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 }
 
 const setChatScope = `-- name: SetChatScope :one
+WITH conversation AS (
+  UPDATE conversations SET scope = $1::jsonb WHERE conversations.id = $2
+)
 UPDATE chats SET scope = $1::jsonb
-WHERE id = $2 AND owner_kind = $3 AND owner_id = $4 AND archived_at IS NULL
+WHERE chats.id = $2 AND chats.owner_kind = $3 AND chats.owner_id = $4 AND NOT EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.archived_at IS NOT NULL)
 RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
@@ -534,8 +564,13 @@ func (q *Queries) SetChatScope(ctx context.Context, arg SetChatScopeParams) (Cha
 }
 
 const setChatSubjectDashboard = `-- name: SetChatSubjectDashboard :exec
-UPDATE chats SET dashboard_id = $1
-WHERE id = $2 AND dashboard_id IS NULL AND observation_id IS NULL
+WITH chat AS (
+  UPDATE chats SET dashboard_id = $1
+  WHERE chats.id = $2 AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+  RETURNING chats.id
+)
+UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
+FROM chat WHERE conversations.id = chat.id AND conversations.subject_kind = 'home'
 `
 
 type SetChatSubjectDashboardParams struct {
@@ -549,8 +584,12 @@ func (q *Queries) SetChatSubjectDashboard(ctx context.Context, arg SetChatSubjec
 }
 
 const touchChat = `-- name: TouchChat :one
+WITH conversation AS (
+  UPDATE conversations SET last_message_at = clock_timestamp()
+  WHERE conversations.id = $1
+)
 UPDATE chats SET last_turn_at = clock_timestamp()
-WHERE id = $1 AND owner_kind = $2 AND owner_id = $3 AND archived_at IS NULL
+WHERE chats.id = $1 AND chats.owner_kind = $2 AND chats.owner_id = $3 AND NOT EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.archived_at IS NOT NULL)
 RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
 `
 
@@ -584,7 +623,7 @@ const touchLatestDashboardChat = `-- name: TouchLatestDashboardChat :one
 UPDATE chats SET last_turn_at = clock_timestamp()
 WHERE id = (
   SELECT l.id FROM chats l
-  WHERE l.owner_kind = $1 AND l.owner_id = $2 AND l.dashboard_id = $3 AND l.archived_at IS NULL
+  WHERE l.owner_kind = $1 AND l.owner_id = $2 AND l.dashboard_id = $3 AND NOT EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = l.id AND x.archived_at IS NOT NULL)
   ORDER BY l.last_turn_at DESC, l.id DESC
   LIMIT 1
   FOR UPDATE

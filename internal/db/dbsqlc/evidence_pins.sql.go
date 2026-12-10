@@ -178,7 +178,7 @@ func (q *Queries) PinnableDashboardVersion(ctx context.Context, arg PinnableDash
 
 const pinnableEvidence = `-- name: PinnableEvidence :one
 SELECT EXISTS (
-  SELECT 1 FROM agent_requests r
+  SELECT 1 FROM run_rows r
   JOIN chats c ON c.id = r.chat_id
   JOIN findings f ON f.agent_request_id = r.id
   WHERE r.id = $1 AND c.id = $2 AND c.archived_at IS NULL

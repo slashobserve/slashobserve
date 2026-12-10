@@ -6,8 +6,8 @@ SELECT count(*)::int AS runs,
        (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
        (count(*) FILTER (WHERE r.started_at IS NOT NULL))::int AS started,
        coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.started_at - r.created_at)) FILTER (WHERE r.started_at IS NOT NULL), 0)::float8 AS median_queue_wait_seconds
-FROM agent_requests r
-WHERE r.assigned_kind = @assigned_kind
+FROM run_rows r
+WHERE r.assigned_kind = @assigned_kind::text
   AND r.assigned_id IS NOT DISTINCT FROM sqlc.narg('assigned_id')::uuid
   AND (sqlc.narg('requested_by')::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = sqlc.narg('requested_by')::uuid))
   AND r.created_at >= now() - interval '7 days';
@@ -16,8 +16,8 @@ WHERE r.assigned_kind = @assigned_kind
 SELECT g.id, c.name AS client_name, g.mode, g.created_at,
        w.seen_at AS worker_seen_at,
        EXISTS (
-         SELECT 1 FROM agent_requests r
-         WHERE r.status = 'running' AND r.claimed_by = 'grant:' || g.id::text AND r.lease_until > clock_timestamp()
+         SELECT 1 FROM runs r JOIN agents ra ON ra.id = r.agent_id
+         WHERE r.state IN ('running', 'canceling') AND ra.grant_id = g.id AND r.lease_until > clock_timestamp()
        ) AS worker_working,
        (SELECT count(*) FROM activity a
         WHERE a.actor_kind = 'user' AND a.actor_id = g.user_id
@@ -36,8 +36,8 @@ LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 SELECT s.id, s.name,
        w.seen_at AS worker_seen_at,
        EXISTS (
-         SELECT 1 FROM agent_requests r
-         WHERE r.status = 'running' AND r.claimed_by = 'service_account:' || s.id::text AND r.lease_until > clock_timestamp()
+         SELECT 1 FROM runs r JOIN agents ra ON ra.id = r.agent_id
+         WHERE r.state IN ('running', 'canceling') AND ra.service_account_id = s.id AND r.lease_until > clock_timestamp()
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM service_accounts s
@@ -60,11 +60,11 @@ SELECT r.id, r.intent, r.investigation, r.title, r.prompt, r.state, r.result_kin
        d.id AS visible_dashboard_id, d.title AS dashboard_title,
        cd.id AS visible_committed_dashboard_id, cd.title AS committed_dashboard_title,
        o.id AS visible_observation_id, o.title AS observation_title
-FROM agent_requests r
+FROM run_rows r
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(@folders::uuid[])
 LEFT JOIN dashboards cd ON cd.id = r.committed_dashboard_id AND cd.folder_id = ANY(@folders::uuid[])
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY(@folders::uuid[])
-WHERE r.assigned_kind = @assigned_kind
+WHERE r.assigned_kind = @assigned_kind::text
   AND (sqlc.narg('assigned_id')::uuid IS NULL OR r.assigned_id = sqlc.narg('assigned_id')::uuid)
   AND r.intent <> 'suggest'
   AND (sqlc.narg('requested_by')::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = sqlc.narg('requested_by')::uuid))
@@ -80,7 +80,7 @@ SELECT r.id, r.intent, r.investigation, r.title, r.prompt, r.state, r.created_at
        r.requested_by_kind, r.requested_by_id, r.requested_by_name,
        d.id AS visible_dashboard_id, d.title AS dashboard_title,
        o.id AS visible_observation_id, o.title AS observation_title
-FROM agent_requests r
+FROM run_rows r
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(@folders::uuid[])
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY(@folders::uuid[])
 WHERE r.state IN ('queued', 'running', 'canceling')

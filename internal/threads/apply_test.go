@@ -13,7 +13,7 @@ import (
 
 func (w *world) suggest(t *testing.T, by auth.Principal, board, run pgtype.UUID, change string) string {
 	t.Helper()
-	w.exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded', result_kind = 'observation' WHERE id = $1`, run)
+	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
 	f, _, err := w.answers.Save(ctxAs(t, by), by, findings.SaveInput{AgentRequestID: run, AskDashboardID: board, Title: "Cache", Markdown: "Cold.", From: from, To: to, SuggestedChange: change})
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestApplyingASuggestedChangeStartsOneRevisionRunInTheThreadItWasGivenIn(t *
 	if got.To != "agent" || got.Replayed || got.Message.Body != "Revise the dashboard: Ask observe to add a cache panel for Ed" || got.Message.Run == nil || got.Message.Run.AssignedKind != "builtin" {
 		t.Fatalf("applied = %+v", got)
 	}
-	if row := w.text(t, `SELECT concat_ws('|', intent, applies_finding_id::text, base_version, comment_id::text) FROM agent_requests WHERE id = $1`, got.Message.Run.ID); row != "apply|"+finding+"|1|"+thread {
+	if row := w.text(t, `SELECT concat_ws('|', intent, applies_finding_id::text, base_version, comment_id::text) FROM run_rows WHERE id = $1`, got.Message.Run.ID); row != "apply|"+finding+"|1|"+thread {
 		t.Errorf("run = %q", row)
 	}
 	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'finding.apply'`); n != 1 {
@@ -72,7 +72,7 @@ func TestApplyingASuggestedChangeStartsOneRevisionRunInTheThreadItWasGivenIn(t *
 			wantError(t, w.api.do(t, tc.as, "POST", tc.path, tc.body), tc.status, tc.code, tc.message)
 		})
 	}
-	if n := w.count(t, `SELECT count(*) FROM agent_requests WHERE intent = 'apply'`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM runs WHERE intent = 'apply'`); n != 1 {
 		t.Errorf("apply runs = %d", n)
 	}
 }

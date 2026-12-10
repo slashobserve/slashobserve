@@ -354,7 +354,7 @@ func (q *Queries) ListSavedAgentsInStates(ctx context.Context, states []string) 
 }
 
 const lockSavedAgent = `-- name: LockSavedAgent :one
-SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1 AND owner_id IS NOT NULL FOR UPDATE
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE id = $1 AND owner_id IS NOT NULL FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, error) {
@@ -528,19 +528,20 @@ SELECT a.id AS agent_id,
   coalesce(sum(CASE
     WHEN r.run_usage IS NOT NULL THEN
       CASE WHEN r.finished_at >= $1 THEN coalesce((r.run_usage->>'cost_usd')::float8,
-        CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+        CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd) END, 0)
       ELSE 0 END
     WHEN r.status IN ('queued', 'running') THEN coalesce((s.state->'live'->>'cost_usd')::float8,
-      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd) END, 0)
     ELSE 0 END), 0)::float8 AS cost_usd,
   coalesce(sum(CASE
     WHEN r.run_usage IS NULL AND r.status IN ('queued', 'running')
       AND (s.state->'live'->>'cost_usd') IS NULL AND coalesce((s.state->'live'->>'model_calls')::int, 0) = 0
-    THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd)
+    THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd)
     ELSE 0 END), 0)::float8 AS held_usd
 FROM agents a
-LEFT JOIN agent_requests r ON r.scope #>> '{agent,id}' = a.id::text AND r.created_at >= $2
-LEFT JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts AND r.run_usage IS NULL AND r.status = 'running'
+LEFT JOIN run_rows r ON r.agent_id = a.id AND r.created_at >= $2
+LEFT JOIN LATERAL (SELECT q.session AS state FROM runs q
+  WHERE q.id = r.id AND (q.session ->> 'attempt')::integer = q.attempt AND q.usage IS NULL AND q.state IN ('running', 'canceling')) s ON true
 WHERE a.id = ANY($3::uuid[])
 GROUP BY a.id
 `

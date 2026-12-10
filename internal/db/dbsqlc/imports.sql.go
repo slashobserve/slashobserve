@@ -34,7 +34,7 @@ func (q *Queries) DashboardByGrafanaUID(ctx context.Context, grafanaUid string) 
 const getImportByDashboard = `-- name: GetImportByDashboard :one
 SELECT i.id, i.dashboard_id, i.version, i.source, i.importer_version, i.mapping, i.summary, i.datasources, i.report, i.title,
   i.created_by_kind, i.created_by_id, i.created_by_name, i.created_by_email, i.created_at, i.grafana_uid,
-  v.origin, v.origin_client, v.agent_request_id
+  v.origin, v.origin_client, v.run_id
 FROM imports i
 JOIN dashboard_versions v ON v.dashboard_id = i.dashboard_id AND v.version = i.version
 WHERE i.dashboard_id = $1
@@ -59,7 +59,7 @@ type GetImportByDashboardRow struct {
 	GrafanaUid      string
 	Origin          pgtype.Text
 	OriginClient    pgtype.Text
-	AgentRequestID  pgtype.UUID
+	RunID           pgtype.UUID
 }
 
 func (q *Queries) GetImportByDashboard(ctx context.Context, dashboardID pgtype.UUID) (GetImportByDashboardRow, error) {
@@ -84,7 +84,7 @@ func (q *Queries) GetImportByDashboard(ctx context.Context, dashboardID pgtype.U
 		&i.GrafanaUid,
 		&i.Origin,
 		&i.OriginClient,
-		&i.AgentRequestID,
+		&i.RunID,
 	)
 	return i, err
 }

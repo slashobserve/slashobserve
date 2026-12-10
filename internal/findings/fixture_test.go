@@ -191,16 +191,19 @@ func (w *world) dashboard(t *testing.T, by auth.Principal, folder pgtype.UUID, t
 
 func (w *world) run(t *testing.T, by auth.Principal, dashboard any) pgtype.UUID {
 	t.Helper()
-	return w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'why', CASE WHEN $1::uuid IS NULL THEN NULL ELSE 1 END, $2, $3, $4, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END) RETURNING id`,
+	return w.uuid(t, `INSERT INTO runs (workspace_id, dashboard_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'revise' END, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END,
+			CASE WHEN $1::uuid IS NULL THEN '{"prompt": "why"}' ELSE '{"prompt": "why", "base_version": 1}' END::jsonb, $2, $3, $4, 'person') RETURNING id`,
 		dashboard, string(by.Kind), by.ID, by.Name)
 }
 
 func (w *world) chatRun(t *testing.T, by auth.Principal) pgtype.UUID {
 	t.Helper()
 	chat := w.uuid(t, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id`, string(by.Kind), by.ID)
+	w.exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $2)`, chat, by.ID)
 	run := w.run(t, by, nil)
-	w.exec(t, `UPDATE agent_requests SET chat_id = $1, state = 'succeeded', status = 'succeeded' WHERE id = $2`, chat, run)
+	w.exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, 'why')`, run, chat, string(by.Kind), by.ID, by.Name)
+	w.exec(t, `UPDATE runs SET conversation_id = $1, message_id = $2, input = input - 'prompt', state = 'succeeded' WHERE id = $2`, chat, run)
 	return run
 }
 

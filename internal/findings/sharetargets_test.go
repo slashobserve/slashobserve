@@ -41,7 +41,7 @@ func TestShareTargetsOfAnAnswerThatReadAdminOnlyDataAreRefusedOutsideAdminsOnlyF
 	admin := w.user(t, "admin", auth.RoleAdmin)
 	run := w.chatRun(t, admin)
 	w.save(t, admin, findings.SaveInput{AgentRequestID: run})
-	w.exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, run)
+	w.exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, run)
 	w.observation(t, admin, w.general, "Open")
 	w.observation(t, admin, foldertest.AdminsOnly(t, w.db, "Admins"), "Kept")
 
@@ -71,15 +71,15 @@ func TestShareTargetsAreRefusedForAnswersThatCannotBeShared(t *testing.T) {
 	w.save(t, vi, findings.SaveInput{AgentRequestID: answered})
 	unanswered := w.chatRun(t, vi)
 	running := w.chatRun(t, vi)
-	w.exec(t, `UPDATE agent_requests SET state = 'running', status = 'running' WHERE id = $1`, running)
+	w.exec(t, `UPDATE runs SET state = 'running' WHERE id = $1`, running)
 	notInChat := w.run(t, vi, nil)
 	onDashboard := w.chatRun(t, vi)
-	w.exec(t, `UPDATE agent_requests SET dashboard_id = $1, kind = 'investigate' WHERE id = $2`, board, onDashboard)
+	w.exec(t, `UPDATE runs SET dashboard_id = $1, kind = 'investigate' WHERE id = $2`, board, onDashboard)
 	shared := w.chatRun(t, vi)
 	obs := w.observation(t, ed, w.general, "Thread home")
 	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, obs)
 	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'vi') RETURNING id`, thread, vi.ID)
-	w.exec(t, `UPDATE agent_requests SET thread_message_id = $1 WHERE id = $2`, message, shared)
+	w.exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, message, shared)
 
 	for _, tc := range []struct {
 		name, as, run, query string

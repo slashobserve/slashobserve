@@ -67,31 +67,31 @@ INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_nam
 SELECT @thread_id::uuid, @body::text, @author_kind::text, @author_id::uuid, @author_name::text,
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, @run_id::uuid, @run_assigned_kind::text, @run_failed::boolean
 WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid AND thread_id = @thread_id::uuid)
-  AND EXISTS (SELECT 1 FROM agent_requests WHERE id = @run_id::uuid AND thread_replied_at IS NULL)
+  AND EXISTS (SELECT 1 FROM runs WHERE id = @run_id::uuid)
+  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid)
 RETURNING *;
 
 -- name: ShareRunInThread :execrows
-UPDATE agent_requests SET thread_message_id = @thread_message_id, thread_replied_at = NULL, thread_reply_abandoned_at = NULL WHERE id = @id AND thread_message_id IS NULL;
+UPDATE runs SET input = input || jsonb_build_object('thread_message_id', @thread_message_id::uuid)
+WHERE id = @id AND NOT input ? 'thread_message_id';
 
 -- name: LockSharedRunsInThread :many
-SELECT r.id, r.chat_id, r.thread_message_id, f.id AS finding_id FROM agent_requests r
-JOIN thread_messages m ON m.id = r.thread_message_id
+SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.id AS finding_id FROM runs r
+JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
+JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN findings f ON f.agent_request_id = r.id
-WHERE m.thread_id = @thread_id AND r.chat_id IS NOT NULL
+WHERE m.thread_id = @thread_id
   AND r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id
 ORDER BY r.id
 FOR UPDATE OF r;
 
 -- name: WithdrawRunShares :exec
-UPDATE agent_requests SET thread_message_id = NULL, thread_replied_at = NULL, thread_reply_abandoned_at = NULL WHERE id = ANY(@ids::uuid[]);
+UPDATE runs SET input = input - 'thread_message_id' WHERE id = ANY(@ids::uuid[]);
 
 -- name: DeleteSharedMessages :many
 DELETE FROM thread_messages
 WHERE thread_id = @thread_id AND (id = ANY(@message_ids::uuid[]) OR run_id = ANY(@run_ids::uuid[]))
 RETURNING id;
-
--- name: MarkRunReplied :exec
-UPDATE agent_requests SET thread_replied_at = clock_timestamp() WHERE id = @id AND thread_replied_at IS NULL;
 
 -- name: GetRunProposalTitle :one
 SELECT title FROM proposals WHERE run_id = @run_id ORDER BY created_at DESC, id LIMIT 1;
@@ -212,10 +212,13 @@ WHERE thread_id = ANY(@thread_ids::uuid[])
   AND NOT (author_kind = @author_kind::text AND author_id = @author_id::uuid);
 
 -- name: RunsOfMessages :many
-SELECT DISTINCT ON (thread_message_id) thread_message_id, id, status, assigned_kind
-FROM agent_requests
-WHERE thread_message_id = ANY(@message_ids::uuid[])
-ORDER BY thread_message_id, created_at DESC, id DESC;
+SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
+  (CASE r.state WHEN 'canceling' THEN 'running' WHEN 'canceled' THEN 'failed' ELSE r.state END)::text AS status,
+  (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END)::text AS assigned_kind
+FROM runs r
+LEFT JOIN agents a ON a.id = r.agent_id
+WHERE r.input ? 'thread_message_id' AND r.input ->> 'thread_message_id' = ANY(ARRAY(SELECT unnest(@message_ids::uuid[])::text))
+ORDER BY r.input ->> 'thread_message_id', r.created_at DESC, r.id DESC;
 
 -- name: MarkThreadRead :exec
 INSERT INTO thread_reads (user_id, thread_id, read_at)

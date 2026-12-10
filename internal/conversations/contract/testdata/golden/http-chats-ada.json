@@ -2,82 +2,6 @@
   "chats": [
     {
       "created_at": "<time>",
-      "dashboard_id": null,
-      "dashboard_title": null,
-      "id": "09d66d9c-5bd6-44e4-8485-60be18e1864f",
-      "last_turn": {
-        "anchor": null,
-        "block_id": null,
-        "id": "09d66d9c-5bd6-44e4-8485-60be18e1864f",
-        "investigation": true,
-        "prompt": "Watch checkout latency and say when it rises.",
-        "state": "succeeded",
-        "subject_observation_id": null
-      },
-      "last_turn_at": "<time>",
-      "observation_id": "041f7b9e-938e-4449-bf9e-f6461a346ba6",
-      "owner": {
-        "kind": "user",
-        "name": "Ada"
-      },
-      "pinned_at": null,
-      "queued_turn": null,
-      "read_only": false,
-      "scope": {
-        "as_of": null,
-        "datasource_uids": [],
-        "from": null,
-        "saved_agent": {
-          "id": "a515fd75-bedb-4d64-be28-9be0c511ad8d",
-          "name": "Checkout watcher"
-        },
-        "services": [],
-        "time_zone": null,
-        "to": null
-      },
-      "title": "Watch checkout latency and say when it rises.",
-      "turns": 1
-    },
-    {
-      "created_at": "<time>",
-      "dashboard_id": null,
-      "dashboard_title": null,
-      "id": "e4659762-4915-41e1-ab02-3abda9a838d8",
-      "last_turn": {
-        "anchor": null,
-        "block_id": null,
-        "id": "e4659762-4915-41e1-ab02-3abda9a838d8",
-        "investigation": true,
-        "prompt": "Watch checkout latency and say when it rises.",
-        "state": "succeeded",
-        "subject_observation_id": null
-      },
-      "last_turn_at": "<time>",
-      "observation_id": "041f7b9e-938e-4449-bf9e-f6461a346ba6",
-      "owner": {
-        "kind": "user",
-        "name": "Ada"
-      },
-      "pinned_at": null,
-      "queued_turn": null,
-      "read_only": false,
-      "scope": {
-        "as_of": null,
-        "datasource_uids": [],
-        "from": null,
-        "saved_agent": {
-          "id": "a515fd75-bedb-4d64-be28-9be0c511ad8d",
-          "name": "Checkout watcher"
-        },
-        "services": [],
-        "time_zone": null,
-        "to": null
-      },
-      "title": "Watch checkout latency and say when it rises.",
-      "turns": 1
-    },
-    {
-      "created_at": "<time>",
       "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
       "dashboard_title": "Checkout",
       "id": "eef1842d-12ca-41d9-b087-4c1d55c2b7e9",
@@ -105,5 +29,5 @@
     }
   ],
   "next_cursor": null,
-  "total_count": 3
+  "total_count": 1
 }

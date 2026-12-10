@@ -20,7 +20,7 @@ func TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns(t *tes
 	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
 		t.Errorf("the built-in agent took a second run: %v", leftover)
 	}
-	if got := w.one(`SELECT state FROM agent_requests WHERE id = $1`, external); got != "queued" {
+	if got := w.one(`SELECT state FROM runs WHERE id = $1`, external); got != "queued" {
 		t.Errorf("the run assigned to a grant is %v after the built-in agent claimed, want queued", got)
 	}
 	w.answer(w.harness, c, map[string]any{"title": "Slow", "markdown": "Slow."})

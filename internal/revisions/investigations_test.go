@@ -116,8 +116,8 @@ func TestAnInvestigationFilesIntoAnObservationOnlyForAnEditor(t *testing.T) {
 	if held.Request.ID != lost["id"] {
 		t.Fatalf("claimed %s", held.Request.ID)
 	}
-	if got := w.row(held.Request.ID); !saysNoObservation(got) {
-		steps, _ := got.Steps()
+	if got := w.row(held.Request.ID); !w.svc.saysNoObservation(t.Context(), got) {
+		steps, _ := got.Steps(t.Context(), w.d.Queries())
 		t.Errorf("steps after claim = %+v", steps)
 	}
 }

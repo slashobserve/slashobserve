@@ -24,7 +24,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `lifecycle`: `Machine[S, A]`; a refused move answers 409 `invalid_transition` with `state` and `allowed_actions` (`AbortRefusal`); `TestStatesReferenceIsCurrent` keeps `docs/reference/states.md` rendered.
 - `proposals`: the one writer of `proposals` and `proposal_revisions`, moved only through `ProposalMachine`; `Merge` saves through `dashboards.Service.Save`.
   `awaits` (`requester` or `editors`) decides whose inbox an open proposal is in (`inbox_reason`); access to merge or discard never reads it.
-- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
+- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `runs.usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
   `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then the pure `Ask.Grade` decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
@@ -66,7 +66,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - Versions are immutable and linear; the conditional `latest_version` update is the concurrency check (409 `version_conflict`).
 - A change sends one notification inside its transaction, and `events.Notify` is the only sender on `events.Channel`; payloads carry ids and capped names, never comment text, to stay under the 8000-byte `pg_notify` limit (`TestCommentEventStaysUnderNotifyLimit`).
 - Every payload on `slashobserve_events`, `slashobserve_agent_requests` and `slashobserve_run_text` names its `workspace`; a listener admits it through `workspace.Served.Admit`, which drops a workspace this server does not serve and reads a payload without one, from a server before workspaces, as the default workspace's.
-- A run's cost is `cost_usd` inside `run_usage`, computed once by `runsession`; never add a cost column.
+- A run's cost is `cost_usd` inside `runs.usage`, computed once by `runsession`; never add a cost column.
 
 ## Secrets and logging
 

@@ -92,7 +92,7 @@ func (s *Service) shareRestriction(ctx context.Context, by auth.Principal, runID
 }
 
 func sharedIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, runID pgtype.UUID) error {
-	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return ErrNotFound

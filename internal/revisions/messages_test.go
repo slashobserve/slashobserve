@@ -134,7 +134,7 @@ func TestAHealthRepairRecordsHowManyNamedPanelsItRepaired(t *testing.T) {
 	id := w.start(ada, map[string]any{"prompt": prompt, "kind": "revise", "dashboard_id": dash.String()})["id"].(string)
 	held := w.claim(builtin)
 	v2 := `{"title":"Checkout fixed","panels":[{"id":"p1","type":"stat","datasource":"ch","queries":[{"query":"a2"}]},{"id":"p2","type":"stat","datasource":"ch","queries":[{"query":"b2"}]},{"id":"p3","type":"stat","datasource":"ch","queries":[{"query":"c"}]}]}`
-	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name, agent_request_id, unverified)
+	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name, run_id, unverified)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, 1, $2, 'Repaired', 'user', $3, 'Ada', $4, '{"panels":[{"panel_id":"p2"}]}')`, dash, v2, mustUUID(t, ada.ID), held.Row.ID)
 	w.d.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1`, dash)
 	ended, err := w.svc.End(t.Context(), held.Row, Ending{})

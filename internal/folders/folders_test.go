@@ -909,8 +909,8 @@ func TestAWriteByARunThatReadAdminsOnlyDataStaysInAdminsOnlyFolders(t *testing.T
 	t.Parallel()
 	e := newEnv(t)
 	ada := e.person("Ada", auth.RoleAdmin)
-	run := scalar[string](t, e.d, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, read_restricted)
-VALUES ('00000000-0000-0000-0000-000000000001', 'audit', 'ask', 'user', $1, 'Ada', true) RETURNING id::text`, ada.ID)
+	run := scalar[string](t, e.d, `INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, read_restricted)
+VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', '{"prompt": "audit"}', 'user', $1, 'Ada', 'person', true) RETURNING id::text`, ada.ID)
 	inRun := actor.WithRun(t.Context(), run)
 	if _, _, err := e.access.CreateFolder(inRun, ada, "Shared"); !errors.Is(err, ErrRestrictedAnswer) || RestrictedAnswerReason(err) != ConfinedPermanent {
 		t.Errorf("a run that read audit data creates a shared folder: %v", err)

@@ -2,8 +2,6 @@ package revisions
 
 import (
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 type Intent string
@@ -62,15 +60,15 @@ func SourceOf(row Run) Source {
 	return shapeOfRow(row).Source()
 }
 
-func listedSource(row dbsqlc.ListAgentRequestsByRow) Source {
+func listedSource(row ListedRun) Source {
 	return listedShape(row).Source()
 }
 
-func listedShape(row dbsqlc.ListAgentRequestsByRow) RunShape {
+func listedShape(row ListedRun) RunShape {
 	return RunShape{
 		Intent:          Intent(row.Intent),
 		Kind:            row.Kind,
-		BaseVersion:     row.BaseVersion,
+		BaseVersion:     row.Input.BaseVersion,
 		CommentID:       row.CommentID,
 		ThreadMessageID: row.ThreadMessageID,
 		DashboardID:     row.DashboardID,

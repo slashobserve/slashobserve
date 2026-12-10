@@ -112,7 +112,7 @@ SELECT
   count(*) FILTER (WHERE health_problem_matches('any', s.query_failed, s.no_data, s.variable_failed, s.duplicate_title,
     s.last_viewed_at, s.created_at, $1::timestamptz)
     OR (s.outdated AND (s.old_check_problems OR EXISTS (
-      SELECT 1 FROM agent_requests a
+      SELECT 1 FROM run_rows a
       WHERE a.dashboard_id = s.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $2::text))))) AS dashboards,
   count(*) FILTER (WHERE s.query_failed OR s.variable_failed) AS failing,
   count(*) FILTER (WHERE s.query_failed) AS query_failed,
@@ -182,7 +182,7 @@ FROM (
   FROM dashboard_health_status s
   CROSS JOIN LATERAL (
     SELECT s.outdated AND (s.old_check_problems OR EXISTS (
-      SELECT 1 FROM agent_requests a
+      SELECT 1 FROM run_rows a
       WHERE a.dashboard_id = s.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $2::text)
     )) AS awaits_recheck
   ) w
@@ -197,7 +197,7 @@ JOIN dashboards dd ON dd.id = r.id
 LEFT JOIN LATERAL (
   SELECT a.id, a.status, a.state, a.result_version, a.result_kind, a.error,
     coalesce(a.finished_at, a.started_at, a.created_at) AS updated_at
-  FROM agent_requests a
+  FROM run_rows a
   WHERE a.dashboard_id = r.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $2::text)
   ORDER BY a.created_at DESC, a.id DESC
   LIMIT 1

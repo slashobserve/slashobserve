@@ -61,7 +61,7 @@ CROSS JOIN LATERAL (
 LEFT JOIN imports i ON i.dashboard_id = d.id
 LEFT JOIN dashboard_versions iv ON iv.dashboard_id = i.dashboard_id AND iv.version = i.version
 LEFT JOIN LATERAL (
-  SELECT a.id, a.status, a.finished_at FROM agent_requests a
+  SELECT a.id, a.status, a.finished_at FROM run_rows a
   WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND a.prompt = $1::text
   ORDER BY a.created_at DESC, a.id DESC
   LIMIT 1

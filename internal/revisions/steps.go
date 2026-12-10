@@ -2,7 +2,6 @@ package revisions
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"strings"
 	"time"
@@ -41,15 +40,15 @@ func (s *Steps) RecordStep(ctx context.Context, req Request, st Step) {
 	st.At = st.At.UTC()
 	st.DurationMS = max(st.DurationMS, 0)
 	st.Query = cleanStepQuery(st.Query)
-	payload, err := json.Marshal(st)
+	columns, err := stepEventOf(st)
 	if err != nil {
 		s.logger.WarnContext(ctx, "record agent request step", logattrs.Failure("agent_step_encode_failed", err, slog.String("agent_request_id", req.ID), slog.String("tool", st.Tool))...)
 		return
 	}
 	writeCtx, cancel := context.WithTimeout(ctx, stepWriteTimeout)
 	defer cancel()
-	_, err = s.db.Queries().AppendAgentRequestStep(writeCtx, dbsqlc.AppendAgentRequestStepParams{
-		ID: id, Attempts: httpapi.Int32(req.Attempt), ClaimEpoch: httpapi.Int32(req.ClaimEpoch), Step: payload, MaxSteps: MaxSteps,
+	_, err = s.db.Queries().AppendRunStep(writeCtx, dbsqlc.AppendRunStepParams{
+		ID: id, ClaimEpoch: httpapi.Int32(req.ClaimEpoch), Tool: columns.tool, Status: columns.status, Data: columns.data,
 	})
 	if err != nil {
 		s.logger.WarnContext(ctx, "record agent request step", logattrs.Failure("agent_step_record_failed", err, slog.String("agent_request_id", req.ID), slog.String("tool", st.Tool))...)

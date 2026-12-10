@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	continuesKeyIndex = "agent_requests_continues_key"
-	successorKeyIndex = "agent_requests_successor_key"
+	continuesKeyIndex = "runs_continues_key"
+	successorKeyIndex = "runs_successor_key"
 )
 
 var ErrNotRequester = errors.New("only the person or key that asked can do this")
@@ -266,16 +266,9 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 	}
 	var out Run
 	err = s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
-		updated, err := q.CancelAgentRequest(ctx, dbsqlc.CancelAgentRequestParams{
-			CanceledByKind: pgtype.Text{String: string(by.Kind), Valid: true},
-			CanceledByID:   requesterID,
-			CanceledByName: pgtype.Text{String: by.Name, Valid: true},
-			Message:        CanceledMessage,
-			FromStates:     RunMachine.From(ActionCancel),
-			ID:             row.ID,
-		})
+		locked, err := q.LockRunToCancel(ctx, dbsqlc.LockRunToCancelParams{ID: row.ID, FromStates: RunMachine.From(ActionCancel)})
 		if errors.Is(err, pgx.ErrNoRows) {
-			current, err := RunResult(q.GetAgentRequestByID(ctx, row.ID))
+			current, err := getRun(ctx, q, row.ID)
 			if err != nil {
 				return fmt.Errorf("get agent request: %w", err)
 			}
@@ -285,8 +278,21 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 		if err != nil {
 			return fmt.Errorf("cancel agent request: %w", err)
 		}
-		out = RunOf(updated.AgentRequest)
-		if out.State == updated.PriorState {
+		if err := q.RequestRunCancel(ctx, dbsqlc.RequestRunCancelParams{
+			ID: row.ID, ByKind: string(by.Kind), ByID: requesterID, ByName: by.Name, FirstRequest: locked.FirstRequest, Finishes: locked.Finishes,
+		}); err != nil {
+			return fmt.Errorf("cancel agent request: %w", err)
+		}
+		if !locked.Finishes {
+			out, err = getRun(ctx, q, row.ID)
+			return err
+		}
+		ended, err := endRuns(ctx, q, []pgtype.UUID{row.ID}, StateCanceled, CanceledMessage, FailureCanceled, nil)
+		if err != nil {
+			return err
+		}
+		out = ended[0]
+		if out.State == locked.PriorState {
 			return nil
 		}
 		return s.recordEnded(ctx, q, savepoint, out, ActionCancel)
@@ -316,14 +322,14 @@ func (s *Service) Conclude(ctx context.Context, id pgtype.UUID, by auth.Principa
 	if !slices.Contains(allowedActions(factsOf(row, buildState{}, by, false, true)), ActionConclude) {
 		return Run{}, s.refusalNow(ctx, row.ID, by, ActionConclude, "")
 	}
-	out, err := RunResult(s.db.Queries().RequestAgentRequestConclude(ctx, dbsqlc.RequestAgentRequestConcludeParams{ID: row.ID, FromStates: RunMachine.From(ActionConclude)}))
+	concluding, err := s.db.Queries().RequestRunConclude(ctx, dbsqlc.RequestRunConcludeParams{ID: row.ID, FromStates: RunMachine.From(ActionConclude)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Run{}, s.refusalNow(ctx, row.ID, by, ActionConclude, "")
 	}
 	if err != nil {
 		return Run{}, fmt.Errorf("ask agent request to conclude: %w", err)
 	}
-	return out, nil
+	return getRun(ctx, s.db.Queries(), concluding)
 }
 
 func (s *Service) canceledOrRefused(ctx context.Context, row Run, by auth.Principal) (Run, error) {
@@ -673,7 +679,7 @@ func (s *Service) queuePosition(ctx context.Context, row Run) (*int, error) {
 	if State(row.State) != StateQueued {
 		return nil, nil
 	}
-	before, err := s.db.Queries().CountQueuedAgentRequestsBefore(ctx, dbsqlc.CountQueuedAgentRequestsBeforeParams{CreatedAt: row.CreatedAt, ID: row.ID})
+	before, err := s.db.Queries().CountQueuedRunsBefore(ctx, dbsqlc.CountQueuedRunsBeforeParams{CreatedAt: row.CreatedAt, ID: row.ID})
 	if err != nil {
 		return nil, fmt.Errorf("count queued agent requests before: %w", err)
 	}

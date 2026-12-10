@@ -501,7 +501,8 @@ INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_nam
 SELECT $1::uuid, $2::text, $3::text, $4::uuid, $5::text,
   $6::text, $7::text, $8::uuid, $9::text, $10::boolean
 WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $8::uuid AND thread_id = $1::uuid)
-  AND EXISTS (SELECT 1 FROM agent_requests WHERE id = $8::uuid AND thread_replied_at IS NULL)
+  AND EXISTS (SELECT 1 FROM runs WHERE id = $8::uuid)
+  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $8::uuid)
 RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id
 `
 
@@ -921,10 +922,11 @@ func (q *Queries) LockProposalKeyShare(ctx context.Context, id pgtype.UUID) (pgt
 }
 
 const lockSharedRunsInThread = `-- name: LockSharedRunsInThread :many
-SELECT r.id, r.chat_id, r.thread_message_id, f.id AS finding_id FROM agent_requests r
-JOIN thread_messages m ON m.id = r.thread_message_id
+SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.id AS finding_id FROM runs r
+JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
+JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN findings f ON f.agent_request_id = r.id
-WHERE m.thread_id = $1 AND r.chat_id IS NOT NULL
+WHERE m.thread_id = $1
   AND r.requested_by_kind = $2 AND r.requested_by_id = $3
 ORDER BY r.id
 FOR UPDATE OF r
@@ -1003,15 +1005,6 @@ func (q *Queries) LockThreadForWrite(ctx context.Context, id pgtype.UUID) (Threa
 		&i.WorkspaceID,
 	)
 	return i, err
-}
-
-const markRunReplied = `-- name: MarkRunReplied :exec
-UPDATE agent_requests SET thread_replied_at = clock_timestamp() WHERE id = $1 AND thread_replied_at IS NULL
-`
-
-func (q *Queries) MarkRunReplied(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, markRunReplied, id)
-	return err
 }
 
 const markThreadRead = `-- name: MarkThreadRead :exec
@@ -1121,10 +1114,13 @@ func (q *Queries) MentionableServiceAccount(ctx context.Context, id pgtype.UUID)
 }
 
 const runsOfMessages = `-- name: RunsOfMessages :many
-SELECT DISTINCT ON (thread_message_id) thread_message_id, id, status, assigned_kind
-FROM agent_requests
-WHERE thread_message_id = ANY($1::uuid[])
-ORDER BY thread_message_id, created_at DESC, id DESC
+SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
+  (CASE r.state WHEN 'canceling' THEN 'running' WHEN 'canceled' THEN 'failed' ELSE r.state END)::text AS status,
+  (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END)::text AS assigned_kind
+FROM runs r
+LEFT JOIN agents a ON a.id = r.agent_id
+WHERE r.input ? 'thread_message_id' AND r.input ->> 'thread_message_id' = ANY(ARRAY(SELECT unnest($1::uuid[])::text))
+ORDER BY r.input ->> 'thread_message_id', r.created_at DESC, r.id DESC
 `
 
 type RunsOfMessagesRow struct {
@@ -1297,7 +1293,8 @@ func (q *Queries) SetThreadStatus(ctx context.Context, arg SetThreadStatusParams
 }
 
 const shareRunInThread = `-- name: ShareRunInThread :execrows
-UPDATE agent_requests SET thread_message_id = $1, thread_replied_at = NULL, thread_reply_abandoned_at = NULL WHERE id = $2 AND thread_message_id IS NULL
+UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid)
+WHERE id = $2 AND NOT input ? 'thread_message_id'
 `
 
 type ShareRunInThreadParams struct {
@@ -1485,7 +1482,7 @@ func (q *Queries) UserMentionNames(ctx context.Context, ids []pgtype.UUID) ([]Us
 }
 
 const withdrawRunShares = `-- name: WithdrawRunShares :exec
-UPDATE agent_requests SET thread_message_id = NULL, thread_replied_at = NULL, thread_reply_abandoned_at = NULL WHERE id = ANY($1::uuid[])
+UPDATE runs SET input = input - 'thread_message_id' WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) WithdrawRunShares(ctx context.Context, ids []pgtype.UUID) error {

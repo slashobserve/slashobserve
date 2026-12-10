@@ -414,9 +414,9 @@ func TestOnlyTheAuthorOrAnAdminDeletesAndNotDuringARun(t *testing.T) {
 	mine := w.create(t, ed, w.general, "Mine")
 	wantError(t, w.api.do(t, "other", http.MethodDelete, "/api/v1/observations/"+mine.ID, ""), 403, "forbidden_role", "")
 	run := w.run(t, ed, nil, "why")
-	w.db.Exec(t, `UPDATE agent_requests SET observation_id = $2 WHERE id = $1`, run, mine.ID)
+	w.runOn(t, run, mine.ID)
 	wantError(t, w.api.do(t, "ed", http.MethodDelete, "/api/v1/observations/"+mine.ID, ""), 409, "run_in_progress", "")
-	w.db.Exec(t, `UPDATE agent_requests SET state = 'failed', status = 'failed' WHERE id = $1`, run)
+	w.db.Exec(t, `UPDATE runs SET state = 'failed' WHERE id = $1`, run)
 	wantStatus(t, w.api.do(t, "ed", http.MethodDelete, "/api/v1/observations/"+mine.ID, ""), http.StatusNoContent)
 	wantError(t, w.api.do(t, "ed", http.MethodGet, "/api/v1/observations/"+mine.ID, ""), 404, "not_found", "observation not found")
 	if n := w.count(t, `SELECT count(*) FROM activity WHERE target_id = $1 AND type = 'observation.deleted'`, mine.ID); n != 1 {

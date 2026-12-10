@@ -114,12 +114,16 @@ func (w *world) observation(title string, folder pgtype.UUID, block string) pgty
 }
 
 func (w *world) run(field string, subject pgtype.UUID, state string, restricted bool) pgtype.UUID {
-	intent := "ask"
+	intent, kind, dashboard := "ask", "ask", pgtype.UUID{}
 	if field == "dashboard_id" {
-		intent = "apply"
+		intent, kind, dashboard = "apply", "revise", subject
 	}
-	return w.uuid(`INSERT INTO agent_requests (workspace_id, prompt, intent, kind, requested_by_kind, requested_by_id, requested_by_name, state, status, read_restricted, `+field+`)
-VALUES ('00000000-0000-0000-0000-000000000001', 'what happened in the audit log', $1, 'build', 'user', $2, 'Owen', $3::text, $3::text, $4, $5) RETURNING id`, intent, w.owner, state, restricted, subject)
+	id := w.uuid(`INSERT INTO runs (workspace_id, intent, kind, requested_by_kind, requested_by_id, requested_by_name, origin, state, read_restricted, dashboard_id, input)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, 'Owen', 'person', $4::text, $5, $6, '{"prompt": "what happened in the audit log"}') RETURNING id`, intent, kind, w.owner, state, restricted, dashboard)
+	if field == "observation_id" {
+		w.d.Exec(w.t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'block', 'observation', $2, '{}')`, id, subject)
+	}
+	return id
 }
 
 func TestRestrictedReadsTheStoredAudienceBeforeTheFile(t *testing.T) {
@@ -218,7 +222,7 @@ func TestMovingADashboardOutOfAdminsOnlyFoldersNamesWhatKeepsItThere(t *testing.
 		t.Errorf("a dashboard that is gone: %v", err)
 	}
 	w.d.Exec(t, `UPDATE dashboard_versions SET spec = '{"panels":"x"}' WHERE dashboard_id = $1`, busy)
-	w.d.Exec(t, `DELETE FROM agent_requests`)
+	w.d.Exec(t, `DELETE FROM runs`)
 	if err := w.guard.MoveDashboard(admin, w.q, busy, w.general); err == nil || !strings.Contains(err.Error(), "decode dashboard") {
 		t.Errorf("an undecodable spec: %v", err)
 	}
@@ -365,19 +369,19 @@ func TestACopyOfAKeptAnswerGoesOnlyWhereAdminsRead(t *testing.T) {
 		t.Errorf("nothing copied = %v, %v", held, err)
 	}
 
-	row, err := w.q.GetAgentRequestByID(ctx, w.run("dashboard_id", kept, "queued", false))
+	row, err := w.q.GetRun(ctx, w.run("dashboard_id", kept, "queued", false))
 	if err != nil {
 		t.Fatal(err)
 	}
 	inherited, err := InheritRestricted(ctx, w.q, sourceOf(row))
-	if err != nil || !inherited || w.text(`SELECT read_restricted::text FROM agent_requests WHERE id = $1`, row.ID) != "true" {
+	if err != nil || !inherited || w.text(`SELECT read_restricted::text FROM runs WHERE id = $1`, row.ID) != "true" {
 		t.Errorf("a run on a dashboard holding a kept answer = %v, %v", inherited, err)
 	}
 	again, err := InheritRestricted(ctx, w.q, RunSource{ID: row.ID, ReadRestricted: true})
 	if err != nil || !again {
 		t.Errorf("an already restricted run: %v", err)
 	}
-	clean, err := w.q.GetAgentRequestByID(ctx, w.run("observation_id", w.observation("Clean", w.general, ""), "queued", false))
+	clean, err := w.q.GetRun(ctx, w.run("observation_id", w.observation("Clean", w.general, ""), "queued", false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +390,7 @@ func TestACopyOfAKeptAnswerGoesOnlyWhereAdminsRead(t *testing.T) {
 	}
 }
 
-func sourceOf(row dbsqlc.AgentRequest) RunSource {
+func sourceOf(row dbsqlc.RunRow) RunSource {
 	return RunSource{ID: row.ID, DashboardID: row.DashboardID, ObservationID: row.ObservationID, SubjectObservationID: row.SubjectObservationID, ReadRestricted: row.ReadRestricted}
 }
 
