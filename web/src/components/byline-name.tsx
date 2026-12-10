@@ -1,8 +1,10 @@
+import { useState } from "react"
+
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 
 type BylineNameProps = {
@@ -12,15 +14,25 @@ type BylineNameProps = {
 }
 
 export function BylineName({ name, acting, className }: BylineNameProps) {
+  const [open, setOpen] = useState(false)
   if (acting === null) return <span className={className}>{name}</span>
   return (
-    <Tooltip>
-      <TooltipTrigger
+    <Popover
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === "trigger-press") return
+        setOpen(next)
+      }}
+    >
+      <PopoverTrigger
+        openOnHover
+        delay={150}
+        onFocus={() => setOpen(true)}
         render={
-          <span
-            tabIndex={0}
+          <button
+            type="button"
             className={cn(
-              "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "cursor-default rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
               className
             )}
           />
@@ -28,13 +40,16 @@ export function BylineName({ name, acting, className }: BylineNameProps) {
       >
         <span>{name}</span>
         <span className="sr-only">, {acting}</span>
-      </TooltipTrigger>
-      <TooltipContent
+      </PopoverTrigger>
+      <PopoverContent
         side="top"
-        className="rounded-full px-2 py-0.5 text-11 whitespace-nowrap"
+        initialFocus={false}
+        finalFocus={false}
+        aria-hidden="true"
+        className="w-auto gap-0 rounded-full px-2 py-0.5 text-11 whitespace-nowrap"
       >
         {acting}
-      </TooltipContent>
-    </Tooltip>
+      </PopoverContent>
+    </Popover>
   )
 }

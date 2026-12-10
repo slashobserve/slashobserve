@@ -4,28 +4,59 @@ import { describe, expect, it } from "vitest"
 
 import { BylineName } from "./byline-name"
 
+const pill = () =>
+  screen.queryByText("Asked by Priya", {
+    selector: "[role=dialog], [role=dialog] *",
+  })
+
 describe("BylineName", () => {
-  it("shows who an agent acted for in a pill when the name takes focus", async () => {
+  it("names who an agent acted for in one tab stop that opens its pill on focus", async () => {
     const user = userEvent.setup()
-    render(<BylineName name="Observer" acting="Asked by Priya" />)
-    expect(screen.getByText("Observer")).toBeVisible()
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
+    render(
+      <>
+        <BylineName name="Observer" acting="Asked by Priya" />
+        <button type="button">Next</button>
+      </>
+    )
+    const trigger = screen.getByRole("button", {
+      name: /^Observer\s*,\s*Asked by Priya$/,
+    })
+    expect(pill()).toBeNull()
     await user.tab()
-    const trigger = screen.getByText("Observer").parentElement
     expect(trigger).toHaveFocus()
-    expect(trigger).toHaveTextContent("Observer, Asked by Priya")
     expect(
       await screen.findByText("Asked by Priya", {
-        selector: "[data-slot=tooltip-content]",
+        selector: "[role=dialog], [role=dialog] *",
       })
     ).toBeVisible()
+    expect(trigger).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus()
+  })
+
+  it("opens its pill on a tap and keeps it open on a second tap", async () => {
+    const user = userEvent.setup()
+    render(<BylineName name="Observer" acting="Asked by Priya" />)
+    const trigger = screen.getByRole("button", {
+      name: /^Observer\s*,\s*Asked by Priya$/,
+    })
+    await user.click(trigger)
+    expect(
+      await screen.findByText("Asked by Priya", {
+        selector: "[role=dialog], [role=dialog] *",
+      })
+    ).toBeVisible()
+    await user.click(trigger)
+    expect(pill()).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(pill()).toBeNull()
   })
 
   it("is plain text when a person acted themselves", async () => {
     const user = userEvent.setup()
     render(<BylineName name="Priya" acting={null} />)
+    expect(screen.queryByRole("button")).toBeNull()
     await user.tab()
-    expect(screen.getByText("Priya")).not.toHaveFocus()
     expect(document.body).toHaveFocus()
   })
 })
