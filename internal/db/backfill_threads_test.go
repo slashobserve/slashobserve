@@ -57,6 +57,12 @@ func TestEveryTurnThreadAndQueuedTurnBecomesAMessage(t *testing.T) {
     FROM messages m JOIN chat_queued_turns q ON q.client_id::text = m.client_id WHERE m.state = 'queued'`, "queued/And in eu-west?/investigate/e3c85218-b35f-43a4-9e67-ec2baf17d4c4/true"},
 		{"thread reads are reads of the root or the page thread's conversation", `SELECT string_agg(r.thread_id || '=' || p.target_kind, ',' ORDER BY r.thread_id) FROM thread_reads r JOIN thread_id_map mp ON mp.thread_id = r.thread_id
     JOIN person_state p ON p.workspace_id = r.workspace_id AND p.user_id = r.user_id AND p.kind = 'read' AND p.target_id = coalesce(mp.message_id, mp.conversation_id) AND p.read_at = r.read_at`, "633da596-86b7-4b2a-8b84-eefff4cf4a92=message,b8426432-b895-49a1-9d6a-1ea5512f5c14=conversation,e2f57687-b3be-443d-a5b6-a0caea87ca4b=message"},
+		{"every message on an annotation or answer thread sits under a root anchored to that object", `SELECT count(*) FILTER (WHERE root.id IS NULL
+			OR (t.annotation_id IS NOT NULL AND root.refs #>> '{anchor,annotation_id}' IS DISTINCT FROM t.annotation_id::text)
+			OR (t.finding_id IS NOT NULL AND root.refs #>> '{anchor,finding_id}' IS DISTINCT FROM t.finding_id::text)
+			OR EXISTS (SELECT 1 FROM thread_messages tm JOIN messages m ON m.id = tm.id WHERE tm.thread_id = t.id AND m.id <> root.id AND m.thread_id IS DISTINCT FROM root.id)) || '/' || count(*)
+			FROM threads t LEFT JOIN thread_id_map mp ON mp.thread_id = t.id LEFT JOIN messages root ON root.id = mp.message_id
+			WHERE t.annotation_id IS NOT NULL OR t.finding_id IS NOT NULL`, "0/3"},
 	})
 	assertRunningAgainChangesNothing(t, raw, threadBackfillFile, "conversations", "messages", "runs", "person_state", "thread_id_map")
 }

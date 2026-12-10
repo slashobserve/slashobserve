@@ -139,7 +139,7 @@ BEGIN
       CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END,
       COALESCE(mp.message_id, mp.conversation_id), r.read_at, r.read_at, r.read_at
   FROM thread_reads r JOIN thread_id_map mp ON mp.workspace_id = r.workspace_id AND mp.thread_id = r.thread_id
-  ON CONFLICT (workspace_id, user_id, kind, target_id) DO NOTHING;
+  ON CONFLICT DO NOTHING;
 
   INSERT INTO messages (workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, origin, body, refs,
       due_at, start_attempts, starting_until, model, effort, client_id, created_at, edited_at)
