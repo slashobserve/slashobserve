@@ -93,12 +93,13 @@ func TestARunThatProposesOutsideABuildEndsWithItsProposal(t *testing.T) {
 	}
 }
 
-func TestTwoOutputWritersOnOneRunTakeTheirTurnsAndDistinctSeqs(t *testing.T) {
+func TestOutputWritersOnOneRunTakeTheirTurnsAndDistinctSeqs(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada := w.user("Ada", auth.RoleEditor)
 	run := mustUUID(t, w.ask(ada, "Why is checkout slow?"))
 	observation := w.observation(pgtype.UUID{}, ada)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
 	ctx := t.Context()
 
 	held, release, first := make(chan struct{}), make(chan struct{}), make(chan error, 1)
@@ -117,29 +118,39 @@ func TestTwoOutputWritersOnOneRunTakeTheirTurnsAndDistinctSeqs(t *testing.T) {
 	case err := <-first:
 		t.Fatalf("the first writer ended before holding its output: %v", err)
 	}
-	second := make(chan error, 1)
+	waiters := make(chan error, 2)
 	go func() {
-		second <- w.d.Queries().SetRunObservation(ctx, dbsqlc.SetRunObservationParams{ID: run, ObservationID: observation})
+		waiters <- w.d.Queries().SetRunObservation(ctx, dbsqlc.SetRunObservationParams{ID: run, ObservationID: observation})
 	}()
-	eventually(t, "the second writer to wait on the run", func() bool {
+	go func() {
+		_, err := w.d.Queries().InsertPlacementPin(ctx, dbsqlc.InsertPlacementPinParams{
+			RunID: run, EvidenceID: "e1", RefKind: "dashboard", RefID: dash, RefVersion: pgtype.Int4{Int32: 1, Valid: true}, PlacedByID: mustUUID(t, ada.ID),
+		})
+		waiters <- err
+	}()
+	eventually(t, "the block and the pin to wait on the run", func() bool {
 		var waiting int
-		err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%SetRunObservation%'`).Scan(&waiting)
-		return err == nil && waiting > 0
+		err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+			AND (query LIKE '%SetRunObservation%' OR query LIKE '%InsertPlacementPin%')`).Scan(&waiting)
+		return err == nil && waiting == 2
 	})
 	close(release)
 	if err := <-first; err != nil {
 		t.Fatalf("the first writer = %v", err)
 	}
-	if err := <-second; err != nil {
-		t.Fatalf("the second writer = %v", err)
+	for range 2 {
+		if err := <-waiters; err != nil {
+			t.Fatalf("a waiting writer = %v", err)
+		}
 	}
 
 	var outputs string
-	if err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT string_agg(o.seq || ' ' || o.kind, ', ' ORDER BY o.seq) || '; last ' || max(n.last_output_seq)
+	if err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT string_agg(o.seq::text, ',' ORDER BY o.seq) || '; ' || string_agg(o.kind, ',' ORDER BY o.kind)
+		|| '; first ' || min(o.kind) FILTER (WHERE o.seq = 1) || '; last ' || max(n.last_output_seq)
 		FROM run_outputs o JOIN runs n ON n.id = o.run_id WHERE o.run_id = $1`, run).Scan(&outputs); err != nil {
 		t.Fatal(err)
 	}
-	if outputs != "1 draft, 2 block; last 2" {
+	if outputs != "1,2,3; block,draft,placement; first draft; last 3" {
 		t.Errorf("outputs = %s", outputs)
 	}
 	if problems := w.schemaProblems(); problems != "" {
