@@ -74,7 +74,7 @@ func TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued(t *testing.T) {
 	ada := w.user("Ada", auth.RoleEditor)
 	id := w.ask(ada, "Build a checkout dashboard")
 	held := w.claim(builtin).Row
-	w.d.Exec(t, `INSERT INTO agent_request_builds (workspace_id, agent_request_id, spec, summary, panels) VALUES ('00000000-0000-0000-0000-000000000001', $1, '{"title":"x","panels":[]}', 'one panel', 1)`, held.ID)
+	w.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, body) VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1::uuid), 'draft', '{"spec":{"title":"x","panels":[]},"summary":"one panel","panels":1,"saves":1}')`, held.ID)
 	if _, err := w.svc.End(t.Context(), held, Ending{Failure: FailureProviderError, Message: "provider down"}); err != nil {
 		t.Fatal(err)
 	}

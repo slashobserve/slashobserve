@@ -1045,7 +1045,7 @@ SELECT
   (r.thread_message_id IS NOT NULL)::boolean AS in_thread,
   (r.observation_id IS NOT NULL)::boolean AS into_observation,
   (r.dashboard_id IS NOT NULL)::boolean AS on_dashboard,
-  (b.agent_request_id IS NOT NULL)::boolean AS building,
+  (b.run_id IS NOT NULL)::boolean AS building,
   COALESCE((
     SELECT f.admins_only
     FROM thread_messages m
@@ -1065,7 +1065,7 @@ SELECT
   ), false)::boolean AS dashboard_admins_only,
   COALESCE((
     SELECT f.admins_only FROM folders f
-    WHERE f.id = COALESCE(b.folder_id, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.dashboard_id))
+    WHERE f.id = COALESCE((b.body ->> 'folder_id')::uuid, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))
   ), false)::boolean AS build_admins_only,
   (
     SELECT COALESCE(d.folder_id, o.folder_id)
@@ -1079,9 +1079,9 @@ SELECT
   )::uuid AS thread_folder_id,
   (SELECT o.folder_id FROM observations o WHERE o.id = r.observation_id)::uuid AS observation_folder_id,
   (SELECT d.folder_id FROM dashboards d WHERE d.id = r.dashboard_id)::uuid AS dashboard_folder_id,
-  COALESCE(b.folder_id, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.dashboard_id))::uuid AS build_folder_id
+  COALESCE((b.body ->> 'folder_id')::uuid, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))::uuid AS build_folder_id
 FROM run_rows r
-LEFT JOIN agent_request_builds b ON b.agent_request_id = r.id
+LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec'
 WHERE r.id = $1
 `
 
@@ -2669,11 +2669,11 @@ func (q *Queries) SetRunThreadContext(ctx context.Context, arg SetRunThreadConte
 
 const shareRunTargets = `-- name: ShareRunTargets :exec
 WITH targets AS (
-  SELECT r.dashboard_id, r.observation_id, b.folder_id
-  FROM run_rows r LEFT JOIN agent_request_builds b ON b.agent_request_id = r.id WHERE r.id = $1
+  SELECT r.dashboard_id, r.observation_id, (b.body ->> 'folder_id')::uuid
+  FROM run_rows r LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec' WHERE r.id = $1
   UNION ALL
-  SELECT b.dashboard_id, r.subject_observation_id, NULL
-  FROM run_rows r LEFT JOIN agent_request_builds b ON b.agent_request_id = r.id WHERE r.id = $1
+  SELECT b.ref_id, r.subject_observation_id, NULL
+  FROM run_rows r LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec' WHERE r.id = $1
   UNION ALL
   SELECT COALESCE(t.dashboard_id, p.dashboard_id, n.dashboard_id), t.observation_id, NULL
   FROM run_rows r

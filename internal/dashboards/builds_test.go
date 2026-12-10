@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -259,7 +261,7 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	e.finish(none, "failed")
 	empty := e.run(ed, id, 5)
 	e.finish(empty, "failed")
-	e.d.Exec(t, `INSERT INTO agent_request_builds (workspace_id, agent_request_id, dashboard_id, base_version, spec, summary) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 5, '{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}}', 'x')`, empty, id)
+	e.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1::uuid), 'draft', 'dashboard', $2::uuid, 5, '{"spec":{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}},"summary":"x","saves":1}')`, empty, id)
 	if _, _, _, err := e.svc.SaveStoppedBuild(ctx, ed, empty); !errors.Is(err, ErrBuildEmpty) {
 		t.Errorf("keeping an empty build = %v", err)
 	}
@@ -298,5 +300,27 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	}
 	if _, err := e.svc.SaveBuild(e.ctx(e.people["Vic"]), e.people["Vic"], BuildSave{RequestID: e.run(e.people["Vic"], id, 6), ClaimEpoch: 1, DashboardID: id, BaseVersion: 6, Spec: mustJSON(t, v2)}); err == nil {
 		t.Error("a viewer saved a build")
+	}
+}
+
+func TestARunKeepsOneDraftOutputAndASecondOneIsRefused(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	ctx := e.ctx(ed)
+	request := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: request, FolderID: e.general, Spec: []byte(board("Build", "up"))})
+
+	_, err := e.d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
+		AgentRequestID: request, Spec: []byte(board("Other", "up")), Summary: "again", PlannedPanels: 1, Panels: 1, ClaimEpoch: 1,
+	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a second draft for one run = %v, want it refused", err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); n != "1" {
+		t.Errorf("%s draft outputs, want 1", n)
+	}
+	if got := e.scalar(`SELECT body #>> '{spec,title}' || ' ' || (body ->> 'saves') FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); got != "Build 1" {
+		t.Errorf("the draft output holds %q, want the first save", got)
 	}
 }
