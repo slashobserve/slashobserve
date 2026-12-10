@@ -305,7 +305,7 @@ func TestTheServerBootsWithTheBuiltInAgentOffAndServesTheCore(t *testing.T) {
 		}
 	}
 	names := toolNamesOf(t, b, key)
-	for _, module := range []string{"draft_agent", "claim_model_list", "finish_model_list", "list_models"} {
+	for _, module := range []string{"draft_agent", "draft_query", "claim_draft", "finish_draft", "claim_model_list", "finish_model_list", "list_models"} {
 		if slices.Contains(names, module) {
 			t.Errorf("tools/list offers %s with the built-in agent off", module)
 		}

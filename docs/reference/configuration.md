@@ -247,7 +247,7 @@ This variable points the server at a file of model providers.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SLASHOBSERVE_MODEL_PROVIDERS_FILE` | unset | Path to a YAML file of [model providers](../operate/provisioning.md#provision-model-providers) the first workspace keeps in step with its entries. |
+| `SLASHOBSERVE_MODEL_PROVIDERS_FILE` | unset | Path to a YAML file of [model providers](../operate/provisioning.md#provision-model-providers) the first workspace keeps in step with its entries. Refused when `SLASHOBSERVE_BUILTIN_AGENT` is `off`. |
 
 Unset means no model providers from a file.
 An Admin can still add them in the app.

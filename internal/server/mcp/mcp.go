@@ -114,7 +114,7 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		mcpserver.WithRecovery(),
 		mcpserver.WithToolFilter(listablePersonTools(reg.List())),
 		mcpserver.WithToolFilter(withPanelUI(panel)),
-		mcpserver.WithInstructions(tools.ServerInstructions),
+		mcpserver.WithInstructions(reg.ServerInstructions()),
 	}
 	if len(panel) > 0 {
 		serverOptions = append(serverOptions, mcpserver.WithResourceCapabilities(false, false))

@@ -2,6 +2,9 @@ package tools
 
 var moduleTools = map[string]bool{
 	nameDraftAgent:      true,
+	nameDraftQuery:      true,
+	nameClaimDraft:      true,
+	nameFinishDraft:     true,
 	nameClaimModelList:  true,
 	nameFinishModelList: true,
 	nameListModels:      true,
