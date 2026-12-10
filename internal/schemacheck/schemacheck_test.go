@@ -1,7 +1,9 @@
 package schemacheck
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -106,6 +108,54 @@ func TestSkippedRowsAreNotesAndNeverMakeTheReportFail(t *testing.T) {
 	report, err := checker.Check(ctx)
 	if err != nil || !report.OK || len(report.Problems) != 0 || len(report.Notes) != 1 || !strings.HasPrefix(report.Notes[0], "1 chats owned by a service account with no agent") {
 		t.Fatalf("a skipped chat reads %+v, %v", report, err)
+	}
+}
+
+func TestACheckThatCannotReadSaysWhichReadFailed(t *testing.T) {
+	t.Parallel()
+	logger, _ := logtest.New()
+	key := sealed.Key("0123456789abcdef0123456789abcdef")
+	ctx := workspace.With(t.Context(), workspace.Default())
+
+	cancelled := dbtest.New(t)
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := New(cancelled.DB, secretkeys.New(cancelled.DB, key, logger)).Check(stopped); err == nil || !strings.Contains(err.Error(), "list the schema problems") {
+		t.Errorf("a cancelled context gives %v, want the problems read named", err)
+	}
+
+	lost := dbtest.New(t)
+	ring := secretkeys.New(lost.DB, key, logger)
+	if err := ring.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	value, err := ring.Seal(ctx, sealed.DatasourcePurpose("query"), pgtype.UUID{Bytes: id, Valid: true}, []byte("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost.Exec(t, `INSERT INTO datasources (id, workspace_id, uid, kind, type, name, config, secrets, secret_names) VALUES ($1, $2, 'lost', 'query', 'prometheus', 'lost', '{}'::jsonb, $3, ARRAY['password'])`, id, workspace.DefaultID, value)
+	lost.Exec(t, `DROP TABLE workspace_secret_keys CASCADE`)
+	if _, err := New(lost.DB, secretkeys.New(lost.DB, key, logger)).Check(ctx); !errors.Is(err, sealed.ErrKeyLookup) {
+		t.Errorf("an unreadable key table gives %v, want ErrKeyLookup", err)
+	}
+
+	noNotes := dbtest.New(t)
+	noNotes.Exec(t, `DROP FUNCTION schema_notes()`)
+	checker := New(noNotes.DB, secretkeys.New(noNotes.DB, key, logger))
+	if _, err := checker.Check(ctx); err == nil || !strings.Contains(err.Error(), "list the schema notes") {
+		t.Errorf("a missing notes function gives %v, want the notes read named", err)
+	}
+
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(workspace.With(c.Request.Context(), workspace.Default()), auth.Principal{Kind: auth.KindUser, ID: uuid.NewString(), Name: "Ada", Role: auth.RoleAdmin}))
+	})
+	NewHandler(checker, logger).Register(auth.NewRoutes(router.Group("/api/v1")))
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/workspace/schema-check", nil))
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "notes") {
+		t.Errorf("a failed check answers %d %s, want a bare 500", w.Code, w.Body.String())
 	}
 }
 
