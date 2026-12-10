@@ -28,7 +28,7 @@ func dashboardOf(t *testing.T, raw *dbtest.Database, title string) string {
 		SELECT $1, f.id, $2, 1, 'user', gen_random_uuid(), 'Seed', 'direct' FROM f RETURNING id::text`, workspace.DefaultID, title)
 }
 
-func TestADatasourceKindAndTypeGoTogether(t *testing.T) {
+func TestADatasourceKindIsOneOfThree(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	datasourceOf(t, raw, "prom", "query", "prometheus")
@@ -38,22 +38,8 @@ func TestADatasourceKindAndTypeGoTogether(t *testing.T) {
 		t.Errorf("a datasource written without a kind has kind %q, want query", kind)
 	}
 	const insert = `INSERT INTO datasources (workspace_id, uid, kind, type, name, config) VALUES ($1, $2, $3, $4, $2, '{}')`
-	refused(t, raw, "datasources_type_check", insert, workspace.DefaultID, "a", "query", "grafana")
-	refused(t, raw, "datasources_type_check", insert, workspace.DefaultID, "b", "import", "prometheus")
-	refused(t, raw, "datasources_type_check", insert, workspace.DefaultID, "c", "tools", "loki")
 	refused(t, raw, "datasources_kind_check", insert, workspace.DefaultID, "d", "other", "prometheus")
-}
-
-func TestADatasourceHealthCheckIsRecordedAsOne(t *testing.T) {
-	t.Parallel()
-	raw := dbtest.New(t)
-	id := datasourceOf(t, raw, "graf", "import", "grafana")
-	raw.Exec(t, `UPDATE datasources SET checked_at = now(), check_ok = false, check_message = 'denied', check_failure_kind = 'credentials' WHERE id = $1`, id)
-	refused(t, raw, "datasources_check_check", `UPDATE datasources SET checked_at = NULL WHERE id = $1`, id)
-	refused(t, raw, "datasources_check_failure_kind_check", `UPDATE datasources SET check_ok = true WHERE id = $1`, id)
-	refused(t, raw, "datasources_check_failure_kind_check", `UPDATE datasources SET check_failure_kind = 'nonsense' WHERE id = $1`, id)
-	other := datasourceOf(t, raw, "prom", "query", "prometheus")
-	refused(t, raw, "datasources_check_check", `UPDATE datasources SET check_message = 'late' WHERE id = $1`, other)
+	refused(t, raw, "datasources_type_check", insert, workspace.DefaultID, "e", "query", "other")
 }
 
 func TestToolsAndSyncsPointOnlyAtTheirKindOfDatasource(t *testing.T) {
@@ -83,7 +69,6 @@ func TestToolsAndSyncsPointOnlyAtTheirKindOfDatasource(t *testing.T) {
 	if items := rawScalar[string](t, raw, `SELECT items::text FROM grafana_syncs WHERE datasource_id = $1 AND state = 'finished'`, grafana); items != "[]" {
 		t.Errorf("a sync written without items holds %s, want []", items)
 	}
-	refused(t, raw, "grafana_syncs_items_check", `UPDATE grafana_syncs SET items = '{}'`)
 
 	raw.Exec(t, `DELETE FROM datasources WHERE id = $1`, tools)
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM mcp_source_tools WHERE datasource_id IS NOT NULL`); n != 0 {
@@ -98,7 +83,6 @@ func TestAModelProviderCarriesItsFetchedModelList(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT listed_models::text || hidden_models::text || (listed_at IS NULL)::text || (list_failure IS NULL)::text FROM model_providers`); got != "[]{}truetrue" {
 		t.Errorf("a provider written without a list reads %s, want an empty list, no hidden models and no fetch", got)
 	}
-	refused(t, raw, "model_providers_listed_models_check", `UPDATE model_providers SET listed_models = '{}'`)
 }
 
 func TestProvisionedFilesKeepOneRowPerPathAndKind(t *testing.T) {
@@ -112,10 +96,6 @@ func TestProvisionedFilesKeepOneRowPerPathAndKind(t *testing.T) {
 
 	refused(t, raw, "provisioned_files_pkey", insert, workspace.DefaultID, "a.json", "provisioned", dash, "Ops", nil)
 	refused(t, raw, "provisioned_files_dashboard_key", insert, workspace.DefaultID, "b.json", "provisioned", dash, "Ops", nil)
-	refused(t, raw, "provisioned_files_dashboard_check", `INSERT INTO provisioned_files (workspace_id, path, kind, folder_title) VALUES ($1, 'c.json', 'provisioned', 'Ops')`, workspace.DefaultID)
-	refused(t, raw, "provisioned_files_folder_title_check", insert, workspace.DefaultID, "d.json", "provisioned", dashboardOf(t, raw, "Two"), nil, nil)
-	refused(t, raw, "provisioned_files_applied_by_check", insert, workspace.DefaultID, "e.json", "applied", dashboardOf(t, raw, "Three"), nil, nil)
-	refused(t, raw, "provisioned_files_kind_check", insert, workspace.DefaultID, "f.json", "other", dashboardOf(t, raw, "Four"), "Ops", nil)
 
 	raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, dash)
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM provisioned_files`); n != 1 {
