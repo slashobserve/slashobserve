@@ -205,3 +205,41 @@ func TestEveryChatBecomesAPrivateConversationAndEveryRequestARun(t *testing.T) {
 	})
 	assertRunningAgainChangesNothing(t, raw, conversationBackfillFile, "conversations", "runs", "run_events", "person_state", "run_tokens", "dashboard_versions")
 }
+
+const upgradeEdgeCases = `
+INSERT INTO chats (id, owner_kind, owner_id, title, workspace_id, pinned_at, archived_at)
+VALUES ('d0000000-0000-4000-8000-000000000001', 'user', 'e3c85218-b35f-43a4-9e67-ec2baf17d4c4', 'Pinned chat', '00000000-0000-0000-0000-000000000001', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z');
+INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
+    'id', 'd0000000-0000-4000-8000-000000000001', 'chat_id', 'd0000000-0000-4000-8000-000000000001', 'requested_by_kind', 'user',
+    'requested_by_id', 'e3c85218-b35f-43a4-9e67-ec2baf17d4c4', 'retries_id', NULL, 'continues_id', NULL, 'client_id', NULL,
+    'pinned_at', '2026-12-05T00:00:00Z', 'archived_at', '2026-12-06T00:00:00Z'))).*
+FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7';
+INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
+    'id', s.id, 'created_at', s.created_at, 'kind', 'build', 'intent', 'suggest', 'investigation', false, 'dashboard_id', '4ca0a321-6a8b-4123-a889-9b901b979994',
+    'panel_id', 'p1', 'base_version', 1, 'comment_id', NULL, 'result_version', NULL, 'chat_id', NULL, 'retries_id', NULL, 'continues_id', NULL, 'client_id', NULL,
+    'state', 'running', 'status', 'running', 'result_kind', 'none', 'context_from', NULL, 'context_to', NULL, 'draft', NULL, 'suggestion', NULL, 'finished_at', NULL,
+    'pinned_at', NULL, 'archived_at', NULL))).*
+FROM agent_requests r, (VALUES ('d1000000-0000-4000-8000-000000000001', '2026-12-09T10:00:00Z'), ('d1000000-0000-4000-8000-000000000002', '2026-12-09T11:00:00Z')) s(id, created_at)
+WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7';
+INSERT INTO chats (id, owner_kind, owner_id, title, workspace_id)
+VALUES ('d2000000-0000-4000-8000-000000000001', 'service_account', '5a000000-0000-4000-8000-000000000099', 'Gone bot', '00000000-0000-0000-0000-000000000001');
+INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
+    'id', 'd2000000-0000-4000-8000-000000000002', 'chat_id', 'd2000000-0000-4000-8000-000000000001', 'prompt', 'Check the nightly jobs',
+    'retries_id', NULL, 'continues_id', NULL, 'client_id', NULL, 'pinned_at', NULL, 'archived_at', NULL))).*
+FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7'`
+
+func TestTheConversationBackfillSettlesWhatTheNewKeysRefuse(t *testing.T) {
+	t.Parallel()
+	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, upgradeEdgeCases)
+	checkBackfill(t, raw, []backfillCheck{
+		{"the person state key names the target kind", `SELECT indexdef FROM pg_indexes WHERE indexname = 'person_state_target_key'`,
+			"CREATE UNIQUE INDEX person_state_target_key ON public.person_state USING btree (workspace_id, user_id, kind, target_kind, target_id)"},
+		{"a chat and its first run keep their own pin and archive", `SELECT string_agg(target_kind || ':' || kind, ',' ORDER BY target_kind, kind) FROM person_state WHERE target_id = 'd0000000-0000-4000-8000-000000000001'`,
+			"conversation:archive,conversation:pin,run:archive,run:pin"},
+		{"only the newest running change to a dashboard keeps running", `SELECT string_agg(id || ':' || state || ':' || coalesce(failure_code, '') || ':' || (finished_at IS NOT NULL)::text, ',' ORDER BY id) FROM runs WHERE id::text LIKE 'd1000000%'`,
+			"d1000000-0000-4000-8000-000000000001:failed:interrupted_by_upgrade:true,d1000000-0000-4000-8000-000000000002:running::false"},
+		{"a chat of a service account that no longer exists is left out and its run keeps the prompt", `SELECT (SELECT count(*) FROM conversations WHERE id = 'd2000000-0000-4000-8000-000000000001') || '/' || coalesce(conversation_id::text, 'none') || '/' || coalesce(input->>'prompt', '') FROM runs WHERE id = 'd2000000-0000-4000-8000-000000000002'`,
+			"0/none/Check the nightly jobs"},
+	})
+	assertRunningAgainChangesNothing(t, raw, conversationBackfillFile, "conversations", "runs", "run_events", "person_state")
+}
