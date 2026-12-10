@@ -1188,4 +1188,9 @@ func TestTheTimeOfAPositionIsItsRowsAndAPrunedRowHasNone(t *testing.T) {
 	if _, found, err := e.store.CreatedAt(t.Context(), At(1, seq+1000)); err != nil || found {
 		t.Errorf("CreatedAt of a missing row = %v %v, want not found", found, err)
 	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := e.store.CreatedAt(canceled, head); err == nil {
+		t.Error("CreatedAt on a canceled context returned no error")
+	}
 }
