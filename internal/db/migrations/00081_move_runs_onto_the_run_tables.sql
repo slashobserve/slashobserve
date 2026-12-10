@@ -2,11 +2,22 @@
 -- +goose StatementBegin
 DO $$
 BEGIN
+  CREATE TEMP TABLE duplicate_retries ON COMMIT DROP AS
+  SELECT n.id
+  FROM runs n
+  JOIN agent_requests r ON r.workspace_id = n.workspace_id AND r.id = n.id
+  WHERE r.retries_id IS NOT NULL AND n.continues_id IS NULL AND n.rerun_of IS NOT NULL
+    AND (EXISTS (SELECT 1 FROM runs c WHERE c.continues_id = n.rerun_of)
+      OR EXISTS (
+        SELECT 1 FROM runs m JOIN agent_requests mr ON mr.workspace_id = m.workspace_id AND mr.id = m.id
+        WHERE m.id <> n.id AND m.continues_id IS NULL AND m.rerun_of = n.rerun_of AND mr.retries_id IS NOT NULL
+          AND (m.created_at, m.id) < (n.created_at, n.id)));
+
   UPDATE runs n SET input = n.input || jsonb_strip_nulls(jsonb_build_object(
       'comment_id', r.comment_id,
       'thread_message_id', r.thread_message_id,
       'thread_context', r.thread_context,
-      'retry', CASE WHEN r.retries_id IS NOT NULL THEN true END,
+      'retry', CASE WHEN r.retries_id IS NOT NULL AND n.id NOT IN (SELECT id FROM duplicate_retries) THEN true END,
       'prompt', CASE WHEN NOT n.input ? 'prompt' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = n.message_id AND m.body = r.prompt) THEN r.prompt END))
   FROM agent_requests r
   WHERE r.workspace_id = n.workspace_id AND r.id = n.id
@@ -28,7 +39,8 @@ BEGIN
   CROSS JOIN LATERAL (VALUES
       (1, 'state', CASE WHEN r.claimed_by IS NOT NULL AND n.state IN ('running', 'canceling')
           THEN jsonb_build_object('state', 'running', 'claimed_by', r.claimed_by, 'claim_epoch', n.claim_epoch, 'attempt', n.attempt) END, clock_timestamp()),
-      (2, 'note', CASE WHEN r.thread_reply_abandoned_at IS NOT NULL THEN '{"thread_reply": "abandoned"}'::jsonb END, r.thread_reply_abandoned_at)
+      (2, 'note', CASE WHEN r.thread_reply_abandoned_at IS NOT NULL THEN '{"thread_reply": "abandoned"}'::jsonb END, r.thread_reply_abandoned_at),
+      (3, 'note', CASE WHEN n.id IN (SELECT id FROM duplicate_retries) THEN '{"retry": "another_successor_came_first"}'::jsonb END, clock_timestamp())
   ) e(ord, kind, data, at)
   WHERE e.data IS NOT NULL;
 
@@ -44,38 +56,27 @@ $$;
 -- +goose StatementEnd
 
 ALTER TABLE findings DROP CONSTRAINT findings_agent_request_id_fkey,
-    ADD CONSTRAINT findings_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (agent_request_id) NOT VALID;
+    ADD CONSTRAINT findings_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (agent_request_id);
 ALTER TABLE thread_messages DROP CONSTRAINT thread_messages_run_id_fkey,
-    ADD CONSTRAINT thread_messages_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id) NOT VALID;
+    ADD CONSTRAINT thread_messages_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id);
 ALTER TABLE proposals DROP CONSTRAINT proposals_run_id_fkey,
-    ADD CONSTRAINT proposals_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id) NOT VALID;
+    ADD CONSTRAINT proposals_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id);
 ALTER TABLE observations DROP CONSTRAINT observations_run_id_fkey,
-    ADD CONSTRAINT observations_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id) NOT VALID;
+    ADD CONSTRAINT observations_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id);
 ALTER TABLE observation_blocks DROP CONSTRAINT observation_blocks_run_id_fkey,
-    ADD CONSTRAINT observation_blocks_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id) NOT VALID;
+    ADD CONSTRAINT observation_blocks_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id);
 ALTER TABLE observation_rcas DROP CONSTRAINT observation_rcas_run_id_fkey,
-    ADD CONSTRAINT observation_rcas_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id) NOT VALID;
+    ADD CONSTRAINT observation_rcas_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id);
 ALTER TABLE snapshots DROP CONSTRAINT snapshots_run_id_fkey,
-    ADD CONSTRAINT snapshots_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id) NOT VALID;
+    ADD CONSTRAINT snapshots_run_id_fkey FOREIGN KEY (workspace_id, run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (run_id);
 ALTER TABLE dashboards DROP CONSTRAINT dashboards_created_run_id_fkey,
-    ADD CONSTRAINT dashboards_created_run_id_fkey FOREIGN KEY (workspace_id, created_run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (created_run_id) NOT VALID;
+    ADD CONSTRAINT dashboards_created_run_id_fkey FOREIGN KEY (workspace_id, created_run_id) REFERENCES runs (workspace_id, id) ON DELETE SET NULL (created_run_id);
 ALTER TABLE run_sessions DROP CONSTRAINT run_sessions_agent_request_id_fkey,
-    ADD CONSTRAINT run_sessions_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE CASCADE NOT VALID;
+    ADD CONSTRAINT run_sessions_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE CASCADE;
 ALTER TABLE agent_request_builds DROP CONSTRAINT agent_request_builds_agent_request_id_fkey,
-    ADD CONSTRAINT agent_request_builds_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE CASCADE NOT VALID;
+    ADD CONSTRAINT agent_request_builds_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE CASCADE;
 ALTER TABLE evidence_pins DROP CONSTRAINT evidence_pins_agent_request_id_fkey,
-    ADD CONSTRAINT evidence_pins_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE CASCADE NOT VALID;
-ALTER TABLE findings VALIDATE CONSTRAINT findings_agent_request_id_fkey;
-ALTER TABLE thread_messages VALIDATE CONSTRAINT thread_messages_run_id_fkey;
-ALTER TABLE proposals VALIDATE CONSTRAINT proposals_run_id_fkey;
-ALTER TABLE observations VALIDATE CONSTRAINT observations_run_id_fkey;
-ALTER TABLE observation_blocks VALIDATE CONSTRAINT observation_blocks_run_id_fkey;
-ALTER TABLE observation_rcas VALIDATE CONSTRAINT observation_rcas_run_id_fkey;
-ALTER TABLE snapshots VALIDATE CONSTRAINT snapshots_run_id_fkey;
-ALTER TABLE dashboards VALIDATE CONSTRAINT dashboards_created_run_id_fkey;
-ALTER TABLE run_sessions VALIDATE CONSTRAINT run_sessions_agent_request_id_fkey;
-ALTER TABLE agent_request_builds VALIDATE CONSTRAINT agent_request_builds_agent_request_id_fkey;
-ALTER TABLE evidence_pins VALIDATE CONSTRAINT evidence_pins_agent_request_id_fkey;
+    ADD CONSTRAINT evidence_pins_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES runs (workspace_id, id) ON DELETE CASCADE;
 
 ALTER TABLE run_tokens DROP CONSTRAINT run_tokens_agent_request_id_fkey,
     ALTER COLUMN agent_request_id DROP NOT NULL;
@@ -583,17 +584,14 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
         WHERE (NULLIF(current_setting('slashobserve.workspace_id', true), '') IS NULL OR w.id = NULLIF(current_setting('slashobserve.workspace_id', true), '')::uuid)
           AND (SELECT count(*) FROM agents a WHERE a.workspace_id = w.id AND a.builtin AND a.owner_id IS NULL) <> 1
         UNION ALL
-        SELECT u.workspace_id, 'grants and service accounts that requests, mentions, threads or chats use with no agent row'
+        SELECT u.workspace_id, 'grants and service accounts that requests, threads or chats use with no agent row'
         FROM (
             WITH used AS (
                 SELECT workspace_id, 'grant' AS kind, assigned_id AS id FROM agent_requests WHERE assigned_kind = 'grant'
-                UNION SELECT workspace_id, 'grant', agent_grant_id FROM thread_mentions WHERE agent_grant_id IS NOT NULL
                 UNION SELECT workspace_id, 'grant', agent_id FROM threads WHERE agent_kind = 'grant'
                 UNION SELECT workspace_id, 'service_account', assigned_id FROM agent_requests WHERE assigned_kind = 'service_account'
-                UNION SELECT workspace_id, 'service_account', agent_service_account_id FROM thread_mentions WHERE agent_service_account_id IS NOT NULL
                 UNION SELECT workspace_id, 'service_account', agent_id FROM threads WHERE agent_kind = 'service_account'
                 UNION SELECT workspace_id, 'service_account', owner_id FROM chats WHERE owner_kind = 'service_account'
-                UNION SELECT workspace_id, 'service_account', id FROM service_accounts WHERE takes_runs
             )
             SELECT g.workspace_id FROM oauth_grants g
             JOIN used x ON x.kind = 'grant' AND x.workspace_id = g.workspace_id AND x.id = g.id
@@ -1240,6 +1238,7 @@ ALTER INDEX runs_running_dashboard_key RENAME TO runs_running_change_key;
 CREATE UNIQUE INDEX runs_running_dashboard_key ON runs USING btree (workspace_id, dashboard_id)
     WHERE state = ANY (ARRAY['running'::text, 'canceling'::text]) AND kind = ANY (ARRAY['revise'::text, 'build'::text]);
 
+DELETE FROM run_tokens WHERE agent_request_id IS NULL;
 ALTER TABLE run_tokens ALTER COLUMN agent_request_id SET NOT NULL,
     ADD CONSTRAINT run_tokens_agent_request_id_fkey FOREIGN KEY (workspace_id, agent_request_id) REFERENCES agent_requests (workspace_id, id) ON DELETE CASCADE;
 

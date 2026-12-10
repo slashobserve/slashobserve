@@ -445,3 +445,12 @@ func TestStarsHomesInboxMarksAndCursorsMadeAfterTheUpgradeAreNoProblem(t *testin
 		t.Errorf("a star, home, Inbox mark and cursor written only to person_state are problems:\n%s", got)
 	}
 }
+
+func TestAServiceAccountThatTakesRunsButHasNotRunYetIsNoProblem(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	raw.Exec(t, `INSERT INTO service_accounts (workspace_id, name, takes_runs) VALUES ($1, 'runner', true)`, workspace.DefaultID)
+	if got := schemaProblems(t, raw); got != "" {
+		t.Errorf("a service account with no agent row before its first run is a problem:\n%s", got)
+	}
+}
