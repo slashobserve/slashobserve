@@ -162,8 +162,8 @@ SELECT r.id, r.workspace_id, r.dashboard_id,
     archive.archived_at,
     (CASE r.origin
         WHEN 'mention' THEN 'mention'
-        WHEN 'agent' THEN CASE (SELECT fr.trigger_kind FROM agent_trigger_firings fr WHERE fr.run_id = r.id ORDER BY fr.fired_at DESC, fr.id LIMIT 1)
-            WHEN 'webhook' THEN 'webhook' ELSE 'schedule' END
+        WHEN 'agent' THEN COALESCE((SELECT CASE fr.trigger_kind WHEN 'schedule' THEN 'schedule' WHEN 'event' THEN 'event' WHEN 'rule' THEN 'rule' WHEN 'webhook' THEN 'webhook' END
+            FROM agent_trigger_firings fr WHERE fr.run_id = r.id ORDER BY fr.fired_at DESC, fr.id LIMIT 1), 'person')
         ELSE 'person'
     END)::text AS trigger,
     (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END)::text AS assigned_kind,

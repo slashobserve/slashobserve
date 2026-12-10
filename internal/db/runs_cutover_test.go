@@ -28,7 +28,7 @@ func TestTheRunCutoverReadsEveryRequestBackAsItWas(t *testing.T) {
 	allowed := map[string]difference{
 		"chat_id":                {"saved-agent runs left their private chats for the agent's conversation", `r.scope ? 'agent'`},
 		"thread_replied_at":      {"the reply's message keeps its own creation time", `abs(extract(epoch FROM n.thread_replied_at - r.thread_replied_at)) < 0.001`},
-		"trigger":                {"a saved agent's trigger that woke the run now names its kind, where the old engine stored person", `r.trigger = 'person' AND EXISTS (SELECT 1 FROM agent_trigger_firings f WHERE f.run_id = r.id AND n.trigger IN ('schedule', 'webhook'))`},
+		"trigger":                {"a saved agent's trigger that woke the run now names its kind, where the old engine stored person", `r.trigger = 'person' AND EXISTS (SELECT 1 FROM agent_trigger_firings f WHERE f.run_id = r.id AND f.trigger_kind = n.trigger)`},
 		"result_kind":            copies,
 		"committed_kind":         copies,
 		"result_version":         copies,
