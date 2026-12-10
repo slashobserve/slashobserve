@@ -23,6 +23,18 @@ var leftOutOfTheFixture = []string{
 
 const fixtureClock = "slashobserve.fixture_at"
 
+const fixtureSchemaVersion = 54
+
+func upgradedFixture(t *testing.T) *dbtest.Database {
+	t.Helper()
+	d := dbtest.NewAtVersion(t, fixtureSchemaVersion)
+	loadFixture(t, d)
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrate the fixture to the head: %v", err)
+	}
+	return d
+}
+
 func fixturePath() string {
 	_, here, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(here), "..", "..", "db", "dbtest", "conversations_fixture.sql")
