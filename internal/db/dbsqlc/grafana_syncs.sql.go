@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const appendGrafanaSyncItems = `-- name: AppendGrafanaSyncItems :execrows
+WITH fresh AS (
+  SELECT DISTINCT ON (e.item ->> 'uid') e.item, e.position
+  FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS e(item, position)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM grafana_syncs g
+    WHERE g.id = $1 AND g.items @> jsonb_build_array(jsonb_build_object('uid', e.item -> 'uid'))
+  )
+  ORDER BY e.item ->> 'uid', e.position
+)
+UPDATE grafana_syncs s
+SET items = s.items || coalesce((SELECT jsonb_agg(f.item ORDER BY f.position) FROM fresh f), '[]'::jsonb),
+  done = s.done + (SELECT count(*) FROM fresh)::integer,
+  failed = s.failed + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'failed')::integer,
+  skipped = s.skipped + (SELECT count(*) FROM fresh f WHERE f.item ->> 'outcome' = 'skipped')::integer
+WHERE s.id = $1
+`
+
+type AppendGrafanaSyncItemsParams struct {
+	ID    pgtype.UUID
+	Items []byte
+}
+
+func (q *Queries) AppendGrafanaSyncItems(ctx context.Context, arg AppendGrafanaSyncItemsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, appendGrafanaSyncItems, arg.ID, arg.Items)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelGrafanaSync = `-- name: CancelGrafanaSync :one
 UPDATE grafana_syncs
 SET state = $1::text,
@@ -113,27 +144,6 @@ func (q *Queries) ClaimGrafanaSync(ctx context.Context, arg ClaimGrafanaSyncPara
 		&i.DatasourceKind,
 	)
 	return i, err
-}
-
-const countGrafanaSyncItem = `-- name: CountGrafanaSyncItem :execrows
-UPDATE grafana_syncs
-SET done = done + 1,
-  failed = failed + CASE WHEN $1::text = 'failed' THEN 1 ELSE 0 END,
-  skipped = skipped + CASE WHEN $1::text = 'skipped' THEN 1 ELSE 0 END
-WHERE id = $2
-`
-
-type CountGrafanaSyncItemParams struct {
-	Outcome string
-	ID      pgtype.UUID
-}
-
-func (q *Queries) CountGrafanaSyncItem(ctx context.Context, arg CountGrafanaSyncItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, countGrafanaSyncItem, arg.Outcome, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const exhaustGrafanaSyncs = `-- name: ExhaustGrafanaSyncs :many
@@ -275,62 +285,39 @@ func (q *Queries) InsertGrafanaSync(ctx context.Context, arg InsertGrafanaSyncPa
 	return i, err
 }
 
-const insertGrafanaSyncItem = `-- name: InsertGrafanaSyncItem :execrows
-INSERT INTO grafana_sync_items (sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (sync_id, uid) DO NOTHING
-`
-
-type InsertGrafanaSyncItemParams struct {
-	SyncID            pgtype.UUID
-	Uid               string
-	Title             string
-	Outcome           string
-	DashboardID       pgtype.UUID
-	UnverifiedPanels  int32
-	PlaceholderPanels int32
-	Error             pgtype.Text
-}
-
-func (q *Queries) InsertGrafanaSyncItem(ctx context.Context, arg InsertGrafanaSyncItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertGrafanaSyncItem,
-		arg.SyncID,
-		arg.Uid,
-		arg.Title,
-		arg.Outcome,
-		arg.DashboardID,
-		arg.UnverifiedPanels,
-		arg.PlaceholderPanels,
-		arg.Error,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const lastGrafanaSyncs = `-- name: LastGrafanaSyncs :many
-SELECT DISTINCT ON (connection_id) id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id, items, datasource_id, datasource_kind FROM grafana_syncs
+SELECT DISTINCT ON (connection_id) id, connection_id, state, total, done, failed, skipped, error, started_at, finished_at
+FROM grafana_syncs
 WHERE connection_id = ANY($1::uuid[]) AND finished_at IS NOT NULL
 ORDER BY connection_id, finished_at DESC, id DESC
 `
 
-func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.UUID) ([]GrafanaSync, error) {
+type LastGrafanaSyncsRow struct {
+	ID           pgtype.UUID
+	ConnectionID pgtype.UUID
+	State        string
+	Total        int32
+	Done         int32
+	Failed       int32
+	Skipped      int32
+	Error        pgtype.Text
+	StartedAt    pgtype.Timestamptz
+	FinishedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.UUID) ([]LastGrafanaSyncsRow, error) {
 	rows, err := q.db.Query(ctx, lastGrafanaSyncs, connectionIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GrafanaSync
+	var items []LastGrafanaSyncsRow
 	for rows.Next() {
-		var i GrafanaSync
+		var i LastGrafanaSyncsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ConnectionID,
 			&i.State,
-			&i.Request,
-			&i.StartedByKind,
-			&i.StartedByID,
 			&i.Total,
 			&i.Done,
 			&i.Failed,
@@ -338,14 +325,6 @@ func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.U
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,
-			&i.LeaseID,
-			&i.LeasedBy,
-			&i.LeaseUntil,
-			&i.LeaseLosses,
-			&i.WorkspaceID,
-			&i.Items,
-			&i.DatasourceID,
-			&i.DatasourceKind,
 		); err != nil {
 			return nil, err
 		}
@@ -358,7 +337,11 @@ func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.U
 }
 
 const listGrafanaSyncItemUIDs = `-- name: ListGrafanaSyncItemUIDs :many
-SELECT uid FROM grafana_sync_items WHERE sync_id = $1
+SELECT (item ->> 'uid')::text AS uid
+FROM grafana_syncs s
+CROSS JOIN LATERAL jsonb_array_elements(s.items) WITH ORDINALITY AS i(item, position)
+WHERE s.id = $1
+ORDER BY i.position
 `
 
 func (q *Queries) ListGrafanaSyncItemUIDs(ctx context.Context, syncID pgtype.UUID) ([]string, error) {
@@ -381,44 +364,9 @@ func (q *Queries) ListGrafanaSyncItemUIDs(ctx context.Context, syncID pgtype.UUI
 	return items, nil
 }
 
-const listGrafanaSyncItems = `-- name: ListGrafanaSyncItems :many
-SELECT id, sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error, workspace_id FROM grafana_sync_items WHERE sync_id = $1 ORDER BY id
-`
-
-func (q *Queries) ListGrafanaSyncItems(ctx context.Context, syncID pgtype.UUID) ([]GrafanaSyncItem, error) {
-	rows, err := q.db.Query(ctx, listGrafanaSyncItems, syncID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GrafanaSyncItem
-	for rows.Next() {
-		var i GrafanaSyncItem
-		if err := rows.Scan(
-			&i.ID,
-			&i.SyncID,
-			&i.Uid,
-			&i.Title,
-			&i.Outcome,
-			&i.DashboardID,
-			&i.UnverifiedPanels,
-			&i.PlaceholderPanels,
-			&i.Error,
-			&i.WorkspaceID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockHeldGrafanaSync = `-- name: LockHeldGrafanaSync :one
-SELECT id FROM grafana_syncs
-WHERE id = $1 AND lease_id = $2 AND state = ANY($3::text[])
+SELECT id, state FROM grafana_syncs
+WHERE id = $1 AND ((lease_id = $2 AND state = ANY($3::text[])) OR state = 'canceled')
 FOR UPDATE
 `
 
@@ -428,11 +376,16 @@ type LockHeldGrafanaSyncParams struct {
 	FromStates []string
 }
 
-func (q *Queries) LockHeldGrafanaSync(ctx context.Context, arg LockHeldGrafanaSyncParams) (pgtype.UUID, error) {
+type LockHeldGrafanaSyncRow struct {
+	ID    pgtype.UUID
+	State string
+}
+
+func (q *Queries) LockHeldGrafanaSync(ctx context.Context, arg LockHeldGrafanaSyncParams) (LockHeldGrafanaSyncRow, error) {
 	row := q.db.QueryRow(ctx, lockHeldGrafanaSync, arg.ID, arg.LeaseID, arg.FromStates)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i LockHeldGrafanaSyncRow
+	err := row.Scan(&i.ID, &i.State)
+	return i, err
 }
 
 const moveHeldGrafanaSync = `-- name: MoveHeldGrafanaSync :execrows

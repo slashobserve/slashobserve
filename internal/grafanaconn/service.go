@@ -37,6 +37,8 @@ const (
 	syncLeaseTTL    = 60 * time.Second
 	syncRenewEvery  = 10 * time.Second
 	syncResumeEvery = 10 * time.Second
+	syncFlushEvery  = 2 * time.Second
+	syncFlushBatch  = 100
 
 	maxNameRunes   = 100
 	maxURLBytes    = 2048
@@ -92,6 +94,8 @@ type Service struct {
 	leaseTTL    time.Duration
 	renewEvery  time.Duration
 	resumeEvery time.Duration
+	flushEvery  time.Duration
+	flushBatch  int
 }
 
 func New(life context.Context, d Deps) *Service {
@@ -102,6 +106,7 @@ func New(life context.Context, d Deps) *Service {
 		store: store{db: d.DB}, egress: d.Egress, domains: d.Domains, imports: d.Imports, access: d.Access,
 		principals: d.Principals, served: d.Served, instanceID: d.InstanceID, key: sealed.OrUnset(d.SecretKey), logger: d.Logger, life: life,
 		leaseTTL: syncLeaseTTL, renewEvery: syncRenewEvery, resumeEvery: syncResumeEvery,
+		flushEvery: syncFlushEvery, flushBatch: syncFlushBatch,
 	}
 }
 
