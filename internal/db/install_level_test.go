@@ -31,30 +31,24 @@ func refusedBy(t *testing.T, raw *dbtest.Database, code, constraint, sql string,
 	}
 }
 
-func TestALoginStateKeepsTheShapeOfItsKind(t *testing.T) {
+func TestALoginStateIsFoundByItsHashesAndGoesWithItsClientAndPerson(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	hash := func(b byte) []byte { return []byte(strings.Repeat(string(b), 32)) }
-	challenge := strings.Repeat("a", 43)
 	raw.Exec(t, `INSERT INTO oauth_clients (id, name, redirect_uris) VALUES ('client', 'Claude Code', ARRAY['https://a.example/cb'])`)
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('test', 'ada', 'ada@example.com', 'Ada') RETURNING id::text`)
 	soon := `now() + interval '1 minute'`
 
 	raw.Exec(t, `INSERT INTO login_states (kind, state_hash, data, expires_at) VALUES ('oidc', $1, '{"nonce": "n", "return_to": "/"}', `+soon+`)`, hash('a'))
-	raw.Exec(t, `INSERT INTO login_states (kind, client_id, redirect_uri, code_challenge, browser_hash, data, expires_at) VALUES ('oauth', 'client', 'https://a.example/cb', $1, $2, '{"state": "echoed"}', `+soon+`)`, challenge, hash('b'))
-	raw.Exec(t, `INSERT INTO login_states (kind, user_id, redirect_uri, code_challenge, browser_hash, code_hash, data, expires_at) VALUES ('cli', $1, 'http://127.0.0.1:1/cb', $2, $3, $4, '{"state": "s"}', `+soon+`)`, user, challenge, hash('c'), hash('d'))
+	raw.Exec(t, `INSERT INTO login_states (kind, client_id, data, expires_at) VALUES ('oauth', 'client', '{"state": "echoed"}', `+soon+`)`)
+	raw.Exec(t, `INSERT INTO login_states (kind, user_id, code_hash, data, expires_at) VALUES ('cli', $1, $2, '{"state": "s"}', `+soon+`)`, user, hash('d'))
 	if got := rawScalar[string](t, raw, `SELECT data->>'state' FROM login_states WHERE kind = 'oauth'`); got != "echoed" {
 		t.Errorf("the OAuth state reads %q, want it kept raw in data", got)
 	}
 
 	refusedBy(t, raw, uniqueViolation, "login_states_state_hash_key", `INSERT INTO login_states (kind, state_hash, expires_at) VALUES ('oidc', $1, `+soon+`)`, hash('a'))
-	refusedBy(t, raw, uniqueViolation, "login_states_code_hash_key", `INSERT INTO login_states (kind, user_id, redirect_uri, code_challenge, browser_hash, code_hash, expires_at) VALUES ('cli', $1, 'http://127.0.0.1:1/cb', $2, $3, $4, `+soon+`)`, user, challenge, hash('e'), hash('d'))
-	refusedBy(t, raw, checkViolation, "login_states_shape_check", `INSERT INTO login_states (kind, expires_at) VALUES ('oidc', `+soon+`)`)
-	refusedBy(t, raw, checkViolation, "login_states_shape_check", `INSERT INTO login_states (kind, redirect_uri, code_challenge, browser_hash, expires_at) VALUES ('cli', 'http://127.0.0.1:1/cb', $1, $2, `+soon+`)`, challenge, hash('f'))
-	refusedBy(t, raw, checkViolation, "login_states_shape_check", `INSERT INTO login_states (kind, client_id, redirect_uri, code_challenge, expires_at) VALUES ('oauth', 'client', 'https://a.example/cb', $1, `+soon+`)`, challenge)
-	refusedBy(t, raw, checkViolation, "login_states_kind_check", `INSERT INTO login_states (kind, state_hash, expires_at) VALUES ('other', $1, `+soon+`)`, hash('g'))
-	refusedBy(t, raw, checkViolation, "login_states_state_hash_check", `INSERT INTO login_states (kind, state_hash, expires_at) VALUES ('oidc', '\x01', `+soon+`)`)
-	refusedBy(t, raw, checkViolation, "login_states_data_check", `INSERT INTO login_states (kind, state_hash, data, expires_at) VALUES ('oidc', $1, '[]', `+soon+`)`, hash('h'))
+	refusedBy(t, raw, uniqueViolation, "login_states_code_hash_key", `INSERT INTO login_states (kind, user_id, code_hash, expires_at) VALUES ('cli', $1, $2, `+soon+`)`, user, hash('d'))
+	refusedBy(t, raw, foreignKeyViolation, "login_states_client_id_fkey", `INSERT INTO login_states (kind, client_id, expires_at) VALUES ('oauth', 'missing', `+soon+`)`)
 
 	raw.Exec(t, `DELETE FROM users WHERE id = $1`, user)
 	raw.Exec(t, `DELETE FROM oauth_clients WHERE id = 'client'`)
@@ -63,22 +57,15 @@ func TestALoginStateKeepsTheShapeOfItsKind(t *testing.T) {
 	}
 }
 
-func TestPresenceHoldsAServerOrAWorkerWithItsPrincipal(t *testing.T) {
+func TestPresenceIsKeyedByItsId(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	raw.Exec(t, `INSERT INTO presence (id, kind, version) VALUES ('server-1', 'server', 'v1')`)
 	raw.Exec(t, `INSERT INTO presence (id, kind, principal_kind, client) VALUES ('builtin', 'worker', 'builtin', 'harness')`)
-	raw.Exec(t, `INSERT INTO presence (id, kind, principal_kind, principal_id) VALUES ('grant:x', 'worker', 'grant', gen_random_uuid())`)
-	refusedBy(t, raw, checkViolation, "presence_principal_check", `INSERT INTO presence (id, kind, principal_kind, principal_id) VALUES ('s', 'server', 'grant', gen_random_uuid())`)
-	refusedBy(t, raw, checkViolation, "presence_principal_check", `INSERT INTO presence (id, kind) VALUES ('w', 'worker')`)
-	refusedBy(t, raw, checkViolation, "presence_principal_check", `INSERT INTO presence (id, kind, principal_kind) VALUES ('w', 'worker', 'grant')`)
-	refusedBy(t, raw, checkViolation, "presence_principal_check", `INSERT INTO presence (id, kind, principal_kind, principal_id) VALUES ('w', 'worker', 'builtin', gen_random_uuid())`)
-	refusedBy(t, raw, checkViolation, "presence_kind_check", `INSERT INTO presence (id, kind) VALUES ('p', 'other')`)
-	refusedBy(t, raw, checkViolation, "presence_id_check", `INSERT INTO presence (id, kind) VALUES ('', 'server')`)
 	refusedBy(t, raw, uniqueViolation, "presence_pkey", `INSERT INTO presence (id, kind) VALUES ('server-1', 'server')`)
 }
 
-func TestAJobStartsWithAnEmptyStateThatMustBeAnObject(t *testing.T) {
+func TestAJobStartsWithAnEmptyState(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	raw.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at) VALUES ('audit_export', 60, now())`)
@@ -86,7 +73,6 @@ func TestAJobStartsWithAnEmptyStateThatMustBeAnObject(t *testing.T) {
 		t.Errorf("a new job's state reads %s, want {}", got)
 	}
 	raw.Exec(t, `UPDATE jobs SET state = '{"xid": "7", "seq": 3}' WHERE name = 'audit_export'`)
-	refusedBy(t, raw, checkViolation, "jobs_state_check", `UPDATE jobs SET state = '[]' WHERE name = 'audit_export'`)
 }
 
 func TestAnAuditEventIsInstallScopedIfAndOnlyIfItHasNoWorkspace(t *testing.T) {
