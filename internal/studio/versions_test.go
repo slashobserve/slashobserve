@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func (e *env) version(agent Agent) int {
@@ -286,4 +290,86 @@ func TestTheVersionsRouteAnswersWhoCanSeeTheAgent(t *testing.T) {
 	decodeBody(t, e.do("Eve", http.MethodGet, "/saved-agents/"+id+"/versions", ""), http.StatusNotFound)
 	decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+id+"/versions?limit=0", ""), http.StatusBadRequest)
 	decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+id+"/versions?cursor=!!", ""), http.StatusBadRequest)
+}
+
+func (e *env) updateTogether(agent Agent, patches ...Patch) {
+	e.t.Helper()
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make([]error, len(patches))
+	for i, p := range patches {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, errs[i] = e.service.Update(e.t.Context(), e.people["Ed"], e.id(agent), p)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			e.t.Fatalf("concurrent update %d: %v", i, err)
+		}
+	}
+}
+
+func TestConcurrentEditsOfDifferentFieldsAreBothKept(t *testing.T) {
+	e := newEnv(t)
+	for round := range 8 {
+		agent := e.create("Ed", basic("Checkout "+string(rune('a'+round))))
+		instructions, model := "Watch payments instead.", "small"
+		e.updateTogether(agent, Patch{Instructions: &instructions}, Patch{Model: &model})
+
+		got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(agent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Instructions != instructions || got.Model == nil || *got.Model != model || got.Version != 3 {
+			t.Fatalf("round %d: agent %q model %v at version %d, want both edits at version 3", round, got.Instructions, got.Model, got.Version)
+		}
+		listing := e.versions("Ed", agent, httpapi.PageRequest{Limit: 10})
+		if listing.Total != 2 {
+			t.Fatalf("round %d: %d versions, want 2", round, listing.Total)
+		}
+		second, first := listing.Versions[0], listing.Versions[1]
+		if len(first.Changed) != 1 || len(second.Changed) != 1 || first.Changed[0] == second.Changed[0] {
+			t.Fatalf("round %d: versions changed %v then %v, want one different field each", round, first.Changed, second.Changed)
+		}
+		if !reflect.DeepEqual(second.Before, first.After) {
+			t.Fatalf("round %d: version 3 starts from %+v, not from the end of version 2 %+v", round, second.Before, first.After)
+		}
+	}
+}
+
+func TestAnIdenticalConcurrentEditRecordsOneVersion(t *testing.T) {
+	e := newEnv(t)
+	for round := range 8 {
+		agent := e.create("Ed", basic("Checkout "+string(rune('a'+round))))
+		instructions := "Watch payments instead."
+		e.updateTogether(agent, Patch{Instructions: &instructions}, Patch{Instructions: &instructions})
+		if got := e.version(agent); got != 2 {
+			t.Fatalf("round %d: version %d, want 2", round, got)
+		}
+		if listing := e.versions("Ed", agent, httpapi.PageRequest{Limit: 10}); listing.Total != 1 {
+			t.Fatalf("round %d: %d versions, want 1", round, listing.Total)
+		}
+	}
+}
+
+func TestVersionsFollowTheirNumberNotTheClock(t *testing.T) {
+	e := newEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	insert := func(version int, at string) {
+		e.d.Exec(t, `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, target_kind, target_id, target_name, data, server_id, server_version)
+			VALUES ($1, gen_random_uuid(), $2::timestamptz, 'content', 'saved_agent.update', 'success', 'system', 'system', 'job', 'saved_agent', $3, 'Checkout', jsonb_build_object('version', $4::int, 'changed', jsonb_build_array('name')), 'test', 'test')`,
+			workspace.DefaultID, at, agent.ID, version)
+	}
+	now := time.Now().UTC()
+	insert(2, now.Format(time.RFC3339Nano))
+	insert(3, now.Add(-time.Millisecond).Format(time.RFC3339Nano))
+	listing := e.versions("Ed", agent, httpapi.PageRequest{Limit: 10})
+	if len(listing.Versions) != 2 || *listing.Versions[0].Version != 3 || *listing.Versions[1].Version != 2 {
+		t.Errorf("versions %+v, want 3 then 2 although version 3 is stamped earlier", listing.Versions)
+	}
 }

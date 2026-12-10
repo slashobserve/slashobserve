@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -39,7 +41,7 @@ const (
 	descResumeSavedAgent = "Resume a paused saved agent, or one stopped because its owner lost access once the owner can read its scope again. A paused_budget agent runs again when the month turns or its monthly_cap_usd is raised, and a paused_admin agent when an Admin resumes them all, so this is refused for both. Needs the agent's owner or an Admin."
 	descRunSavedAgent    = "Run a saved agent now: starts an investigation as its owner with its instructions, scope, tool list, model and effort, and its finding lands in the agent's observation. Needs the agent's owner or an Admin, and the agent active and under its monthly budget; otherwise it says why and starts nothing. Returns the run's id; read it with get_run. Needs a model set up on the server."
 
-	descListAgentVersions = "List the changes made to a saved agent's definition (instructions, scope, tools, who is told, model, budget, triggers added or removed), newest first. Each has its version number, who made it and when, the fields that changed and the full definition before and after; a change made before versions were kept has no version, before or after. Pausing, resuming and switching a trigger are not versions. Page with next_cursor; total_count is how many there are. Open to anyone who can see the agent."
+	descListAgentVersions = "List the changes made to a saved agent's definition (instructions, scope, tools, who is told, model, budget, triggers added or removed), newest first. Each has its version number, who made it and when, the fields that changed and the full definition before and after; a change made before versions were kept has no version, before or after. Pausing, resuming and switching a trigger are not versions. Page with next_cursor; total_count is how many there are. A version too long for one answer keeps only the changed fields in before and after, and then a clipped instructions with truncated true; the saved-agents versions route of the API has the full text. Open to anyone who can see the agent."
 
 	propAgentID = `"id":{"type":"string","format":"uuid","description":"The saved agent, from list_saved_agents."}`
 
@@ -126,6 +128,18 @@ type listAgentVersionsInput struct {
 	ID     string `json:"id"`
 	Limit  *int   `json:"limit"`
 	Cursor string `json:"cursor"`
+}
+
+type agentVersionOut struct {
+	studio.VersionJSON
+	Before    map[string]any `json:"before"`
+	After     map[string]any `json:"after"`
+	Truncated bool           `json:"truncated,omitempty"`
+}
+
+type agentVersionsOut struct {
+	Versions []agentVersionOut `json:"versions"`
+	httpapi.Page
 }
 
 type savedAgentListOut struct {
@@ -382,12 +396,75 @@ func (r *Registry) listAgentVersions(ctx context.Context, input json.RawMessage)
 		if err != nil {
 			return savedAgentFailure(ctx, err)
 		}
-		out := studio.VersionsJSONOf(listing)
-		kept, cut := fit(out.Versions, listBudget-jsonSize(studio.VersionsJSON{Versions: []studio.VersionJSON{}, Page: out.Page}))
+		body := studio.VersionsJSONOf(listing)
+		out := agentVersionsOut{Versions: make([]agentVersionOut, len(body.Versions)), Page: body.Page}
+		for i, v := range body.Versions {
+			out.Versions[i] = shrinkAgentVersion(v, listBudget-versionEnvelopeBytes)
+		}
+		kept, cut := fit(out.Versions, listBudget-jsonSize(agentVersionsOut{Versions: []agentVersionOut{}, Page: out.Page}))
 		if !cut || len(out.Versions) == 1 {
 			return success("Listed "+plural(len(out.Versions), "version", "versions"), out), nil
 		}
 		limit = max(len(kept), 1)
+	}
+}
+
+const versionEnvelopeBytes = 512
+
+func definitionFields(d *studio.Definition) map[string]any {
+	if d == nil {
+		return nil
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil
+	}
+	var out map[string]any
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out
+}
+
+func shrinkAgentVersion(v studio.VersionJSON, budget int) agentVersionOut {
+	out := agentVersionOut{VersionJSON: v, Before: definitionFields(v.Before), After: definitionFields(v.After)}
+	if jsonSize(out) <= budget {
+		return out
+	}
+	for _, side := range []map[string]any{out.Before, out.After} {
+		for field := range side {
+			if !slices.Contains(v.Changed, field) {
+				delete(side, field)
+			}
+		}
+	}
+	if jsonSize(out) <= budget {
+		return out
+	}
+	out.Truncated = true
+	for keep := longestInstructions(out); keep > 0 && jsonSize(out) > budget; {
+		keep /= 2
+		clipInstructions(out.Before, keep)
+		clipInstructions(out.After, keep)
+	}
+	return out
+}
+
+func longestInstructions(v agentVersionOut) int {
+	longest := 0
+	for _, side := range []map[string]any{v.Before, v.After} {
+		if text, ok := side["instructions"].(string); ok {
+			longest = max(longest, utf8.RuneCountInString(text))
+		}
+	}
+	return longest
+}
+
+func clipInstructions(side map[string]any, runes int) {
+	if text, ok := side["instructions"].(string); ok {
+		if r := []rune(text); len(r) > runes {
+			side["instructions"] = string(r[:runes])
+		}
 	}
 }
 

@@ -102,7 +102,7 @@ GROUP BY a.id;
 SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
 FROM audit_events e
 WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.action = 'saved_agent.update' AND e.outcome = 'success'
-ORDER BY e.occurred_at DESC, e.id DESC
+ORDER BY (e.data->>'version')::int DESC NULLS LAST, e.occurred_at DESC, e.id DESC
 LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 
 -- name: CountSavedAgentVersions :one

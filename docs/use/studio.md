@@ -253,6 +253,8 @@ Pausing, resuming, running and switching a trigger on or off don't change it.
 Each one names who made it and when, which fields changed, and the whole definition before and after, with its triggers.
 Anyone who can see the agent can read them, and anyone else gets 404.
 The list pages by offset and reports `total_count`.
+Versions are listed by their number, newest first.
+Two edits at once to different fields both apply, and each is its own version; the same edit twice at once is one version.
 
 The server reads the list from the `saved_agent.update` events of the [audit trail](../reference/audit-queries.md), so a change goes when the audit retention removes its event.
 A change made before versions were kept still shows, with its changed fields but without a version number, a before, or an after.

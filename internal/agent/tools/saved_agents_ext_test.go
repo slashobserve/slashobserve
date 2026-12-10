@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
@@ -219,4 +220,40 @@ func TestTheVersionsOfASavedAgentAreListedFromMCP(t *testing.T) {
 	wantCode(t, w.call(w.editor, "list_agent_versions", map[string]any{"id": "nope"}), "invalid_request")
 	wantCode(t, w.call(w.editor, "list_agent_versions", map[string]any{"id": id, "limit": 500}), "invalid_request")
 	wantCode(t, w.call(w.editor, "list_agent_versions", map[string]any{"id": id, "cursor": "!!"}), "invalid_request")
+}
+
+func TestAVeryLongVersionIsClippedInsteadOfRefused(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.savedAgent(map[string]any{"name": "Long", "instructions": strings.Repeat("あ", 4000)}).str("id")
+	w.ok(w.editor, "update_saved_agent", map[string]any{"id": id, "instructions": strings.Repeat("い", 4000)})
+	w.ok(w.editor, "update_saved_agent", map[string]any{"id": id, "tools": []any{"query_range"}})
+
+	clipped := w.ok(w.editor, "list_agent_versions", map[string]any{"id": id, "limit": 1})
+	wantIn(t, clipped, `"version":3`)
+	if strings.Contains(clipped.raw, `"instructions"`) || strings.Contains(clipped.raw, `"truncated"`) {
+		t.Errorf("a version that changed only the tools keeps %d bytes of instructions: %.200s", len(clipped.raw), clipped.raw)
+	}
+
+	long := w.ok(w.editor, "list_agent_versions", map[string]any{"id": id, "limit": 1, "cursor": clipped.str("next_cursor")})
+	versions := long.list("versions")
+	if len(versions) != 1 {
+		t.Fatalf("list_agent_versions = %.300s, want the long version, clipped", long.raw)
+	}
+	changed := versions[0].(map[string]any)
+	if changed["truncated"] != true {
+		t.Errorf("the long version is not marked truncated: %.300s", long.raw)
+	}
+	for _, side := range []string{"before", "after"} {
+		text, _ := changed[side].(map[string]any)["instructions"].(string)
+		if text == "" || len([]rune(text)) >= 4000 {
+			t.Errorf("%s instructions hold %d runes, want a clipped, non-empty text", side, len([]rune(text)))
+		}
+		if _, kept := changed[side].(map[string]any)["tools"]; kept {
+			t.Errorf("%s keeps tools, which did not change", side)
+		}
+	}
+	if len(long.raw) > 16<<10 {
+		t.Errorf("the answer is %d bytes", len(long.raw))
+	}
 }

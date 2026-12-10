@@ -260,7 +260,7 @@ const listSavedAgentVersions = `-- name: ListSavedAgentVersions :many
 SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
 FROM audit_events e
 WHERE e.target_kind = 'saved_agent' AND e.target_id = $1::text AND e.action = 'saved_agent.update' AND e.outcome = 'success'
-ORDER BY e.occurred_at DESC, e.id DESC
+ORDER BY (e.data->>'version')::int DESC NULLS LAST, e.occurred_at DESC, e.id DESC
 LIMIT $3::int OFFSET $2::int
 `
 
