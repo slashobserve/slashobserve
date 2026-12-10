@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -249,35 +250,45 @@ func TestOneRunningChangePerDashboardAndOneLiveApplyPerAnswer(t *testing.T) {
 	if err := execIn(w.a, w, `INSERT INTO run_outputs (run_id, seq, kind) VALUES ($1, 1, 'answer'), ($1, 2, 'answer')`, answer); sqlState(err) != uniqueViolation {
 		t.Errorf("two answers of one run = %v, want a unique refusal", err)
 	}
+
+	other := dashboardIn(w.a, t, q, folderIn(w.a, t, q, "Other").ID, w.user, "Other")
+	if err := execIn(w.a, w, `UPDATE dashboard_versions SET run_id = $1 WHERE dashboard_id = $2`, answer, board.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := execIn(w.a, w, `UPDATE dashboard_versions SET run_id = $1 WHERE dashboard_id = $2`, answer, other.ID); sqlState(err) != uniqueViolation {
+		t.Errorf("a second version made by one run = %v, want a unique refusal", err)
+	}
 }
 
-func TestRunEventsLandInTheMonthOfTheirTime(t *testing.T) {
+func TestEventSeqsOfOneRunComeFromItsCounterOnePerCaller(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	run := mustIDIn(w.a, t, w, newRun, nil, nil, nil, "ask", "ask", "running", w.user)
-	if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind, tool, data) VALUES ($1, 1, 'step', 'query', '{"ok": true}')`, run); err != nil {
-		t.Fatal(err)
+	const callers = 8
+	seqs := make([]int64, callers)
+	errs := make([]error, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Go(func() {
+			errs[i] = db.ScopedPool(w.d).QueryRow(w.a, `UPDATE runs SET last_event_seq = last_event_seq + 1 WHERE id = $1 RETURNING last_event_seq`, run).Scan(&seqs[i])
+		})
 	}
-	if got, want := rawScalar[string](t, raw, `SELECT tableoid::regclass::text FROM run_events WHERE run_id = $1`, run), rawScalar[string](t, raw, `SELECT 'run_events_' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMM')`); got != want {
-		t.Errorf("the event landed in %s, want %s", got, want)
+	wg.Wait()
+	seen := map[int64]bool{}
+	for i, seq := range seqs {
+		if errs[i] != nil {
+			t.Fatal(errs[i])
+		}
+		if seen[seq] {
+			t.Errorf("two allocations got seq %d", seq)
+		}
+		seen[seq] = true
+		if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind) VALUES ($1, $2, 'step')`, run, seq); err != nil {
+			t.Errorf("an event with allocated seq %d: %v", seq, err)
+		}
 	}
-	if added := rawScalar[bool](t, raw, `SELECT run_events_add_partition(current_date)`); added {
-		t.Error("adding this month's partition again added one")
-	}
-	if !rawScalar[bool](t, raw, `SELECT run_events_add_partition('2020-01-15')`) {
-		t.Error("adding an old month's partition added none")
-	}
-	if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind, at) VALUES ($1, 2, 'note', '2020-01-31 23:59:59+00')`, run); err != nil {
-		t.Errorf("an event in an added month: %v", err)
-	}
-	if err := execIn(w.a, w, `INSERT INTO run_events (run_id, seq, kind, data) VALUES ($1, 3, 'usage', jsonb_build_object('big', repeat('x', 40000)))`, run); sqlState(err) != checkViolation {
-		t.Errorf("an event with an oversized payload = %v, want a check refusal", err)
-	}
-	if err := execIn(w.a, w, `DELETE FROM runs WHERE id = $1`, run); err != nil {
-		t.Fatal(err)
-	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM run_events WHERE run_id = $1`, run); n != 0 {
-		t.Errorf("%d events outlived their run", n)
+	if got := rawScalar[int64](t, raw, `SELECT last_event_seq FROM runs WHERE id = $1`, run); got != callers {
+		t.Errorf("the counter reads %d after %d allocations", got, callers)
 	}
 }

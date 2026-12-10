@@ -1148,6 +1148,7 @@ type Run struct {
 	ConcludeRequestedAt pgtype.Timestamptz
 	Error               pgtype.Text
 	Usage               []byte
+	LastEventSeq        int64
 	RerunOf             pgtype.UUID
 	CreatedAt           pgtype.Timestamptz
 	FinishedAt          pgtype.Timestamptz
@@ -1156,7 +1157,7 @@ type Run struct {
 type RunEvent struct {
 	WorkspaceID pgtype.UUID
 	RunID       pgtype.UUID
-	Seq         int32
+	Seq         int64
 	Kind        string
 	Tool        pgtype.Text
 	Status      pgtype.Text

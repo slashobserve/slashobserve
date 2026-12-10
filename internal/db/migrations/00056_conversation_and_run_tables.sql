@@ -158,6 +158,7 @@ CREATE TABLE runs (
     conclude_requested_at timestamp with time zone,
     error text,
     usage jsonb,
+    last_event_seq bigint DEFAULT 0 NOT NULL,
     rerun_of uuid,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     finished_at timestamp with time zone,
@@ -177,6 +178,7 @@ CREATE TABLE runs (
     CONSTRAINT runs_push_config_check CHECK (push_config IS NULL OR octet_length(push_config) BETWEEN 1 AND 8192),
     CONSTRAINT runs_attempt_check CHECK (attempt >= 0),
     CONSTRAINT runs_claim_epoch_check CHECK (claim_epoch >= 0),
+    CONSTRAINT runs_last_event_seq_check CHECK (last_event_seq >= 0),
     CONSTRAINT runs_conversation_id_fkey FOREIGN KEY (workspace_id, conversation_id) REFERENCES conversations (workspace_id, id) ON DELETE SET NULL (conversation_id),
     CONSTRAINT runs_message_id_fkey FOREIGN KEY (workspace_id, message_id) REFERENCES messages (workspace_id, id) ON DELETE SET NULL (message_id),
     CONSTRAINT runs_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES agents (workspace_id, id) ON DELETE SET NULL (agent_id),
@@ -189,6 +191,7 @@ CREATE UNIQUE INDEX runs_running_dashboard_key ON runs USING btree (workspace_id
     WHERE state = ANY (ARRAY['running'::text, 'canceling'::text]) AND kind = ANY (ARRAY['revise'::text, 'build'::text]);
 CREATE UNIQUE INDEX runs_applies_run_key ON runs USING btree (applies_run_id)
     WHERE applies_run_id IS NOT NULL AND state = ANY (ARRAY['queued'::text, 'running'::text, 'canceling'::text, 'input_required'::text, 'succeeded'::text]);
+CREATE INDEX runs_applies_run_idx ON runs USING btree (applies_run_id) WHERE applies_run_id IS NOT NULL;
 CREATE UNIQUE INDEX runs_continues_key ON runs USING btree (continues_id) WHERE continues_id IS NOT NULL;
 CREATE INDEX runs_rerun_of_idx ON runs USING btree (rerun_of) WHERE rerun_of IS NOT NULL;
 CREATE INDEX runs_agent_active_idx ON runs USING btree (workspace_id, agent_id) WHERE state = ANY (ARRAY['queued'::text, 'running'::text]);
@@ -207,7 +210,7 @@ ALTER TABLE messages ADD CONSTRAINT messages_run_id_fkey FOREIGN KEY (workspace_
 CREATE TABLE run_events (
     workspace_id uuid DEFAULT current_setting('slashobserve.workspace_id')::uuid NOT NULL REFERENCES workspaces(id),
     run_id uuid NOT NULL,
-    seq integer NOT NULL,
+    seq bigint NOT NULL,
     kind text NOT NULL,
     tool text,
     status text,
