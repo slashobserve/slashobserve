@@ -98,7 +98,7 @@ spec:
             - name: SLASHOBSERVE_METRICS
               value: {{ .Values.metrics.enabled | quote }}
             - name: SLASHOBSERVE_BUILTIN_AGENT
-              value: {{ ternary "on" "off" .Values.builtinAgent | quote }}
+              value: {{ if eq (toString .Values.builtinAgent) "false" }}"off"{{ else }}"on"{{ end }}
             {{- with .Values.llm.provider }}
             - name: SLASHOBSERVE_LLM_PROVIDER
               value: {{ . | quote }}
