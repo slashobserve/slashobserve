@@ -194,7 +194,8 @@ const (
 	envAgentRunMaxModelCalls   = "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS"
 	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
-	envWorkspaces = "SLASHOBSERVE_WORKSPACES"
+	envWorkspaces   = "SLASHOBSERVE_WORKSPACES"
+	envBuiltinAgent = "SLASHOBSERVE_BUILTIN_AGENT"
 
 	envProvisionDir  = "SLASHOBSERVE_PROVISION_DIR"
 	envMetrics       = "SLASHOBSERVE_METRICS"
@@ -210,7 +211,7 @@ var serverEnvNames = []string{
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
-	envProvisionDir, envMetrics, envBackfillCheck, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile, envWorkspaces,
+	envProvisionDir, envMetrics, envBackfillCheck, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile, envWorkspaces, envBuiltinAgent,
 }
 
 type GroupRoleSetting struct {
@@ -301,6 +302,8 @@ type Config struct {
 	BackfillCheckWarns bool
 
 	Workspaces WorkspacesMode
+
+	BuiltinAgent bool
 }
 
 func loadBackfillCheck(lookup func(string) (string, bool), cfg *Config) []error {
@@ -323,6 +326,33 @@ func loadWorkspacesMode(lookup func(string) (string, bool), cfg *Config) []error
 		return []error{fmt.Errorf("%s: must be %s or %s, got %q", envWorkspaces, WorkspacesSingle, WorkspacesMulti, mode)}
 	}
 	return nil
+}
+
+func loadBuiltinAgent(lookup func(string) (string, bool), cfg *Config) []error {
+	switch v := get(lookup, envBuiltinAgent); v {
+	case "", "on":
+		cfg.BuiltinAgent = true
+	case "off":
+		if cfg.ModelProvidersFile != "" {
+			return []error{fmt.Errorf("%s: a model providers file needs %s=on", envModelProvidersFile, envBuiltinAgent)}
+		}
+	default:
+		return []error{fmt.Errorf("%s: must be on or off, got %q", envBuiltinAgent, v)}
+	}
+	return nil
+}
+
+func loadModel(lookup func(string) (string, bool), cfg *Config) []error {
+	if !cfg.BuiltinAgent {
+		return nil
+	}
+	errs := loadLLM(lookup, cfg)
+	logged, err := loadBool(lookup, envLLMLogProviderErrors, false)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.LLM.LogProviderErrors = logged
+	return errs
 }
 
 func Load(lookup func(string) (string, bool)) (Config, error) {
@@ -393,11 +423,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	errs = append(errs, loadLLM(lookup, &cfg)...)
-	cfg.LLM.LogProviderErrors, err = loadBool(lookup, envLLMLogProviderErrors, false)
-	if err != nil {
-		errs = append(errs, err)
-	}
+	errs = append(errs, loadBuiltinAgent(lookup, &cfg)...)
+	errs = append(errs, loadModel(lookup, &cfg)...)
 	errs = append(errs, loadAgent(lookup, &cfg)...)
 	cfg.Agent.InvestigationLoop, err = loadBool(lookup, envAgentInvestigationLoop, true)
 	if err != nil {
