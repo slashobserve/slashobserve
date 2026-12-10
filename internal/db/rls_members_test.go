@@ -52,7 +52,7 @@ func TestInvitesOfTwoWorkspacesStayApart(t *testing.T) {
 		if ctx == w.bID {
 			in = w.b
 		}
-		_, err := q.UpsertInvite(in, dbsqlc.UpsertInviteParams{Email: "new@example.com", Role: role, CreatedByKind: "user", CreatedByID: w.user, CreatedByName: "Ada"})
+		_, err := q.UpsertInvite(in, dbsqlc.UpsertInviteParams{Email: "new@example.com", Role: role, InvitedByKind: "user", InvitedByID: w.user, InvitedByName: "Ada"})
 		return err
 	}
 	if err := invite(w.aID, "viewer"); err != nil {
@@ -62,7 +62,7 @@ func TestInvitesOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Fatalf("the same email is invited to workspace B: %v", err)
 	}
 	for ws, want := range map[string]string{w.aID: "viewer", w.bID: "admin"} {
-		if got := rawScalar[string](t, raw, `SELECT role FROM user_invites WHERE workspace_id = $1`, ws); got != want {
+		if got := rawScalar[string](t, raw, `SELECT role FROM workspace_members WHERE state = 'invited' AND workspace_id = $1`, ws); got != want {
 			t.Errorf("the invite of workspace %s grants %q, want %q", ws, got, want)
 		}
 	}
@@ -72,7 +72,7 @@ func TestInvitesOfTwoWorkspacesStayApart(t *testing.T) {
 	if err := invite(w.aID, "editor"); err != nil {
 		t.Fatal(err)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM user_invites WHERE workspace_id = $1`, w.aID); n != 1 {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM workspace_members WHERE state = 'invited' AND workspace_id = $1`, w.aID); n != 1 {
 		t.Errorf("inviting an email twice left %d invites in workspace A, want 1", n)
 	}
 }

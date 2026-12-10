@@ -140,6 +140,7 @@ type runFacts struct {
 	failure     FailureCode
 	inChat      bool
 	madeCalls   bool
+	system      bool
 }
 
 func (f runFacts) retryable() bool {
@@ -198,7 +199,12 @@ func (f runFacts) rerunnable() bool {
 	return f.inChat && (f.source == SourceObserve || f.source == SourceInvestigate)
 }
 
+var startsAnotherRun = []Action{ActionContinue, ActionResume, ActionRetry, ActionRerun}
+
 func (f runFacts) refuses(a Action) bool {
+	if f.system && slices.Contains(startsAnotherRun, a) {
+		return true
+	}
 	hasBuild := f.buildPanels >= 1 && !f.buildSaved
 	switch a {
 	case ActionCancel:

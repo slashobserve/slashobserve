@@ -20,7 +20,7 @@ SELECT count(*)::int AS runs,
        (count(*) FILTER (WHERE r.started_at IS NOT NULL))::int AS started,
        coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.started_at - r.created_at)) FILTER (WHERE r.started_at IS NOT NULL), 0)::float8 AS median_queue_wait_seconds
 FROM run_rows r
-WHERE r.assigned_kind = $1::text
+WHERE r.assigned_kind = $1::text AND r.run_origin <> 'system'
   AND r.assigned_id IS NOT DISTINCT FROM $2::uuid
   AND ($3::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = $3::uuid))
   AND r.created_at >= now() - interval '7 days'
@@ -166,7 +166,7 @@ FROM run_rows r
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN dashboards cd ON cd.id = r.committed_dashboard_id AND cd.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY($1::uuid[])
-WHERE r.assigned_kind = $2::text
+WHERE r.assigned_kind = $2::text AND r.run_origin <> 'system'
   AND ($3::uuid IS NULL OR r.assigned_id = $3::uuid)
   AND r.intent <> 'suggest'
   AND ($4::uuid IS NULL OR (r.requested_by_kind = 'user' AND r.requested_by_id = $4::uuid))

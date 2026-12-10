@@ -158,10 +158,18 @@ func (q *Queries) GetProposal(ctx context.Context, id pgtype.UUID) (GetProposalR
 }
 
 const insertProposal = `-- name: InsertProposal :one
-INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
-VALUES ($1, $2, $3, $4, $5,
-  $6::text, $7::text, $8::uuid, $9)
-RETURNING id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason, awaits, workspace_id
+WITH made AS (
+  INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
+  VALUES ($1, $2, $3, $4, $5,
+    $6::text, $7::text, $8::uuid, $9)
+  RETURNING id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason, awaits, workspace_id
+), output AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body)
+  SELECT p.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = p.run_id), 'proposal', 'proposal', p.id, '{}'::jsonb
+  FROM made p
+  JOIN runs r ON r.id = p.run_id
+)
+SELECT id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason, awaits, workspace_id FROM made
 `
 
 type InsertProposalParams struct {
@@ -176,7 +184,30 @@ type InsertProposalParams struct {
 	Awaits       string
 }
 
-func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) (Proposal, error) {
+type InsertProposalRow struct {
+	ID           pgtype.UUID
+	DashboardID  pgtype.UUID
+	State        string
+	Title        string
+	Revision     int32
+	AuthorKind   string
+	AuthorID     pgtype.UUID
+	AuthorName   string
+	Origin       pgtype.Text
+	OriginClient pgtype.Text
+	RunID        pgtype.UUID
+	ClosedAt     pgtype.Timestamptz
+	ClosedByKind pgtype.Text
+	ClosedByID   pgtype.UUID
+	ClosedByName pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	CloseReason  pgtype.Text
+	Awaits       string
+	WorkspaceID  pgtype.UUID
+}
+
+func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) (InsertProposalRow, error) {
 	row := q.db.QueryRow(ctx, insertProposal,
 		arg.DashboardID,
 		arg.Title,
@@ -188,7 +219,7 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 		arg.RunID,
 		arg.Awaits,
 	)
-	var i Proposal
+	var i InsertProposalRow
 	err := row.Scan(
 		&i.ID,
 		&i.DashboardID,

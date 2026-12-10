@@ -41,14 +41,14 @@ func (h *Handler) registerInvites(api auth.Routes) {
 	g.DELETE("/:id", auth.RoleAdmin, h.deleteInvite)
 }
 
-func newInviteJSON(signIn string, id pgtype.UUID, email, role, by string, created, updated pgtype.Timestamptz, member bool) inviteJSON {
+func newInviteJSON(signIn string, id pgtype.UUID, email, role, by string, created pgtype.Timestamptz, member bool) inviteJSON {
 	return inviteJSON{
 		ID:        id.String(),
 		Email:     email,
 		Role:      auth.Role(role),
 		InvitedBy: by,
 		CreatedAt: httpapi.FormatTime(created.Time),
-		UpdatedAt: httpapi.FormatTime(updated.Time),
+		UpdatedAt: httpapi.FormatTime(created.Time),
 		SignInURL: signIn,
 		Member:    member,
 	}
@@ -87,7 +87,7 @@ func (h *Handler) listInvites(c *gin.Context) {
 	body := inviteListJSON{Invites: []inviteJSON{}, Page: httpapi.NewPage(next, int(total))}
 	signIn := h.auth.SignInURL(c.Request.Context())
 	for _, r := range rows {
-		body.Invites = append(body.Invites, newInviteJSON(signIn, r.ID, r.Email, r.Role, r.CreatedByName, r.CreatedAt, r.UpdatedAt, r.Member))
+		body.Invites = append(body.Invites, newInviteJSON(signIn, r.ID, r.Email, r.Role, r.InvitedByName, r.CreatedAt, r.Member))
 	}
 	c.JSON(http.StatusOK, body)
 }
@@ -137,7 +137,7 @@ func (h *Handler) createInvite(c *gin.Context) {
 			return err
 		}
 		row, err = q.UpsertInvite(ctx, dbsqlc.UpsertInviteParams{
-			Email: email, Role: string(role), CreatedByKind: string(caller.Kind), CreatedByID: callerID, CreatedByName: caller.Name,
+			Email: email, Role: string(role), InvitedByKind: string(caller.Kind), InvitedByID: callerID, InvitedByName: caller.Name,
 		})
 		if err != nil {
 			return err
@@ -157,7 +157,7 @@ func (h *Handler) createInvite(c *gin.Context) {
 		status = http.StatusCreated
 	}
 	h.logger.InfoContext(ctx, "invite saved", slog.String("actor_id", caller.ID), slog.String("invite_id", row.ID.String()), slog.String("role", row.Role), slog.Bool("created", row.Inserted))
-	c.JSON(status, newInviteJSON(h.auth.SignInURL(ctx), row.ID, row.Email, row.Role, row.CreatedByName, row.CreatedAt, row.UpdatedAt, false))
+	c.JSON(status, newInviteJSON(h.auth.SignInURL(ctx), row.ID, row.Email, row.Role, row.InvitedByName, row.CreatedAt, false))
 }
 
 func (h *Handler) deleteInvite(c *gin.Context) {

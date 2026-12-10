@@ -196,7 +196,7 @@ func TestARunChecksEveryDashboardOnceAndRecordsItsProblems(t *testing.T) {
 	if err := e.svc.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM dashboard_health`); n != 4 {
+	if n := e.count(t, `SELECT count(*) FROM dashboards WHERE health IS NOT NULL`); n != 4 {
 		t.Errorf("health rows = %d", n)
 	}
 	got := e.list(t, "admin", "")

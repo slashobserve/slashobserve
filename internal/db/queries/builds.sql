@@ -113,10 +113,9 @@ WITH saved AS (
   WHERE r.id = @id AND r.state = ANY(@from_states::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
   RETURNING r.id
 ), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT s.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = s.id), 'version', 'dashboard', @dashboard_id::uuid, @result_version::integer,
-    jsonb_build_object('partial', true, 'saved_at', clock_timestamp())
+  UPDATE run_outputs o SET body = o.body || jsonb_build_object('partial', true, 'saved_at', clock_timestamp())
   FROM saved s
+  WHERE o.run_id = s.id AND o.kind = 'version' AND o.ref_id = @dashboard_id::uuid AND o.ref_version = @result_version::integer
 )
 SELECT id FROM saved;
 
@@ -134,23 +133,6 @@ WHERE b.run_id = @from_id::uuid AND b.kind = 'draft' AND b.body ? 'spec'
   AND r.id = b.run_id AND r.state = ANY(@from_states::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false));
 
 -- name: MarkRunCommitted :execrows
-WITH fenced AS (
-  SELECT r.id FROM runs r
-  WHERE r.id = @id AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch
-  FOR NO KEY UPDATE
-), target AS (
-  SELECT f.id,
-    CASE WHEN @kind::text = 'version' THEN 'dashboard' ELSE 'proposal' END AS ref_kind,
-    CASE WHEN @kind::text = 'version' THEN sqlc.narg('dashboard_id')::uuid
-      ELSE (SELECT p.id FROM proposals p WHERE p.run_id = f.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) END AS ref_id,
-    CASE WHEN @kind::text = 'version' THEN sqlc.narg('version')::integer END AS ref_version
-  FROM fenced f
-  WHERE @kind::text IN ('version', 'proposal')
-), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT t.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = t.id), @kind::text, t.ref_kind, t.ref_id, t.ref_version, '{}'::jsonb
-  FROM target t
-  WHERE NOT EXISTS (SELECT 1 FROM run_outputs x WHERE x.run_id = t.id AND x.kind = @kind::text AND x.ref_id IS NOT DISTINCT FROM t.ref_id
-    AND x.ref_version IS NOT DISTINCT FROM t.ref_version)
-)
-SELECT id FROM fenced;
+SELECT r.id FROM runs r
+WHERE r.id = @id AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch
+FOR NO KEY UPDATE;

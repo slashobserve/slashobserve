@@ -357,10 +357,9 @@ WITH saved AS (
   WHERE r.id = $2 AND r.state = ANY($3::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
   RETURNING r.id
 ), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT s.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = s.id), 'version', 'dashboard', $1::uuid, $4::integer,
-    jsonb_build_object('partial', true, 'saved_at', clock_timestamp())
+  UPDATE run_outputs o SET body = o.body || jsonb_build_object('partial', true, 'saved_at', clock_timestamp())
   FROM saved s
+  WHERE o.run_id = s.id AND o.kind = 'version' AND o.ref_id = $1::uuid AND o.ref_version = $4::integer
 )
 SELECT id FROM saved
 `
@@ -385,44 +384,18 @@ func (q *Queries) MarkRunBuildSaved(ctx context.Context, arg MarkRunBuildSavedPa
 }
 
 const markRunCommitted = `-- name: MarkRunCommitted :execrows
-WITH fenced AS (
-  SELECT r.id FROM runs r
-  WHERE r.id = $1 AND r.state IN ('running', 'canceling') AND r.claim_epoch = $2
-  FOR NO KEY UPDATE
-), target AS (
-  SELECT f.id,
-    CASE WHEN $3::text = 'version' THEN 'dashboard' ELSE 'proposal' END AS ref_kind,
-    CASE WHEN $3::text = 'version' THEN $4::uuid
-      ELSE (SELECT p.id FROM proposals p WHERE p.run_id = f.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) END AS ref_id,
-    CASE WHEN $3::text = 'version' THEN $5::integer END AS ref_version
-  FROM fenced f
-  WHERE $3::text IN ('version', 'proposal')
-), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT t.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = t.id), $3::text, t.ref_kind, t.ref_id, t.ref_version, '{}'::jsonb
-  FROM target t
-  WHERE NOT EXISTS (SELECT 1 FROM run_outputs x WHERE x.run_id = t.id AND x.kind = $3::text AND x.ref_id IS NOT DISTINCT FROM t.ref_id
-    AND x.ref_version IS NOT DISTINCT FROM t.ref_version)
-)
-SELECT id FROM fenced
+SELECT r.id FROM runs r
+WHERE r.id = $1 AND r.state IN ('running', 'canceling') AND r.claim_epoch = $2
+FOR NO KEY UPDATE
 `
 
 type MarkRunCommittedParams struct {
-	ID          pgtype.UUID
-	ClaimEpoch  int32
-	Kind        string
-	DashboardID pgtype.UUID
-	Version     pgtype.Int4
+	ID         pgtype.UUID
+	ClaimEpoch int32
 }
 
 func (q *Queries) MarkRunCommitted(ctx context.Context, arg MarkRunCommittedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markRunCommitted,
-		arg.ID,
-		arg.ClaimEpoch,
-		arg.Kind,
-		arg.DashboardID,
-		arg.Version,
-	)
+	result, err := q.db.Exec(ctx, markRunCommitted, arg.ID, arg.ClaimEpoch)
 	if err != nil {
 		return 0, err
 	}

@@ -22,10 +22,9 @@ func TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded(t *testing.T) {
 	held := w.claim(builtin).Row
 	dashboard := w.dashboard("Checkout", pgtype.UUID{})
 	w.d.Exec(t, `UPDATE dashboard_versions SET run_id = $1 WHERE dashboard_id = $2`, held.ID, dashboard)
+	w.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'version', 'dashboard', $2, 1, '{}')`, held.ID, dashboard)
 	mark := func(epoch int32) int64 {
-		n, err := w.d.Queries().MarkRunCommitted(t.Context(), dbsqlc.MarkRunCommittedParams{
-			Kind: "version", Version: pgtype.Int4{Int32: 1, Valid: true}, DashboardID: dashboard, ID: held.ID, ClaimEpoch: epoch,
-		})
+		n, err := w.d.Queries().MarkRunCommitted(t.Context(), dbsqlc.MarkRunCommittedParams{ID: held.ID, ClaimEpoch: epoch})
 		if err != nil {
 			t.Fatal(err)
 		}

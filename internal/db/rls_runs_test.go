@@ -55,7 +55,7 @@ func pgUUID2() pgtype.UUID {
 	return pgtype.UUID{Bytes: uuid.New(), Valid: true}
 }
 
-func proposalIn(ctx context.Context, q *dbsqlc.Queries, dashboard, by, run pgtype.UUID) (dbsqlc.Proposal, error) {
+func proposalIn(ctx context.Context, q *dbsqlc.Queries, dashboard, by, run pgtype.UUID) (dbsqlc.InsertProposalRow, error) {
 	return q.InsertProposal(ctx, dbsqlc.InsertProposalParams{DashboardID: dashboard, Title: "Change", AuthorKind: "user", AuthorID: by, AuthorName: "Ada", RunID: run, Awaits: "requester"})
 }
 
@@ -135,12 +135,19 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d queued turns of workspace B", n)
 	}
 
-	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, runB.ID)
+	proposer, err := runOnDashboardIn(w.b, q, boardB.ID, w.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, proposer.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM proposals WHERE id = $1`, proposalB.ID); got != w.bID {
 		t.Errorf("a proposal made in workspace B landed in %s", got)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_outputs WHERE run_id = $1 AND kind = 'proposal' AND ref_id = $2`, proposer.ID, proposalB.ID); got != w.bID {
+		t.Errorf("the proposal's run output landed in %s", got)
 	}
 	if _, err := proposalIn(w.a, q, boardB.ID, w.user, pgtype.UUID{}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a proposal of workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
@@ -189,10 +196,13 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("a build of workspace A on workspace B's run = %v, want a foreign key refusal", err)
 	}
 
-	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, State: []byte(`{}`)}); err != nil || n != 1 {
+	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch, State: []byte(`{}`)}); err != nil || n != 1 {
 		t.Fatalf("workspace B stores its run's session: %d, %v", n, err)
 	}
-	if n, err := q.StoreRunSession(w.a, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, State: []byte(`{"stray": true}`)}); err != nil || n != 0 {
+	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch - 1, State: []byte(`{"stale": true}`)}); err != nil || n != 0 {
+		t.Errorf("a holder of an older claim epoch stored the session: %d, %v", n, err)
+	}
+	if n, err := q.StoreRunSession(w.a, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch, State: []byte(`{"stray": true}`)}); err != nil || n != 0 {
 		t.Errorf("workspace A stored workspace B's run session: %d, %v", n, err)
 	}
 	if _, err := q.GetRunSession(w.a, dbsqlc.GetRunSessionParams{ID: runB.ID, Attempt: 1}); !errors.Is(err, pgx.ErrNoRows) {
