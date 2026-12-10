@@ -15,6 +15,12 @@ ON CONFLICT DO NOTHING;
 
 -- +goose Down
 DROP TRIGGER workspace_members_personal_folder_on_accept ON workspace_members;
+DELETE FROM user_invites WHERE NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.id = user_invites.id AND m.state = 'invited');
+INSERT INTO user_invites (id, workspace_id, email, role, created_by_kind, created_by_id, created_by_name, created_at, updated_at)
+SELECT id, workspace_id, email, role, invited_by_kind, invited_by_id, coalesce(invited_by_name, ''), created_at, created_at
+FROM workspace_members
+WHERE state = 'invited' AND octet_length(email) BETWEEN 3 AND 254
+ON CONFLICT DO NOTHING;
 DELETE FROM workspace_members WHERE state = 'invited';
 ALTER TABLE workspace_members ALTER COLUMN user_id SET NOT NULL;
 ALTER TABLE workspace_members DROP CONSTRAINT workspace_members_pkey;

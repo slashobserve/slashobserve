@@ -64,3 +64,48 @@ func TestInvitesBecomeInvitedMembersWithTheirIdsAndTheKeyMovesToTheId(t *testing
 		t.Errorf("after the way back: %s, want the member only and user_id required", got)
 	}
 }
+
+func TestInvitesChangedAfterTheMigrationAreSyncedBackOnTheWayDown(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	version := invitesAsMembersVersion(t)
+	if err := db.MigrateTo(t.Context(), d, version-1); err != nil {
+		t.Fatal(err)
+	}
+	ada := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('test', 'ada', 'ada@example.com', 'Ada') RETURNING id::text`)
+	vera := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('test', 'vera', 'vera@example.com', 'Vera') RETURNING id::text`)
+	raw.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`, workspace.DefaultID, ada)
+	mallory := rawScalar[string](t, raw, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
+		VALUES ($1, 'mallory@example.com', 'admin', 'user', $2, 'Ada') RETURNING id::text`, workspace.DefaultID, ada)
+	acceptedID := rawScalar[string](t, raw, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
+		VALUES ($1, 'vera@example.com', 'editor', 'user', $2, 'Ada') RETURNING id::text`, workspace.DefaultID, ada)
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating to the head: %v", err)
+	}
+	raw.Exec(t, `DELETE FROM workspace_members WHERE id = $1 AND state = 'invited'`, mallory)
+	raw.Exec(t, `UPDATE workspace_members SET user_id = $1, state = 'active', role_source = 'manual', manual_role = role WHERE id = $2 AND state = 'invited'`, vera, acceptedID)
+	fresh := rawScalar[string](t, raw, `INSERT INTO workspace_members (workspace_id, state, email, role, invited_by_kind, invited_by_id, invited_by_name)
+		VALUES ($1, 'invited', 'new@example.com', 'viewer', 'user', $2, 'Ada') RETURNING id::text`, workspace.DefaultID, ada)
+
+	if err := db.MigrateDownTo(t.Context(), d, version-1); err != nil {
+		t.Fatalf("migrating down: %v", err)
+	}
+	checkBackfill(t, raw, []backfillCheck{
+		{"a revoked invite is gone", `SELECT count(*)::text FROM user_invites WHERE id = '` + mallory + `'`, "0"},
+		{"an accepted invite is no longer pending", `SELECT count(*)::text FROM user_invites WHERE id = '` + acceptedID + `'`, "0"},
+		{"a new invite survives with its fields", `SELECT email || '|' || role || '|' || created_by_kind || '|' || created_by_id::text || '|' || created_by_name FROM user_invites WHERE id = '` + fresh + `'`,
+			"new@example.com|viewer|user|" + ada + "|Ada"},
+		{"nothing else is pending", `SELECT count(*)::text FROM user_invites`, "1"},
+	})
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating up again: %v", err)
+	}
+	checkBackfill(t, raw, []backfillCheck{
+		{"a revoked invite stays revoked", `SELECT count(*)::text FROM workspace_members WHERE state = 'invited' AND lower(email) = 'mallory@example.com'`, "0"},
+		{"an accepted invite stays accepted", `SELECT count(*)::text FROM workspace_members WHERE state = 'invited' AND lower(email) = 'vera@example.com'`, "0"},
+		{"a new invite is still invited", `SELECT count(*)::text FROM workspace_members WHERE state = 'invited' AND id = '` + fresh + `'`, "1"},
+	})
+}
