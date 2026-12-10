@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"context"
@@ -70,7 +70,7 @@ type DatasourceNames func(ctx context.Context, by auth.Principal) map[string]str
 
 type Author struct{ Kind, ID, Name string }
 
-type Finding struct {
+type Answer struct {
 	ID, AgentRequestID, DashboardID, AnnotationID string
 	ObservationID, FolderID                       string
 	AskOnID, AskOnTitle                           string
@@ -96,7 +96,7 @@ type Finding struct {
 	observationHidden                             bool
 }
 
-func (f Finding) Saved() bool {
+func (f Answer) Saved() bool {
 	return f.ObservationID != ""
 }
 
@@ -185,7 +185,7 @@ func EvidenceSpecWith(title string, from, to time.Time, panels []json.RawMessage
 	return spec.Parse(doc)
 }
 
-func (f Finding) Spec() *spec.Dashboard {
+func (f Answer) Spec() *spec.Dashboard {
 	return &spec.Dashboard{
 		SpecVersion: spec.Version,
 		Title:       f.Title,

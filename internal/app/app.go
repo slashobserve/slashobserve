@@ -28,6 +28,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/assets"
 	"github.com/slashobserve/slashobserve/internal/audit"
 	auditexport "github.com/slashobserve/slashobserve/internal/audit/export"
@@ -50,7 +51,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/events/stream"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/fleet"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/grafanaconn"
@@ -548,7 +548,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	searchService := search.New(database, folderAccess, linkBase)
 	savedSearchesService := savedsearches.New(database, folderAccess, registry, linkBase, logger)
 	observationsService := observations.New(database, folderAccess, proxyHandler, linkBase, logger, observations.WithOutputs(dashboardsService, annotationsService), observations.WithPlacement(dashboardsService.Placement()))
-	findingsService, err := findings.New(database, folderAccess, dashboardsService, observationsService, logger)
+	findingsService, err := answers.New(database, folderAccess, dashboardsService, observationsService, logger)
 	if err != nil {
 		return described("findings_setup_failed", err)
 	}
@@ -840,7 +840,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			revisionsService,
 			module.modelListRoute(revisions.NewObserveHandler(revisionsService, observeOpts)),
 			proxyHandler,
-			findings.NewHandler(findingsService, findingURL, logger),
+			answers.NewHandler(findingsService, findingURL, logger),
 			observations.NewHandler(observationsService, logger, observations.WithPanelChecker(toolRegistry)),
 			observations.NewRCAHandler(observationsService, logger),
 			savedsearches.NewHandler(savedSearchesService, logger, savedsearches.WithSaveGuard(toolRegistry)),
@@ -901,7 +901,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	return serveRecorded(ctx, logger, phases, cfg.HTTPAddr, serverID, handler, broker.Close)
 }
 
-func readableDatasourceNames(registry *datasource.Registry) findings.DatasourceNames {
+func readableDatasourceNames(registry *datasource.Registry) answers.DatasourceNames {
 	return func(ctx context.Context, by auth.Principal) map[string]string {
 		names := map[string]string{}
 		for _, in := range registry.Visible(datasource.WithAccess(ctx, datasource.Access{By: by})) {
@@ -911,8 +911,8 @@ func readableDatasourceNames(registry *datasource.Registry) findings.DatasourceN
 	}
 }
 
-func savedFindingURL(base links.Base) func(context.Context, findings.Finding) string {
-	return func(ctx context.Context, f findings.Finding) string {
+func savedFindingURL(base links.Base) func(context.Context, answers.Answer) string {
+	return func(ctx context.Context, f answers.Answer) string {
 		if !f.Saved() {
 			return ""
 		}
@@ -920,21 +920,21 @@ func savedFindingURL(base links.Base) func(context.Context, findings.Finding) st
 	}
 }
 
-func findingOfRequest(service *findings.Service, findingURL func(ctx context.Context, f findings.Finding) string) func(context.Context, auth.Principal, pgtype.UUID) (json.RawMessage, bool, error) {
+func findingOfRequest(service *answers.Service, findingURL func(ctx context.Context, f answers.Answer) string) func(context.Context, auth.Principal, pgtype.UUID) (json.RawMessage, bool, error) {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (json.RawMessage, bool, error) {
 		f, found, err := service.ForRequest(ctx, by, requestID)
 		if err != nil || !found {
 			return nil, found, err
 		}
-		raw, err := json.Marshal(findings.JSONOf(f, findingURL(ctx, f)))
+		raw, err := json.Marshal(answers.JSONOf(f, findingURL(ctx, f)))
 		return raw, err == nil, err
 	}
 }
 
 type threadAnswers struct {
-	findings *findings.Service
+	findings *answers.Service
 	runs     *revisions.Service
-	url      func(ctx context.Context, f findings.Finding) string
+	url      func(ctx context.Context, f answers.Answer) string
 }
 
 func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgtype.UUID) (threads.Answer, bool, error) {
@@ -956,8 +956,8 @@ func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgt
 	return answer, true, nil
 }
 
-func answerOf(run pgtype.UUID, f findings.Finding, by auth.Principal, url string) (threads.Answer, error) {
-	raw, err := json.Marshal(findings.JSONOf(f, url))
+func answerOf(run pgtype.UUID, f answers.Answer, by auth.Principal, url string) (threads.Answer, error) {
+	raw, err := json.Marshal(answers.JSONOf(f, url))
 	if err != nil {
 		return threads.Answer{}, err
 	}
@@ -974,7 +974,7 @@ func answerOf(run pgtype.UUID, f findings.Finding, by auth.Principal, url string
 	}, nil
 }
 
-func saveAnswerOf(service *findings.Service) revisions.AnswerSaver {
+func saveAnswerOf(service *answers.Service) revisions.AnswerSaver {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (revisions.SavedAnswer, error) {
 		f, outcome, err := service.SaveAsObservation(ctx, by, requestID)
 		if err != nil {
@@ -986,9 +986,9 @@ func saveAnswerOf(service *findings.Service) revisions.AnswerSaver {
 
 func saveAnswerError(err error) error {
 	switch {
-	case errors.Is(err, findings.ErrNotFound):
+	case errors.Is(err, answers.ErrNotFound):
 		return revisions.ErrNoAnswer
-	case errors.Is(err, findings.ErrRequesterOnly):
+	case errors.Is(err, answers.ErrRequesterOnly):
 		return revisions.ErrNotRequester
 	}
 	return err
@@ -1004,20 +1004,20 @@ func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
 	}
 }
 
-func previewShareOf(service *threads.Service, answers *findings.Service) revisions.SharePreviewer {
+func previewShareOf(service *threads.Service, source *answers.Service) revisions.SharePreviewer {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
 		preview, err := service.PreviewShare(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
 		if err != nil {
 			return nil, shareAnswerError(err)
 		}
-		f, err := answers.Get(ctx, by, preview.FindingID)
-		if errors.Is(err, findings.ErrNotFound) {
+		f, err := source.Get(ctx, by, preview.FindingID)
+		if errors.Is(err, answers.ErrNotFound) {
 			return nil, revisions.ErrNoAnswerToShare
 		}
 		if err != nil {
 			return nil, err
 		}
-		parts := findings.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
+		parts := answers.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
 		for _, panel := range f.Evidence {
 			raw, err := json.Marshal(panel)
 			if err != nil {
@@ -1028,14 +1028,14 @@ func previewShareOf(service *threads.Service, answers *findings.Service) revisio
 			}
 		}
 		if r := preview.Restricted; r != nil {
-			parts.Restricted = &findings.ShareRestriction{RunRead: r.RunRead, Datasources: r.Datasources, Evidence: r.Evidence, Refused: r.Refused, ReadersWithoutAccess: r.ReadersWithoutAccess}
+			parts.Restricted = &answers.ShareRestriction{RunRead: r.RunRead, Datasources: r.Datasources, Evidence: r.Evidence, Refused: r.Refused, ReadersWithoutAccess: r.ReadersWithoutAccess}
 		}
-		return json.Marshal(findings.SharePreviewJSONOf(f, parts))
+		return json.Marshal(answers.SharePreviewJSONOf(f, parts))
 	}
 }
 
-func shareTargetJSON(p threads.SharePreview) findings.ShareTargetJSON {
-	out := findings.ShareTargetJSON{Kind: string(p.Target.Kind), ID: p.Target.ID.String(), NewThread: !p.ThreadID.Valid, OnThePage: p.OnThePage}
+func shareTargetJSON(p threads.SharePreview) answers.ShareTargetJSON {
+	out := answers.ShareTargetJSON{Kind: string(p.Target.Kind), ID: p.Target.ID.String(), NewThread: !p.ThreadID.Valid, OnThePage: p.OnThePage}
 	if p.ThreadID.Valid {
 		id := p.ThreadID.String()
 		out.ThreadID = &id
