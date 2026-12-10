@@ -12,7 +12,7 @@ import (
 )
 
 const countMCPSources = `-- name: CountMCPSources :one
-SELECT count(*) FROM mcp_sources
+SELECT count(*) FROM datasources WHERE kind = 'tools'
 `
 
 func (q *Queries) CountMCPSources(ctx context.Context) (int64, error) {
@@ -23,7 +23,7 @@ func (q *Queries) CountMCPSources(ctx context.Context) (int64, error) {
 }
 
 const deleteMCPSource = `-- name: DeleteMCPSource :execrows
-DELETE FROM mcp_sources WHERE uid = $1
+DELETE FROM datasources WHERE uid = $1 AND kind = 'tools'
 `
 
 func (q *Queries) DeleteMCPSource(ctx context.Context, uid string) (int64, error) {
@@ -35,68 +35,70 @@ func (q *Queries) DeleteMCPSource(ctx context.Context, uid string) (int64, error
 }
 
 const deleteMCPSourceTool = `-- name: DeleteMCPSourceTool :exec
-DELETE FROM mcp_source_tools WHERE source_id = $1 AND name = $2
+DELETE FROM mcp_source_tools WHERE datasource_id = $1 AND name = $2
 `
 
 type DeleteMCPSourceToolParams struct {
-	SourceID pgtype.UUID
-	Name     string
+	DatasourceID pgtype.UUID
+	Name         string
 }
 
 func (q *Queries) DeleteMCPSourceTool(ctx context.Context, arg DeleteMCPSourceToolParams) error {
-	_, err := q.db.Exec(ctx, deleteMCPSourceTool, arg.SourceID, arg.Name)
+	_, err := q.db.Exec(ctx, deleteMCPSourceTool, arg.DatasourceID, arg.Name)
 	return err
 }
 
 const deleteMCPSourceTools = `-- name: DeleteMCPSourceTools :exec
-DELETE FROM mcp_source_tools WHERE source_id = $1
+DELETE FROM mcp_source_tools WHERE datasource_id = $1
 `
 
-func (q *Queries) DeleteMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMCPSourceTools, sourceID)
+func (q *Queries) DeleteMCPSourceTools(ctx context.Context, datasourceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMCPSourceTools, datasourceID)
 	return err
 }
 
 const getMCPSource = `-- name: GetMCPSource :one
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources WHERE uid = $1
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1 AND kind = 'tools'
 `
 
-func (q *Queries) GetMCPSource(ctx context.Context, uid string) (McpSource, error) {
+func (q *Queries) GetMCPSource(ctx context.Context, uid string) (Datasource, error) {
 	row := q.db.QueryRow(ctx, getMCPSource, uid)
-	var i McpSource
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
 		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Description,
-		&i.Url,
-		&i.Audience,
-		&i.SecretHeader,
-		&i.Secret,
-		&i.Provisioned,
-		&i.CheckedAt,
-		&i.Failure,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.AllowPrivate,
-		&i.Discoveries,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
 
 const getMCPSourceTool = `-- name: GetMCPSourceTool :one
-SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id, datasource_id, datasource_kind FROM mcp_source_tools WHERE source_id = $1 AND name = $2 FOR UPDATE
+SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id, datasource_id, datasource_kind FROM mcp_source_tools WHERE datasource_id = $1 AND name = $2 FOR UPDATE
 `
 
 type GetMCPSourceToolParams struct {
-	SourceID pgtype.UUID
-	Name     string
+	DatasourceID pgtype.UUID
+	Name         string
 }
 
 func (q *Queries) GetMCPSourceTool(ctx context.Context, arg GetMCPSourceToolParams) (McpSourceTool, error) {
-	row := q.db.QueryRow(ctx, getMCPSourceTool, arg.SourceID, arg.Name)
+	row := q.db.QueryRow(ctx, getMCPSourceTool, arg.DatasourceID, arg.Name)
 	var i McpSourceTool
 	err := row.Scan(
 		&i.SourceID,
@@ -122,9 +124,13 @@ func (q *Queries) GetMCPSourceTool(ctx context.Context, arg GetMCPSourceToolPara
 }
 
 const insertMCPSource = `-- name: InsertMCPSource :one
-INSERT INTO mcp_sources (id, uid, name, description, url, audience, secret_header, secret, provisioned, allow_private, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id
+INSERT INTO datasources (id, uid, kind, type, name, description, config, secrets, secret_names, audience, provisioned, created_by)
+VALUES (
+  $1, $2, 'tools', 'mcp', $3, $4,
+  jsonb_strip_nulls(jsonb_build_object('url', $5::text, 'secret_header', $6::text, 'allow_private', $7::boolean, 'discoveries', 0)),
+  $8, CASE WHEN $8::bytea IS NULL THEN '{}'::text[] ELSE ARRAY[$6::text] END,
+  $9, $10, $11)
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type InsertMCPSourceParams struct {
@@ -133,59 +139,61 @@ type InsertMCPSourceParams struct {
 	Name         string
 	Description  pgtype.Text
 	Url          string
-	Audience     string
 	SecretHeader pgtype.Text
-	Secret       []byte
-	Provisioned  bool
 	AllowPrivate bool
+	Secret       []byte
+	Audience     string
+	Provisioned  bool
 	CreatedBy    pgtype.UUID
 }
 
-func (q *Queries) InsertMCPSource(ctx context.Context, arg InsertMCPSourceParams) (McpSource, error) {
+func (q *Queries) InsertMCPSource(ctx context.Context, arg InsertMCPSourceParams) (Datasource, error) {
 	row := q.db.QueryRow(ctx, insertMCPSource,
 		arg.ID,
 		arg.Uid,
 		arg.Name,
 		arg.Description,
 		arg.Url,
-		arg.Audience,
 		arg.SecretHeader,
-		arg.Secret,
-		arg.Provisioned,
 		arg.AllowPrivate,
+		arg.Secret,
+		arg.Audience,
+		arg.Provisioned,
 		arg.CreatedBy,
 	)
-	var i McpSource
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
 		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Description,
-		&i.Url,
-		&i.Audience,
-		&i.SecretHeader,
-		&i.Secret,
-		&i.Provisioned,
-		&i.CheckedAt,
-		&i.Failure,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.AllowPrivate,
-		&i.Discoveries,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
 
 const listMCPSourceToolCounts = `-- name: ListMCPSourceToolCounts :many
-SELECT source_id, state, count(*) AS n FROM mcp_source_tools GROUP BY source_id, state
+SELECT datasource_id, state, count(*) AS n FROM mcp_source_tools GROUP BY datasource_id, state
 `
 
 type ListMCPSourceToolCountsRow struct {
-	SourceID pgtype.UUID
-	State    string
-	N        int64
+	DatasourceID pgtype.UUID
+	State        string
+	N            int64
 }
 
 func (q *Queries) ListMCPSourceToolCounts(ctx context.Context) ([]ListMCPSourceToolCountsRow, error) {
@@ -197,7 +205,7 @@ func (q *Queries) ListMCPSourceToolCounts(ctx context.Context) ([]ListMCPSourceT
 	var items []ListMCPSourceToolCountsRow
 	for rows.Next() {
 		var i ListMCPSourceToolCountsRow
-		if err := rows.Scan(&i.SourceID, &i.State, &i.N); err != nil {
+		if err := rows.Scan(&i.DatasourceID, &i.State, &i.N); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -209,11 +217,11 @@ func (q *Queries) ListMCPSourceToolCounts(ctx context.Context) ([]ListMCPSourceT
 }
 
 const listMCPSourceTools = `-- name: ListMCPSourceTools :many
-SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id, datasource_id, datasource_kind FROM mcp_source_tools WHERE source_id = $1 ORDER BY name COLLATE "C"
+SELECT source_id, name, state, refusal, description, input_schema, hash, seen_description, seen_input_schema, seen_hash, approved_by, approved_at, updated_at, read_only, seen_read_only, workspace_id, datasource_id, datasource_kind FROM mcp_source_tools WHERE datasource_id = $1 ORDER BY name COLLATE "C"
 `
 
-func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) ([]McpSourceTool, error) {
-	rows, err := q.db.Query(ctx, listMCPSourceTools, sourceID)
+func (q *Queries) ListMCPSourceTools(ctx context.Context, datasourceID pgtype.UUID) ([]McpSourceTool, error) {
+	rows, err := q.db.Query(ctx, listMCPSourceTools, datasourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +260,7 @@ func (q *Queries) ListMCPSourceTools(ctx context.Context, sourceID pgtype.UUID) 
 }
 
 const listMCPSources = `-- name: ListMCPSources :many
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources ORDER BY uid LIMIT $2::int OFFSET $1::int
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE kind = 'tools' ORDER BY uid LIMIT $2::int OFFSET $1::int
 `
 
 type ListMCPSourcesParams struct {
@@ -260,33 +268,35 @@ type ListMCPSourcesParams struct {
 	Lim       pgtype.Int4
 }
 
-func (q *Queries) ListMCPSources(ctx context.Context, arg ListMCPSourcesParams) ([]McpSource, error) {
+func (q *Queries) ListMCPSources(ctx context.Context, arg ListMCPSourcesParams) ([]Datasource, error) {
 	rows, err := q.db.Query(ctx, listMCPSources, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []McpSource
+	var items []Datasource
 	for rows.Next() {
-		var i McpSource
+		var i Datasource
 		if err := rows.Scan(
 			&i.ID,
 			&i.Uid,
+			&i.Type,
 			&i.Name,
-			&i.Description,
-			&i.Url,
-			&i.Audience,
-			&i.SecretHeader,
-			&i.Secret,
-			&i.Provisioned,
-			&i.CheckedAt,
-			&i.Failure,
+			&i.Config,
+			&i.Secrets,
+			&i.SecretNames,
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.AllowPrivate,
-			&i.Discoveries,
+			&i.Audience,
 			&i.WorkspaceID,
+			&i.Kind,
+			&i.Description,
+			&i.Provisioned,
+			&i.CheckedAt,
+			&i.CheckOk,
+			&i.CheckMessage,
+			&i.CheckFailureKind,
 		); err != nil {
 			return nil, err
 		}
@@ -299,30 +309,32 @@ func (q *Queries) ListMCPSources(ctx context.Context, arg ListMCPSourcesParams) 
 }
 
 const lockMCPSource = `-- name: LockMCPSource :one
-SELECT id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id FROM mcp_sources WHERE uid = $1 FOR UPDATE
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1 AND kind = 'tools' FOR UPDATE
 `
 
-func (q *Queries) LockMCPSource(ctx context.Context, uid string) (McpSource, error) {
+func (q *Queries) LockMCPSource(ctx context.Context, uid string) (Datasource, error) {
 	row := q.db.QueryRow(ctx, lockMCPSource, uid)
-	var i McpSource
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
 		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Description,
-		&i.Url,
-		&i.Audience,
-		&i.SecretHeader,
-		&i.Secret,
-		&i.Provisioned,
-		&i.CheckedAt,
-		&i.Failure,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.AllowPrivate,
-		&i.Discoveries,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
@@ -346,8 +358,10 @@ func (q *Queries) LockMCPSourceUID(ctx context.Context, uid string) error {
 }
 
 const markMCPSourceChecked = `-- name: MarkMCPSourceChecked :exec
-UPDATE mcp_sources SET checked_at = clock_timestamp(), failure = $1, discoveries = discoveries + 1
-WHERE id = $2
+UPDATE datasources
+SET checked_at = clock_timestamp(), check_ok = $1::text IS NULL, check_message = $1::text,
+    config = jsonb_set(config, '{discoveries}', to_jsonb(coalesce((config->>'discoveries')::int, 0) + 1))
+WHERE id = $2 AND kind = 'tools'
 `
 
 type MarkMCPSourceCheckedParams struct {
@@ -361,8 +375,9 @@ func (q *Queries) MarkMCPSourceChecked(ctx context.Context, arg MarkMCPSourceChe
 }
 
 const noteMCPSourceReachability = `-- name: NoteMCPSourceReachability :exec
-UPDATE mcp_sources SET checked_at = clock_timestamp(), failure = $1
-WHERE id = $2 AND checked_at IS NOT NULL AND failure IS DISTINCT FROM $1
+UPDATE datasources
+SET checked_at = clock_timestamp(), check_ok = $1::text IS NULL, check_message = $1::text
+WHERE id = $2 AND kind = 'tools' AND checked_at IS NOT NULL AND check_message IS DISTINCT FROM $1::text
 `
 
 type NoteMCPSourceReachabilityParams struct {
@@ -376,9 +391,9 @@ func (q *Queries) NoteMCPSourceReachability(ctx context.Context, arg NoteMCPSour
 }
 
 const putMCPSourceTool = `-- name: PutMCPSourceTool :exec
-INSERT INTO mcp_source_tools (source_id, name, state, refusal, description, input_schema, read_only, hash, seen_description, seen_input_schema, seen_read_only, seen_hash, approved_by, approved_at)
+INSERT INTO mcp_source_tools (datasource_id, name, state, refusal, description, input_schema, read_only, hash, seen_description, seen_input_schema, seen_read_only, seen_hash, approved_by, approved_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-ON CONFLICT (source_id, name) DO UPDATE SET
+ON CONFLICT (datasource_id, name) DO UPDATE SET
   state = EXCLUDED.state, refusal = EXCLUDED.refusal, description = EXCLUDED.description, input_schema = EXCLUDED.input_schema,
   read_only = EXCLUDED.read_only, hash = EXCLUDED.hash, seen_description = EXCLUDED.seen_description, seen_input_schema = EXCLUDED.seen_input_schema,
   seen_read_only = EXCLUDED.seen_read_only, seen_hash = EXCLUDED.seen_hash, approved_by = EXCLUDED.approved_by, approved_at = EXCLUDED.approved_at,
@@ -386,7 +401,7 @@ ON CONFLICT (source_id, name) DO UPDATE SET
 `
 
 type PutMCPSourceToolParams struct {
-	SourceID        pgtype.UUID
+	DatasourceID    pgtype.UUID
 	Name            string
 	State           string
 	Refusal         pgtype.Text
@@ -404,7 +419,7 @@ type PutMCPSourceToolParams struct {
 
 func (q *Queries) PutMCPSourceTool(ctx context.Context, arg PutMCPSourceToolParams) error {
 	_, err := q.db.Exec(ctx, putMCPSourceTool,
-		arg.SourceID,
+		arg.DatasourceID,
 		arg.Name,
 		arg.State,
 		arg.Refusal,
@@ -423,61 +438,66 @@ func (q *Queries) PutMCPSourceTool(ctx context.Context, arg PutMCPSourceToolPara
 }
 
 const updateMCPSource = `-- name: UpdateMCPSource :one
-UPDATE mcp_sources
-SET name = $1, description = $2, url = $3, audience = $4, secret_header = $5, secret = $6,
-    provisioned = $7, allow_private = $8,
+UPDATE datasources
+SET name = $1, description = $2, audience = $3, secrets = $4,
+    secret_names = CASE WHEN $4::bytea IS NULL THEN '{}'::text[] ELSE ARRAY[$5::text] END,
+    config = jsonb_strip_nulls(jsonb_build_object('url', $6::text, 'secret_header', $5::text, 'allow_private', $7::boolean, 'discoveries', coalesce((config->>'discoveries')::int, 0))),
+    provisioned = $8,
     checked_at = CASE WHEN $9::boolean THEN NULL ELSE checked_at END,
-    failure = CASE WHEN $9::boolean THEN NULL ELSE failure END,
+    check_ok = CASE WHEN $9::boolean THEN NULL ELSE check_ok END,
+    check_message = CASE WHEN $9::boolean THEN NULL ELSE check_message END,
     updated_at = clock_timestamp()
-WHERE uid = $10
-RETURNING id, uid, name, description, url, audience, secret_header, secret, provisioned, checked_at, failure, created_by, created_at, updated_at, allow_private, discoveries, workspace_id
+WHERE uid = $10 AND kind = 'tools'
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type UpdateMCPSourceParams struct {
 	Name         string
 	Description  pgtype.Text
-	Url          string
 	Audience     string
-	SecretHeader pgtype.Text
 	Secret       []byte
-	Provisioned  bool
+	SecretHeader pgtype.Text
+	Url          string
 	AllowPrivate bool
+	Provisioned  bool
 	ResetCheck   bool
 	Uid          string
 }
 
-func (q *Queries) UpdateMCPSource(ctx context.Context, arg UpdateMCPSourceParams) (McpSource, error) {
+func (q *Queries) UpdateMCPSource(ctx context.Context, arg UpdateMCPSourceParams) (Datasource, error) {
 	row := q.db.QueryRow(ctx, updateMCPSource,
 		arg.Name,
 		arg.Description,
-		arg.Url,
 		arg.Audience,
-		arg.SecretHeader,
 		arg.Secret,
-		arg.Provisioned,
+		arg.SecretHeader,
+		arg.Url,
 		arg.AllowPrivate,
+		arg.Provisioned,
 		arg.ResetCheck,
 		arg.Uid,
 	)
-	var i McpSource
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
 		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Description,
-		&i.Url,
-		&i.Audience,
-		&i.SecretHeader,
-		&i.Secret,
-		&i.Provisioned,
-		&i.CheckedAt,
-		&i.Failure,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.AllowPrivate,
-		&i.Discoveries,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }

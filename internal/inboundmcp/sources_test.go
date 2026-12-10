@@ -32,7 +32,7 @@ func TestAdminsRegisterChangeAndRemoveSourcesThroughTheAPI(t *testing.T) {
 		t.Errorf("the source's host was not allowed: %v", allowed)
 	}
 	var id, stored []byte
-	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT decode(replace(id::text, '-', ''), 'hex'), secret FROM mcp_sources WHERE uid = 'tools'`).Scan(&id, &stored); err != nil {
+	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT decode(replace(id::text, '-', ''), 'hex'), secrets FROM datasources WHERE kind = 'tools' AND uid = 'tools'`).Scan(&id, &stored); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(stored), apiKey) {
@@ -144,7 +144,7 @@ func TestASourceDefinitionIsCheckedFieldByField(t *testing.T) {
 	if rec := e.api("Root", http.MethodPost, "", `{"uid":`); rec.Code != http.StatusBadRequest {
 		t.Errorf("broken JSON = %d", rec.Code)
 	}
-	if n := e.scalar(`SELECT count(*)::text FROM mcp_sources`); n != "0" {
+	if n := e.scalar(`SELECT count(*)::text FROM datasources WHERE kind = 'tools'`); n != "0" {
 		t.Errorf("refused definitions were stored: %s", n)
 	}
 }
@@ -154,7 +154,7 @@ func TestSourceLimitsAndConfigurationAnswerTheirOwnCodes(t *testing.T) {
 	t.Run("the 51st source", func(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
-		e.d.Exec(t, `INSERT INTO mcp_sources (uid, name, url, workspace_id) SELECT 's' || i, 's' || i, 'https://tools.example/' || i, '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 50) i`)
+		e.d.Exec(t, `INSERT INTO datasources (uid, kind, type, name, config, workspace_id) SELECT 's' || i, 'tools', 'mcp', 's' || i, jsonb_build_object('url', 'https://tools.example/' || i), '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 50) i`)
 		wantBody(t, e.api("Root", http.MethodPost, "", `{"uid":"one","url":"`+toolsURL+`"}`), http.StatusUnprocessableEntity, `{"error":"at most 50 MCP sources can be added","code":"too_many_mcp_sources"}`)
 	})
 	t.Run("a secret without a server key", func(t *testing.T) {
