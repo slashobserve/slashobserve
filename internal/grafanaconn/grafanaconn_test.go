@@ -820,7 +820,7 @@ func TestAnImportRunsOneAtATimeAndAnAdminCanCancelIt(t *testing.T) {
 	e.svc.Wait()
 	e.logs.Find(t, "grafana sync canceled")
 	e.logs.Find(t, "grafana sync lease lost")
-	if after := e.do(e.svc, http.MethodGet, "/"+id+"/imports/"+syncID, ""); after.body["state"] != "canceled" || after.body["done"] != 0.0 {
+	if after := e.do(e.svc, http.MethodGet, "/"+id+"/imports/"+syncID, ""); after.body["state"] != "canceled" || float64(len(after.body["results"].([]any))) != after.body["done"] {
 		t.Errorf("after cancel = %s", after.raw)
 	}
 	if events := e.d.AuditEvents(t, "grafana_import.cancel"); len(events) != 1 || events[0].TargetID != syncID || events[0].Data["connection_id"] != id {
@@ -1237,7 +1237,7 @@ func TestConcurrentItemRecordsOfOneImportLoseNoWrite(t *testing.T) {
 		}
 		for range 2 {
 			wg.Go(func() {
-				if holds, err := e.svc.flush(t.Context(), h, []SyncResult{res}); !holds || err != nil {
+				if holds, err := e.svc.flush(t.Context(), h, []SyncResult{res}); holds != syncHeld || err != nil {
 					t.Errorf("record %s = %v, %v", res.UID, holds, err)
 				}
 			})
@@ -1273,8 +1273,8 @@ func TestARecordAfterTheLeaseMovedIsRefused(t *testing.T) {
 	}
 	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE id = $1`, begun.ID)
 	holds, err := e.svc.flush(t.Context(), held{ws: serverWorkspace, row: row}, []SyncResult{{UID: "late", Title: "Late", Outcome: OutcomeImported}})
-	if holds || err != nil {
-		t.Errorf("a record under a lost lease = %v, %v, want not held", holds, err)
+	if holds != syncLost || err != nil {
+		t.Errorf("a record under a lost lease = %v, %v, want lost", holds, err)
 	}
 	if got := e.one(`SELECT done || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, begun.ID); got != "0 0" {
 		t.Errorf("done and items after a refused record = %q", got)
@@ -1321,7 +1321,7 @@ func TestABatchKeepsTheFirstOfARepeatedUIDAndSkipsWhatIsRecorded(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	h, conn, syncID := e.runningSync(t)
-	if holds, err := e.svc.flush(t.Context(), h, []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeImported}, {UID: "b", Title: "B", Outcome: OutcomeSkipped}}); !holds || err != nil {
+	if holds, err := e.svc.flush(t.Context(), h, []SyncResult{{UID: "a", Title: "A", Outcome: OutcomeImported}, {UID: "b", Title: "B", Outcome: OutcomeSkipped}}); holds != syncHeld || err != nil {
 		t.Fatalf("first batch = %v, %v", holds, err)
 	}
 	batch := []SyncResult{
@@ -1330,7 +1330,7 @@ func TestABatchKeepsTheFirstOfARepeatedUIDAndSkipsWhatIsRecorded(t *testing.T) {
 		{UID: "d", Title: "D", Outcome: OutcomeUpdated},
 		{UID: "c", Title: "C second", Outcome: OutcomeImported},
 	}
-	if holds, err := e.svc.flush(t.Context(), h, batch); !holds || err != nil {
+	if holds, err := e.svc.flush(t.Context(), h, batch); holds != syncHeld || err != nil {
 		t.Fatalf("second batch = %v, %v", holds, err)
 	}
 	status, err := e.svc.SyncStatus(t.Context(), uuidOf(t, conn), syncID)
@@ -1345,7 +1345,7 @@ func TestABatchKeepsTheFirstOfARepeatedUIDAndSkipsWhatIsRecorded(t *testing.T) {
 	if !slices.Equal(got, want) || status.Done != 4 || status.Failed != 1 || status.Skipped != 1 {
 		t.Errorf("results %q and counts %d/%d/%d, want %q and 4/1/1", got, status.Done, status.Failed, status.Skipped, want)
 	}
-	if holds, err := e.svc.flush(t.Context(), h, nil); !holds || err != nil {
+	if holds, err := e.svc.flush(t.Context(), h, nil); holds != syncHeld || err != nil {
 		t.Errorf("an empty batch = %v, %v", holds, err)
 	}
 }
@@ -1414,4 +1414,88 @@ func TestAnImportThatLosesItsLeaseDropsWhatItBuffered(t *testing.T) {
 	if !errors.Is(context.Cause(ctx), errLeaseLost) {
 		t.Errorf("cause = %v, want the lost lease", context.Cause(ctx))
 	}
+}
+
+type cancelledImport struct {
+	e        *env
+	h        held
+	conn     string
+	syncID   string
+	incoming chan fetched
+	finished chan struct{}
+	ctx      context.Context
+	cancel   context.CancelCauseFunc
+}
+
+func startImportToCancel(t *testing.T, flushEvery time.Duration) *cancelledImport {
+	t.Helper()
+	e := newEnv(t)
+	h, conn, syncID := e.runningSync(t)
+	e.svc.flushBatch = 1000
+	e.svc.flushEvery = flushEvery
+	c := &cancelledImport{e: e, h: h, conn: conn, syncID: syncID, incoming: make(chan fetched), finished: make(chan struct{})}
+	var stop context.CancelCauseFunc
+	c.ctx, stop = context.WithCancelCause(t.Context())
+	c.cancel = stop
+	t.Cleanup(func() { stop(nil) })
+	go func() {
+		defer close(c.finished)
+		e.svc.importAll(c.ctx, h, syncPlan{}, c.incoming, stop)
+	}()
+	return c
+}
+
+func (c *cancelledImport) send(uids ...string) {
+	for _, uid := range uids {
+		c.incoming <- fetched{hit: apiHit{UID: uid, Title: uid}, err: errors.New("fetch failed")}
+	}
+}
+
+func (c *cancelledImport) userCancels(t *testing.T) {
+	t.Helper()
+	if _, err := c.e.svc.CancelSync(t.Context(), c.e.admin, uuidOf(t, c.conn), c.syncID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *cancelledImport) wantRecorded(t *testing.T, n int) {
+	t.Helper()
+	want := fmt.Sprintf("canceled %d %d %d", n, n, n)
+	if got := c.e.one(`SELECT state || ' ' || done || ' ' || failed || ' ' || jsonb_array_length(items) FROM grafana_syncs WHERE id = $1`, c.syncID); got != want {
+		t.Errorf("state, done, failed and items = %q, want %q", got, want)
+	}
+	if !errors.Is(context.Cause(c.ctx), errLeaseLost) {
+		t.Errorf("cause = %v, want the import to stop as a lost lease", context.Cause(c.ctx))
+	}
+}
+
+func TestACancelKeepsWhatWasImportedBeforeTheWorkerSawIt(t *testing.T) {
+	t.Parallel()
+	for name, stop := range map[string]func(*cancelledImport){
+		"the stream ends":       func(c *cancelledImport) { close(c.incoming) },
+		"the heartbeat sees it": func(c *cancelledImport) { c.cancel(errLeaseLost) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := startImportToCancel(t, time.Hour)
+			c.send("a", "b", "c")
+			c.userCancels(t)
+			stop(c)
+			<-c.finished
+			c.wantRecorded(t, 3)
+		})
+	}
+}
+
+func TestAWorkerThatSeesACancelOnItsTimerFlushesAndStops(t *testing.T) {
+	t.Parallel()
+	c := startImportToCancel(t, 20*time.Millisecond)
+	c.send("a", "b", "c")
+	c.userCancels(t)
+	select {
+	case <-c.finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the worker kept going after a cancel")
+	}
+	c.wantRecorded(t, 3)
 }

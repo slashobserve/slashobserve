@@ -41,8 +41,8 @@ UPDATE grafana_syncs SET total = @total::integer
 WHERE id = @id AND lease_id = @lease_id AND state = ANY(@from_states::text[]);
 
 -- name: LockHeldGrafanaSync :one
-SELECT id FROM grafana_syncs
-WHERE id = @id AND lease_id = @lease_id AND state = ANY(@from_states::text[])
+SELECT id, state FROM grafana_syncs
+WHERE id = @id AND ((lease_id = @lease_id AND state = ANY(@from_states::text[])) OR state = 'canceled')
 FOR UPDATE;
 
 -- name: AppendGrafanaSyncItems :execrows

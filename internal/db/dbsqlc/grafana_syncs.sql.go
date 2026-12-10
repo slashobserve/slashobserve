@@ -365,8 +365,8 @@ func (q *Queries) ListGrafanaSyncItemUIDs(ctx context.Context, syncID pgtype.UUI
 }
 
 const lockHeldGrafanaSync = `-- name: LockHeldGrafanaSync :one
-SELECT id FROM grafana_syncs
-WHERE id = $1 AND lease_id = $2 AND state = ANY($3::text[])
+SELECT id, state FROM grafana_syncs
+WHERE id = $1 AND ((lease_id = $2 AND state = ANY($3::text[])) OR state = 'canceled')
 FOR UPDATE
 `
 
@@ -376,11 +376,16 @@ type LockHeldGrafanaSyncParams struct {
 	FromStates []string
 }
 
-func (q *Queries) LockHeldGrafanaSync(ctx context.Context, arg LockHeldGrafanaSyncParams) (pgtype.UUID, error) {
+type LockHeldGrafanaSyncRow struct {
+	ID    pgtype.UUID
+	State string
+}
+
+func (q *Queries) LockHeldGrafanaSync(ctx context.Context, arg LockHeldGrafanaSyncParams) (LockHeldGrafanaSyncRow, error) {
 	row := q.db.QueryRow(ctx, lockHeldGrafanaSync, arg.ID, arg.LeaseID, arg.FromStates)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i LockHeldGrafanaSyncRow
+	err := row.Scan(&i.ID, &i.State)
+	return i, err
 }
 
 const moveHeldGrafanaSync = `-- name: MoveHeldGrafanaSync :execrows
