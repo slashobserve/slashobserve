@@ -56,7 +56,7 @@ func TestAChatAnswerAboutADashboardIsSharedIntoANewThreadThereOnce(t *testing.T)
 
 	preview, err := w.svc.PreviewShare(ctxAs(t, ed), ed, threads.ShareInput{RunID: run})
 	if err != nil || preview.Target.Kind != threads.KindDashboard || preview.Target.ID != board || preview.OnThePage || preview.ThreadID.Valid ||
-		preview.Question != "Why did checkout fail?" || preview.FindingID.String() != f.RowID || preview.Restricted != nil {
+		preview.Question != "Why did checkout fail?" || preview.FindingID.String() != f.ID || preview.Restricted != nil {
 		t.Fatalf("preview = %+v %v", preview, err)
 	}
 
