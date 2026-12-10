@@ -2,11 +2,13 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -29,7 +31,7 @@ func dashboardIn(ctx context.Context, t *testing.T, q *dbsqlc.Queries, folder, b
 
 func importOf(ctx context.Context, q *dbsqlc.Queries, dashboard, by pgtype.UUID, uid string) error {
 	_, err := q.InsertImport(ctx, dbsqlc.InsertImportParams{
-		DashboardID: dashboard, Version: 1, Source: "grafana", ImporterVersion: 1, Original: []byte("{}"),
+		DashboardID: dashboard, Version: 1, Source: "grafana", ImporterVersion: 1,
 		Mapping: []byte("{}"), Summary: []byte("{}"), Datasources: []byte("[]"), Report: []byte("{}"),
 		Title: "Imported", CreatedByKind: "user", CreatedByID: by, CreatedByName: "Ada", GrafanaUid: uid,
 	})
@@ -78,11 +80,14 @@ func TestDashboardsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.InsertAnnotation(w.a, dbsqlc.InsertAnnotationParams{DashboardID: cpuB.ID, TimeFrom: now, Text: "stray", Tags: []string{}}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("an annotation from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
 	}
-	if err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a star from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
+	if found, err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil || found {
+		t.Errorf("a star from workspace A on workspace B's dashboard = %v, %v, want none found", found, err)
 	}
-	if err := importOf(w.a, q, cpuB.ID, w.user, "stray"); sqlState(err) != foreignKeyViolation {
-		t.Errorf("an import from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
+	if err := importOf(w.a, q, cpuB.ID, w.user, "stray"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("an import from workspace A on workspace B's dashboard = %v, want no row to record it on", err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards WHERE id = $1 AND import IS NOT NULL`, cpuB.ID); n != 0 {
+		t.Errorf("workspace B's dashboard carries an import written from workspace A")
 	}
 
 	annotation, err := q.InsertAnnotation(w.b, dbsqlc.InsertAnnotationParams{DashboardID: cpuB.ID, TimeFrom: now, Text: "deploy", Tags: []string{}})
@@ -95,14 +100,20 @@ func TestDashboardsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := q.GetAnnotation(w.a, annotation.ID); err == nil {
 		t.Error("workspace A reads workspace B's annotation")
 	}
-	if err := q.StarDashboard(w.b, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil {
-		t.Errorf("workspace B stars its own dashboard: %v", err)
+	if found, err := q.StarDashboard(w.b, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil || !found {
+		t.Errorf("workspace B stars its own dashboard: %v, %v", found, err)
 	}
 
 	if _, err := q.DeleteDashboard(w.b, cpuB.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"dashboard_versions", "annotations", "dashboard_stars"} {
+	if err := q.DeleteDashboardStars(w.b, cpuB.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM person_state WHERE kind = 'star' AND workspace_id = $1`, w.bID); n != 0 {
+		t.Errorf("deleting the dashboard left %d stars", n)
+	}
+	for _, table := range []string{"dashboard_versions", "annotations"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, w.bID); n != 0 {
 			t.Errorf("deleting the dashboard left %d rows in %s", n, table)
 		}
@@ -138,8 +149,8 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 			t.Fatalf("the same starter key in a second workspace: %v", err)
 		}
 	}
-	if err := importOf(w.a, q, boardA.ID, w.user, "other-uid"); sqlState(err) != "23505" {
-		t.Errorf("a second import of one dashboard in a workspace = %v, want a unique violation", err)
+	if err := importOf(w.a, q, boardA.ID, w.user, "other-uid"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a second import of one dashboard in a workspace = %v, want it refused", err)
 	}
 
 	if err := q.UpsertProvisionedDashboard(w.b, dbsqlc.UpsertProvisionedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: pgtype.Text{String: "two", Valid: true}, FolderTitle: pgtype.Text{String: "Ops", Valid: true}}); err != nil {
@@ -260,9 +271,6 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 		t.Fatal(err)
 	}
 	raw.Exec(t, `INSERT INTO provisioned_dashboards (workspace_id, path, dashboard_id, content_sha256, folder_title) VALUES ($1, 'p.json', $2, 'x', 'Ops')`, w.bID, boardB.ID)
-	if err := q.StarDashboard(w.b, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: boardB.ID}); err != nil {
-		t.Fatal(err)
-	}
 
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 30); err != nil {
 		t.Fatal(err)
@@ -270,7 +278,7 @@ func TestTakingTheDashboardMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *te
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards`); n != 1 {
 		t.Errorf("%d dashboards after the way back, want only the default workspace's", n)
 	}
-	for _, table := range []string{"dashboard_versions", "imports", "provisioned_dashboards", "dashboard_stars"} {
+	for _, table := range []string{"dashboard_versions", "imports", "provisioned_dashboards"} {
 		want := 0
 		if table == "dashboard_versions" {
 			want = 1

@@ -47,9 +47,6 @@ func (s *Service) Record(ctx context.Context, by auth.Principal, dashboardID pgt
 		return fmt.Errorf("viewer id: %w", err)
 	}
 	q := s.db.Queries()
-	if err := q.PruneDashboardViewers(ctx); err != nil {
-		return fmt.Errorf("prune dashboard viewers: %w", err)
-	}
 	err = q.RecordDashboardViewer(ctx, dbsqlc.RecordDashboardViewerParams{DashboardID: dashboardID, UserID: userID})
 	if db.IsForeignKeyViolation(err) {
 		return nil
