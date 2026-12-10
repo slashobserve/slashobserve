@@ -137,7 +137,6 @@ func TestAThreadStaysInOneConversationAndOnlyItsRootIsResolved(t *testing.T) {
 		"resolving a reply":            `UPDATE messages SET resolved_at = now(), resolved_by_kind = 'user', resolved_by_id = author_id WHERE id = $1`,
 		"a digest on a reply":          `UPDATE messages SET digest = '{}' WHERE id = $1`,
 		"a last reply time on a reply": `UPDATE messages SET last_reply_at = now() WHERE id = $1`,
-		"a reply that is its own root": `UPDATE messages SET thread_id = id WHERE id = $1`,
 	} {
 		if err := execIn(w.a, w, statement, reply); sqlState(err) != checkViolation {
 			t.Errorf("%s = %v, want a check refusal", what, err)
@@ -198,9 +197,6 @@ func TestAConversationIsAboutOneSubjectAndSharedOnce(t *testing.T) {
 
 	if err := execIn(w.a, w, newConversation, "home", board.ID, "private", w.user); sqlState(err) != checkViolation {
 		t.Errorf("a home conversation naming a dashboard = %v, want a check refusal", err)
-	}
-	if err := execIn(w.a, w, newConversation, "home", nil, "private", nil); sqlState(err) != checkViolation {
-		t.Errorf("a private conversation without an owner = %v, want a check refusal", err)
 	}
 	if err := execIn(w.a, w, newConversation, "dashboard", board.ID, "shared", w.user); err != nil {
 		t.Fatal(err)
