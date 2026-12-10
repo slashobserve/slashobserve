@@ -40,6 +40,16 @@ func TestAChildRowCannotNameAnotherWorkspacesParent(t *testing.T) {
 			naming: `UPDATE agent_requests SET committed_dashboard_id = (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $2), committed_version = (SELECT version FROM dashboard_versions WHERE workspace_id = $2) WHERE workspace_id = $1`,
 			own:    `UPDATE agent_requests SET committed_dashboard_id = (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $1), committed_version = (SELECT version FROM dashboard_versions WHERE workspace_id = $1) WHERE workspace_id = $1`,
 		},
+		{
+			name:   "an inbox item naming another workspace's activity",
+			naming: `INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done) VALUES ($1::uuid, (SELECT id FROM users WHERE oidc_subject = $1::uuid::text), 'inbox_item', (SELECT seq FROM activity WHERE workspace_id = $2::uuid), true, false)`,
+			own:    `WITH a AS (INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name) VALUES ($1::uuid, 'dashboard.created', 'dashboard', (SELECT id FROM dashboards WHERE workspace_id = $1::uuid), 'user', (SELECT id FROM users WHERE oidc_subject = $1::uuid::text), 'Seed') RETURNING seq) INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done) SELECT $1::uuid, (SELECT id FROM users WHERE oidc_subject = $1::uuid::text), 'inbox_item', seq, true, false FROM a`,
+		},
+		{
+			name:   "an observation link naming another workspace's dashboard",
+			naming: `INSERT INTO observation_links (workspace_id, observation_id, dashboard_id, kind, created_by_kind, created_by_id) VALUES ($1::uuid, (SELECT id FROM observations WHERE workspace_id = $1::uuid), (SELECT id FROM dashboards WHERE workspace_id = $2::uuid), 'link', 'user', (SELECT id FROM users WHERE oidc_subject = $1::uuid::text))`,
+			own:    `INSERT INTO observation_links (workspace_id, observation_id, dashboard_id, kind, created_by_kind, created_by_id) VALUES ($1::uuid, (SELECT id FROM observations WHERE workspace_id = $1::uuid), (SELECT id FROM dashboards WHERE workspace_id = $1::uuid), 'link', 'user', (SELECT id FROM users WHERE oidc_subject = $1::uuid::text))`,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -25,6 +25,13 @@ type AccessRequest struct {
 	GrantedByKind pgtype.Text
 	GrantedByID   pgtype.UUID
 	WorkspaceID   pgtype.UUID
+	TargetKind    pgtype.Text
+	TargetID      pgtype.UUID
+	Decision      pgtype.Text
+	DecidedAt     pgtype.Timestamptz
+	DecidedByKind pgtype.Text
+	DecidedByID   pgtype.UUID
+	DecidedByName pgtype.Text
 }
 
 type Activity struct {
@@ -462,10 +469,13 @@ type DashboardVersion struct {
 }
 
 type DashboardView struct {
-	UserID      pgtype.UUID
-	DashboardID pgtype.UUID
-	ViewedAt    pgtype.Timestamptz
-	WorkspaceID pgtype.UUID
+	UserID       pgtype.UUID
+	DashboardID  pgtype.UUID
+	ViewedAt     pgtype.Timestamptz
+	WorkspaceID  pgtype.UUID
+	Day          pgtype.Date
+	Views        pgtype.Int4
+	LastViewedAt pgtype.Timestamptz
 }
 
 type DashboardViewDay struct {
@@ -1012,6 +1022,19 @@ type ObservationDashboard struct {
 	WorkspaceID   pgtype.UUID
 }
 
+type ObservationLink struct {
+	ID            pgtype.UUID
+	WorkspaceID   pgtype.UUID
+	ObservationID pgtype.UUID
+	Kind          string
+	DashboardID   pgtype.UUID
+	AnnotationID  pgtype.UUID
+	BlockID       pgtype.UUID
+	CreatedByKind pgtype.Text
+	CreatedByID   pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+}
+
 type ObservationPin struct {
 	ObservationID pgtype.UUID
 	DashboardID   pgtype.UUID
@@ -1055,6 +1078,26 @@ type OutboundDomain struct {
 	CreatedByName string
 	ForConnection bool
 	WorkspaceID   pgtype.UUID
+}
+
+type PersonState struct {
+	ID          pgtype.UUID
+	WorkspaceID pgtype.UUID
+	UserID      pgtype.UUID
+	Kind        string
+	TargetKind  pgtype.Text
+	TargetID    pgtype.UUID
+	Seq         pgtype.Int8
+	ReadXid     pgtype.Uint64
+	ReadSeq     pgtype.Int8
+	ReadAt      pgtype.Timestamptz
+	PinnedAt    pgtype.Timestamptz
+	ArchivedAt  pgtype.Timestamptz
+	Muted       bool
+	Unread      pgtype.Bool
+	Done        pgtype.Bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type Presence struct {
@@ -1531,6 +1574,12 @@ type WorkspaceMember struct {
 	ManualRoleByID   pgtype.UUID
 	ManualRoleByName pgtype.Text
 	CreatedAt        pgtype.Timestamptz
+	ID               pgtype.UUID
+	State            string
+	Email            pgtype.Text
+	InvitedByKind    pgtype.Text
+	InvitedByID      pgtype.UUID
+	InvitedByName    pgtype.Text
 }
 
 type WorkspaceSecretKey struct {
