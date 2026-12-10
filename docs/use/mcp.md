@@ -955,7 +955,7 @@ The reply is written by the actor the run's agent writes as:
 
 The reply is a status line the server writes, and it does not resolve the thread.
 `list_threads` shows it like any other message, with `run_id` set to the run that wrote it when the built-in agent did.
-When the run saved an answer you can read, the reply also carries `answer`: `run_id`, `finding_id`, `title`, the start of `markdown` (400 bytes, with `markdown_truncated` when cut), `evidence_panels`, `suggested_change` and `observation_id`.
+When the run saved an answer you can read, the reply also carries `answer`: `run_id`, `finding_id` (the run's id too), `title`, the start of `markdown` (400 bytes, with `markdown_truncated` when cut), `evidence_panels`, `suggested_change` and `observation_id`.
 `get_run` reads the rest.
 A reply that could not be posted when the run ended is tried again every minute for up to a day, and a reply a person deleted is never posted again.
 
@@ -1847,6 +1847,7 @@ Follow it with `get_run`.
   Every relative time in the run, such as `now-1h`, resolves to it, and `get_run` and the finding give it back as `as_of`.
   See [Investigate a past incident](investigate.md#investigate-a-past-incident).
 - With `kind: revise`, `applies_finding_id` in place of `prompt` makes the change an answer about that dashboard suggests.
+  The answer is named by the id of its run; the id a finding had before v0.1.8 is accepted until v0.1.9.
   The answer's `suggested_change` from `get_run` is the prompt.
   While a run applying it is queued or running, or after it succeeded, the call returns your run with `replayed: true`, or answers `already_applied` for someone else's.
 - Every run is a turn of a chat.

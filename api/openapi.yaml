@@ -311,6 +311,12 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-share"
   /observe/{id}/share-preview:
     $ref: "./paths/observe.yaml#/observe-id-share-preview"
+  /observe/{id}/answer:
+    $ref: "./paths/answer.yaml#/observe-id-answer"
+  /observe/{id}/answer/dashboard:
+    $ref: "./paths/answer.yaml#/observe-id-answer-dashboard"
+  /observe/{id}/answer/panels/{panel_id}/data:
+    $ref: "./paths/answer.yaml#/observe-id-answer-panels-panel-id-data"
   /observe/{id}/share-targets:
     $ref: "./paths/share-targets.yaml#/observe-id-share-targets"
   /observe/{id}/build/panels/{panel_id}/data:
@@ -7776,7 +7782,7 @@ components:
         finding_id:
           type: string
           format: uuid
-          description: The answer that would be shared.
+          description: The answer that would be shared, named by the id of its request.
         question:
           type: string
           description: The prompt, posted as the requester's message.
@@ -8167,6 +8173,7 @@ components:
         id:
           type: string
           format: uuid
+          description: The id of the request that gave the answer, which names the answer in every route and tool; an answer whose request was deleted keeps its own id.
         observation_id:
           type: string
           format: uuid

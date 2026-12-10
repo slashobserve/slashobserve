@@ -12,3 +12,6 @@ An answer is an adapter over an observation (see the root guide's product rules)
 - Datasource names in `checked_datasources` and `datasource_name` come only from `NameDatasourcesWith` as the reader can read them, on every read, never stored; a datasource the reader cannot read stays a uid.
 - `findings.existing` stores only each cited item's kind, id, grade and why; `ResolveExistingWith` fills title, url, folder, owner and change time on every read, and `existingIfViewable` drops an item the reader cannot view, so a rename or a move shows at once.
 - `ShareTargets` lists only observations in folders where the requester has Comment (`observations.ListFilter.Commentable`), and marks `refused` by the same restriction rule the share applies.
+- An answer is named by its run: `Answer.ID` is the run id, and `RowID` is the `findings` row key that SQL and locks use; an answer whose run was deleted keeps its row id as `ID`.
+  `GetFinding` takes either id, so a read, `SaveAsDashboard`, an apply and `applies_finding_id` accept the id a finding had before v0.1.8 until v0.1.9; inputs that store a finding id resolve it to `RowID` first.
+- `GET /observe/{id}/answer`, `POST /observe/{id}/answer/dashboard` and the evidence data route are the current routes; the `/findings` routes answer the same and send `Deprecation`.

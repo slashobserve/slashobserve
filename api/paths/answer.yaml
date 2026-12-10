@@ -1,0 +1,200 @@
+observe-id-answer:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: The id of the request that gave the answer.
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: getObserveAnswer
+    x-surfaces:
+      cli: [observe answer]
+    x-audit: { none: "read; an unsaved answer is recorded as run.view of its request, and a refused read as a denied run.view, by the service", target: { kind: run, id: path.id } }
+    summary: Read the answer a request gave.
+    description: >-
+      An answer is named by the request that gave it, and its `id` in the response is that request's id.
+      An answer follows the folder of its observation: anyone who can view that folder may read it, on a dashboard or not.
+      `folder` is that folder and `permissions` what the caller may do with the answer.
+      A request with no answer, or an answer the caller cannot read, gives 404, never 403.
+      The answer to a plain question has no observation until its requester saves it: only the requester and an Admin read it, on a dashboard only while they can view that dashboard, `folder` is null and `permissions` allow viewing only.
+      A read of such an answer is recorded in the audit trail as `run.view` of its request, once per reader and request in 10 minutes.
+      A refused read is recorded every time, as a denied `run.view`.
+      The `Link` header names the observation as the `successor-version`, and is absent while there is none.
+    responses:
+      "200":
+        description: The answer, under `finding` until the `/findings` routes go.
+        headers:
+          Link:
+            required: false
+            description: '`</api/v1/observations/{observation_id}>; rel="successor-version"`, absent while the answer has no observation'
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/FindingEnvelope"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+observe-id-answer-dashboard:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: The id of the request that gave the answer.
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: saveObserveAnswerAsDashboard
+    x-surfaces:
+      cli: [observe answer dashboard]
+    x-audit: { action: dashboard.create, target: { kind: run, id: path.id } }
+    summary: Save an answer's evidence panels as a new dashboard.
+    description: >-
+      Anyone who can read the finding may call it; the dashboard lands in the caller's My Dashboards and every evidence query is run again before it is saved.
+      The caller's own chat that the answer came from becomes a chat about the new dashboard, when it is about no dashboard or observation yet; it stays private to the caller, and a failure to attach it does not fail the call.
+      A finding without evidence gives 409 `finding_has_no_evidence`.
+    responses:
+      "201":
+        description: The new dashboard and its first version.
+        headers:
+          Location:
+            required: true
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/DashboardWithVersion"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: >-
+          The finding has no evidence panels (`finding_has_no_evidence`).
+          Or the content reads a datasource only Admins can query and the folder is not one only Admins can read (`restricted_content`, naming the `datasource`).
+          Or the finding is `restricted` and your default folder is not one only Admins can read (`restricted_answer`, saying why).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+                - $ref: "../openapi.yaml#/components/schemas/RestrictedContentError"
+      "422":
+        $ref: "../openapi.yaml#/components/responses/InvalidSpec"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+observe-id-answer-panels-panel-id-data:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: The id of the request that gave the answer.
+      schema:
+        type: string
+        format: uuid
+    - name: panel_id
+      in: path
+      required: true
+      schema:
+        type: string
+  get:
+    operationId: getObserveAnswerPanelData
+    x-audit: { none: "evidence data stored with a finding; the observation view is recorded", target: { kind: run, id: path.id } }
+    summary: Run the queries of one evidence panel of an answer and return their frames.
+    description: >-
+      Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved.
+      Anyone who can read the finding may call it, `from` and `to` default to the panel's window in the finding's `evidence_windows` (its own window, else the finding's), nothing is cached, and the response has the shape of panel data.
+    parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: to
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: tz
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+      - name: max_data_points
+        in: query
+        schema:
+          type: integer
+          minimum: 10
+          maximum: 11000
+          default: 1000
+    responses:
+      "200":
+        description: The frames the evidence panel's queries returned.
+        headers:
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelData"
+      "400":
+        description: The request is malformed or fails validation.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        description: The request carried query text (`query_not_in_spec`), or the caller is not a signed-in user (`user_session_required`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        description: There is no such finding for the caller (`not_found`), or the finding has no such evidence panel (`panel_not_found`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "422":
+        description: A query or a variable cannot run, with the codes of panel data.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        description: The server failed to handle the request.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "502":
+        description: A datasource is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "504":
+        description: A datasource did not answer within the query timeout.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"

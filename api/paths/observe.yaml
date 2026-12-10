@@ -209,7 +209,7 @@ observe:
               applies_finding_id:
                 type: string
                 format: uuid
-                description: With `kind` `revise`, the answer whose `suggested_change` is the prompt; excludes `prompt`.
+                description: With `kind` `revise`, the answer whose `suggested_change` is the prompt, named by the id of its request; the id a finding had before v0.1.8 is accepted until v0.1.9; excludes `prompt`.
               base_version:
                 type: integer
                 minimum: 1

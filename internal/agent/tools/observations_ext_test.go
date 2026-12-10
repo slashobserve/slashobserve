@@ -176,7 +176,7 @@ func TestABuiltInFindingKeepsTheAgentsOwnFieldsAndCaveats(t *testing.T) {
 	stored := func(o out) map[string]any {
 		t.Helper()
 		var row map[string]any
-		if err := json.Unmarshal([]byte(w.text(`SELECT row_to_json(f)::text FROM findings f WHERE id = $1`, o.str("finding_id"))), &row); err != nil {
+		if err := json.Unmarshal([]byte(w.text(`SELECT row_to_json(f)::text FROM findings f WHERE agent_request_id = $1`, o.str("finding_id"))), &row); err != nil {
 			t.Fatal(err)
 		}
 		return row

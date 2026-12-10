@@ -172,7 +172,7 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 	if err != nil {
 		return Answer{}, "", err
 	}
-	id, err := db.ParseUUID(f.ID)
+	id, err := db.ParseUUID(f.RowID)
 	if err != nil {
 		return Answer{}, "", err
 	}
@@ -230,7 +230,7 @@ func (s *Service) ShowIn(ctx context.Context, q *dbsqlc.Queries, by auth.Princip
 	if err != nil {
 		return err
 	}
-	id, err := db.ParseUUID(f.ID)
+	id, err := db.ParseUUID(f.RowID)
 	if err != nil {
 		return err
 	}
@@ -384,7 +384,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 	next := ""
 	if len(rows) > limit {
 		rows = rows[:limit]
-		next = httpapi.EncodeTimeCursor(rows[limit-1].CreatedAt, rows[limit-1].ID)
+		next = httpapi.EncodeTimeCursor(rows[limit-1].CreatedAt, rows[limit-1].RowID)
 	}
 	return rows, next, nil
 }
@@ -443,7 +443,7 @@ func (s *Service) SaveAsDashboard(ctx context.Context, by auth.Principal, id pgt
 		return dashboards.Dashboard{}, dashboards.Version{}, err
 	}
 	if err := s.store.attachChat(ctx, by, f.AgentRequestID, made.ID); err != nil {
-		s.logger.WarnContext(ctx, "attach the chat to the dashboard made from its answer", logattrs.Failure("chat_attach_failed", err, slog.String("finding_id", f.ID), slog.String("dashboard_id", made.ID))...)
+		s.logger.WarnContext(ctx, "attach the chat to the dashboard made from its answer", logattrs.Failure("chat_attach_failed", err, slog.String("finding_id", f.RowID), slog.String("dashboard_id", made.ID))...)
 	}
 	return made, version, nil
 }

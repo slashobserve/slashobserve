@@ -843,7 +843,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			observations.NewRCAHandler(observationsService, logger),
 			savedsearches.NewHandler(savedSearchesService, logger, savedsearches.WithSaveGuard(toolRegistry)),
 			studio.NewHandler(savedAgentsService, logger),
-			proxyhttp.NewFindingData(proxyHandler, findingsService),
+			proxyhttp.NewAnswerData(proxyHandler, findingsService),
 			proxyhttp.NewObservationData(proxyHandler, observationsService),
 			proxyhttp.NewProposalData(proxyHandler, proposalsService),
 			users.NewHandler(database, authService, folderAccess, logger),
