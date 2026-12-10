@@ -656,6 +656,7 @@ describe("ActivityFeed", () => {
         target: { kind: "finding", id },
         dashboard_id: "d1",
         data: { agent_request_id: id },
+        created_at: at(5),
       })
     const answered = (id: string, summary: string) =>
       fixture(componentSchemas.FindingEnvelope, {
@@ -687,6 +688,67 @@ describe("ActivityFeed", () => {
     expect(
       screen.queryByRole("button", { name: "Show more" })
     ).not.toBeInTheDocument()
+  })
+
+  it("shows no answer older than the newest version page edge until Show more", async () => {
+    const answered = (id: string, minutes: number) => ({
+      row: fixture(componentSchemas.ActivityEvent, {
+        type: "finding.created",
+        target: { kind: "finding", id },
+        dashboard_id: "d1",
+        data: { agent_request_id: id },
+        created_at: at(minutes),
+      }),
+      answer: fixture(componentSchemas.FindingEnvelope, {
+        finding: {
+          ...finding,
+          id,
+          root_cause: {
+            component: "checkout",
+            kind: "deploy",
+            summary: `Cause of ${id}`,
+          },
+          created_at: at(minutes),
+        },
+      }),
+    })
+    const [a1, a2, a3] = [
+      answered("a1", 5),
+      answered("a2", 15),
+      answered("a3", 100),
+    ] as const
+    serveApi(
+      routes({
+        "GET /dashboards/d1/versions": ({ url }: Request) =>
+          new URL(url).searchParams.get("cursor") === null
+            ? {
+                versions: [
+                  version(5, { created_at: at(10) }),
+                  version(4, { created_at: at(20) }),
+                ],
+                next_cursor: "c2",
+              }
+            : {
+                versions: [version(3, { created_at: at(200) })],
+                next_cursor: null,
+              },
+        "GET /activity": {
+          activity: [a1.row, a2.row, a3.row],
+          next_cursor: null,
+        },
+        "GET /observe/a1/answer": a1.answer,
+        "GET /observe/a2/answer": a2.answer,
+        "GET /observe/a3/answer": a3.answer,
+      })
+    )
+    const { user } = renderFeed()
+    const list = await screen.findByRole("list", { name: "Activity" })
+    expect(await within(list).findByText("Cause of a2")).toBeInTheDocument()
+    expect(within(list).getByText("Cause of a1")).toBeInTheDocument()
+    expect(within(list).queryByText("Cause of a3")).not.toBeInTheDocument()
+    await user.click(await screen.findByRole("button", { name: "Show more" }))
+    expect(await within(list).findByText("Cause of a3")).toBeInTheDocument()
+    expect(within(list).getByText("Version 3")).toBeInTheDocument()
   })
 
   it("loads older versions on request and reports a failure", async () => {

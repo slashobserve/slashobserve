@@ -68,7 +68,9 @@ import {
 } from "./show-filter"
 import {
   buildTimeline,
+  cutAtLoaded,
   filterTimeline,
+  latestOf,
   showsVersions,
   type TimelineEntry,
   type TimelineShow,
@@ -186,8 +188,11 @@ export function ActivityFeed({
   const panels = useLatestPanelRefs(dashboardId)
   const latestUnverified = useLatestUnverified(dashboardId)
   const importRecord = useQuery(importForDashboardQuery(dashboardId)).data
-  const { answers: findingsData, older: olderAnswers } =
-    useDashboardAnswers(dashboardId)
+  const {
+    answers: findingsData,
+    loadedThrough: answersLoadedThrough,
+    older: olderAnswers,
+  } = useDashboardAnswers(dashboardId)
   const annotationsData = useQuery(annotationActivityQuery(dashboardId)).data
   const openProposals = useQuery(dashboardProposalsQuery(dashboardId)).data
   const mergedProposals = useQuery(
@@ -239,21 +244,30 @@ export function ActivityFeed({
     () => history.data?.pages.flatMap((page) => page.versions) ?? [],
     [history.data]
   )
+  const moreVersions = history.hasNextPage && showsVersions(show, scopePanelId)
+  const moreAnswers = olderAnswers.available && show !== "open"
+  const loadedThrough = latestOf([
+    moreVersions ? (versions.at(-1)?.created_at ?? null) : null,
+    moreAnswers ? answersLoadedThrough : null,
+  ])
   const entries = useMemo(
     () =>
-      filterTimeline(
-        buildTimeline({
-          threads,
-          requests,
-          versions,
-          imported,
-          investigations,
-          findings: findingsData,
-          proposals: proposalsData,
-          annotations: annotationsData,
-        }),
-        show,
-        scopePanelId
+      cutAtLoaded(
+        filterTimeline(
+          buildTimeline({
+            threads,
+            requests,
+            versions,
+            imported,
+            investigations,
+            findings: findingsData,
+            proposals: proposalsData,
+            annotations: annotationsData,
+          }),
+          show,
+          scopePanelId
+        ),
+        loadedThrough
       ),
     [
       threads,
@@ -266,11 +280,10 @@ export function ActivityFeed({
       annotationsData,
       show,
       scopePanelId,
+      loadedThrough,
     ]
   )
 
-  const moreVersions = history.hasNextPage && showsVersions(show, scopePanelId)
-  const moreAnswers = olderAnswers.available && show !== "open"
   const older = {
     available: moreVersions || moreAnswers,
     fetching: history.isFetchingNextPage || olderAnswers.fetching,

@@ -332,3 +332,27 @@ export function filterTimeline(
     (entry) => matchesShow(entry, show) && matchesPanel(entry, panelId)
   )
 }
+
+export function latestOf(times: readonly (string | null)[]): string | null {
+  return times.reduce<string | null>(
+    (latest, time) =>
+      time !== null &&
+      (latest === null || Date.parse(time) > Date.parse(latest))
+        ? time
+        : latest,
+    null
+  )
+}
+
+export function cutAtLoaded(
+  entries: readonly TimelineEntry[],
+  loadedThrough: string | null
+): TimelineEntry[] {
+  if (loadedThrough === null) return [...entries]
+  const cut = Date.parse(loadedThrough)
+  return entries.filter(
+    (entry) =>
+      (entry.kind !== "version" && entry.kind !== "finding") ||
+      Date.parse(entry.at) >= cut
+  )
+}

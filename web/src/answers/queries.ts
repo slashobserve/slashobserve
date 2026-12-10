@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
-import { unwrap } from "@/api/errors"
+import { ApiError, unwrap } from "@/api/errors"
 import { answerKeys, chatKeys, dashboardKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { panelRequestLimiter } from "@/dashboards/limiter"
@@ -59,9 +59,33 @@ function useSavedAnswerRows(dashboardId: string) {
 
 type SavedActivity = components["schemas"]["ActivityEvent"]
 
-export function answerIdOf(event: SavedActivity): string {
+function answerIdsOf(event: SavedActivity): string[] {
   const run = event.data["agent_request_id"]
-  return typeof run === "string" && run !== "" ? run : event.target.id
+  const ids = typeof run === "string" && run !== "" ? [run] : []
+  return ids.includes(event.target.id) ? ids : [...ids, event.target.id]
+}
+
+function savedAnswerQuery(event: SavedActivity) {
+  const [first = event.target.id, ...rest] = answerIdsOf(event)
+  const read = (id: string, signal: AbortSignal) =>
+    api
+      .GET("/observe/{id}/answer", { params: { path: { id } }, signal })
+      .then(unwrap)
+  return queryOptions({
+    queryKey: answerKeys.one(first),
+    queryFn: async ({ signal }) => {
+      try {
+        return await read(first, signal)
+      } catch (error) {
+        const [fallback] = rest
+        const gone = error instanceof ApiError && error.status === 404
+        if (!gone || fallback === undefined) throw error
+        return read(fallback, signal)
+      }
+    },
+    retry: false,
+    staleTime: 60_000,
+  })
 }
 
 function shownAnswers(
@@ -72,18 +96,33 @@ function shownAnswers(
   )
 }
 
+function oldestOf(times: readonly string[]): string | null {
+  return times.reduce<string | null>(
+    (oldest, time) =>
+      oldest === null || Date.parse(time) < Date.parse(oldest) ? time : oldest,
+    null
+  )
+}
+
 export function useDashboardAnswers(dashboardId: string) {
   const rows = useSavedAnswerRows(dashboardId)
-  const ids = useMemo(
-    () => rows.data?.pages.flatMap((page) => page.activity.map(answerIdOf)),
+  const events = useMemo(
+    () => rows.data?.pages.flatMap((page) => page.activity),
     [rows.data]
   )
   const answers = useQueries({
-    queries: (ids ?? []).map((id) => ({ ...answerQuery(id), retry: false })),
+    queries: (events ?? []).map(savedAnswerQuery),
     combine: shownAnswers,
   })
+  const loadedThrough = rows.hasNextPage
+    ? oldestOf([
+        ...(events ?? []).map((event) => event.created_at),
+        ...answers.map((answer) => answer.created_at),
+      ])
+    : null
   return {
-    answers: ids === undefined ? undefined : answers,
+    answers: events === undefined ? undefined : answers,
+    loadedThrough,
     older: {
       available: rows.hasNextPage,
       fetching: rows.isFetchingNextPage,

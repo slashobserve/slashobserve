@@ -8,12 +8,7 @@ import { fixture } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 import { fakeApi, problem, type SentRequest } from "@/test/signed-in"
 
-import {
-  answerIdOf,
-  answerQuery,
-  evidencePanels,
-  useDashboardAnswers,
-} from "./queries"
+import { answerQuery, evidencePanels, useDashboardAnswers } from "./queries"
 
 const answer = (id: string) => fixture(componentSchemas.Finding, { id })
 
@@ -73,9 +68,9 @@ describe("answer queries", () => {
         ])
       )
       expect(result.current.older.available).toBe(false)
-      expect(api.requests.map((request) => request.search.toString())).toContain(
-        "dashboard_id=d1&type=finding.created&limit=50&cursor=c2"
-      )
+      expect(
+        api.requests.map((request) => request.search.toString())
+      ).toContain("dashboard_id=d1&type=finding.created&limit=50&cursor=c2")
     })
 
     it("skips a row whose answer is hidden or deleted", async () => {
@@ -93,6 +88,51 @@ describe("answer queries", () => {
       )
     })
 
+    it("reads an answer by its run first and by its finding row when the run answers 404", async () => {
+      const api = fakeApi({
+        "GET /activity": {
+          activity: [row("row1", "r1"), row("row2", "r2"), row("row3", null)],
+          next_cursor: null,
+        },
+        "GET /observe/r1/answer": envelope("r1"),
+        "GET /observe/r2/answer": problem(404, "not_found"),
+        "GET /observe/row2/answer": envelope("r2"),
+        "GET /observe/row3/answer": envelope("row3"),
+      })
+      const { result } = hook()
+      await waitFor(() =>
+        expect(result.current.answers?.map((item) => item.id)).toEqual([
+          "r1",
+          "r2",
+          "row3",
+        ])
+      )
+      expect(api.sent("GET", "/observe/row1/answer")).toHaveLength(0)
+    })
+
+    it("marks the time the loaded rows reach only while more rows wait", async () => {
+      fakeApi({
+        "GET /activity": ({ search }: SentRequest) =>
+          search.get("cursor") === null
+            ? {
+                activity: [
+                  { ...row("row1", "r1"), created_at: "2026-11-25T10:00:00Z" },
+                  { ...row("row2", "r2"), created_at: "2026-11-24T10:00:00Z" },
+                ],
+                next_cursor: "c2",
+              }
+            : { activity: [], next_cursor: null },
+        "GET /observe/r1/answer": envelope("r1"),
+        "GET /observe/r2/answer": envelope("r2"),
+      })
+      const { result } = hook()
+      await waitFor(() =>
+        expect(result.current.loadedThrough).toBe("2026-11-24T10:00:00Z")
+      )
+      act(() => result.current.older.onLoad())
+      await waitFor(() => expect(result.current.loadedThrough).toBeNull())
+    })
+
     it("reports a page that failed to load", async () => {
       let calls = 0
       fakeApi({
@@ -108,17 +148,6 @@ describe("answer queries", () => {
         expect(result.current.older.error).toBe("Server broke")
       )
     })
-  })
-
-  it("names an answer by its run, or by the finding row when it has no run", () => {
-    const event = (data: Record<string, unknown>) =>
-      fixture(componentSchemas.ActivityEvent, {
-        target: { kind: "finding", id: "row1" },
-        data,
-      })
-    expect(answerIdOf(event({ agent_request_id: "r1" }))).toBe("r1")
-    expect(answerIdOf(event({ agent_request_id: "" }))).toBe("row1")
-    expect(answerIdOf(event({}))).toBe("row1")
   })
 
   it("has no evidence panels without evidence", () => {
