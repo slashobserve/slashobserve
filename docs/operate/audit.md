@@ -83,7 +83,7 @@ If seeding fails, the server logs `could not add the Audit folder's starter dash
 To make one server at a time post the stored events to an OTLP/HTTP logs receiver through the `audit_export` job, set `SLASHOBSERVE_AUDIT_OTLP_ENDPOINT`.
 [Audit export](audit-export.md) has the steps, the retry rules, the record layout, and the metrics.
 
-The server reads events in the order that it committed them, from a position kept in the `audit_export_cursor` table of the same database.
+The server reads events in the order that it committed them, from a position kept in the state of the `audit_export` job, in the same database.
 The server moves the position only after the receiver answers with a `2xx` status.
 So delivery is at least once and in order for the events that the receiver accepts, and a receiver should drop repeats by `slashobserve.audit.id`.
 

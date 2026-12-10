@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/audit/filter"
 	"github.com/slashobserve/slashobserve/internal/db"
 )
@@ -39,12 +41,13 @@ func (r *Reader) positioned(ctx context.Context, c filter.Compiled, timeout time
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var xid, workspaceID string
+			var xid string
+			var workspaceID pgtype.Text
 			e, err := scanEvent(rows, &xid, &workspaceID)
 			if err != nil {
 				return err
 			}
-			e.WorkspaceID = workspaceID
+			e.WorkspaceID = workspaceID.String
 			at := filter.Position{Seq: e.Seq}
 			if at.Xid, err = strconv.ParseUint(xid, 10, 64); err != nil {
 				return fmt.Errorf("read audit position: %w", err)
