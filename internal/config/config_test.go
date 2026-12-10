@@ -198,6 +198,8 @@ func TestEveryVariableIsRead(t *testing.T) {
 		{"provider errors", map[string]string{"SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS": "true"}, func(c config.Config) any { return c.LLM.LogProviderErrors }, true},
 		{"provision dir", map[string]string{"SLASHOBSERVE_PROVISION_DIR": "/etc/so"}, func(c config.Config) any { return c.ProvisionDir }, "/etc/so"},
 		{"metrics off", map[string]string{"SLASHOBSERVE_METRICS": "false"}, func(c config.Config) any { return c.Metrics }, false},
+		{"backfill check warn", map[string]string{"SLASHOBSERVE_BACKFILL_CHECK": "warn"}, func(c config.Config) any { return c.BackfillCheckWarns }, true},
+		{"backfill check stop", map[string]string{"SLASHOBSERVE_BACKFILL_CHECK": "stop"}, func(c config.Config) any { return c.BackfillCheckWarns }, false},
 		{"workspaces multi", map[string]string{"SLASHOBSERVE_WORKSPACES": "multi"}, func(c config.Config) any { return c.Workspaces }, config.WorkspacesMulti},
 		{"secret key hex", map[string]string{"SLASHOBSERVE_SECRET_KEY": hexKey}, func(c config.Config) any { return len(c.SecretKey.Reveal()) }, 32},
 		{"secret key base64", map[string]string{"SLASHOBSERVE_SECRET_KEY": base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 33)))}, func(c config.Config) any { return c.SecretKey.Reveal() }, strings.Repeat("k", 33)},
@@ -445,6 +447,7 @@ func TestRefusedValues(t *testing.T) {
 		{"proxy everything mapped", map[string]string{"SLASHOBSERVE_TRUSTED_PROXIES": "::ffff:0.0.0.0/90"}, `SLASHOBSERVE_TRUSTED_PROXIES: "::ffff:0.0.0.0/90": a range with no network bits would trust every address`},
 		{"secret key short", map[string]string{"SLASHOBSERVE_SECRET_KEY": strings.Repeat("ab", 31)}, "SLASHOBSERVE_SECRET_KEY: must be at least 32 bytes written as hex or base64"},
 		{"secret key text", map[string]string{"SLASHOBSERVE_SECRET_KEY": strings.Repeat("not hex! ", 8)}, "SLASHOBSERVE_SECRET_KEY: must be at least 32 bytes written as hex or base64"},
+		{"backfill check", map[string]string{"SLASHOBSERVE_BACKFILL_CHECK": "skip"}, `SLASHOBSERVE_BACKFILL_CHECK: must be stop or warn, got "skip"`},
 		{"metrics", map[string]string{"SLASHOBSERVE_METRICS": "off"}, `SLASHOBSERVE_METRICS: must be true or false, got "off"`},
 	}
 	for _, tc := range cases {

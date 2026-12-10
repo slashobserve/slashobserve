@@ -5,7 +5,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 ## Packages
 
-- `workspacesettings`: the one writer of `workspace_settings` and the reader of a workspace's settings (`For(ctx)`) and limits (`limit.*` rows, capped by `WorkspaceSettings.Capped`); `MayChangeLimits` is the one place that decides who may change a limit.
+- `workspacesettings`: the one writer of `workspace_settings`, except the reserved `model_list.environment` row (`IsReservedKey`) that `modelproviders` owns, and the reader of a workspace's settings (`For(ctx)`) and limits (`limit.*` rows, capped by `WorkspaceSettings.Capped`); `MayChangeLimits` is the one place that decides who may change a limit.
 - `actor`: who made a write; `Label`, `LongLabel` and `ClientName` are the only place an actor or an MCP client name becomes display text, and text a model reads or a person sees without the web tooltip takes `LongLabel`, which keeps who an agent acted for.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
 - `ratelimit`: in-process fixed-window limits, counted and timed apart for each workspace (`Window`, at most 10000 keys), `Gate` (a caller's own limit before the total, so one caller never spends the total) and `ClientKey` (an IPv6 address counts by its /64).
@@ -34,6 +34,7 @@ Packages with their own guide are left out below, and so are those whose name sa
   A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
+- `schemacheck`: the one read of the upgrade's checks, `schema_problems()` (the SQL the last migration of the v0.1.8 backfill runs and stops on) plus the datasource secrets `secretkeys.UnreadableDatasourceSecrets` cannot open; `schema_notes()` counts what the upgrade left out on purpose (a `notes` list that never fails the check), `GET /workspace/schema-check` (Admin) is the `observe doctor` `schema` row, and the server runs the secret check at start and refuses to serve when one fails.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
 - `objects`: the one registry of object kinds, each described by the package that owns it (`Objects()`) and registered in `internal/app/app.go`; a card is read with the same access check as the object's own route, answers `ErrNotFound` alike for a hidden, unknown or malformed id, and is cut to the caller's budget by the registry.
   `objects.Titles` is the one rule for titles in folders only Admins can read, used by the list tools and by cards.

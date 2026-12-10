@@ -195,6 +195,15 @@ func NewUnmigrated(t testing.TB) *Database {
 	return create(t, quietLogger(), "")
 }
 
+func NewAtVersion(t testing.TB, version int64) *Database {
+	t.Helper()
+	d := NewUnmigrated(t)
+	if err := d.MigrateTo(t.Context(), version); err != nil {
+		t.Fatalf("migrate to version %d: %v", version, err)
+	}
+	return d
+}
+
 func create(t testing.TB, logger *slog.Logger, options string) *Database {
 	t.Helper()
 	d := createAs(t, logger, "", options)

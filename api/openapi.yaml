@@ -449,6 +449,8 @@ paths:
     $ref: "./paths/workspace-settings.yaml#/workspace"
   /workspace/settings:
     $ref: "./paths/workspace-settings.yaml#/workspace-settings"
+  /workspace/schema-check:
+    $ref: "./paths/workspace-secret-key.yaml#/workspace-schema-check"
   /workspace/secret-key/rotate:
     $ref: "./paths/workspace-secret-key.yaml#/workspace-secret-key-rotate"
   /workspaces:
@@ -10370,6 +10372,23 @@ components:
               type: integer
               minimum: 0
               description: Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were.
+    SchemaCheck:
+      type: object
+      additionalProperties: false
+      required: [ok, problems, notes]
+      properties:
+        ok:
+          type: boolean
+        problems:
+          type: array
+          items:
+            type: string
+          description: One sentence for each failed check, never a secret value.
+        notes:
+          type: array
+          items:
+            type: string
+          description: One sentence with a count for each kind of row the upgrade left out on purpose, never a failure.
     CreateWebhookRequest:
       type: object
       additionalProperties: false

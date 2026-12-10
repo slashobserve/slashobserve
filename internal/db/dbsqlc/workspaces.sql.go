@@ -23,11 +23,16 @@ func (q *Queries) AnnounceWorkspaces(ctx context.Context) error {
 const copyFirstWorkspaceSettings = `-- name: CopyFirstWorkspaceSettings :exec
 INSERT INTO workspace_settings (workspace_id, key, value, source)
 SELECT $1, key, value, source FROM workspace_settings
-WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid
+WHERE workspace_id = '00000000-0000-0000-0000-000000000001'::uuid AND NOT (key = ANY($2::text[]))
 `
 
-func (q *Queries) CopyFirstWorkspaceSettings(ctx context.Context, workspaceID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, copyFirstWorkspaceSettings, workspaceID)
+type CopyFirstWorkspaceSettingsParams struct {
+	WorkspaceID  pgtype.UUID
+	ReservedKeys []string
+}
+
+func (q *Queries) CopyFirstWorkspaceSettings(ctx context.Context, arg CopyFirstWorkspaceSettingsParams) error {
+	_, err := q.db.Exec(ctx, copyFirstWorkspaceSettings, arg.WorkspaceID, arg.ReservedKeys)
 	return err
 }
 

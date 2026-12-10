@@ -43,6 +43,8 @@ type Config struct {
 	MaxConnsFloor int
 	MigrationSets []MigrationSet
 	TestWorkspace workspace.Workspace
+
+	BackfillCheckWarns bool
 }
 
 type extraMigrator struct {
@@ -67,6 +69,9 @@ type DB struct {
 
 func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
 	cfg, err := poolConfig(dbCfg.URL, dbCfg.MaxConnsFloor)
+	if err == nil && dbCfg.DirectURL == "" {
+		withBackfillCheck(cfg, dbCfg.BackfillCheckWarns)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("configure database pool: %w", err)
 	}
@@ -78,7 +83,7 @@ func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
 		pool.Close()
 		return nil, fmt.Errorf("connect to database: %w", err)
 	}
-	direct, err := openDirect(ctx, pool, dbCfg.DirectURL)
+	direct, err := openDirect(ctx, pool, dbCfg.DirectURL, dbCfg.BackfillCheckWarns)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -93,6 +98,14 @@ func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
 	d := &DB{pool: pool, direct: direct, sqlDB: sqlDB, migrator: migrator, extras: extras, logger: logger, testWorkspace: dbCfg.TestWorkspace}
 	d.queries = dbsqlc.New(scopedPool{d: d})
 	return d, nil
+}
+
+const backfillCheckSetting = "slashobserve.backfill_check"
+
+func withBackfillCheck(cfg *pgxpool.Config, warns bool) {
+	if warns {
+		cfg.ConnConfig.RuntimeParams[backfillCheckSetting] = "warn"
+	}
 }
 
 func poolConfig(databaseURL string, floor int) (*pgxpool.Config, error) {
@@ -182,6 +195,11 @@ func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 	}
 	d.migrationsApplied.Store(true)
 	return applied, nil
+}
+
+func (d *DB) MigrateTo(ctx context.Context, version int64) error {
+	_, err := d.migrator.UpTo(ctx, version)
+	return err
 }
 
 func (d *DB) logApplied(ctx context.Context, applied []AppliedMigration) {

@@ -36,6 +36,17 @@ func TestWriteTheConversationsFixture(t *testing.T) {
 	if os.Getenv(writeFixtureEnv) == "" {
 		t.Skip("set " + writeFixtureEnv + "=1 to write internal/db/dbtest/conversations_fixture.sql")
 	}
+	if err := os.WriteFile(fixturePath(), []byte(generatedFixture(t)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFreshlyGeneratedFixtureLoadsAtTheOldSchemaAndUpgrades(t *testing.T) {
+	requireEveryRunHasItsRow(t, upgradedFrom(t, generatedFixture(t)))
+}
+
+func generatedFixture(t *testing.T) string {
+	t.Helper()
 	s := boot(t, dbtest.New(t))
 	ada := s.member("Ada", "editor")
 	bea := s.member("Bea", "editor")
@@ -99,11 +110,9 @@ func TestWriteTheConversationsFixture(t *testing.T) {
 	held := s.claimAs(grantToken, "")
 	s.mustTool(grantToken, "report_run", map[string]any{"run_id": held.runID, "attempt": held.attempt, "claim_epoch": held.epoch, "note": "Reading the payment errors"})
 
-	dump, err := dumpFixture(t.Context(), s.db.SQLDB(t))
+	dump, err := dumpFixture(t.Context(), s.db.SQLDB(t), tablesAtFixtureVersion(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(fixturePath(), []byte(dump), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	return dump
 }
