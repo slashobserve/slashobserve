@@ -345,7 +345,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -384,7 +384,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -406,7 +406,7 @@ LIMIT @row_limit;
 -- name: CountRunsBy :one
 SELECT count(*) AS total
 FROM run_rows r
-WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -425,7 +425,7 @@ WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requeste
 -- name: CountRunsAll :one
 SELECT count(*) AS total, count(DISTINCT (r.requested_by_kind, r.requested_by_id)) AS people
 FROM run_rows r
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('chat_id')::uuid IS NULL OR r.chat_id = sqlc.narg('chat_id')::uuid OR r.id = sqlc.narg('chat_id')::uuid)
@@ -621,7 +621,7 @@ SELECT (
 -- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= @since
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= @since AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread');
 
 -- name: ListSavedAgentRuns :many

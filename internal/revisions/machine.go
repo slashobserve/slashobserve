@@ -140,6 +140,7 @@ type runFacts struct {
 	failure     FailureCode
 	inChat      bool
 	madeCalls   bool
+	system      bool
 }
 
 func (f runFacts) retryable() bool {
@@ -210,13 +211,13 @@ func (f runFacts) refuses(a Action) bool {
 	case ActionKeepBuild:
 		return !hasBuild || !f.mayEdit || f.stale
 	case ActionContinue:
-		return !f.continuable(hasBuild)
+		return f.system || !f.continuable(hasBuild)
 	case ActionResume:
-		return !f.resumable(hasBuild)
+		return f.system || !f.resumable(hasBuild)
 	case ActionRetry:
-		return f.asOfBarred || !f.retryable()
+		return f.system || f.asOfBarred || !f.retryable()
 	case ActionRerun:
-		return !f.rerunnable()
+		return f.system || !f.rerunnable()
 	}
 	return false
 }

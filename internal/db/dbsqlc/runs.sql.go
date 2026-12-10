@@ -352,7 +352,7 @@ func (q *Queries) CountActiveSuggestRequestsBy(ctx context.Context, requestedByI
 const countBuiltinRunsStartedSince = `-- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= $1
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= $1 AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread')
 `
 
@@ -383,7 +383,7 @@ func (q *Queries) CountQueuedRunsBefore(ctx context.Context, arg CountQueuedRuns
 const countRunsAll = `-- name: CountRunsAll :one
 SELECT count(*) AS total, count(DISTINCT (r.requested_by_kind, r.requested_by_id)) AS people
 FROM run_rows r
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($1::uuid IS NULL OR r.dashboard_id = $1::uuid)
   AND ($2::uuid IS NULL OR r.chat_id = $2::uuid OR r.id = $2::uuid)
@@ -432,7 +432,7 @@ func (q *Queries) CountRunsAll(ctx context.Context, arg CountRunsAllParams) (Cou
 const countRunsBy = `-- name: CountRunsBy :one
 SELECT count(*) AS total
 FROM run_rows r
-WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($3::uuid IS NULL OR r.dashboard_id = $3::uuid)
   AND ($4::uuid IS NULL OR r.chat_id = $4::uuid OR r.id = $4::uuid)
@@ -1725,7 +1725,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.intent <> 'suggest'
+WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($2::uuid IS NULL OR r.dashboard_id = $2::uuid)
   AND ($3::uuid IS NULL OR r.chat_id = $3::uuid OR r.id = $3::uuid)
@@ -2003,7 +2003,7 @@ LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
-WHERE r.requested_by_kind = $2 AND r.requested_by_id = $3 AND r.intent <> 'suggest'
+WHERE r.requested_by_kind = $2 AND r.requested_by_id = $3 AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($4::uuid IS NULL OR r.dashboard_id = $4::uuid)
   AND ($5::uuid IS NULL OR r.chat_id = $5::uuid OR r.id = $5::uuid)

@@ -25,6 +25,7 @@ const (
 	runOriginPerson  = "person"
 	runOriginMention = "mention"
 	runOriginAgent   = "agent"
+	runOriginSystem  = "system"
 )
 
 type newRun struct {
