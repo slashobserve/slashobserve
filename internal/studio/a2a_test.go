@@ -385,3 +385,25 @@ func TestTheAPIAddsAnA2AAgentAndNeverReturnsItsSecret(t *testing.T) {
 		t.Errorf("a saved agent reads %v %v", saved["protocol"], saved["a2a"])
 	}
 }
+
+func TestOnlyAnAdminServiceAccountKeyAddsAnA2AAgent(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	for _, role := range []auth.Role{auth.RoleEditor, auth.RoleAdmin} {
+		id := e.scalar(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci-' || $1, $1, '00000000-0000-0000-0000-000000000001') RETURNING id::text`, string(role))
+		key := auth.Principal{Kind: auth.KindServiceAccount, ID: id, Name: "ci-" + string(role), Role: role}
+		in := a2aInput(fake, "", "")
+		in.Name = "Triage as " + string(role)
+		got, err := e.service.Create(t.Context(), key, in)
+		switch role {
+		case auth.RoleEditor:
+			if !errors.Is(err, folders.ErrForbidden) {
+				t.Errorf("an Editor key adds: %v", err)
+			}
+		default:
+			if err != nil || got.Owner.Kind != auth.KindServiceAccount {
+				t.Errorf("an Admin key adds: %+v, %v", got.Owner, err)
+			}
+		}
+	}
+}

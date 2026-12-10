@@ -189,3 +189,17 @@ func TestASavedAgentIsCreatedWithItsTriggersFromMCP(t *testing.T) {
 		t.Errorf("%d agents saved with a refused trigger, want none", n)
 	}
 }
+
+func TestCreateSavedAgentRefusesAProtocolSoNoMCPToolAddsAnA2AAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	for _, input := range []map[string]any{
+		{"name": "Triage", "instructions": "x", "protocol": "a2a"},
+		{"name": "Triage", "instructions": "x", "protocol": "a2a", "card_url": "https://triage.example.com"},
+	} {
+		wantCode(t, w.call(w.admin, "create_saved_agent", input), "invalid_request")
+	}
+	if n := w.count(`SELECT count(*) FROM agents WHERE protocol = 'a2a' OR name = 'Triage'`); n != 0 {
+		t.Errorf("%d agents saved", n)
+	}
+}
