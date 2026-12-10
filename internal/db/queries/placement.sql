@@ -5,10 +5,10 @@ SELECT pg_advisory_xact_lock_shared(hashtextextended('datasource_uid:' || u.uid,
 SELECT pg_advisory_xact_lock(hashtextextended('datasource_uid:' || @uid::text, 0));
 
 -- name: ShareDatasourceAudiences :many
-SELECT uid, audience FROM datasources WHERE uid = ANY(@uids::text[]) ORDER BY uid FOR SHARE;
+SELECT uid, audience FROM datasources WHERE uid = ANY(@uids::text[]) AND kind = 'query' ORDER BY uid FOR SHARE;
 
 -- name: AdminsOnlyDatasourceUIDs :many
-SELECT uid FROM datasources WHERE audience = 'admins' ORDER BY uid;
+SELECT uid FROM datasources WHERE audience = 'admins' AND kind = 'query' ORDER BY uid;
 
 -- name: ShareFolderPlacement :one
 SELECT id, title, admins_only FROM folders WHERE id = @id FOR SHARE;

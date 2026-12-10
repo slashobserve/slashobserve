@@ -50,6 +50,17 @@ var (
 	ErrKeyLookup  = errors.New("the workspace's secret key could not be looked up")
 )
 
+func DatasourcePurpose(kind string) string {
+	switch kind {
+	case "import":
+		return PurposeGrafanaToken
+	case "tools":
+		return PurposeMCPSourceSecret
+	default:
+		return PurposeDatasourceSecrets
+	}
+}
+
 type Sealer interface {
 	Set() bool
 	Seal(ctx context.Context, purpose string, id pgtype.UUID, plain []byte) ([]byte, error)

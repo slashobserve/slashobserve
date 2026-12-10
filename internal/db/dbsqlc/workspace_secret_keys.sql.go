@@ -100,7 +100,7 @@ func (q *Queries) ListDatasourceSecretsToCheck(ctx context.Context) ([]ListDatas
 }
 
 const listSealedDatasourceSecrets = `-- name: ListSealedDatasourceSecrets :many
-SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL ORDER BY id FOR UPDATE
+SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL AND kind = $1 ORDER BY id FOR UPDATE
 `
 
 type ListSealedDatasourceSecretsRow struct {
@@ -108,8 +108,8 @@ type ListSealedDatasourceSecretsRow struct {
 	Secrets []byte
 }
 
-func (q *Queries) ListSealedDatasourceSecrets(ctx context.Context) ([]ListSealedDatasourceSecretsRow, error) {
-	rows, err := q.db.Query(ctx, listSealedDatasourceSecrets)
+func (q *Queries) ListSealedDatasourceSecrets(ctx context.Context, kind string) ([]ListSealedDatasourceSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listSealedDatasourceSecrets, kind)
 	if err != nil {
 		return nil, err
 	}
