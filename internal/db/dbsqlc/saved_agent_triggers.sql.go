@@ -235,7 +235,7 @@ func (q *Queries) GetAgentTrigger(ctx context.Context, arg GetAgentTriggerParams
 }
 
 const getAgentTriggerFiring = `-- name: GetAgentTriggerFiring :one
-SELECT id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version FROM agent_trigger_firings WHERE id = $1
+SELECT id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version, message_id FROM agent_trigger_firings WHERE id = $1
 `
 
 func (q *Queries) GetAgentTriggerFiring(ctx context.Context, id pgtype.UUID) (AgentTriggerFiring, error) {
@@ -257,6 +257,7 @@ func (q *Queries) GetAgentTriggerFiring(ctx context.Context, id pgtype.UUID) (Ag
 		&i.RunID,
 		&i.BlockID,
 		&i.BlockVersion,
+		&i.MessageID,
 	)
 	return i, err
 }
@@ -320,7 +321,7 @@ const insertAgentTriggerFiring = `-- name: InsertAgentTriggerFiring :one
 INSERT INTO agent_trigger_firings (agent_id, trigger_id, trigger_kind, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid,
   $10::uuid, $11::int)
-RETURNING id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version
+RETURNING id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version, message_id
 `
 
 type InsertAgentTriggerFiringParams struct {
@@ -368,12 +369,13 @@ func (q *Queries) InsertAgentTriggerFiring(ctx context.Context, arg InsertAgentT
 		&i.RunID,
 		&i.BlockID,
 		&i.BlockVersion,
+		&i.MessageID,
 	)
 	return i, err
 }
 
 const lastAgentTriggerFirings = `-- name: LastAgentTriggerFirings :many
-SELECT DISTINCT ON (trigger_id) id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version FROM agent_trigger_firings
+SELECT DISTINCT ON (trigger_id) id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version, message_id FROM agent_trigger_firings
 WHERE trigger_id = ANY($1::uuid[])
 ORDER BY trigger_id, fired_at DESC, id DESC
 `
@@ -403,6 +405,7 @@ func (q *Queries) LastAgentTriggerFirings(ctx context.Context, triggerIds []pgty
 			&i.RunID,
 			&i.BlockID,
 			&i.BlockVersion,
+			&i.MessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -415,7 +418,7 @@ func (q *Queries) LastAgentTriggerFirings(ctx context.Context, triggerIds []pgty
 }
 
 const listAgentTriggerFirings = `-- name: ListAgentTriggerFirings :many
-SELECT id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version FROM agent_trigger_firings
+SELECT id, workspace_id, agent_id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, summary, dedupe_key, hop, run_id, block_id, block_version, message_id FROM agent_trigger_firings
 WHERE agent_id = $1
   AND ($2::uuid IS NULL OR trigger_id = $2::uuid)
   AND ($3::timestamptz IS NULL
@@ -463,6 +466,7 @@ func (q *Queries) ListAgentTriggerFirings(ctx context.Context, arg ListAgentTrig
 			&i.RunID,
 			&i.BlockID,
 			&i.BlockVersion,
+			&i.MessageID,
 		); err != nil {
 			return nil, err
 		}
