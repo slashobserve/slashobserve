@@ -82,6 +82,9 @@ LIMIT 1;
 -- name: ActivityXid :one
 SELECT xid FROM activity WHERE seq = @seq;
 
+-- name: ActivityCreatedAt :one
+SELECT created_at FROM activity WHERE seq = @seq;
+
 -- name: ActivityHeld :one
 SELECT EXISTS (SELECT 1 FROM activity WHERE xid >= pg_snapshot_xmin(pg_current_snapshot()))::boolean;
 

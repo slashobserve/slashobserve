@@ -112,9 +112,9 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		mcpserver.WithToolCapabilities(false),
 		mcpserver.WithPromptCapabilities(false),
 		mcpserver.WithRecovery(),
-		mcpserver.WithToolFilter(listablePersonTools(reg.List())),
+		mcpserver.WithToolFilter(listablePersonTools(slices.Concat(reg.List(), reg.Renamed()))),
 		mcpserver.WithToolFilter(withPanelUI(panel)),
-		mcpserver.WithInstructions(tools.ServerInstructions),
+		mcpserver.WithInstructions(reg.ServerInstructions()),
 	}
 	if len(panel) > 0 {
 		serverOptions = append(serverOptions, mcpserver.WithResourceCapabilities(false, false))
@@ -129,6 +129,7 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		}
 		srv.AddTool(toolFor(t), h.callTool(t.Name))
 	}
+	h.addRenamed(srv, reg.Renamed())
 	srv.AddPrompt(observePrompt(), h.observePromptHandler())
 	h.transport = h.newTransport(srv)
 	claim := mcpserver.NewMCPServer(serverName, opts.Version,
@@ -146,16 +147,33 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 			run := mcpserver.NewMCPServer(serverName, opts.Version,
 				mcpserver.WithToolCapabilities(false),
 				mcpserver.WithRecovery(),
-				mcpserver.WithToolFilter(listableRunTools(reg.List())))
+				mcpserver.WithToolFilter(listableRunTools(reg.List(), reg.Renamed())))
 			for _, t := range reg.List() {
 				if t.OfferedInMode(shape.run()) {
 					run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
 				}
 			}
+			h.addRenamedToRun(run, reg.Renamed(), mode, shape)
 			h.runTransports[shape] = h.newTransport(run)
 		}
 	}
 	return h
+}
+
+func (h *handler) addRenamed(srv *mcpserver.MCPServer, renamed []tools.Tool) {
+	for _, t := range renamed {
+		if !t.AgentOnly {
+			srv.AddTool(toolFor(t), h.callTool(t.Name))
+		}
+	}
+}
+
+func (h *handler) addRenamedToRun(run *mcpserver.MCPServer, renamed []tools.Tool, mode tools.Mode, shape runShape) {
+	for _, t := range renamed {
+		if t.OfferedInMode(shape.run()) {
+			run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
+		}
+	}
 }
 
 type runShape struct {
@@ -188,10 +206,14 @@ func listablePersonTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 	}
 }
 
-func listableRunTools(all []tools.Tool) mcpserver.ToolFilterFunc {
+func listableRunTools(all, renamed []tools.Tool) mcpserver.ToolFilterFunc {
 	byName := map[string]tools.Tool{}
 	for _, t := range all {
 		byName[t.Name] = t
+	}
+	oldNames := map[string]bool{}
+	for _, t := range renamed {
+		oldNames[t.Name] = true
 	}
 	return func(ctx context.Context, listed []mcplib.Tool) []mcplib.Tool {
 		p, ok := auth.FromContext(ctx)
@@ -201,7 +223,7 @@ func listableRunTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 		run, _ := tools.RunFrom(ctx)
 		return slices.DeleteFunc(slices.Clone(listed), func(listed mcplib.Tool) bool {
 			t := byName[listed.Name]
-			return (t.PersonOnly && p.Kind != auth.KindUser) || (!t.Answers && !p.Role.AtLeast(t.MinRole)) || !t.InTask(run) || !t.OnAllowlist(run)
+			return oldNames[listed.Name] || (t.PersonOnly && p.Kind != auth.KindUser) || (!t.Answers && !p.Role.AtLeast(t.MinRole)) || !t.InTask(run) || !t.OnAllowlist(run)
 		})
 	}
 }

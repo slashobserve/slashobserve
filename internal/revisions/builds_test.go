@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -32,17 +33,31 @@ func (b *builds) SaveStoppedBuild(ctx context.Context, _ auth.Principal, id pgty
 	if b.save != nil {
 		return SavedBuild{}, b.save
 	}
-	dash := b.w.dashboard("Saved build", pgtype.UUID{})
-	var kept bool
+	var dash pgtype.UUID
+	if err := b.w.d.SQLDB(b.w.t).QueryRowContext(ctx, `SELECT dashboard_id FROM dashboard_versions WHERE run_id = $1`, id).Scan(&dash); err == nil {
+		return SavedBuild{DashboardID: dash.String(), Version: 1, Replayed: true}, nil
+	}
 	err := b.w.d.InTx(ctx, func(q *dbsqlc.Queries) error {
-		var err error
-		kept, err = KeepBuild(ctx, q, id, dash, 1)
+		row, err := q.CreateDashboard(ctx, dbsqlc.CreateDashboardParams{Title: "Saved build", Tags: []string{}, CreatedByKind: "user", CreatedByID: uuidOf(uuid.New()), CreatedByName: "seed", CreatedVia: "direct"})
+		if err != nil {
+			return err
+		}
+		dash = row.ID
+		if _, err := q.InsertDashboardVersion(ctx, dbsqlc.InsertDashboardVersionParams{
+			DashboardID: dash, Version: 1, Spec: []byte(`{"title":"Saved build","panels":[]}`), Summary: "Saved", AuthorKind: "user", AuthorID: uuidOf(uuid.New()), AuthorName: "seed", RunID: id,
+		}); err != nil {
+			return err
+		}
+		kept, err := KeepBuild(ctx, q, id, dash, 1)
+		if err == nil && !kept {
+			return ErrBuildNotSavable
+		}
 		return err
 	})
 	if err != nil {
 		return SavedBuild{}, err
 	}
-	return SavedBuild{DashboardID: dash.String(), Version: 1, Replayed: !kept}, nil
+	return SavedBuild{DashboardID: dash.String(), Version: 1}, nil
 }
 
 func (w *world) stoppedBuild(p auth.Principal) string {

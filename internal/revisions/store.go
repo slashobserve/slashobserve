@@ -25,6 +25,7 @@ const (
 	runOriginPerson  = "person"
 	runOriginMention = "mention"
 	runOriginAgent   = "agent"
+	runOriginSystem  = "system"
 )
 
 type newRun struct {
@@ -175,9 +176,14 @@ func agentOfRun(ctx context.Context, q *dbsqlc.Queries, assignee Assignee, input
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, fmt.Errorf("read the agent of the assignee: %w", err)
 	}
-	id, err = q.InsertAgentOfAssignee(ctx, dbsqlc.InsertAgentOfAssigneeParams{ID: params.ID, Kind: params.Kind})
-	if errors.Is(err, pgx.ErrNoRows) {
-		id, err = q.AgentOfAssignee(ctx, params)
+	for _, suffixed := range []bool{false, true} {
+		id, err = q.InsertAgentOfAssignee(ctx, dbsqlc.InsertAgentOfAssigneeParams{ID: params.ID, Kind: params.Kind, Suffixed: suffixed})
+		if errors.Is(err, pgx.ErrNoRows) {
+			id, err = q.AgentOfAssignee(ctx, params)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			break
+		}
 	}
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("give the assignee an agent: %w", err)
