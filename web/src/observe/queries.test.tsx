@@ -3,7 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { dashboardKeys, findingKeys, observeKeys } from "@/api/keys"
+import { dashboardKeys, answerKeys, observeKeys } from "@/api/keys"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
@@ -279,7 +279,7 @@ describe("refreshing when a run settles", () => {
       dashboardKeys.list(),
       dashboardKeys.revisions("d1"),
       dashboardKeys.latest("d1"),
-      findingKeys.forDashboard("d1"),
+      answerKeys.savedOnDashboard("d1"),
     ]
     for (const key of keys) queryClient.setQueryData(key, 1)
 

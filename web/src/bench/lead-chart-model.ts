@@ -1,6 +1,6 @@
 import { selectedRangeId } from "@/annotations/markers"
 import type { Annotation } from "@/annotations/queries"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import { browserZoneName } from "@/lib/time"
 
 import type { LeadMoment } from "./claims-model"
@@ -32,7 +32,7 @@ function drawn(
 
 export function momentAnnotation(
   moment: LeadMoment,
-  finding: Pick<Finding, "id" | "actor" | "created_at">
+  finding: Pick<Answer, "id" | "actor" | "created_at">
 ): Annotation {
   return drawn(
     `moment-${finding.id}`,
@@ -57,7 +57,7 @@ export function brushAnnotation(brush: Brush): Annotation {
 
 export function investigation(
   moment: LeadMoment,
-  finding: Pick<Finding, "from" | "to">,
+  finding: Pick<Answer, "from" | "to">,
   zone?: string
 ): { prompt: string; window: { from: string; to: string } } {
   const at = `${moment.clock} ${browserZoneName(new Date(moment.at), zone)}`

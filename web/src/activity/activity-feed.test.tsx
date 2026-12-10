@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import type { Annotation } from "@/annotations/queries"
 import type { Message, Thread } from "@/comments/thread-queries"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import type { VersionMeta } from "@/history/use-version-history"
 import type { ProposalSummary } from "@/proposals/queries"
 import type { RequestSummary } from "@/observe/queries"
@@ -184,7 +184,7 @@ const annotationEntry: Annotation = fixture(componentSchemas.Annotation, {
   created_at: at(10),
 })
 
-const finding: Finding = fixture(componentSchemas.Finding, {
+const finding: Answer = fixture(componentSchemas.Finding, {
   id: "f1",
   created_at: at(5),
   annotation_id: null,
@@ -222,7 +222,7 @@ function routes(overrides: Routes = {}): Routes {
     "GET /dashboards/d1/versions": { versions: [], next_cursor: null },
     "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
     "GET /imports": { imports: [], next_cursor: null },
-    "GET /findings": { findings: [], next_cursor: null },
+    "GET /activity": { activity: [], next_cursor: null },
     "GET /annotations": { annotations: [], next_cursor: null },
     "GET /dashboards/d1/proposals": { proposals: [], next_cursor: null },
     "GET /observe": { requests: [], next_cursor: null, summary: null },
@@ -355,7 +355,21 @@ describe("ActivityFeed", () => {
           annotations: [annotationEntry],
           next_cursor: null,
         },
-        "GET /findings": { findings: [finding], next_cursor: null },
+        "GET /activity": {
+          activity: [
+            fixture(componentSchemas.ActivityEvent, {
+              type: "finding.created",
+              target: { kind: "finding", id: "row-f1" },
+              dashboard_id: "d1",
+              data: { agent_request_id: finding.id },
+            }),
+          ],
+          next_cursor: null,
+        },
+        [`GET /observe/${finding.id}/answer`]: fixture(
+          componentSchemas.FindingEnvelope,
+          { finding }
+        ),
         "GET /imports": {
           imports: [fixture(componentSchemas.ImportMeta, {})],
           next_cursor: null,

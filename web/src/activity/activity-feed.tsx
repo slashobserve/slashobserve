@@ -32,7 +32,7 @@ import { asDashboardSpec, latestDashboardQuery } from "@/dashboards/queries"
 import { useVersionHistory } from "@/history/use-version-history"
 import { importForDashboardQuery } from "@/import/record-queries"
 import { annotationActivityQuery } from "@/annotations/queries"
-import { findingsForDashboardQuery } from "@/findings/queries"
+import { useDashboardAnswers } from "@/answers/queries"
 import { dashboardProposalsQuery } from "@/proposals/queries"
 import { fixPrompt } from "@/import/record-summary"
 import { useAgentInfo, useMyRequests } from "@/observe/queries"
@@ -186,7 +186,7 @@ export function ActivityFeed({
   const panels = useLatestPanelRefs(dashboardId)
   const latestUnverified = useLatestUnverified(dashboardId)
   const importRecord = useQuery(importForDashboardQuery(dashboardId)).data
-  const findingsData = useQuery(findingsForDashboardQuery(dashboardId)).data
+  const findingsData = useDashboardAnswers(dashboardId)
   const annotationsData = useQuery(annotationActivityQuery(dashboardId)).data
   const openProposals = useQuery(dashboardProposalsQuery(dashboardId)).data
   const mergedProposals = useQuery(

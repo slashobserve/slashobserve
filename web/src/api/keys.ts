@@ -417,17 +417,16 @@ export const threadKeys = {
   list: (target: string) => ["threads", target] as const,
 }
 
-export const findingKeys = {
-  all: ["findings"] as const,
-  one: (id: string) => ["findings", id] as const,
-  forDashboard: (dashboardId: string) =>
-    ["findings", "dashboard", dashboardId] as const,
-  inFolder: (folderId: string) => ["findings", "folder", folderId] as const,
+export const answerKeys = {
+  all: ["answers"] as const,
+  one: (id: string) => ["answers", id] as const,
+  savedOnDashboard: (dashboardId: string) =>
+    ["answers", "dashboard", dashboardId] as const,
   panelData: (
     id: string,
     panelId: string,
     params: { from?: string; to?: string; maxDataPoints?: number }
-  ) => ["findings", id, "panels", panelId, params] as const,
+  ) => ["answers", id, "panels", panelId, params] as const,
 }
 
 export type SavedSearchListParams = {

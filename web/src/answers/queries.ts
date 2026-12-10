@@ -1,62 +1,77 @@
 import {
   queryOptions,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
-import { chatKeys, dashboardKeys, findingKeys } from "@/api/keys"
+import { answerKeys, chatKeys, dashboardKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { panelRequestLimiter } from "@/dashboards/limiter"
 import { asDashboardSpec } from "@/dashboards/queries"
 import { panelRetry } from "@/dashboards/use-panel-data"
-import { followCursor } from "@/lib/follow-cursor"
 import type { Panel } from "@/spec"
 
-export type Finding = components["schemas"]["Finding"]
+export type Answer = components["schemas"]["Finding"]
 
-const findingsPage = 50
+const activityPage = 50
 
-export function findingQuery(id: string) {
+export function answerQuery(id: string) {
   return queryOptions({
-    queryKey: findingKeys.one(id),
+    queryKey: answerKeys.one(id),
     queryFn: ({ signal }) =>
       api
-        .GET("/findings/{id}", { params: { path: { id } }, signal })
+        .GET("/observe/{id}/answer", { params: { path: { id } }, signal })
         .then(unwrap),
     staleTime: 60_000,
   })
 }
 
-export function findingsForDashboardQuery(dashboardId: string) {
+export function answerSavedActivityQuery(dashboardId: string) {
   return queryOptions({
-    queryKey: findingKeys.forDashboard(dashboardId),
+    queryKey: answerKeys.savedOnDashboard(dashboardId),
     queryFn: ({ signal }) =>
-      followCursor((cursor) =>
-        api
-          .GET("/findings", {
-            params: {
-              query: {
-                dashboard_id: dashboardId,
-                limit: findingsPage,
-                ...(cursor === undefined ? {} : { cursor }),
-              },
+      api
+        .GET("/activity", {
+          params: {
+            query: {
+              dashboard_id: dashboardId,
+              type: ["finding.created"],
+              limit: activityPage,
             },
-            signal,
-          })
-          .then(unwrap)
-          .then((body) => ({
-            items: body.findings,
-            next: body.next_cursor ?? null,
-          }))
-      ),
+          },
+          signal,
+        })
+        .then(unwrap)
+        .then((body) => body.activity.map(answerIdOf)),
     staleTime: 10_000,
   })
 }
 
-export function evidencePanels(finding: Finding): Panel[] {
+type SavedActivity = components["schemas"]["ActivityEvent"]
+
+export function answerIdOf(event: SavedActivity): string {
+  const run = event.data["agent_request_id"]
+  return typeof run === "string" && run !== "" ? run : event.target.id
+}
+
+export function useDashboardAnswers(dashboardId: string) {
+  const ids = useQuery(answerSavedActivityQuery(dashboardId)).data
+  return useQueries({
+    queries: (ids ?? []).map((id) => answerQuery(id)),
+    combine: (results) =>
+      ids === undefined
+        ? undefined
+        : results.flatMap((result) =>
+            result.data === undefined ? [] : [result.data.finding]
+          ),
+  })
+}
+
+export function evidencePanels(finding: Answer): Panel[] {
   if (finding.evidence.length === 0) return []
   return asDashboardSpec({
     specVersion: "0",
@@ -66,15 +81,15 @@ export function evidencePanels(finding: Finding): Panel[] {
   }).panels
 }
 
-export function useFindingPanelData({
-  findingId,
+export function useAnswerPanelData({
+  answerId,
   panel,
   from,
   to,
   maxDataPoints,
   enabled,
 }: {
-  findingId: string
+  answerId: string
   panel: Panel
   from?: string
   to?: string
@@ -82,7 +97,7 @@ export function useFindingPanelData({
   enabled: boolean
 }) {
   return useQuery({
-    queryKey: findingKeys.panelData(findingId, panel.id, {
+    queryKey: answerKeys.panelData(answerId, panel.id, {
       ...(from === undefined ? {} : { from }),
       ...(to === undefined ? {} : { to }),
       ...(maxDataPoints === undefined ? {} : { maxDataPoints }),
@@ -95,9 +110,9 @@ export function useFindingPanelData({
       return panelRequestLimiter.run(
         () =>
           api
-            .GET("/findings/{id}/panels/{panel_id}/data", {
+            .GET("/observe/{id}/answer/panels/{panel_id}/data", {
               params: {
-                path: { id: findingId, panel_id: panel.id },
+                path: { id: answerId, panel_id: panel.id },
                 query,
               },
               signal,
@@ -117,7 +132,7 @@ export function useMakeDashboard(id: string) {
   return useMutation({
     mutationFn: () =>
       api
-        .POST("/findings/{id}/dashboard", { params: { path: { id } } })
+        .POST("/observe/{id}/answer/dashboard", { params: { path: { id } } })
         .then(unwrap),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.list() })

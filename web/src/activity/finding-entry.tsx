@@ -1,4 +1,4 @@
-import { FindingCard } from "@/findings/finding-card"
+import { SavedAnswerCard } from "@/answers/saved-answer-card"
 import { actingLine, markOf } from "@/lib/author"
 
 import { EntryFrame } from "./entry-frame"
@@ -17,7 +17,7 @@ export function FindingEntry({ entry }: Props) {
       verb="found"
       at={entry.at}
     >
-      <FindingCard finding={entry.finding} showOpenLink />
+      <SavedAnswerCard finding={entry.finding} showOpenLink />
     </EntryFrame>
   )
 }

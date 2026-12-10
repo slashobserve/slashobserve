@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema.gen"
 import type { Annotation } from "@/annotations/queries"
 import type { ThreadWithMessages } from "@/comments/thread-queries"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import type { VersionMeta } from "@/history/use-version-history"
 import type { RequestSummary } from "@/observe/queries"
 import type { ProposalSummary } from "@/proposals/queries"
@@ -83,7 +83,7 @@ export type TimelineEntry =
       key: string
       at: string
       panelId: null
-      finding: Finding
+      finding: Answer
     }
 
 type StepStamp = Pick<components["schemas"]["AgentStep"], "attempt" | "at">
@@ -175,7 +175,7 @@ export function buildTimeline(input: {
   versions: readonly VersionMeta[]
   imported?: ImportedDashboard | null
   investigations?: readonly RunningRequest[]
-  findings?: readonly Finding[] | undefined
+  findings?: readonly Answer[] | undefined
   proposals?: readonly ProposalSummary[]
   annotations?: readonly Annotation[] | undefined
 }): TimelineEntry[] {

@@ -5,8 +5,8 @@ import { CompassIcon, CopyIcon, PinIcon } from "lucide-react"
 import type { components } from "@/api/schema.gen"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { panelBodySize } from "@/dashboards/panel-chrome"
-import { EvidencePanel } from "@/findings/evidence-panel"
-import { useFindingPanelData, type Finding } from "@/findings/queries"
+import { EvidencePanel } from "@/answers/evidence-panel"
+import { useAnswerPanelData, type Answer } from "@/answers/queries"
 import { cn } from "@/lib/utils"
 import { Sparkline } from "@/panels/stat/sparkline"
 import { sparklinePoints } from "@/panels/stat/sparkline-points"
@@ -46,18 +46,18 @@ function tableSizes(panel: DataPanel) {
 }
 
 function EvidenceSparkline({
-  findingId,
+  answerId,
   panel,
   item,
   layout,
 }: {
-  findingId: string
+  answerId: string
   panel: Panel
   item: EvidenceItem
   layout: RailLayout
 }) {
-  const query = useFindingPanelData({
-    findingId,
+  const query = useAnswerPanelData({
+    answerId,
     panel,
     from: item.from,
     to: item.to,
@@ -94,7 +94,7 @@ function ItemFooter({
 }: {
   panel: DataPanel
   item: EvidenceItem
-  finding: Finding
+  finding: Answer
   requestId: string
   query: string | null
   layout: RailLayout
@@ -205,7 +205,7 @@ export function RailEvidenceItem({
 }: {
   item: EvidenceItem
   requestId: string
-  finding: Finding
+  finding: Answer
   panel: Panel | undefined
   step: AgentStep | null
   layout: RailLayout
@@ -241,7 +241,7 @@ export function RailEvidenceItem({
         >
           {panel?.type === "timeseries" ? (
             <EvidenceSparkline
-              findingId={finding.id}
+              answerId={finding.id}
               panel={panel}
               item={item}
               layout={layout}
@@ -291,7 +291,7 @@ export function RailEvidenceItem({
         )}
         {panel === undefined ? null : (
           <EvidencePanel
-            findingId={finding.id}
+            answerId={finding.id}
             panel={panel}
             from={item.from}
             to={item.to}
