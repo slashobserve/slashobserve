@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	threadBackfillFile  = "00063_backfill_chat_turns_and_threads.sql"
+	threadBackfillFile  = "00069_backfill_chat_turns_and_threads.sql"
 	threadBackfillCases = `
 UPDATE threads SET status = 'resolved', resolved_at = '2026-12-09T23:00:00Z', resolved_by_kind = 'user', resolved_by_id = 'e3c85218-b35f-43a4-9e67-ec2baf17d4c4', resolved_by_name = 'Ada',
     resolved_origin = 'web', resolved_by_version = 1, resolved_run_id = 'b0161a08-7d31-418b-889e-36bd2e0d8d55' WHERE id = 'e2f57687-b3be-443d-a5b6-a0caea87ca4b';
@@ -39,7 +39,7 @@ INSERT INTO thread_reads (user_id, thread_id, read_at, workspace_id) VALUES ('49
 
 func TestEveryTurnThreadAndQueuedTurnBecomesAMessage(t *testing.T) {
 	t.Parallel()
-	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, conversationBackfillCases, threadBackfillCases)
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases)
 	checkBackfill(t, raw, []backfillCheck{
 		{"every thread message is a message with its id and body", `SELECT count(*) FILTER (WHERE m.id IS NULL OR m.body <> t.body) || '/' || count(*) FROM thread_messages t LEFT JOIN messages m USING (id)`, "0/12"},
 		{"each subject with threads has one shared conversation", `SELECT string_agg(subject_kind, ',' ORDER BY subject_kind) FROM conversations WHERE visibility = 'shared'`, "dashboard,home,observation,observation,proposal"},
