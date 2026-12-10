@@ -172,16 +172,14 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d mentions of workspace B", n)
 	}
 
-	if n, err := q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 0 {
-		t.Errorf("a read of workspace A on workspace B's thread = %d rows, %v, want none", n, err)
-	}
-	if _, err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil {
+	refused("a read of workspace A on workspace B's thread", q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}))
+	if err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM person_state WHERE kind = 'read' AND target_id = $1`, threadB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM thread_reads WHERE thread_id = $1`, threadB.ID); got != w.bID {
 		t.Errorf("a read made in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM person_state WHERE kind = 'read'`); n != 0 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM thread_reads`); n != 0 {
 		t.Errorf("workspace A sees %d reads of workspace B", n)
 	}
 
@@ -199,6 +197,7 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 	for table, count := range map[string]string{
 		"thread_messages": `SELECT count(*)::int FROM thread_messages WHERE workspace_id = $1`,
 		"thread_mentions": `SELECT count(*)::int FROM thread_mentions WHERE workspace_id = $1`,
+		"thread_reads":    `SELECT count(*)::int FROM thread_reads WHERE workspace_id = $1`,
 	} {
 		if n := rawScalar[int](t, raw, count, w.bID); n != 0 {
 			t.Errorf("deleting the thread left %d rows in %s", n, table)
@@ -384,7 +383,7 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	if err := q.InsertMention(w.b, dbsqlc.InsertMentionParams{MessageID: messageB.ID, UserID: w.user, Name: "Ada"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil {
+	if err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil {
 		t.Fatal(err)
 	}
 	runB, err := runOnDashboardIn(w.b, q, boardB.ID, w.user)

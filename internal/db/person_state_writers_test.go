@@ -29,10 +29,6 @@ func TestEveryPersonStateWriterKeepsItsRowsInShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	thread, err := threadOnDashboard(w.a, q, board.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	xid, err := q.ActivityXid(w.a, seq)
 	if err != nil {
 		t.Fatal(err)
@@ -61,11 +57,8 @@ func TestEveryPersonStateWriterKeepsItsRowsInShape(t *testing.T) {
 	if err := q.MarkInboxRead(w.a, dbsqlc.MarkInboxReadParams{UserID: w.user, ReadXid: xid, ReadSeq: seq}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{UserID: w.user, ThreadID: thread.ID}); err != nil || n != 1 {
-		t.Fatalf("mark thread read = %d, %v", n, err)
-	}
 
-	for kind, want := range map[string]int{"star": 1, "home": 1, "inbox_cursor": 1, "read": 1, "inbox_item": 0} {
+	for kind, want := range map[string]int{"star": 1, "home": 1, "inbox_cursor": 1, "inbox_item": 0} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM person_state WHERE kind = $1`, kind); n != want {
 			t.Errorf("%d rows of kind %s, want %d", n, kind, want)
 		}
@@ -75,43 +68,5 @@ func TestEveryPersonStateWriterKeepsItsRowsInShape(t *testing.T) {
 	}
 	if n := rawScalar[int](t, raw, personStateShapeViolations); n != 0 {
 		t.Errorf("%d person_state rows break the shape the writers keep", n)
-	}
-}
-
-func TestAThreadReadIsKeptOnTheMessageTheThreadMapsTo(t *testing.T) {
-	t.Parallel()
-	raw := dbtest.New(t)
-	w := seedTwoWorkspaces(t, raw, raw.DB)
-	q := raw.Queries()
-	board := dashboardIn(w.a, t, q, folderIn(w.a, t, q, "Ops").ID, w.user, "Board")
-	thread, err := threadOnDashboard(w.a, q, board.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	author := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
-		VALUES ('test', 'bea', 'bea@example.com', 'Bea', 'editor', '{}') RETURNING id::text`)
-	raw.Exec(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, client_id) VALUES ($3, $1, 'hello', 'user', $2, 'Bea', gen_random_uuid())`, thread.ID, author, w.aID)
-	conversation := rawScalar[string](t, raw, `INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ($1, 'dashboard', $2, 'shared') RETURNING id::text`, w.aID, board.ID)
-	message := rawScalar[string](t, raw, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, $2, 'user', $3, 'Bea', 'hello') RETURNING id::text`, w.aID, conversation, author)
-	raw.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, $2, $3, $4)`, w.aID, thread.ID, conversation, message)
-
-	unread := func() int {
-		ids, err := q.UnreadThreads(w.a, dbsqlc.UnreadThreadsParams{ThreadIds: []pgtype.UUID{thread.ID}, ReaderKind: "user", ReaderID: w.user})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(ids)
-	}
-	if unread() != 1 {
-		t.Fatal("a thread with a message from someone else is not unread before it is read")
-	}
-	if n, err := q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{UserID: w.user, ThreadID: thread.ID}); err != nil || n != 1 {
-		t.Fatalf("mark thread read = %d, %v", n, err)
-	}
-	if got := rawScalar[string](t, raw, `SELECT target_kind || ':' || target_id::text FROM person_state WHERE kind = 'read'`); got != "message:"+message {
-		t.Errorf("the read is kept on %s, want the mapped message", got)
-	}
-	if unread() != 0 {
-		t.Error("a thread stays unread after it is read")
 	}
 }
