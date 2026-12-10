@@ -106,7 +106,7 @@ func TestEachViewerSeesTheOthersOnADashboardByName(t *testing.T) {
 	wantBody(t, e.do("Ann", http.MethodGet, path), 200, `{"viewers":[{"id":"`+bob.ID+`","name":"bob@example.com"}]}`)
 	wantBody(t, e.do("Late", http.MethodGet, path), 200, `{"viewers":[{"id":"`+ann.ID+`","name":"Ann Lee"},{"id":"`+bob.ID+`","name":"bob@example.com"}]}`)
 
-	e.d.Exec(t, `UPDATE dashboard_viewers SET seen_at = now() - interval '2 hours' WHERE user_id = $1`, bob.ID)
+	e.d.Exec(t, `UPDATE dashboard_views SET last_viewed_at = now() - interval '2 hours' WHERE user_id = $1`, bob.ID)
 	key := auth.Principal{Kind: auth.KindServiceAccount, ID: bob.ID, Role: auth.RoleAdmin}
 	if err := e.service.Record(t.Context(), key, dash); err != nil {
 		t.Fatal(err)
@@ -118,8 +118,8 @@ func TestEachViewerSeesTheOthersOnADashboardByName(t *testing.T) {
 	if err := e.service.Record(t.Context(), ann, dash); err != nil {
 		t.Fatal(err)
 	}
-	if n := scalar[int](t, e.d, `SELECT count(*)::int FROM dashboard_viewers`); n != 1 {
-		t.Errorf("%d viewer rows, want the stale one pruned", n)
+	if n := scalar[int](t, e.d, `SELECT count(*)::int FROM dashboard_views`); n != 2 {
+		t.Errorf("%d view rows, want one for each person and day however often they report in", n)
 	}
 	if err := e.service.Record(t.Context(), ann, pgtype.UUID{Bytes: [16]byte{1}, Valid: true}); err != nil {
 		t.Errorf("a viewer of a deleted dashboard: %v", err)
@@ -134,7 +134,7 @@ func TestOthersStopsAtFiftyViewers(t *testing.T) {
 	e := newEnv(t)
 	dash := e.dashboard(t)
 	e.d.Exec(t, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) SELECT 'test', 'u' || n, 'u' || n || '@example.com', 'U' || lpad(n::text, 2, '0') FROM generate_series(1, 52) n RETURNING id)
-INSERT INTO dashboard_viewers (workspace_id, dashboard_id, user_id, seen_at) SELECT '00000000-0000-0000-0000-000000000001', $1, id, now() FROM u`, dash)
+INSERT INTO dashboard_views (workspace_id, dashboard_id, user_id) SELECT '00000000-0000-0000-0000-000000000001', $1, id FROM u`, dash)
 	first := auth.Principal{Kind: auth.KindUser, ID: scalar[string](t, e.d, `SELECT id::text FROM users WHERE name = 'U01'`)}
 	others, err := e.service.Others(t.Context(), first, dash)
 	if err != nil || len(others) != 50 || others[0].Name != "U02" || others[49].Name != "U51" {
@@ -154,7 +154,7 @@ func TestViewersOfAHiddenDashboardAnswerNotFound(t *testing.T) {
 		wantBody(t, e.do("Vic", http.MethodPost, "/api/v1/dashboards/"+id+"/viewers"), 404, notFound)
 	}
 	foldertest.Move(t, e.d, dash, scalarUUID(t, e.d, `SELECT id FROM folders WHERE general`))
-	e.d.Exec(t, `ALTER TABLE dashboard_viewers RENAME TO gone`)
+	e.d.Exec(t, `ALTER TABLE dashboard_views RENAME TO gone`)
 	internal := `{"error":"internal error","code":"internal"}`
 	wantBody(t, e.do("Vic", http.MethodPost, "/api/v1/dashboards/"+dash.String()+"/viewers"), 500, internal)
 	wantBody(t, e.do("Vic", http.MethodGet, "/api/v1/dashboards/"+dash.String()+"/viewers"), 500, internal)

@@ -196,7 +196,7 @@ func TestARunChecksEveryDashboardOnceAndRecordsItsProblems(t *testing.T) {
 	if err := e.svc.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM dashboard_health`); n != 4 {
+	if n := e.count(t, `SELECT count(*) FROM dashboards WHERE health IS NOT NULL`); n != 4 {
 		t.Errorf("health rows = %d", n)
 	}
 	got := e.list(t, "admin", "")
@@ -450,7 +450,7 @@ func TestTheJobStatusIsShownWithTheList(t *testing.T) {
 func TestAStoreFailureAnswersInternal(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.db.Exec(t, `ALTER TABLE dashboard_view_days RENAME TO dashboard_view_days_gone`)
+	e.db.Exec(t, `ALTER TABLE dashboard_views RENAME TO dashboard_views_gone`)
 	e.db.Exec(t, `ALTER TABLE jobs RENAME TO jobs_gone`)
 	wantError(t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/health", ""), 500, "internal", "internal error")
 	wantError(t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/dashboards/"+e.healthy.String()+"/views", ""), 500, "internal", "internal error")

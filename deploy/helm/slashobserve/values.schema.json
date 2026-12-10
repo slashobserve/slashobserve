@@ -108,6 +108,7 @@
     },
     "logLevel": { "enum": ["debug", "info", "warn", "error"], "description": "SLASHOBSERVE_LOG_LEVEL." },
     "logFormat": { "enum": ["json", "text"], "description": "SLASHOBSERVE_LOG_FORMAT." },
+    "builtinAgent": { "type": "boolean", "description": "SLASHOBSERVE_BUILTIN_AGENT: false removes the built-in agent from the install, and the llm settings are then not read." },
     "llm": {
       "type": "object",
       "additionalProperties": false,

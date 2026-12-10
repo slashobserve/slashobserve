@@ -12,7 +12,7 @@ import (
 )
 
 const countDashboardViews = `-- name: CountDashboardViews :one
-SELECT count(*)::integer FROM dashboard_view_days
+SELECT count(*)::integer FROM dashboard_views
 WHERE dashboard_id = $1 AND day >= $2::date
 `
 
@@ -32,7 +32,9 @@ const dashboardsDueForHealth = `-- name: DashboardsDueForHealth :many
 SELECT d.id, d.latest_version, v.spec
 FROM dashboards d
 JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
-LEFT JOIN dashboard_health h ON h.dashboard_id = d.id
+LEFT JOIN LATERAL (
+  SELECT (d.health->>'checked_at')::timestamptz AS checked_at, (d.health->>'version')::integer AS version, d.health->'issues' AS issues
+) h ON d.health IS NOT NULL
 WHERE h.checked_at IS NULL OR (
   h.checked_at < $1::timestamptz
   AND (
@@ -79,10 +81,9 @@ func (q *Queries) DashboardsDueForHealth(ctx context.Context, arg DashboardsDueF
 }
 
 const healthRepairTarget = `-- name: HealthRepairTarget :one
-SELECT d.folder_id, d.latest_version, coalesce(h.version, 0)::integer AS checked_version, coalesce(h.issues, '[]'::jsonb)::jsonb AS issues,
+SELECT d.folder_id, d.latest_version, coalesce((d.health->>'version')::integer, 0)::integer AS checked_version, coalesce(d.health->'issues', '[]'::jsonb)::jsonb AS issues,
   EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned
 FROM dashboards d
-LEFT JOIN dashboard_health h ON h.dashboard_id = d.id
 WHERE d.id = $1
 `
 
@@ -313,7 +314,9 @@ func (q *Queries) ListHealth(ctx context.Context, arg ListHealthParams) ([]ListH
 }
 
 const pruneDashboardViewDays = `-- name: PruneDashboardViewDays :execrows
-DELETE FROM dashboard_view_days WHERE day < $1::date
+DELETE FROM dashboard_views v
+WHERE v.day < $1::date
+  AND EXISTS (SELECT 1 FROM dashboard_views n WHERE n.dashboard_id = v.dashboard_id AND n.user_id = v.user_id AND n.day > v.day)
 `
 
 func (q *Queries) PruneDashboardViewDays(ctx context.Context, keptSince pgtype.Date) (int64, error) {
@@ -325,52 +328,47 @@ func (q *Queries) PruneDashboardViewDays(ctx context.Context, keptSince pgtype.D
 }
 
 const recordDashboardView = `-- name: RecordDashboardView :exec
-WITH day AS (
-  INSERT INTO dashboard_view_days (dashboard_id, user_id, day)
-  VALUES ($2, $1, (now() AT TIME ZONE 'utc')::date)
-  ON CONFLICT DO NOTHING
-)
-INSERT INTO dashboard_views (user_id, dashboard_id, viewed_at)
-VALUES ($1, $2, now())
-ON CONFLICT (user_id, dashboard_id) DO UPDATE SET viewed_at = EXCLUDED.viewed_at
-WHERE dashboard_views.viewed_at < now() - interval '10 minutes'
+INSERT INTO dashboard_views (dashboard_id, user_id, day, views, last_viewed_at)
+VALUES ($1, $2, (now() AT TIME ZONE 'utc')::date, 1, now())
+ON CONFLICT (dashboard_id, user_id, day) DO UPDATE SET views = dashboard_views.views + 1, last_viewed_at = EXCLUDED.last_viewed_at
+WHERE dashboard_views.last_viewed_at < now() - interval '10 minutes'
 `
 
 type RecordDashboardViewParams struct {
-	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
+	UserID      pgtype.UUID
 }
 
 func (q *Queries) RecordDashboardView(ctx context.Context, arg RecordDashboardViewParams) error {
-	_, err := q.db.Exec(ctx, recordDashboardView, arg.UserID, arg.DashboardID)
+	_, err := q.db.Exec(ctx, recordDashboardView, arg.DashboardID, arg.UserID)
 	return err
 }
 
 const upsertDashboardHealth = `-- name: UpsertDashboardHealth :exec
-INSERT INTO dashboard_health (dashboard_id, version, checked_at, skipped, issues)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (dashboard_id) DO UPDATE SET
-  version = EXCLUDED.version,
-  checked_at = EXCLUDED.checked_at,
-  skipped = EXCLUDED.skipped,
-  issues = EXCLUDED.issues
+UPDATE dashboards
+SET health = jsonb_build_object(
+    'version', $1::integer,
+    'checked_at', to_char(timezone('UTC', $2::timestamptz), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    'skipped', $3::text,
+    'issues', $4::jsonb)
+WHERE id = $5
 `
 
 type UpsertDashboardHealthParams struct {
-	DashboardID pgtype.UUID
 	Version     int32
 	CheckedAt   pgtype.Timestamptz
 	Skipped     string
 	Issues      []byte
+	DashboardID pgtype.UUID
 }
 
 func (q *Queries) UpsertDashboardHealth(ctx context.Context, arg UpsertDashboardHealthParams) error {
 	_, err := q.db.Exec(ctx, upsertDashboardHealth,
-		arg.DashboardID,
 		arg.Version,
 		arg.CheckedAt,
 		arg.Skipped,
 		arg.Issues,
+		arg.DashboardID,
 	)
 	return err
 }

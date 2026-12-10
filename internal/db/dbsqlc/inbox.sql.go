@@ -217,8 +217,8 @@ FROM (
   SELECT 1
   FROM activity a
   CROSS JOIN LATERAL (SELECT inbox_reason(a, $1::uuid, $2::uuid[], $3::text) AS reason) n
-  LEFT JOIN inbox_cursors ic ON ic.user_id = $1::uuid
-  LEFT JOIN inbox_item_states st ON st.user_id = $1::uuid AND st.seq = a.seq
+  LEFT JOIN person_state ic ON ic.kind = 'inbox_cursor' AND ic.user_id = $1::uuid
+  LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = $1::uuid AND st.seq = a.seq
   WHERE NOT inbox_superseded(a, $1::uuid)
     AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
       OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
@@ -265,8 +265,8 @@ SELECT a.seq, a.xid, a.type, a.target_kind, a.target_id, a.dashboard_id, a.folde
        coalesce(st.done, false)::boolean AS done
 FROM activity a
 CROSS JOIN LATERAL (SELECT inbox_reason(a, $1::uuid, $2::uuid[], $3::text) AS reason OFFSET 0) n
-LEFT JOIN inbox_cursors ic ON ic.user_id = $1::uuid
-LEFT JOIN inbox_item_states st ON st.user_id = $1::uuid AND st.seq = a.seq
+LEFT JOIN person_state ic ON ic.kind = 'inbox_cursor' AND ic.user_id = $1::uuid
+LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = $1::uuid AND st.seq = a.seq
 WHERE NOT inbox_superseded(a, $1::uuid)
   AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
     OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
@@ -367,78 +367,4 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 		return nil, err
 	}
 	return items, nil
-}
-
-const markInboxRead = `-- name: MarkInboxRead :exec
-WITH moved AS (
-  INSERT INTO inbox_cursors (user_id, read_xid, read_seq)
-  VALUES ($1::uuid, $2::xid8, $3::bigint)
-  ON CONFLICT (workspace_id, user_id) DO UPDATE
-  SET read_xid = EXCLUDED.read_xid, read_seq = EXCLUDED.read_seq, updated_at = now()
-  WHERE (inbox_cursors.read_xid, inbox_cursors.read_seq) < (EXCLUDED.read_xid, EXCLUDED.read_seq)
-  RETURNING read_xid, read_seq
-)
-DELETE FROM inbox_item_states s
-USING activity a, moved
-WHERE s.user_id = $1::uuid AND NOT s.done AND a.seq = s.seq AND (a.xid, a.seq) <= (moved.read_xid, moved.read_seq)
-`
-
-type MarkInboxReadParams struct {
-	UserID  pgtype.UUID
-	ReadXid pgtype.Uint64
-	ReadSeq int64
-}
-
-func (q *Queries) MarkInboxRead(ctx context.Context, arg MarkInboxReadParams) error {
-	_, err := q.db.Exec(ctx, markInboxRead, arg.UserID, arg.ReadXid, arg.ReadSeq)
-	return err
-}
-
-const reopenInboxItem = `-- name: ReopenInboxItem :exec
-UPDATE inbox_item_states SET done = false, updated_at = now()
-WHERE user_id = $1::uuid AND seq = $2::bigint
-`
-
-type ReopenInboxItemParams struct {
-	UserID pgtype.UUID
-	Seq    int64
-}
-
-func (q *Queries) ReopenInboxItem(ctx context.Context, arg ReopenInboxItemParams) error {
-	_, err := q.db.Exec(ctx, reopenInboxItem, arg.UserID, arg.Seq)
-	return err
-}
-
-const setInboxItemDone = `-- name: SetInboxItemDone :exec
-INSERT INTO inbox_item_states (user_id, seq, unread, done)
-VALUES ($1::uuid, $2::bigint, false, true)
-ON CONFLICT (user_id, seq) DO UPDATE SET unread = false, done = true, updated_at = now()
-`
-
-type SetInboxItemDoneParams struct {
-	UserID pgtype.UUID
-	Seq    int64
-}
-
-func (q *Queries) SetInboxItemDone(ctx context.Context, arg SetInboxItemDoneParams) error {
-	_, err := q.db.Exec(ctx, setInboxItemDone, arg.UserID, arg.Seq)
-	return err
-}
-
-const setInboxItemUnread = `-- name: SetInboxItemUnread :exec
-INSERT INTO inbox_item_states (user_id, seq, unread)
-VALUES ($1::uuid, $2::bigint, $3::boolean)
-ON CONFLICT (user_id, seq) DO UPDATE
-SET unread = EXCLUDED.unread, done = inbox_item_states.done AND NOT EXCLUDED.unread, updated_at = now()
-`
-
-type SetInboxItemUnreadParams struct {
-	UserID pgtype.UUID
-	Seq    int64
-	Unread bool
-}
-
-func (q *Queries) SetInboxItemUnread(ctx context.Context, arg SetInboxItemUnreadParams) error {
-	_, err := q.db.Exec(ctx, setInboxItemUnread, arg.UserID, arg.Seq, arg.Unread)
-	return err
 }

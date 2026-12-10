@@ -459,8 +459,7 @@ func TestAnImportIsTheOneTolerantFirstSaveAndItsOriginalIsNeverReturned(t *testi
 	if got := unverifiedOf(ver.Unverified); !reflect.DeepEqual(got, []string{"p2 imported"}) {
 		t.Errorf("import unverified = %v", got)
 	}
-	e.d.Exec(t, `INSERT INTO imports (workspace_id, dashboard_id, version, source, importer_version, original, mapping, summary, datasources, report, title, created_by_kind, created_by_id, created_by_name)
-VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'grafana', 1, convert_to($2, 'UTF8'), '{}', '{}', '[]', '{}', 'Imported', 'user', $3, 'Ed')`, dash.ID, original, ed.ID)
+	e.d.Exec(t, `UPDATE dashboards SET import = jsonb_build_object('version', 1, 'source', 'grafana', 'importer_version', 1) WHERE id = $1`, dash.ID)
 
 	path := "/" + dash.ID
 	kept := decode[versionSavedJSON](t, e.do("Ed", "POST", path+"/versions", saveBody(board("Imported, renamed", "up", "fail"), 1, "")), http.StatusCreated)
@@ -850,7 +849,7 @@ func TestTheDashboardListFiltersOrdersAndPages(t *testing.T) {
 	gamma, _ := e.create(ed, ops, board("Gamma", "up"))
 	mine, _ := e.create(ed, pgtype.UUID{}, board("Delta", "up"))
 	e.d.Exec(t, `UPDATE dashboards SET created_origin = 'mcp', created_origin_client = 'cursor' WHERE id = $1`, gamma)
-	e.d.Exec(t, `INSERT INTO dashboard_view_days (workspace_id, dashboard_id, user_id, day) VALUES ('00000000-0000-0000-0000-000000000001', $1, $3, current_date), ('00000000-0000-0000-0000-000000000001', $1, $4, current_date), ('00000000-0000-0000-0000-000000000001', $2, $3, current_date)`, beta, gamma, ed.ID, ada.ID)
+	e.d.Exec(t, `INSERT INTO dashboard_views (workspace_id, dashboard_id, user_id, day) VALUES ('00000000-0000-0000-0000-000000000001', $1, $3, current_date), ('00000000-0000-0000-0000-000000000001', $1, $4, current_date), ('00000000-0000-0000-0000-000000000001', $2, $3, current_date)`, beta, gamma, ed.ID, ada.ID)
 
 	titles := func(query string) []string {
 		t.Helper()
@@ -1117,7 +1116,7 @@ func TestStoreFailuresAnswerInternalErrors(t *testing.T) {
 	id, _ := e.create(ed, e.general, board("Shop", "up"))
 	path := "/" + id.String()
 	internal := `{"error":"internal error","code":"internal"}`
-	e.d.Exec(t, `ALTER TABLE dashboard_view_days RENAME TO gone_view_days`)
+	e.d.Exec(t, `ALTER TABLE dashboard_views RENAME TO gone_views`)
 	wantBody(t, e.do("Ed", "GET", "", ""), http.StatusInternalServerError, internal)
 	e.d.Exec(t, `ALTER TABLE dashboard_versions RENAME TO gone_versions`)
 	for _, c := range []struct{ method, path, body string }{
