@@ -1,6 +1,7 @@
 import type { components } from "@/api/schema.gen"
 import { mentionSegments } from "@/comments/mentions"
 import type { Message, ThreadWithMessages } from "@/comments/thread-queries"
+import { actorText } from "@/lib/author"
 
 type Actor = components["schemas"]["Actor"]
 
@@ -79,7 +80,7 @@ export function discussionModel(
 
 export function messageVerb(message: Message): string {
   if (message.reply_to !== null) {
-    return `replied to ${message.reply_to.actor.label}`
+    return `replied to ${actorText(message.reply_to.actor)}`
   }
   if (message.id !== message.thread_id) return "replied"
   if (!message.mentions.some((mention) => mention.kind !== "user")) {

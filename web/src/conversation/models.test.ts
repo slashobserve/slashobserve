@@ -555,7 +555,7 @@ describe("answers in threads", () => {
 
   it("describes who ran an answer and what it read", () => {
     expect(runSummaryText({ calls: 1, assigned_kind: "builtin" })).toBe(
-      "1 call · Observe Agent"
+      "1 call · Observer"
     )
     expect(runSummaryText({ calls: 3, assigned_kind: "grant" })).toBe(
       "3 MCP calls · connected agent"
@@ -629,13 +629,13 @@ describe("thread participants and state", () => {
     ])
     expect(people.map((person) => person.label)).toEqual([
       "Ada",
-      "Observe Agent",
+      "Observer",
       "Claude",
       "ci",
       "MCP",
     ])
     expect(participantsLabel(people.slice(0, 2))).toBe(
-      "In this discussion: Ada, Observe Agent"
+      "In this discussion: Ada, Observer"
     )
   })
 
@@ -649,10 +649,23 @@ describe("thread participants and state", () => {
       {
         status: "resolved",
         resolved_by_version: null,
-        resolved_actor: { label: "Ada" },
+        resolved_actor: { label: "Ada", acting_for: null, agent: null },
       },
       { kind: "allowed" },
       { kind: "resolved", text: "Resolved by Ada" },
+    ],
+    [
+      {
+        status: "resolved",
+        resolved_by_version: null,
+        resolved_actor: {
+          label: "Observer",
+          acting_for: { kind: "user", id: "u1", name: "Ada" },
+          agent: { kind: "builtin", name: "Observer", client: null },
+        },
+      },
+      { kind: "allowed" },
+      { kind: "resolved", text: "Resolved by Observer, asked by Ada" },
     ],
     [
       { status: "resolved", resolved_by_version: null, resolved_actor: null },
@@ -694,7 +707,7 @@ describe("thread participants and state", () => {
     const mentions = [{ kind: "grant", id: "g1", name: "Claude" }]
     expect(
       askedAgentName({ mentions } as never, { assigned_kind: "builtin" })
-    ).toBe("Observe Agent")
+    ).toBe("Observer")
     expect(
       askedAgentName({ mentions } as never, { assigned_kind: "grant" })
     ).toBe("Claude")
@@ -730,14 +743,14 @@ describe("thread participants and state", () => {
           "succeeded",
           "failed",
         ] as const
-      ).map((progress) => runLineText(builtin, progress, "Observe Agent"))
+      ).map((progress) => runLineText(builtin, progress, "Observer"))
     ).toEqual([
       "Stopping",
       "Stopped",
-      "Observe Agent is working on it",
-      "Observe Agent is working on it",
-      "Observe Agent finished",
-      "Observe Agent could not finish",
+      "Observer is working on it",
+      "Observer is working on it",
+      "Observer finished",
+      "Observer could not finish",
     ])
   })
 })
@@ -762,7 +775,7 @@ describe("composer recipients", () => {
         "hi",
         []
       )
-    ).toBe("Observe Agent")
+    ).toBe("Observer")
     expect(
       recipientName(
         threadPlace("t1", {
@@ -784,7 +797,7 @@ describe("composer recipients", () => {
       )
     ).toBe("the thread's agent")
     expect(recipientName({ kind: "chat", chatId: "c1" }, "hi", [])).toBe(
-      "Observe Agent"
+      "Observer"
     )
   })
 

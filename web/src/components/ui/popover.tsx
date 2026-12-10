@@ -9,13 +9,15 @@ const PopoverTrigger = PopoverPrimitive.Trigger
 function PopoverContent({
   className,
   align = "center",
+  side = "bottom",
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, "align">) {
+  Pick<PopoverPrimitive.Positioner.Props, "align" | "side">) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         align={align}
+        side={side}
         sideOffset={popupSideOffset}
         className="isolate z-50"
       >

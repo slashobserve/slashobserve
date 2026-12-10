@@ -10,6 +10,15 @@ const personClasses: Record<PersonTint, string> = {
   6: "bg-person-6 text-person-6-foreground",
 }
 
+const agentTintClasses: Record<PersonTint, string> = {
+  1: "border-person-1-foreground text-person-1-foreground",
+  2: "border-person-2-foreground text-person-2-foreground",
+  3: "border-person-3-foreground text-person-3-foreground",
+  4: "border-person-4-foreground text-person-4-foreground",
+  5: "border-person-5-foreground text-person-5-foreground",
+  6: "border-person-6-foreground text-person-6-foreground",
+}
+
 const sizeClasses = { 20: "size-5", 24: "size-6" } as const
 
 function kindClasses(mark: AuthorMarkModel): string {
@@ -17,7 +26,12 @@ function kindClasses(mark: AuthorMarkModel): string {
     case "observe-agent":
       return "bg-primary text-primary-foreground text-xs font-bold"
     case "outside-agent":
-      return "border-[1.5px] border-foreground bg-card text-foreground text-[9px] font-semibold"
+      return cn(
+        "border-[1.5px] bg-card text-[9px] font-semibold",
+        mark.tint === null
+          ? "border-foreground text-foreground"
+          : agentTintClasses[mark.tint]
+      )
     case "person":
       return cn("text-10 font-semibold", personClasses[mark.tint ?? 1])
   }

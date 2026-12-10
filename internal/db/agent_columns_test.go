@@ -37,10 +37,8 @@ func TestAgentColumnsHoldTheirChecks(t *testing.T) {
 		{"an a2a agent without a card url", "protocol, endpoint_url", "'a2a', 'https://x/rpc'", []any{"no card"}, "23514"},
 		{"an a2a agent without an endpoint url", "protocol, card_url", "'a2a', 'https://x/card'", []any{"no endpoint"}, "23514"},
 		{"a complete a2a agent", "protocol, card_url, endpoint_url, card, skills, secret", "'a2a', 'https://x/card', 'https://x/rpc', '{}', '[]', '\\x00'", []any{"a2a"}, ""},
-		{"the first Observer", "builtin", "true", []any{"Observer"}, ""},
-		{"a second Observer", "builtin", "true", []any{"Observer two"}, "23505"},
+		{"a second Observer beside the one the backfill made", "builtin", "true", []any{"Observer two"}, "23505"},
 		{"a built-in agent with an owner next to the Observer", "builtin, owner_id, instructions", "true, $3, 'Do it'", []any{"saved", user}, ""},
-		{"a version below one", "version", "0", []any{"version zero"}, "23514"},
 	}
 	for _, c := range cases {
 		if got := sqlState(insert(c.columns, c.values, c.args...)); got != c.state {

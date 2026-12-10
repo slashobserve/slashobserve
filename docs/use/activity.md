@@ -38,7 +38,7 @@ To read the log from a terminal, follow these steps:
    The command prints one line per event, oldest first, with the time, who did it, and what happened:
 
    ```text
-   2026-11-01T10:00:00Z  Observe Agent for Sam  run failed (no_progress)
+   2026-11-01T10:00:00Z  Observer for Sam  run failed (no_progress)
    2026-11-01T10:05:09Z  Sam  saved version 12 of "Checkout"
    ```
 
@@ -335,7 +335,7 @@ The following table lists the event types and when the server writes each one.
 | Saved agent | `saved_agent.woke`, `saved_agent.wake_refused` | A [trigger](studio.md#triggers) wakes a saved agent, or a wake is refused with a reason. |
 | Thread | `thread.opened`, `thread.replied`, `thread.edited`, `thread.deleted` | A comment thread is opened, answered, edited or deleted. |
 | Thread | `thread.resolved`, `thread.reopened` | A thread is resolved or opened again. |
-| Thread | `thread.mentioned` | A message mentions a person or `@observe`. |
+| Thread | `thread.mentioned` | A message mentions a person or `@observer`. |
 
 #### Details of some events
 

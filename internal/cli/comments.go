@@ -85,7 +85,7 @@ type commentThread struct {
 type threadMessage struct {
 	ID         string        `json:"id"`
 	ThreadID   string        `json:"thread_id"`
-	Actor      activityActor `json:"actor"`
+	Actor      actorText     `json:"actor"`
 	CreatedAt  string        `json:"created_at"`
 	Body       string        `json:"body"`
 	Run        *startedRun   `json:"run"`
@@ -144,7 +144,7 @@ func (a *app) commentsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "comments",
 		Short: "Comment on dashboards, observations, annotations and proposals",
-		Long:  "comments works the comment threads on a dashboard, an observation, an annotation or a proposal.\nA target is written <kind>:<id> with kind dashboard, annotation, observation or proposal, for example observation:0a1b2c3d-0000-4000-8000-000000000001.\nMention a person in a comment as @[Name](user:<id>), the built-in agent as @observe, one of your connected agents as @[Name](grant:<id>) and a service account that takes runs as @[Name](service_account:<id>).\nA mention is recorded in the activity log, and add and reply ask no agent unless given --to agent.",
+		Long:  "comments works the comment threads on a dashboard, an observation, an annotation or a proposal.\nA target is written <kind>:<id> with kind dashboard, annotation, observation or proposal, for example observation:0a1b2c3d-0000-4000-8000-000000000001.\nMention a person in a comment as @[Name](user:<id>), Observer as @observer (@observe still works), one of your connected agents as @[Name](grant:<id>) and a service account that takes runs as @[Name](service_account:<id>).\nA mention is recorded in the activity log, and add and reply ask no agent unless given --to agent.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -279,7 +279,7 @@ func commentRows(data []byte) ([]commentRow, *string, error) {
 			thread:  thread,
 			panel:   panelLabel(th.PanelID, th.PanelPresent, th.Target.Kind),
 			status:  th.Status,
-			author:  m.Actor.Label,
+			author:  m.Actor.String(),
 			created: m.CreatedAt,
 			body:    m.preview(),
 		})
@@ -311,7 +311,7 @@ func (a *app) commentsAddCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add [flags] --on <kind>:<id> <text...>",
 		Short: "Start a comment thread on a dashboard, observation, annotation or proposal",
-		Long:  "Everything after the flags is the comment text, flag-like words included, so --on, --panel, --block, --at, --version, --to, --json and -q must come before it.\n--panel and --version anchor a dashboard comment to a panel and to a version, and the server refuses them on an observation, an annotation or a proposal.\n--block anchors an observation comment to one of its blocks, from observe o show, and the server refuses it on any other target; without it the comment is about the whole observation.\n--at points the thread at one spot, as the anchor JSON object, for example {\"kind\":\"position\",\"pos\":{\"x\":0.4,\"y\":0.3}}, or as a short form: row:service=payments,span=authorize_card, time:2026-11-20T23:56Z, range:23:50Z..23:58Z, series:service=checkout or pos:0.4,0.3; with --block it points into that block, and an observation then gets a thread of its own beside its discussion.\nThe comment is for everyone and asks no agent; --to agent asks the agent the text mentions, else the thread's agent, else @observe: a dashboard thread starts a comment run, an observation thread starts a read-only ask that writes nothing on the page, and an annotation or a proposal thread starts none.\nThe comment is stored even when no run starts, and a refused run prints its code.\nAn observation has one discussion, so a second add on it without --at adds the comment to that discussion.",
+		Long:  "Everything after the flags is the comment text, flag-like words included, so --on, --panel, --block, --at, --version, --to, --json and -q must come before it.\n--panel and --version anchor a dashboard comment to a panel and to a version, and the server refuses them on an observation, an annotation or a proposal.\n--block anchors an observation comment to one of its blocks, from observe o show, and the server refuses it on any other target; without it the comment is about the whole observation.\n--at points the thread at one spot, as the anchor JSON object, for example {\"kind\":\"position\",\"pos\":{\"x\":0.4,\"y\":0.3}}, or as a short form: row:service=payments,span=authorize_card, time:2026-11-20T23:56Z, range:23:50Z..23:58Z, series:service=checkout or pos:0.4,0.3; with --block it points into that block, and an observation then gets a thread of its own beside its discussion.\nThe comment is for everyone and asks no agent; --to agent asks the agent the text mentions, else the thread's agent, else @observer: a dashboard thread starts a comment run, an observation thread starts a read-only ask that writes nothing on the page, and an annotation or a proposal thread starts none.\nThe comment is stored even when no run starts, and a refused run prints its code.\nAn observation has one discussion, so a second add on it without --at adds the comment to that discussion.",
 		Args:  cobra.ArbitraryArgs,
 		RunE:  a.runCommentsAdd,
 	}
@@ -399,7 +399,7 @@ func (a *app) commentsReplyCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reply [flags] <comment-id> <text...>",
 		Short: "Reply to a comment thread",
-		Long:  "Everything after the id is the reply text, flag-like words included, so flags such as --json, -q, --block, --reply-to or --to must come before the id.\nThe comment id can be any comment of the thread, on a dashboard, an observation, an annotation or a proposal.\nThe reply is for everyone and asks no agent; --to agent asks the agent the text mentions, else the thread's agent, else @observe, with the earlier messages of the thread as its context.\n--block anchors the reply to one block of an observation and --reply-to names the comment of the thread the reply answers, which the web app shows quoted.",
+		Long:  "Everything after the id is the reply text, flag-like words included, so flags such as --json, -q, --block, --reply-to or --to must come before the id.\nThe comment id can be any comment of the thread, on a dashboard, an observation, an annotation or a proposal.\nThe reply is for everyone and asks no agent; --to agent asks the agent the text mentions, else the thread's agent, else @observer, with the earlier messages of the thread as its context.\n--block anchors the reply to one block of an observation and --reply-to names the comment of the thread the reply answers, which the web app shows quoted.",
 		Args:  cobra.ArbitraryArgs,
 		RunE:  a.runCommentsReply,
 	}

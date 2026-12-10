@@ -4,6 +4,7 @@ import { ArrowRightIcon } from "lucide-react"
 
 import { sentence } from "@/api/errors"
 import { AuthorMark } from "@/components/author-mark"
+import { BylineName } from "@/components/byline-name"
 import { StatusLabel } from "@/components/status-label"
 import { Button, buttonVariants } from "@/components/ui/button"
 import type { AuthorMarkModel } from "@/lib/author"
@@ -15,6 +16,7 @@ import { EntryTime } from "./entry-time"
 type Props = {
   avatar: AuthorMarkModel
   who: string
+  acting?: string | null | undefined
   verb?: string | undefined
   panel?: { title: string; onSelect?: (() => void) | undefined } | undefined
   at: string
@@ -34,6 +36,7 @@ export const panelLinkClass =
 export function EntryFrame({
   avatar,
   who,
+  acting = null,
   verb,
   panel,
   at,
@@ -80,9 +83,11 @@ export function EntryFrame({
                 className="size-2 flex-none self-center rounded-full bg-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             )}
-            <span className="font-medium wrap-anywhere text-foreground">
-              {who}
-            </span>
+            <BylineName
+              name={who}
+              acting={acting}
+              className="font-medium wrap-anywhere text-foreground"
+            />
             {verb === undefined ? null : (
               <span className="text-muted-foreground">{verb}</span>
             )}

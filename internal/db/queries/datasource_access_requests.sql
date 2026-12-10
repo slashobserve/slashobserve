@@ -1,5 +1,5 @@
 -- name: LockDatasourceForAccessRequest :one
-SELECT d.id, d.uid, d.name, d.audience FROM datasources d WHERE d.uid = @uid FOR KEY SHARE;
+SELECT d.id, d.uid, d.name, d.audience FROM datasources d WHERE d.uid = @uid AND d.kind = 'query' FOR KEY SHARE;
 
 -- name: LockDatasourceAccessSlot :exec
 SELECT pg_advisory_xact_lock(hashtextextended('datasource_access:' || CAST(@datasource_id::uuid AS text) || ':' || CAST(@requester_id::uuid AS text), 0));

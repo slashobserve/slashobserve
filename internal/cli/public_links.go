@@ -11,9 +11,9 @@ import (
 )
 
 type publicLinkCreator struct {
-	Kind  string `json:"kind"`
-	Name  string `json:"name"`
-	Label string `json:"label"`
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	actorText
 }
 
 type publicLinkRow struct {
@@ -78,7 +78,7 @@ func (r publicLinkRow) status() string {
 
 func (r publicLinkRow) creator() string {
 	if r.CreatedBy.Label != "" {
-		return text(r.CreatedBy.Label)
+		return text(r.CreatedBy.String())
 	}
 	return text(r.CreatedBy.Name)
 }

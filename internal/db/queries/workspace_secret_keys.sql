@@ -24,7 +24,7 @@ UPDATE workspace_secret_keys SET state = 'retired', retired_at = now() WHERE sta
 DELETE FROM workspace_secret_keys;
 
 -- name: ListSealedDatasourceSecrets :many
-SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL ORDER BY id FOR UPDATE;
+SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL AND kind = @kind ORDER BY id FOR UPDATE;
 
 -- name: ResealDatasourceSecrets :exec
 UPDATE datasources SET secrets = @secrets WHERE id = @id;

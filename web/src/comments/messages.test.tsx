@@ -47,6 +47,8 @@ const person = {
   origin: null,
   client: null,
   run_id: null,
+  acting_for: null,
+  agent: null,
 }
 
 type MessageProps = Parameters<typeof MessageText>[0]
@@ -120,6 +122,23 @@ describe("message bodies", () => {
       "agent"
     )
     expect(screen.getByText(/@\[Bot\]/)).toBeInTheDocument()
+  })
+
+  it("shows the built-in agent's handle as the person typed it", async () => {
+    renderAuthed(
+      <MessageBody
+        body="@observer and @observe"
+        mentions={[{ kind: "agent", id: "observe", name: "observe" }]}
+      />
+    )
+    expect(await screen.findByText("@observer")).toHaveAttribute(
+      "data-mention",
+      "agent"
+    )
+    expect(screen.getByText("@observe")).toHaveAttribute(
+      "data-mention",
+      "agent"
+    )
   })
 
   it("renders plain text without code spans when asked", async () => {
@@ -461,7 +480,7 @@ describe("thread requests", () => {
     expect(result.current.threads.canComment).toBe(true)
     await waitFor(() =>
       expect(result.current.agents.map((agent) => agent.name)).toEqual([
-        "Observe Agent",
+        "Observer",
         "Cursor",
       ])
     )

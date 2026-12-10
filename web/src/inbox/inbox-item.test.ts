@@ -114,11 +114,11 @@ describe("itemText", () => {
         question: "Why slow?",
         actor: { ...ada, run_id: "r1" },
       },
-      "Observe Agent answered Why slow?",
+      "Observer answered Why slow?",
     ],
     [
       { type: "thread.replied", actor: { ...ada, run_id: "r1" } },
-      "Observe Agent answered on a thread",
+      "Observer answered on a thread",
     ],
     [
       { type: "thread.replied", target_title: "Latency" },

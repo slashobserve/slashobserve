@@ -42,7 +42,7 @@ import {
 } from "@/conversation/thread-participants"
 import { askedAgentName, unansweredRun } from "@/conversation/thread-state"
 import { useComposer } from "@/conversation/use-composer"
-import { markOf } from "@/lib/author"
+import { actingLine, actorText, markOf } from "@/lib/author"
 import { liveRegionText } from "@/lib/live-region"
 import { cn } from "@/lib/utils"
 
@@ -230,7 +230,7 @@ export function DiscussionFeed({
     if (others.length === 0) return
     setAnnouncement((previous) => ({
       text: others
-        .map((message) => `New message from ${message.actor.label}`)
+        .map((message) => `New message from ${actorText(message.actor)}`)
         .join(". "),
       count: previous.count + 1,
     }))
@@ -314,6 +314,7 @@ export function DiscussionFeed({
                 key={entry.key}
                 avatar={markOf(message.actor)}
                 who={message.actor.label}
+                acting={actingLine(message.actor)}
                 verb={entry.verb}
                 at={message.created_at}
                 edited={message.edited_at !== null}
@@ -379,6 +380,7 @@ export function DiscussionFeed({
               key={entry.key}
               avatar={markOf(change.actor)}
               who={change.actor.label}
+              acting={actingLine(change.actor)}
               verb={change.verb}
               at={change.at}
               panel={
@@ -424,7 +426,7 @@ export function DiscussionFeed({
               : [
                   {
                     id: "replying",
-                    label: `Replying to ${replying.actor.label}`,
+                    label: `Replying to ${actorText(replying.actor)}`,
                     removeLabel: "Stop replying",
                     onRemove: () => {
                       setReplyingTo(null)

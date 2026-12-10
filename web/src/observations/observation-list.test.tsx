@@ -468,7 +468,7 @@ describe("NewObservationPanel", () => {
     await user.paste(note)
     await user.click(
       await within(panel).findByRole("switch", {
-        name: "Ask Observe Agent to start",
+        name: "Ask Observer to start",
       })
     )
     await user.click(within(panel).getByRole("button", { name: "Create" }))
@@ -519,12 +519,12 @@ describe("NewObservationPanel", () => {
       "Checkout errors"
     )
     await user.click(
-      await screen.findByRole("switch", { name: "Ask Observe Agent to start" })
+      await screen.findByRole("switch", { name: "Ask Observer to start" })
     )
     await user.click(screen.getByRole("button", { name: "Create" }))
     expect(
       await screen.findByText(
-        /^The observation was created, but Observe Agent did not start\./
+        /^The observation was created, but Observer did not start\./
       )
     ).toBeInTheDocument()
   })
