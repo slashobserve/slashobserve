@@ -12,11 +12,11 @@ import (
 )
 
 const clearModelList = `-- name: ClearModelList :exec
-UPDATE model_provider_lists SET models = '[]'::jsonb, fetched_at = NULL, failure = NULL, updated_at = now() WHERE provider = $1
+UPDATE model_providers SET listed_models = '[]'::jsonb, listed_at = NULL, list_failure = NULL WHERE uid = $1
 `
 
-func (q *Queries) ClearModelList(ctx context.Context, provider string) error {
-	_, err := q.db.Exec(ctx, clearModelList, provider)
+func (q *Queries) ClearModelList(ctx context.Context, uid string) error {
+	_, err := q.db.Exec(ctx, clearModelList, uid)
 	return err
 }
 
@@ -50,13 +50,15 @@ func (q *Queries) DeleteModelProvider(ctx context.Context, id pgtype.UUID) (int6
 	return result.RowsAffected(), nil
 }
 
-const deleteModelProviderList = `-- name: DeleteModelProviderList :exec
-DELETE FROM model_provider_lists WHERE provider = $1
+const getEnvironmentModelList = `-- name: GetEnvironmentModelList :one
+SELECT value FROM workspace_settings WHERE key = $1::text
 `
 
-func (q *Queries) DeleteModelProviderList(ctx context.Context, provider string) error {
-	_, err := q.db.Exec(ctx, deleteModelProviderList, provider)
-	return err
+func (q *Queries) GetEnvironmentModelList(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRow(ctx, getEnvironmentModelList, key)
+	var value string
+	err := row.Scan(&value)
+	return value, err
 }
 
 const getModelProvider = `-- name: GetModelProvider :one
@@ -115,6 +117,34 @@ func (q *Queries) GetModelProviderByUID(ctx context.Context, uid string) (ModelP
 	return i, err
 }
 
+const getModelProviderByUIDForUpdate = `-- name: GetModelProviderByUIDForUpdate :one
+SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models FROM model_providers WHERE uid = $1 FOR UPDATE
+`
+
+func (q *Queries) GetModelProviderByUIDForUpdate(ctx context.Context, uid string) (ModelProvider, error) {
+	row := q.db.QueryRow(ctx, getModelProviderByUIDForUpdate, uid)
+	var i ModelProvider
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ID,
+		&i.Uid,
+		&i.Kind,
+		&i.Label,
+		&i.BaseUrl,
+		&i.KeyCiphertext,
+		&i.Models,
+		&i.DefaultEffort,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provisioned,
+		&i.ListedModels,
+		&i.ListedAt,
+		&i.ListFailure,
+		&i.HiddenModels,
+	)
+	return i, err
+}
+
 const getModelProviderForUpdate = `-- name: GetModelProviderForUpdate :one
 SELECT workspace_id, id, uid, kind, label, base_url, key_ciphertext, models, default_effort, created_at, updated_at, provisioned, listed_models, listed_at, list_failure, hidden_models FROM model_providers WHERE id = $1 FOR UPDATE
 `
@@ -139,25 +169,6 @@ func (q *Queries) GetModelProviderForUpdate(ctx context.Context, id pgtype.UUID)
 		&i.ListedAt,
 		&i.ListFailure,
 		&i.HiddenModels,
-	)
-	return i, err
-}
-
-const getModelProviderListForUpdate = `-- name: GetModelProviderListForUpdate :one
-SELECT workspace_id, provider, models, fetched_at, failure, hidden, updated_at FROM model_provider_lists WHERE provider = $1 FOR UPDATE
-`
-
-func (q *Queries) GetModelProviderListForUpdate(ctx context.Context, provider string) (ModelProviderList, error) {
-	row := q.db.QueryRow(ctx, getModelProviderListForUpdate, provider)
-	var i ModelProviderList
-	err := row.Scan(
-		&i.WorkspaceID,
-		&i.Provider,
-		&i.Models,
-		&i.FetchedAt,
-		&i.Failure,
-		&i.Hidden,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -212,38 +223,6 @@ func (q *Queries) InsertModelProvider(ctx context.Context, arg InsertModelProvid
 		&i.HiddenModels,
 	)
 	return i, err
-}
-
-const listModelProviderLists = `-- name: ListModelProviderLists :many
-SELECT workspace_id, provider, models, fetched_at, failure, hidden, updated_at FROM model_provider_lists
-`
-
-func (q *Queries) ListModelProviderLists(ctx context.Context) ([]ModelProviderList, error) {
-	rows, err := q.db.Query(ctx, listModelProviderLists)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ModelProviderList
-	for rows.Next() {
-		var i ModelProviderList
-		if err := rows.Scan(
-			&i.WorkspaceID,
-			&i.Provider,
-			&i.Models,
-			&i.FetchedAt,
-			&i.Failure,
-			&i.Hidden,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listModelProviders = `-- name: ListModelProviders :many
@@ -316,20 +295,13 @@ func (q *Queries) ListSealedModelProviderKeys(ctx context.Context) ([]ListSealed
 	return items, nil
 }
 
-const lockModelProviderForList = `-- name: LockModelProviderForList :one
-SELECT base_url, key_ciphertext FROM model_providers WHERE uid = $1 FOR SHARE
+const lockEnvironmentModelList = `-- name: LockEnvironmentModelList :exec
+SELECT pg_advisory_xact_lock(hashtextextended('model_list:environment:' || current_setting('slashobserve.workspace_id'), 0))
 `
 
-type LockModelProviderForListRow struct {
-	BaseUrl       pgtype.Text
-	KeyCiphertext []byte
-}
-
-func (q *Queries) LockModelProviderForList(ctx context.Context, uid string) (LockModelProviderForListRow, error) {
-	row := q.db.QueryRow(ctx, lockModelProviderForList, uid)
-	var i LockModelProviderForListRow
-	err := row.Scan(&i.BaseUrl, &i.KeyCiphertext)
-	return i, err
+func (q *Queries) LockEnvironmentModelList(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockEnvironmentModelList)
+	return err
 }
 
 const lockModelProviders = `-- name: LockModelProviders :exec
@@ -370,56 +342,74 @@ func (q *Queries) ResealModelProviderKey(ctx context.Context, arg ResealModelPro
 	return err
 }
 
-const saveFetchedModels = `-- name: SaveFetchedModels :exec
-INSERT INTO model_provider_lists (provider, models, fetched_at, failure)
-VALUES ($1, $2, $3, NULL)
-ON CONFLICT (workspace_id, provider) DO UPDATE
-SET models = EXCLUDED.models, fetched_at = EXCLUDED.fetched_at, failure = NULL, updated_at = now()
+const saveEnvironmentModelList = `-- name: SaveEnvironmentModelList :exec
+INSERT INTO workspace_settings (workspace_id, key, value, source)
+VALUES (current_setting('slashobserve.workspace_id')::uuid, $1::text, $2::text, 'workspace')
+ON CONFLICT (workspace_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+`
+
+type SaveEnvironmentModelListParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) SaveEnvironmentModelList(ctx context.Context, arg SaveEnvironmentModelListParams) error {
+	_, err := q.db.Exec(ctx, saveEnvironmentModelList, arg.Key, arg.Value)
+	return err
+}
+
+const saveFetchedModels = `-- name: SaveFetchedModels :execrows
+UPDATE model_providers
+SET listed_models = $1, listed_at = $2, list_failure = NULL
+WHERE uid = $3
 `
 
 type SaveFetchedModelsParams struct {
-	Provider  string
 	Models    []byte
 	FetchedAt pgtype.Timestamptz
+	Uid       string
 }
 
-func (q *Queries) SaveFetchedModels(ctx context.Context, arg SaveFetchedModelsParams) error {
-	_, err := q.db.Exec(ctx, saveFetchedModels, arg.Provider, arg.Models, arg.FetchedAt)
-	return err
+func (q *Queries) SaveFetchedModels(ctx context.Context, arg SaveFetchedModelsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveFetchedModels, arg.Models, arg.FetchedAt, arg.Uid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const saveHiddenModels = `-- name: SaveHiddenModels :exec
-INSERT INTO model_provider_lists (provider, hidden)
-VALUES ($1, $2)
-ON CONFLICT (workspace_id, provider) DO UPDATE
-SET hidden = EXCLUDED.hidden, updated_at = now()
+const saveHiddenModels = `-- name: SaveHiddenModels :execrows
+UPDATE model_providers SET hidden_models = $1 WHERE uid = $2
 `
 
 type SaveHiddenModelsParams struct {
-	Provider string
-	Hidden   []string
+	Hidden []string
+	Uid    string
 }
 
-func (q *Queries) SaveHiddenModels(ctx context.Context, arg SaveHiddenModelsParams) error {
-	_, err := q.db.Exec(ctx, saveHiddenModels, arg.Provider, arg.Hidden)
-	return err
+func (q *Queries) SaveHiddenModels(ctx context.Context, arg SaveHiddenModelsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveHiddenModels, arg.Hidden, arg.Uid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const saveModelListFailure = `-- name: SaveModelListFailure :exec
-INSERT INTO model_provider_lists (provider, failure)
-VALUES ($1, $2)
-ON CONFLICT (workspace_id, provider) DO UPDATE
-SET failure = EXCLUDED.failure, updated_at = now()
+const saveModelListFailure = `-- name: SaveModelListFailure :execrows
+UPDATE model_providers SET list_failure = $1 WHERE uid = $2
 `
 
 type SaveModelListFailureParams struct {
-	Provider string
-	Failure  pgtype.Text
+	Failure pgtype.Text
+	Uid     string
 }
 
-func (q *Queries) SaveModelListFailure(ctx context.Context, arg SaveModelListFailureParams) error {
-	_, err := q.db.Exec(ctx, saveModelListFailure, arg.Provider, arg.Failure)
-	return err
+func (q *Queries) SaveModelListFailure(ctx context.Context, arg SaveModelListFailureParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveModelListFailure, arg.Failure, arg.Uid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const storedModelInUse = `-- name: StoredModelInUse :one

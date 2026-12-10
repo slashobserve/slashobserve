@@ -5,7 +5,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 ## Packages
 
-- `workspacesettings`: the one writer of `workspace_settings` and the reader of a workspace's settings (`For(ctx)`) and limits (`limit.*` rows, capped by `WorkspaceSettings.Capped`); `MayChangeLimits` is the one place that decides who may change a limit.
+- `workspacesettings`: the one writer of `workspace_settings`, except the reserved `model_list.environment` row (`IsReservedKey`) that `modelproviders` owns, and the reader of a workspace's settings (`For(ctx)`) and limits (`limit.*` rows, capped by `WorkspaceSettings.Capped`); `MayChangeLimits` is the one place that decides who may change a limit.
 - `actor`: who made a write; `Label`, `LongLabel` and `ClientName` are the only place an actor or an MCP client name becomes display text, and text a model reads or a person sees without the web tooltip takes `LongLabel`, which keeps who an agent acted for.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
 - `ratelimit`: in-process fixed-window limits, counted and timed apart for each workspace (`Window`, at most 10000 keys), `Gate` (a caller's own limit before the total, so one caller never spends the total) and `ClientKey` (an IPv6 address counts by its /64).
