@@ -157,7 +157,7 @@ func TestAPersonPinsTheirEvidenceAndSeesOnlyPinsTheyMayView(t *testing.T) {
 	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"target":{"kind":"observation","id":"`+w.obs+`","title":"Outage","version":null,"block_id":"`+w.block+`"}`) {
 		t.Fatalf("observation pin: %d %s", rec.Code, rec.Body)
 	}
-	e.d.Exec(t, `INSERT INTO evidence_pins (workspace_id, chat_id, agent_request_id, evidence_id, observation_id, block_id, pinned_by_id) SELECT '00000000-0000-0000-0000-000000000001', $1, $2, 'e1', $3, $4, id FROM users WHERE name = 'Other'`, w.chat, w.run, w.obs, w.requested)
+	e.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body, placed_by_id) SELECT '00000000-0000-0000-0000-000000000001', $1, (SELECT max(seq) + 1 FROM run_outputs WHERE run_id = $1), 'placement', 'observation', $2, jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', 'e1', 'block_id', $3::text), id FROM users WHERE name = 'Other'`, w.run, w.obs, w.requested)
 
 	list := func(as string) []string {
 		rec := e.do(as, http.MethodGet, path, "")
@@ -231,10 +231,11 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 
 	e.d.Exec(t, `DELETE FROM dashboard_versions WHERE version = 2`)
 	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, 1, '{}', 'again', 'user', $2, 'Pat')`, w.dash, w.pat.ID)
-	e.d.Exec(t, `ALTER TABLE evidence_pins DROP CONSTRAINT evidence_pins_chat_id_fkey, ADD CONSTRAINT evidence_pins_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES dashboards(id)`)
+	e.d.Exec(t, `ALTER TABLE run_outputs ADD CONSTRAINT run_outputs_ref_id_fkey FOREIGN KEY (ref_id) REFERENCES observations(id)`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 404, `{"error":"no version or block you added there was found","code":"target_not_found"}`)
 	internal := `{"error":"internal error","code":"internal"}`
-	e.d.Exec(t, `ALTER TABLE evidence_pins RENAME TO gone`)
+	e.d.Exec(t, `ALTER TABLE run_outputs DROP CONSTRAINT run_outputs_ref_id_fkey`)
+	e.d.Exec(t, `ALTER TABLE run_outputs RENAME COLUMN placed_by_id TO gone_placed_by_id`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
 	e.d.Exec(t, `ALTER TABLE observation_blocks RENAME TO gone_blocks`)
