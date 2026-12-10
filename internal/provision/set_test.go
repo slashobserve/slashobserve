@@ -76,7 +76,7 @@ func TestEachWorkspaceFolderProvisionsIntoItsOwnWorkspaceAndTheFirstSkipsThem(t 
 		t.Errorf("the second workspace reads %q", report.Dir)
 	}
 	var titles int
-	err := e.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM provisioned_dashboards WHERE workspace_id = $1`, other.ID).Scan(&titles)
+	err := e.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM provisioned_files WHERE kind = 'provisioned' AND workspace_id = $1`, other.ID).Scan(&titles)
 	if err != nil || titles != 2 {
 		t.Errorf("rows of the second workspace = %d, %v", titles, err)
 	}

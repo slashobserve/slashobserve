@@ -17,15 +17,15 @@ SELECT folder_id FROM dashboards WHERE id = @id;
 -- name: DashboardPlacement :one
 SELECT d.folder_id,
   EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned,
-  EXISTS (SELECT 1 FROM provisioned_dashboards p WHERE p.dashboard_id = d.id)::boolean AS from_file,
-  EXISTS (SELECT 1 FROM applied_dashboards a WHERE a.dashboard_id = d.id)::boolean AS applied
+  EXISTS (SELECT 1 FROM provisioned_files p WHERE p.dashboard_id = d.id AND p.kind = 'provisioned')::boolean AS from_file,
+  EXISTS (SELECT 1 FROM provisioned_files a WHERE a.dashboard_id = d.id AND a.kind = 'applied')::boolean AS applied
 FROM dashboards d WHERE d.id = @id;
 
 -- name: DashboardManagersAmong :many
 SELECT d.id,
   EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned,
-  EXISTS (SELECT 1 FROM provisioned_dashboards p WHERE p.dashboard_id = d.id)::boolean AS from_file,
-  EXISTS (SELECT 1 FROM applied_dashboards a WHERE a.dashboard_id = d.id)::boolean AS applied
+  EXISTS (SELECT 1 FROM provisioned_files p WHERE p.dashboard_id = d.id AND p.kind = 'provisioned')::boolean AS from_file,
+  EXISTS (SELECT 1 FROM provisioned_files a WHERE a.dashboard_id = d.id AND a.kind = 'applied')::boolean AS applied
 FROM dashboards d WHERE d.id = ANY(@ids::uuid[]);
 
 -- name: ListFolderDetails :many
