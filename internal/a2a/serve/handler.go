@@ -3,7 +3,6 @@ package serve
 import (
 	"context"
 	"errors"
-	"fmt"
 	"iter"
 
 	wire "github.com/a2aproject/a2a-go/v2/a2a"
@@ -18,9 +17,11 @@ type requestHandler struct {
 
 var _ a2asrv.RequestHandler = (*requestHandler)(nil)
 
-func errInvalid(msg string) error { return fmt.Errorf("%w: %s", ErrInvalid, msg) }
-
-func errUnsupportedContent(msg string) error { return fmt.Errorf("%w: %s", ErrUnsupportedContent, msg) }
+var refusalErrors = map[RefusalKind]error{
+	KindInvalid:            wire.ErrInvalidParams,
+	KindForbidden:          wire.ErrUnauthorized,
+	KindUnsupportedContent: wire.ErrUnsupportedContentType,
+}
 
 var portErrors = []struct{ from, to error }{
 	{a2a.ErrTaskNotFound, wire.ErrTaskNotFound},
@@ -31,15 +32,12 @@ var portErrors = []struct{ from, to error }{
 }
 
 func wireError(err error) error {
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case errors.Is(err, ErrInvalid):
-		return wire.NewError(wire.ErrInvalidParams, err.Error())
-	case errors.Is(err, ErrForbidden):
-		return wire.NewError(wire.ErrUnauthorized, err.Error())
-	case errors.Is(err, ErrUnsupportedContent):
-		return wire.NewError(wire.ErrUnsupportedContentType, err.Error())
+	}
+	var refusal *Refusal
+	if errors.As(err, &refusal) {
+		return wire.NewError(refusalErrors[refusal.Kind], refusal.Public)
 	}
 	for _, m := range portErrors {
 		if errors.Is(err, m.from) {
@@ -127,6 +125,9 @@ func (h *requestHandler) stream(ctx context.Context, taskID string) iter.Seq2[wi
 			if !yield(out, nil) {
 				return
 			}
+			if state, ok := ev.state(); ok && settled(state) {
+				return
+			}
 		}
 	}
 }
@@ -142,7 +143,7 @@ func (h *requestHandler) GetTask(ctx context.Context, req *wire.GetTaskRequest) 
 func (h *requestHandler) ListTasks(ctx context.Context, req *wire.ListTasksRequest) (*wire.ListTasksResponse, error) {
 	q := ListQuery{
 		ContextID:        req.ContextID,
-		PageSize:         req.PageSize,
+		PageSize:         min(req.PageSize, maxPageSize),
 		PageToken:        req.PageToken,
 		IncludeArtifacts: req.IncludeArtifacts,
 	}
@@ -174,7 +175,7 @@ func (h *requestHandler) CancelTask(ctx context.Context, req *wire.CancelTaskReq
 func (h *requestHandler) CreateTaskPushConfig(ctx context.Context, req *wire.PushConfig) (*wire.PushConfig, error) {
 	cfg, err := pushOf(req)
 	if err == nil && cfg.TaskID == "" {
-		err = errInvalid("task id is required")
+		err = Invalid("task id is required")
 	}
 	if err != nil {
 		return nil, wireError(err)

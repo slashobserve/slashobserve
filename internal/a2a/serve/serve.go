@@ -2,12 +2,15 @@ package serve
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"iter"
+	"log/slog"
 	"net/http"
 	"time"
 
+	wire "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
+	a2alog "github.com/a2aproject/a2a-go/v2/log"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
 )
@@ -17,11 +20,28 @@ const (
 	RESTPath    = "/a2a/v1"
 )
 
-var (
-	ErrInvalid            = errors.New("a2a serve: invalid request")
-	ErrForbidden          = errors.New("a2a serve: not allowed")
-	ErrUnsupportedContent = errors.New("a2a serve: unsupported content")
+const maxPageSize = 100
+
+type RefusalKind int
+
+const (
+	KindInvalid RefusalKind = iota + 1
+	KindForbidden
+	KindUnsupportedContent
 )
+
+type Refusal struct {
+	Kind   RefusalKind
+	Public string
+}
+
+func (r *Refusal) Error() string { return r.Public }
+
+func Invalid(public string) error { return &Refusal{Kind: KindInvalid, Public: public} }
+
+func Forbidden(public string) error { return &Refusal{Kind: KindForbidden, Public: public} }
+
+func Unsupported(public string) error { return &Refusal{Kind: KindUnsupportedContent, Public: public} }
 
 type Message struct {
 	ContextID string
@@ -98,6 +118,7 @@ type TaskPage struct {
 	NextPageToken string
 }
 
+// Contract: Subscribe yields a task snapshot first, honours ctx and ends at a settled state; GetPush and ListPush redact secrets for anyone but the creator; List treats PageSize 0 as the port's default.
 type Tasks interface {
 	Start(ctx context.Context, m Message) (Task, error)
 	Continue(ctx context.Context, m Message) (Task, error)
@@ -116,13 +137,28 @@ type Handlers struct {
 	REST    http.Handler
 }
 
-func New(tasks Tasks) Handlers {
+func New(tasks Tasks, logger *slog.Logger) Handlers {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger = slog.New(scrubbed{logger.Handler()})
 	handler := &a2asrv.InterceptedHandler{
 		Handler:      &requestHandler{tasks: tasks},
-		Interceptors: []a2asrv.CallInterceptor{a2asrv.NewErrorSanitizer()},
+		Interceptors: []a2asrv.CallInterceptor{failures{logger: logger}},
+		Logger:       logger,
 	}
+	panics := a2asrv.WithTransportPanicHandler(func(r any) error {
+		logger.Error("a2a handler panicked", slog.String("panic_type", fmt.Sprintf("%T", r)))
+		return wire.ErrInternalError
+	})
 	return Handlers{
-		JSONRPC: a2asrv.NewJSONRPCHandler(handler),
-		REST:    http.StripPrefix(RESTPath, a2asrv.NewRESTHandler(handler)),
+		JSONRPC: withLogger(logger, a2asrv.NewJSONRPCHandler(handler, panics)),
+		REST:    withLogger(logger, http.StripPrefix(RESTPath, a2asrv.NewRESTHandler(handler, panics))),
 	}
+}
+
+func withLogger(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(a2alog.AttachLogger(r.Context(), logger)))
+	})
 }

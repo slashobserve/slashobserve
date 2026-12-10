@@ -3,6 +3,7 @@ package serve_test
 import (
 	"context"
 	"iter"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -28,6 +29,8 @@ type fakeTasks struct {
 
 	err          error
 	subscribeErr error
+	hold         bool
+	panicWith    any
 	task         serve.Task
 	events       []serve.Event
 	page         serve.TaskPage
@@ -112,7 +115,7 @@ func (f *fakeTasks) Cancel(_ context.Context, id string) (serve.Task, error) {
 	return t, nil
 }
 
-func (f *fakeTasks) Subscribe(_ context.Context, id string) iter.Seq2[serve.Event, error] {
+func (f *fakeTasks) Subscribe(ctx context.Context, id string) iter.Seq2[serve.Event, error] {
 	return func(yield func(serve.Event, error) bool) {
 		if err := f.record(call{Method: "Subscribe", TaskID: id}); err != nil {
 			yield(serve.Event{}, err)
@@ -122,10 +125,16 @@ func (f *fakeTasks) Subscribe(_ context.Context, id string) iter.Seq2[serve.Even
 			yield(serve.Event{}, f.subscribeErr)
 			return
 		}
+		if f.panicWith != nil {
+			panic(f.panicWith)
+		}
 		for _, ev := range f.events {
 			if !yield(ev, nil) {
 				return
 			}
+		}
+		if f.hold {
+			<-ctx.Done()
 		}
 	}
 }
@@ -157,8 +166,8 @@ func (f *fakeTasks) DeletePush(_ context.Context, taskID, id string) error {
 	return f.record(call{Method: "DeletePush", TaskID: taskID, PushID: id})
 }
 
-func mount(tasks serve.Tasks, card serve.CardConfig) http.Handler {
-	h := serve.New(tasks)
+func mount(tasks serve.Tasks, card serve.CardConfig, logger *slog.Logger) http.Handler {
+	h := serve.New(tasks, logger)
 	mux := http.NewServeMux()
 	mux.Handle(serve.JSONRPCPath, h.JSONRPC)
 	mux.Handle(serve.RESTPath+"/", h.REST)
@@ -168,8 +177,13 @@ func mount(tasks serve.Tasks, card serve.CardConfig) http.Handler {
 
 func start(t *testing.T, tasks serve.Tasks) *httptest.Server {
 	t.Helper()
+	return startLogging(t, tasks, slog.New(slog.DiscardHandler))
+}
+
+func startLogging(t *testing.T, tasks serve.Tasks, logger *slog.Logger) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
-	srv.Config.Handler = mount(tasks, serve.CardConfig{PublicURL: "http://" + srv.Listener.Addr().String()})
+	srv.Config.Handler = mount(tasks, serve.CardConfig{PublicURL: "http://" + srv.Listener.Addr().String()}, logger)
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return srv

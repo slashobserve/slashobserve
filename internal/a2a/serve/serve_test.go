@@ -2,12 +2,15 @@ package serve_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -346,9 +349,9 @@ func TestPortErrorsBecomeA2AErrors(t *testing.T) {
 		{"push unsupported", a2a.ErrPushNotSupported, wire.ErrPushNotificationNotSupported, ""},
 		{"unsupported", a2a.ErrUnsupported, wire.ErrUnsupportedOperation, ""},
 		{"unauthenticated", a2a.ErrUnauthenticated, wire.ErrUnauthenticated, ""},
-		{"invalid", fmt.Errorf("%w: subject is not a service", serve.ErrInvalid), wire.ErrInvalidParams, "subject is not a service"},
-		{"forbidden", fmt.Errorf("%w: daily cap reached", serve.ErrForbidden), wire.ErrUnauthorized, "daily cap reached"},
-		{"content", fmt.Errorf("%w: no images", serve.ErrUnsupportedContent), wire.ErrUnsupportedContentType, "no images"},
+		{"invalid", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Invalid("subject is not a service")), wire.ErrInvalidParams, "subject is not a service"},
+		{"forbidden", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Forbidden("daily cap reached")), wire.ErrUnauthorized, "daily cap reached"},
+		{"content", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Unsupported("no images")), wire.ErrUnsupportedContentType, "no images"},
 		{"other", errors.New("pq: connection refused at 10.0.0.7"), wire.ErrInternalError, ""},
 	}
 	for _, tc := range cases {
@@ -362,7 +365,7 @@ func TestPortErrorsBecomeA2AErrors(t *testing.T) {
 				if tc.text != "" && !strings.Contains(err.Error(), tc.text) {
 					t.Fatalf("message lost: %v", err)
 				}
-				if strings.Contains(err.Error(), "10.0.0.7") {
+				if strings.Contains(err.Error(), "10.0.0.7") || strings.Contains(err.Error(), "postgres://") {
 					t.Fatalf("internal detail leaked: %v", err)
 				}
 				for _, err := range c.SendStreamingMessage(t.Context(), userMessage("", "", wire.NewTextPart("hi"))) {
@@ -399,6 +402,163 @@ func TestPortErrorsBecomeA2AErrors(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestAStreamEndsAtAnInterruptedStateEvenIfThePortStaysOpen(t *testing.T) {
+	for _, state := range []a2a.State{a2a.StateInputRequired, a2a.StateAuthRequired, a2a.StateCompleted} {
+		eachBinding(t, func(t *testing.T, tasks *fakeTasks, c *a2aclient.Client) {
+			tasks.hold = true
+			tasks.events = []serve.Event{
+				{Task: &serve.Task{ID: "task-1", ContextID: "ctx", State: a2a.StateWorking}},
+				{Status: &serve.StatusUpdate{TaskID: "task-1", ContextID: "ctx", State: state}},
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			var n int
+			for _, err := range c.SendStreamingMessage(ctx, userMessage("", "", wire.NewTextPart("hi"))) {
+				if err != nil {
+					t.Fatalf("%s: %v", state, err)
+				}
+				n++
+			}
+			if n != 2 {
+				t.Fatalf("%s: %d events", state, n)
+			}
+		})
+	}
+}
+
+func TestSubscribingStopsAtASettledStateEvenIfThePortStaysOpen(t *testing.T) {
+	eachBinding(t, func(t *testing.T, tasks *fakeTasks, c *a2aclient.Client) {
+		tasks.hold = true
+		tasks.events = []serve.Event{{Status: &serve.StatusUpdate{TaskID: "run-2", ContextID: "ctx", State: a2a.StateInputRequired}}}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		for _, err := range c.SubscribeToTask(ctx, &wire.SubscribeToTaskRequest{ID: "run-2"}) {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}
+
+func TestAPortErrorNeverReachesTheLogWithItsText(t *testing.T) {
+	for _, binding := range bindings {
+		t.Run(string(binding), func(t *testing.T) {
+			t.Parallel()
+			var logs syncBuffer
+			tasks := &fakeTasks{err: errors.New("lookup failed for token sot_abc123SECRET")}
+			srv := startLogging(t, tasks, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			path := serve.JSONRPCPath
+			if binding == wire.TransportProtocolHTTPJSON {
+				path = serve.RESTPath
+			}
+			c, err := a2aclient.NewFromEndpoints(t.Context(), []*wire.AgentInterface{wire.NewAgentInterface(srv.URL+path, binding)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.GetTask(t.Context(), &wire.GetTaskRequest{ID: "x"}); !errors.Is(err, wire.ErrInternalError) {
+				t.Fatal(err)
+			}
+			for _, err := range c.SendStreamingMessage(t.Context(), userMessage("", "", wire.NewTextPart("hi"))) {
+				if !errors.Is(err, wire.ErrInternalError) {
+					t.Fatal(err)
+				}
+			}
+			out := logs.String()
+			if !strings.Contains(out, "a2a request failed") || !strings.Contains(out, "error_type") {
+				t.Fatalf("failure not logged: %s", out)
+			}
+			if strings.Contains(out, "sot_") || strings.Contains(out, "SECRET") || strings.Contains(out, `"error"`) {
+				t.Fatalf("log holds the error text: %s", out)
+			}
+		})
+	}
+}
+
+func TestAPanicInTheStreamIsLoggedByTypeOnly(t *testing.T) {
+	for _, binding := range bindings {
+		t.Run(string(binding), func(t *testing.T) {
+			t.Parallel()
+			var logs syncBuffer
+			tasks := &fakeTasks{panicWith: "boom with sot_abc123SECRET"}
+			srv := startLogging(t, tasks, slog.New(slog.NewJSONHandler(&logs, nil)))
+			path := serve.JSONRPCPath
+			if binding == wire.TransportProtocolHTTPJSON {
+				path = serve.RESTPath
+			}
+			c, err := a2aclient.NewFromEndpoints(t.Context(), []*wire.AgentInterface{wire.NewAgentInterface(srv.URL+path, binding)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, err := range c.SendStreamingMessage(t.Context(), userMessage("", "", wire.NewTextPart("hi"))) {
+				if err == nil || strings.Contains(err.Error(), "SECRET") {
+					t.Fatalf("err %v", err)
+				}
+			}
+			out := logs.String()
+			if !strings.Contains(out, `"panic_type"`) || strings.Contains(out, "SECRET") {
+				t.Fatalf("log %s", out)
+			}
+		})
+	}
+}
+
+func TestAClientThatStopsReadingEndsTheStream(t *testing.T) {
+	eachBinding(t, func(t *testing.T, tasks *fakeTasks, c *a2aclient.Client) {
+		tasks.hold = true
+		tasks.events = []serve.Event{
+			{Task: &serve.Task{ID: "task-1", ContextID: "ctx", State: a2a.StateWorking}},
+			{Status: &serve.StatusUpdate{TaskID: "task-1", ContextID: "ctx", State: a2a.StateWorking}},
+		}
+		for _, err := range c.SendStreamingMessage(t.Context(), userMessage("", "", wire.NewTextPart("hi"))) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	})
+}
+
+func TestNewAcceptsANilLogger(t *testing.T) {
+	t.Parallel()
+	if h := serve.New(&fakeTasks{}, nil); h.JSONRPC == nil || h.REST == nil {
+		t.Fatalf("handlers %+v", h)
+	}
+}
+
+func TestAListPageSizeIsClamped(t *testing.T) {
+	eachBinding(t, func(t *testing.T, tasks *fakeTasks, c *a2aclient.Client) {
+		for _, size := range []int{5, 100, 5000} {
+			if _, err := c.ListTasks(t.Context(), &wire.ListTasksRequest{PageSize: size}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var got []int
+		for _, call := range tasks.Calls() {
+			got = append(got, call.Query.PageSize)
+		}
+		if len(got) != 3 || got[0] != 5 || got[1] != 100 || got[2] != 100 {
+			t.Fatalf("page sizes %v", got)
+		}
+	})
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func TestABlockingSendReportsAFailureWhileWaiting(t *testing.T) {

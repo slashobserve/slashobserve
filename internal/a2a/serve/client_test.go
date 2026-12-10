@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"testing"
 
@@ -26,7 +27,7 @@ func (allowHost) Allowed(context.Context) (domains.List, error) {
 
 func dialServed(t *testing.T, tasks serve.Tasks, preferred a2a.Binding) (a2a.Agent, a2a.Card) {
 	t.Helper()
-	out := egresstest.NewClient(t, allowHost{}, mount(tasks, serve.CardConfig{PublicURL: "https://" + host}), host)
+	out := egresstest.NewClient(t, allowHost{}, mount(tasks, serve.CardConfig{PublicURL: "https://" + host}, slog.New(slog.DiscardHandler)), host)
 	card, err := a2a.FetchCard(t.Context(), out, "https://"+host, true)
 	if err != nil {
 		t.Fatal(err)

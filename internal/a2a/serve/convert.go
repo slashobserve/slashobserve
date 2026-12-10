@@ -137,7 +137,7 @@ func (e Event) state() (a2a.State, bool) {
 
 func messageOf(req *wire.SendMessageRequest) (Message, error) {
 	if req.Message == nil {
-		return Message{}, errInvalid("message is required")
+		return Message{}, Invalid("message is required")
 	}
 	m := req.Message
 	out := Message{ContextID: m.ContextID, TaskID: string(m.TaskID)}
@@ -153,12 +153,12 @@ func messageOf(req *wire.SendMessageRequest) (Message, error) {
 			schema, _ := p.Metadata[schemaKey].(string)
 			out.Data = append(out.Data, a2a.Data{Schema: schema, Value: c.Value})
 		default:
-			return Message{}, errUnsupportedContent("only text and data parts are accepted")
+			return Message{}, Unsupported("only text and data parts are accepted")
 		}
 	}
 	out.Text = strings.Join(texts, "\n")
 	if out.Text == "" && len(out.Data) == 0 {
-		return Message{}, errInvalid("message has no text or data part")
+		return Message{}, Invalid("message has no text or data part")
 	}
 	if req.Config != nil && req.Config.PushConfig != nil {
 		cfg, err := pushOf(req.Config.PushConfig)
@@ -173,7 +173,7 @@ func messageOf(req *wire.SendMessageRequest) (Message, error) {
 
 func pushOf(c *wire.PushConfig) (PushConfig, error) {
 	if c == nil || c.URL == "" {
-		return PushConfig{}, errInvalid("push notification url is required")
+		return PushConfig{}, Invalid("push notification url is required")
 	}
 	out := PushConfig{ID: c.ID, TaskID: string(c.TaskID), URL: c.URL, Token: c.Token}
 	if c.Auth != nil {
