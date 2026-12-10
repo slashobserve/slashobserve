@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner"
 
 import { loadProblemText } from "@/api/errors"
+import { useServerOffers } from "@/api/me"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -52,7 +53,24 @@ type Props = {
   onPanel: (panel: SettingsPanel | null) => void
 }
 
-export function ModelsSettings({ panelOpen, onPanel }: Props) {
+export function ModelsSettings(props: Props) {
+  const builtinAgent = useServerOffers().builtin_agent
+  return builtinAgent ? <AgentsAndModels {...props} /> : <AgentsOnly />
+}
+
+function AgentsOnly() {
+  return (
+    <SettingsSection
+      title="Agents"
+      description="Who may connect agents from outside the browser. The built-in agent is off on this server, so it has no models or limits to set."
+    >
+      <EveryonesAgentsCard />
+      <ApiKeysCard />
+    </SettingsSection>
+  )
+}
+
+function AgentsAndModels({ panelOpen, onPanel }: Props) {
   const query = useQuery(modelProvidersQuery())
   const [editingId, setEditingId] = useState<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
