@@ -4862,7 +4862,7 @@ export interface paths {
         };
         /**
          * Check that the upgrade left no row behind and every stored secret opens.
-         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. It runs the checks the v0.1.8 upgrade ran at its end and reads, changes nothing, and never returns a secret. `problems` lists each failed check in words, such as a datasource whose secret `SLASHOBSERVE_SECRET_KEY` cannot open, and is empty when `ok` is true.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. It runs the checks the v0.1.8 upgrade ran at its end and reads, changes nothing, and never returns a secret. `problems` lists each failed check in words, such as a datasource whose secret `SLASHOBSERVE_SECRET_KEY` cannot open, and is empty when `ok` is true. `notes` counts the rows the upgrade left out on purpose, such as chats of a service account that no longer exists, and never makes `ok` false.
          */
         get: operations["getSchemaCheck"];
         put?: never;
@@ -10890,6 +10890,8 @@ export interface components {
             ok: boolean;
             /** @description One sentence for each failed check, never a secret value. */
             problems: string[];
+            /** @description One sentence with a count for each kind of row the upgrade left out on purpose, never a failure. */
+            notes: string[];
         };
         CreateWebhookRequest: {
             name: string;

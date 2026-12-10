@@ -30,7 +30,7 @@ func TestACleanInstallHasNoProblems(t *testing.T) {
 	logger, _ := logtest.New()
 	checker := New(d.DB, secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger))
 	report, err := checker.Check(workspace.With(t.Context(), workspace.Default()))
-	if err != nil || !report.OK || len(report.Problems) != 0 {
+	if err != nil || !report.OK || len(report.Problems) != 0 || report.Notes == nil || len(report.Notes) != 0 {
 		t.Fatalf("a clean install reads %+v, %v", report, err)
 	}
 }
@@ -75,6 +75,20 @@ func TestTheReportNamesWhatTheBackfillLeftBehindAndWhatTheKeyCannotOpen(t *testi
 	d.Exec(t, `UPDATE jobs SET state = '{"xid": "9", "seq": 1}' WHERE name = 'audit_export'`)
 	if report, err := checker.Check(ctx); err != nil || !report.OK {
 		t.Errorf("a job state ahead of the cursor reads %+v, %v", report, err)
+	}
+}
+
+func TestSkippedRowsAreNotesAndNeverMakeTheReportFail(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, _ := logtest.New()
+	ctx := workspace.With(t.Context(), workspace.Default())
+	checker := New(d.DB, secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger))
+	d.Exec(t, `INSERT INTO chats (id, owner_kind, owner_id, workspace_id) VALUES (gen_random_uuid(), 'service_account', gen_random_uuid(), $1)`, workspace.DefaultID)
+
+	report, err := checker.Check(ctx)
+	if err != nil || !report.OK || len(report.Problems) != 0 || len(report.Notes) != 1 || !strings.HasPrefix(report.Notes[0], "1 chats owned by a service account with no agent") {
+		t.Fatalf("a skipped chat reads %+v, %v", report, err)
 	}
 }
 

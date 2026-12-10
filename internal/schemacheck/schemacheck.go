@@ -20,6 +20,7 @@ import (
 type Report struct {
 	OK       bool     `json:"ok"`
 	Problems []string `json:"problems"`
+	Notes    []string `json:"notes"`
 }
 
 type Checker struct {
@@ -43,8 +44,12 @@ func (c *Checker) Check(ctx context.Context) (Report, error) {
 	for _, u := range unreadable {
 		problems = append(problems, "the secret of datasource "+u.String()+" cannot be opened with SLASHOBSERVE_SECRET_KEY")
 	}
+	notes, err := c.db.Queries().ListSchemaNotes(ctx)
+	if err != nil {
+		return Report{}, fmt.Errorf("list the schema notes: %w", err)
+	}
 	slices.Sort(problems)
-	return Report{OK: len(problems) == 0, Problems: append([]string{}, problems...)}, nil
+	return Report{OK: len(problems) == 0, Problems: append([]string{}, problems...), Notes: append([]string{}, notes...)}, nil
 }
 
 type Handler struct {

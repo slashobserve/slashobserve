@@ -11,7 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const beforeVerification = 98
+const beforeVerification = 70
 
 func TestTheUpgradeStopsWithTheProblemsWhenTheBackfillLeftARowBehind(t *testing.T) {
 	t.Parallel()
@@ -178,5 +178,120 @@ func TestEveryDatasourceAndProvisionedFileMergeRuleNamesWhatIsMissing(t *testing
 		if strings.Contains(got, gone) {
 			t.Errorf("the problems still hold %q after the repair:\n%s", gone, got)
 		}
+	}
+}
+
+func problemsAfter(t *testing.T, raw *dbtest.Database, statements ...string) string {
+	t.Helper()
+	tx, err := raw.SQLDB(t).BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), "SET LOCAL session_replication_role = replica"); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range statements {
+		if _, err := tx.ExecContext(t.Context(), stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	var got string
+	if err := tx.QueryRowContext(t.Context(), `SELECT COALESCE(string_agg(p, E'\n' ORDER BY p), '') FROM schema_problems() p`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+const (
+	aChatRun   = `(SELECT n.id FROM runs n JOIN agent_requests r ON r.id = n.id JOIN conversations v ON v.id = r.chat_id WHERE n.message_id = n.id AND NOT n.read_restricted AND n.input #>> '{scope,agent,id}' IS NULL ORDER BY n.id LIMIT 1)`
+	anAnswer   = `(SELECT run_id FROM run_outputs WHERE kind = 'answer' ORDER BY run_id LIMIT 1)`
+	pageThread = `(SELECT id FROM threads WHERE observation_id IS NOT NULL AND anchor IS NULL AND block_id IS NULL ORDER BY id LIMIT 1)`
+)
+
+func TestEveryConversationMergeRuleNamesWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases)
+	if got := schemaProblems(t, raw); got != "" {
+		t.Fatalf("the backfilled fixture has problems:\n%s", got)
+	}
+	for _, c := range []struct {
+		name       string
+		statements []string
+		wants      []string
+	}{
+		{"a chat whose conversation names another owner", []string{`UPDATE conversations SET owner_id = gen_random_uuid() WHERE id = (SELECT id FROM chats WHERE owner_kind = 'user' ORDER BY id LIMIT 1)`}, []string{"holds 1 chats with no private conversation of the same id, owner and subject"}},
+		{"a private conversation with no chat", []string{`DELETE FROM chats WHERE id = (SELECT id FROM conversations WHERE visibility = 'private' ORDER BY id LIMIT 1)`}, []string{"holds 1 private conversations with no chats row"}},
+		{"a request with no run", []string{`DELETE FROM runs WHERE id = (SELECT id FROM agent_requests ORDER BY id LIMIT 1)`}, []string{"holds 1 agent_requests with no run of the same id", "runs and agent_requests plus findings with no run differ"}},
+		{"a run that is no request and no finding", []string{`INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', 'user', gen_random_uuid(), 'Ghost', 'web')`}, []string{"holds 1 runs that are neither an agent request nor the system run of a finding with no run"}},
+		{"a counter that is not the events", []string{`UPDATE runs SET last_event_seq = last_event_seq + 1 WHERE id = (SELECT run_id FROM run_events ORDER BY run_id LIMIT 1)`}, []string{"runs whose event count differs from their steps, check failures and cancel request"}},
+		{"a missing event", []string{`DELETE FROM run_events WHERE run_id = (SELECT run_id FROM run_events ORDER BY run_id LIMIT 1) AND seq = 1`}, []string{"runs whose event count differs from their steps, check failures and cancel request"}},
+		{"a thread with no map row", []string{`DELETE FROM thread_id_map WHERE thread_id = (SELECT id FROM threads ORDER BY id LIMIT 1)`}, []string{"thread_id_map rows and threads differ", "thread_messages with no message of the same id, body and creation time in their thread conversation"}},
+		{"a thread message with no message", []string{`DELETE FROM messages WHERE id = (SELECT id FROM thread_messages ORDER BY id LIMIT 1)`}, []string{"thread_messages with no message of the same id, body and creation time"}},
+		{"a thread message with another body", []string{`UPDATE messages SET body = body || ' changed' WHERE id = (SELECT id FROM thread_messages ORDER BY id LIMIT 1)`}, []string{"thread_messages with no message of the same id, body and creation time"}},
+		{"a reply that left its root", []string{`UPDATE messages SET thread_id = NULL WHERE id = 'd81d9f69-dc4f-4fc5-a25e-6849e6c714df'`}, []string{"threads whose map row or messages do not put their first message at the root of the others"}},
+		{"a page thread with a root", []string{`UPDATE thread_id_map SET message_id = (SELECT id FROM messages ORDER BY id LIMIT 1) WHERE thread_id = ` + pageThread}, []string{"threads whose map row or messages do not put their first message at the root of the others"}},
+		{"a finding thread root with no anchor", []string{`UPDATE messages SET refs = refs - 'anchor' WHERE id = '7d000000-0000-4000-8000-000000000003'`}, []string{"annotation and finding threads whose first message does not carry the anchor that names them"}},
+		{"an annotation thread root with no anchor", []string{`UPDATE messages SET refs = refs - 'anchor' WHERE id = '7d000000-0000-4000-8000-000000000001'`}, []string{"annotation and finding threads whose first message does not carry the anchor that names them"}},
+		{"a chat turn that is not its own message", []string{`UPDATE runs SET message_id = NULL WHERE id = ` + aChatRun}, []string{"runs of a copied chat that are not a message of their own in that chat", "runs in a conversation with no message that started them"}},
+		{"a chat turn with another body", []string{`UPDATE messages SET body = 'changed' WHERE id = ` + aChatRun}, []string{"runs of a copied chat that are not a message of their own in that chat with the prompt as the body"}},
+		{"a run in a thread with no message", []string{`UPDATE runs SET message_id = NULL WHERE id = 'a0000000-0000-4000-8000-000000000003'`}, []string{"runs in a conversation with no message that started them"}},
+		{"a run with two run messages", []string{`INSERT INTO messages (workspace_id, conversation_id, thread_id, run_id, kind, author_kind, author_id, author_name, body) SELECT workspace_id, conversation_id, thread_id, run_id, kind, author_kind, author_id, author_name, '' FROM messages WHERE kind = 'run' ORDER BY id LIMIT 1`}, []string{"holds 1 runs with more than one run message"}},
+		{"a run message outside its turn", []string{`UPDATE messages SET thread_id = NULL WHERE id = (SELECT id FROM messages WHERE kind = 'run' AND thread_id IS NOT NULL ORDER BY id LIMIT 1)`}, []string{"run messages outside the thread of the message that started their run"}},
+		{"a queued turn with no message", []string{`DELETE FROM messages WHERE state = 'queued'`}, []string{"queued chat turns without exactly one queued message carrying their client id"}},
+		{"a saved agent run with another message", []string{`UPDATE runs SET message_id = (SELECT id FROM messages WHERE kind = 'message' ORDER BY id LIMIT 1) WHERE id = 'a0000000-0000-4000-8000-000000000001'`}, []string{"saved agent runs outside their agent conversation or not started from a top-level wake or system message"}},
+		{"a saved agent run outside its conversation", []string{`UPDATE runs SET conversation_id = NULL WHERE id = 'a0000000-0000-4000-8000-000000000001'`}, []string{"saved agent runs outside their agent conversation"}},
+		{"a firing with no message", []string{`UPDATE agent_trigger_firings SET message_id = NULL WHERE run_id IS NOT NULL`}, []string{"trigger firings of a saved agent run that do not name the message of that run"}},
+		{"an answer with another title", []string{`UPDATE run_outputs SET body = jsonb_set(body, '{title}', '"changed"') WHERE kind = 'answer' AND run_id = ` + anAnswer}, []string{"findings that are not exactly one answer on their run with their title, markdown and evidence"}},
+		{"an answer that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'answer' AND run_id = 'e4659762-4915-41e1-ab02-3abda9a838d8'`}, []string{"answer outputs and findings differ", "findings that are not exactly one answer", "activity rows on a finding that has no answer output", "threads on a finding that has no answer output"}},
+		{"an apply that lost the run of its finding", []string{`UPDATE runs SET applies_run_id = NULL WHERE id = 'a0000000-0000-4000-8000-000000000003'`}, []string{"agent_requests that apply a finding whose run is not the applies_run_id of their run"}},
+		{"a version output that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'version'`}, []string{"dashboard_versions made by a run that lack the run_id or the version output"}},
+		{"a version with no run", []string{`UPDATE dashboard_versions SET run_id = NULL WHERE agent_request_id IS NOT NULL`}, []string{"dashboard_versions made by a run that lack the run_id or the version output"}},
+		{"a proposal output that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'proposal' AND ref_kind = 'proposal'`}, []string{"proposals made by a run that lack the proposal output"}},
+		{"a suggestion output that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'proposal' AND ref_kind = 'dashboard'`}, []string{"suggestions that lack the proposal output on a dashboard"}},
+		{"a draft output that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'draft'`}, []string{"agent_request_builds that lack the draft output"}},
+		{"a placement output that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'placement'`}, []string{"evidence_pins that lack the placement output"}},
+		{"a block output that is gone", []string{`DELETE FROM run_outputs WHERE kind = 'block'`}, []string{"kept findings, observation runs and run blocks of an observation that lack the block output"}},
+		{"a chat pin that is gone", []string{`DELETE FROM person_state WHERE kind IN ('pin', 'archive') AND target_kind = 'conversation'`}, []string{"pinned or archived chats with no pin or archive for their owner"}},
+		{"a run pin that is gone", []string{`DELETE FROM person_state WHERE kind IN ('pin', 'archive') AND target_kind = 'run'`}, []string{"pinned or archived agent_requests with no pin or archive for their requester"}},
+		{"a thread read that is gone", []string{`DELETE FROM person_state WHERE kind = 'read'`}, []string{"thread_reads with no read row in person_state"}},
+		{"a token with no run", []string{`INSERT INTO run_tokens (workspace_id, token_hash, agent_request_id, attempt, expires_at, claim_epoch) SELECT workspace_id, decode(repeat('ab', 32), 'hex'), id, 1, now(), 1 FROM agent_requests ORDER BY id LIMIT 1`}, []string{"run_tokens whose run_id is not their agent_request_id"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := problemsAfter(t, raw, c.statements...)
+			for _, want := range c.wants {
+				if !strings.Contains(got, want) {
+					t.Errorf("the problems lack %q:\n%s", want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestTheSkippedChatsAndInterruptedRunsAreCountedNotFailed(t *testing.T) {
+	t.Parallel()
+	raw := backfilledFixture(t, beforeConversationBackfill, upgradeEdgeCases)
+	if got := schemaProblems(t, raw); got != "" {
+		t.Errorf("the skipped rows are problems:\n%s", got)
+	}
+	got := rawScalar[string](t, raw, `SELECT COALESCE(string_agg(n, E'\n' ORDER BY n), '') FROM schema_notes() n`)
+	for _, want := range []string{
+		"1 chats owned by a service account with no agent were left out, and their runs have no conversation",
+		"1 runs were copied as failed with interrupted_by_upgrade because a newer run was changing the same dashboard",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the notes lack %q:\n%s", want, got)
+		}
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM schema_notes()`); n != 2 {
+		t.Errorf("%d notes, want 2", n)
+	}
+}
+
+func TestAnInstallWithNothingSkippedHasNoNotes(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM schema_notes()`); n != 0 {
+		t.Errorf("%d notes on an empty install", n)
 	}
 }

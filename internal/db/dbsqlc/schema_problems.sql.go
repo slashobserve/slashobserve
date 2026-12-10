@@ -9,6 +9,30 @@ import (
 	"context"
 )
 
+const listSchemaNotes = `-- name: ListSchemaNotes :many
+SELECT schema_notes()::text AS note
+`
+
+func (q *Queries) ListSchemaNotes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSchemaNotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var note string
+		if err := rows.Scan(&note); err != nil {
+			return nil, err
+		}
+		items = append(items, note)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSchemaProblems = `-- name: ListSchemaProblems :many
 SELECT schema_problems()::text AS problem
 `

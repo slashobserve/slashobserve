@@ -10375,7 +10375,7 @@ components:
     SchemaCheck:
       type: object
       additionalProperties: false
-      required: [ok, problems]
+      required: [ok, problems, notes]
       properties:
         ok:
           type: boolean
@@ -10384,6 +10384,11 @@ components:
           items:
             type: string
           description: One sentence for each failed check, never a secret value.
+        notes:
+          type: array
+          items:
+            type: string
+          description: One sentence with a count for each kind of row the upgrade left out on purpose, never a failure.
     CreateWebhookRequest:
       type: object
       additionalProperties: false

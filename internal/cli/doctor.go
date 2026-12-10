@@ -92,6 +92,7 @@ var keyChecks = []string{"role", "version", "datasource", "model", "schema"}
 type schemaReport struct {
 	OK       bool     `json:"ok"`
 	Problems []string `json:"problems"`
+	Notes    []string `json:"notes"`
 }
 
 func (a *app) doctorCommand() *cobra.Command {
@@ -366,7 +367,11 @@ func checkSchema(ctx context.Context, c *client, role string) (string, string) {
 	if !report.OK {
 		return checkFail, strings.Join(report.Problems, "; ")
 	}
-	return checkOK, "every row is in its final table and every stored secret opens"
+	detail := "every row is in its final table and every stored secret opens"
+	if len(report.Notes) > 0 {
+		detail += "; left out on purpose: " + strings.Join(report.Notes, "; ")
+	}
+	return checkOK, detail
 }
 
 func orEmpty(s *string) string {
