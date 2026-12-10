@@ -80,6 +80,7 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("dashboards") + `, 1, 'grafana', 1, '\x01', '{}', '{}', '[]', '{}', 'Seed', 'user', ` + person + `, 'Seed')`},
 	{"inbox_cursors", `INSERT INTO inbox_cursors (workspace_id, user_id, read_xid, read_seq) VALUES (` + ws + `, ` + person + `, '1'::xid8, 0)`},
 	{"inbox_item_states", `INSERT INTO inbox_item_states (workspace_id, user_id, seq, unread) VALUES (` + ws + `, ` + person + `, ` + itsSeq() + `, true)`},
+	{"person_state", `INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done) VALUES (` + ws + `, ` + person + `, 'inbox_item', ` + itsSeq() + `, true, false)`},
 	{"mcp_sources", `INSERT INTO mcp_sources (workspace_id, uid, name, url) VALUES (` + ws + `, 'seed', 'Seed', 'https://mcp.seed.test')`},
 	{"mcp_source_tools", `INSERT INTO mcp_source_tools (workspace_id, source_id, name, state, description, input_schema, hash)
 		VALUES (` + ws + `, ` + its("mcp_sources") + `, 'seed', 'offered', 'Seed', '{}', ` + hex64 + `)`},
@@ -95,6 +96,8 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("observations") + `, ` + its("dashboards") + `, 'user', ` + person + `)`},
 	{"observation_pins", `INSERT INTO observation_pins (workspace_id, observation_id, dashboard_id, annotation_id)
 		VALUES (` + ws + `, ` + its("observations") + `, ` + its("dashboards") + `, ` + its("annotations") + `)`},
+	{"observation_links", `INSERT INTO observation_links (workspace_id, observation_id, kind, dashboard_id, annotation_id)
+		VALUES (` + ws + `, ` + its("observations") + `, 'pin', ` + its("dashboards") + `, ` + its("annotations") + `)`},
 	{"observation_rcas", `INSERT INTO observation_rcas (workspace_id, observation_id, revision, title, observation_state, content, created_by_kind, created_by_id, created_by_name)
 		VALUES (` + ws + `, ` + its("observations") + `, 1, 'Seed', 'open', '{}', 'user', ` + person + `, 'Seed')`},
 	{"outbound_domains", `INSERT INTO outbound_domains (workspace_id, domain, created_by_name) VALUES (` + ws + `, 'seed.test', 'Seed')`},
