@@ -304,7 +304,7 @@ func (r *Registry) refuseA2A(ctx context.Context, principal auth.Principal, id p
 	if saved.Protocol != studio.ProtocolA2A {
 		return Result{}, false, nil
 	}
-	return toolError(codeA2AAgentAdminOnly, saved.Name+" is an A2A agent; only an Admin changes, pauses or resumes one, signed in or with an Admin service-account key"), true, nil
+	return toolError(codeA2AAgentAdminOnly, saved.Name+" is an A2A agent; only an Admin changes, pauses or resumes one or its triggers, signed in or with an Admin service-account key"), true, nil
 }
 
 func (r *Registry) runSavedAgent(ctx context.Context, input json.RawMessage) (Result, error) {
