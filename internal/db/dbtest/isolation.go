@@ -15,13 +15,15 @@ type Tables struct {
 }
 
 var coreNoWorkspaceKey = map[string]string{
-	"audit_events": "The trail outlives the workspace it records, and a foreign key would scan the partitions when a workspace is removed.",
+	"audit_events": "The trail outlives the workspace it records, and a foreign key would scan the partitions when a workspace is removed; an install row has no workspace at all.",
 }
 
 var coreShared = map[string]string{
 	"agent_workers":        "Harness worker processes serve every workspace, and a claim keys on the worker id.",
 	"audit_export_cursor":  "One export of the whole install, read and written on the owner path.",
 	"cli_login_requests":   "A CLI sign-in belongs to a signed-in person, before any workspace is chosen.",
+	"login_states":         "A sign-in handshake (OIDC, MCP OAuth, CLI) starts before a workspace is chosen, and the callback finds it by a hash alone.",
+	"presence":             "A heartbeat per server process and agent worker, which serve every workspace; the scheduler's leases and a claim depend on it being install-level.",
 	"install_audit_events": "Sign-ins, refused credentials and workspace and member changes belong to the install, not one workspace; install Admins read them.",
 	"instance":             "The install's singleton: its id and creation time.",
 	"jobs":                 "Leases of process jobs; one job runs every workspace inside one lease, so per-workspace rows would split the leases.",
@@ -97,12 +99,13 @@ type tableFacts struct {
 	hasColumn    bool
 	hasPolicy    bool
 	typed        bool
+	notNull      bool
 	keyed        bool
 	policed      bool
 }
 
 func (f tableFacts) isolated(keyOptional bool) bool {
-	return f.typed && f.policed && (f.keyed || keyOptional)
+	return f.typed && (f.notNull || keyOptional) && f.policed && (f.keyed || keyOptional)
 }
 
 func (f tableFacts) problem(shared bool, reason string, keyOptional bool) string {
@@ -145,7 +148,9 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 		       EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid),
 		       EXISTS (SELECT 1 FROM pg_attribute a
 		               WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND a.attnum > 0 AND NOT a.attisdropped
-		                 AND a.atttypid = 'uuid'::regtype AND a.attnotnull),
+		                 AND a.atttypid = 'uuid'::regtype),
+		       EXISTS (SELECT 1 FROM pg_attribute a
+		               WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND a.attnum > 0 AND NOT a.attisdropped AND a.attnotnull),
 		       EXISTS (SELECT 1 FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attname = 'workspace_id'
 		               WHERE k.conrelid = c.oid AND k.contype = 'f' AND k.confrelid = 'public.workspaces'::regclass
 		                 AND k.conkey = ARRAY[a.attnum]),
@@ -167,7 +172,7 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 	var tables []tableFacts
 	for rows.Next() {
 		var f tableFacts
-		if err := rows.Scan(&f.name, &f.versionTable, &f.hasColumn, &f.hasPolicy, &f.typed, &f.keyed, &f.policed); err != nil {
+		if err := rows.Scan(&f.name, &f.versionTable, &f.hasColumn, &f.hasPolicy, &f.typed, &f.notNull, &f.keyed, &f.policed); err != nil {
 			t.Fatal(err)
 		}
 		tables = append(tables, f)

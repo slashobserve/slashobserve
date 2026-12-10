@@ -285,6 +285,7 @@ type AuditEvent struct {
 	ServerID      string
 	ServerVersion string
 	WorkspaceID   pgtype.UUID
+	Scope         string
 }
 
 type AuditExportCursor struct {
@@ -714,6 +715,21 @@ type Job struct {
 	LastFinishedAt pgtype.Timestamptz
 	LastOutcome    string
 	LastError      string
+	State          []byte
+}
+
+type LoginState struct {
+	ID            pgtype.UUID
+	Kind          string
+	StateHash     []byte
+	ClientID      pgtype.Text
+	UserID        pgtype.UUID
+	RedirectUri   pgtype.Text
+	CodeChallenge pgtype.Text
+	BrowserHash   []byte
+	CodeHash      []byte
+	Data          []byte
+	ExpiresAt     pgtype.Timestamptz
 }
 
 type McpSource struct {
@@ -932,6 +948,17 @@ type OutboundDomain struct {
 	CreatedByName string
 	ForConnection bool
 	WorkspaceID   pgtype.UUID
+}
+
+type Presence struct {
+	ID            string
+	Kind          string
+	Version       string
+	PrincipalKind pgtype.Text
+	PrincipalID   pgtype.UUID
+	Client        string
+	StartedAt     pgtype.Timestamptz
+	SeenAt        pgtype.Timestamptz
 }
 
 type Proposal struct {
