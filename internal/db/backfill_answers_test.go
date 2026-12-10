@@ -3,10 +3,9 @@ package db_test
 import "testing"
 
 const (
-	answerBackfillFile       = "00064_backfill_answers_and_saved_agent_runs.sql"
+	answerBackfillFile       = "00070_backfill_answers_and_saved_agent_runs.sql"
 	savedAgentConversationID = `(SELECT id FROM conversations WHERE subject_kind = 'agent' AND agent_id = 'a515fd75-bedb-4d64-be28-9be0c511ad8d')`
-	answerBackfillCases      = `UPDATE agents SET builtin = true WHERE owner_id IS NOT NULL AND grant_id IS NULL AND service_account_id IS NULL;
-INSERT INTO findings SELECT (jsonb_populate_record(f, jsonb_build_object('id', 'f1000000-0000-4000-8000-000000000001', 'agent_request_id', NULL, 'title', 'Saved without a run', 'kept_at', NULL, 'created_at', '2026-12-08T10:00:00Z'))).*
+	answerBackfillCases      = `INSERT INTO findings SELECT (jsonb_populate_record(f, jsonb_build_object('id', 'f1000000-0000-4000-8000-000000000001', 'agent_request_id', NULL, 'title', 'Saved without a run', 'kept_at', NULL, 'created_at', '2026-12-08T10:00:00Z'))).*
 FROM findings f WHERE f.id = '657b7c35-e6c9-43a3-8c59-98f41b1bb238';
 INSERT INTO findings SELECT (jsonb_populate_record(f, jsonb_build_object('id', 'f1000000-0000-4000-8000-000000000002', 'agent_request_id', NULL, 'title', 'Kept without a run', 'kept_at', '2026-12-08T11:00:00Z', 'created_at', '2026-12-08T10:30:00Z'))).*
 FROM findings f WHERE f.id = '657b7c35-e6c9-43a3-8c59-98f41b1bb238';
@@ -37,7 +36,7 @@ FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7'`
 
 func TestEveryFindingIsAnAnswerOnARunAndEverySavedAgentRunAWake(t *testing.T) {
 	t.Parallel()
-	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, conversationBackfillCases, threadBackfillCases, answerBackfillCases)
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases)
 	checkBackfill(t, raw, []backfillCheck{
 		{"every finding is one answer on its run with its title, markdown and evidence", `SELECT count(*) FILTER (WHERE o.run_id IS NULL OR o.body->>'title' <> f.title OR o.body->>'markdown' IS DISTINCT FROM f.markdown OR o.body->'evidence' IS DISTINCT FROM f.evidence
     OR o.body->>'finding_id' <> f.id::text) || '/' || count(*) FROM findings f LEFT JOIN run_outputs o ON o.kind = 'answer' AND o.run_id = COALESCE(f.agent_request_id, f.id)`, "0/7"},
@@ -88,7 +87,7 @@ DELETE FROM agent_triggers WHERE id = '7a000000-0000-4000-8000-000000000001'`
 
 func TestTheAnswerBackfillLeavesOldReadersAndRestrictedRunsAlone(t *testing.T) {
 	t.Parallel()
-	raw := backfilledFixture(t, beforeConversationBackfill, agentRowsTheAgentBackfillAdds, conversationBackfillCases, threadBackfillCases, answerBackfillCases, savedAgentEdgeCases)
+	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases, savedAgentEdgeCases)
 	checkBackfill(t, raw, []backfillCheck{
 		{"a kept finding with no run block gets a block output, not a block", `SELECT (SELECT count(*) FROM observation_blocks WHERE kind = 'run' AND (run_id = 'e4659762-4915-41e1-ab02-3abda9a838d8' OR body->>'run_id' = 'e4659762-4915-41e1-ab02-3abda9a838d8')) || '/' ||
 			(SELECT ref_kind || ':' || ref_id || ':' || (body ? 'block_id')::text FROM run_outputs WHERE kind = 'block' AND run_id = 'e4659762-4915-41e1-ab02-3abda9a838d8')`, "0/observation:041f7b9e-938e-4449-bf9e-f6461a346ba6:false"},
