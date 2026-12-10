@@ -94,6 +94,15 @@ func TestARunTokenServesItsRunsToolsAndHintsCountOnlyForTheBuiltInAgent(t *testi
 		if _, ok := listed["claim_run"]; ok {
 			t.Errorf("a run lists claim_run")
 		}
+		if _, ok := listed["list_threads"]; !ok {
+			t.Errorf("a run does not list list_threads")
+		}
+		if _, ok := listed["list_comments"]; ok {
+			t.Errorf("a run lists the old name list_comments")
+		}
+		if old, current := s.call("list_comments", map[string]any{"target": "dashboard:8f6a0d0c-7c0e-4f5c-9d33-2f1b8b8f0d11"}, nil), s.call("list_threads", map[string]any{"target": "dashboard:8f6a0d0c-7c0e-4f5c-9d33-2f1b8b8f0d11"}, nil); text(old) != text(current) {
+			t.Errorf("list_comments in a run = %s, list_threads = %s", text(old), text(current))
+		}
 		res := s.call("list_folders", map[string]any{}, hint)
 		if res.IsError || res.Meta == nil || res.Meta.AdditionalFields[runMetaKey] == nil {
 			t.Errorf("run call = %s with meta %+v", text(res), res.Meta)

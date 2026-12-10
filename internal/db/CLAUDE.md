@@ -37,6 +37,7 @@
 - `Config.TestWorkspace` is set only by `dbtest`, so a test may pass `t.Context()`; `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every production `context.Background` and `context.TODO` with its reason, since tests cannot catch one.
 - `dbtest.New` runs the app role step, so a test that creates a table afterwards grants it to `d.AppRole()` (or runs `EnsureAppRole` again) before using it through the pool; `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser.
 - `workspace_members` holds each person's role per workspace, and a person with no membership has no role there and no principal (`GetUserPrincipal` joins it).
+  A pending invite is a row of the same table with `state = 'invited'`, an email and no `user_id` (key `id`, unique `(workspace_id, user_id)`), so every read of members names `state = 'active'`; accepting one is one update that fills `user_id` and sets `active` (`AcceptInvite`).
   `users.role*` stay only as a copy of the first workspace's membership (`MirrorFirstWorkspaceMembership`, called by `auth.Service.writeRole`); read the membership, never them.
 
 ## Spec-derived SQL functions
