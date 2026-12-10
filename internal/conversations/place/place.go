@@ -75,20 +75,20 @@ func For(r Request) (Place, error) {
 		return rootedAt(r.MessageID)
 	case r.Origin == OriginMention && r.Visibility == Shared:
 		return rootedAt(r.MessageID)
-	case r.Origin == OriginPerson && startsThread(r):
-		return rootedAt(r.MessageID)
-	case r.Origin == OriginPerson && r.Visibility == Private && r.Kind == KindAsk:
-		return Place{}, nil
+	case r.Origin == OriginPerson || r.Origin == OriginMention:
+		return byKind(r)
 	}
 	return Place{}, ErrNoRule
 }
 
-func startsThread(r Request) bool {
-	switch r.Kind {
-	case KindInvestigate, KindBuild, KindRevise:
-		return true
+func byKind(r Request) (Place, error) {
+	switch {
+	case r.Kind == KindInvestigate, r.Kind == KindBuild, r.Kind == KindRevise, r.Intent == IntentApply:
+		return rootedAt(r.MessageID)
+	case r.Kind == KindAsk && r.Visibility == Private:
+		return Place{}, nil
 	}
-	return r.Intent == IntentApply
+	return Place{}, ErrNoRule
 }
 
 func rootedAt(messageID string) (Place, error) {

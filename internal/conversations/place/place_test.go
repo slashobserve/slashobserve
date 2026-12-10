@@ -48,6 +48,21 @@ func TestFor(t *testing.T) {
 			want: Place{Root: "m"},
 		},
 		{
+			name: "a mention in a private chat that asks answers inline",
+			req:  Request{Kind: KindAsk, Intent: IntentAsk, Origin: OriginMention, Visibility: Private, ChatID: "c", MessageID: "m"},
+			want: Place{},
+		},
+		{
+			name: "a mention in a private chat that investigates answers in a new thread",
+			req:  Request{Kind: KindInvestigate, Intent: IntentAsk, Origin: OriginMention, Visibility: Private, ChatID: "c", MessageID: "m"},
+			want: Place{Root: "m"},
+		},
+		{
+			name: "a mention in a private chat that applies answers in a new thread",
+			req:  Request{Kind: KindAsk, Intent: IntentApply, Origin: OriginMention, Visibility: Private, ChatID: "c", MessageID: "m"},
+			want: Place{Root: "m"},
+		},
+		{
 			name: "a mention written in a thread answers in that thread",
 			req:  Request{Kind: KindAsk, Intent: IntentAsk, Origin: OriginMention, Visibility: Shared, ChatID: "c", MessageID: "m2", MessageThread: "t"},
 			want: Place{Root: "t"},
@@ -108,14 +123,14 @@ func TestFor(t *testing.T) {
 			wantErr: ErrNoMessage,
 		},
 		{
-			name:    "a person's ask in a shared chat has no rule",
+			name:    "a shared chat answers only a mention",
 			req:     Request{Kind: KindAsk, Intent: IntentAsk, Origin: OriginPerson, Visibility: Shared, ChatID: "c", MessageID: "m"},
 			wantErr: ErrNoRule,
 		},
 		{
-			name:    "a mention in a private chat has no rule",
-			req:     Request{Kind: KindAsk, Intent: IntentAsk, Origin: OriginMention, Visibility: Private, ChatID: "c", MessageID: "m"},
-			wantErr: ErrNoRule,
+			name:    "a person's build with no message is refused",
+			req:     Request{Kind: KindBuild, Intent: IntentAsk, Origin: OriginMention, Visibility: Private, ChatID: "c"},
+			wantErr: ErrNoMessage,
 		},
 		{
 			name:    "an unknown origin has no rule",
