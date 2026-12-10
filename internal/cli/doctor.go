@@ -87,7 +87,13 @@ type datasourceList struct {
 	Datasources []datasourceEntry `json:"datasources"`
 }
 
-var keyChecks = []string{"role", "version", "datasource", "model"}
+var keyChecks = []string{"role", "version", "datasource", "model", "schema"}
+
+type schemaReport struct {
+	OK       bool     `json:"ok"`
+	Problems []string `json:"problems"`
+	Notes    []string `json:"notes"`
+}
 
 func (a *app) doctorCommand() *cobra.Command {
 	return &cobra.Command{
@@ -184,6 +190,9 @@ func (a *app) diagnose(ctx context.Context, server string, keyless *client) doct
 
 	status, detail = checkModel(ctx, c)
 	add("model", status, detail)
+
+	status, detail = checkSchema(ctx, c, me.Role)
+	add("schema", status, detail)
 	return reportOf(checks)
 }
 
@@ -335,6 +344,32 @@ func checkModel(ctx context.Context, c *client) (string, string) {
 	}
 	if others := slices.DeleteFunc(slices.Clone(info.Models), func(m string) bool { return m == orEmpty(info.Model) }); len(others) > 0 {
 		detail += "; --model also takes " + strings.Join(others, ", ")
+	}
+	return checkOK, detail
+}
+
+func checkSchema(ctx context.Context, c *client, role string) (string, string) {
+	if role != "admin" {
+		return checkSkip, "an Admin key runs this check"
+	}
+	data, err := c.get(ctx, "workspace/schema-check", nil)
+	var apiErr *apiError
+	if errors.As(err, &apiErr) && apiErr.status == http.StatusNotFound {
+		return checkSkip, "this server has no schema check"
+	}
+	if err != nil {
+		return checkFail, err.Error()
+	}
+	report, err := decode[schemaReport](data)
+	if err != nil {
+		return checkFail, err.Error()
+	}
+	if !report.OK {
+		return checkFail, strings.Join(report.Problems, "; ")
+	}
+	detail := "every row is in its final table and every stored secret opens"
+	if len(report.Notes) > 0 {
+		detail += "; left out on purpose: " + strings.Join(report.Notes, "; ")
 	}
 	return checkOK, detail
 }

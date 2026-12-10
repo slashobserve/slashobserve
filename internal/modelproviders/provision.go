@@ -79,7 +79,7 @@ func removeUnlisted(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ModelP
 			kept = append(kept, row)
 			continue
 		}
-		if err := deleteProvider(ctx, q, row); err != nil {
+		if _, err := q.DeleteModelProvider(ctx, row.ID); err != nil {
 			return nil, err
 		}
 		if err := audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: createdData(row)}); err != nil {
