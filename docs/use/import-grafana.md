@@ -272,8 +272,7 @@ When any panel carried Grafana alert rules, one dashboard note named "alert rule
 That covers an alert list of Grafana-managed alerts and a legacy graph alert.
 The note says that alert rules, contact points and silences are not imported, so alerting stays on Prometheus rules and Alertmanager.
 
-The server stores the original JSON with the import, so a newer importer can convert it again.
-The API never returns it, and the agent never sees it.
+The server does not keep the original JSON after the conversion, and the agent never sees it.
 
 ## Reference
 
