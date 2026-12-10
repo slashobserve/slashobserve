@@ -23,16 +23,38 @@ var leftOutOfTheFixture = []string{
 
 const fixtureClock = "slashobserve.fixture_at"
 
+var rowsFromTheOldSchema = map[string]string{
+	"agents": " WHERE owner_id IS NOT NULL",
+}
+
 const fixtureSchemaVersion = 54
 
 func upgradedFixture(t *testing.T) *dbtest.Database {
 	t.Helper()
+	raw, err := os.ReadFile(fixturePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return upgradedFrom(t, string(raw))
+}
+
+func upgradedFrom(t *testing.T, fixture string) *dbtest.Database {
+	t.Helper()
 	d := dbtest.NewAtVersion(t, fixtureSchemaVersion)
-	loadFixture(t, d)
+	loadFixture(t, d, fixture)
 	if _, err := d.Migrate(t.Context()); err != nil {
 		t.Fatalf("migrate the fixture to the head: %v", err)
 	}
 	return d
+}
+
+func tablesAtFixtureVersion(t *testing.T) []fixtureTable {
+	t.Helper()
+	tables, err := fixtureTables(t.Context(), dbtest.NewAtVersion(t, fixtureSchemaVersion).SQLDB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tables
 }
 
 func fixturePath() string {
@@ -83,11 +105,12 @@ func quoted(names []string) string {
 	return strings.Join(q, ", ")
 }
 
-func dumpFixture(ctx context.Context, conn *sql.DB) (string, error) {
-	tables, err := fixtureTables(ctx, conn)
+func dumpFixture(ctx context.Context, conn *sql.DB, atFixtureVersion []fixtureTable) (string, error) {
+	current, err := fixtureTables(ctx, conn)
 	if err != nil {
 		return "", err
 	}
+	tables := keptAtFixtureVersion(atFixtureVersion, current)
 	var at time.Time
 	if err := conn.QueryRowContext(ctx, "SELECT now()").Scan(&at); err != nil {
 		return "", err
@@ -96,7 +119,7 @@ func dumpFixture(ctx context.Context, conn *sql.DB) (string, error) {
 	fmt.Fprintf(&b, "SELECT set_config('%s', '%s', true);\n", fixtureClock, at.UTC().Format(time.RFC3339Nano))
 	for _, t := range tables {
 		var rows sql.NullString
-		query := fmt.Sprintf(`SELECT '[' || E'\n' || string_agg(row_to_json(r)::text, E',\n' ORDER BY row_to_json(r)::text) || E'\n' || ']' FROM (SELECT %s FROM %q) r`, quoted(t.columns), t.name) //nolint:gosec // table and column names come from the catalogue and are quoted
+		query := fmt.Sprintf(`SELECT '[' || E'\n' || string_agg(row_to_json(r)::text, E',\n' ORDER BY row_to_json(r)::text) || E'\n' || ']' FROM (SELECT %s FROM %q%s) r`, quoted(t.columns), t.name, rowsFromTheOldSchema[t.name]) //nolint:gosec // table and column names come from the catalogue and are quoted
 		if err := conn.QueryRowContext(ctx, query).Scan(&rows); err != nil {
 			return "", fmt.Errorf("dump %s: %w", t.name, err)
 		}
@@ -113,12 +136,21 @@ func dumpFixture(ctx context.Context, conn *sql.DB) (string, error) {
 	return b.String(), nil
 }
 
-func loadFixture(t *testing.T, d *dbtest.Database) {
-	t.Helper()
-	raw, err := os.ReadFile(fixturePath())
-	if err != nil {
-		t.Fatal(err)
+func keptAtFixtureVersion(atFixtureVersion, current []fixtureTable) []fixtureTable {
+	var kept []fixtureTable
+	for _, old := range atFixtureVersion {
+		i := slices.IndexFunc(current, func(c fixtureTable) bool { return c.name == old.name })
+		if i < 0 {
+			continue
+		}
+		columns := slices.DeleteFunc(slices.Clone(old.columns), func(c string) bool { return !slices.Contains(current[i].columns, c) })
+		kept = append(kept, fixtureTable{name: old.name, columns: columns})
 	}
+	return kept
+}
+
+func loadFixture(t *testing.T, d *dbtest.Database, fixture string) {
+	t.Helper()
 	ctx := t.Context()
 	conn := d.SQLDB(t)
 	tx, err := conn.BeginTx(ctx, nil)
@@ -129,7 +161,7 @@ func loadFixture(t *testing.T, d *dbtest.Database) {
 	if _, err := tx.ExecContext(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
 		t.Fatal(err)
 	}
-	for stmt := range strings.SplitSeq(strings.TrimSpace(string(raw)), ";\n") {
+	for stmt := range strings.SplitSeq(strings.TrimSpace(fixture), ";\n") {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("load the fixture: %v in %.200s", err, stmt)
 		}
