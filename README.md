@@ -25,7 +25,7 @@
 ---
 
 SlashObserve is where a team and its agents work through questions about their systems and keep what they learn.
-Describe a dashboard and the built-in Observe Agent builds it, with every query run by the server before it saves.
+Describe a dashboard and the built-in agent, Observer, builds it, with every query run by the server before it saves.
 Ask why something changed and it investigates, then writes a finding that is checked against what it read.
 Agents you already use, such as Claude Code, connect over MCP and work with the same tools and the same checks.
 
@@ -102,7 +102,7 @@ Without an LLM provider the demo still starts, with the agent off.
 
 ### Work as a team
 
-- Comment on dashboards, observations and proposals, and mention `@observe` or a connected agent to hand it the work.
+- Comment on dashboards, observations and proposals, and mention `@observer` or a connected agent to hand it the work.
 - The Inbox gathers proposals to review, mentions, replies and failed runs.
 - One activity log and an audit trail record who changed what, people and agents alike.
 - OIDC sign-in, four roles, folders with access lists, and read-only public links.
@@ -116,7 +116,7 @@ The [known limitations](docs/get-started/known-limitations.md) list what is miss
   Web app ── HTTP API ─┐
   observe CLI ─────────┤                      ┌── Prometheus, ClickHouse, Loki,
   MCP clients ─ MCP ───┼── SlashObserve ──────┤   Tempo, Jaeger, Elasticsearch,
-  Observe Agent ───────┘    server (Go)       │   OpenSearch
+  Observer ────────────┘    server (Go)       │   OpenSearch
   (harness process)             │             └── MCP sources you approve
                                 │
                             Postgres
@@ -127,7 +127,7 @@ The [known limitations](docs/get-started/known-limitations.md) list what is miss
 - **One server** written in Go serves the web app, the HTTP API and the MCP endpoint, and is the only thing that talks to your datasources.
 - **Postgres** holds only what SlashObserve creates: dashboards, versions, runs, findings, threads and the audit trail.
   Your metrics, logs and traces stay in your stores.
-- **The Observe Agent** runs in its own process and is just another MCP client of the server, so the built-in agent and the agents you bring use the same tools, checks and limits.
+- **Observer** runs in its own process and is just another MCP client of the server, so the built-in agent and the agents you bring use the same tools, checks and limits.
 - **Every save is checked**: the server validates a dashboard against the schema and runs its queries, and checks a finding against what the run read, before it keeps either.
 
 ## Run it yourself

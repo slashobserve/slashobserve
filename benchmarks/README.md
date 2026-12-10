@@ -1,6 +1,6 @@
 # SlashObserve benchmarks
 
-This folder holds the Harbor adapter that runs the SlashObserve Observe Agent on benchmark tasks.
+This folder holds the Harbor adapter that runs SlashObserve's Observer on benchmark tasks.
 It is not part of the server image and CI never calls a model from it.
 `make test-benchmarks` runs its unit tests, which need no Docker, no network and no key, once in this folder's environment and once in `orca/`.
 

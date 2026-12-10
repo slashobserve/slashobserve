@@ -79,7 +79,7 @@ describe("Saved agents tab", () => {
     const tabs = await screen.findAllByRole("tab")
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       "Saved agents",
-      "Observe Agent",
+      "Observer",
       "Connected agents",
       "Service accounts",
     ])

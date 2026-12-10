@@ -1,12 +1,12 @@
 ---
 title: Running benchmarks
-description: How contributors run the Observe Agent on o11y-bench and ORCA-bench tasks through the Harbor adapter and on SREGym problems as a registered agent, with the replay model or a real one.
+description: How contributors run Observer on o11y-bench and ORCA-bench tasks through the Harbor adapter and on SREGym problems as a registered agent, with the replay model or a real one.
 ---
 
-This page helps contributors run the Observe Agent against an external benchmark.
+This page helps contributors run Observer against an external benchmark.
 Use it to check that the adapter still works end to end, or to compare agent changes on the same tasks.
 
-The `benchmarks/` folder holds a Harbor agent that runs the Observe Agent on the benchmark's tasks.
+The `benchmarks/` folder holds a Harbor agent that runs Observer on the benchmark's tasks.
 The first benchmark is o11y-bench.
 ORCA-bench asks for a root cause report on recorded telemetry, and it has its own module and environment.
 SREGym injects a fault into a live Kubernetes cluster, so it isn't a Harbor benchmark and has its own runner.
@@ -80,7 +80,7 @@ For a real model, a subset of tasks, the options, the spend cap, and how the Gra
 ## Run ORCA-bench tasks
 
 ORCA-bench runs on Harbor 0.20.0 and a snapshot image of about 50 GB, so it has its own environment in `benchmarks/orca/`, and `make test-benchmarks` tests both.
-The adapter runs the Observe Agent beside the task's main container, writes `/app/report.md` from the run's finding, and runs a fixed subset of ten tasks.
+The adapter runs Observer beside the task's main container, writes `/app/report.md` from the run's finding, and runs a fixed subset of ten tasks.
 The adapter's scores use a different judge than the leaderboard, so you can't compare them with published scores.
 
 By default, each trial gives the agent the task's source code through the repository's read-only code server (`tools/codeserver`), provisioned as an MCP source.

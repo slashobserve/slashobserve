@@ -113,7 +113,7 @@ These behaviors change without a provider:
 
 - The endpoints that start the built-in agent answer `503 agent_unavailable`.
   They are `POST /api/v1/observe` for a request the built-in agent would take, suggestions, health repairs and query drafts.
-- A message that mentions `@observe` is saved, and its `run_refusal` is `agent_unavailable`.
+- A message that mentions `@observer` is saved, and its `run_refusal` is `agent_unavailable`.
   Turning the agent on later doesn't replay the message.
 - The box on Home and the Ask page says no model is connected.
 - `GET /api/v1/agent` answers `available: false`, and `observe doctor` reports that no model is configured.

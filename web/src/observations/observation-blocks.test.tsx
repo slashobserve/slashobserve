@@ -419,9 +419,9 @@ describe("a run block", () => {
     )
     const { user } = await renderSignedIn(page(), { url: "/o/o1" })
     const section = await screen.findByRole("region", {
-      name: "Observe Agent run",
+      name: "Observer run",
     })
-    expect(within(section).getByText("Observe Agent finished")).toBeVisible()
+    expect(within(section).getByText("Observer finished")).toBeVisible()
     await user.click(
       within(section).getByRole("button", { name: "Run details" })
     )
@@ -439,7 +439,7 @@ describe("a run block", () => {
   it.each([
     [
       { state: "running", status: "running", finished_at: null },
-      "Observe Agent is working",
+      "Observer is working",
     ],
     [
       {
@@ -448,7 +448,7 @@ describe("a run block", () => {
         finished_at: "2026-11-25T10:05:00Z",
         error: "model refused",
       },
-      "Observe Agent could not finish",
+      "Observer could not finish",
     ],
     [
       {
@@ -456,7 +456,7 @@ describe("a run block", () => {
         status: "failed",
         finished_at: "2026-11-25T10:05:00Z",
       },
-      "Observe Agent stopped",
+      "Observer stopped",
     ],
   ])("heads a run in state %o", async (patch, heading) => {
     fakeApi(

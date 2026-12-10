@@ -195,7 +195,7 @@ func commentItem(ref commentRef) commentOut {
 		out.BlockID = &m.BlockID
 	}
 	if m.ReplyTo != nil {
-		out.ReplyTo = &replyToOut{ID: m.ReplyTo.ID, Author: m.ReplyTo.Author.Label(), Excerpt: m.ReplyTo.Excerpt}
+		out.ReplyTo = &replyToOut{ID: m.ReplyTo.ID, Author: m.ReplyTo.Author.LongLabel(), Excerpt: m.ReplyTo.Excerpt}
 	}
 	if a := m.Answer; a != nil {
 		out.Answer = &answerOut{

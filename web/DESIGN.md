@@ -597,7 +597,7 @@ Principles:
 - **Write on the page.** Comments sit in the margin, suggestions are dashed until someone keeps them, and one composer serves both people and agents.
 
 The wordmark is `/observe` in Geist 600. The slash takes the accent, the word takes the text colour.
-The built-in agent is called Observe Agent in the interface. People mention it as `@observe`.
+The built-in agent is called Observer in the interface. People mention it as `@observer`; `@observe` still works.
 
 Themes: light and dark are both first class. Every colour token has a light value and a `-dark` twin (`primary` and `primary-dark`). The format has no theme mechanism, so the suffix is the convention. Light is the default, and the app follows the system setting until the person chooses.
 
@@ -748,7 +748,7 @@ Emphasis uses a stronger border: a selected panel or the active composer takes a
 | `xs`      | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions                                     |
 | `sm`      | 10px  | `rounded-control` | Buttons, inputs, navigation items, the track of a segmented control       |
 | `segment` | 8px   | `rounded-segment` | The items of a segmented control: the control radius less its 2px padding |
-| `tile`    | 11px  | `rounded-tile`    | The Observe Agent mark tile                                               |
+| `tile`    | 11px  | `rounded-tile`    | Observer mark tile                                                        |
 | `item`    | 11px  | `rounded-item`    | Items inside a popup: the card radius less its border and padding         |
 | `md`      | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                                  |
 | `full`    | round | `rounded-full`    | People and agent avatars, counts, switches, status dots                   |
@@ -798,9 +798,9 @@ No shadows, no bounce.
   - Chips, and the selects in the chip row, are all 24px high.
   - The one-line field, the @ button and the send button share one height and one centre line, so a one-line placeholder sits level with both.
   - Nothing in the footer breaks across lines. When the recipient, model and send button do not fit, the footer wraps and the model and send button take the next line.
-- **Avatars and agent marks.** `avatar-*` for people, `agent-builtin` for Observe Agent, `agent-outside` for connected agents. Sizes are 20, 24 and 32. A byline names the person behind an agent: "Observe Agent for Priya", "Ishan (via Claude Code)".
+- **Avatars and agent marks.** `avatar-*` for people, `agent-builtin` for Observer, `agent-outside` for connected agents. Sizes are 20, 24 and 32. A byline shows one name and its mark; when an agent acted, a keyboard-focusable tooltip, one short line in a small pill above the name, says for whom: "Asked by Priya" (Observer), "Priya's agent", "Priya's saved agent", "A2A agent", "Via Cursor". A person's agent takes the agent mark in that person's tint.
 - **Mentions.** `mention` is the soft accent with accent text, for people and agents alike.
-- **Selection.** A selected chart range or highlighted sentence takes `selection` with an accent edge. A small toolbar appears beside it: Comment, Ask @observe, Snapshot.
+- **Selection.** A selected chart range or highlighted sentence takes `selection` with an accent edge. A small toolbar appears beside it: Comment, Ask @observer, Snapshot.
 - **Suggestions.** A change proposed by an agent or a person appears in place with a dashed border and two buttons, Keep (primary) and Discard (outline).
 - **Cards and panels.** `card` for content, `card-inset` for code and diffs, `side-panel` for the discussion or an editor beside the page.
 - **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent. A tab list that does not fit its column wraps onto a second line instead of scrolling out of sight. Logs, Traces and Metrics share one input-mode switch, `InputModeToggle`: icon and word for Builder, the query language and Write a query; a mode that cannot be used says why.

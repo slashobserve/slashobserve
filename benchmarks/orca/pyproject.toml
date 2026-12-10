@@ -1,7 +1,7 @@
 [project]
 name = "slashobserve-bench-orca"
 version = "0.1.0"
-description = "Harbor 0.20.0 environment that runs the SlashObserve Observe Agent on ORCA-bench tasks"
+description = "Harbor 0.20.0 environment that runs SlashObserve's Observer on ORCA-bench tasks"
 requires-python = ">=3.12"
 dependencies = [
     "harbor==0.20.0",

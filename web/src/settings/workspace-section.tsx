@@ -207,7 +207,7 @@ function SettingsForm({
       ) : (
         <SettingsCard
           title="Limits"
-          hint="Applies to the Observe Agent and every saved agent here. Leave a field empty for no limit."
+          hint="Applies to Observer and every saved agent here. Leave a field empty for no limit."
         >
           {field("dailySpend", "Spend a day", {
             prefix: "$",

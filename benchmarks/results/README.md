@@ -1,6 +1,6 @@
 # Benchmark results kept on record
 
-Each file here is one measured run of the Observe Agent on an external benchmark, written by `python -m slashobserve_bench.results write` from the Harbor job folder or folders of the run, never typed by hand.
+Each file here is one measured run of Observer on an external benchmark, written by `python -m slashobserve_bench.results write` from the Harbor job folder or folders of the run, never typed by hand.
 A pass is a trial with reward 1.0.
 `Pass^n` counts the tasks whose every attempt passed, which is the leaderboard notion for n attempts.
 Every failed trial carries one cause (`adapter_fault`, `missing_capability` or `agent_mistake`) and one sentence, read from its trajectory and grading details.

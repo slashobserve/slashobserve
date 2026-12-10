@@ -7,7 +7,7 @@ description: Use for work in SlashObserve, the observability workspace - buildin
 
 SlashObserve keeps a team's dashboards, observations, comment threads and saved log and trace searches, checks every save by running its queries, and records who made each change in one activity log.
 A client connected through OAuth acts as the signed-in person, with that person's role and folder access, re-read on every call, and a key acts as its service account with that account's role.
-Your changes are recorded under that name followed by your client's name, as "<Name> (via <client>)".
+Your changes are recorded under that name, with your client's name beside it.
 Service-account keys are for headless bots; an agent working for a person connects through OAuth and acts as that person.
 
 Do what the person asked: the words after /observe, or their message.
@@ -92,8 +92,8 @@ A dashboard or observation that reads it must live in a folder only Admins can r
 list_comments reads the threads on a dashboard, an observation, an annotation or a proposal.
 Fix what a comment asks, then reply_to_comment with your answer and resolve_comment with the version you saved; only resolve_comment takes a version.
 create_comment opens a thread on any of them, edit_comment changes a comment you wrote and reopen_comment reopens a resolved thread.
-A comment that mentions @observe addresses SlashObserve's own agent, and the mention is recorded in the activity log; a comment is for everyone and by default starts no run.
-Set to: agent on create_comment or reply_to_comment to ask the one agent the text mentions, else the thread's agent, else @observe: one of your own connected agents or a service account that takes runs, written as the token the person gave you.
+A comment that mentions @observer (or the older @observe) addresses Observer, SlashObserve's own agent, and the mention is recorded in the activity log; a comment is for everyone and by default starts no run.
+Set to: agent on create_comment or reply_to_comment to ask the one agent the text mentions, else the thread's agent, else @observer: one of your own connected agents or a service account that takes runs, written as the token the person gave you.
 Give each comment a client_id you make, so a retry after a timeout returns the comment already posted instead of a second one.
 A thread on a dashboard or an observation starts a read-only ask that answers in the thread and changes nothing; the result's run_refusal says why none started.
 A run you claim that a message started carries thread_context, the earlier messages of that thread, oldest first: read it before you answer.
@@ -118,7 +118,7 @@ Lists show only what you may see, and not_found can mean you may not see it.
 Every refused tool call answers with `code`, a stable word to branch on, and `message`, what to change; some add fields such as issues, latest_version or allowed_actions.
 Moves, duplicates and restores of a dashboard have tools, but no tool deletes a dashboard, renames or deletes a saved search, revokes a public link, or manages people, keys, who can see a folder, webhooks or connected agents: tell the person to do it in the web app.
 create_folder and rename_folder make and rename folders.
-start_run, cancel_run, retry_run and get_run_build hand work to the built-in agent and follow it; use them only when the person asks, because each start spends the server's model and is not safe to repeat without a client_id.
+start_run, cancel_run, retry_run and get_run_build hand work to Observer, the built-in agent, and follow it; use them only when the person asks, because each start spends the server's model and is not safe to repeat without a client_id.
 list_runs finds the person's earlier runs, which the web app calls chats, by state, dashboard or a word of the title or answer; rename_run, pin_run, unpin_run and archive_run tidy them, only for runs the person started.
 Every run is a turn of a chat: list_chats and get_chat read the person's chats, start_run with chat_id asks the next turn, and a fresh client_id per question makes a resend safe.
 start_run takes datasource_uids, services and, for a question about no dashboard or observation, from and to; set_chat_scope sets them for every later turn of a chat.

@@ -274,7 +274,7 @@ The following table lists the fields of an annotation.
 | `tags` | Up to 10 tags. |
 | `created_by` | The ID of the person or key that added it. |
 | `created_by_name` | Their name, or their email or the service account's name, or null once they're deleted. |
-| `actor` | Who added it, with the `label` the web app shows, such as `deploy-bot (via Claude Code)`, or null once they're deleted. |
+| `actor` | Who added it, with the `label` the web app shows, such as `deploy-bot`, or null once they're deleted. |
 | `created_at` | When it was added. |
 
 ### Parameters of the list

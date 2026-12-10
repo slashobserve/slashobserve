@@ -68,7 +68,7 @@ export function stepsLabel(steps: number, running: boolean): string {
 }
 
 const workedBy: Record<RunSummary["assigned_kind"], string> = {
-  builtin: "Observe Agent",
+  builtin: "Observer",
   grant: "connected agent",
   service_account: "service account",
 }

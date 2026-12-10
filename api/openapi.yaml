@@ -1295,7 +1295,7 @@ components:
           description: "True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
         title:
           type: string
-          description: The requester's title, else the first line of the prompt without `@observe`, cut at a word to 60 characters, else the intent word.
+          description: The requester's title, else the first line of the prompt without `@observer`, cut at a word to 60 characters, else the intent word.
         state:
           $ref: "#/components/schemas/RunState"
         result_kind:
@@ -2988,7 +2988,7 @@ components:
     Actor:
       type: object
       additionalProperties: false
-      required: [kind, id, name, origin, client, run_id, label]
+      required: [kind, id, name, origin, client, run_id, label, acting_for, agent]
       description: Who made a change, as people see it. Display only, never used for access decisions.
       properties:
         kind:
@@ -3016,7 +3016,40 @@ components:
         label:
           type: string
           minLength: 1
-          description: "The one display text: the name; `<name> (via <client>)` over MCP, `(via MCP)` when the client sent no name; `Observe Agent for <name>` when the built-in agent acted."
+          description: "The one display text: `Observer` when the built-in agent acted, else the name of the person or key, over MCP too."
+        acting_for:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [kind, id, name]
+          description: The person or key an agent acted for; null when they acted themselves.
+          properties:
+            kind:
+              type: string
+              enum: [user, service_account]
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        agent:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [kind, name, client]
+          description: The agent that acted for `acting_for`; null when a person or key acted themselves.
+          properties:
+            kind:
+              type: string
+              enum: [builtin, saved, mcp, service_account, a2a]
+              description: "The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. The server sends only `builtin` and `mcp` until runs record their agent."
+            name:
+              type: string
+            client:
+              type: string
+              nullable: true
+              maxLength: 64
+              description: The MCP client's display name, when the client named itself; else null.
     ActivityType:
       type: string
       enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, saved_agent.woke, saved_agent.wake_refused, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
@@ -4305,7 +4338,7 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/Actor"
-          description: Who resolved the thread, `Observe Agent for <name>` when an agent run did; null while it is open.
+          description: Who resolved the thread, `Observer` when an agent run did; null while it is open.
         resolved_by_version:
           type: integer
           minimum: 1
@@ -4520,7 +4553,7 @@ components:
             code:
               type: string
               enum: [mention_target_unsupported, agent_unavailable, forbidden_role, too_many_runs]
-              description: "`mention_target_unsupported` on an annotation or proposal thread, `agent_unavailable` when `@observe` is mentioned and the server has no model provider, `forbidden_role` when the caller may comment but not start that run, and `too_many_runs` when the dashboard's queue or the caller's limit is full."
+              description: "`mention_target_unsupported` on an annotation or proposal thread, `agent_unavailable` when `@observer` is mentioned and the server has no model provider, `forbidden_role` when the caller may comment but not start that run, and `too_many_runs` when the dashboard's queue or the caller's limit is full."
             message:
               type: string
     ThreadPage:
@@ -6385,7 +6418,7 @@ components:
           description: "`investigate` for an investigation that ends with a finding, `build` for every other request, including one that answered a question with a finding."
         title:
           type: string
-          description: The title the requester gave the request, or the first line of its prompt, without `@observe` and cut at a word to 60 characters, when they gave none; empty when `redacted`.
+          description: The title the requester gave the request, or the first line of its prompt, without `@observer` and cut at a word to 60 characters, when they gave none; empty when `redacted`.
         intent:
           type: string
           enum: [ask, apply]
@@ -6396,7 +6429,7 @@ components:
         trigger:
           type: string
           enum: [person, mention, schedule, webhook, slack]
-          description: "What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of the Observe Agent in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know."
+          description: "What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of Observer in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know."
         prompt:
           type: string
           description: The requester's text; empty when `redacted`.
@@ -7127,7 +7160,7 @@ components:
         trigger:
           type: string
           enum: [person, mention, schedule, webhook, slack]
-          description: "What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of the Observe Agent in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know."
+          description: "What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of Observer in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know."
         prompt:
           type: string
         status:
@@ -7198,7 +7231,7 @@ components:
           enum: [build, investigate]
         title:
           type: string
-          description: The title the requester gave the request, or the first line of its prompt, without `@observe` and cut at a word to 60 characters, when they gave none.
+          description: The title the requester gave the request, or the first line of its prompt, without `@observer` and cut at a word to 60 characters, when they gave none.
         pinned_at:
           type: string
           format: date-time

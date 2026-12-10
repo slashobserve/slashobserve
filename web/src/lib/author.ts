@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema.gen"
+import { upperFirst } from "@/lib/text"
 import { initials } from "@/shell/initials"
 
 export type Actor = components["schemas"]["Actor"]
@@ -48,8 +49,42 @@ export function markOf(
     return {
       kind: "outside-agent",
       text: initials(actor.client ?? "MCP"),
-      tint: null,
+      tint: personTint(actor.id),
     }
   }
   return markOfAuthor(actor)
+}
+
+function actingPhrase(
+  actor: Pick<Actor, "acting_for" | "agent">
+): string | null {
+  const { agent } = actor
+  if (agent === null) return null
+  const person = actor.acting_for?.name ?? null
+  switch (agent.kind) {
+    case "builtin":
+      return person === null ? null : `asked by ${person}`
+    case "saved":
+      return person === null ? "saved agent" : `${person}'s saved agent`
+    case "service_account":
+      return "service account"
+    case "a2a":
+      return "A2A agent"
+    case "mcp":
+      return `via ${agent.client ?? agent.name}`
+  }
+}
+
+export function actingLine(
+  actor: Pick<Actor, "acting_for" | "agent">
+): string | null {
+  const phrase = actingPhrase(actor)
+  return phrase === null ? null : upperFirst(phrase)
+}
+
+export function actorText(
+  actor: Pick<Actor, "label" | "acting_for" | "agent">
+): string {
+  const phrase = actingPhrase(actor)
+  return phrase === null ? actor.label : `${actor.label}, ${phrase}`
 }

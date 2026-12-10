@@ -699,7 +699,7 @@ See [MCP](../use/mcp.md) for the tools and the setup.
 ### Failure codes
 
 A failed run records one failure code beside its message, in `failure_code` on the request.
-Every request records `trigger`, which says what started it: `person` when the requester asked, and `mention` when a mention of the Observe Agent in a comment did.
+Every request records `trigger`, which says what started it: `person` when the requester asked, and `mention` when a mention of Observer in a comment did.
 The following table lists the failure codes:
 
 | Code | Meaning |
