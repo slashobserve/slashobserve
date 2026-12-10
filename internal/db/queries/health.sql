@@ -2,7 +2,9 @@
 SELECT d.id, d.latest_version, v.spec
 FROM dashboards d
 JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
-LEFT JOIN dashboard_health h ON h.dashboard_id = d.id
+LEFT JOIN LATERAL (
+  SELECT (d.health->>'checked_at')::timestamptz AS checked_at, (d.health->>'version')::integer AS version, d.health->'issues' AS issues
+) h ON d.health IS NOT NULL
 WHERE h.checked_at IS NULL OR (
   h.checked_at < @run_started::timestamptz
   AND (
@@ -16,13 +18,13 @@ ORDER BY h.checked_at ASC NULLS FIRST, d.id
 LIMIT @row_limit;
 
 -- name: UpsertDashboardHealth :exec
-INSERT INTO dashboard_health (dashboard_id, version, checked_at, skipped, issues)
-VALUES (@dashboard_id, @version, @checked_at, @skipped, @issues)
-ON CONFLICT (dashboard_id) DO UPDATE SET
-  version = EXCLUDED.version,
-  checked_at = EXCLUDED.checked_at,
-  skipped = EXCLUDED.skipped,
-  issues = EXCLUDED.issues;
+UPDATE dashboards
+SET health = jsonb_build_object(
+    'version', @version::integer,
+    'checked_at', to_char(timezone('UTC', @checked_at::timestamptz), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    'skipped', @skipped::text,
+    'issues', @issues::jsonb)
+WHERE id = @dashboard_id;
 
 -- name: ListHealth :many
 SELECT r.id, r.title, r.created_at, r.folder_id, r.folder_title, r.folder_general, r.folder_personal,
@@ -109,8 +111,7 @@ WHERE dashboard_id = @dashboard_id AND day >= @views_since::date;
 DELETE FROM dashboard_view_days WHERE day < @kept_since::date;
 
 -- name: HealthRepairTarget :one
-SELECT d.folder_id, d.latest_version, coalesce(h.version, 0)::integer AS checked_version, coalesce(h.issues, '[]'::jsonb)::jsonb AS issues,
+SELECT d.folder_id, d.latest_version, coalesce((d.health->>'version')::integer, 0)::integer AS checked_version, coalesce(d.health->'issues', '[]'::jsonb)::jsonb AS issues,
   EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned
 FROM dashboards d
-LEFT JOIN dashboard_health h ON h.dashboard_id = d.id
 WHERE d.id = @dashboard_id;

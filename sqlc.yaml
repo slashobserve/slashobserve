@@ -8,3 +8,8 @@ sql:
         package: dbsqlc
         out: internal/db/dbsqlc
         sql_package: pgx/v5
+        overrides:
+          - column: "dashboard_health_status.checked_version"
+            go_type:
+              import: "github.com/jackc/pgx/v5/pgtype"
+              type: "Int4"

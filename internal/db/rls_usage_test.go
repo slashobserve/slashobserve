@@ -27,8 +27,11 @@ func TestUsageAndHealthOfTwoWorkspacesStayApart(t *testing.T) {
 	if err := q.UpsertDashboardHealth(w.b, dbsqlc.UpsertDashboardHealthParams{DashboardID: boardB.ID, Version: 1, CheckedAt: checkedAt, Issues: []byte(`[{"kind":"query_failed"}]`)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.UpsertDashboardHealth(w.a, dbsqlc.UpsertDashboardHealthParams{DashboardID: boardB.ID, Version: 1, CheckedAt: checkedAt, Issues: []byte(`[]`)}); sqlState(err) != "42501" {
-		t.Errorf("workspace A recording health over workspace B's row = %v, want a row security refusal", err)
+	if err := q.UpsertDashboardHealth(w.a, dbsqlc.UpsertDashboardHealthParams{DashboardID: boardB.ID, Version: 1, CheckedAt: checkedAt, Issues: []byte(`[]`)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT health->'issues'->0->>'kind' FROM dashboards WHERE id = $1`, boardB.ID); got != "query_failed" {
+		t.Errorf("workspace A's health write reached workspace B's dashboard, which now reads %q", got)
 	}
 	if err := q.RecordDashboardView(w.a, dbsqlc.RecordDashboardViewParams{UserID: w.user, DashboardID: boardB.ID}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("workspace A recording a view of workspace B's dashboard = %v, want a foreign key refusal", err)
@@ -51,7 +54,13 @@ func TestUsageAndHealthOfTwoWorkspacesStayApart(t *testing.T) {
 			t.Fatalf("a viewer in workspace %s: %v", in.ws, err)
 		}
 	}
-	for _, table := range []string{"dashboard_health", "dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards WHERE workspace_id = $1 AND id = $2 AND health IS NOT NULL`, w.bID, boardB.ID); n != 1 {
+		t.Errorf("workspace B's dashboard has %d health records, want 1", n)
+	}
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM dashboards WHERE id = $1 AND health IS NOT NULL`, boardB.ID); n != 0 {
+		t.Errorf("workspace A sees %d health records of workspace B's dashboard", n)
+	}
+	for _, table := range []string{"dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1 AND dashboard_id = $2`, w.bID, boardB.ID); n != 1 {
 			t.Errorf("%s has %d rows for workspace B's dashboard in workspace B, want 1", table, n)
 		}
@@ -88,7 +97,7 @@ func TestUsageAndHealthOfTwoWorkspacesStayApart(t *testing.T) {
 	}
 
 	raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, boardB.ID)
-	for _, table := range []string{"dashboard_health", "dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	for _, table := range []string{"dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, w.bID); n != 0 {
 			t.Errorf("deleting the dashboard left %d rows in %s", n, table)
 		}
@@ -163,14 +172,11 @@ func TestTakingTheUsageMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testin
 		if err := q.RecordDashboardViewer(ctx, dbsqlc.RecordDashboardViewerParams{DashboardID: in.board, UserID: w.user}); err != nil {
 			t.Fatal(err)
 		}
-		if err := q.UpsertDashboardHealth(ctx, dbsqlc.UpsertDashboardHealthParams{DashboardID: in.board, Version: 1, CheckedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}, Issues: []byte(`[]`)}); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 31); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"dashboard_health", "dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
+	for _, table := range []string{"dashboard_views", "dashboard_view_days", "dashboard_viewers"} {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table); n != 1 {
 			t.Errorf("%d rows in %s after the way back, want only the default workspace's 1", n, table)
 		}
