@@ -64,6 +64,8 @@ In the web app:
 - **Settings** calls the **Agents and models** section **Agents**.
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
+- Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
+  **Settings > Agents** shows the built-in agent as off, with its switch read only and the name of the variable that set it.
 
 In the CLI, `observe agents draft`, `observe models`, `observe models providers` and a prompt that asks for a query with `--ask` print `The built-in agent is off on this server.`
 `observe doctor` has a `builtin_agent` row that says `off`, and it skips the `model` check, because there is no model to check.
