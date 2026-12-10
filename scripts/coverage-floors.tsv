@@ -95,6 +95,7 @@ internal/queryterms	99.6
 internal/ratelimit	100
 internal/repairs	92.8
 internal/revisions	79.2
+internal/runevents	86.0
 internal/runsession	90.5
 internal/savedsearches	91.8
 internal/scheduler	96.4
