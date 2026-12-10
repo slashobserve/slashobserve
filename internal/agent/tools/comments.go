@@ -45,13 +45,13 @@ func init() { registerEntries((*Registry).commentEntries) }
 
 func (r *Registry) commentEntries() []entry {
 	return []entry{
-		{Tool{Name: nameCreateComment, Description: descCreateComment, InputSchema: json.RawMessage(schemaCreateComment), MinRole: auth.RoleViewer}, r.createComment},
+		{Tool{Name: nameOpenThread, Description: descCreateComment, InputSchema: json.RawMessage(schemaCreateComment), MinRole: auth.RoleViewer}, r.createComment},
 		{Tool{Name: nameEditComment, Description: descEditComment, InputSchema: json.RawMessage(schemaEditComment), MinRole: auth.RoleViewer}, r.editComment},
 		{Tool{Name: nameListMentionable, Description: descListMentionable, InputSchema: json.RawMessage(schemaListMentionable), ReadOnly: true, MinRole: auth.RoleViewer}, r.listMentionable},
-		{Tool{Name: nameListComments, Description: descListComments, InputSchema: json.RawMessage(schemaListComments), ReadOnly: true, MinRole: auth.RoleViewer}, r.listComments},
-		{Tool{Name: nameReopenComment, Description: descReopenComment, InputSchema: json.RawMessage(schemaReopenComment), MinRole: auth.RoleViewer}, r.reopenComment},
+		{Tool{Name: nameListThreads, Description: descListComments, InputSchema: json.RawMessage(schemaListComments), ReadOnly: true, MinRole: auth.RoleViewer}, r.listComments},
+		{Tool{Name: nameReopenThread, Description: descReopenComment, InputSchema: json.RawMessage(schemaReopenComment), MinRole: auth.RoleViewer}, r.reopenComment},
 		{Tool{Name: nameReplyToComment, Description: descReplyToComment, InputSchema: json.RawMessage(schemaReplyToComment), MinRole: auth.RoleViewer}, r.replyToComment},
-		{Tool{Name: nameResolveComment, Description: descResolveComment, InputSchema: json.RawMessage(schemaResolveComment), MinRole: auth.RoleViewer}, r.resolveComment},
+		{Tool{Name: nameResolveThread, Description: descResolveComment, InputSchema: json.RawMessage(schemaResolveComment), MinRole: auth.RoleViewer}, r.resolveComment},
 	}
 }
 
@@ -238,7 +238,7 @@ func authorLabel(m conversations.Message) string {
 func parseCommentID(raw string) (pgtype.UUID, Result, bool) {
 	id, err := db.ParseUUID(raw)
 	if err != nil {
-		return pgtype.UUID{}, invalid("comment_id must be a UUID from list_comments"), false
+		return pgtype.UUID{}, invalid("comment_id must be a UUID from list_threads"), false
 	}
 	return id, Result{}, true
 }

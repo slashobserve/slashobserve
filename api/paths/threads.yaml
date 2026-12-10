@@ -3,7 +3,7 @@ threads:
     operationId: listThreads
     x-audit: { none: "list read; lists are not recorded" }
     x-surfaces:
-      mcp: [list_comments]
+      mcp: [list_threads]
       cli: [observe comments list]
     summary: List the comment threads on a dashboard, an annotation, an observation or a proposal.
     description: >-
@@ -68,7 +68,7 @@ threads:
     operationId: openThread
     x-audit: { action: thread.open, target: { kind: thread } }
     x-surfaces:
-      mcp: [create_comment]
+      mcp: [open_thread]
       cli: [observe comments add]
     summary: Start a thread on a dashboard, an annotation, an observation or a proposal.
     description: >-
@@ -299,7 +299,7 @@ threads-threadid-resolve:
     operationId: resolveThread
     x-audit: { action: thread.resolve, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
-      mcp: [resolve_comment]
+      mcp: [resolve_thread]
       cli: [observe comments resolve]
     summary: Resolve a thread.
     description: >-
@@ -355,7 +355,7 @@ threads-threadid-reopen:
     operationId: reopenThread
     x-audit: { action: thread.reopen, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
-      mcp: [reopen_comment]
+      mcp: [reopen_thread]
       cli: [observe comments reopen]
     summary: Reopen a resolved thread.
     description: >-

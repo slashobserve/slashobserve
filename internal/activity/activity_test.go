@@ -1177,3 +1177,27 @@ func TestReadingMarkingAndFinishingInboxItems(t *testing.T) {
 	wantBody(t, e.do("Ann", http.MethodPut, "/api/v1/inbox/items/1", `{"done":true}`), 500, internal)
 	wantBody(t, e.do("Ann", http.MethodPut, "/api/v1/inbox/items/1", `{"unread":true}`), 500, internal)
 }
+
+func TestTheTimeOfAPositionIsItsRowsAndAPrunedRowHasNone(t *testing.T) {
+	e := newEnv(t)
+	ada := e.person(t, "Ada", auth.RoleAdmin)
+	dash := uid(t, e.dashboard(t, pgtype.UUID{}, "Checkout", ada))
+	seq := e.add(t, Entry{Type: TypeDashboardVersionCreated, TargetID: dash, Owner: OnDashboard(dash), Actor: by(ada)})
+	want := scalar[time.Time](t, e.d, `SELECT created_at FROM activity WHERE seq = $1`, seq)
+
+	head, _, err := e.store.Start(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at, found, err := e.store.CreatedAt(t.Context(), head); err != nil || !found || !at.Equal(want) {
+		t.Errorf("CreatedAt = %v %v %v, want %v", at, found, err, want)
+	}
+	if _, found, err := e.store.CreatedAt(t.Context(), At(1, seq+1000)); err != nil || found {
+		t.Errorf("CreatedAt of a missing row = %v %v, want not found", found, err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := e.store.CreatedAt(canceled, head); err == nil {
+		t.Error("CreatedAt on a canceled context returned no error")
+	}
+}

@@ -341,7 +341,7 @@ func (sess *session) store(ctx context.Context) error {
 	if bytes.Equal(raw, sess.loaded) {
 		return nil
 	}
-	stored, err := sess.q.StoreRunSession(ctx, dbsqlc.StoreRunSessionParams{ID: sess.id, Attempt: httpapi.Int32(sess.req.Attempt), State: raw})
+	stored, err := sess.q.StoreRunSession(ctx, dbsqlc.StoreRunSessionParams{ID: sess.id, Attempt: httpapi.Int32(sess.req.Attempt), ClaimEpoch: httpapi.Int32(sess.req.ClaimEpoch), State: raw})
 	if err != nil {
 		return fmt.Errorf("store run session: %w", err)
 	}

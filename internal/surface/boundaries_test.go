@@ -32,6 +32,10 @@ var mcpGoUsers = map[string][]string{
 	"github.com/mark3labs/mcp-go/client": {"internal/inboundmcp"},
 }
 
+var builtInAgentModule = []string{
+	"internal/harness", "internal/drafts", "internal/drafthttp", "internal/draftbudget", "internal/modellists", "internal/modelproviders",
+}
+
 func underDir(dir, root string) bool {
 	return dir == root || strings.HasPrefix(dir, root+"/")
 }
@@ -55,6 +59,11 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 				for _, rule := range forbiddenImports {
 					if underDir(dir, rule.within) && underDir(strings.TrimPrefix(imported, modulePath), rule.never) {
 						t.Errorf("%s imports %s, but %s never imports it", rel, imported, rule.within)
+					}
+				}
+				for _, module := range builtInAgentModule {
+					if underDir(strings.TrimPrefix(imported, modulePath), module) && !underDir(dir, module) && !underDir(dir, "internal/app") {
+						t.Errorf("%s imports %s, which only internal/app may: the built-in agent is an install switch", rel, imported)
 					}
 				}
 				if underDir(dir, "pkg/grafana") && slices.Contains(networkAndDatabase, imported) {

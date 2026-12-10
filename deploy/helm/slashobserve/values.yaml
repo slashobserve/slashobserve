@@ -33,6 +33,8 @@ secretKey:
 logLevel: info
 logFormat: json
 
+builtinAgent: true
+
 llm:
   provider: ""
   model: ""

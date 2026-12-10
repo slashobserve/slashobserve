@@ -57,7 +57,7 @@ func (q *Queries) CountObservationMessages(ctx context.Context, observationIds [
 
 const countThreadPeopleNotAdmins = `-- name: CountThreadPeopleNotAdmins :one
 SELECT count(*)::int FROM users u
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
   SELECT m.author_id FROM thread_messages m WHERE m.thread_id = $1 AND m.author_kind = 'user'
   UNION
@@ -1025,7 +1025,7 @@ func (q *Queries) MarkThreadRead(ctx context.Context, arg MarkThreadReadParams) 
 
 const mentionCandidates = `-- name: MentionCandidates :many
 SELECT u.id, u.name, u.email, m.role, u.groups, lower(coalesce(nullif(u.name, ''), u.email))::text AS sort_key FROM users u
-JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id <> $1::uuid
   AND (u.name ILIKE $2::text ESCAPE '\' OR u.email ILIKE $2::text ESCAPE '\')
   AND (lower(coalesce(nullif(u.name, ''), u.email)), u.id) > ($3::text, $4::uuid)
@@ -1443,7 +1443,7 @@ func (q *Queries) UnreadThreads(ctx context.Context, arg UnreadThreadsParams) ([
 
 const userMentionNames = `-- name: UserMentionNames :many
 SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = ANY($1::uuid[])
 `
 

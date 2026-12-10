@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -224,4 +226,96 @@ func TestACopiedQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
 	if sent != 1 || queued != 0 || runs != 1 {
 		t.Errorf("the started turn has %d sent and %d queued messages and %d runs, want 1, 0 and 1", sent, queued, runs)
 	}
+}
+
+func TestAGrantWhoseClientNameIsTakenMeanwhileGetsTheSuffixedName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	sql := w.d.SQLDB(t)
+	var client string
+	var grant pgtype.UUID
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	if err := sql.QueryRowContext(t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id`, workspace.DefaultID, client, ada.ID).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	other, err := sql.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback() }()
+	if _, err := other.ExecContext(t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd) VALUES ($1, 'Cursor', 'user', 1)`, workspace.DefaultID); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan error, 1)
+	go func() {
+		_, err := w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, Prompt: "Add a panel", BaseVersion: 1, By: ada, Assignee: Assignee{Kind: AssignGrant, ID: grant}})
+		started <- err
+	}()
+	eventually(t, "the start to wait on the other agent's name", func() bool {
+		var waiting int
+		err := sql.QueryRowContext(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO agents%'`).Scan(&waiting)
+		return err == nil && waiting > 0
+	})
+	if err := other.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-started; err != nil {
+		t.Fatalf("a start whose agent name was taken meanwhile = %v", err)
+	}
+	var name string
+	if err := sql.QueryRowContext(t.Context(), `SELECT name FROM agents WHERE grant_id = $1`, grant).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Cursor (" + grant.String()[:8] + ")"; name != want {
+		t.Errorf("the grant's agent is named %q, want %q", name, want)
+	}
+}
+
+func TestAnAnswerSavedWithoutARunHasASystemRunThatCountsNowhereAndCannotRunAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	admin := w.user("Root", auth.RoleAdmin)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	var finding pgtype.UUID
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO findings (workspace_id, dashboard_id, observation_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+		VALUES ($1, $2, $3, 'Slow checkout', 'The cache is cold.', now() - interval '1 hour', now(), 'user', $4, 'Ada') RETURNING id`, workspace.DefaultID, dash, w.observation(pgtype.UUID{}, ada), ada.ID).Scan(&finding); err != nil {
+		t.Fatal(err)
+	}
+	ctx := workspace.With(t.Context(), workspace.Default())
+	q := w.d.Queries()
+	if err := q.InsertFindingSystemRun(ctx, finding); err != nil {
+		t.Fatal(err)
+	}
+
+	for path, p := range map[string]auth.Principal{"/observe": ada, "/observe?scope=all": admin} {
+		list := w.want(p, http.MethodGet, path, nil, http.StatusOK)
+		if got := ids(list); len(got) != 0 || list["summary"].(map[string]any)["total"] != 0.0 {
+			t.Errorf("%s = %v, %v", path, got, list["summary"])
+		}
+	}
+	if started, err := q.CountBuiltinRunsStartedSince(ctx, pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true}); err != nil || started != 0 {
+		t.Errorf("built-in runs started = %d, %v", started, err)
+	}
+	stats, err := q.AgentRunStats(ctx, dbsqlc.AgentRunStatsParams{AssignedKind: string(AssignBuiltin)})
+	if err != nil || stats.Runs != 0 {
+		t.Errorf("the built-in agent's stats count %d runs, %v", stats.Runs, err)
+	}
+	listed, err := q.ListAgentRuns(ctx, dbsqlc.ListAgentRunsParams{AssignedKind: string(AssignBuiltin), Folders: []pgtype.UUID{}, RowLimit: 10})
+	if err != nil || len(listed) != 0 {
+		t.Errorf("the built-in agent lists %d runs, %v", len(listed), err)
+	}
+	got := w.get(ada, finding.String())
+	for _, a := range strs(got["allowed_actions"]) {
+		if a == string(ActionRetry) || a == string(ActionRerun) || a == string(ActionContinue) || a == string(ActionResume) {
+			t.Errorf("a system run offers %s", a)
+		}
+	}
+	w.want(ada, http.MethodPost, "/observe/"+finding.String()+"/retry", nil, http.StatusConflict)
 }
