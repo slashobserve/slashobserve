@@ -71,6 +71,9 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, slug, name stri
 		if err := q.CreateGeneralFolder(ctx, id); err != nil {
 			return err
 		}
+		if err := q.CreateObserverAgent(ctx, id); err != nil {
+			return err
+		}
 		if err := q.CopyFirstWorkspaceSettings(ctx, id); err != nil {
 			return err
 		}
