@@ -1440,6 +1440,13 @@ type Thread struct {
 	WorkspaceID          pgtype.UUID
 }
 
+type ThreadIDMap struct {
+	WorkspaceID    pgtype.UUID
+	ThreadID       pgtype.UUID
+	ConversationID pgtype.UUID
+	MessageID      pgtype.UUID
+}
+
 type ThreadMention struct {
 	MessageID             pgtype.UUID
 	UserID                pgtype.UUID
