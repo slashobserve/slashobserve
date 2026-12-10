@@ -9,6 +9,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -205,5 +206,47 @@ func TestTheDatasourceBackfillStopsOnAGeneratedGrafanaUidAlreadyTaken(t *testing
 	err := db.MigrateTo(t.Context(), d, datasourceBackfill)
 	if err == nil || !strings.Contains(err.Error(), "grafana-") {
 		t.Fatalf("migrating over a taken Grafana uid = %v, want a refusal naming it", err)
+	}
+}
+
+func TestTheOldDatasourceQueriesSeeOnlyQueryDatasources(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	datasourceOf(t, raw, "prom", "query", "prometheus")
+	datasourceOf(t, raw, "graf", "import", "grafana")
+	datasourceOf(t, raw, "code", "tools", "mcp")
+	ctx := workspace.With(t.Context(), workspace.Default())
+	raw.Exec(t, `UPDATE datasources SET config = '{"address": "http://prom.test"}' WHERE uid = 'prom'`)
+	q := raw.Queries()
+
+	rows, err := q.ListDatasources(ctx)
+	if err != nil || len(rows) != 1 || rows[0].Uid != "prom" {
+		t.Errorf("ListDatasources = %v, %v, want only prom", rows, err)
+	}
+	if n, err := q.CountDatasources(ctx); err != nil || n != 1 {
+		t.Errorf("CountDatasources = %d, %v, want 1", n, err)
+	}
+	for _, uid := range []string{"graf", "code"} {
+		if _, err := q.GetDatasource(ctx, uid); err == nil {
+			t.Errorf("GetDatasource(%s) found a row that is not a query datasource", uid)
+		}
+		if n, err := q.DeleteDatasource(ctx, uid); err != nil || n != 0 {
+			t.Errorf("DeleteDatasource(%s) = %d, %v, want nothing deleted", uid, n, err)
+		}
+	}
+	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM datasources`); got != 3 {
+		t.Errorf("%d datasources remain, want 3", got)
+	}
+	if audiences, err := q.AdminsOnlyDatasourceUIDs(ctx); err != nil || len(audiences) != 0 {
+		t.Errorf("AdminsOnlyDatasourceUIDs = %v, %v", audiences, err)
+	}
+	users, err := q.ListOutboundUsers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range users {
+		if u.Kind == "datasource" && u.Name != "prom" {
+			t.Errorf("the outbound users list a %s datasource", u.Name)
+		}
 	}
 }

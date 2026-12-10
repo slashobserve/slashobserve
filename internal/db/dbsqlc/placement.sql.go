@@ -12,7 +12,7 @@ import (
 )
 
 const adminsOnlyDatasourceUIDs = `-- name: AdminsOnlyDatasourceUIDs :many
-SELECT uid FROM datasources WHERE audience = 'admins' ORDER BY uid
+SELECT uid FROM datasources WHERE audience = 'admins' AND kind = 'query' ORDER BY uid
 `
 
 func (q *Queries) AdminsOnlyDatasourceUIDs(ctx context.Context) ([]string, error) {
@@ -629,7 +629,7 @@ func (q *Queries) ShareDashboardPlacement(ctx context.Context, id pgtype.UUID) (
 }
 
 const shareDatasourceAudiences = `-- name: ShareDatasourceAudiences :many
-SELECT uid, audience FROM datasources WHERE uid = ANY($1::text[]) ORDER BY uid FOR SHARE
+SELECT uid, audience FROM datasources WHERE uid = ANY($1::text[]) AND kind = 'query' ORDER BY uid FOR SHARE
 `
 
 type ShareDatasourceAudiencesRow struct {

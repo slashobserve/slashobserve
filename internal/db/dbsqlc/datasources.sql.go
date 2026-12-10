@@ -12,7 +12,7 @@ import (
 )
 
 const countDatasources = `-- name: CountDatasources :one
-SELECT count(*) FROM datasources
+SELECT count(*) FROM datasources WHERE kind = 'query'
 `
 
 func (q *Queries) CountDatasources(ctx context.Context) (int64, error) {
@@ -23,7 +23,7 @@ func (q *Queries) CountDatasources(ctx context.Context) (int64, error) {
 }
 
 const deleteDatasource = `-- name: DeleteDatasource :execrows
-DELETE FROM datasources WHERE uid = $1
+DELETE FROM datasources WHERE uid = $1 AND kind = 'query'
 `
 
 func (q *Queries) DeleteDatasource(ctx context.Context, uid string) (int64, error) {
@@ -35,7 +35,7 @@ func (q *Queries) DeleteDatasource(ctx context.Context, uid string) (int64, erro
 }
 
 const getDatasource = `-- name: GetDatasource :one
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1 AND kind = 'query'
 `
 
 func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, error) {
@@ -206,7 +206,7 @@ func (q *Queries) ListDatasourceSavedSearches(ctx context.Context, arg ListDatas
 }
 
 const listDatasources = `-- name: ListDatasources :many
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources ORDER BY uid
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE kind = 'query' ORDER BY uid
 `
 
 func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
@@ -250,7 +250,7 @@ func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
 }
 
 const lockDatasource = `-- name: LockDatasource :one
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1 FOR UPDATE
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE uid = $1 AND kind = 'query' FOR UPDATE
 `
 
 func (q *Queries) LockDatasource(ctx context.Context, uid string) (Datasource, error) {
@@ -292,7 +292,7 @@ func (q *Queries) LockDatasourceCount(ctx context.Context, key string) error {
 const updateDatasource = `-- name: UpdateDatasource :one
 UPDATE datasources
 SET name = $1, audience = $2, config = $3, secrets = $4, secret_names = $5, updated_at = clock_timestamp()
-WHERE uid = $6
+WHERE uid = $6 AND kind = 'query'
 RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
