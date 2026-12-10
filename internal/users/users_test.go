@@ -761,3 +761,28 @@ func TestDeactivationRefusesTheLastAdminOfAnyOfTheirWorkspaces(t *testing.T) {
 		t.Errorf("deactivating once only a deleting workspace has no other Admin = %d %v", code, body)
 	}
 }
+
+func TestRemovingAPersonDropsTheirDatasourceRequestsFromTheListAndTheInbox(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	source := e.one(`INSERT INTO datasources (workspace_id, uid, type, name, config, audience) VALUES ('00000000-0000-0000-0000-000000000001', 'secret', 'loki', 'Logs', '{}', 'admins') RETURNING id::text`)
+	seq := e.one(`INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name) VALUES ('00000000-0000-0000-0000-000000000001', 'datasource_access.requested', 'datasource_access', '0190a0a0-0000-7000-8000-0000000000aa', 'user', $1, 'pat') RETURNING seq::text`, pat.ID)
+	e.d.Exec(t, `INSERT INTO access_requests (workspace_id, id, target_kind, target_id, requester_kind, requester_id, requester_name, granters, activity_seq)
+		VALUES ('00000000-0000-0000-0000-000000000001', '0190a0a0-0000-7000-8000-0000000000aa', 'datasource', $1, 'user', $2, 'pat', '{}', $3::bigint)`, source, pat.ID, seq)
+	shown := func() string {
+		return e.one(`SELECT (SELECT count(*) FROM access_requests r JOIN datasources d ON d.id = r.target_id WHERE d.uid = 'secret' AND access_request_open(r))::text || ',' ||
+			coalesce((SELECT inbox_reason(a, $1, '{}', '') FROM activity a WHERE a.seq = $2::bigint), '-')`, root.ID, seq)
+	}
+	if got := shown(); got != "1,datasource_access" {
+		t.Fatalf("before removal the request is %s, want listed and in the Admin's inbox", got)
+	}
+	e.do(root, http.MethodPost, "/api/v1/users/"+pat.ID+"/deactivate", "")
+	if code, _ := e.do(root, http.MethodDelete, "/api/v1/users/"+pat.ID, ""); code != http.StatusNoContent {
+		t.Fatalf("remove = %d", code)
+	}
+	if got := shown(); got != "0,-" {
+		t.Errorf("after removal the request is %s, want gone from the list and the inbox", got)
+	}
+}

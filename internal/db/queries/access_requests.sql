@@ -147,6 +147,9 @@ RETURNING r.id, r.requester_id, r.requester_name;
 -- name: DeleteDatasourceAccessRequests :exec
 DELETE FROM access_requests WHERE target_kind = 'datasource' AND target_id = @datasource_id::uuid;
 
+-- name: DeleteDatasourceAccessRequestsBy :exec
+DELETE FROM access_requests WHERE target_kind = 'datasource' AND requester_kind = 'user' AND requester_id = @requester_id::uuid;
+
 -- name: InboxDatasourceAccessTexts :many
 SELECT r.id, r.note, d.name AS datasource_name
 FROM access_requests r

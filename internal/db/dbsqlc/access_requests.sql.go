@@ -219,6 +219,15 @@ func (q *Queries) DeleteDatasourceAccessRequests(ctx context.Context, datasource
 	return err
 }
 
+const deleteDatasourceAccessRequestsBy = `-- name: DeleteDatasourceAccessRequestsBy :exec
+DELETE FROM access_requests WHERE target_kind = 'datasource' AND requester_kind = 'user' AND requester_id = $1::uuid
+`
+
+func (q *Queries) DeleteDatasourceAccessRequestsBy(ctx context.Context, requesterID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDatasourceAccessRequestsBy, requesterID)
+	return err
+}
+
 const expireAccessRequests = `-- name: ExpireAccessRequests :exec
 UPDATE access_requests r
 SET decision = 'expired', decided_at = clock_timestamp()
