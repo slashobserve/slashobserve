@@ -2702,17 +2702,23 @@ func (q *Queries) ShareRunTargets(ctx context.Context, id pgtype.UUID) error {
 
 const storeRunSession = `-- name: StoreRunSession :execrows
 UPDATE runs SET session = $1::jsonb || jsonb_build_object('attempt', $2::integer)
-WHERE id = $3 AND attempt = $2::integer
+WHERE id = $3 AND attempt = $2::integer AND claim_epoch = $4::integer
 `
 
 type StoreRunSessionParams struct {
-	State   []byte
-	Attempt int32
-	ID      pgtype.UUID
+	State      []byte
+	Attempt    int32
+	ID         pgtype.UUID
+	ClaimEpoch int32
 }
 
 func (q *Queries) StoreRunSession(ctx context.Context, arg StoreRunSessionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, storeRunSession, arg.State, arg.Attempt, arg.ID)
+	result, err := q.db.Exec(ctx, storeRunSession,
+		arg.State,
+		arg.Attempt,
+		arg.ID,
+		arg.ClaimEpoch,
+	)
 	if err != nil {
 		return 0, err
 	}

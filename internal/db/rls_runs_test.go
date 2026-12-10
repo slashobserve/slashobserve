@@ -189,10 +189,13 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("a build of workspace A on workspace B's run = %v, want a foreign key refusal", err)
 	}
 
-	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, State: []byte(`{}`)}); err != nil || n != 1 {
+	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch, State: []byte(`{}`)}); err != nil || n != 1 {
 		t.Fatalf("workspace B stores its run's session: %d, %v", n, err)
 	}
-	if n, err := q.StoreRunSession(w.a, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, State: []byte(`{"stray": true}`)}); err != nil || n != 0 {
+	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch - 1, State: []byte(`{"stale": true}`)}); err != nil || n != 0 {
+		t.Errorf("a holder of an older claim epoch stored the session: %d, %v", n, err)
+	}
+	if n, err := q.StoreRunSession(w.a, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch, State: []byte(`{"stray": true}`)}); err != nil || n != 0 {
 		t.Errorf("workspace A stored workspace B's run session: %d, %v", n, err)
 	}
 	if _, err := q.GetRunSession(w.a, dbsqlc.GetRunSessionParams{ID: runB.ID, Attempt: 1}); !errors.Is(err, pgx.ErrNoRows) {

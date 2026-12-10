@@ -636,7 +636,7 @@ WHERE id = @id AND session IS NOT NULL AND (session ->> 'attempt')::integer = @a
 
 -- name: StoreRunSession :execrows
 UPDATE runs SET session = @state::jsonb || jsonb_build_object('attempt', @attempt::integer)
-WHERE id = @id AND attempt = @attempt::integer;
+WHERE id = @id AND attempt = @attempt::integer AND claim_epoch = @claim_epoch::integer;
 
 -- name: GetRunSessionSettled :one
 SELECT coalesce(session -> 'settled' ->> 'kind', '')::text AS kind
