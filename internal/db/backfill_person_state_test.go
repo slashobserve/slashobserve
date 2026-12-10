@@ -17,6 +17,12 @@ const (
 	personStateBackfillFile   = "migrations/00061_backfill_person_state_and_workspace_merges.sql"
 )
 
+func oldRequest(name, requesterKey, createdAt, activitySeq string) string {
+	requester := "(SELECT md5('" + requesterKey + "')::uuid)"
+	return `INSERT INTO access_requests (workspace_id, id, dashboard_id, requester_kind, requester_id, requester_name, granters, created_at, activity_seq)
+		VALUES ($1, gen_random_uuid(), ` + seededDashboard + `, 'user', ` + requester + `, ` + name + `, ARRAY[` + seededPerson + `], ` + createdAt + `, ` + activitySeq + `)`
+}
+
 func personStateBackfillUp(t *testing.T) string {
 	t.Helper()
 	body, err := os.ReadFile(personStateBackfillFile)
@@ -48,6 +54,10 @@ func TestThePersonStateBackfillCopiesEveryOldRowAndRunsTwiceToTheSameResult(t *t
 			`UPDATE dashboard_views SET viewed_at = '2026-01-08 23:30:00+00' WHERE workspace_id = $1`,
 			`UPDATE dashboard_viewers SET seen_at = '2026-01-09 00:10:00+00' WHERE workspace_id = $1`,
 			`UPDATE access_requests SET granted_at = '2026-02-03 00:00:00+00', granted_by_kind = 'user', granted_by_id = ` + seededPerson + ` WHERE workspace_id = $1`,
+			oldRequest(`'Old'`, `a`, `now() - interval '60 days'`, `NULL`),
+			oldRequest(`'Superseded'`, `b`, `now() - interval '2 days'`, `NULL`),
+			oldRequest(`'Newest'`, `b`, `now() - interval '1 day'`, `NULL`),
+			oldRequest(`'Dismissed'`, `c`, `now()`, seededActivity),
 			`UPDATE datasource_access_requests SET reason = 'Needs it' WHERE workspace_id = $1`,
 			`INSERT INTO datasource_access_requests (workspace_id, id, datasource_id, requester_id, requester_name, activity_seq, decision, decided_at, decided_by_kind, decided_by_id, decided_by_name)
 				VALUES ($1, gen_random_uuid(), (SELECT id FROM datasources WHERE workspace_id = $1), ` + seededPerson + `, 'Gone', 999999, 'declined', '2026-02-04 00:00:00+00', 'user', ` + seededPerson + `, 'Ada')`,
@@ -92,6 +102,15 @@ func TestThePersonStateBackfillCopiesEveryOldRowAndRunsTwiceToTheSameResult(t *t
 		}
 		if got := count("access_requests WHERE workspace_id = $1 AND target_kind = 'dashboard' AND target_id = dashboard_id AND decision = 'granted' AND decided_at = granted_at AND decided_by_id = granted_by_id AND decided_by_kind = 'user'"); got != 1 {
 			t.Errorf("the dashboard request of %s did not get its target and decision", w)
+		}
+		for name, decision := range map[string]string{"Old": "expired", "Superseded": "expired", "Dismissed": "expired", "Newest": ""} {
+			want := 1
+			if decision == "" {
+				decision = "NULL"
+			}
+			if got := count("access_requests WHERE workspace_id = $1 AND target_kind = 'dashboard' AND requester_name = '" + name + "' AND coalesce(decision, 'NULL') = '" + decision + "' AND (decision IS NULL) = (decided_at IS NULL)"); got != want {
+				t.Errorf("the %s request of %s did not get decision %s", name, w, decision)
+			}
 		}
 		if got := count("access_requests WHERE workspace_id = $1 AND target_kind = 'datasource' AND dashboard_id IS NULL AND observation_id IS NULL AND requester_kind = 'user' AND note = 'Needs it' AND granters = '{}' AND decision IS NULL AND activity_seq = (SELECT seq FROM activity WHERE workspace_id = $1)"); got != 1 {
 			t.Errorf("the open datasource request of %s was not copied", w)

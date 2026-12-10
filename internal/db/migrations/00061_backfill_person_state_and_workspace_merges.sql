@@ -39,8 +39,8 @@ WHERE v.workspace_id = l.workspace_id AND v.user_id = l.user_id AND v.dashboard_
 UPDATE access_requests SET
     target_kind = CASE WHEN dashboard_id IS NOT NULL THEN 'dashboard' ELSE 'observation' END,
     target_id = coalesce(dashboard_id, observation_id),
-    decision = CASE WHEN granted_at IS NOT NULL THEN 'granted' END,
-    decided_at = granted_at,
+    decision = CASE WHEN granted_at IS NOT NULL THEN 'granted' WHEN NOT access_request_open(access_requests) THEN 'expired' END,
+    decided_at = CASE WHEN granted_at IS NOT NULL THEN granted_at WHEN NOT access_request_open(access_requests) THEN least(created_at + interval '30 days', clock_timestamp()) END,
     decided_by_kind = granted_by_kind,
     decided_by_id = granted_by_id
 WHERE target_kind IS NULL AND (dashboard_id IS NOT NULL OR observation_id IS NOT NULL);
