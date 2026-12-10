@@ -333,6 +333,9 @@ func loadBuiltinAgent(lookup func(string) (string, bool), cfg *Config) []error {
 	case "", "on":
 		cfg.BuiltinAgent = true
 	case "off":
+		if cfg.ModelProvidersFile != "" {
+			return []error{fmt.Errorf("%s: a model providers file needs %s=on", envModelProvidersFile, envBuiltinAgent)}
+		}
 	default:
 		return []error{fmt.Errorf("%s: must be on or off, got %q", envBuiltinAgent, v)}
 	}

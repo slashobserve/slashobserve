@@ -383,7 +383,7 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 		return workspaceFiles{}, err
 	}
 	providers := modelproviders.New(modelproviders.Deps{DB: database, Key: keyring, Env: catalogueOf(cfg.LLM), Logger: logger})
-	return files, files.reconcile(ctx, database, authService, keyring, providers)
+	return files, files.reconcile(ctx, database, authService, keyring, providers, logger)
 }
 
 func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
