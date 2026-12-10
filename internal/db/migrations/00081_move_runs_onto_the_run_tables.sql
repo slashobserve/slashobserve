@@ -424,7 +424,7 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
     WHEN a.type = 'access_request.opened' AND EXISTS (
       SELECT 1 FROM access_requests r
       WHERE r.id = a.target_id AND reader = ANY(r.granters) AND (access_request_open(r) OR (r.granted_at IS NULL AND EXISTS (
-        SELECT 1 FROM inbox_item_states s WHERE s.seq = a.seq AND s.user_id = reader AND s.done
+        SELECT 1 FROM person_state s WHERE s.kind = 'inbox_item' AND s.seq = a.seq AND s.user_id = reader AND s.done
       )))
     ) THEN 'access_request'
     WHEN a.type = 'datasource_access.requested' AND EXISTS (
@@ -432,7 +432,7 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
     ) AND EXISTS (
       SELECT 1 FROM datasource_access_requests r
       WHERE r.id = a.target_id AND (datasource_access_request_open(r) OR EXISTS (
-        SELECT 1 FROM inbox_item_states s WHERE s.seq = a.seq AND s.user_id = reader AND s.done
+        SELECT 1 FROM person_state s WHERE s.kind = 'inbox_item' AND s.seq = a.seq AND s.user_id = reader AND s.done
       ))
     ) THEN 'datasource_access'
     WHEN a.type IN ('saved_agent.woke', 'saved_agent.wake_refused') AND a.data->'notify' @> to_jsonb(reader::text)
@@ -734,7 +734,7 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
     WHEN a.type = 'access_request.opened' AND EXISTS (
       SELECT 1 FROM access_requests r
       WHERE r.id = a.target_id AND reader = ANY(r.granters) AND (access_request_open(r) OR (r.granted_at IS NULL AND EXISTS (
-        SELECT 1 FROM inbox_item_states s WHERE s.seq = a.seq AND s.user_id = reader AND s.done
+        SELECT 1 FROM person_state s WHERE s.kind = 'inbox_item' AND s.seq = a.seq AND s.user_id = reader AND s.done
       )))
     ) THEN 'access_request'
     WHEN a.type = 'datasource_access.requested' AND EXISTS (
@@ -742,7 +742,7 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
     ) AND EXISTS (
       SELECT 1 FROM datasource_access_requests r
       WHERE r.id = a.target_id AND (datasource_access_request_open(r) OR EXISTS (
-        SELECT 1 FROM inbox_item_states s WHERE s.seq = a.seq AND s.user_id = reader AND s.done
+        SELECT 1 FROM person_state s WHERE s.kind = 'inbox_item' AND s.seq = a.seq AND s.user_id = reader AND s.done
       ))
     ) THEN 'datasource_access'
     WHEN a.type IN ('saved_agent.woke', 'saved_agent.wake_refused') AND a.data->'notify' @> to_jsonb(reader::text)
