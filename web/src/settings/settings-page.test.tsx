@@ -709,6 +709,19 @@ describe("Settings with the built-in agent off", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("shows the built-in agent as off, read only, and set by the environment", async () => {
+    settings("/settings#agents-and-models", off)
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    const toggle = within(card).getByRole("switch", {
+      name: "Observer and saved agents",
+    })
+    expect(toggle).toHaveAttribute("aria-disabled", "true")
+    expect(toggle).not.toBeChecked()
+    expect(
+      within(card).getByText("SLASHOBSERVE_BUILTIN_AGENT=off")
+    ).toBeInTheDocument()
+  })
+
   it("keeps Agents and models when the built-in agent is on", async () => {
     settings("/settings#agents-and-models", {
       "GET /model-providers": modelProviders,
