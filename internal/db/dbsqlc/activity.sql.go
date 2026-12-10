@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activityCreatedAt = `-- name: ActivityCreatedAt :one
+SELECT created_at FROM activity WHERE seq = $1
+`
+
+func (q *Queries) ActivityCreatedAt(ctx context.Context, seq int64) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, activityCreatedAt, seq)
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
 const activityHead = `-- name: ActivityHead :one
 SELECT a.xid, a.seq
 FROM activity a
