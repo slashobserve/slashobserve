@@ -92,3 +92,57 @@ func TestARunThatProposesOutsideABuildEndsWithItsProposal(t *testing.T) {
 		t.Errorf("schema problems: %s", problems)
 	}
 }
+
+func TestTwoOutputWritersOnOneRunTakeTheirTurnsAndDistinctSeqs(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	run := mustUUID(t, w.ask(ada, "Why is checkout slow?"))
+	observation := w.observation(pgtype.UUID{}, ada)
+	ctx := t.Context()
+
+	held, release, first := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		first <- w.d.InTx(ctx, func(q *dbsqlc.Queries) error {
+			if err := q.InsertRunOutput(ctx, dbsqlc.InsertRunOutputParams{RunID: run, Kind: "draft", Body: []byte(`{}`)}); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-held:
+	case err := <-first:
+		t.Fatalf("the first writer ended before holding its output: %v", err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		second <- w.d.Queries().SetRunObservation(ctx, dbsqlc.SetRunObservationParams{ID: run, ObservationID: observation})
+	}()
+	eventually(t, "the second writer to wait on the run", func() bool {
+		var waiting int
+		err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%SetRunObservation%'`).Scan(&waiting)
+		return err == nil && waiting > 0
+	})
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatalf("the first writer = %v", err)
+	}
+	if err := <-second; err != nil {
+		t.Fatalf("the second writer = %v", err)
+	}
+
+	var outputs string
+	if err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT string_agg(o.seq || ' ' || o.kind, ', ' ORDER BY o.seq) || '; last ' || max(n.last_output_seq)
+		FROM run_outputs o JOIN runs n ON n.id = o.run_id WHERE o.run_id = $1`, run).Scan(&outputs); err != nil {
+		t.Fatal(err)
+	}
+	if outputs != "1 draft, 2 block; last 2" {
+		t.Errorf("outputs = %s", outputs)
+	}
+	if problems := w.schemaProblems(); problems != "" {
+		t.Errorf("schema problems: %s", problems)
+	}
+}

@@ -1265,6 +1265,7 @@ type Run struct {
 	RerunOf             pgtype.UUID
 	CreatedAt           pgtype.Timestamptz
 	FinishedAt          pgtype.Timestamptz
+	LastOutputSeq       int32
 }
 
 type RunEvent struct {

@@ -1,4 +1,8 @@
 -- +goose Up
+UPDATE runs n SET last_output_seq = o.last
+FROM (SELECT run_id, max(seq) AS last FROM run_outputs GROUP BY run_id) o
+WHERE n.id = o.run_id;
+
 -- +goose StatementBegin
 DO $$
 BEGIN
@@ -545,6 +549,10 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
         FROM proposals p
         WHERE p.run_id IS NOT NULL AND EXISTS (SELECT 1 FROM runs n WHERE n.id = p.run_id)
           AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = p.run_id AND o.kind = 'proposal' AND o.ref_id = p.id)
+        UNION ALL
+        SELECT n.workspace_id, 'runs whose last_output_seq is below the seq of one of their outputs'
+        FROM runs n
+        WHERE n.last_output_seq < (SELECT max(o.seq) FROM run_outputs o WHERE o.run_id = n.id)
         UNION ALL
         SELECT tr.workspace_id, 'thread_reads with no read row in person_state'
         FROM thread_reads tr

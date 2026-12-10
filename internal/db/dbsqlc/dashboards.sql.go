@@ -473,11 +473,16 @@ WITH saved AS (
   )
   RETURNING dashboard_id, version, parent_version, restored_from, summary,
     author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+), next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  FROM saved v
+  WHERE r.id = v.run_id
+  RETURNING r.id, r.last_output_seq
 ), output AS (
   INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT v.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = v.run_id), 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
-  FROM saved v
-  JOIN runs r ON r.id = v.run_id
+  SELECT n.id, n.last_output_seq, 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
+  FROM next n
+  JOIN saved v ON v.run_id = n.id
 )
 SELECT dashboard_id, version, parent_version, restored_from, summary,
   author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at

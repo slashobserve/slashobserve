@@ -1,5 +1,6 @@
 -- +goose NO TRANSACTION
 -- +goose Up
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_output_seq integer NOT NULL DEFAULT 0;
 DROP INDEX CONCURRENTLY IF EXISTS runs_running_change_key;
 CREATE UNIQUE INDEX CONCURRENTLY runs_running_change_key ON runs USING btree (workspace_id, dashboard_id)
     WHERE state IN ('running', 'canceling') AND kind IN ('revise', 'build') AND intent <> 'suggest';
@@ -37,3 +38,4 @@ DROP INDEX CONCURRENTLY IF EXISTS runs_listed_idx;
 DROP INDEX CONCURRENTLY IF EXISTS runs_requester_idx;
 DROP INDEX CONCURRENTLY IF EXISTS runs_successor_key;
 DROP INDEX CONCURRENTLY IF EXISTS runs_running_change_key;
+ALTER TABLE runs DROP COLUMN IF EXISTS last_output_seq;
