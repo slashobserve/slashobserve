@@ -822,10 +822,17 @@ func dashboardFromRow(row dbsqlc.Dashboard, updatedBy Author) Dashboard {
 			Author:       authorFromRow(row.CreatedByKind, row.CreatedByID, row.CreatedByName, row.CreatedByEmail),
 			Origin:       row.CreatedOrigin.String,
 			OriginClient: row.CreatedOriginClient.String,
-			Via:          row.CreatedVia,
+			Via:          creatorVia(row.CreatedVia),
 			RunID:        row.CreatedRunID.String(),
 		},
 	}
+}
+
+func creatorVia(createdVia string) string {
+	if createdVia == viaStarter {
+		return viaDirect
+	}
+	return createdVia
 }
 
 func versionFromRow(row dbsqlc.DashboardVersion) (Version, error) {
