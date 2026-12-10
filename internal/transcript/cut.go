@@ -1,6 +1,8 @@
 package transcript
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 
 	"github.com/slashobserve/slashobserve/internal/objects"
@@ -8,6 +10,7 @@ import (
 
 func Fit(in RunInput, total int) RunInput {
 	out := copied(in)
+	capFixedFields(&out)
 	trimDefinition(&out)
 	trimSubject(&out)
 	trimCause(&out)
@@ -36,8 +39,7 @@ func LayerSize(in RunInput, l Layer) int {
 	ls := in.Layers
 	switch l {
 	case LayerDefinition:
-		d := ls.Definition
-		return len(d.Kind) + len(d.Name) + len(d.Instructions) + len(d.Scope)
+		return definitionSize(ls.Definition)
 	case LayerSubject:
 		if ls.Subject == nil {
 			return 0
@@ -64,7 +66,7 @@ func LayerSize(in RunInput, l Layer) int {
 	case LayerChanges:
 		n := 0
 		for _, line := range ls.Changes {
-			n += len(line)
+			n += len(line) + lineFraming
 		}
 		return n
 	}
@@ -127,9 +129,30 @@ func trimFields(budget, fixed int, fields ...*string) int {
 	return trimmed
 }
 
+func capped(most int, s *string) int {
+	cut := objects.Cut(*s, most)
+	if cut == *s {
+		return 0
+	}
+	*s = cut
+	return 1
+}
+
+func capFixedFields(in *RunInput) {
+	in.LeftOut.Definition += capped(maxName, &in.Layers.Definition.Name)
+	c := &in.Layers.Cause
+	if w := c.Wake; w != nil {
+		in.LeftOut.Cause += capped(maxWakeTrigger, &w.Trigger) + capped(maxWakeRule, &w.Rule) + capped(maxWakeValue, &w.Value)
+	}
+	if anchorSize(c.Pointer.Anchor) > maxAnchor {
+		c.Pointer.Anchor = nil
+		in.LeftOut.Cause++
+	}
+}
+
 func trimDefinition(in *RunInput) {
 	d := &in.Layers.Definition
-	fixed := len(d.Kind) + len(d.Name)
+	fixed := definitionSize(*d) - len(d.Instructions) - len(d.Scope)
 	in.LeftOut.Definition += trimFields(budgets[LayerDefinition], fixed, &d.Instructions, &d.Scope)
 }
 
@@ -139,23 +162,25 @@ func trimSubject(in *RunInput) {
 		return
 	}
 	budget := budgets[LayerSubject]
-	fixed := len(c.Kind) + len(c.ID) + len(c.Parent) + refsSize(c.Links)
-	in.LeftOut.Subject += trimFields(budget, fixed, &c.Text, &c.Title)
-	for cardSize(*c) > budget && len(c.Links) > 0 {
+	reserve := min(len(c.Title)+len(c.Text), budget/2)
+	fixed := cardSize(*c) - len(c.Title) - len(c.Text) - refsSize(c.Links)
+	for refsSize(c.Links) > budget-reserve-fixed && len(c.Links) > 0 {
 		c.Links = c.Links[:len(c.Links)-1]
 		in.LeftOut.Subject++
 	}
+	in.LeftOut.Subject += trimFields(budget, fixed+refsSize(c.Links), &c.Text, &c.Title)
 }
 
 func trimCause(in *RunInput) {
 	c := &in.Layers.Cause
 	budget := budgets[LayerCause]
-	fixed := causeSize(*c) - len(c.ContinueNote) - len(c.Message.Body)
-	in.LeftOut.Cause += trimFields(budget, fixed, &c.ContinueNote, &c.Message.Body)
-	for causeSize(*c) > budget && len(c.Refs) > 0 {
+	reserve := min(len(c.Message.Body), budget/2)
+	fixed := causeSize(*c) - len(c.Message.Body) - len(c.ContinueNote) - refsSize(c.Refs)
+	for refsSize(c.Refs) > budget-reserve-fixed && len(c.Refs) > 0 {
 		c.Refs = c.Refs[:len(c.Refs)-1]
 		in.LeftOut.Cause++
 	}
+	in.LeftOut.Cause += trimFields(budget, fixed+refsSize(c.Refs), &c.ContinueNote, &c.Message.Body)
 }
 
 func cutLayer(in *RunInput, l Layer, budget int) {
@@ -225,10 +250,19 @@ func messagesSize(ms []Message) int {
 	return n
 }
 
-func messageSize(m Message) int { return len(m.Author) + len(m.Body) + len(m.Reactions) }
+func messageSize(m Message) int {
+	n := len(m.ID) + len(m.Author) + len(m.Body) + len(m.Reactions) + messageFraming
+	if m.Reactions != "" {
+		n += reactionsFraming
+	}
+	if m.Digested {
+		n += digestedFraming
+	}
+	return n
+}
 
 func digestSize(d Digest) int {
-	return len(d.Text) + len(d.State) + len(d.ResultKind) + len(d.Title)
+	return len(d.ThreadID) + len(d.Text) + len(d.State) + len(d.ResultKind) + len(d.Title) + digestFraming
 }
 
 func chatSize(c Chat) int {
@@ -245,19 +279,31 @@ func chatSize(c Chat) int {
 func refsSize(refs []Ref) int {
 	n := 0
 	for _, r := range refs {
-		n += len(r.Kind) + len(r.ID) + len(r.ParentID) + len(r.Name) + len(r.From) + len(r.To)
+		n += len(r.Kind) + len(r.ID) + len(r.ParentID) + len(r.Name) + len(r.From) + len(r.To) + refFraming
 	}
 	return n
 }
 
 func cardSize(c Card) int {
-	return len(c.Kind) + len(c.ID) + len(c.Parent) + len(c.Title) + len(c.Text) + refsSize(c.Links)
+	return len(c.Kind) + len(c.ID) + len(c.Parent) + len(c.Title) + len(c.Text) + refsSize(c.Links) + cardFraming
+}
+
+func definitionSize(d Definition) int {
+	return len(d.Kind) + len(d.Name) + len(d.Instructions) + len(d.Scope) + definitionFraming
 }
 
 func causeSize(c Cause) int {
-	n := len(c.Message.Body) + len(c.ContinueNote) + refsSize(c.Refs) + len(c.Pointer.Anchor)
+	n := len(c.Message.Body) + len(c.ContinueNote) + refsSize(c.Refs) + anchorSize(c.Pointer.Anchor)
 	if c.Wake != nil {
-		n += len(c.Wake.Trigger) + len(c.Wake.Rule) + len(c.Wake.Value)
+		n += len(c.Wake.Trigger) + len(c.Wake.Rule) + len(c.Wake.Value) + wakeFraming
 	}
 	return n
+}
+
+func anchorSize(raw json.RawMessage) int {
+	var compact bytes.Buffer
+	if json.Compact(&compact, raw) != nil {
+		return len(raw)
+	}
+	return compact.Len()
 }

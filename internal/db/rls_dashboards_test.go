@@ -2,11 +2,13 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -29,7 +31,7 @@ func dashboardIn(ctx context.Context, t *testing.T, q *dbsqlc.Queries, folder, b
 
 func importOf(ctx context.Context, q *dbsqlc.Queries, dashboard, by pgtype.UUID, uid string) error {
 	_, err := q.InsertImport(ctx, dbsqlc.InsertImportParams{
-		DashboardID: dashboard, Version: 1, Source: "grafana", ImporterVersion: 1, Original: []byte("{}"),
+		DashboardID: dashboard, Version: 1, Source: "grafana", ImporterVersion: 1,
 		Mapping: []byte("{}"), Summary: []byte("{}"), Datasources: []byte("[]"), Report: []byte("{}"),
 		Title: "Imported", CreatedByKind: "user", CreatedByID: by, CreatedByName: "Ada", GrafanaUid: uid,
 	})
@@ -81,8 +83,11 @@ func TestDashboardsOfTwoWorkspacesStayApart(t *testing.T) {
 	if found, err := q.StarDashboard(w.a, dbsqlc.StarDashboardParams{UserID: w.user, DashboardID: cpuB.ID}); err != nil || found {
 		t.Errorf("a star from workspace A on workspace B's dashboard = %v, %v, want none found", found, err)
 	}
-	if err := importOf(w.a, q, cpuB.ID, w.user, "stray"); sqlState(err) != foreignKeyViolation {
-		t.Errorf("an import from workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)
+	if err := importOf(w.a, q, cpuB.ID, w.user, "stray"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("an import from workspace A on workspace B's dashboard = %v, want no row to record it on", err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards WHERE id = $1 AND import IS NOT NULL`, cpuB.ID); n != 0 {
+		t.Errorf("workspace B's dashboard carries an import written from workspace A")
 	}
 
 	annotation, err := q.InsertAnnotation(w.b, dbsqlc.InsertAnnotationParams{DashboardID: cpuB.ID, TimeFrom: now, Text: "deploy", Tags: []string{}})
@@ -144,8 +149,8 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 			t.Fatalf("the same starter key in a second workspace: %v", err)
 		}
 	}
-	if err := importOf(w.a, q, boardA.ID, w.user, "other-uid"); sqlState(err) != "23505" {
-		t.Errorf("a second import of one dashboard in a workspace = %v, want a unique violation", err)
+	if err := importOf(w.a, q, boardA.ID, w.user, "other-uid"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a second import of one dashboard in a workspace = %v, want it refused", err)
 	}
 
 	if err := q.UpsertProvisionedDashboard(w.b, dbsqlc.UpsertProvisionedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: pgtype.Text{String: "two", Valid: true}, FolderTitle: pgtype.Text{String: "Ops", Valid: true}}); err != nil {

@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -184,17 +185,20 @@ func TestTheTotalCutsChangesFirstThenReferencesSiblingsChatAndThread(t *testing.
 	t.Parallel()
 	in := full()
 	whole := Size(in)
+	size := func(l Layer) int { return LayerSize(in, l) }
+	changes, references, siblings := size(LayerChanges), size(LayerReferences), size(LayerSiblings)
+	chat := size(LayerChat)
 	tests := []struct {
 		name  string
 		total int
 		cut   []bool
 	}{
 		{"nothing", whole, []bool{false, false, false, false, false}},
-		{"changes", whole - 100, []bool{true, false, false, false, false}},
-		{"references", whole - 1500, []bool{true, true, false, false, false}},
-		{"siblings", whole - 1400 - 2400 - 100, []bool{true, true, true, false, false}},
-		{"chat", whole - 1400 - 2400 - 1400 - 100, []bool{true, true, true, true, false}},
-		{"thread", whole - 1400 - 2400 - 1400 - 1900 - 100, []bool{true, true, true, true, true}},
+		{"changes", whole - 1, []bool{true, false, false, false, false}},
+		{"references", whole - changes - 1, []bool{true, true, false, false, false}},
+		{"siblings", whole - changes - references - 1, []bool{true, true, true, false, false}},
+		{"chat", whole - changes - references - siblings - 1, []bool{true, true, true, true, false}},
+		{"thread", whole - changes - references - siblings - chat - 1, []bool{true, true, true, true, true}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -280,26 +284,37 @@ func TestMessagesWithoutADigestAreDroppedOldestFirst(t *testing.T) {
 func TestTheChatLosesMessagesThenDigestsThenItsRoot(t *testing.T) {
 	t.Parallel()
 	root := message("root", 400, "")
+	states := []Chat{
+		{Root: &root, Digests: []Digest{digest(400), digest(400)}, Messages: []Message{message("b", 400, "")}},
+		{Root: &root, Digests: []Digest{digest(400), digest(400)}},
+		{Root: &root, Digests: []Digest{digest(400)}},
+		{Root: &root},
+		{},
+	}
 	in := small()
 	in.Layers.Chat = Chat{
 		Root:     &root,
 		Digests:  []Digest{digest(400), digest(400)},
 		Messages: []Message{message("a", 400, ""), message("b", 400, "")},
 	}
-	fixed := LayerSize(in, LayerDefinition) + LayerSize(in, LayerCause)
-	steps := []struct {
-		budget, messages, digests int
-		root                      bool
-	}{
-		{2000, 1, 2, true}, {1616, 1, 2, true}, {1212, 0, 2, true}, {808, 0, 1, true}, {404, 0, 0, true}, {403, 0, 0, false},
-	}
-	for _, s := range steps {
-		out := Fit(in, fixed+s.budget)
-		c := out.Layers.Chat
-		if len(c.Messages) != s.messages || len(c.Digests) != s.digests || (c.Root != nil) != s.root {
-			t.Errorf("budget %d: %d messages, %d digests, root %v", s.budget, len(c.Messages), len(c.Digests), c.Root != nil)
+	fixed := Size(in) - LayerSize(in, LayerChat)
+	for i, want := range states {
+		at := fixed + chatSize(want)
+		if got := Fit(in, at).Layers.Chat; !reflect.DeepEqual(got, withEmptyLists(want)) {
+			t.Errorf("state %d at %d: chat = %+v", i, at, got)
+		}
+		if i+1 < len(states) {
+			if got := Fit(in, at-1).Layers.Chat; !reflect.DeepEqual(got, withEmptyLists(states[i+1])) {
+				t.Errorf("state %d just under %d: chat = %+v", i, at, got)
+			}
 		}
 	}
+}
+
+func withEmptyLists(c Chat) Chat {
+	c.Digests = nonNil(c.Digests)
+	c.Messages = nonNil(c.Messages)
+	return c
 }
 
 func TestSiblingsReferencesAndChangesLoseTheirLastEntries(t *testing.T) {
@@ -385,5 +400,117 @@ func TestTheDefaultTotalHoldsLayersOneToThreeAndAShareOfTheRest(t *testing.T) {
 	}
 	if DefaultTotal < fixed || DefaultTotal >= fixed+rest {
 		t.Errorf("DefaultTotal %d must sit between %d and %d", DefaultTotal, fixed, fixed+rest)
+	}
+}
+
+func uuidRefs(n int) []Ref {
+	refs := make([]Ref, n)
+	for i := range refs {
+		id := fmt.Sprintf("6f1c7c52-1f3e-4a77-9a50-%012d", i)
+		refs[i] = Ref{Kind: "dashboard", ID: id, ParentID: id, Name: "Checkout latency"}
+	}
+	return refs
+}
+
+func TestManyRefsNeverEmptyTheQuestion(t *testing.T) {
+	t.Parallel()
+	in := small()
+	in.Layers.Cause.Message.Body = text(700)
+	in.Layers.Cause.Refs = uuidRefs(20)
+	out := Fit(in, 1<<20)
+	c := out.Layers.Cause
+	if len(c.Message.Body) != 700 {
+		t.Errorf("the question was cut to %d", len(c.Message.Body))
+	}
+	if len(c.Refs) == 0 || len(c.Refs) == 20 || LayerSize(out, LayerCause) > Budget(LayerCause) {
+		t.Errorf("%d refs, size %d", len(c.Refs), LayerSize(out, LayerCause))
+	}
+	if out.LeftOut.Cause != 20-len(c.Refs) {
+		t.Errorf("left out = %d", out.LeftOut.Cause)
+	}
+}
+
+func TestALongQuestionKeepsAtLeastHalfTheLayerBesideManyRefs(t *testing.T) {
+	t.Parallel()
+	in := small()
+	in.Layers.Cause.Message.Body = text(5000)
+	in.Layers.Cause.Refs = uuidRefs(20)
+	out := Fit(in, 1<<20)
+	if got := len(out.Layers.Cause.Message.Body); got < Budget(LayerCause)/2 {
+		t.Errorf("the question keeps %d bytes", got)
+	}
+	if LayerSize(out, LayerCause) > Budget(LayerCause) {
+		t.Errorf("size %d is over the budget", LayerSize(out, LayerCause))
+	}
+}
+
+func TestManyLinksNeverEmptyTheCard(t *testing.T) {
+	t.Parallel()
+	in := small()
+	c := card(5000)
+	c.Links = append(c.Links, uuidRefs(20)...)
+	in.Layers.Subject = &c
+	out := Fit(in, 1<<20)
+	got := out.Layers.Subject
+	if len(got.Text) < Budget(LayerSubject)/2-len(got.Title) {
+		t.Errorf("the card text keeps %d bytes", len(got.Text))
+	}
+	if LayerSize(out, LayerSubject) > Budget(LayerSubject) {
+		t.Errorf("size %d is over the budget", LayerSize(out, LayerSubject))
+	}
+	if len(got.Links) == 20 || out.LeftOut.Subject == 0 {
+		t.Errorf("%d links kept, left out %d", len(got.Links), out.LeftOut.Subject)
+	}
+}
+
+func TestAWakeIsCappedFieldByField(t *testing.T) {
+	t.Parallel()
+	in := small()
+	in.Layers.Cause.Wake = &Wake{Trigger: text(3000), Rule: text(3000), Value: text(3000)}
+	in.Layers.Cause.Pointer.Anchor = json.RawMessage(`"` + text(3000) + `"`)
+	in.Layers.Definition.Name = text(3000)
+	out := Fit(in, 0)
+	c := out.Layers.Cause
+	if len(c.Wake.Value) > maxWakeValue || len(c.Wake.Trigger) > maxWakeTrigger || len(c.Wake.Rule) > maxWakeRule {
+		t.Errorf("wake = %d, %d, %d", len(c.Wake.Trigger), len(c.Wake.Rule), len(c.Wake.Value))
+	}
+	if c.Pointer.Anchor != nil {
+		t.Errorf("the oversized anchor was kept: %d bytes", len(c.Pointer.Anchor))
+	}
+	if len(out.Layers.Definition.Name) > maxName {
+		t.Errorf("name = %d", len(out.Layers.Definition.Name))
+	}
+	for _, l := range []Layer{LayerDefinition, LayerCause} {
+		if LayerSize(out, l) > Budget(l) {
+			t.Errorf("%s size %d is over %d", l, LayerSize(out, l), Budget(l))
+		}
+	}
+	if out.LeftOut.Cause != 4 || out.LeftOut.Definition != 1 {
+		t.Errorf("left out = %+v", out.LeftOut)
+	}
+}
+
+func TestSizesCountIdsAndFraming(t *testing.T) {
+	t.Parallel()
+	m := Message{ID: "id", Author: "a", Body: "b", Reactions: "r"}
+	if got, want := messageSize(m), 2+1+1+1+messageFraming+reactionsFraming; got != want {
+		t.Errorf("messageSize = %d, want %d", got, want)
+	}
+	m.Digested = true
+	if got, want := messageSize(m), 2+1+1+1+messageFraming+reactionsFraming+digestedFraming; got != want {
+		t.Errorf("digested messageSize = %d, want %d", got, want)
+	}
+	if got, want := digestSize(Digest{ThreadID: "t1", Text: "x", State: "s", ResultKind: "r", Title: "t"}), 2+1+1+1+1+digestFraming; got != want {
+		t.Errorf("digestSize = %d, want %d", got, want)
+	}
+}
+
+func TestAnAnchorCountsWithoutItsWhitespace(t *testing.T) {
+	t.Parallel()
+	if got := anchorSize(json.RawMessage("{\n  \"kind\": \"time\"\n}")); got != len(`{"kind":"time"}`) {
+		t.Errorf("anchorSize = %d", got)
+	}
+	if got := anchorSize(json.RawMessage("{broken")); got != len("{broken") {
+		t.Errorf("anchorSize of broken JSON = %d", got)
 	}
 }
