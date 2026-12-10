@@ -44,7 +44,7 @@ func (q *Queries) ApplyCandidates(ctx context.Context, arg ApplyCandidatesParams
 }
 
 const deleteAppliedDashboardElsewhere = `-- name: DeleteAppliedDashboardElsewhere :exec
-DELETE FROM applied_dashboards WHERE dashboard_id = $1 AND path <> $2
+DELETE FROM provisioned_files WHERE kind = 'applied' AND dashboard_id = $1 AND path <> $2
 `
 
 type DeleteAppliedDashboardElsewhereParams struct {
@@ -58,7 +58,9 @@ func (q *Queries) DeleteAppliedDashboardElsewhere(ctx context.Context, arg Delet
 }
 
 const getAppliedDashboard = `-- name: GetAppliedDashboard :one
-SELECT dashboard_id, content_sha256 FROM applied_dashboards WHERE path = $1
+SELECT dashboard_id, coalesce(content_sha256, '')::text AS content_sha256
+FROM provisioned_files
+WHERE path = $1 AND kind = 'applied'
 `
 
 type GetAppliedDashboardRow struct {
@@ -75,9 +77,9 @@ func (q *Queries) GetAppliedDashboard(ctx context.Context, path string) (GetAppl
 
 const listAppliedInFolder = `-- name: ListAppliedInFolder :many
 SELECT a.path, a.dashboard_id
-FROM applied_dashboards a
+FROM provisioned_files a
 JOIN dashboards d ON d.id = a.dashboard_id
-WHERE d.folder_id = $1
+WHERE a.kind = 'applied' AND d.folder_id = $1
 ORDER BY a.path COLLATE "C"
 `
 
@@ -107,9 +109,9 @@ func (q *Queries) ListAppliedInFolder(ctx context.Context, folderID pgtype.UUID)
 }
 
 const upsertAppliedDashboard = `-- name: UpsertAppliedDashboard :exec
-INSERT INTO applied_dashboards (path, dashboard_id, content_sha256, applied_by_id)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (workspace_id, path) DO UPDATE SET
+INSERT INTO provisioned_files (path, kind, dashboard_id, content_sha256, applied_by_id)
+VALUES ($1, 'applied', $2, $3, $4)
+ON CONFLICT (workspace_id, path, kind) DO UPDATE SET
   dashboard_id = EXCLUDED.dashboard_id,
   content_sha256 = EXCLUDED.content_sha256,
   applied_by_id = EXCLUDED.applied_by_id,
@@ -119,7 +121,7 @@ ON CONFLICT (workspace_id, path) DO UPDATE SET
 type UpsertAppliedDashboardParams struct {
 	Path          string
 	DashboardID   pgtype.UUID
-	ContentSha256 string
+	ContentSha256 pgtype.Text
 	AppliedByID   pgtype.UUID
 }
 

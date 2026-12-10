@@ -465,7 +465,7 @@ func TestWatchLogsARunThatFailsAndKeepsWatching(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.write(t, "home.json", board("Home", "up"))
-	e.db.Exec(t, `DROP TABLE provision_errors CASCADE`)
+	e.db.Exec(t, `DROP TABLE provisioned_files CASCADE`)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
