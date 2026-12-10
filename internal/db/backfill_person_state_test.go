@@ -13,8 +13,8 @@ import (
 
 const (
 	beforePersonStateBackfill = 61
-	personStateBackfill       = 62
-	personStateBackfillFile   = "migrations/00062_backfill_person_state_and_workspace_merges.sql"
+	personStateBackfill       = 65
+	personStateBackfillFile   = "migrations/00065_backfill_person_state_and_workspace_merges.sql"
 )
 
 func oldRequest(name, requesterKey, createdAt, activitySeq string) string {
