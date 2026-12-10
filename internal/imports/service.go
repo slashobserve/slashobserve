@@ -303,7 +303,7 @@ func (s *Service) insertHook(req Request, by auth.Principal, cols columns, resul
 	return func(ctx context.Context, q *dbsqlc.Queries, dash dashboards.Dashboard, ver dashboards.Version, issues []spec.Issue) error {
 		result.Verify(issues)
 		replaceNULInReport(&result.Report)
-		params, err := insertParams(req, cols, result.Report, dash, ver, by)
+		params, err := insertParams(cols, result.Report, dash, ver, by)
 		if err != nil {
 			return err
 		}
@@ -430,7 +430,7 @@ func (s *Service) reimport(ctx context.Context, by auth.Principal, dashboardID p
 		Parent:      latest,
 		Spec:        rawSpec,
 		Summary:     versionSummary(updatedPrefix, result.Summary.Title),
-		InTxSaved:   updateHook(req, cols, result),
+		InTxSaved:   updateHook(cols, result),
 	})
 	if err != nil {
 		return Imported{}, err
@@ -445,7 +445,7 @@ func (s *Service) reimport(ctx context.Context, by auth.Principal, dashboardID p
 	return imported, nil
 }
 
-func updateHook(req Request, cols columns, result *grafana.Result) func(context.Context, *dbsqlc.Queries, dashboards.Dashboard, dashboards.Version) error {
+func updateHook(cols columns, result *grafana.Result) func(context.Context, *dbsqlc.Queries, dashboards.Dashboard, dashboards.Version) error {
 	return func(ctx context.Context, q *dbsqlc.Queries, dash dashboards.Dashboard, ver dashboards.Version) error {
 		result.Verify(issuesOf(ver.Unverified))
 		replaceNULInReport(&result.Report)
@@ -461,7 +461,6 @@ func updateHook(req Request, cols columns, result *grafana.Result) func(context.
 			DashboardID:     dashboardID,
 			Version:         httpapi.Int32(ver.Number),
 			ImporterVersion: httpapi.Int32(grafana.ImporterVersion),
-			Original:        req.JSON,
 			Mapping:         cols.mapping,
 			Summary:         cols.summary,
 			Datasources:     cols.datasources,
@@ -610,7 +609,7 @@ func (s *Service) ForDashboard(ctx context.Context, dashboardID pgtype.UUID) (Re
 		GrafanaUID:      row.GrafanaUid,
 		CreatedBy:       author(row.CreatedByKind, row.CreatedByID, row.CreatedByName, row.CreatedByEmail),
 		Actor: actor.FromColumns(actor.Columns{
-			Kind: row.CreatedByKind, ID: row.CreatedByID, Name: cmp.Or(row.CreatedByName, row.CreatedByEmail.String),
+			Kind: row.CreatedByKind, ID: row.CreatedByID, Name: cmp.Or(row.CreatedByName, row.CreatedByEmail),
 			Origin: row.Origin, Client: row.OriginClient, RunID: row.AgentRequestID,
 		}),
 		CreatedAt: row.CreatedAt.Time.UTC(),
@@ -769,7 +768,7 @@ func cleanBlocks(blocks []grafana.Block, clean func(string) string) {
 	}
 }
 
-func insertParams(req Request, cols columns, report grafana.Report, dash dashboards.Dashboard, ver dashboards.Version, by auth.Principal) (dbsqlc.InsertImportParams, error) {
+func insertParams(cols columns, report grafana.Report, dash dashboards.Dashboard, ver dashboards.Version, by auth.Principal) (dbsqlc.InsertImportParams, error) {
 	dashboardID, err := db.ParseUUID(dash.ID)
 	if err != nil {
 		return dbsqlc.InsertImportParams{}, fmt.Errorf("dashboard id: %w", err)
@@ -787,7 +786,6 @@ func insertParams(req Request, cols columns, report grafana.Report, dash dashboa
 		Version:         httpapi.Int32(ver.Number),
 		Source:          sourceGrafana,
 		ImporterVersion: httpapi.Int32(grafana.ImporterVersion),
-		Original:        req.JSON,
 		Mapping:         cols.mapping,
 		Summary:         cols.summary,
 		Datasources:     cols.datasources,
@@ -838,6 +836,6 @@ func versionSummary(verb, title string) string {
 	return prefix + title + suffix
 }
 
-func author(kind string, id pgtype.UUID, name string, email pgtype.Text) dashboards.Author {
-	return dashboards.Author{Kind: kind, ID: id.String(), Name: name, Email: email.String}
+func author(kind string, id pgtype.UUID, name, email string) dashboards.Author {
+	return dashboards.Author{Kind: kind, ID: id.String(), Name: name, Email: email}
 }
