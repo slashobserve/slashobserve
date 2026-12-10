@@ -1,6 +1,11 @@
 package db_test
 
-import "testing"
+import (
+	"io/fs"
+	"os"
+	"strings"
+	"testing"
+)
 
 const (
 	threadBackfillFile  = "00063_backfill_chat_turns_and_threads.sql"
@@ -24,6 +29,10 @@ INSERT INTO chat_queued_turns (chat_id, prompt, kind, client_id, requested_by_na
 UPDATE agent_requests SET comment_id = 'e2f57687-b3be-443d-a5b6-a0caea87ca4b', chat_id = NULL WHERE id = 'a0000000-0000-4000-8000-000000000003';
 INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
     'id', 'a0000000-0000-4000-8000-000000000004', 'investigation', true, 'prompt', 'Investigate the checkout errors'))).*
+FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7';
+INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object(
+    'id', 'a0000000-0000-4000-8000-000000000006', 'thread_message_id', '7e000000-0000-4000-8000-000000000003', 'prompt', 'Share this in the thread',
+    'client_id', NULL, 'retries_id', NULL, 'continues_id', NULL, 'pinned_at', NULL, 'archived_at', NULL))).*
 FROM agent_requests r WHERE r.id = 'f0982172-2629-4738-97e6-43f58bb65cb7';
 INSERT INTO thread_reads (user_id, thread_id, read_at, workspace_id) VALUES ('495d5279-a4d0-4baa-abaa-b42f15e89e91', '633da596-86b7-4b2a-8b84-eefff4cf4a92', '2026-12-09T22:30:00Z', '00000000-0000-0000-0000-000000000001')`
 )
@@ -51,12 +60,13 @@ func TestEveryTurnThreadAndQueuedTurnBecomesAMessage(t *testing.T) {
 		{"a run answers in its message's conversation", `SELECT bool_and(n.conversation_id = m.conversation_id)::text FROM runs n JOIN messages m ON m.id = n.message_id`, "true"},
 		{"every old thread id maps to its root or, for a page thread, its conversation", `SELECT count(*) FILTER (WHERE mp.thread_id IS NULL) || '/' || count(*) || '/' || string_agg(CASE WHEN mp.message_id IS NULL THEN t.id::text END, ',') FROM threads t LEFT JOIN thread_id_map mp ON mp.thread_id = t.id`, "0/8/b8426432-b895-49a1-9d6a-1ea5512f5c14"},
 		{"every chat turn not woken by a saved agent is a message by its requester with its prompt", `SELECT count(*) FILTER (WHERE m.id IS NULL OR m.body <> r.prompt OR m.author_kind <> r.requested_by_kind OR m.author_id <> r.requested_by_id OR m.created_at <> r.created_at
-    OR m.thread_id IS NOT NULL OR m.kind <> 'message' OR m.conversation_id <> r.chat_id) || '/' || count(*) FROM agent_requests r JOIN runs n USING (id) LEFT JOIN messages m ON m.id = n.message_id WHERE r.chat_id IS NOT NULL AND r.scope IS NULL`, "0/3"},
+    OR m.thread_id IS NOT NULL OR m.kind <> 'message' OR m.conversation_id <> r.chat_id) || '/' || count(*) FROM agent_requests r JOIN runs n USING (id) LEFT JOIN messages m ON m.id = n.message_id WHERE r.chat_id IS NOT NULL AND r.scope IS NULL`, "0/4"},
 		{"a turn other than an ask answers in a thread under its message", `SELECT string_agg(n.id::text, ',' ORDER BY n.id) FROM runs n JOIN messages m ON m.run_id = n.id AND m.kind = 'run' AND m.thread_id = n.message_id`, "a0000000-0000-4000-8000-000000000004,b0161a08-7d31-418b-889e-36bd2e0d8d55"},
 		{"a queued turn is a queued message by the chat's owner", `SELECT m.state || '/' || m.body || '/' || (m.refs->>'run_kind') || '/' || m.author_id || '/' || (m.due_at = q.due_at AND m.client_id = q.client_id::text AND m.conversation_id = q.chat_id)::text
     FROM messages m JOIN chat_queued_turns q ON q.client_id::text = m.client_id WHERE m.state = 'queued'`, "queued/And in eu-west?/investigate/e3c85218-b35f-43a4-9e67-ec2baf17d4c4/true"},
 		{"thread reads are reads of the root or the page thread's conversation", `SELECT string_agg(r.thread_id || '=' || p.target_kind, ',' ORDER BY r.thread_id) FROM thread_reads r JOIN thread_id_map mp ON mp.thread_id = r.thread_id
     JOIN person_state p ON p.workspace_id = r.workspace_id AND p.user_id = r.user_id AND p.kind = 'read' AND p.target_id = coalesce(mp.message_id, mp.conversation_id) AND p.read_at = r.read_at`, "633da596-86b7-4b2a-8b84-eefff4cf4a92=message,b8426432-b895-49a1-9d6a-1ea5512f5c14=conversation,e2f57687-b3be-443d-a5b6-a0caea87ca4b=message"},
+		{"a chat run shared into a thread keeps its chat and its turn message", `SELECT (n.conversation_id = r.chat_id AND n.message_id = n.id)::text || '/' || m.body FROM runs n JOIN agent_requests r USING (id) JOIN messages m ON m.id = n.message_id WHERE n.id = 'a0000000-0000-4000-8000-000000000006'`, "true/Share this in the thread"},
 		{"every message on an annotation or answer thread sits under a root anchored to that object", `SELECT count(*) FILTER (WHERE root.id IS NULL
 			OR (t.annotation_id IS NOT NULL AND root.refs #>> '{anchor,annotation_id}' IS DISTINCT FROM t.annotation_id::text)
 			OR (t.finding_id IS NOT NULL AND root.refs #>> '{anchor,finding_id}' IS DISTINCT FROM t.finding_id::text)
@@ -65,4 +75,22 @@ func TestEveryTurnThreadAndQueuedTurnBecomesAMessage(t *testing.T) {
 			WHERE t.annotation_id IS NOT NULL OR t.finding_id IS NOT NULL`, "0/3"},
 	})
 	assertRunningAgainChangesNothing(t, raw, threadBackfillFile, "conversations", "messages", "runs", "person_state", "thread_id_map")
+	raw.Exec(t, migrationDown(t, threadBackfillFile))
+	checkBackfill(t, raw, []backfillCheck{
+		{"going down puts every run back in its chat with no message", `SELECT count(*) FILTER (WHERE n.message_id IS NOT NULL
+			OR n.conversation_id IS DISTINCT FROM (SELECT v.id FROM conversations v WHERE v.id = r.chat_id)) || '/' || count(*) FROM runs n JOIN agent_requests r USING (id)`, "0/11"},
+	})
+}
+
+func migrationDown(t *testing.T, file string) string {
+	t.Helper()
+	body, err := fs.ReadFile(os.DirFS("migrations"), file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, down, found := strings.Cut(string(body), "-- +goose Down")
+	if !found {
+		t.Fatalf("%s has no Down section", file)
+	}
+	return down
 }

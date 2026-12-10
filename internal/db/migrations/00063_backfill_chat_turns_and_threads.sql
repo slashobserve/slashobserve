@@ -10,7 +10,6 @@ BEGIN
       r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.origin, r.origin_client, r.prompt, r.context, r.client_id
   FROM runs n JOIN agent_requests r ON r.workspace_id = n.workspace_id AND r.id = n.id
   WHERE n.message_id IS NULL AND n.conversation_id IS NOT NULL AND r.chat_id IS NOT NULL
-      AND r.thread_message_id IS NULL AND r.comment_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = n.workspace_id AND a.id::text = n.input #>> '{scope,agent,id}');
 
   INSERT INTO messages (id, workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client, body, refs, client_id, created_at)
@@ -156,8 +155,10 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+UPDATE runs n SET message_id = NULL,
+    conversation_id = (SELECT v.id FROM agent_requests r JOIN conversations v ON v.workspace_id = r.workspace_id AND v.id = r.chat_id AND v.visibility = 'private' WHERE r.id = n.id)
+WHERE n.message_id IS NOT NULL OR n.conversation_id IN (SELECT id FROM conversations WHERE visibility = 'shared');
 DELETE FROM thread_id_map;
 DELETE FROM person_state WHERE kind = 'read' AND target_kind IN ('message', 'conversation');
-UPDATE runs SET message_id = NULL WHERE message_id IS NOT NULL;
 DELETE FROM messages;
 DELETE FROM conversations WHERE visibility = 'shared';
