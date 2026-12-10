@@ -113,7 +113,7 @@ func TestProvisioningKeepsFileSourcesInStepWithTheFile(t *testing.T) {
 	if deleted := e.recorded("mcp_source.delete"); len(deleted) != 1 || deleted[0].TargetID != "files" {
 		t.Errorf("delete audit = %+v", deleted)
 	}
-	if got := e.scalar(`SELECT string_agg(uid, ',' ORDER BY uid) FROM mcp_sources`); got != "spare" {
+	if got := e.scalar(`SELECT string_agg(uid, ',' ORDER BY uid) FROM datasources WHERE kind = 'tools'`); got != "spare" {
 		t.Errorf("sources left = %s", got)
 	}
 }
@@ -174,7 +174,7 @@ func TestProvisioningRefusesAFileItCannotApplyAndChangesNothing(t *testing.T) {
 			if err == nil || tc.want != nil && !errors.Is(err, tc.want) || tc.message != "" && err.Error() != tc.message {
 				t.Errorf("Provision = %v", err)
 			}
-			if got := e.scalar(`SELECT string_agg(uid, ',' ORDER BY uid) FROM mcp_sources`); got != "mine" {
+			if got := e.scalar(`SELECT string_agg(uid, ',' ORDER BY uid) FROM datasources WHERE kind = 'tools'`); got != "mine" {
 				t.Errorf("sources after a refused file = %s", got)
 			}
 		})

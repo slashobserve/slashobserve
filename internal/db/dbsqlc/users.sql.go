@@ -12,7 +12,7 @@ import (
 )
 
 const countUsers = `-- name: CountUsers :one
-SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT count(*)::integer FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 `
 
@@ -62,7 +62,7 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (i
 
 const getMemberForDeactivation = `-- name: GetMemberForDeactivation :one
 SELECT u.id, u.name, u.deactivated_at FROM users u
-WHERE u.id = $1 AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = $2::uuid)
+WHERE u.id = $1 AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.state = 'active' AND m.workspace_id = $2::uuid)
 FOR UPDATE
 `
 
@@ -95,7 +95,7 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
 FROM workspace_members m
-JOIN users u ON u.id = m.user_id
+JOIN users u ON u.id = m.user_id AND m.state = 'active'
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY($1::uuid[])
@@ -182,7 +182,7 @@ func (q *Queries) GetUserForDeactivation(ctx context.Context, id pgtype.UUID) (G
 
 const getUserForRole = `-- name: GetUserForRole :one
 SELECT u.id, u.email, u.name, u.groups, m.manual_role, m.role, m.role_source, u.deactivated_at
-FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = $1 FOR UPDATE OF u, m
 `
 
@@ -216,7 +216,7 @@ func (q *Queries) GetUserForRole(ctx context.Context, id pgtype.UUID) (GetUserFo
 const getUserForSettle = `-- name: GetUserForSettle :one
 SELECT u.id, u.email, u.name, coalesce(m.role, '')::text AS role, m.manual_role
 FROM users u
-LEFT JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = $1
 FOR UPDATE OF u
 `
@@ -244,7 +244,7 @@ func (q *Queries) GetUserForSettle(ctx context.Context, id pgtype.UUID) (GetUser
 
 const getUserPrincipal = `-- name: GetUserPrincipal :one
 SELECT u.id, u.email, u.name, m.role, u.install_admin_source, (u.groups || ARRAY(SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id ORDER BY t.name))::text[] AS groups
-FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+FROM users u JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE u.id = $1 AND u.deactivated_at IS NULL
 `
 
@@ -309,7 +309,7 @@ SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.last_seen_at,
   coalesce(pc.observations, 0)::integer AS personal_observation_count,
   coalesce(pc.saved_searches, 0)::integer AS personal_saved_search_count
 FROM workspace_members m
-JOIN users u ON u.id = m.user_id
+JOIN users u ON u.id = m.user_id AND m.state = 'active'
 LEFT JOIN (SELECT v.author_id, count(*) AS n FROM dashboard_versions v
   JOIN dashboards d ON d.id = v.dashboard_id
   WHERE v.version = 1 AND v.author_kind = 'user' AND d.folder_id = ANY($1::uuid[])
@@ -440,7 +440,7 @@ func (q *Queries) ListUsersForInstallAdmins(ctx context.Context) ([]ListUsersFor
 
 const listUsersForRoles = `-- name: ListUsersForRoles :many
 SELECT u.id, u.email, u.groups, m.manual_role, u.created_at, m.role, m.role_source, m.role_group, u.first_user
-FROM workspace_members m JOIN users u ON u.id = m.user_id
+FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 ORDER BY u.created_at, u.id
 `
@@ -488,7 +488,7 @@ func (q *Queries) ListUsersForRoles(ctx context.Context) ([]ListUsersForRolesRow
 }
 
 const lockAdmins = `-- name: LockAdmins :many
-SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL
 FOR UPDATE OF m
 `
@@ -514,10 +514,10 @@ func (q *Queries) LockAdmins(ctx context.Context) ([]pgtype.UUID, error) {
 }
 
 const lockAdminsBeside = `-- name: LockAdminsBeside :many
-SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT m.workspace_id, m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.role = 'admin' AND u.deactivated_at IS NULL
   AND m.workspace_id IN (SELECT t.workspace_id FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id
-    WHERE t.user_id = $1 AND t.role = 'admin' AND w.state <> 'deleting')
+    WHERE t.user_id = $1 AND t.state = 'active' AND t.role = 'admin' AND w.state <> 'deleting')
 ORDER BY m.workspace_id, m.user_id
 FOR UPDATE OF m
 `

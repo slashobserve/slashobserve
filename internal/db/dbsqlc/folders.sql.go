@@ -406,7 +406,7 @@ SELECT p.user_id, p.group_name, p.level,
   END::integer AS member_count
 FROM folder_permissions p
 LEFT JOIN users u ON u.id = p.user_id
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE p.folder_id = $1
 ORDER BY (p.group_name IS NOT NULL), lower(coalesce(nullif(u.name, ''), u.email, p.group_name)), p.created_at
 `

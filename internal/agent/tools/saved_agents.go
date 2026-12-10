@@ -47,7 +47,7 @@ const (
 		`"tools":{"type":"array","maxItems":60,"items":{"type":"string","minLength":1},"description":"Tools a run may call besides save_finding, note_hypotheses and list_more_tools."},` +
 		`"tell_user_ids":{"type":"array","maxItems":20,"items":{"type":"string","format":"uuid"},"description":"People the findings are for. Stored and shown; nothing is sent yet."},` +
 		`"tell_team_ids":{"type":"array","maxItems":20,"items":{"type":"string","format":"uuid"},"description":"Teams the findings are for. Stored and shown; nothing is sent yet."},` +
-		`"model":{"type":"string","description":"A model from list_models. Empty on an update clears it."},` +
+		`"model":{"type":"string","description":"A model{from_list_models}. Empty on an update clears it."},` +
 		`"effort":{"type":"string","description":"An effort that model takes. Empty on an update clears it."},` +
 		`"cost_cap_usd":{"type":"number","exclusiveMinimum":0,"maximum":10000,"description":"The most one run may cost in US dollars. Default 1. It may not exceed monthly_cap_usd."},` +
 		`"monthly_cap_usd":{"type":"number","exclusiveMinimum":0,"maximum":100000,"description":"The most its runs may cost in a calendar month (UTC) in US dollars. Default 50. At the limit the agent is paused_budget until the month turns or you raise this."}`

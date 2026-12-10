@@ -62,7 +62,6 @@ imports:
     description: >-
       Takes the same body as the preview and saves the converted Spec even when some queries fail.
       Panels whose queries fail are marked `unverified` in the stored report with the reason; later saves of the dashboard run every query as usual.
-      The original JSON is stored for a later re-import and is never returned.
       A caller has at most 1 import in flight and the instance at most 4; more answers 429 `too_many_imports`.
       A retried agent request that already made its dashboard without an import answers 200 with that dashboard and no `import`.
       The folder is `folder` from the body, else the Grafana export's `meta.folderTitle`, else the caller's default folder (a person's My Dashboards, a key's General); General and My Dashboards both mean the default.

@@ -12,7 +12,7 @@ import (
 )
 
 const countGrafanaConnections = `-- name: CountGrafanaConnections :one
-SELECT count(*) FROM grafana_connections
+SELECT count(*) FROM datasources WHERE kind = 'import'
 `
 
 func (q *Queries) CountGrafanaConnections(ctx context.Context) (int64, error) {
@@ -23,7 +23,7 @@ func (q *Queries) CountGrafanaConnections(ctx context.Context) (int64, error) {
 }
 
 const deleteGrafanaConnection = `-- name: DeleteGrafanaConnection :execrows
-DELETE FROM grafana_connections WHERE id = $1
+DELETE FROM datasources WHERE id = $1 AND kind = 'import'
 `
 
 func (q *Queries) DeleteGrafanaConnection(ctx context.Context, id pgtype.UUID) (int64, error) {
@@ -35,57 +35,71 @@ func (q *Queries) DeleteGrafanaConnection(ctx context.Context, id pgtype.UUID) (
 }
 
 const getGrafanaConnection = `-- name: GetGrafanaConnection :one
-SELECT id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id FROM grafana_connections WHERE id = $1
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE id = $1 AND kind = 'import'
 `
 
-func (q *Queries) GetGrafanaConnection(ctx context.Context, id pgtype.UUID) (GrafanaConnection, error) {
+func (q *Queries) GetGrafanaConnection(ctx context.Context, id pgtype.UUID) (Datasource, error) {
 	row := q.db.QueryRow(ctx, getGrafanaConnection, id)
-	var i GrafanaConnection
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
+		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Url,
-		&i.TokenCiphertext,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.LastTestAt,
-		&i.LastTestOk,
-		&i.LastTestMessage,
-		&i.LastTestFailureKind,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
 
 const getGrafanaConnectionForUpdate = `-- name: GetGrafanaConnectionForUpdate :one
-SELECT id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id FROM grafana_connections WHERE id = $1 FOR UPDATE
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE id = $1 AND kind = 'import' FOR UPDATE
 `
 
-func (q *Queries) GetGrafanaConnectionForUpdate(ctx context.Context, id pgtype.UUID) (GrafanaConnection, error) {
+func (q *Queries) GetGrafanaConnectionForUpdate(ctx context.Context, id pgtype.UUID) (Datasource, error) {
 	row := q.db.QueryRow(ctx, getGrafanaConnectionForUpdate, id)
-	var i GrafanaConnection
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
+		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Url,
-		&i.TokenCiphertext,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.LastTestAt,
-		&i.LastTestOk,
-		&i.LastTestMessage,
-		&i.LastTestFailureKind,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
 
 const insertGrafanaConnection = `-- name: InsertGrafanaConnection :one
-INSERT INTO grafana_connections (id, name, url, token_ciphertext, created_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id
+INSERT INTO datasources (id, uid, kind, type, name, config, secrets, secret_names, audience, created_by)
+VALUES ($1::uuid, 'grafana-' || replace(($1::uuid)::text, '-', ''), 'import', 'grafana', $2, jsonb_build_object('url', $3::text), $4, ARRAY['token'], 'admins', $5)
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type InsertGrafanaConnectionParams struct {
@@ -96,7 +110,7 @@ type InsertGrafanaConnectionParams struct {
 	CreatedBy       pgtype.UUID
 }
 
-func (q *Queries) InsertGrafanaConnection(ctx context.Context, arg InsertGrafanaConnectionParams) (GrafanaConnection, error) {
+func (q *Queries) InsertGrafanaConnection(ctx context.Context, arg InsertGrafanaConnectionParams) (Datasource, error) {
 	row := q.db.QueryRow(ctx, insertGrafanaConnection,
 		arg.ID,
 		arg.Name,
@@ -104,26 +118,33 @@ func (q *Queries) InsertGrafanaConnection(ctx context.Context, arg InsertGrafana
 		arg.TokenCiphertext,
 		arg.CreatedBy,
 	)
-	var i GrafanaConnection
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
+		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Url,
-		&i.TokenCiphertext,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.LastTestAt,
-		&i.LastTestOk,
-		&i.LastTestMessage,
-		&i.LastTestFailureKind,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
 
 const listGrafanaConnections = `-- name: ListGrafanaConnections :many
-SELECT id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id FROM grafana_connections ORDER BY created_at, id LIMIT $2::int OFFSET $1::int
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind FROM datasources WHERE kind = 'import' ORDER BY created_at, id LIMIT $2::int OFFSET $1::int
 `
 
 type ListGrafanaConnectionsParams struct {
@@ -131,28 +152,35 @@ type ListGrafanaConnectionsParams struct {
 	Lim       pgtype.Int4
 }
 
-func (q *Queries) ListGrafanaConnections(ctx context.Context, arg ListGrafanaConnectionsParams) ([]GrafanaConnection, error) {
+func (q *Queries) ListGrafanaConnections(ctx context.Context, arg ListGrafanaConnectionsParams) ([]Datasource, error) {
 	rows, err := q.db.Query(ctx, listGrafanaConnections, arg.RowOffset, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GrafanaConnection
+	var items []Datasource
 	for rows.Next() {
-		var i GrafanaConnection
+		var i Datasource
 		if err := rows.Scan(
 			&i.ID,
+			&i.Uid,
+			&i.Type,
 			&i.Name,
-			&i.Url,
-			&i.TokenCiphertext,
+			&i.Config,
+			&i.Secrets,
+			&i.SecretNames,
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.LastTestAt,
-			&i.LastTestOk,
-			&i.LastTestMessage,
-			&i.LastTestFailureKind,
+			&i.Audience,
 			&i.WorkspaceID,
+			&i.Kind,
+			&i.Description,
+			&i.Provisioned,
+			&i.CheckedAt,
+			&i.CheckOk,
+			&i.CheckMessage,
+			&i.CheckFailureKind,
 		); err != nil {
 			return nil, err
 		}
@@ -165,10 +193,10 @@ func (q *Queries) ListGrafanaConnections(ctx context.Context, arg ListGrafanaCon
 }
 
 const setGrafanaConnectionTest = `-- name: SetGrafanaConnectionTest :one
-UPDATE grafana_connections
-SET last_test_at = now(), last_test_ok = $1, last_test_message = $2, last_test_failure_kind = $3
-WHERE id = $4
-RETURNING id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id
+UPDATE datasources
+SET checked_at = clock_timestamp(), check_ok = $1::boolean, check_message = nullif($2::text, ''), check_failure_kind = $3::text
+WHERE id = $4 AND kind = 'import'
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type SetGrafanaConnectionTestParams struct {
@@ -178,40 +206,47 @@ type SetGrafanaConnectionTestParams struct {
 	ID          pgtype.UUID
 }
 
-func (q *Queries) SetGrafanaConnectionTest(ctx context.Context, arg SetGrafanaConnectionTestParams) (GrafanaConnection, error) {
+func (q *Queries) SetGrafanaConnectionTest(ctx context.Context, arg SetGrafanaConnectionTestParams) (Datasource, error) {
 	row := q.db.QueryRow(ctx, setGrafanaConnectionTest,
 		arg.Ok,
 		arg.Message,
 		arg.FailureKind,
 		arg.ID,
 	)
-	var i GrafanaConnection
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
+		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Url,
-		&i.TokenCiphertext,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.LastTestAt,
-		&i.LastTestOk,
-		&i.LastTestMessage,
-		&i.LastTestFailureKind,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }
 
 const updateGrafanaConnection = `-- name: UpdateGrafanaConnection :one
-UPDATE grafana_connections
-SET name = $1, url = $2, token_ciphertext = $3, updated_at = now(),
-  last_test_at = CASE WHEN $4::boolean THEN NULL ELSE last_test_at END,
-  last_test_ok = CASE WHEN $4::boolean THEN false ELSE last_test_ok END,
-  last_test_message = CASE WHEN $4::boolean THEN '' ELSE last_test_message END,
-  last_test_failure_kind = CASE WHEN $4::boolean THEN NULL ELSE last_test_failure_kind END
-WHERE id = $5
-RETURNING id, name, url, token_ciphertext, created_by, created_at, updated_at, last_test_at, last_test_ok, last_test_message, last_test_failure_kind, workspace_id
+UPDATE datasources
+SET name = $1, config = jsonb_set(config, '{url}', to_jsonb($2::text)), secrets = $3, updated_at = clock_timestamp(),
+  checked_at = CASE WHEN $4::boolean THEN NULL ELSE checked_at END,
+  check_ok = CASE WHEN $4::boolean THEN NULL ELSE check_ok END,
+  check_message = CASE WHEN $4::boolean THEN NULL ELSE check_message END,
+  check_failure_kind = CASE WHEN $4::boolean THEN NULL ELSE check_failure_kind END
+WHERE id = $5 AND kind = 'import'
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id, kind, description, provisioned, checked_at, check_ok, check_message, check_failure_kind
 `
 
 type UpdateGrafanaConnectionParams struct {
@@ -222,7 +257,7 @@ type UpdateGrafanaConnectionParams struct {
 	ID              pgtype.UUID
 }
 
-func (q *Queries) UpdateGrafanaConnection(ctx context.Context, arg UpdateGrafanaConnectionParams) (GrafanaConnection, error) {
+func (q *Queries) UpdateGrafanaConnection(ctx context.Context, arg UpdateGrafanaConnectionParams) (Datasource, error) {
 	row := q.db.QueryRow(ctx, updateGrafanaConnection,
 		arg.Name,
 		arg.Url,
@@ -230,20 +265,27 @@ func (q *Queries) UpdateGrafanaConnection(ctx context.Context, arg UpdateGrafana
 		arg.ResetTest,
 		arg.ID,
 	)
-	var i GrafanaConnection
+	var i Datasource
 	err := row.Scan(
 		&i.ID,
+		&i.Uid,
+		&i.Type,
 		&i.Name,
-		&i.Url,
-		&i.TokenCiphertext,
+		&i.Config,
+		&i.Secrets,
+		&i.SecretNames,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.LastTestAt,
-		&i.LastTestOk,
-		&i.LastTestMessage,
-		&i.LastTestFailureKind,
+		&i.Audience,
 		&i.WorkspaceID,
+		&i.Kind,
+		&i.Description,
+		&i.Provisioned,
+		&i.CheckedAt,
+		&i.CheckOk,
+		&i.CheckMessage,
+		&i.CheckFailureKind,
 	)
 	return i, err
 }

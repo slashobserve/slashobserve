@@ -17,7 +17,7 @@ import (
 
 var sourceTables = []string{"mcp_sources", "mcp_source_tools", "grafana_connections", "grafana_syncs", "grafana_sync_items", "webhooks", "webhook_deliveries"}
 
-func mcpSourceIn(ctx context.Context, t *testing.T, q *dbsqlc.Queries, uid string) dbsqlc.McpSource {
+func mcpSourceIn(ctx context.Context, t *testing.T, q *dbsqlc.Queries, uid string) dbsqlc.Datasource {
 	t.Helper()
 	row, err := q.InsertMCPSource(ctx, dbsqlc.InsertMCPSourceParams{ID: pgUUID(t, uuid.NewString()), Uid: uid, Name: uid, Url: "https://tools.example/mcp", Audience: "admins"})
 	if err != nil {
@@ -27,7 +27,7 @@ func mcpSourceIn(ctx context.Context, t *testing.T, q *dbsqlc.Queries, uid strin
 }
 
 func mcpToolIn(ctx context.Context, d *db.DB, source pgtype.UUID, name string) error {
-	_, err := db.ScopedPool(d).Exec(ctx, `INSERT INTO mcp_source_tools (source_id, name, state, description, input_schema, hash) VALUES ($1, $2, 'offered', 'd', '{}', $3)`, source, name, strings.Repeat("a", 64))
+	_, err := db.ScopedPool(d).Exec(ctx, `INSERT INTO mcp_source_tools (datasource_id, name, state, description, input_schema, hash) VALUES ($1, $2, 'offered', 'd', '{}', $3)`, source, name, strings.Repeat("a", 64))
 	return err
 }
 
@@ -56,7 +56,7 @@ func TestSourcesAndTheirToolsOfTwoWorkspacesStayApart(t *testing.T) {
 	if srcA.ID == srcB.ID {
 		t.Fatal("one source answers to both workspaces")
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM mcp_sources WHERE id = $1`, srcB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM datasources WHERE id = $1`, srcB.ID); got != w.bID {
 		t.Errorf("a source created in workspace B landed in %s", got)
 	}
 	if _, err := q.InsertMCPSource(w.b, dbsqlc.InsertMCPSourceParams{ID: pgUUID(t, uuid.NewString()), Uid: "code", Name: "again", Url: "https://tools.example/mcp", Audience: "admins"}); err == nil {
@@ -72,7 +72,7 @@ func TestSourcesAndTheirToolsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err := mcpToolIn(w.b, raw.DB, srcB.ID, "echo"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM mcp_source_tools WHERE source_id = $1`, srcB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM mcp_source_tools WHERE datasource_id = $1`, srcB.ID); got != w.bID {
 		t.Errorf("a tool of workspace B's source landed in %s", got)
 	}
 	if err := mcpToolIn(w.a, raw.DB, srcB.ID, "other"); sqlState(err) != foreignKeyViolation {
@@ -87,7 +87,7 @@ func TestSourcesAndTheirToolsOfTwoWorkspacesStayApart(t *testing.T) {
 	if n, err := q.DeleteMCPSource(w.b, "code"); err != nil || n != 1 {
 		t.Fatalf("workspace B deleted %d sources, %v", n, err)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM mcp_source_tools WHERE source_id = $1`, srcB.ID); n != 0 {
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM mcp_source_tools WHERE datasource_id = $1`, srcB.ID); n != 0 {
 		t.Errorf("deleting a source left %d tools", n)
 	}
 }
@@ -97,7 +97,7 @@ func TestGrafanaConnectionsAndTheirSyncsOfTwoWorkspacesStayApart(t *testing.T) {
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
-	connect := func(ctx context.Context) dbsqlc.GrafanaConnection {
+	connect := func(ctx context.Context) dbsqlc.Datasource {
 		row, err := q.InsertGrafanaConnection(ctx, dbsqlc.InsertGrafanaConnectionParams{ID: pgUUID(t, uuid.NewString()), Name: "Grafana", Url: "https://grafana.example.com", TokenCiphertext: []byte("sealed"), CreatedBy: w.user})
 		if err != nil {
 			t.Fatalf("insert connection: %v", err)
@@ -139,7 +139,7 @@ func TestGrafanaConnectionsAndTheirSyncsOfTwoWorkspacesStayApart(t *testing.T) {
 	if got := rawScalar[string](t, raw, `SELECT done::text || ' ' || jsonb_array_length(items)::text FROM grafana_syncs WHERE id = $1`, syncB.ID); got != "1 1" {
 		t.Errorf("workspace B's sync holds done and items %q, want only its own item", got)
 	}
-	raw.Exec(t, `DELETE FROM grafana_connections WHERE id = $1`, connB.ID)
+	raw.Exec(t, `DELETE FROM datasources WHERE id = $1`, connB.ID)
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM grafana_syncs WHERE workspace_id = $1`, w.bID); n != 0 {
 		t.Errorf("deleting a connection left %d syncs", n)
 	}
@@ -268,8 +268,9 @@ func TestTakingTheSourcesMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
-	mcpSourceIn(w.a, t, q, "code")
-	mcpSourceIn(w.b, t, q, "code")
+	for _, workspaceID := range []string{w.aID, w.bID} {
+		raw.Exec(t, `INSERT INTO mcp_sources (workspace_id, uid, name, url, audience) VALUES ($1, 'code', 'Code', 'https://tools.example/mcp', 'admins')`, workspaceID)
+	}
 	webhookIn(w.a, t, q, w.user, "Ops")
 	webhookIn(w.b, t, q, w.user, "Ops")
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 21); err != nil {
