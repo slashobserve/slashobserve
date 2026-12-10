@@ -484,6 +484,14 @@ func New(d Deps) *Registry {
 		r.tools = append(r.tools, e.tool)
 	}
 	slices.SortFunc(r.tools, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
+	for _, row := range renamedTools {
+		if _, current := r.entries[row.current]; !current {
+			panic("tools: " + row.old + " is renamed to the unknown " + row.current)
+		}
+		if _, taken := r.entries[row.old]; taken {
+			panic("tools: " + row.old + " is renamed but still registered")
+		}
+	}
 	return r
 }
 
@@ -528,6 +536,7 @@ func (r *Registry) CallClaim(ctx context.Context, name string, input json.RawMes
 }
 
 func (r *Registry) call(ctx context.Context, name string, input json.RawMessage, claimOnly bool) (Result, error) {
+	name = currentName(name)
 	e, ok := r.entries[name]
 	if !ok || (claimOnly && !e.tool.Claim) {
 		res := toolError(codeUnknownTool, fmt.Sprintf("unknown tool %q", clip(name, maxStepNameBytes)))

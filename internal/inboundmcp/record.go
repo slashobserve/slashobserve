@@ -19,11 +19,11 @@ const (
 	targetKind = "mcp_source"
 )
 
-func targetOf(row dbsqlc.McpSource) audit.Target {
-	return audit.Target{Kind: targetKind, ID: row.Uid, Name: row.Name}
+func targetOf(row sourceRow) audit.Target {
+	return audit.Target{Kind: targetKind, ID: row.UID, Name: row.Name}
 }
 
-func hostData(row dbsqlc.McpSource, host string) map[string]any {
+func hostData(row sourceRow, host string) map[string]any {
 	data := map[string]any{"host": host}
 	if row.AllowPrivate {
 		data["private"] = true
@@ -31,21 +31,21 @@ func hostData(row dbsqlc.McpSource, host string) map[string]any {
 	return data
 }
 
-func identity(row dbsqlc.McpSource, host string) map[string]any {
+func identity(row sourceRow, host string) map[string]any {
 	data := hostData(row, host)
 	data["name"], data["audience"] = row.Name, row.Audience
 	return data
 }
 
-func recordCreated(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.McpSource, host string) error {
+func recordCreated(ctx context.Context, q *dbsqlc.Queries, row sourceRow, host string) error {
 	return audit.Record(ctx, q, audit.Event{Action: actionCreate, Target: targetOf(row), Data: identity(row, host)})
 }
 
-func recordDeleted(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.McpSource) error {
-	return audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: identity(row, hostOfURL(row.Url))})
+func recordDeleted(ctx context.Context, q *dbsqlc.Queries, row sourceRow) error {
+	return audit.Record(ctx, q, audit.Event{Action: actionDelete, Target: targetOf(row), Data: identity(row, hostOfURL(row.URL))})
 }
 
-func recordUpdated(ctx context.Context, q *dbsqlc.Queries, before, after dbsqlc.McpSource, next revision, beforeHost string) error {
+func recordUpdated(ctx context.Context, q *dbsqlc.Queries, before, after sourceRow, next revision, beforeHost string) error {
 	changes := map[string]any{}
 	if c := activity.Changed(before.Name, after.Name); c != nil {
 		changes["name"] = c
@@ -62,7 +62,7 @@ func recordUpdated(ctx context.Context, q *dbsqlc.Queries, before, after dbsqlc.
 	if c := activity.Changed(before.AllowPrivate, after.AllowPrivate); c != nil {
 		changes["private"] = c
 	}
-	urlChanged := before.Url != after.Url
+	urlChanged := before.URL != after.URL
 	if len(changes) == 0 && !urlChanged && !next.credentials {
 		return nil
 	}
@@ -77,8 +77,8 @@ func recordUpdated(ctx context.Context, q *dbsqlc.Queries, before, after dbsqlc.
 	return audit.Record(ctx, q, audit.Event{Action: actionUpdate, Target: targetOf(after), Data: data})
 }
 
-func recordDiscovered(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.McpSource, tally Tally, failure string) error {
-	e := audit.Event{Action: actionDiscover, Target: targetOf(row), Data: hostData(row, hostOfURL(row.Url))}
+func recordDiscovered(ctx context.Context, q *dbsqlc.Queries, row sourceRow, tally Tally, failure string) error {
+	e := audit.Event{Action: actionDiscover, Target: targetOf(row), Data: hostData(row, hostOfURL(row.URL))}
 	if failure != "" {
 		e.Outcome, e.Reason = audit.OutcomeFailed, failure
 	} else {
@@ -87,17 +87,17 @@ func recordDiscovered(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.McpSour
 	return audit.Record(ctx, q, e)
 }
 
-func toolData(row dbsqlc.McpSource, t Tool) map[string]any {
-	data := hostData(row, hostOfURL(row.Url))
+func toolData(row sourceRow, t Tool) map[string]any {
+	data := hostData(row, hostOfURL(row.URL))
 	data["tool"], data["hash"] = t.Name, t.Pinned.Hash
 	return data
 }
 
-func recordTool(ctx context.Context, q *dbsqlc.Queries, action audit.Action, row dbsqlc.McpSource, t Tool) error {
+func recordTool(ctx context.Context, q *dbsqlc.Queries, action audit.Action, row sourceRow, t Tool) error {
 	return audit.Record(ctx, q, audit.Event{Action: action, Target: targetOf(row), Data: toolData(row, t)})
 }
 
-func recordFileApproval(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.McpSource, t Tool) error {
+func recordFileApproval(ctx context.Context, q *dbsqlc.Queries, row sourceRow, t Tool) error {
 	data := toolData(row, t)
 	data["provisioned"] = true
 	return audit.Record(ctx, q, audit.Event{Action: actionApprove, Target: targetOf(row), Data: data})

@@ -48,13 +48,13 @@ var variants = []variant{
 			"{folders_restricted_prop}":      agentFoldersRestrictedProp,
 			"{observations_restricted_prop}": agentObservationsRestrictedProp + ",",
 		}},
-	{name: "left out", tools: []string{nameListChats, nameSaveSearch, nameUpdateSavedSearch, nameListComments, nameListMentionable, nameGetRunBuild, nameCancelRun, nameRetryRun, namePinRun, nameUnpinRun, nameArchiveRun, nameListDashboardHealth, namePublishRCA},
+	{name: "left out", tools: []string{nameListChats, nameSaveSearch, nameUpdateSavedSearch, nameListThreads, nameListMentionable, nameGetRunBuild, nameCancelRun, nameRetryRun, namePinRun, nameUnpinRun, nameArchiveRun, nameListDashboardHealth, namePublishRCA},
 		mcp: map[string]string{
 			"{chat_next_turn}":     ", and send its id as chat_id to start_run to ask the next turn",
 			"{draft_query_writes}": "; draft_query writes one",
 			"{or_draft_query}":     " or draft_query",
-			"{new_comment}":        "create_comment",
-			"{comment_writers}":    "create_comment or reply_to_comment",
+			"{new_comment}":        "open_thread",
+			"{comment_writers}":    "open_thread or reply_to_comment",
 			"{run_starter}":        "start_run, ",
 			"{or_run_health}":      " or run_dashboard_health",
 			"{public_link_maker}":  "; create_public_link makes one when your person asks for it",
@@ -154,7 +154,7 @@ const serverInstructions = "SlashObserve stores each dashboard as an ObserveSpec
 	"A save you may not make directly becomes a proposal for an Editor; list_proposals and get_proposal show it. " +
 	"A save rejects panels whose queries fail or return no data and names them; fix only those and save again. " +
 	"List tools page with next_offset or next_cursor. " +
-	"For feedback, read list_comments, fix the dashboard, then reply_to_comment and resolve_comment with the version you saved. " +
+	"For feedback, read list_threads, fix the dashboard, then reply_to_comment and resolve_thread with the version you saved. " +
 	"list_dashboard_health names the panels that fail; fix them with update_panels."
 
 const draftQueryInstruction = " To search logs, traces or metrics from a question, draft_query writes a checked query or trace filters for one datasource with at most two model calls; run a query with query_instant."
