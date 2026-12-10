@@ -24,12 +24,7 @@ func (k *Keyring) UnreadableDatasourceSecrets(ctx context.Context) ([]Unreadable
 	}
 	var unreadable []Unreadable
 	for _, row := range rows {
-		purpose, known := sealed.DatasourcePurpose(row.Kind)
-		if !known {
-			unreadable = append(unreadable, Unreadable{UID: row.Uid, Kind: row.Kind})
-			continue
-		}
-		if _, err := k.Open(ctx, purpose, row.ID, row.Secrets); err != nil {
+		if _, err := k.Open(ctx, sealed.DatasourcePurpose(row.Kind), row.ID, row.Secrets); err != nil {
 			if errors.Is(err, sealed.ErrKeyLookup) {
 				return nil, err
 			}

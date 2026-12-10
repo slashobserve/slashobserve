@@ -121,3 +121,62 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 		t.Errorf("a rule that was not repaired disappeared:\n%s", got)
 	}
 }
+
+func TestEveryDatasourceAndProvisionedFileMergeRuleNamesWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	ws, src, conn, sync1, sync2, user, dash := workspace.DefaultID, uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	tool := func(name string) string {
+		return `INSERT INTO mcp_source_tools (workspace_id, source_id, name, state, description, input_schema, hash) VALUES ($1, $2, '` + name + `', 'offered', '', '{}', repeat('a', 64))`
+	}
+	execWithoutKeys(t, raw, map[string][]any{
+		`INSERT INTO mcp_sources (workspace_id, id, uid, name, url) VALUES ($1, $2, 'mcp-a', 'Tools', 'https://tools.test/mcp')`:                                {ws, src},
+		`INSERT INTO grafana_connections (workspace_id, id, name, url, token_ciphertext) VALUES ($1, $2, 'Grafana', 'https://grafana.test', '\x01')`:            {ws, conn},
+		`INSERT INTO provisioned_dashboards (workspace_id, path, dashboard_id, content_sha256, folder_title) VALUES ($1, 'a.json', $2, repeat('a', 64), 'Ops')`: {ws, dash},
+		`INSERT INTO applied_dashboards (workspace_id, path, dashboard_id, content_sha256, applied_by_id) VALUES ($1, 'a.json', $2, repeat('a', 64), $3)`:       {ws, dash, user},
+		`INSERT INTO provision_errors (workspace_id, path, message, seen_at) VALUES ($1, 'b.json', 'bad', now())`:                                               {ws},
+		tool("first"):  {ws, src},
+		tool("second"): {ws, src},
+		`INSERT INTO grafana_syncs (workspace_id, id, connection_id, state, finished_at) VALUES ($1, $2, $4, 'finished', now()), ($1, $3, $4, 'finished', now())`: {ws, sync1, sync2, conn},
+		`INSERT INTO grafana_sync_items (workspace_id, sync_id, uid, title, outcome) VALUES ($1, $2, 'x', 'X', 'imported')`:                                       {ws, sync1},
+		`INSERT INTO model_providers (workspace_id, id, uid, kind, label, models) VALUES ($1, gen_random_uuid(), 'prov', 'anthropic', 'Prov', ARRAY['m'])`:        {ws},
+		`INSERT INTO model_provider_lists (workspace_id, provider, failure) VALUES ($1, 'prov', 'down')`:                                                          {ws},
+	})
+
+	execWithoutKeys(t, raw, map[string][]any{
+		`UPDATE mcp_source_tools SET datasource_id = gen_random_uuid() WHERE name = 'second'`: {},
+		`UPDATE grafana_syncs SET datasource_id = gen_random_uuid() WHERE id = $1`:            {sync2},
+	})
+
+	got := schemaProblems(t, raw)
+	for _, want := range []string{
+		"datasources of kind tools and mcp_sources differ in workspace " + ws + ": 0 in the new table, 1 in the old one",
+		"datasources of kind import and grafana_connections differ in workspace " + ws + ": 0 in the new table, 1 in the old one",
+		"provisioned_files and provisioned_dashboards, applied_dashboards and provision_errors differ in workspace " + ws + ": 0 in the new table, 3 in the old one",
+		"mcp_source_tools with a datasource_id and all mcp_source_tools differ in workspace " + ws + ": 1 in the new table, 2 in the old one",
+		"grafana_syncs with a datasource_id and all grafana_syncs differ in workspace " + ws + ": 1 in the new table, 2 in the old one",
+		"workspace " + ws + " holds 2 mcp_source_tools or grafana_syncs that point at a datasource other than their source or connection",
+		"workspace " + ws + " holds 1 grafana_syncs whose items differ in number from their grafana_sync_items rows",
+		"workspace " + ws + " holds 1 model_provider_lists rows that their provider does not show a copy of",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the problems lack %q:\n%s", want, got)
+		}
+	}
+
+	execWithoutKeys(t, raw, map[string][]any{
+		`INSERT INTO datasources (workspace_id, id, uid, kind, type, name, config) VALUES ($1, $2, 'mcp-a', 'tools', 'mcp', 'Tools', '{}')`:                 {ws, src},
+		`INSERT INTO datasources (workspace_id, id, uid, kind, type, name, config) VALUES ($1, $2, 'grafana-a', 'import', 'grafana', 'Grafana', '{}')`:      {ws, conn},
+		`INSERT INTO provisioned_files (workspace_id, path, kind) VALUES ($1, 'a.json', 'provisioned'), ($1, 'a.json', 'applied'), ($1, 'b.json', 'error')`: {ws},
+		`UPDATE mcp_source_tools SET datasource_id = source_id`:                  {},
+		`UPDATE grafana_syncs SET datasource_id = connection_id`:                 {},
+		`UPDATE grafana_syncs SET items = '[{"uid": "x"}]'::jsonb WHERE id = $1`: {sync1},
+		`UPDATE model_providers SET listed_at = now()`:                           {},
+	})
+	got = schemaProblems(t, raw)
+	for _, gone := range []string{"datasources of kind", "provisioned_files and", "mcp_source_tools with", "grafana_syncs with", "point at a datasource", "whose items differ", "model_provider_lists rows"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("the problems still hold %q after the repair:\n%s", gone, got)
+		}
+	}
+}
