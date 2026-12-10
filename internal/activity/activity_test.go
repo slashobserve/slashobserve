@@ -1166,12 +1166,11 @@ func TestReadingMarkingAndFinishingInboxItems(t *testing.T) {
 		}
 	}
 
-	e.d.Exec(t, `ALTER TABLE inbox_item_states RENAME TO gone`)
+	e.d.Exec(t, `ALTER TABLE person_state RENAME TO gone`)
 	internal := `{"error":"internal error","code":"internal"}`
 	wantBody(t, e.do("Ann", http.MethodGet, "/api/v1/inbox", ""), 500, internal)
 	wantBody(t, e.do("Ann", http.MethodPut, fmt.Sprintf("/api/v1/inbox/items/%d", w.owned), `{"done":true}`), 500, internal)
 	wantBody(t, e.do("Ann", http.MethodPut, fmt.Sprintf("/api/v1/inbox/items/%d", w.owned), `{"unread":true}`), 500, internal)
-	e.d.Exec(t, `ALTER TABLE inbox_cursors RENAME TO gone_cursors`)
 	wantBody(t, e.do("Ann", http.MethodPost, "/api/v1/inbox/read", fmt.Sprintf(`{"seq":%d}`, w.owned)), 500, internal)
 	e.d.Exec(t, `ALTER TABLE activity RENAME TO gone_activity`)
 	wantBody(t, e.do("Ann", http.MethodPost, "/api/v1/inbox/read", `{"seq":1}`), 500, internal)

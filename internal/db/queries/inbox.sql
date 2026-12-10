@@ -6,8 +6,8 @@ SELECT sqlc.embed(a),
        coalesce(st.done, false)::boolean AS done
 FROM activity a
 CROSS JOIN LATERAL (SELECT inbox_reason(a, @reader_id::uuid, @editable::uuid[], @repair_prefix::text) AS reason OFFSET 0) n
-LEFT JOIN inbox_cursors ic ON ic.user_id = @reader_id::uuid
-LEFT JOIN inbox_item_states st ON st.user_id = @reader_id::uuid AND st.seq = a.seq
+LEFT JOIN person_state ic ON ic.kind = 'inbox_cursor' AND ic.user_id = @reader_id::uuid
+LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = @reader_id::uuid AND st.seq = a.seq
 WHERE NOT inbox_superseded(a, @reader_id::uuid)
   AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
     OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
@@ -33,8 +33,8 @@ FROM (
   SELECT 1
   FROM activity a
   CROSS JOIN LATERAL (SELECT inbox_reason(a, @reader_id::uuid, @editable::uuid[], @repair_prefix::text) AS reason) n
-  LEFT JOIN inbox_cursors ic ON ic.user_id = @reader_id::uuid
-  LEFT JOIN inbox_item_states st ON st.user_id = @reader_id::uuid AND st.seq = a.seq
+  LEFT JOIN person_state ic ON ic.kind = 'inbox_cursor' AND ic.user_id = @reader_id::uuid
+  LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = @reader_id::uuid AND st.seq = a.seq
   WHERE NOT inbox_superseded(a, @reader_id::uuid)
     AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
       OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
@@ -48,34 +48,6 @@ FROM (
     AND coalesce(st.unread, ic.user_id IS NULL OR (a.xid, a.seq) > (ic.read_xid, ic.read_seq))
   LIMIT 101
 ) unread;
-
--- name: MarkInboxRead :exec
-WITH moved AS (
-  INSERT INTO inbox_cursors (user_id, read_xid, read_seq)
-  VALUES (@user_id::uuid, @read_xid::xid8, @read_seq::bigint)
-  ON CONFLICT (workspace_id, user_id) DO UPDATE
-  SET read_xid = EXCLUDED.read_xid, read_seq = EXCLUDED.read_seq, updated_at = now()
-  WHERE (inbox_cursors.read_xid, inbox_cursors.read_seq) < (EXCLUDED.read_xid, EXCLUDED.read_seq)
-  RETURNING read_xid, read_seq
-)
-DELETE FROM inbox_item_states s
-USING activity a, moved
-WHERE s.user_id = @user_id::uuid AND NOT s.done AND a.seq = s.seq AND (a.xid, a.seq) <= (moved.read_xid, moved.read_seq);
-
--- name: SetInboxItemUnread :exec
-INSERT INTO inbox_item_states (user_id, seq, unread)
-VALUES (@user_id::uuid, @seq::bigint, @unread::boolean)
-ON CONFLICT (user_id, seq) DO UPDATE
-SET unread = EXCLUDED.unread, done = inbox_item_states.done AND NOT EXCLUDED.unread, updated_at = now();
-
--- name: SetInboxItemDone :exec
-INSERT INTO inbox_item_states (user_id, seq, unread, done)
-VALUES (@user_id::uuid, @seq::bigint, false, true)
-ON CONFLICT (user_id, seq) DO UPDATE SET unread = false, done = true, updated_at = now();
-
--- name: ReopenInboxItem :exec
-UPDATE inbox_item_states SET done = false, updated_at = now()
-WHERE user_id = @user_id::uuid AND seq = @seq::bigint;
 
 -- name: InboxObjectTitles :many
 SELECT 'dashboard'::text AS kind, d.id AS id, d.title AS title FROM dashboards d

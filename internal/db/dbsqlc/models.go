@@ -489,7 +489,7 @@ type DashboardView struct {
 	ViewedAt     pgtype.Timestamptz
 	WorkspaceID  pgtype.UUID
 	Day          pgtype.Date
-	Views        pgtype.Int4
+	Views        int32
 	LastViewedAt pgtype.Timestamptz
 }
 

@@ -86,7 +86,6 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 		`INSERT INTO observation_dashboards (workspace_id, observation_id, dashboard_id, created_by_kind, created_by_id) VALUES ($1, $2, $3, 'user', $4)`:                                                            {ws, obs, dash, user},
 		`INSERT INTO datasource_access_requests (id, workspace_id, datasource_id, requester_id, requester_name, activity_seq) VALUES (gen_random_uuid(), $1, gen_random_uuid(), $2, 'Ada', 1)`:                       {ws, user},
 		`INSERT INTO access_requests (id, workspace_id, dashboard_id, requester_kind, requester_id, requester_name, granters, created_at) VALUES (gen_random_uuid(), $1, $2, 'user', $3, 'Ada', '{}', '2020-01-01')`: {ws, dash, user},
-		`INSERT INTO dashboard_views (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`:                                                                                                                      {ws, user, dash},
 	})
 
 	got := schemaProblems(t, raw)
@@ -100,7 +99,6 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 		"datasource access requests in access_requests and datasource_access_requests differ",
 		"workspace " + ws + " holds 1 access requests of a dashboard or observation without their target_kind and target_id",
 		"workspace " + ws + " holds 1 access requests with no decision that are no longer open",
-		"workspace " + ws + " holds 1 dashboard_views rows without day, views or last_viewed_at",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the problems lack %q:\n%s", want, got)
@@ -110,10 +108,9 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 	execWithoutKeys(t, raw, map[string][]any{
 		`INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id) VALUES ($1, $2, 'star', 'dashboard', $3)`:  {ws, user, dash},
 		`UPDATE access_requests SET target_kind = 'dashboard', target_id = dashboard_id, decision = 'expired', decided_at = now()`: {},
-		`UPDATE dashboard_views SET day = current_date, views = 1, last_viewed_at = now()`:                                         {},
 	})
 	got = schemaProblems(t, raw)
-	for _, gone := range []string{"person_state star rows", "without their target_kind", "no longer open", "dashboard_views rows"} {
+	for _, gone := range []string{"person_state star rows", "without their target_kind", "no longer open"} {
 		if strings.Contains(got, gone) {
 			t.Errorf("the problems still hold %q after the repair:\n%s", gone, got)
 		}

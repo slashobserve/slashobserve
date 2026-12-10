@@ -13,10 +13,13 @@ import (
 
 const listDashboardViewers = `-- name: ListDashboardViewers :many
 SELECT u.id, u.name, u.email
-FROM dashboard_viewers v
-JOIN users u ON u.id = v.user_id
-WHERE v.dashboard_id = $1::uuid
-  AND v.seen_at > clock_timestamp() - make_interval(secs => $2::int)
+FROM users u
+WHERE EXISTS (
+  SELECT 1 FROM dashboard_views v
+  WHERE v.dashboard_id = $1::uuid AND v.user_id = u.id
+    AND v.day >= ((clock_timestamp() - make_interval(secs => $2::int)) AT TIME ZONE 'utc')::date
+    AND v.last_viewed_at > clock_timestamp() - make_interval(secs => $2::int)
+)
 ORDER BY lower(coalesce(nullif(u.name, ''), u.email)), u.id
 `
 
@@ -51,19 +54,10 @@ func (q *Queries) ListDashboardViewers(ctx context.Context, arg ListDashboardVie
 	return items, nil
 }
 
-const pruneDashboardViewers = `-- name: PruneDashboardViewers :exec
-DELETE FROM dashboard_viewers WHERE seen_at < clock_timestamp() - interval '1 hour'
-`
-
-func (q *Queries) PruneDashboardViewers(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, pruneDashboardViewers)
-	return err
-}
-
 const recordDashboardViewer = `-- name: RecordDashboardViewer :exec
-INSERT INTO dashboard_viewers (dashboard_id, user_id, seen_at)
-SELECT $1::uuid, u.id, clock_timestamp() FROM users u WHERE u.id = $2::uuid
-ON CONFLICT (dashboard_id, user_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+INSERT INTO dashboard_views (dashboard_id, user_id, day, views, last_viewed_at)
+SELECT $1::uuid, u.id, (clock_timestamp() AT TIME ZONE 'utc')::date, 1, clock_timestamp() FROM users u WHERE u.id = $2::uuid
+ON CONFLICT (dashboard_id, user_id, day) DO UPDATE SET last_viewed_at = EXCLUDED.last_viewed_at
 `
 
 type RecordDashboardViewerParams struct {
