@@ -17,6 +17,7 @@ Packages with their own guide are left out below, and so are those whose name sa
   `egress/allowlist/` holds the outbound domain table and the `SLASHOBSERVE_OUTBOUND_DOMAINS` lock.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
   `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, `datasource.NewDialer` included.
+- `a2a`: the only A2A client, behind its own `Agent`, `Task` and `Event` types; a card is fetched through `egress.Client.FetchAuthorized` and calls go through `CallTripper`, or `PrivateCallTripper` only for an agent that allows private addresses; gRPC interfaces are refused; `a2atest` is the scripted fake agent for tests.
 - `sealed`: the only place a stored secret is sealed or opened, with one HKDF purpose per kind and the owning row's id as additional data; a `Key` is the install key (`SLASHOBSERVE_SECRET_KEY`), a `DataKey` a workspace's.
 - `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`, which counts per workspace under the bare principal key.
 - `drafts` and `modellists`: in-memory queues whose turns and provider model lists the harness answers (`claim_draft`, `claim_model_list`); the server never calls a provider, and with no listening harness a draft answers `agent_unavailable` and a list `listing.ErrUnavailable`.
@@ -45,6 +46,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 - `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
 - `threads` and `search` never import `findings`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `a2aproject/a2a-go` is imported only under `internal/a2a`, which never imports `runs`, `conversations` or `revisions`.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp`, `internal/mcpauth` (the protected-resource metadata) and `tools/codeserver`, and a client only in `internal/inboundmcp`.
 
 ## HTTP and access
