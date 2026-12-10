@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	beforePersonStateBackfill = 61
+	beforePersonStateBackfill = 64
 	personStateBackfill       = 65
 	personStateBackfillFile   = "migrations/00065_backfill_person_state_and_workspace_merges.sql"
 )
