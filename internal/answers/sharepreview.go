@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -69,7 +69,7 @@ type SharePreview struct {
 	Restricted      *ShareRestriction
 }
 
-func SharePreviewJSONOf(f Finding, p SharePreview) SharePreviewJSON {
+func SharePreviewJSONOf(f Answer, p SharePreview) SharePreviewJSON {
 	coverage := CoverageJSONOf(f.Coverage)
 	out := SharePreviewJSON{
 		RunID:     p.RunID,

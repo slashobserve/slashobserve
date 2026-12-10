@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"encoding/json"
@@ -17,7 +17,7 @@ func (w Window) Range() spec.TimeRange {
 	return evidenceTime(w.From, w.To)
 }
 
-func (f Finding) WindowOf(panelID string) Window {
+func (f Answer) WindowOf(panelID string) Window {
 	return windowOf(f.Windows, panelID, f.From, f.To)
 }
 

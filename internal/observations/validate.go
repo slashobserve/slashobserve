@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slashobserve/slashobserve/internal/findings"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/usertext"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -142,7 +142,7 @@ func panelBody(raw json.RawMessage) (PanelBody, error) {
 
 func panelIssues(body PanelBody) []spec.Issue {
 	from, to := validationRange(body)
-	d, err := findings.EvidenceSpecWith(panelWrapperTitle, from, to, []json.RawMessage{body.Panel}, body.Variables)
+	d, err := answers.EvidenceSpecWith(panelWrapperTitle, from, to, []json.RawMessage{body.Panel}, body.Variables)
 	var invalidSpec *spec.ValidationError
 	switch {
 	case errors.As(err, &invalidSpec):

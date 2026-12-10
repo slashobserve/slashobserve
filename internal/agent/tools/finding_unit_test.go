@@ -10,8 +10,8 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/anchor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/threads"
@@ -27,8 +27,8 @@ func TestAFindingsTextAndWindowsAreCheckedBeforeItIsSaved(t *testing.T) {
 		want     string
 	}{
 		{" ", 0, "markdown is required"},
-		{strings.Repeat("word ", findings.MaxWords), 1, fmt.Sprintf("the finding is %d words and the limit is %d; shorten the text by 34 words, keeping every figure the question asks for", findings.MaxWords, findings.MaxWords-34)},
-		{strings.Repeat("x", findings.MaxMarkdownRunes+1), 0, fmt.Sprintf("markdown must be at most %d characters", findings.MaxMarkdownRunes)},
+		{strings.Repeat("word ", answers.MaxWords), 1, fmt.Sprintf("the finding is %d words and the limit is %d; shorten the text by 34 words, keeping every figure the question asks for", answers.MaxWords, answers.MaxWords-34)},
+		{strings.Repeat("x", answers.MaxMarkdownRunes+1), 0, fmt.Sprintf("markdown must be at most %d characters", answers.MaxMarkdownRunes)},
 		{"a <b>bold</b> claim", 0, "markdown must be plain Markdown without HTML"},
 		{"a\x00b", 0, "markdown must not contain control characters other than line breaks and tabs; remove them"},
 		{"ok", 2, "ok\n\n_Reading stopped early: 2 reads were refused after the run reached its limit of model calls, so the counts above may be partial. Ask again about the part that matters to read it fully._"},
@@ -41,7 +41,7 @@ func TestAFindingsTextAndWindowsAreCheckedBeforeItIsSaved(t *testing.T) {
 			t.Errorf("findingMarkdown(%.20q):\n got %q\nwant %q", tc.markdown, got, tc.want)
 		}
 	}
-	if _, res, _ := findingMarkdown(strings.Repeat("w ", findings.MaxWords+1), 0, nil); res.Step != "Finding was 401 words, over the 400 word limit; the agent must shorten it" {
+	if _, res, _ := findingMarkdown(strings.Repeat("w ", answers.MaxWords+1), 0, nil); res.Step != "Finding was 401 words, over the 400 word limit; the agent must shorten it" {
 		t.Errorf("step = %q", res.Step)
 	}
 	if _, _, res, ok := findingWindow(findingInput{From: "now-1h"}, now, now, now); ok || messageOf(res) != "from and to go together" {
@@ -147,13 +147,13 @@ func TestABuiltInFindingKeepsOnlyTheFieldsItMayGive(t *testing.T) {
 	t.Parallel()
 	refused, score := -3, 0.8
 	in := agentFinding{
-		Unverified:   &[]findings.Unverified{{Kind: findings.UnverifiedFigure, Text: " " + strings.Repeat("é", maxUnverifiedRunes+5)}, {Kind: "guess", Text: "x"}, {Kind: findings.UnverifiedFact, Text: " "}},
+		Unverified:   &[]answers.Unverified{{Kind: answers.UnverifiedFigure, Text: " " + strings.Repeat("é", maxUnverifiedRunes+5)}, {Kind: "guess", Text: "x"}, {Kind: answers.UnverifiedFact, Text: " "}},
 		ReadsRefused: &refused,
 		Unchecked:    &[]givenUnchecked{{Datasource: "prom", Code: "query_timeout"}, {Datasource: "", Code: "x"}},
 	}
-	causes := []findings.CauseInput{
-		{CauseGiven: findings.CauseGiven{Signals: &findings.GivenSignals{Kinds: []string{"metrics", "vibes"}}, Queries: []string{"up", "up", " "}}},
-		{CauseGiven: findings.CauseGiven{Score: &score, Band: "high"}},
+	causes := []answers.CauseInput{
+		{CauseGiven: answers.CauseGiven{Signals: &answers.GivenSignals{Kinds: []string{"metrics", "vibes"}}, Queries: []string{"up", "up", " "}}},
+		{CauseGiven: answers.CauseGiven{Score: &score, Band: "high"}},
 	}
 	if got := agentFindingOf(in, causes, Run{}); got.given {
 		t.Error("a connected agent gives nothing")
@@ -162,12 +162,12 @@ func TestABuiltInFindingKeepsOnlyTheFieldsItMayGive(t *testing.T) {
 	if len(got.unverified) != 1 || len([]rune(got.unverified[0].Text)) != maxUnverifiedRunes || *got.readsRefused != 0 || len(*got.unchecked) != 1 || len(got.causes) != 2 {
 		t.Errorf("fields = %+v", got)
 	}
-	s := &findings.Structured{Causes: make([]findings.Cause, 3)}
+	s := &answers.Structured{Causes: make([]answers.Cause, 3)}
 	signals, given, scored := got.scoring(s)
 	if !scored || len(signals) != 3 || fmt.Sprint(signals[0].Kinds) != "[metrics]" || given[1].Band != "high" || given[2].Score != nil || fmt.Sprint(s.Causes[0].Evidence.Queries) != "[up]" {
 		t.Errorf("scoring = %+v %+v %v", signals, given, s.Causes[0].Evidence.Queries)
 	}
-	short := &findings.Structured{Causes: make([]findings.Cause, 1)}
+	short := &answers.Structured{Causes: make([]answers.Cause, 1)}
 	if _, given, _ := got.scoring(short); len(given) != 1 || given[0].Score != nil {
 		t.Errorf("more causes given than saved: %+v", given)
 	}

@@ -15,11 +15,11 @@ const modulePath = "github.com/slashobserve/slashobserve/"
 
 var forbiddenImports = []struct{ within, never string }{
 	{"internal/revisions", "internal/dashboards"},
-	{"internal/revisions", "internal/findings"},
+	{"internal/revisions", "internal/answers"},
 	{"internal/revisions", "internal/observations"},
 	{"internal/revisions", "internal/threads"},
-	{"internal/threads", "internal/findings"},
-	{"internal/search", "internal/findings"},
+	{"internal/threads", "internal/answers"},
+	{"internal/search", "internal/answers"},
 	{"internal/auth", "internal/mcpauth"},
 	{"internal/public", "internal/queryproxy/proxyhttp"},
 	{"pkg/grafana", "internal"},

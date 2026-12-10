@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"context"
@@ -51,7 +51,7 @@ func existingOf(raw []byte) []ExistingItem {
 	return items
 }
 
-func (s *Service) existingIfViewable(ctx context.Context, by auth.Principal, f Finding) Finding {
+func (s *Service) existingIfViewable(ctx context.Context, by auth.Principal, f Answer) Answer {
 	if len(f.Existing) == 0 || s.existing == nil {
 		f.Existing = nil
 		return f

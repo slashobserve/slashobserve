@@ -1,4 +1,4 @@
-package findings
+package answers
 
 import (
 	"context"
@@ -50,23 +50,23 @@ func encodeParts(in SaveInput) (answerParts, error) {
 	return out, nil
 }
 
-func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude) (Finding, bool, error) {
+func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude) (Answer, bool, error) {
 	cols, err := by.Columns()
 	if err != nil {
-		return Finding{}, false, err
+		return Answer{}, false, err
 	}
 	evidence, err := json.Marshal(in.Evidence)
 	if err != nil {
-		return Finding{}, false, fmt.Errorf("encode evidence: %w", err)
+		return Answer{}, false, fmt.Errorf("encode evidence: %w", err)
 	}
 	cause := rootCauseColumns(in.Structured.RootCause)
 	unverified, causes, err := encodeChecks(in)
 	if err != nil {
-		return Finding{}, false, err
+		return Answer{}, false, err
 	}
 	parts, err := encodeParts(in)
 	if err != nil {
-		return Finding{}, false, err
+		return Answer{}, false, err
 	}
 	var row dbsqlc.Finding
 	insert := func(q *dbsqlc.Queries) error {
@@ -135,9 +135,9 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 		}
 		return existing, true, err
 	case db.IsForeignKeyViolation(err):
-		return Finding{}, false, ErrNotFound
+		return Answer{}, false, ErrNotFound
 	case err != nil:
-		return Finding{}, false, fmt.Errorf("insert finding: %w", err)
+		return Answer{}, false, fmt.Errorf("insert finding: %w", err)
 	}
 	f, err := s.get(ctx, row.ID)
 	return f, false, err
@@ -224,44 +224,44 @@ func (s *store) keepInObservation(ctx context.Context, id pgtype.UUID, conclude 
 	return outcome, nil
 }
 
-func (s *store) get(ctx context.Context, id pgtype.UUID) (Finding, error) {
+func (s *store) get(ctx context.Context, id pgtype.UUID) (Answer, error) {
 	row, err := s.db.Queries().GetFinding(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return Finding{}, ErrNotFound
+		return Answer{}, ErrNotFound
 	case err != nil:
-		return Finding{}, fmt.Errorf("get finding: %w", err)
+		return Answer{}, fmt.Errorf("get finding: %w", err)
 	}
-	f, err := findingOf(row.Finding, row.ObservationFolderID, row.RequestTo, requester(row.RequestedByKind.String, row.RequestedByID))
+	f, err := answerOf(row.Finding, row.ObservationFolderID, row.RequestTo, requester(row.RequestedByKind.String, row.RequestedByID))
 	f.SharedIn, f.Restricted = row.RequestThreadMessageID, row.KeptWithAdmins
 	return withAskOn(f, row.Finding.AskDashboardID, row.AskDashboardTitle), err
 }
 
-func (s *store) forRequest(ctx context.Context, requestID pgtype.UUID) (Finding, bool, error) {
+func (s *store) forRequest(ctx context.Context, requestID pgtype.UUID) (Answer, bool, error) {
 	return s.forRequestIn(ctx, s.db.Queries(), requestID)
 }
 
-func (s *store) forRequestIn(ctx context.Context, q *dbsqlc.Queries, requestID pgtype.UUID) (Finding, bool, error) {
+func (s *store) forRequestIn(ctx context.Context, q *dbsqlc.Queries, requestID pgtype.UUID) (Answer, bool, error) {
 	row, err := q.GetFindingByAgentRequest(ctx, requestID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return Finding{}, false, nil
+		return Answer{}, false, nil
 	case err != nil:
-		return Finding{}, false, fmt.Errorf("get finding of agent request: %w", err)
+		return Answer{}, false, fmt.Errorf("get finding of agent request: %w", err)
 	}
-	f, err := findingOf(row.Finding, row.ObservationFolderID, pgtype.Timestamptz{}, requester(row.RequestedByKind, row.RequestedByID))
+	f, err := answerOf(row.Finding, row.ObservationFolderID, pgtype.Timestamptz{}, requester(row.RequestedByKind, row.RequestedByID))
 	f.SharedIn, f.Restricted = row.RequestThreadMessageID, row.KeptWithAdmins
 	return withAskOn(f, row.Finding.AskDashboardID, row.AskDashboardTitle), err == nil, err
 }
 
-func withAskOn(f Finding, id pgtype.UUID, title pgtype.Text) Finding {
+func withAskOn(f Answer, id pgtype.UUID, title pgtype.Text) Answer {
 	if id.Valid && title.Valid {
 		f.AskOnID, f.AskOnTitle = id.String(), title.String
 	}
 	return f
 }
 
-func (s *store) listByDashboard(ctx context.Context, dashboardID pgtype.UUID, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Finding, error) {
+func (s *store) listByDashboard(ctx context.Context, dashboardID pgtype.UUID, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Answer, error) {
 	params := dbsqlc.ListFindingsByDashboardParams{DashboardID: dashboardID, Folders: visible, RowLimit: httpapi.Int32(rows)}
 	if after != nil {
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
@@ -271,12 +271,12 @@ func (s *store) listByDashboard(ctx context.Context, dashboardID pgtype.UUID, vi
 	if err != nil {
 		return nil, fmt.Errorf("list findings of dashboard: %w", err)
 	}
-	return findingsOf(found, func(r dbsqlc.ListFindingsByDashboardRow) (dbsqlc.Finding, pgtype.UUID, bool) {
+	return answersOf(found, func(r dbsqlc.ListFindingsByDashboardRow) (dbsqlc.Finding, pgtype.UUID, bool) {
 		return r.Finding, r.ObservationFolderID, r.KeptWithAdmins
 	})
 }
 
-func (s *store) listInFolder(ctx context.Context, folderID pgtype.UUID, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Finding, error) {
+func (s *store) listInFolder(ctx context.Context, folderID pgtype.UUID, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Answer, error) {
 	params := dbsqlc.ListFindingsInFolderParams{FolderID: folderID, Folders: visible, RowLimit: httpapi.Int32(rows)}
 	if after != nil {
 		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
@@ -286,12 +286,12 @@ func (s *store) listInFolder(ctx context.Context, folderID pgtype.UUID, visible 
 	if err != nil {
 		return nil, fmt.Errorf("list findings of folder: %w", err)
 	}
-	return findingsOf(found, func(r dbsqlc.ListFindingsInFolderRow) (dbsqlc.Finding, pgtype.UUID, bool) {
+	return answersOf(found, func(r dbsqlc.ListFindingsInFolderRow) (dbsqlc.Finding, pgtype.UUID, bool) {
 		return r.Finding, r.ObservationFolderID, r.KeptWithAdmins
 	})
 }
 
-func (s *store) listBy(ctx context.Context, by auth.Principal, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Finding, error) {
+func (s *store) listBy(ctx context.Context, by auth.Principal, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Answer, error) {
 	creator, err := db.ParseUUID(by.ID)
 	if err != nil {
 		return nil, fmt.Errorf("creator id: %w", err)
@@ -305,7 +305,7 @@ func (s *store) listBy(ctx context.Context, by auth.Principal, visible []pgtype.
 	if err != nil {
 		return nil, fmt.Errorf("list findings of creator: %w", err)
 	}
-	return findingsOf(found, func(r dbsqlc.ListFindingsByRow) (dbsqlc.Finding, pgtype.UUID, bool) {
+	return answersOf(found, func(r dbsqlc.ListFindingsByRow) (dbsqlc.Finding, pgtype.UUID, bool) {
 		return r.Finding, r.ObservationFolderID, r.KeptWithAdmins
 	})
 }
@@ -325,11 +325,11 @@ func activityOwner(dashboardID, observationID pgtype.UUID) activity.Owner {
 	return activity.OnObservation(observationID)
 }
 
-func findingsOf[R any](rows []R, split func(R) (dbsqlc.Finding, pgtype.UUID, bool)) ([]Finding, error) {
-	out := make([]Finding, len(rows))
+func answersOf[R any](rows []R, split func(R) (dbsqlc.Finding, pgtype.UUID, bool)) ([]Answer, error) {
+	out := make([]Answer, len(rows))
 	for i, r := range rows {
 		row, folder, restricted := split(r)
-		f, err := findingOf(row, folder, pgtype.Timestamptz{}, Author{})
+		f, err := answerOf(row, folder, pgtype.Timestamptz{}, Author{})
 		if err != nil {
 			return nil, err
 		}
@@ -346,8 +346,8 @@ func requester(kind string, id pgtype.UUID) Author {
 	return Author{Kind: kind, ID: id.String()}
 }
 
-func findingOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Finding, error) {
-	f := Finding{
+func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Answer, error) {
+	f := Answer{
 		ID:          r.ID.String(),
 		Title:       r.Title,
 		Markdown:    r.Markdown,
@@ -372,7 +372,7 @@ func findingOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype
 		}),
 	}
 	if err := json.Unmarshal(r.Evidence, &f.Evidence); err != nil {
-		return Finding{}, fmt.Errorf("decode evidence of finding %s: %w", f.ID, err)
+		return Answer{}, fmt.Errorf("decode evidence of finding %s: %w", f.ID, err)
 	}
 	if r.ObservationID.Valid {
 		f.ObservationID = r.ObservationID.String()
