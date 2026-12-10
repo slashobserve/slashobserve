@@ -3,7 +3,7 @@ package db_test
 import "testing"
 
 const (
-	sharedRunRepliesFile = "00072_copy_shared_run_replies_as_messages.sql"
+	sharedRunRepliesFile = "00071_copy_shared_run_replies_as_messages.sql"
 	sharedChatRun        = "d3000000-0000-4000-8000-000000000001"
 	sharedRunReply       = "7f000000-0000-4000-8000-000000000002"
 	sharedRunCases       = `
