@@ -8,6 +8,8 @@ SELECT r.id, (SELECT coalesce(max(x.seq), 0) + 1 FROM run_outputs x WHERE x.run_
 FROM runs r
 WHERE r.id = @agent_request_id::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch::integer
   AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
+  AND (sqlc.narg('dashboard_id')::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = sqlc.narg('dashboard_id')::uuid))
+  AND (sqlc.narg('folder_id')::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = sqlc.narg('folder_id')::uuid))
 ON CONFLICT DO NOTHING
 RETURNING (body ->> 'saves')::integer AS saves, (body ->> 'folder_id')::uuid AS folder_id, updated_at;
 
@@ -48,7 +50,7 @@ WHERE b.run_id = @agent_request_id::uuid AND b.kind = 'draft' AND b.body ? 'spec
 SELECT b.run_id AS agent_request_id, b.ref_id AS dashboard_id, b.ref_version AS base_version, (b.body -> 'spec')::jsonb AS spec, (b.body -> 'unverified')::jsonb AS unverified,
   coalesce((b.body ->> 'planned_panels')::integer, 0)::integer AS planned_panels, coalesce(b.body ->> 'summary', '')::text AS summary,
   coalesce((b.body ->> 'saves')::integer, 1)::integer AS saves, coalesce((b.body ->> 'panels')::integer, 0)::integer AS panels,
-  (b.body ->> 'folder_id')::uuid AS folder_id, b.created_at, b.updated_at
+  (SELECT f.id FROM folders f WHERE f.id = (b.body ->> 'folder_id')::uuid) AS folder_id, b.created_at, b.updated_at
 FROM run_outputs b
 WHERE b.run_id = @agent_request_id AND b.kind = 'draft' AND b.body ? 'spec';
 
@@ -99,6 +101,9 @@ USING runs r
 WHERE b.run_id = @agent_request_id::uuid AND b.kind = 'draft' AND b.body ? 'spec'
   AND (b.body ->> 'saves')::integer = @expected_saves::integer AND b.ref_version IS NOT DISTINCT FROM sqlc.narg('expected_base_version')::integer
   AND r.id = b.run_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch::integer;
+
+-- name: DeleteDashboardDrafts :exec
+DELETE FROM run_outputs WHERE kind = 'draft' AND ref_kind = 'dashboard' AND ref_id = @id;
 
 -- name: DeleteExpiredAgentRequestBuilds :execrows
 DELETE FROM run_outputs b

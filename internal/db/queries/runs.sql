@@ -703,7 +703,7 @@ SELECT
   ), false)::boolean AS dashboard_admins_only,
   COALESCE((
     SELECT f.admins_only FROM folders f
-    WHERE f.id = COALESCE((b.body ->> 'folder_id')::uuid, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))
+    WHERE f.id = COALESCE((SELECT x.id FROM folders x WHERE x.id = (b.body ->> 'folder_id')::uuid), (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))
   ), false)::boolean AS build_admins_only,
   (
     SELECT COALESCE(d.folder_id, o.folder_id)
@@ -717,7 +717,7 @@ SELECT
   )::uuid AS thread_folder_id,
   (SELECT o.folder_id FROM observations o WHERE o.id = r.observation_id)::uuid AS observation_folder_id,
   (SELECT d.folder_id FROM dashboards d WHERE d.id = r.dashboard_id)::uuid AS dashboard_folder_id,
-  COALESCE((b.body ->> 'folder_id')::uuid, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))::uuid AS build_folder_id
+  COALESCE((SELECT x.id FROM folders x WHERE x.id = (b.body ->> 'folder_id')::uuid), (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))::uuid AS build_folder_id
 FROM run_rows r
 LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec'
 WHERE r.id = @id;

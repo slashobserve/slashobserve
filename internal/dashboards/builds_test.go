@@ -324,3 +324,59 @@ func TestARunKeepsOneDraftOutputAndASecondOneIsRefused(t *testing.T) {
 		t.Errorf("the draft output holds %q, want the first save", got)
 	}
 }
+
+func TestDeletingADashboardDeletesTheDraftsOfItsRevisionBuilds(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	ctx := e.ctx(ed)
+	id, _ := e.create(ed, e.general, board("Shop", "up", "rate"))
+	request := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: request, DashboardID: id, BaseVersion: 1, Spec: []byte(board("Shop", "up", "rate", "sum"))})
+	if _, found, err := e.svc.Build(ctx, request); err != nil || !found {
+		t.Fatalf("the build before the delete = %v %v", found, err)
+	}
+
+	if err := e.svc.Delete(ctx, ed, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := e.svc.Build(ctx, request); err != nil || found {
+		t.Errorf("the build after the dashboard delete = %v %v, want none", found, err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); n != "0" {
+		t.Errorf("%s draft outputs stayed after the dashboard delete", n)
+	}
+	states, err := e.d.Queries().ListAgentRequestBuildState(ctx, []pgtype.UUID{request})
+	if err != nil || len(states) != 1 || states[0].Held {
+		t.Errorf("the build state after the delete = %+v, %v", states, err)
+	}
+}
+
+func TestANewDashboardsBuildCommitsToTheDefaultFolderWhenItsFolderIsDeleted(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	ctx := e.ctx(ed)
+	temporary := foldertest.Open(t, e.d, "Temporary")
+	request := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: request, FolderID: temporary, Spec: []byte(board("Build", "up"))})
+	e.d.Exec(t, `DELETE FROM folders WHERE id = $1`, temporary)
+
+	got, found, err := e.svc.Build(ctx, request)
+	if err != nil || !found || got.FolderID.Valid {
+		t.Fatalf("the build after its folder was deleted = %+v %v %v, want no folder", got, found, err)
+	}
+	commit, err := e.svc.CommitBuild(ctx, ed, request, 1)
+	if err != nil {
+		t.Fatalf("commit after the folder delete: %v", err)
+	}
+	control := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: control, Spec: []byte(board("Control", "up"))})
+	fallback, err := e.svc.CommitBuild(ctx, ed, control, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commit.Dashboard.Folder.ID != fallback.Dashboard.Folder.ID || commit.Dashboard.Folder.ID == temporary {
+		t.Errorf("the dashboard landed in folder %v, want the default folder %v", commit.Dashboard.Folder.ID, fallback.Dashboard.Folder.ID)
+	}
+}

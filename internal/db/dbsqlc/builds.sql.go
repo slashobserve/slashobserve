@@ -79,6 +79,15 @@ func (q *Queries) DeleteCommittedAgentRequestBuild(ctx context.Context, arg Dele
 	return result.RowsAffected(), nil
 }
 
+const deleteDashboardDrafts = `-- name: DeleteDashboardDrafts :exec
+DELETE FROM run_outputs WHERE kind = 'draft' AND ref_kind = 'dashboard' AND ref_id = $1
+`
+
+func (q *Queries) DeleteDashboardDrafts(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDashboardDrafts, id)
+	return err
+}
+
 const deleteExpiredAgentRequestBuilds = `-- name: DeleteExpiredAgentRequestBuilds :execrows
 DELETE FROM run_outputs b
 USING runs r
@@ -113,7 +122,7 @@ const getAgentRequestBuild = `-- name: GetAgentRequestBuild :one
 SELECT b.run_id AS agent_request_id, b.ref_id AS dashboard_id, b.ref_version AS base_version, (b.body -> 'spec')::jsonb AS spec, (b.body -> 'unverified')::jsonb AS unverified,
   coalesce((b.body ->> 'planned_panels')::integer, 0)::integer AS planned_panels, coalesce(b.body ->> 'summary', '')::text AS summary,
   coalesce((b.body ->> 'saves')::integer, 1)::integer AS saves, coalesce((b.body ->> 'panels')::integer, 0)::integer AS panels,
-  (b.body ->> 'folder_id')::uuid AS folder_id, b.created_at, b.updated_at
+  (SELECT f.id FROM folders f WHERE f.id = (b.body ->> 'folder_id')::uuid) AS folder_id, b.created_at, b.updated_at
 FROM run_outputs b
 WHERE b.run_id = $1 AND b.kind = 'draft' AND b.body ? 'spec'
 `
@@ -215,6 +224,8 @@ SELECT r.id, (SELECT coalesce(max(x.seq), 0) + 1 FROM run_outputs x WHERE x.run_
 FROM runs r
 WHERE r.id = $9::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = $10::integer
   AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
+  AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = $1::uuid))
+  AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = $8::uuid))
 ON CONFLICT DO NOTHING
 RETURNING (body ->> 'saves')::integer AS saves, (body ->> 'folder_id')::uuid AS folder_id, updated_at
 `

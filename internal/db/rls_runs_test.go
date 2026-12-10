@@ -182,18 +182,32 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err := build(w.b, runB.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM agent_request_builds WHERE agent_request_id = $1`, runB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, runB.ID); got != w.bID {
 		t.Errorf("a build made in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM agent_request_builds`); n != 0 {
-		t.Errorf("workspace A sees %d builds of workspace B", n)
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM run_outputs WHERE kind = 'draft'`); n != 0 {
+		t.Errorf("workspace A sees %d build drafts of workspace B", n)
 	}
-	idleB, err := runOnDashboardIn(w.b, q, boardB.ID, w.user)
-	if err != nil {
-		t.Fatal(err)
+	raw.Exec(t, `DELETE FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, runB.ID)
+	raw.Exec(t, `UPDATE runs SET state = 'running', attempt = 1, lease_until = now() + interval '1 hour' WHERE id = $1`, runA.ID)
+	if err := build(w.a, runB.ID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a build of workspace A on workspace B's run = %v, want no row", err)
 	}
-	if _, err := db.ScopedPool(w.d).Exec(w.a, `INSERT INTO agent_request_builds (agent_request_id, spec, planned_panels, summary, panels) VALUES ($1, '{}', 1, 's', 1)`, idleB.ID); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a build of workspace A on workspace B's run = %v, want a foreign key refusal", err)
+	if err := build(w.b, runB.ID); err != nil {
+		t.Errorf("workspace B builds on its own run again: %v", err)
+	}
+	folderB := pgUUID(t, rawScalar[string](t, raw, `SELECT id::text FROM folders WHERE workspace_id = $1 LIMIT 1`, w.bID))
+	for name, params := range map[string]dbsqlc.InsertAgentRequestBuildParams{
+		"dashboard": {AgentRequestID: runA.ID, DashboardID: boardB.ID, BaseVersion: pgtype.Int4{Int32: 1, Valid: true}},
+		"folder":    {AgentRequestID: runA.ID, FolderID: folderB},
+	} {
+		params.Spec, params.PlannedPanels, params.Summary, params.Panels, params.ClaimEpoch = []byte(`{}`), 1, "s", 1, runA.ClaimEpoch
+		if _, err := q.InsertAgentRequestBuild(w.a, params); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("a build of workspace A naming workspace B's %s = %v, want no row", name, err)
+		}
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, runA.ID); n != 0 {
+		t.Errorf("%d drafts landed from a build that named another workspace", n)
 	}
 
 	if n, err := q.StoreRunSession(w.b, dbsqlc.StoreRunSessionParams{ID: runB.ID, Attempt: 1, ClaimEpoch: runB.ClaimEpoch, State: []byte(`{}`)}); err != nil || n != 1 {
