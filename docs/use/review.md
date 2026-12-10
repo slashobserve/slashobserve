@@ -69,7 +69,7 @@ The entries come in six kinds.
 
 A thread shows the author's name with no verb and, when the comment is about a panel, "on `<panel>`".
 The name is the same label that versions use.
-A comment written through an MCP client reads "Ada", with "Via Claude Code" in the tooltip on the name, and a thread that the agent resolved after a request reads "Resolved by Observer".
+A comment written through an MCP client reads "Ada", with "Via Claude Code" in the tooltip on the name, and a thread that the agent resolved after a request reads "Resolved by Observer, asked by Ada".
 
 - Selecting the panel name scrolls to the panel and highlights it.
 - A comment on a panel that no longer exists reads "on a removed panel".

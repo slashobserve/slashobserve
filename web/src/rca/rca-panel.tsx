@@ -17,6 +17,7 @@ import { publishProblem, type PublishProblem } from "./publish-problem"
 import { linkFormBlock, RcaLinks } from "./rca-links"
 import { RevisionActions } from "./revision-actions"
 import { rcasQuery, usePublishRca, type RcaSummary } from "./queries"
+import { actorText } from "@/lib/author"
 
 type Props = {
   observation: Observation
@@ -218,7 +219,7 @@ function RevisionRow({
       >
         <span className="font-medium">Revision {rca.revision}</span>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
-          {rca.created_by.label}, <RelativeTime iso={rca.created_at} />
+          {actorText(rca.created_by)}, <RelativeTime iso={rca.created_at} />
         </span>
       </button>
     </li>

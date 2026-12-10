@@ -35,7 +35,11 @@ type Props = {
 }
 
 function Author({ meta }: { meta: VersionMeta }) {
-  if (meta.agent_request_id === null) return meta.actor.label
+  if (meta.agent_request_id === null) {
+    return (
+      <BylineName name={meta.actor.label} acting={actingLine(meta.actor)} />
+    )
+  }
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <AgentMark className="size-3.5" />

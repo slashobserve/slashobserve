@@ -13,6 +13,7 @@ import { observationIsMissing } from "@/observations/errors"
 
 import { rcaQuery, rcasQuery } from "./queries"
 import { RcaDocument, type UseSnapshot } from "./rca-document"
+import { actorText } from "@/lib/author"
 
 const useStoredSnapshot: UseSnapshot = (snapshotId) =>
   useQuery({
@@ -87,7 +88,7 @@ export function RcaRevisionPage({
         <RcaDocument
           rca={{
             ...rca,
-            publishedBy: rca.created_by.label,
+            publishedBy: actorText(rca.created_by),
             supersededBy:
               newest !== undefined && newest > rca.revision ? newest : null,
           }}

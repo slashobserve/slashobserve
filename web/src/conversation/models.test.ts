@@ -649,10 +649,23 @@ describe("thread participants and state", () => {
       {
         status: "resolved",
         resolved_by_version: null,
-        resolved_actor: { label: "Ada" },
+        resolved_actor: { label: "Ada", acting_for: null, agent: null },
       },
       { kind: "allowed" },
       { kind: "resolved", text: "Resolved by Ada" },
+    ],
+    [
+      {
+        status: "resolved",
+        resolved_by_version: null,
+        resolved_actor: {
+          label: "Observer",
+          acting_for: { kind: "user", id: "u1", name: "Ada" },
+          agent: { kind: "builtin", name: "Observer", client: null },
+        },
+      },
+      { kind: "allowed" },
+      { kind: "resolved", text: "Resolved by Observer, asked by Ada" },
     ],
     [
       { status: "resolved", resolved_by_version: null, resolved_actor: null },

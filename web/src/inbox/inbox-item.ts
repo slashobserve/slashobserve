@@ -10,6 +10,7 @@ import {
 } from "@/lib/links"
 import { plainTitle } from "@/comments/plain-title"
 import { isRecord } from "@/lib/parse"
+import { actorText } from "@/lib/author"
 
 export type InboxItem = components["schemas"]["InboxItem"]
 export type InboxReason = NonNullable<InboxItem["reason"]>
@@ -115,7 +116,7 @@ function repliedText(item: InboxItem): ItemText {
     }
   }
   return {
-    actor: item.actor.label,
+    actor: actorText(item.actor),
     verb: "replied on",
     object: threadObject(item),
   }
@@ -181,7 +182,7 @@ function repairedText(item: InboxItem): ItemText {
   const panels = countField(item, "panels_repaired")
   if (title !== null && panels !== null) {
     return {
-      actor: item.actor.label,
+      actor: actorText(item.actor),
       verb: `repaired ${panels} ${panels === 1 ? "panel" : "panels"} on`,
       object: title,
     }
@@ -199,7 +200,7 @@ function closedProposalText(item: InboxItem): ItemText {
   const title = textField(item, "title") ?? titleOf(item) ?? "a proposal"
   const version = countField(item, "version")
   return {
-    actor: item.actor.label,
+    actor: actorText(item.actor),
     verb: merged ? "merged your proposal" : "discarded your proposal",
     object:
       merged && version !== null ? `${title} as version ${version}` : title,
@@ -221,7 +222,7 @@ function fallbackWakeText(item: InboxItem): ItemText {
 }
 
 export function itemText(item: InboxItem): ItemText {
-  const actor = item.actor.label
+  const actor = actorText(item.actor)
   if (item.type === "run.succeeded" && item.reason === "repaired") {
     return repairedText(item)
   }

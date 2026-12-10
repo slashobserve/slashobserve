@@ -42,7 +42,7 @@ import {
 } from "@/conversation/thread-participants"
 import { askedAgentName, unansweredRun } from "@/conversation/thread-state"
 import { useComposer } from "@/conversation/use-composer"
-import { actingLine, markOf } from "@/lib/author"
+import { actingLine, actorText, markOf } from "@/lib/author"
 import { liveRegionText } from "@/lib/live-region"
 import { cn } from "@/lib/utils"
 
@@ -230,7 +230,7 @@ export function DiscussionFeed({
     if (others.length === 0) return
     setAnnouncement((previous) => ({
       text: others
-        .map((message) => `New message from ${message.actor.label}`)
+        .map((message) => `New message from ${actorText(message.actor)}`)
         .join(". "),
       count: previous.count + 1,
     }))
@@ -426,7 +426,7 @@ export function DiscussionFeed({
               : [
                   {
                     id: "replying",
-                    label: `Replying to ${replying.actor.label}`,
+                    label: `Replying to ${actorText(replying.actor)}`,
                     removeLabel: "Stop replying",
                     onRemove: () => {
                       setReplyingTo(null)

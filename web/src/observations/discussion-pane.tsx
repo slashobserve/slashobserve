@@ -29,6 +29,7 @@ import {
 } from "./discussion-changes"
 import { AddToPage } from "./add-to-page"
 import type { Block, Observation } from "./queries"
+import { actorText } from "@/lib/author"
 
 const showOptions: { value: DiscussionShow; label: string }[] = [
   { value: "everything", label: "Everything" },
@@ -242,7 +243,7 @@ export function DiscussionPane({
               {reply === null ? null : (
                 <EntryAction
                   icon={null}
-                  aria-label={`Reply to ${message.actor.label}`}
+                  aria-label={`Reply to ${actorText(message.actor)}`}
                   onClick={reply}
                 >
                   Reply

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { actingLine } from "./author"
+import { actingLine, actorText } from "./author"
 
 const priya = { kind: "user" as const, id: "u1", name: "Priya" }
 
@@ -27,5 +27,32 @@ describe("actingLine", () => {
 
   it("says nothing when a person acted themselves", () => {
     expect(actingLine({ acting_for: null, agent: null })).toBeNull()
+  })
+
+  it("keeps who an agent acted for in text that has no tooltip", () => {
+    expect(
+      actorText({
+        label: "Observer",
+        acting_for: priya,
+        agent: { kind: "builtin", name: "Observer", client: null },
+      })
+    ).toBe("Observer, asked by Priya")
+    expect(
+      actorText({
+        label: "Priya",
+        acting_for: priya,
+        agent: { kind: "mcp", name: "Cursor", client: "Cursor" },
+      })
+    ).toBe("Priya, via Cursor")
+    expect(
+      actorText({
+        label: "Pager",
+        acting_for: priya,
+        agent: { kind: "a2a", name: "Pager", client: null },
+      })
+    ).toBe("Pager, A2A agent")
+    expect(actorText({ label: "Priya", acting_for: null, agent: null })).toBe(
+      "Priya"
+    )
   })
 })
