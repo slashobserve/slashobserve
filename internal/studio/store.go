@@ -186,7 +186,10 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify ver
 	var row dbsqlc.Agent
 	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
 		in := c.in
-		var err error
+		before, err := snapshotOf(ctx, q, current)
+		if err != nil {
+			return err
+		}
 		row, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
 			ID: id, Name: in.name, Instructions: pgtype.Text{String: in.instructions, Valid: true}, DatasourceUids: in.datasources, FolderIds: in.folders,
 			Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
@@ -195,7 +198,7 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify ver
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, auditUpdate, row, map[string]any{"changed": c.changed, "from_name": current.Name})
+		return recordVersion(ctx, q, before, snapshot{agent: row, triggers: before.triggers}, c.changed)
 	})
 	if db.ViolatedUnique(err) == nameKey {
 		return dbsqlc.Agent{}, errNameTaken(c.in.name)

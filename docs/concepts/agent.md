@@ -566,10 +566,10 @@ A proposal follows these rules:
 
 ### Tools in a run
 
-The server has 148 tools: MCP clients get 141, every one except `save_finding`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
+The server has 149 tools: MCP clients get 142, every one except `save_finding`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
 A run offers 95 of them in a new-dashboard or revision request, 96 in an investigation and 64 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 149 tools, MCP clients outside a run still get 141 and an investigation offers 97.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 150 tools, MCP clients outside a run still get 142 and an investigation offers 97.
 Those are an Admin's counts: inside a run, each tool needs the same role as in MCP, except `save_finding`, and a run session doesn't list a tool above the requester's role.
 The run offers tools by these rules:
 
@@ -598,7 +598,7 @@ The server refuses anything else with `out_of_scope` and a message that names wh
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run can't create, rename, or move a folder, an observation, a dashboard, or a saved search into a place that others read, and the server refuses it with `restricted_answer`.
 
-The other 48 tools are left out of every run, each for a reason:
+The other 49 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run`, and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
@@ -618,7 +618,7 @@ The other 48 tools are left out of every run, each for a reason:
 - `create_public_link` and `list_public_links`: a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does.
 - `list_models`: a run's model and effort are its requester's choice, and nothing in a run can change them.
 - `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`: saved agents are set up and run by people or by a client acting for them, and an agent in a run that created, changed or ran another agent would escape the limits of this run.
-- `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`: what wakes a saved agent is set by people or by a client acting for them, and an agent in a run that wired another agent to wake itself or its peers would escape the limits of this run.
+- `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, `list_agent_wakes`, and `list_agent_versions`: what wakes a saved agent is set by people or by a client acting for them, and an agent in a run that wired another agent to wake itself or its peers would escape the limits of this run.
 
 [MCP](../use/mcp.md) lists each with its role.
 The built-in agent gets `list_observations` and `get_observation` in every run, so it can read the observations that earlier answers were saved into, as the person who asked and only the observations that person can open.

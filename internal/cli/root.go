@@ -69,6 +69,7 @@ type app struct {
 	savedSearchUpdate savedSearchUpdateOptions
 	savedSearchMove   savedSearchMoveOptions
 	agentList         savedAgentListOptions
+	agentVersions     pageOptions
 	agentSave         savedAgentFlags
 	agentDraft        draftFlags
 	agentUpdate       savedAgentFlags
