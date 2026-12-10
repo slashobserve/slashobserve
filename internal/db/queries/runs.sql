@@ -214,12 +214,6 @@ WITH done AS (
     finished_at = clock_timestamp()
   WHERE r.id = @id AND r.state = ANY(@from_states::text[]) AND r.claim_epoch = @claim_epoch
   RETURNING r.id
-), output AS (
-  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-  SELECT d.id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = d.id), 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
-  FROM done d
-  JOIN LATERAL (SELECT x.dashboard_id, x.version FROM dashboard_versions x WHERE x.run_id = d.id ORDER BY x.version DESC LIMIT 1) v ON true
-  WHERE NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = d.id AND o.kind = 'version' AND o.ref_id = v.dashboard_id AND o.ref_version = v.version)
 )
 SELECT id FROM done;
 

@@ -1,8 +1,16 @@
 -- name: InsertProposal :one
-INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
-VALUES (@dashboard_id, @title, @author_kind, @author_id, @author_name,
-  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid, @awaits)
-RETURNING *;
+WITH made AS (
+  INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
+  VALUES (@dashboard_id, @title, @author_kind, @author_id, @author_name,
+    sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid, @awaits)
+  RETURNING *
+), output AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body)
+  SELECT p.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = p.run_id), 'proposal', 'proposal', p.id, '{}'::jsonb
+  FROM made p
+  JOIN runs r ON r.id = p.run_id
+)
+SELECT * FROM made;
 
 -- name: InsertProposalRevision :exec
 INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary, checked_panels, panels_with_data)

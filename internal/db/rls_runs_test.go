@@ -55,7 +55,7 @@ func pgUUID2() pgtype.UUID {
 	return pgtype.UUID{Bytes: uuid.New(), Valid: true}
 }
 
-func proposalIn(ctx context.Context, q *dbsqlc.Queries, dashboard, by, run pgtype.UUID) (dbsqlc.Proposal, error) {
+func proposalIn(ctx context.Context, q *dbsqlc.Queries, dashboard, by, run pgtype.UUID) (dbsqlc.InsertProposalRow, error) {
 	return q.InsertProposal(ctx, dbsqlc.InsertProposalParams{DashboardID: dashboard, Title: "Change", AuthorKind: "user", AuthorID: by, AuthorName: "Ada", RunID: run, Awaits: "requester"})
 }
 
@@ -135,12 +135,19 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d queued turns of workspace B", n)
 	}
 
-	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, runB.ID)
+	proposer, err := runOnDashboardIn(w.b, q, boardB.ID, w.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, proposer.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM proposals WHERE id = $1`, proposalB.ID); got != w.bID {
 		t.Errorf("a proposal made in workspace B landed in %s", got)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_outputs WHERE run_id = $1 AND kind = 'proposal' AND ref_id = $2`, proposer.ID, proposalB.ID); got != w.bID {
+		t.Errorf("the proposal's run output landed in %s", got)
 	}
 	if _, err := proposalIn(w.a, q, boardB.ID, w.user, pgtype.UUID{}); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a proposal of workspace A on workspace B's dashboard = %v, want a foreign key refusal", err)

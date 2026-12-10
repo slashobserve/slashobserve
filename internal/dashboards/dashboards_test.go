@@ -757,15 +757,22 @@ type proposals struct {
 
 func (p *proposals) propose(ctx context.Context, by auth.Principal, in ProposeInput) (ProposalRef, error) {
 	p.got = append(p.got, in)
-	id := p.e.scalar(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name, run_id, awaits) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4, $5, $6) RETURNING id::text`, in.DashboardID, in.Spec.Title, by.ID, by.Name, in.RequestID, string(cmpAwaits(in.Awaits)))
+	var id string
 	err := p.e.d.InTx(ctx, func(q *dbsqlc.Queries) error {
+		row, err := q.InsertProposal(ctx, dbsqlc.InsertProposalParams{
+			DashboardID: in.DashboardID, Title: in.Spec.Title, AuthorKind: "user", AuthorID: uid(p.e.t, by.ID), AuthorName: by.Name,
+			RunID: in.RequestID, Awaits: string(cmpAwaits(in.Awaits)),
+		})
+		if err != nil {
+			return err
+		}
+		id = row.ID.String()
 		if in.InTx != nil {
 			return in.InTx(q)
 		}
 		return nil
 	})
 	if err != nil {
-		p.e.d.Exec(p.e.t, `DELETE FROM proposals WHERE id = $1`, id)
 		return ProposalRef{}, err
 	}
 	return ProposalRef{ID: id, Revision: 1, Opened: true, Awaits: in.Awaits}, nil
