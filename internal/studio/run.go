@@ -120,8 +120,8 @@ func scopeOf(row dbsqlc.Agent, remaining float64) revisions.AgentScope {
 }
 
 func requestFor(row dbsqlc.Agent, observation pgtype.UUID) revisions.StartRequest {
-	kind, observationID := revisions.KindInvestigate, observation.String()
-	req := revisions.StartRequest{Prompt: &row.Instructions, Kind: &kind, ObservationID: &observationID}
+	kind, observationID, instructions := revisions.KindInvestigate, observation.String(), row.Instructions.String
+	req := revisions.StartRequest{Prompt: &instructions, Kind: &kind, ObservationID: &observationID}
 	if len(row.DatasourceUids) > 0 {
 		req.DatasourceUIDs = &row.DatasourceUids
 	}

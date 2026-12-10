@@ -14,7 +14,7 @@ import (
 func merge(row dbsqlc.Agent, p Patch) Input {
 	in := Input{
 		Name:           row.Name,
-		Instructions:   row.Instructions,
+		Instructions:   row.Instructions.String,
 		DatasourceUIDs: row.DatasourceUids,
 		FolderIDs:      row.FolderIds,
 		Tools:          row.Tools,
@@ -62,7 +62,7 @@ func merge(row dbsqlc.Agent, p Patch) Input {
 
 func storedOf(row dbsqlc.Agent) checked {
 	out := checked{
-		name: row.Name, instructions: row.Instructions, datasources: row.DatasourceUids, folders: row.FolderIds, tools: row.Tools,
+		name: row.Name, instructions: row.Instructions.String, datasources: row.DatasourceUids, folders: row.FolderIds, tools: row.Tools,
 		tellUsers: row.TellUserIds, tellTeams: row.TellTeamIds, costCap: row.CostCapUsd, monthlyCap: row.MonthlyCapUsd,
 	}
 	out.model, out.effort = textPtr(row.Model), textPtr(row.Effort)
@@ -166,7 +166,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			ID:             row.ID.String(),
 			Name:           row.Name,
 			Owner:          Owner{Kind: auth.PrincipalKind(row.OwnerKind), ID: row.OwnerID.String(), Name: ownerNames[row.OwnerKind+"/"+row.OwnerID.String()]},
-			Instructions:   row.Instructions,
+			Instructions:   row.Instructions.String,
 			DatasourceUIDs: row.DatasourceUids,
 			FolderIDs:      uuidStrings(row.FolderIds),
 			Tools:          row.Tools,
