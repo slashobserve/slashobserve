@@ -2281,8 +2281,9 @@ A webhook whose secret the current key cannot read answers 409 `secret_unreadabl
   `--format slack` or `--format teams` sends one line of text for a Slack or Teams address instead of the signed JSON envelope, `generic`, the default.
   It prints the webhook and its signing secret once, and a notice on standard error says the secret is not shown again, so copy it then.
   `-q` hides the notice but not the secret.
-- `update <id>` changes the `--name`, `--url`, `--format` or `--event` list you pass and leaves the rest.
-  `--event` replaces the whole list, and with none of the flags it exits 2.
+  `--assigned-to agent:<id>`, `grant:<id>` or `service_account:<id>` limits the webhook to the `run.*` events of runs that agent took, as [Send one agent's runs](webhooks.md#send-one-agents-runs) describes.
+- `update <id>` changes the `--name`, `--url`, `--format`, `--event` list or `--assigned-to` you pass and leaves the rest.
+  `--event` replaces the whole list, `--assigned-to ""` clears the limit, and with none of the flags it exits 2.
 - `enable <id>` and `disable <id>` turn a webhook on, clearing its failures, or off.
 - `test <id>` sends a `webhook.test` event now and prints its outcome, the receiver's status, the duration and the error code.
   It exits 1 when the event was not delivered.
