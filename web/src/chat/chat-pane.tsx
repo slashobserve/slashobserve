@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useId, useRef } from "react"
 
-import { useActivityStore, useChatPaneLayout } from "@/activity/activity-store"
+import { useChatPaneStacked } from "@/activity/activity-store"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { useDockFocus } from "@/components/dock/dock-focus"
@@ -21,8 +21,7 @@ export function ChatPane({
   onClose?: () => void
   opener?: () => HTMLElement | null
 }) {
-  const { bounds, width, stacked } = useChatPaneLayout()
-  const setChatWidth = useActivityStore((state) => state.setChatWidth)
+  const stacked = useChatPaneStacked()
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const pane = useRef<HTMLElement>(null)
@@ -40,9 +39,7 @@ export function ChatPane({
       panelKey="chat"
       ref={pane}
       labelledBy={headingId}
-      width={width}
-      bounds={bounds}
-      onWidthChange={setChatWidth}
+      size={{ kind: "chat", name: "the chat" }}
       stacked={stacked}
     >
       <DockHeader

@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react"
 
-import { useActivityLayout, useActivityStore } from "@/activity/activity-store"
+import {
+  useActivityStacked,
+  useActivityStore,
+  useDashboardPanelWidth,
+} from "@/activity/activity-store"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -31,14 +35,15 @@ const skeletonPanels = [
 
 export function DashboardPageSkeleton() {
   const open = useActivityStore((state) => state.open)
-  const layout = useActivityLayout(false)
+  const stacked = useActivityStacked(false)
+  const width = useDashboardPanelWidth()
   return (
     <div className="flex min-h-svh bg-chrome" aria-busy="true">
       <div
         aria-hidden="true"
         className="sticky top-0 h-svh w-11 flex-none self-start bg-chrome narrow:hidden"
       />
-      <div className={cn(pageClass(open && layout.stacked), "min-w-0 flex-1")}>
+      <div className={cn(pageClass(open && stacked), "min-w-0 flex-1")}>
         <div className="@container/dash flex min-h-0 min-w-0 flex-[1_1_560px] flex-col">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pr-2.5 pb-2.5 pl-4 narrow:flex-nowrap">
             <Skeleton className="h-[26px] w-64 flex-[0_1_22rem] animate-none motion-safe:animate-pulse" />
@@ -61,10 +66,10 @@ export function DashboardPageSkeleton() {
         {open ? (
           <div
             aria-hidden="true"
-            style={activityWidth(layout.width)}
+            style={activityWidth(width)}
             className={cn(
               "bg-background narrow:fixed narrow:inset-x-0 narrow:bottom-0 narrow:z-40 narrow:h-[85svh] narrow:w-auto narrow:rounded-t-card narrow:border-t narrow:border-l-0",
-              layout.stacked
+              stacked
                 ? "h-[70svh] w-full flex-none border-t"
                 : "max-h-full max-w-full flex-[0_0_var(--activity-w)] border-l"
             )}

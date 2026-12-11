@@ -1,6 +1,6 @@
 ---
 title: Addresses and viewing tools in the web app
-description: The short addresses of Home, the inbox, dashboards, folders, chats, builds, observations, proposals, agents, logs and traces, their title slugs and old forms, the base a workspace adds to them, selecting a panel to act on it and arranging panels, the tools for viewing a dashboard at full size, in Inspect and on a phone, with the dashboards list and a dashboard's More menu, a pointer to TV mode, the sidebar, and the light and dark theme.
+description: The short addresses of Home, the inbox, dashboards, folders, chats, builds, observations, proposals, agents, logs and traces, their title slugs and old forms, the base a workspace adds to them, selecting a panel to act on it and arranging panels, the tools for viewing a dashboard at full size, in Inspect and on a phone, resizing the panels on the right, with the dashboards list and a dashboard's More menu, a pointer to TV mode, the sidebar, and the light and dark theme.
 ---
 
 This page helps anyone who uses the web app find their way around it and view a dashboard.
@@ -486,8 +486,18 @@ Each panel type keeps a minimum height there, so a chart or a table stays readab
 Up to 760 pixels wide, the time range, refresh, annotation filter and the dashboard's actions move behind one **Controls** button, which opens them in a sheet at the bottom of the screen.
 Choosing **Activity**, **Share**, **Add panel** or **Edit Spec JSON** in the sheet closes the sheet first, and closing the pane puts focus back on **Controls**.
 The activity pane starts closed at 900 pixels wide and below, whatever this browser saved on a wider screen, and **Activity** in the controls opens it.
-The activity card and the Inspect pane show below the panels, and opening Inspect scrolls to it.
+Below 930 pixels wide, the activity card and the Inspect pane show below the panels, and opening Inspect scrolls to it.
 The panel editor opens as a sheet at the bottom of the screen, and the panel menu does not show keyboard shortcut letters.
+
+### Resize a right panel
+
+Every panel that opens on the right of a page, such as a dashboard's side panel, the discussion on an observation, the inbox, Inspect, **Connect an agent** or an agent's edit panel, has a handle on its left edge.
+Drag the handle to make the panel wider or narrower, or focus it and press the left arrow to widen it and the right arrow to narrow it, with `Shift` for larger steps.
+`Home` makes the panel as narrow as it goes, `End` as wide as it goes, and `Enter` or a double-click puts it back to its starting width.
+A panel starts 520 pixels wide, and the signals and evidence rails beside a chat start 384 pixels wide.
+It narrows to 360 pixels and widens to 60% of the space beside the sidebar, and on a smaller window it also leaves the page beside it room to show.
+The panel editor, and Inspect on a table or logs panel, start 760 pixels wide and resize between 560 and 1040 pixels.
+This browser remembers each kind of panel's width for you, apart from anyone else who signs in on it, and a remembered width that no longer fits the window is narrowed to fit.
 
 ### Wide and narrow windows
 
