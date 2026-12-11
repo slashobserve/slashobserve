@@ -15,7 +15,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-const workspaceLiteral = `'00000000-0000-0000-0000-000000000001'`
 
 func (w *world) cards() *objects.Registry {
 	return objects.New(w.svc.Objects()...)
