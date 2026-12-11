@@ -37,6 +37,7 @@ const (
 	reasonModelLists  = "only the server's own agent lists a provider's models, over its claim connection"
 	reasonModels      = "a run's model and effort are its requester's choice, and nothing in a run can change them"
 	reasonSavedAgents = "saved agents are set up and run by people or by a client acting for them; an agent in a run never creates, changes or runs another agent, which would escape the limits of this run"
+	reasonAgentList   = "the list of every agent with its owner, last run and spend is for people and the clients acting for them; a run works inside the scope its requester gave it"
 	reasonPublic      = "a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does"
 )
 
@@ -77,6 +78,7 @@ var leftOutOfRuns = map[string]string{
 	nameCreatePublicLink:        reasonPublic,
 	nameListPublicLinks:         reasonPublic,
 	nameListModels:              reasonModels,
+	nameListAgents:              reasonAgentList,
 	nameListSavedAgents:         reasonSavedAgents,
 	nameGetSavedAgent:           reasonSavedAgents,
 	nameCreateSavedAgent:        reasonSavedAgents,

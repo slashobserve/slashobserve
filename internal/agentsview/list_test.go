@@ -1,0 +1,298 @@
+package agentsview
+
+import (
+	"net/http"
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+)
+
+const workspaceID = "00000000-0000-0000-0000-000000000001"
+
+func (f fixture) a2aAgent(owner auth.Principal, name string) string {
+	f.t.Helper()
+	return f.one(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, cost_cap_usd, protocol, card_url, endpoint_url) VALUES ($1, $2, 'user', $3, 1, 'a2a', 'https://agent.example/card', 'https://agent.example/a2a') RETURNING id`, workspaceID, name, owner.ID)
+}
+
+func (f fixture) grantAgent(name, grant string) string {
+	f.t.Helper()
+	return f.one(`INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, grant_id) VALUES ($1, $2, 'user', 1, $3) RETURNING id`, workspaceID, name, grant)
+}
+
+func (f fixture) accountAgent(name, account string) string {
+	f.t.Helper()
+	return f.one(`INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, service_account_id) VALUES ($1, $2, 'service_account', 1, $3) RETURNING id`, workspaceID, name, account)
+}
+
+func (f fixture) savedAgentWatching(owner auth.Principal, name, folder string) string {
+	f.t.Helper()
+	observation := f.one(`INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ($1, $2::uuid, $3, 'user', $4, $5) RETURNING id`, workspaceID, folder, name, owner.ID, owner.Name)
+	return f.one(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, builtin, observation_id) VALUES ($1, $2, 'user', $3, 'watch', 1, true, $4) RETURNING id`, workspaceID, name, owner.ID, observation)
+}
+
+func agentList(t *testing.T, h http.Handler, query string) overviewJSON {
+	t.Helper()
+	var out overviewJSON
+	if code := get(t, h, "/api/v1/agents"+query, &out); code != http.StatusOK {
+		t.Fatalf("GET /agents%s = %d", query, code)
+	}
+	return out
+}
+
+func byName(list overviewJSON) map[string]AgentJSON {
+	out := map[string]AgentJSON{}
+	for _, a := range list.Agents {
+		out[a.Name] = a
+	}
+	return out
+}
+
+func names(list overviewJSON) []string {
+	out := make([]string, 0, len(list.Agents))
+	for _, a := range list.Agents {
+		out = append(out, a.Name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestOneListHoldsAnAgentOfEachKindWithItsKind(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	f.savedAgent(ada, "Nightly")
+	f.grantAgent("Claude", f.grant(ada, "Claude Code", true))
+	f.accountAgent("ci", f.serviceAccount("ci", true))
+	f.a2aAgent(ada, "Remote")
+
+	got := byName(agentList(t, router(f.d, ada, Observe{}), ""))
+	want := map[string]string{"Observer": "builtin", "Nightly": "saved", "Claude": "mcp", "ci": "service_account", "Remote": "a2a"}
+	if len(got) != len(want) {
+		t.Fatalf("agents = %v, want %d", names(overviewJSON{Listing: Listing{Agents: mapValues(got)}}), len(want))
+	}
+	for name, kind := range want {
+		if got[name].Kind != kind {
+			t.Errorf("%s has kind %q, want %q", name, got[name].Kind, kind)
+		}
+	}
+	if o := got["Nightly"].Owner; o == nil || o.Kind != "user" || o.Name != "ada" {
+		t.Errorf("a saved agent's owner = %+v", o)
+	}
+	if o := got["Claude"].Owner; o == nil || o.Name != "ada" {
+		t.Errorf("a connected agent's owner is the person who connected it, got %+v", o)
+	}
+	if got["Observer"].Owner != nil || got["ci"].Owner != nil {
+		t.Errorf("the Observer and a service account have no owner")
+	}
+	if got["Claude"].Presence == nil || *got["Claude"].Presence != "offline" || got["ci"].Presence == nil || got["Nightly"].Presence != nil {
+		t.Errorf("presence belongs to connected agents and service accounts: %+v %+v %+v", got["Claude"].Presence, got["ci"].Presence, got["Nightly"].Presence)
+	}
+}
+
+func mapValues(m map[string]AgentJSON) []AgentJSON {
+	out := make([]AgentJSON, 0, len(m))
+	for _, a := range m {
+		out = append(out, a)
+	}
+	return out
+}
+
+func TestEachKindIsListedOnlyToThoseWhoMaySeeIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	bob := f.user("bob", auth.RoleEditor)
+	root := f.user("root", auth.RoleAdmin)
+	open := foldertest.Open(f.t, f.d, "Checkout")
+	closed := foldertest.AdminsOnly(f.t, f.d, "Private")
+	f.savedAgentWatching(ada, "Ada's agent", open.String())
+	f.savedAgentWatching(ada, "Hidden agent", closed.String())
+	f.grantAgent("Claude", f.grant(ada, "Claude Code", true))
+	f.grantAgent("Expired", f.grant(ada, "Expired", false))
+	f.accountAgent("ci", f.serviceAccount("ci", true))
+	f.accountAgent("idle", f.serviceAccount("idle", false))
+	f.a2aAgent(ada, "Remote")
+
+	cases := []struct {
+		who  auth.Principal
+		want []string
+	}{
+		{ada, []string{"Ada's agent", "Claude", "Hidden agent", "Observer", "Remote", "ci"}},
+		{bob, []string{"Ada's agent", "Observer", "ci"}},
+		{root, []string{"Ada's agent", "Hidden agent", "Observer", "Remote", "ci"}},
+	}
+	for _, c := range cases {
+		if got := names(agentList(t, router(f.d, c.who, Observe{}), "")); !slices.Equal(got, c.want) {
+			t.Errorf("%s sees %v, want %v", c.who.Name, got, c.want)
+		}
+	}
+}
+
+func TestTheListFiltersByKindOwnerAndStateAndPagesByOffset(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	bob := f.user("bob", auth.RoleEditor)
+	f.savedAgent(ada, "Alpha")
+	paused := f.savedAgent(bob, "Bravo")
+	f.savedAgent(bob, "Charlie")
+	f.d.Exec(t, `UPDATE agents SET state = 'paused' WHERE id = $1`, paused)
+	h := router(f.d, ada, Observe{})
+
+	if got := names(agentList(t, h, "?kind=saved")); !slices.Equal(got, []string{"Alpha", "Bravo", "Charlie"}) {
+		t.Errorf("kind=saved = %v", got)
+	}
+	if got := names(agentList(t, h, "?kind=builtin")); !slices.Equal(got, []string{"Observer"}) {
+		t.Errorf("kind=builtin = %v", got)
+	}
+	if got := names(agentList(t, h, "?owner="+bob.ID)); !slices.Equal(got, []string{"Bravo", "Charlie"}) {
+		t.Errorf("owner=bob = %v", got)
+	}
+	if got := names(agentList(t, h, "?state=paused")); !slices.Equal(got, []string{"Bravo"}) {
+		t.Errorf("state=paused = %v", got)
+	}
+	if got := names(agentList(t, h, "?kind=saved&owner="+bob.ID+"&state=active")); !slices.Equal(got, []string{"Charlie"}) {
+		t.Errorf("kind, owner and state together = %v", got)
+	}
+
+	first := agentList(t, h, "?limit=2")
+	if len(first.Agents) != 2 || first.Agents[0].Name != "Observer" || first.TotalCount != 4 || first.NextCursor == nil {
+		t.Fatalf("first page = %+v", first.Page)
+	}
+	second := agentList(t, h, "?limit=2&cursor="+url.QueryEscape(*first.NextCursor))
+	if len(second.Agents) != 2 || second.NextCursor != nil || second.TotalCount != 4 {
+		t.Fatalf("second page = %d agents, %+v", len(second.Agents), second.Page)
+	}
+	if got := append(names(first), names(second)...); len(got) != 4 || got[0] == got[2] {
+		t.Errorf("pages repeat or drop agents: %v", got)
+	}
+}
+
+func TestTheListRefusesAFilterItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	h := router(f.d, f.user("ada", auth.RoleAdmin), Observe{})
+	for _, q := range []string{"?kind=robot", "?state=asleep", "?owner=ada"} {
+		var body map[string]any
+		if code := get(t, h, "/api/v1/agents"+q, &body); code != http.StatusBadRequest || body["code"] != "invalid_request" {
+			t.Errorf("GET /agents%s = %d %v, want 400 invalid_request", q, code, body)
+		}
+	}
+}
+
+func TestAnAgentShowsItsLastRunAndMonthSpendAndNeverPricesAnUnpricedRunAsZero(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	priced := f.savedAgent(ada, "Priced")
+	unpriced := f.savedAgent(ada, "Unpriced")
+	mixed := f.savedAgent(ada, "Mixed")
+	f.savedAgent(ada, "Quiet")
+	canceled := f.savedAgent(ada, "Canceled")
+	run := func(agent, state, cost string, age time.Duration, origin string) string {
+		calls := 0
+		if cost == "" && state != "queued" && state != "running" {
+			calls = 2
+		}
+		return f.run(run{by: ada, state: state, cost: cost, origin: origin, saved: agent, age: age, calls: calls})
+	}
+	run(priced, "succeeded", "0.25", 0, "agent")
+	run(priced, "succeeded", "0.5", 0, "agent")
+	run(priced, "succeeded", "9", 40*24*time.Hour, "agent")
+	run(unpriced, "failed", "", 0, "agent")
+	run(mixed, "succeeded", "1.5", 2*time.Hour, "agent")
+	run(mixed, "succeeded", "", time.Hour, "agent")
+	latest := run(mixed, "running", "", 0, "agent")
+	run(mixed, "queued", "", 0, "system")
+	run(canceled, "canceled", "", 0, "agent")
+
+	got := byName(agentList(t, router(f.d, ada, Observe{}), "?kind=saved"))
+	if c := got["Priced"].MonthCostUSD; c == nil || *c != 0.75 || got["Priced"].MonthUnpricedRuns != 0 {
+		t.Errorf("Priced spends %v with %d unpriced, want 0.75 and 0: last month and the dearer run are not counted twice", c, got["Priced"].MonthUnpricedRuns)
+	}
+	if got["Unpriced"].MonthCostUSD != nil || got["Unpriced"].MonthUnpricedRuns != 1 {
+		t.Errorf("Unpriced = %v %d, want no cost and 1 unpriced run", got["Unpriced"].MonthCostUSD, got["Unpriced"].MonthUnpricedRuns)
+	}
+	if c := got["Mixed"].MonthCostUSD; c == nil || *c != 1.5 || got["Mixed"].MonthUnpricedRuns != 1 {
+		t.Errorf("Mixed = %v %d, want 1.5 and 1 unpriced run", c, got["Mixed"].MonthUnpricedRuns)
+	}
+	if lr := got["Mixed"].LastRun; lr == nil || lr.ID != latest || lr.State != "running" {
+		t.Errorf("Mixed last run = %+v, want the running run and not the system run", lr)
+	}
+	if got["Canceled"].MonthCostUSD != nil || got["Canceled"].MonthUnpricedRuns != 1 {
+		t.Errorf("Canceled = %v %d, want no cost and 1 unpriced run: a canceled run that called a model and has no cost is not free", got["Canceled"].MonthCostUSD, got["Canceled"].MonthUnpricedRuns)
+	}
+	if c := got["Quiet"].MonthCostUSD; c == nil || *c != 0 || got["Quiet"].LastRun != nil {
+		t.Errorf("Quiet = %v %+v, want zero spend for no runs and no last run", c, got["Quiet"].LastRun)
+	}
+}
+
+func TestTheObserversRowCountsOnlyPersonAndMentionRunsAndOnlyTheCallersOwnUnlessAdmin(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	bob := f.user("bob", auth.RoleEditor)
+	root := f.user("root", auth.RoleAdmin)
+	saved := f.savedAgent(bob, "Nightly")
+	f.run(run{by: ada, state: "succeeded", cost: "1"})
+	f.run(run{by: bob, state: "succeeded", cost: "2", origin: "mention"})
+	f.run(run{by: bob, state: "succeeded", cost: "4", origin: "agent", saved: saved})
+
+	cases := []struct {
+		who  auth.Principal
+		want float64
+	}{{ada, 1}, {bob, 2}, {root, 3}}
+	for _, c := range cases {
+		got := byName(agentList(t, router(f.d, c.who, Observe{}), "?kind=builtin"))["Observer"]
+		if got.MonthCostUSD == nil || *got.MonthCostUSD != c.want || got.LastRun == nil {
+			t.Errorf("%s sees the Observer spend %v, want %v", c.who.Name, got.MonthCostUSD, c.want)
+		}
+	}
+}
+
+func TestAServiceAccountsRunsAreShownToAnAdminOnly(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	root := f.user("root", auth.RoleAdmin)
+	account := f.serviceAccount("ci", true)
+	f.accountAgent("ci", account)
+	f.run(run{by: ada, state: "succeeded", cost: "1", assigned: "service_account", agentID: account})
+
+	asAda := byName(agentList(t, router(f.d, ada, Observe{}), ""))["ci"]
+	asRoot := byName(agentList(t, router(f.d, root, Observe{}), ""))["ci"]
+	if asAda.LastRun != nil || asRoot.LastRun == nil {
+		t.Errorf("last run for ada %+v and for root %+v, want only root to see it", asAda.LastRun, asRoot.LastRun)
+	}
+}
+
+func TestAKeyListsAgentsWithoutObserveAgentAndSeesTheSavedAgentsItOwns(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	closed := foldertest.AdminsOnly(f.t, f.d, "Private")
+	account := f.serviceAccount("ci", true)
+	f.accountAgent("ci", account)
+	f.savedAgentWatching(ada, "Ada's agent", closed.String())
+	owned := f.one(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, builtin) VALUES ($1, 'Key-owned', 'service_account', $2, 'watch', 1, true) RETURNING id`, workspaceID, account)
+	editor := auth.Principal{Kind: auth.KindServiceAccount, ID: account, Name: "ci", Role: auth.RoleEditor}
+	admin := auth.Principal{Kind: auth.KindServiceAccount, ID: account, Name: "ci", Role: auth.RoleAdmin}
+
+	var asEditor map[string]any
+	if code := get(t, router(f.d, editor, Observe{}), "/api/v1/agents", &asEditor); code != http.StatusOK || asEditor["observe_agent"] != nil {
+		t.Fatalf("an Editor key: %d %v, want 200 and a null observe_agent", code, asEditor["observe_agent"])
+	}
+	if got := names(agentList(t, router(f.d, editor, Observe{}), "")); !slices.Equal(got, []string{"Key-owned", "Observer", "ci"}) {
+		t.Errorf("an Editor key sees %v, want Observer, the account and the saved agent it owns outside every folder", got)
+	}
+	if got := agentList(t, router(f.d, editor, Observe{}), "?owner="+account); len(got.Agents) != 1 || got.Agents[0].ID != owned {
+		t.Errorf("owner filter for the key = %+v", got.Agents)
+	}
+	if got := names(agentList(t, router(f.d, admin, Observe{}), "")); !slices.Equal(got, []string{"Ada's agent", "Key-owned", "Observer", "ci"}) {
+		t.Errorf("an Admin key sees %v, want every saved agent", got)
+	}
+}
