@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { ArrowUpIcon } from "lucide-react"
 
@@ -148,10 +148,6 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
       { onSuccess: () => setText("") }
     )
   }
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    send()
-  }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (
       event.key !== "Enter" ||
@@ -164,7 +160,13 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
     send()
   }
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-1.5">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        send()
+      }}
+      className="flex flex-col gap-1.5"
+    >
       <div className="flex items-end gap-2 rounded-card border bg-card p-2">
         <Textarea
           aria-label={`Ask about ${agentName}'s runs`}
