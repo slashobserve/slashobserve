@@ -1617,7 +1617,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read one thread's messages.
+         * @description The path takes the thread's id or the id of any of its messages, as a chat's messages name a thread by its first message. Pages through the thread's messages oldest first and returns them with the thread, in the shape of `GET /threads`. A page past the last message returns the thread with no messages. `can_comment` says whether the caller may reply. Reading needs View on the thread's target, and a thread the caller cannot see answers 404, never 403.
+         */
+        get: operations["readThread"];
         put?: never;
         /**
          * Add a message to a thread.
@@ -2984,9 +2988,31 @@ export interface paths {
         put?: never;
         /**
          * Post a message in a chat, at its top level or in one of its threads.
-         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. A saved agent's chat holds only its wakes and runs and answers 422 `chat_not_postable`. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
          */
         post: operations["postChatMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Stream live events for one chat as Server-Sent Events.
+         * @description The caller needs the same access as `GET /chats/{id}`: the chat's owner, or an Admin, who reads only; anyone else, an archived chat and an unknown id answer 404. The stream starts with `retry: 3000` and an `event: ready` whose data is `{"chat_id"}`. After that each frame is `event: <type>` with the event JSON as data, never the message text. `chat.message` is sent when a message is added to the chat, which a turn, a queued question that starts, or a post into a thread does, and carries `type`, `chat_id`, `message_id` and `thread_id` (only for a message in a thread). `thread.digest` is sent when a thread of the chat gets a new message, so its replies, last reply and digest on the chat's message can have changed, and carries `type`, `chat_id` and `thread_id`. A client reads the changed message or thread again with `GET /chats/{id}/messages`; the stream carries no text to show. `event: resync` with data `{"chat_id"}` means events may have been missed. A `: ping` comment arrives every 15 seconds, and the server ends the stream after 30 minutes. Before the server ends the stream it sends one last `event: closed` whose data is `{"reason"}`: `lifetime` after the 30 minutes, `access_lost` when the caller's credential or access to the chat is gone, `check_failed` when the credential or the access could not be checked twice in a row, `slow_subscriber` when the client read too slowly to keep up with the chat's events, and `stopping` when the server stops. A client reconnects at once after `lifetime`, stops after `access_lost`, and reconnects after a delay for every other reason, one it does not know included. Clients refetch the chat's messages on every `ready` and `resync`; events are never replayed, so `Last-Event-ID` is ignored. A caller may hold 20 chat streams and the process 1000.
+         */
+        get: operations["streamChatEvents"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16915,6 +16941,36 @@ export interface operations {
             500: components["responses"]["Internal"];
         };
     };
+    readThread: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The thread's id, or the id of any of its messages. */
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the thread's messages with the thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
     replyToThread: {
         parameters: {
             query?: never;
@@ -20792,6 +20848,51 @@ export interface operations {
             422: components["responses"]["ThreadRefused"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
+        };
+    };
+    streamChatEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An open `text/event-stream`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The caller already holds the maximum number of open chat streams (`too_many_streams` with `reason` `per_caller`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description The process holds the maximum number of open streams (`too_many_streams` with `reason` `server_capacity`) or is shutting down (`shutting_down`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     queueChatTurn: {
