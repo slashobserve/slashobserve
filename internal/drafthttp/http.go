@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -27,6 +28,7 @@ const (
 type Drafter interface {
 	DraftQuery(ctx context.Context, in tools.DraftInput) (tools.Draft, error)
 	DraftAgent(ctx context.Context, in tools.AgentDraftInput) (tools.AgentDraftResult, error)
+	EditAgentDraft(ctx context.Context, runID string, edit tools.AgentDraftEdit) (tools.AgentDraft, error)
 }
 
 type Handler struct {
@@ -41,6 +43,7 @@ func NewHandler(d Drafter, logger *slog.Logger) *Handler {
 func (h *Handler) Register(api auth.Routes) {
 	api.POST("/datasources/:uid/draft-query", auth.RoleViewer, h.draft)
 	api.POST("/saved-agents/draft", auth.RoleEditor, h.draftAgent)
+	api.PATCH("/saved-agents/drafts/:run_id", auth.RoleEditor, h.editAgentDraft)
 }
 
 type draftRequest struct {
@@ -102,6 +105,19 @@ func (h *Handler) draftAgent(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+func (h *Handler) editAgentDraft(c *gin.Context) {
+	var edit tools.AgentDraftEdit
+	if !httpapi.DecodeBody(c, &edit, maxAgentBodyBytes) {
+		return
+	}
+	draft, err := h.drafter.EditAgentDraft(c.Request.Context(), c.Param("run_id"), edit)
+	if err != nil {
+		h.failAgent(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, draft)
+}
+
 func (h *Handler) failAgent(c *gin.Context, err error) {
 	if clientgone.Handle(c, h.logger, "draft agent", err) {
 		return
@@ -116,13 +132,16 @@ func (h *Handler) failAgent(c *gin.Context, err error) {
 	case errors.Is(err, studio.ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", studio.ErrNotFound.Error())
 		return
+	case errors.Is(err, studio.ErrDraftNotFound):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", studio.ErrDraftNotFound.Error())
+		return
 	case errors.As(err, &refusal):
 		lifecycle.AbortRefusal(c, refusal)
 		return
 	case errors.Is(err, folders.ErrForbidden):
 		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.BodyOf(err))
 		return
-	case errors.As(err, &invalid) && invalid.Code == studio.CodeVersionConflict:
+	case errors.As(err, &invalid) && slices.Contains([]string{studio.CodeVersionConflict, studio.CodeDraftChanged}, invalid.Code):
 		httpapi.AbortError(c, http.StatusConflict, invalid.Code, invalid.Message)
 		return
 	case errors.As(err, &invalid):

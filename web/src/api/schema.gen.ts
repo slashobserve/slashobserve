@@ -2444,13 +2444,35 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. The draft is kept on a hidden `draft` run, named by the draft's `run_id`: it is left out of every run list, the Runs tab, the Observer's run counts and the Inbox, it makes no chat message, and it never expires. Its model usage counts toward the daily spend limits and the Observer's month spend, and it is deleted with the saved agent it changes. A draft carries `tell_user_ids`, `tell_team_ids`, `model` and `effort` for the person to set; the model does not pick them, and a revision keeps what `previous` holds. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/drafts/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a drafted agent by hand.
+         * @description Changes the fields sent on the draft stored on this run and answers the whole draft with the next `number`, `changed` naming what moved and `edited_by` naming the caller. A field that is sent replaces the draft's value whole and a field left out keeps it; an empty `model` or `effort` clears it. The edited draft is checked by the same checks as a drafted one, as the caller: the datasources, folders and tools the caller can use, the triggers, the people and teams to tell, the model and both budgets. It makes no model call, so it answers with the built-in agent off too. Only the person who drafted it may edit it; anyone else gets 404. A draft of a change answers 409 `version_conflict` once the agent has moved past the draft's `change.base_version`, and 409 `draft_changed` when someone edited the draft after this edit read it. Apply a draft of a change with `POST /api/v1/saved-agents/{id}/apply-draft` and its `run_id`.
+         */
+        patch: operations["editSavedAgentDraft"];
         trace?: never;
     };
     "/datasources/{uid}/metrics": {
@@ -4152,7 +4174,7 @@ export interface paths {
         put?: never;
         /**
          * Apply a drafted change to a saved agent as one version.
-         * @description Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited, with every field: one left out would clear it, so an incomplete draft answers 400. `change.remove_triggers` must name every existing trigger the draft leaves out. The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event. Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner. When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing. A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again. The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. It makes no model call, so it answers with the built-in agent off too.
+         * @description Send the `run_id` of a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, and the server applies the draft stored on that run, with any edit made to it by `PATCH /saved-agents/drafts/{run_id}`; `base_version` then refuses a draft made from another version of the agent. Or send the draft itself, as it was returned or as edited, with every field: one left out would clear it, so an incomplete draft answers 400. Send one of `draft` and `run_id`, not both; a `run_id` that is not the caller's draft answers 404. `change.remove_triggers` must name every existing trigger the draft leaves out. The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event. Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner. When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing; applying a draft raises the version, so the same draft cannot be applied twice. A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again. The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. It makes no model call, so it answers with the built-in agent off too.
          */
         post: operations["applySavedAgentDraft"];
         delete?: never;
@@ -11832,8 +11854,31 @@ export interface components {
             /** @description With `agent_id`, the agent's version the change starts from. */
             base_version?: number;
         };
+        /** @description Send either `draft` or `run_id`, not both. */
         ApplySavedAgentDraftRequest: {
-            draft: components["schemas"]["SavedAgentDraft"];
+            draft?: components["schemas"]["SavedAgentDraft"];
+            /**
+             * Format: uuid
+             * @description The `run_id` of a draft the caller drafted for this agent; the server applies the draft stored on that run, with any edit made to it.
+             */
+            run_id?: string;
+            /** @description With `run_id`, the agent version the draft was made from; a draft made from another version answers 409 `version_conflict`. */
+            base_version?: number;
+        };
+        /** @description The fields of the draft to change; a field that is sent replaces the draft's value whole, and a field left out keeps it. An empty `model` or `effort` clears it. */
+        EditSavedAgentDraftRequest: {
+            name?: string;
+            instructions?: string;
+            datasource_uids?: string[];
+            folder_ids?: string[];
+            tools?: string[];
+            tell_user_ids?: string[];
+            tell_team_ids?: string[];
+            model?: string;
+            effort?: string;
+            triggers?: components["schemas"]["CreateSavedAgentTriggerRequest"][];
+            cost_cap_usd?: number;
+            monthly_cap_usd?: number;
         };
         SavedAgentChange: {
             /** Format: uuid */
@@ -11841,12 +11886,20 @@ export interface components {
             /** @description The agent's version the change was drafted from; applying it to a later version answers `version_conflict`. */
             base_version: number;
             /** @description What the change moves on the agent. */
-            fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "budget" | "triggers")[];
+            fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "tell" | "model" | "budget" | "triggers")[];
             add_triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
             /** @description Ids of the agent's triggers the change takes away. */
             remove_triggers: string[];
         };
         SavedAgentDraft: {
+            /** @description The hidden run the draft is kept on; send it to `PATCH /saved-agents/drafts/{run_id}` to edit the draft and, for a change, to `POST /saved-agents/{id}/apply-draft` to apply it. */
+            run_id: string;
+            /** @description Who last edited the draft by hand; absent while the draft is the model's. */
+            edited_by?: {
+                kind: string;
+                id: string;
+                name: string;
+            };
             /** @description True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice. */
             build_new: boolean;
             number: number;
@@ -11855,6 +11908,14 @@ export interface components {
             datasource_uids: string[];
             folder_ids: string[];
             tools: string[];
+            /** @description The people the agent's findings are for; a draft of a change starts from the agent's. */
+            tell_user_ids: string[];
+            /** @description The teams the agent's findings are for; a draft of a change starts from the agent's. */
+            tell_team_ids: string[];
+            /** @description The model the agent runs on; null for the workspace default. On a change, null keeps the agent's model and an empty string clears it. */
+            model: string | null;
+            /** @description The effort the agent runs at; null for the default. On a change, null keeps the agent's effort and an empty string clears it. */
+            effort: string | null;
             triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
             cost_cap_usd: number;
             monthly_cap_usd: number;
@@ -11868,7 +11929,7 @@ export interface components {
                 observation_title: string;
             };
             /** @description What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent. */
-            changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "triggers" | "budget")[];
+            changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "tell" | "model" | "triggers" | "budget")[];
             /** @description Picks the caller cannot use, which were dropped, such as `datasource loki`. */
             left_out: string[];
             change?: components["schemas"]["SavedAgentChange"];
@@ -19416,6 +19477,64 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    editSavedAgentDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditSavedAgentDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft after the edit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentDraft"];
+                };
+            };
+            /** @description The body is malformed, names no field to change, or holds an id that is not one (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The agent moved past the draft's version (`version_conflict`), or the draft was edited meanwhile (`draft_changed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description The edited draft fails a check, with the check's code, or the edit leaves a change that moves nothing (`cannot_draft`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
         };
     };
     listDatasourceMetrics: {

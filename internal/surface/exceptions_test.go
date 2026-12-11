@@ -154,6 +154,7 @@ var exceptions = map[string]missing{
 	"PATCH /mcp-sources/{uid}":                                        {mcp: mcpSources},
 	"PATCH /me/grants/{id}":                                           {mcp: notBuilt, cli: notBuilt},
 	"PATCH /prompts/{id}":                                             {mcp: notBuilt, cli: notBuilt},
+	"PATCH /saved-agents/drafts/{run_id}":                             {mcp: notBuilt, cli: notBuilt},
 	"PATCH /service-accounts/{id}":                                    {mcp: notBuilt, cli: keysCannotManageKeys},
 	"PATCH /users/{id}":                                               {mcp: notBuilt, cli: notBuilt},
 	"PATCH /model-providers/{id}":                                     {mcp: providersAdminOnly},

@@ -498,6 +498,8 @@ func savedAgentFailure(ctx context.Context, err error) (Result, error) {
 		return toolError(codeNotFound, "saved agent not found"), nil
 	case errors.Is(err, studio.ErrTriggerNotFound):
 		return toolError(codeNotFound, "trigger not found"), nil
+	case errors.Is(err, studio.ErrDraftNotFound):
+		return toolError(codeNotFound, "draft not found"), nil
 	case errors.Is(err, studio.ErrInvalidCursor):
 		return invalid("cursor or state is not valid"), nil
 	case errors.As(err, &refusal):

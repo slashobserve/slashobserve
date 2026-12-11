@@ -609,7 +609,7 @@ The other 51 tools are left out of every run, each for a reason:
 - `set_chat_scope`: a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read.
 - `restore_dashboard_version`, `make_dashboard`, and `duplicate_dashboard`: only the finished build becomes a version, one per request.
 - `merge_proposal`: merging writes a dashboard version outside the build.
-- `draft_query` and `draft_agent`: they make model calls outside the run's cost.
+- `draft_query` and `draft_agent`: they make model calls outside the run's cost; a drafted agent is kept on a hidden `draft` run, whose usage counts toward the daily spend limits and the Observer's month spend.
 - `share_answer` and `preview_share_answer`: only the requester shares a finished answer, and inside a run the answer is not finished.
 - `apply_suggested_change`: the tool posts in a thread and starts a run.
 - `save_run_answer`: a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer.

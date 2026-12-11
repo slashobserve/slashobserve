@@ -237,6 +237,8 @@ paths:
     $ref: "./paths/draft-query.yaml#/datasources-uid-draft-query"
   /saved-agents/draft:
     $ref: "./paths/draft-query.yaml#/saved-agents-draft"
+  /saved-agents/drafts/{run_id}:
+    $ref: "./paths/draft-query.yaml#/saved-agents-drafts-run-id"
   /datasources/{uid}/metrics:
     $ref: "./paths/names.yaml#/datasources-uid-metrics"
   /datasources/{uid}/schema:
@@ -11931,10 +11933,62 @@ components:
     ApplySavedAgentDraftRequest:
       type: object
       additionalProperties: false
-      required: [draft]
+      description: Send either `draft` or `run_id`, not both.
       properties:
         draft:
           $ref: "#/components/schemas/SavedAgentDraft"
+        run_id:
+          type: string
+          format: uuid
+          description: The `run_id` of a draft the caller drafted for this agent; the server applies the draft stored on that run, with any edit made to it.
+        base_version:
+          type: integer
+          minimum: 1
+          description: With `run_id`, the agent version the draft was made from; a draft made from another version answers 409 `version_conflict`.
+    EditSavedAgentDraftRequest:
+      type: object
+      additionalProperties: false
+      description: The fields of the draft to change; a field that is sent replaces the draft's value whole, and a field left out keeps it. An empty `model` or `effort` clears it.
+      properties:
+        name:
+          type: string
+        instructions:
+          type: string
+        datasource_uids:
+          type: array
+          items:
+            type: string
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tools:
+          type: array
+          items:
+            type: string
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        model:
+          type: string
+        effort:
+          type: string
+        triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        cost_cap_usd:
+          type: number
+        monthly_cap_usd:
+          type: number
     SavedAgentChange:
       type: object
       additionalProperties: false
@@ -11951,7 +12005,7 @@ components:
           type: array
           items:
             type: string
-            enum: [name, instructions, datasources, folders, tools, budget, triggers]
+            enum: [name, instructions, datasources, folders, tools, tell, model, budget, triggers]
           description: What the change moves on the agent.
         add_triggers:
           type: array
@@ -11966,8 +12020,23 @@ components:
     SavedAgentDraft:
       type: object
       additionalProperties: false
-      required: [number, name, instructions, datasource_uids, folder_ids, tools, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
+      required: [run_id, number, name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
       properties:
+        run_id:
+          type: string
+          description: The hidden run the draft is kept on; send it to `PATCH /saved-agents/drafts/{run_id}` to edit the draft and, for a change, to `POST /saved-agents/{id}/apply-draft` to apply it.
+        edited_by:
+          type: object
+          additionalProperties: false
+          required: [kind, id, name]
+          description: Who last edited the draft by hand; absent while the draft is the model's.
+          properties:
+            kind:
+              type: string
+            id:
+              type: string
+            name:
+              type: string
         build_new:
           type: boolean
           description: True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice.
@@ -11991,6 +12060,26 @@ components:
           type: array
           items:
             type: string
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The people the agent's findings are for; a draft of a change starts from the agent's.
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The teams the agent's findings are for; a draft of a change starts from the agent's.
+        model:
+          type: string
+          nullable: true
+          description: The model the agent runs on; null for the workspace default. On a change, null keeps the agent's model and an empty string clears it.
+        effort:
+          type: string
+          nullable: true
+          description: The effort the agent runs at; null for the default. On a change, null keeps the agent's effort and an empty string clears it.
         triggers:
           type: array
           items:
@@ -12022,7 +12111,7 @@ components:
           type: array
           items:
             type: string
-            enum: [name, instructions, datasources, folders, tools, triggers, budget]
+            enum: [name, instructions, datasources, folders, tools, tell, model, triggers, budget]
           description: What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent.
         left_out:
           type: array
