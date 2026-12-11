@@ -135,3 +135,9 @@ LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
 -- name: CountSavedAgentVersions :one
 SELECT count(*)::integer FROM audit_events e
 WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.action = 'saved_agent.update' AND e.outcome = 'success';
+
+-- name: ListA2AAgents :many
+SELECT * FROM agents WHERE protocol = 'a2a' ORDER BY id;
+
+-- name: LockSavedAgentAgainstNewRuns :exec
+SELECT id FROM agents WHERE id = @id AND owner_id IS NOT NULL FOR UPDATE;

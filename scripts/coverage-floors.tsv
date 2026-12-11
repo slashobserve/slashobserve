@@ -5,6 +5,7 @@ internal/a2a	97.8
 internal/a2a/a2atest	95.6
 internal/a2a/inbound	90.5
 internal/a2a/serve	97.5
+internal/a2adispatch	80.0
 internal/accessrequests	83.1
 internal/actions	100
 internal/activity	96.5

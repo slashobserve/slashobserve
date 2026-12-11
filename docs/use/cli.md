@@ -1783,7 +1783,7 @@ The reply is one of these:
 The run's own page has the detail.
 
 A retry or a continuation of the run answers in the same thread and goes to the same agent.
-It fails with `assignee_unavailable` and starts nothing when that connected agent was revoked, has expired or is not yours, or when the service account no longer takes runs.
+It fails with `assignee_unavailable` and starts nothing when that connected agent was revoked, has expired or is not yours, or when the service account no longer takes runs, or for an A2A agent's run when you are not an Admin.
 Someone who cannot comment on the observation of an observation thread, and retries an answer from it that was saved as an observation, gets a private ask of their own about the saved observation.
 Nothing is posted in the thread.
 

@@ -15,7 +15,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock, which is per workspace (`workspace.LockKey`).
 - A run is the built-in agent's when it has no agent, or its agent has no grant, no service account and protocol `mcp`; the built-in claim, the module-off refusal and the daily limits say all three, and the sweep expires an unclaimed run whose agent has a grant, a service account or protocol `a2a` (`TestARunAssignedToAnA2AAgentIsNeverTreatedAsABuiltInRun`).
-  `assigned_kind` in `run_rows` still reads `builtin` for an A2A run until a migration changes it.
+  `run_rows` reads such a run as `assigned_kind` `a2a` with its agent's id, and only the claimant `a2a:<agent id>` claims it, at most `MaxA2AInFlight` (10) running or canceling at once (`TestAnA2AAgentHoldsAtMostTenRunsAtOnce`); an A2A claimant skips the model check, a run started with an `A2A` agent scope gets no model column, and it acts for the requester like an outside agent.
 - `Service.admit` is the one place a claimed run is checked.
 - The daily checks (`spend.go`) run only in `admit`, at a built-in run's first claim (`checksDailySpend`), because a release would skip them at the next claim.
   The daily spend limit is checked first, against `BuiltinSpendSince` from midnight UTC: the cost of finished built-in runs plus each running one's live session cost (`runs.session->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps.
@@ -94,7 +94,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 - An investigation has no build: it continues only when it failed with a code in `moreCallsFailures` (with `extra_calls`, 1 to `MaxExtraCalls`) and resumes only with one in `resumeFailures`; both are a successor with `continues_id` filed into the same observation, and `continuable` and `resumable` (`machine.go`) decide, so `allowed_actions` stays the one source of what is offered.
 - A chat question with no dashboard and no build to continue (`chatQuestion`) resumes when it failed with a code in `questionFailures` after at least one tool call (`made_calls` from `ListAgentRequestBuildState`); the successor is a `continues_id` run in the same chat through `resubmit`, and a refusal or a forbidden requester only retries.
 - The continue note passes `CheckContinueNote` and is stored only in `continue_note`.
-- Retry and Continue copy the thread message, context and assignee, and refuse 409 `assignee_unavailable` when the assignee is gone (`checkAssignee`); never hand the run to the built-in agent instead.
+- Retry and Continue copy the thread message, context and assignee, and refuse 409 `assignee_unavailable` when the assignee is gone (`checkAssignee`) or, for an A2A agent, when `A2ARunnersWith` (studio's `MayRunA2A`, who may Run now) refuses or is not set; never hand the run to the built-in agent instead.
 - A stopped build is saved only by its requester (`POST /observe/{id}/build/save`); a failed request keeps its build for `BuildRetentionDays`, and a lost lease or shutdown release keeps it for the next holder.
 
 ## Ending

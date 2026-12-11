@@ -60,7 +60,7 @@ saved-agents:
       The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged.
       A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`.
       A workspace has at most 20 A2A agents (422 `a2a_agent_limit`).
-      An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+      An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced; the server hands its runs to it over A2A.
     requestBody:
       required: true
       content:
@@ -403,7 +403,7 @@ saved-agents-id-run:
       The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for.
       If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run.
       The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
-      An A2A agent answers 422 `a2a_runs_not_dispatched`, since this server does not hand runs to A2A agents yet.
+      An A2A agent's run checks no model price or budget and asks with the prompt `Run now`; within about 15 seconds the server sends it to the agent with the run's input and a run token, follows the agent's task and ends the run when the task ends.
     responses:
       "202":
         description: The run was queued.
@@ -433,7 +433,7 @@ saved-agents-id-run:
                 - $ref: "../openapi.yaml#/components/schemas/Error"
                 - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
       "422":
-        description: The agent's model has no price (`model_unpriced`), or it is an A2A agent (`a2a_runs_not_dispatched`).
+        description: The agent's model has no price (`model_unpriced`).
         content:
           application/json:
             schema:
@@ -492,5 +492,69 @@ saved-agents-id-versions:
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-apply-draft:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: applySavedAgentDraft
+    x-audit: { action: saved_agent.update, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [merge_agent_draft]
+    summary: Apply a drafted change to a saved agent as one version.
+    description: >-
+      Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited, with every field: one left out would clear it, so an incomplete draft answers 400.
+      `change.remove_triggers` must name every existing trigger the draft leaves out.
+      The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event.
+      Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner.
+      When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing.
+      A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again.
+      The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field.
+      It makes no model call, so it answers with the built-in agent off too.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ApplySavedAgentDraftRequest"
+    responses:
+      "200":
+        description: The agent after the change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        description: The body is malformed, the draft is not a change to this agent, or it changes nothing (`invalid_request`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The agent moved past the draft's version (`version_conflict`), or its state refuses a change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: The change fails a check, with the check's code.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
