@@ -1,6 +1,10 @@
 package digest
 
-import "github.com/slashobserve/slashobserve/internal/objects"
+import (
+	"strings"
+
+	"github.com/slashobserve/slashobserve/internal/objects"
+)
 
 const (
 	Version = 1
@@ -90,4 +94,29 @@ func capped(refs []Ref) []Ref {
 		return nil
 	}
 	return append([]Ref(nil), refs...)
+}
+
+func (d Digest) Line() string {
+	parts := []string{d.Root}
+	if d.Run != nil {
+		run := "run " + d.Run.State
+		if d.Run.ResultKind != "" && d.Run.ResultKind != "none" {
+			run += ", " + d.Run.ResultKind
+		}
+		parts = append(parts, run)
+	}
+	if d.Answer != nil && d.Answer.Title != "" {
+		answer := "answer: " + d.Answer.Title
+		if d.Answer.LeadingCause != "" {
+			answer += ", leading cause: " + d.Answer.LeadingCause
+		}
+		parts = append(parts, answer)
+	}
+	if d.Proposal != nil {
+		parts = append(parts, "proposal: "+d.Proposal.Title)
+	}
+	if d.Resolved {
+		parts = append(parts, "resolved")
+	}
+	return strings.Join(parts, "; ")
 }
