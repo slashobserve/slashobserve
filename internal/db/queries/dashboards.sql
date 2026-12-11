@@ -77,8 +77,8 @@ SELECT sqlc.embed(d),
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
   coalesce(v.spec ->> 'description', '')::text AS description,
-  (SELECT count(*) FROM threads t
-    WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
+  (SELECT count(*) FROM messages root
+    WHERE root.dashboard_id = d.id AND root.thread_id IS NULL AND root.resolved_at IS NULL) AS open_comment_count,
   (SELECT count(*) FROM dashboard_views w
     WHERE w.dashboard_id = d.id AND w.day >= @views_since::date)::integer AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
@@ -116,8 +116,8 @@ SELECT sqlc.embed(d),
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
   coalesce(v.spec ->> 'description', '')::text AS description,
-  (SELECT count(*) FROM threads t
-    WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
+  (SELECT count(*) FROM messages root
+    WHERE root.dashboard_id = d.id AND root.thread_id IS NULL AND root.resolved_at IS NULL) AS open_comment_count,
   vc.n AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
   lower(d.title)::text AS title_sort
@@ -158,8 +158,8 @@ SELECT sqlc.embed(d),
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
   coalesce(v.spec ->> 'description', '')::text AS description,
-  (SELECT count(*) FROM threads t
-    WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
+  (SELECT count(*) FROM messages root
+    WHERE root.dashboard_id = d.id AND root.thread_id IS NULL AND root.resolved_at IS NULL) AS open_comment_count,
   (SELECT count(*) FROM dashboard_views w
     WHERE w.dashboard_id = d.id AND w.day >= @views_since::date)::integer AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
@@ -197,8 +197,8 @@ SELECT sqlc.embed(d),
   v.author_name AS updated_by_name, v.author_email AS updated_by_email,
   v.datasource_uids,
   coalesce(v.spec ->> 'description', '')::text AS description,
-  (SELECT count(*) FROM threads t
-    WHERE t.dashboard_id = d.id AND t.status = 'open') AS open_comment_count,
+  (SELECT count(*) FROM messages root
+    WHERE root.dashboard_id = d.id AND root.thread_id IS NULL AND root.resolved_at IS NULL) AS open_comment_count,
   (SELECT count(*) FROM dashboard_views w
     WHERE w.dashboard_id = d.id AND w.day >= @views_since::date)::integer AS view_count,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal, lower(f.title)::text AS folder_sort_title,
