@@ -121,7 +121,7 @@ describe("event text", () => {
     ["finding.apply", "run", "/findings/r1"],
     ["finding.apply", "finding", "/findings/r1"],
     ["finding.pin", "observation", "/o/r1"],
-    ["run.share", "run", "/c/r1"],
+    ["run.cancel", "run", "/c/r1"],
   ])("links a %s on a %s to %s", (action, kind, path) => {
     expect(
       targetPath(event({ action, target_kind: kind, target_id: "r1" }))

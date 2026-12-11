@@ -327,7 +327,7 @@ func (s *Service) recordShare(ctx context.Context, q *dbsqlc.Queries, sh share, 
 		Target: target,
 		Thread: uuid.NullUUID{UUID: threadID, Valid: true},
 		Chat:   uuid.NullUUID{UUID: sh.run.ChatID.Bytes, Valid: sh.run.ChatID.Valid},
-		Data:   map[string]any{"on_the_page": sh.onThePage},
+		Data:   map[string]any{"finding_id": sh.finding.String(), "on_the_page": sh.onThePage},
 		By:     cols.AuditBy(),
 	})
 }

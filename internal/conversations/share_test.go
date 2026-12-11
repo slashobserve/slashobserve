@@ -68,7 +68,7 @@ func TestAChatAnswerAboutADashboardIsSharedIntoANewThreadThereOnce(t *testing.T)
 	if got := w.text(t, `SELECT string_agg(body, ' / ' ORDER BY created_at) FROM thread_messages WHERE thread_id = $1`, shared.Thread.ID); got != "FYI\n\nWhy did checkout fail? / Answered." {
 		t.Errorf("thread = %q", got)
 	}
-	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.share' AND NOT data ? 'finding_id'`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.share'`); n != 1 {
 		t.Errorf("run.share = %d", n)
 	}
 	again, err := w.svc.ShareRun(ctxAs(t, ed), ed, conversations.ShareInput{RunID: run})
@@ -87,7 +87,7 @@ func TestAChatAnswerAboutADashboardIsSharedIntoANewThreadThereOnce(t *testing.T)
 	if n := w.count(t, `SELECT count(*) FROM run_rows WHERE id = $1 AND thread_message_id IS NULL`, run); n != 1 {
 		t.Error("the run still names the withdrawn message")
 	}
-	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.withdraw' AND NOT data ? 'finding_id'`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.withdraw'`); n != 1 {
 		t.Errorf("run.withdraw = %d", n)
 	}
 	if _, err := w.svc.ShareRun(ctxAs(t, ed), ed, conversations.ShareInput{RunID: run}); err != nil {
