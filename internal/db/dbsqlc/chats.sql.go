@@ -527,6 +527,17 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 	return items, nil
 }
 
+const lockConversation = `-- name: LockConversation :one
+SELECT id FROM conversations WHERE id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockConversation(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockConversation, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const setChatScope = `-- name: SetChatScope :one
 WITH conversation AS (
   UPDATE conversations SET scope = $1::jsonb WHERE conversations.id = $2

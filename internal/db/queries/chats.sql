@@ -44,6 +44,9 @@ WHERE id = (
 )
 RETURNING *;
 
+-- name: LockConversation :one
+SELECT id FROM conversations WHERE id = @id FOR NO KEY UPDATE;
+
 -- name: ArchiveChat :one
 WITH unqueued AS (
   DELETE FROM chat_queued_turns q

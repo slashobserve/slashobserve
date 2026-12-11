@@ -361,12 +361,9 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 	var message Message
 	var current dbsqlc.Thread
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := lockTarget(ctx, q, sc, opts.lockForRun); err != nil {
-			return err
-		}
 		var err error
-		if current, err = q.LockThreadForWrite(ctx, row.ID); err != nil {
-			return threadLookup(err)
+		if current, err = lockTargetAndThread(ctx, q, sc, row.ID, opts.lockForRun); err != nil {
+			return err
 		}
 		if err := refs.lock(ctx, q, sc.target, current.ID); err != nil {
 			return err

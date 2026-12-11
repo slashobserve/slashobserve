@@ -970,12 +970,12 @@ func (q *Queries) LockSharedRunsInThread(ctx context.Context, arg LockSharedRuns
 	return items, nil
 }
 
-const lockThreadForWrite = `-- name: LockThreadForWrite :one
+const lockThreadRoot = `-- name: LockThreadRoot :one
 SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM threads WHERE id = $1 FOR NO KEY UPDATE
 `
 
-func (q *Queries) LockThreadForWrite(ctx context.Context, id pgtype.UUID) (Thread, error) {
-	row := q.db.QueryRow(ctx, lockThreadForWrite, id)
+func (q *Queries) LockThreadRoot(ctx context.Context, id pgtype.UUID) (Thread, error) {
+	row := q.db.QueryRow(ctx, lockThreadRoot, id)
 	var i Thread
 	err := row.Scan(
 		&i.ID,

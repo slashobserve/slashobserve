@@ -1,6 +1,7 @@
 package surface
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -34,6 +35,8 @@ var forbiddenImports = []struct{ within, never string }{
 	{"internal/a2a", "internal/revisions"},
 }
 
+var subjectImporters = []string{"internal/revisions", "internal/dashboards", "internal/observations", "internal/annotations", "internal/studio"}
+
 var networkAndDatabase = []string{"net", "net/http", "database/sql"}
 
 var mcpGoUsers = map[string][]string{
@@ -45,6 +48,11 @@ const a2aGo = "github.com/a2aproject/a2a-go/"
 
 var builtInAgentModule = []string{
 	"internal/harness", "internal/drafts", "internal/drafthttp", "internal/draftbudget", "internal/modellists", "internal/modelproviders",
+}
+
+func subjectMayImport(imported string) bool {
+	first, _, _ := strings.Cut(imported, "/")
+	return !strings.Contains(first, ".") || strings.HasPrefix(imported, "github.com/jackc/pgx/v5") || imported == modulePath+"internal/db/dbsqlc"
 }
 
 func underDir(dir, root string) bool {
@@ -68,7 +76,8 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 			for _, spec := range file.Imports {
 				imported, _ := strconv.Unquote(spec.Path.Value)
 				for _, rule := range forbiddenImports {
-					if underDir(dir, rule.within) && underDir(strings.TrimPrefix(imported, modulePath), rule.never) {
+					target := strings.TrimPrefix(imported, modulePath)
+					if underDir(dir, rule.within) && underDir(target, rule.never) && (!slices.Contains(subjectImporters, rule.within) || !underDir(target, "internal/conversations/subject")) {
 						t.Errorf("%s imports %s, but %s never imports it", rel, imported, rule.within)
 					}
 				}
@@ -76,6 +85,9 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 					if underDir(strings.TrimPrefix(imported, modulePath), module) && !underDir(dir, module) && !underDir(dir, "internal/app") {
 						t.Errorf("%s imports %s, which only internal/app may: the built-in agent is an install switch", rel, imported)
 					}
+				}
+				if underDir(dir, "internal/conversations/subject") && !subjectMayImport(imported) {
+					t.Errorf("%s imports %s, but the subject locks import only the standard library, pgx and internal/db/dbsqlc", rel, imported)
 				}
 				if underDir(dir, "pkg/grafana") && slices.Contains(networkAndDatabase, imported) {
 					t.Errorf("%s imports %s, but pkg/grafana is pure: no network, no database", rel, imported)
@@ -92,5 +104,39 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+var conversationLocks = []string{
+	"LockDashboardKeyShare", "LockDashboardKeyShareSkipLocked", "LockObservationKeyShare", "LockObservationKeyShareSkipLocked",
+	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRoot",
+}
+
+func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "internal")
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		rel, _ := filepath.Rel(filepath.Join("..", ".."), path)
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		if underDir(dir, "internal/db/dbsqlc") || underDir(dir, "internal/conversations/subject") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if selector, ok := n.(*ast.SelectorExpr); ok && slices.Contains(conversationLocks, selector.Sel.Name) {
+				t.Errorf("%s calls %s, but only internal/conversations/subject takes conversation locks, in one order", rel, selector.Sel.Name)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

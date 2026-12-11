@@ -303,7 +303,4 @@ func TestErrorsReadAsTheyAreShown(t *testing.T) {
 	if targetGone(nil) != nil || !errors.Is(threadGone(ErrTargetNotFound), ErrNotFound) || threadLookup(errors.New("x")).Error() != "get thread: x" {
 		t.Error("error mapping")
 	}
-	if lockFailure(errors.New("x")).Error() != "lock thread target: x" {
-		t.Error("lockFailure")
-	}
 }
