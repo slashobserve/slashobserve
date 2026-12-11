@@ -26514,7 +26514,7 @@ export interface operations {
                 /** @description Only agents this person or service account owns. */
                 owner?: string;
                 state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
-                /** @description Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored and a value of only whitespace is rejected. */
+                /** @description Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored, and the rest must be 1 to 200 characters. */
                 q?: string;
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];

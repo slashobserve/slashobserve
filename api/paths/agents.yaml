@@ -34,7 +34,7 @@ agents:
           enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
       - name: q
         in: query
-        description: Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored and a value of only whitespace is rejected.
+        description: Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored, and the rest must be 1 to 200 characters.
         schema:
           type: string
           minLength: 1

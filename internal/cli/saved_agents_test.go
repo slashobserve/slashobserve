@@ -55,7 +55,6 @@ func TestSavedAgents(t *testing.T) {
 				id2+"\tmcp\tClaude\t-\tactive\t-\tunknown (2 without a cost)"),
 			err: "Page 1 of 2 (3 total). Next: --page 2.\n",
 		},
-		{name: "list refuses a blank search", args: []string{"agents", "list", "--q", "  "}, code: 2, err: "--q must be 1 to 200 characters\n"},
 		{name: "list refuses an unknown kind", args: []string{"agents", "list", "--kind", "robot"}, code: 2, err: "--kind must be builtin, saved, mcp, service_account or a2a, not \"robot\"\n"},
 		{name: "list refuses an owner that is not an id", args: []string{"agents", "list", "--owner", "bob"}, code: 2, err: "\"bob\" is not a valid id\n"},
 		{name: "list refuses an unknown state", args: []string{"agents", "list", "--state", "x"}, code: 2, err: "--state must be active, paused, paused_budget, paused_admin, stopped_lost_access or unreachable, not \"x\"\n"},

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 )
@@ -144,11 +143,8 @@ func (o *savedAgentListOptions) listQuery() (url.Values, error) {
 		return nil, err
 	}
 	query := o.query()
-	if q := o.q; q != "" {
-		if strings.TrimSpace(q) == "" || utf8.RuneCountInString(q) > 200 {
-			return nil, usagef("--q must be 1 to 200 characters")
-		}
-		query.Set("q", q)
+	if o.q != "" {
+		query.Set("q", o.q)
 	}
 	if kind := o.kind; kind != "" {
 		if !containsString(agentKinds, kind) {

@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/paging"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 const (
@@ -23,7 +24,7 @@ const (
 	schemaListAgents = `{"type":"object","properties":{` +
 		`"kind":{"type":"string","enum":["builtin","saved","mcp","service_account","a2a"],"description":"Only agents of this kind."},` +
 		`"owner":{"type":"string","format":"uuid","description":"Only agents this person or service account owns."},` +
-		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access"],"description":"Only agents in this state."},` +
+		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access","unreachable"],"description":"Only agents in this state."},` +
 		`"q":{"type":"string","minLength":1,"maxLength":200,"description":"Only agents whose name contains this text, ignoring case."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Agents per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"additionalProperties":false}`
@@ -44,12 +45,12 @@ func (r *Registry) agentListEntries() []entry {
 }
 
 type listAgentsInput struct {
-	Kind   string `json:"kind"`
-	Owner  string `json:"owner"`
-	State  string `json:"state"`
-	Q      string `json:"q"`
-	Limit  *int   `json:"limit"`
-	Cursor string `json:"cursor"`
+	Kind   string  `json:"kind"`
+	Owner  string  `json:"owner"`
+	State  string  `json:"state"`
+	Q      *string `json:"q"`
+	Limit  *int    `json:"limit"`
+	Cursor string  `json:"cursor"`
 }
 
 type agentListOut struct {
@@ -73,7 +74,14 @@ func (r *Registry) listAgents(ctx context.Context, input json.RawMessage) (Resul
 	if res, ok = checkLength("cursor", in.Cursor, maxNameBytes); !ok {
 		return res, nil
 	}
-	filter := agentsview.Filter{Kind: in.Kind, State: in.State, Query: in.Q}
+	filter := agentsview.Filter{Kind: in.Kind, State: in.State}
+	if in.Q != nil {
+		q, err := revisions.CheckQuery(*in.Q)
+		if err != nil {
+			return invalid("%s", err.Error()), nil
+		}
+		filter.Query = q
+	}
 	if in.Owner != "" {
 		owner, err := db.ParseUUID(in.Owner)
 		if err != nil {
@@ -89,7 +97,7 @@ func (r *Registry) listAgents(ctx context.Context, input json.RawMessage) (Resul
 		}
 		listing, err := r.deps.AgentList.List(ctx, principal, filter, window)
 		if errors.Is(err, agentsview.ErrInvalidFilter) {
-			return invalid("kind or state is not valid, or " + agentsview.QueryProblem), nil
+			return invalid("kind or state is not valid"), nil
 		}
 		if err != nil {
 			return Result{}, err

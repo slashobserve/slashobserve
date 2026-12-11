@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/presence"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 const (
@@ -141,10 +142,14 @@ func (h *Handler) list(c *gin.Context) {
 }
 
 func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
-	f := Filter{Kind: c.Query("kind"), State: c.Query("state"), Query: c.Query("q")}
-	if !f.queryValid() {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", QueryProblem)
-		return f, httpapi.OffsetPage{}, false
+	f := Filter{Kind: c.Query("kind"), State: c.Query("state")}
+	if raw, present := c.GetQuery("q"); present {
+		q, err := revisions.CheckQuery(raw)
+		if err != nil {
+			httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+			return f, httpapi.OffsetPage{}, false
+		}
+		f.Query = q
 	}
 	if !f.valid() {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind must be one of "+strings.Join(Kinds, ", ")+" and state one of "+strings.Join(States, ", "))
