@@ -19,7 +19,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -384,69 +383,6 @@ func (s *Service) EvidenceDashboard(ctx context.Context, by auth.Principal, id p
 		return Evidence{}, err
 	}
 	return Evidence{Dashboard: f.Spec(), Windows: f.Windows}, nil
-}
-
-type ListFilter struct {
-	DashboardID pgtype.UUID
-	FolderID    pgtype.UUID
-}
-
-func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Answer, string, error) {
-	if filter.DashboardID.Valid && filter.FolderID.Valid {
-		return nil, "", ErrPlacement
-	}
-	after, ok := httpapi.DecodeTimeCursor(cursor)
-	if !ok {
-		return nil, "", ErrInvalidCursor
-	}
-	visible, err := s.visibleFolders(ctx, by)
-	if err != nil {
-		return nil, "", err
-	}
-	rows, err := s.listRows(ctx, by, filter, visible, after, limit+1)
-	if err != nil {
-		return nil, "", err
-	}
-	names := s.readableNames(ctx, by, rows...)
-	for i := range rows {
-		rows[i].Coverage = rows[i].Coverage.WithNames(names)
-	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = httpapi.EncodeTimeCursor(rows[limit-1].CreatedAt, rows[limit-1].RowID)
-	}
-	return rows, next, nil
-}
-
-func (s *Service) listRows(ctx context.Context, by auth.Principal, filter ListFilter, visible []pgtype.UUID, after *httpapi.TimeCursor, limit int) ([]Answer, error) {
-	switch {
-	case filter.DashboardID.Valid:
-		if err := s.viewable(ctx, by, filter.DashboardID); err != nil {
-			return nil, err
-		}
-		return s.store.listByDashboard(ctx, filter.DashboardID, visible, after, limit)
-	case filter.FolderID.Valid:
-		if _, _, err := s.access.Folder(ctx, by, filter.FolderID); err != nil {
-			if errors.Is(err, folders.ErrNotFound) || errors.Is(err, folders.ErrForbidden) {
-				return nil, ErrNotFound
-			}
-			return nil, err
-		}
-		return s.store.listInFolder(ctx, filter.FolderID, visible, after, limit)
-	}
-	return s.store.listBy(ctx, by, visible, after, limit)
-}
-
-func (s *Service) visibleFolders(ctx context.Context, by auth.Principal) ([]pgtype.UUID, error) {
-	levels, err := s.access.Levels(ctx, by)
-	if errors.Is(err, folders.ErrForbidden) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return levels.Visible(), nil
 }
 
 func (s *Service) SaveAsDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (dashboards.Dashboard, dashboards.Version, error) {
