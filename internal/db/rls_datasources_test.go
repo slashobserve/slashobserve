@@ -2,10 +2,12 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -69,26 +71,27 @@ func TestDatasourcesAndOutboundDomainsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace B counts %d domains after A deleted its own, %v, want 1", n, err)
 	}
 
-	visitor := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
-		VALUES ('test', 'gi', 'gi@example.com', 'Gi', 'editor', '{}') RETURNING id::text`))
-	request := func(ctx context.Context, datasource, requester pgtype.UUID) error {
-		_, err := q.InsertDatasourceAccessRequest(ctx, dbsqlc.InsertDatasourceAccessRequestParams{ID: pgUUID(t, uuid.NewString()), DatasourceID: datasource, RequesterID: requester, RequesterName: "Ada", ActivitySeq: 1})
-		return err
-	}
-	if err := request(w.b, onlyB.ID, w.user); err != nil {
+	seq, err := activityOn(w.b, q, dashboardIn(w.b, t, q, folderIn(w.b, t, q, "Ops").ID, w.user, "Board").ID, w.user)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM datasource_access_requests WHERE datasource_id = $1`, onlyB.ID); got != w.bID {
+	if _, err := q.InsertAccessRequest(w.b, dbsqlc.InsertAccessRequestParams{ID: pgUUID(t, uuid.NewString()), TargetKind: "datasource", TargetID: onlyB.ID, RequesterKind: "user", RequesterID: w.user, RequesterName: "Ada", Granters: []pgtype.UUID{}, ActivitySeq: seq}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM access_requests WHERE target_id = $1`, onlyB.ID); got != w.bID {
 		t.Errorf("an access request made in workspace B landed in %s", got)
 	}
-	if err := request(w.a, onlyB.ID, visitor); sqlState(err) != foreignKeyViolation {
-		t.Errorf("workspace A requesting access to workspace B's datasource = %v, want a foreign key refusal", err)
+	if _, err := q.LockDatasourceForAccessRequest(w.a, "only-b"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("workspace A locking workspace B's datasource for a request = %v, want no rows", err)
 	}
-	if n, err := q.DeleteDatasource(w.b, "only-b"); err != nil || n != 1 {
-		t.Fatalf("workspace B deleted %d datasources, %v", n, err)
+	if rows, err := q.ListOpenDatasourceAccessRequests(w.a, dbsqlc.ListOpenDatasourceAccessRequestsParams{Uid: "only-b", RowLimit: 10}); err != nil || len(rows) != 0 {
+		t.Errorf("workspace A lists %d of workspace B's datasource requests, %v", len(rows), err)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM datasource_access_requests WHERE datasource_id = $1`, onlyB.ID); n != 0 {
-		t.Errorf("deleting a datasource left %d access requests", n)
+	if err := q.DeleteDatasourceAccessRequests(w.a, onlyB.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM access_requests WHERE target_id = $1`, onlyB.ID); n != 1 {
+		t.Errorf("workspace A's delete left %d of workspace B's requests, want 1", n)
 	}
 }
 

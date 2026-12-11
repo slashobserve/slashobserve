@@ -128,6 +128,9 @@ func (r *Registry) createAgentTrigger(ctx context.Context, input json.RawMessage
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	created, err := r.deps.SavedAgents.CreateTrigger(ctx, principal, id, in.Input())
 	if err != nil {
 		return savedAgentFailure(ctx, err)
@@ -154,6 +157,9 @@ func (r *Registry) updateAgentTrigger(ctx context.Context, input json.RawMessage
 		return invalid("trigger_id must be a trigger id from list_agent_triggers"), nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	updated, err := r.deps.SavedAgents.UpdateTrigger(ctx, principal, id, trigger, in.Patch())
 	if errors.Is(err, studio.ErrNothingChanged) {
 		return invalid("give at least one field to change"), nil

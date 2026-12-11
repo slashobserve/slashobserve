@@ -30,7 +30,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
 
 - `internal/CLAUDE.md`: backend conventions for `internal/` and `cmd/`.
 - Runs: `agent` (tools, run offering, prompts), `revisions` (queue, leases, cancel, retry), `claims`, `runsession`, `studio` (saved agents, triggers), `signals`, `harness` (the supervisor).
-- Content: `dashboards` (versions, builds), `folders`, `observations`, `answers`, `threads`, `activity`, `health`, `public` (public links).
+- Content: `dashboards` (versions, builds), `folders`, `observations`, `answers`, `conversations`, `activity`, `health`, `public` (public links).
 - Data: `db`, `queryproxy` (the nine query paths), `datasource`, `inboundmcp` (MCP sources), `modelproviders`, `secretkeys`.
 - Server: `app`, `server`, `config`, `workspace`, `auth`, `mcpauth`, `cli`.
 - `web/CLAUDE.md` for the frontend, with `web/src/dashboards`, `web/src/panels` and `web/src/components/data-grid`; `harness/CLAUDE.md` for the built-in agent's process; `e2e/CLAUDE.md` for both e2e suites, to read before editing `scripts/e2e.sh`, demo data under `deploy/compose/` or a spec in `web/e2e`.
@@ -114,6 +114,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
 - Workspace settings and limits are an Admin's decision, signed in or with an Admin service-account key; no agent or MCP tool reads or changes them.
 - Only an install Admin, signed in in the browser or with `observe login --browser`, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, grants install Admin, or reads the install's own audit trail; no agent, MCP tool or key does.
 - Only a person signs the observe CLI in, in their own signed-in browser; no agent, MCP tool or key starts, allows or cancels a CLI sign-in or lists a person's CLI sessions.
+- Only an Admin adds, changes or removes an A2A agent, signed in or with an Admin service-account key; no agent or MCP tool adds, changes or removes one.
 - MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them, and discovery approves nothing; their tool approval is in `internal/inboundmcp/CLAUDE.md`.
 - Tools are defined once in `internal/agent/tools`; MCP and agent wording differ only by the named variants in `wording.go`.
   The one exception is the built-in agent's own `run_code` (Code Mode), a harness-only wrapper over a run's reads with no server tool behind it; see `harness/CLAUDE.md`.

@@ -95,6 +95,25 @@ func ParseCard(raw []byte, allowPrivate bool) (Card, error) {
 	return card, nil
 }
 
+func (c Card) CredentialHosts(kind AuthKind) []string {
+	if kind == AuthNone {
+		return nil
+	}
+	hosts := []string{hostOf(c.Endpoint)}
+	if kind == AuthOAuth2ClientCredentials && c.doc != nil {
+		hosts = append(hosts, hostOf(tokenURLOf(c.doc)))
+	}
+	return hosts
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
 func supportedInterface(ifaces []*wire.AgentInterface, allowPrivate bool) *wire.AgentInterface {
 	for _, iface := range ifaces {
 		if iface == nil {

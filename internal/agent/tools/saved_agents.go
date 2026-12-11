@@ -30,6 +30,8 @@ const (
 	nameRunSavedAgent     = "run_saved_agent"
 	nameListAgentVersions = "list_agent_versions"
 
+	codeA2AAgentAdminOnly = "a2a_agent_admin_only"
+
 	defaultListSavedAgents = 20
 	maxListSavedAgents     = 50
 
@@ -67,7 +69,7 @@ const (
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Versions per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"required":["id"],"additionalProperties":false}`
 	schemaListSavedAgents = `{"type":"object","properties":{` +
-		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access"],"description":"Only agents in this state."},` +
+		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access","unreachable"],"description":"Only agents in this state."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Agents per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"additionalProperties":false}`
 )
@@ -246,6 +248,9 @@ func (r *Registry) updateSavedAgent(ctx context.Context, input json.RawMessage) 
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	saved, err := r.deps.SavedAgents.Update(ctx, principal, id, p)
 	if errors.Is(err, studio.ErrNothingChanged) {
 		return invalid("give at least one field to change"), nil
@@ -307,11 +312,26 @@ func (r *Registry) moveSavedAgent(ctx context.Context, input json.RawMessage, do
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	saved, err := pick(r.deps.SavedAgents)(ctx, principal, id)
 	if err != nil {
 		return savedAgentFailure(ctx, err)
 	}
 	return success(done+" saved agent "+saved.ID, studio.JSONOf(saved)), nil
+}
+
+func (r *Registry) refuseA2A(ctx context.Context, principal auth.Principal, id pgtype.UUID) (Result, bool, error) {
+	saved, err := r.deps.SavedAgents.Get(ctx, principal, id)
+	if err != nil {
+		res, err := savedAgentFailure(ctx, err)
+		return res, true, err
+	}
+	if saved.Protocol != studio.ProtocolA2A {
+		return Result{}, false, nil
+	}
+	return toolError(codeA2AAgentAdminOnly, saved.Name+" is an A2A agent; only an Admin changes, pauses or resumes one or its triggers, signed in or with an Admin service-account key"), true, nil
 }
 
 func (r *Registry) runSavedAgent(ctx context.Context, input json.RawMessage) (Result, error) {

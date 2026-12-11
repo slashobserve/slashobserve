@@ -11,10 +11,10 @@ import (
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/anchor"
 	"github.com/slashobserve/slashobserve/internal/answers"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -179,16 +179,16 @@ func TestABuiltInFindingKeepsOnlyTheFieldsItMayGive(t *testing.T) {
 func TestACommentIsListedWithinItsBudget(t *testing.T) {
 	t.Parallel()
 	version, at := 3, time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
-	thread := threads.Thread{ID: "t1", Status: "open", PanelID: "p1", Anchor: &anchor.Anchor{Kind: anchor.Time, From: &at}, ResolvedByVersion: &version, Unread: true}
-	head := threads.Message{ID: "t1", Body: strings.Repeat("b", 50), AuthorEmail: "ada@example.com", CreatedAt: at, EditedAt: &at, BlockID: "blk",
-		Mentions: []threads.Mention{{Agent: "builtin", Name: strings.Repeat("n", 40)}},
-		ReplyTo:  &threads.ReplyTo{ID: "m0", Author: actor.Actor{Name: "Bo"}, Excerpt: "hi"},
-		Answer:   &threads.Answer{RunID: "r", Title: "T", Markdown: strings.Repeat("m", maxAnswerOutBytes+1), SuggestedChange: "do it"}}
+	thread := conversations.Thread{ID: "t1", Status: "open", PanelID: "p1", Anchor: &anchor.Anchor{Kind: anchor.Time, From: &at}, ResolvedByVersion: &version, Unread: true}
+	head := conversations.Message{ID: "t1", Body: strings.Repeat("b", 50), AuthorEmail: "ada@example.com", CreatedAt: at, EditedAt: &at, BlockID: "blk",
+		Mentions: []conversations.Mention{{Agent: "builtin", Name: strings.Repeat("n", 40)}},
+		ReplyTo:  &conversations.ReplyTo{ID: "m0", Author: actor.Actor{Name: "Bo"}, Excerpt: "hi"},
+		Answer:   &conversations.Answer{RunID: "r", Title: "T", Markdown: strings.Repeat("m", maxAnswerOutBytes+1), SuggestedChange: "do it"}}
 	out := commentItem(commentRef{thread: thread, message: head})
 	if out.Author != "ada@example.com" || out.At == "" || *out.PanelID != "p1" || *out.BlockID != "blk" || out.ReplyTo.Author != "Bo" || !out.Answer.MarkdownTruncated || *out.Answer.SuggestedChange != "do it" || out.Answer.ObservationID != nil || !out.Unread || out.EditedAt == nil {
 		t.Errorf("commentItem = %+v", out)
 	}
-	reply := commentItem(commentRef{thread: thread, message: threads.Message{ID: "m2", Author: actor.Actor{Name: "Cy"}}})
+	reply := commentItem(commentRef{thread: thread, message: conversations.Message{ID: "m2", Author: actor.Actor{Name: "Cy"}}})
 	if reply.Author != "Cy" || *reply.ParentID != "t1" || reply.At != "" || reply.Unread {
 		t.Errorf("reply = %+v", reply)
 	}
@@ -213,8 +213,8 @@ func TestACommentIsListedWithinItsBudget(t *testing.T) {
 			t.Errorf("budget %d: at %q mention %q truncated %v size %d", tc.budget, got.At, got.Mentions[0].Name, got.BodyTruncated, jsonSize(got))
 		}
 	}
-	sent := commentResult(ref, threads.Sent{To: threads.ToAgent, Refusal: &threads.RunRefusal{Code: "busy", Message: "m"}, Run: &threads.StartedRun{ID: "r1"}})
-	if sent.RunRefusal.Code != "busy" || sent.Run.ID != "r1" || startedStep("Posted", nil) != "Posted" || startedStep("Posted", &threads.StartedRun{}) != "Posted and started a run" {
+	sent := commentResult(ref, conversations.Sent{To: conversations.ToAgent, Refusal: &conversations.RunRefusal{Code: "busy", Message: "m"}, Run: &conversations.StartedRun{ID: "r1"}})
+	if sent.RunRefusal.Code != "busy" || sent.Run.ID != "r1" || startedStep("Posted", nil) != "Posted" || startedStep("Posted", &conversations.StartedRun{}) != "Posted and started a run" {
 		t.Errorf("commentResult = %+v", sent)
 	}
 	other := errors.New("boom")
@@ -222,15 +222,15 @@ func TestACommentIsListedWithinItsBudget(t *testing.T) {
 		err       error
 		code, msg string
 	}{
-		{&threads.InvalidInputError{Code: threads.CodeInvalidVersion, Message: "resolved_by_version must be 1 or more"}, codeInvalidRequest, "version must be 1 or more"},
-		{&threads.InvalidInputError{Code: threads.CodeInvalidBody, Message: "body is required"}, codeInvalidRequest, "body is required"},
+		{&conversations.InvalidInputError{Code: conversations.CodeInvalidVersion, Message: "resolved_by_version must be 1 or more"}, codeInvalidRequest, "version must be 1 or more"},
+		{&conversations.InvalidInputError{Code: conversations.CodeInvalidBody, Message: "body is required"}, codeInvalidRequest, "body is required"},
 		{dashboards.ErrInvalidCursor, codeInvalidRequest, "cursor is not valid"},
 		{folders.ErrNoAccess, codeNotFound, commentNotFoundNotice},
 		{folders.ErrForbidden, codeForbiddenRole, roleDeniedMessage},
-		{threads.ErrNotAuthor, codeNotAuthor, threads.ErrNotAuthor.Error()},
-		{threads.ErrNotStarter, codeNotStarter, threads.ErrNotStarter.Error()},
-		{threads.ErrUnknownPanel, codeUnknownPanel, threads.ErrUnknownPanel.Error()},
-		{threads.ErrUnknownVersion, codeUnknownVersion, threads.ErrUnknownVersion.Error()},
+		{conversations.ErrNotAuthor, codeNotAuthor, conversations.ErrNotAuthor.Error()},
+		{conversations.ErrNotStarter, codeNotStarter, conversations.ErrNotStarter.Error()},
+		{conversations.ErrUnknownPanel, codeUnknownPanel, conversations.ErrUnknownPanel.Error()},
+		{conversations.ErrUnknownVersion, codeUnknownVersion, conversations.ErrUnknownVersion.Error()},
 	} {
 		res, err := versionFailure(tc.err)
 		if body, _ := res.Content.(errorBody); err != nil || body.Code != tc.code || body.Message != tc.msg {

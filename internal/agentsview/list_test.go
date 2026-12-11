@@ -155,6 +155,12 @@ func TestTheListFiltersByKindOwnerAndStateAndPagesByOffset(t *testing.T) {
 	if got := names(agentList(t, h, "?state=paused")); !slices.Equal(got, []string{"Bravo"}) {
 		t.Errorf("state=paused = %v", got)
 	}
+	remote := f.a2aAgent(ada, "Remote")
+	f.d.Exec(t, `UPDATE agents SET state = 'unreachable' WHERE id = $1`, remote)
+	if got := agentList(t, h, "?state=unreachable"); !slices.Equal(names(got), []string{"Remote"}) || got.Agents[0].State != "unreachable" {
+		t.Errorf("state=unreachable = %v", names(got))
+	}
+	f.d.Exec(t, `DELETE FROM agents WHERE id = $1`, remote)
 	if got := names(agentList(t, h, "?kind=saved&owner="+bob.ID+"&state=active")); !slices.Equal(got, []string{"Charlie"}) {
 		t.Errorf("kind, owner and state together = %v", got)
 	}

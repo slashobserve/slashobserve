@@ -165,11 +165,8 @@ func (w *Worker) serve(ctx context.Context, row dbsqlc.Webhook) {
 	started := time.Now()
 	sent := 0
 	for {
-		page, to, err := w.source.next(ctx, audience, row.EventTypes, at, pageSize)
+		page, to, readSize, err := w.readPage(ctx, row, audience, at)
 		if err != nil {
-			if ctx.Err() == nil {
-				w.logFailure(ctx, "read activity for webhook", "webhook_read_failed", err, row)
-			}
 			return
 		}
 		for i := 0; i < len(page); {
@@ -193,10 +190,28 @@ func (w *Worker) serve(ctx context.Context, row dbsqlc.Webhook) {
 			return
 		}
 		at = to
-		if len(page) < pageSize {
+		if readSize < pageSize {
 			return
 		}
 	}
+}
+
+func (w *Worker) readPage(ctx context.Context, row dbsqlc.Webhook, audience audience, at cursor) (kept []activity.Event, to cursor, readSize int, err error) {
+	page, to, err := w.source.next(ctx, audience, row.EventTypes, at, pageSize)
+	if err != nil {
+		if ctx.Err() == nil {
+			w.logFailure(ctx, "read activity for webhook", "webhook_read_failed", err, row)
+		}
+		return nil, at, 0, err
+	}
+	kept, err = keepAssigned(ctx, w.DB.Queries(), row.AssignedTo, page)
+	if err != nil {
+		if ctx.Err() == nil {
+			w.logFailure(ctx, "read the agents of the webhook's runs", "webhook_assigned_failed", err, row)
+		}
+		return nil, at, 0, err
+	}
+	return kept, to, len(page), nil
 }
 
 func (w *Worker) send(ctx context.Context, c *claim, e activity.Event) bool {
@@ -209,7 +224,7 @@ func (w *Worker) send(ctx context.Context, c *claim, e activity.Event) bool {
 		}
 		return false
 	}
-	if current.OwnerKind != c.row.OwnerKind || current.OwnerID != c.row.OwnerID || !slices.Equal(current.EventTypes, c.row.EventTypes) {
+	if current.OwnerKind != c.row.OwnerKind || current.OwnerID != c.row.OwnerID || !slices.Equal(current.EventTypes, c.row.EventTypes) || current.AssignedTo != c.row.AssignedTo {
 		return false
 	}
 	secret, err := openSecret(ctx, w.Key, c.row.ID, current.SecretCiphertext)

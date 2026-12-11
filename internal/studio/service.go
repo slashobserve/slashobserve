@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -21,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -83,6 +85,8 @@ type Config struct {
 	Rules              RuleReader
 	Now                func() time.Time
 	Logger             *slog.Logger
+	Key                sealed.Sealer
+	Egress             *egress.Client
 
 	TriggersStartPaused bool
 }
@@ -104,7 +108,7 @@ func capabilities(by auth.Principal, row dbsqlc.Agent) func(lifecycle.Who) bool 
 	return func(w lifecycle.Who) bool {
 		switch w {
 		case lifecycle.Requester:
-			return isOwner(by, row)
+			return isOwner(by, row) && !isA2A(row)
 		case lifecycle.Admin:
 			return by.Role == auth.RoleAdmin
 		case lifecycle.Editor:
@@ -139,6 +143,7 @@ var noRunReasons = map[State]string{
 	StatePaused:            "is paused, so this run did not start",
 	StatePausedBudget:      "has used its monthly budget, so this run did not start; it runs again when the month turns (UTC) or its budget is raised",
 	StateStoppedLostAccess: "is stopped because its owner lost access to part of its scope, so this run did not start",
+	StateUnreachable:       "did not answer at its endpoint, so this run did not start; it runs again once it answers or an Admin resumes it",
 }
 
 func forbiddenFor(a Action) error {
@@ -178,6 +183,9 @@ func (s *Service) ownerOf(ctx context.Context, by auth.Principal, row dbsqlc.Age
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agent, error) {
+	if in.A2A != nil {
+		return s.createA2A(ctx, by, in)
+	}
 	if !by.Role.AtLeast(auth.RoleEditor) {
 		return Agent{}, forbiddenFor(ActionCreate)
 	}
@@ -206,19 +214,26 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agen
 	if err != nil {
 		return Agent{}, err
 	}
-	var row dbsqlc.Agent
-	_, err = s.Observations.CreateWith(ctx, by, observations.CreateInput{Title: checked.name}, func(q *dbsqlc.Queries, observation pgtype.UUID) error {
-		var err error
-		if row, err = s.store.insertIn(ctx, q, params, observation, in.BuildNew); err != nil {
-			return err
-		}
-		return s.insertTriggers(ctx, q, row, triggers)
-	})
+	row, err := s.saveNew(ctx, by, checked.name, func(q *dbsqlc.Queries, observation pgtype.UUID) (dbsqlc.Agent, error) {
+		return s.store.insertIn(ctx, q, params, observation, in.BuildNew)
+	}, triggers)
 	if err != nil {
 		return Agent{}, err
 	}
 	s.Logger.InfoContext(ctx, "saved agent created", slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()))
 	return s.one(ctx, by, row)
+}
+
+func (s *Service) saveNew(ctx context.Context, by auth.Principal, name string, insert func(q *dbsqlc.Queries, observation pgtype.UUID) (dbsqlc.Agent, error), triggers []dbsqlc.InsertAgentTriggerParams) (dbsqlc.Agent, error) {
+	var row dbsqlc.Agent
+	_, err := s.Observations.CreateWith(ctx, by, observations.CreateInput{Title: name}, func(q *dbsqlc.Queries, observation pgtype.UUID) error {
+		var err error
+		if row, err = insert(q, observation); err != nil {
+			return err
+		}
+		return s.insertTriggers(ctx, q, row, triggers)
+	})
+	return row, err
 }
 
 func (s *Service) prepareTriggers(ctx context.Context, owner auth.Principal, in checked, triggers []TriggerInput) ([]dbsqlc.InsertAgentTriggerParams, error) {
@@ -430,8 +445,12 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if patch.empty() {
 		return Agent{}, ErrNothingChanged
 	}
-	if _, err := s.open(ctx, by, id); err != nil {
+	row, err := s.open(ctx, by, id)
+	if err != nil {
 		return Agent{}, err
+	}
+	if isA2A(row) || patch.A2A != nil {
+		return s.updateA2A(ctx, by, row, patch)
 	}
 	plan := func(current dbsqlc.Agent) (change, error) {
 		checked, err := clean(merge(current, patch))

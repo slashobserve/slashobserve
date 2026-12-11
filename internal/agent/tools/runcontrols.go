@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/revisions"
-	"github.com/slashobserve/slashobserve/internal/threads"
 )
 
 const (
@@ -238,7 +238,7 @@ func (r *Registry) refuseAnInvestigation(ctx context.Context, id pgtype.UUID, by
 		Investigation bool `json:"investigation"`
 	}
 	if json.Unmarshal(current, &shape) == nil && shape.Investigation {
-		return toolError(threads.RefusalPersonStarts, "an investigation is a person's decision; ask the person to "+verb+" it in the web app or the CLI"), true, nil
+		return toolError(conversations.RefusalPersonStarts, "an investigation is a person's decision; ask the person to "+verb+" it in the web app or the CLI"), true, nil
 	}
 	return Result{}, false, nil
 }
@@ -254,7 +254,7 @@ func (r *Registry) refuseAStoppedInvestigation(ctx context.Context, id pgtype.UU
 		State         string `json:"state"`
 	}
 	if json.Unmarshal(current, &shape) == nil && shape.Investigation && shape.State == string(revisions.StateFailed) {
-		return toolError(threads.RefusalPersonStarts, "concluding an investigation that stopped starts a new run, and an investigation is a person's decision; ask the person to conclude it in the web app or the CLI"), true, nil
+		return toolError(conversations.RefusalPersonStarts, "concluding an investigation that stopped starts a new run, and an investigation is a person's decision; ask the person to conclude it in the web app or the CLI"), true, nil
 	}
 	return Result{}, false, nil
 }
