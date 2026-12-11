@@ -247,6 +247,9 @@ func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc) (
 	var gone dbsqlc.Agent
 	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
 		gone = current
+		if _, err := q.DeleteAgentDrafts(ctx, id); err != nil {
+			return err
+		}
 		if _, err := q.DeleteSavedAgent(ctx, id); err != nil {
 			return err
 		}
