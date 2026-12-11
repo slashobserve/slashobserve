@@ -144,7 +144,7 @@ func (s *Service) retryThreadReplies(ctx context.Context, q *dbsqlc.Queries, sav
 		return err
 	}
 	for _, row := range due {
-		s.runEnded(ctx, savepoint, row)
+		s.replyInThread(ctx, savepoint, row)
 	}
 	return nil
 }

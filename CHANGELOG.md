@@ -17,6 +17,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Changed
 
+- The `finding.created` activity event and the `finding.create` and `finding.apply` audit events name the answer's run as their target, with kind `run`, where they named the finding. Earlier events keep their target and open as the run's answer.
 - Deleting a dashboard, an observation or a saved agent deletes its shared conversation with every message, reaction and read mark in it (a dashboard's proposals' too), and deleting an annotation deletes its threads' messages; private chats about the subject stay.
 - Every right panel starts 520 pixels wide and resizes from its left edge, by dragging or with the arrow keys, between 360 pixels and 60% of the space beside the sidebar, and this browser remembers each kind of panel's width for each person.
 - The `observe` list commands with numbered pages take `--page N` and print "Page N of M (T total)", and the chats, dashboard versions, saved agents and saved searches MCP tools return `total_count`.
