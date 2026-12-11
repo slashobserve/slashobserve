@@ -4448,6 +4448,7 @@ components:
         updated_at:
           type: string
           format: date-time
+          description: The latest of when the thread was started, last replied to and resolved; for an observation's page discussion, when its newest message was sent.
         resolved_at:
           type: string
           format: date-time

@@ -1578,6 +1578,34 @@ type ThreadRead struct {
 	WorkspaceID pgtype.UUID
 }
 
+type ThreadRoot struct {
+	ID                   pgtype.UUID
+	DashboardID          pgtype.UUID
+	DashboardVersion     pgtype.Int4
+	PanelID              pgtype.Text
+	FindingID            pgtype.UUID
+	AnnotationID         pgtype.UUID
+	Status               string
+	ResolvedAt           pgtype.Timestamptz
+	ResolvedByKind       pgtype.Text
+	ResolvedByID         pgtype.UUID
+	ResolvedByName       pgtype.Text
+	ResolvedOrigin       pgtype.Text
+	ResolvedOriginClient pgtype.Text
+	ResolvedRunID        pgtype.UUID
+	ResolvedByVersion    pgtype.Int4
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ObservationID        pgtype.UUID
+	ProposalID           pgtype.UUID
+	AgentKind            pgtype.Text
+	AgentID              pgtype.UUID
+	AgentOff             bool
+	Anchor               []byte
+	BlockID              pgtype.UUID
+	WorkspaceID          pgtype.UUID
+}
+
 type User struct {
 	ID                 pgtype.UUID
 	OidcIssuer         string

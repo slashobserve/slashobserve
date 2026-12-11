@@ -26,10 +26,10 @@ RETURNING *;
 UPDATE thread_messages SET run_refusal_code = @code::text, run_refusal_message = @message::text WHERE id = @id;
 
 -- name: GetThread :one
-SELECT * FROM threads WHERE id = @id;
+SELECT * FROM thread_roots WHERE id = @id;
 
--- name: LockThreadRoot :one
-SELECT * FROM threads WHERE id = @id FOR NO KEY UPDATE;
+-- name: LockThreadRootMessage :one
+SELECT id FROM messages WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetThreadAgent :one
 UPDATE threads SET agent_kind = sqlc.narg('agent_kind')::text, agent_id = sqlc.narg('agent_id')::uuid, agent_off = @agent_off
@@ -38,9 +38,9 @@ RETURNING *;
 
 -- The first message of a thread has the thread's id, so a thread id finds its thread as well.
 -- name: GetThreadOfMessage :one
-SELECT t.* FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE m.id = @id;
+SELECT r.* FROM messages m
+JOIN thread_roots r ON r.workspace_id = m.workspace_id AND r.id = message_thread_id(m.id, m.conversation_id, m.thread_id)
+WHERE m.id = @id AND m.kind IN ('message', 'run') AND m.state = 'sent';
 
 -- name: LockDashboardKeyShare :one
 SELECT id FROM dashboards WHERE id = @id FOR KEY SHARE;
@@ -149,10 +149,11 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
 
 -- name: CountObservationMessages :many
-SELECT t.observation_id, count(m.id)::int AS messages
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.observation_id = ANY(@observation_ids::uuid[])
+SELECT t.observation_id, count(*)::int AS messages
+FROM thread_roots t
+CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
+JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE t.observation_id = ANY(@observation_ids::uuid[]) AND t.finding_id IS NULL
 GROUP BY t.observation_id;
 
 -- name: DeleteMessage :exec
@@ -176,15 +177,15 @@ SELECT u.id, @thread_id::uuid, clock_timestamp() FROM users u WHERE u.id = @user
 ON CONFLICT (user_id, thread_id) DO UPDATE SET read_at = EXCLUDED.read_at;
 
 -- name: UnreadThreads :many
-SELECT t.id
-FROM threads t
-WHERE t.id = ANY(@thread_ids::uuid[])
+SELECT t.thread_id AS id
+FROM thread_id_map t
+WHERE t.thread_id = ANY(@thread_ids::uuid[])
   AND EXISTS (
-    SELECT 1 FROM thread_messages m
-    WHERE m.thread_id = t.id
-      AND NOT (m.run_id IS NULL AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
+    SELECT 1 FROM thread_message_ids(t.thread_id) AS tm(id)
+    JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+    WHERE NOT (m.run_id IS NULL AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
       AND m.created_at > greatest(
-        coalesce((SELECT r.read_at FROM thread_reads r WHERE r.user_id = @reader_id::uuid AND r.thread_id = t.id), '-infinity'::timestamptz),
+        coalesce((SELECT r.read_at FROM thread_reads r WHERE r.user_id = @reader_id::uuid AND r.thread_id = t.thread_id), '-infinity'::timestamptz),
         (SELECT u.threads_seen_since FROM users u WHERE u.id = @reader_id::uuid)
       )
   );

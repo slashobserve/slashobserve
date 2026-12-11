@@ -9,6 +9,22 @@ sql:
         out: internal/db/dbsqlc
         sql_package: pgx/v5
         overrides:
+          - column: thread_roots.panel_id
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: thread_roots.resolved_origin
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: thread_roots.resolved_origin_client
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: thread_roots.agent_kind
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
           - column: run_rows.result_version
             go_type:
               import: github.com/jackc/pgx/v5/pgtype

@@ -106,6 +106,8 @@ func threadOf(row dbsqlc.Thread, latestPanels map[string]struct{}, r rights) Thr
 	}
 	if row.DashboardID.Valid {
 		t.DashboardID = row.DashboardID.String()
+	}
+	if row.DashboardVersion.Valid {
 		version := int(row.DashboardVersion.Int32)
 		t.Version = &version
 	}
@@ -198,4 +200,14 @@ func builtinRunID(assignedKind string, runID pgtype.UUID) pgtype.UUID {
 
 func actorOf(ctx context.Context, by auth.Principal) actor.Actor {
 	return actor.Of(by, origin.From(ctx), "")
+}
+
+func getThread(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Thread, error) {
+	row, err := q.GetThread(ctx, id)
+	return dbsqlc.Thread(row), err
+}
+
+func getThreadOfMessage(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Thread, error) {
+	row, err := q.GetThreadOfMessage(ctx, id)
+	return dbsqlc.Thread(row), err
 }

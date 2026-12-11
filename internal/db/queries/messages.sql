@@ -87,7 +87,9 @@ UPDATE messages m SET
       (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
       OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
       OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))),
-  agent_off = t.agent_off
+  agent_off = t.agent_off,
+  refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = @thread_id AND m.id = mp.message_id;
 
@@ -129,7 +131,7 @@ LIMIT @row_limit;
 
 -- name: ListThreadMessageIDs :many
 SELECT sqlc.embed(t), m.id AS message_id, m.created_at AS message_created_at
-FROM threads t
+FROM thread_roots t
 CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
 JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
 WHERE (t.dashboard_id = sqlc.narg('dashboard_id')::uuid

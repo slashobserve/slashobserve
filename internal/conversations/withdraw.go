@@ -29,7 +29,7 @@ var (
 )
 
 func (s *Service) Withdraw(ctx context.Context, by auth.Principal, threadID pgtype.UUID) error {
-	row, err := s.db.Queries().GetThreadOfMessage(ctx, threadID)
+	row, err := getThreadOfMessage(ctx, s.db.Queries(), threadID)
 	if err != nil {
 		return threadLookup(err)
 	}

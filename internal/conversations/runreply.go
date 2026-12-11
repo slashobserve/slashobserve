@@ -31,7 +31,7 @@ const (
 )
 
 func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, askedIn pgtype.UUID) error {
-	thread, err := q.GetThreadOfMessage(ctx, askedIn)
+	thread, err := getThreadOfMessage(ctx, q, askedIn)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

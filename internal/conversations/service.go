@@ -240,7 +240,7 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		return written{}, targetGone(err)
 	}
 	if opts.hook != nil {
-		row, err := s.db.Queries().GetThread(ctx, threadID)
+		row, err := getThread(ctx, s.db.Queries(), threadID)
 		if err != nil {
 			return written{}, threadLookup(err)
 		}
@@ -306,7 +306,7 @@ func (s *Service) replayed(ctx context.Context, by auth.Principal, sc scope, aut
 	if err != nil {
 		return written{}, threadLookup(err)
 	}
-	threadRow, err := s.db.Queries().GetThread(ctx, row.ThreadID)
+	threadRow, err := getThread(ctx, s.db.Queries(), row.ThreadID)
 	if err != nil {
 		return written{}, threadLookup(err)
 	}
@@ -400,7 +400,7 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 	if err != nil {
 		return written{}, threadGone(err)
 	}
-	if current, err = s.db.Queries().GetThread(ctx, current.ID); err != nil {
+	if current, err = getThread(ctx, s.db.Queries(), current.ID); err != nil {
 		return written{}, threadLookup(err)
 	}
 	thread, err := s.present(ctx, current, by, sc)
@@ -512,7 +512,7 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 	var updated dbsqlc.Thread
 	changed := false
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := lockTarget(ctx, q, sc, false); err != nil {
+		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
 			return err
 		}
 		var err error
@@ -520,9 +520,12 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 		switch {
 		case err == nil:
 			changed = true
+			if updated, err = getThread(ctx, q, row.ID); err != nil {
+				return err
+			}
 			return emitter{scope: sc, thread: updated, actor: actorOf(ctx, by)}.statusChanged(ctx, q)
 		case errors.Is(err, pgx.ErrNoRows):
-			updated, err = q.GetThread(ctx, row.ID)
+			updated, err = getThread(ctx, q, row.ID)
 			return threadLookup(err)
 		}
 		if isConstraintViolation(err, resolvedByVersionConstraint) {
@@ -730,7 +733,7 @@ func runsOf(ctx context.Context, q *dbsqlc.Queries, messageIDs []pgtype.UUID) (m
 }
 
 func (s *Service) writableThread(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Thread, scope, error) {
-	row, err := s.db.Queries().GetThreadOfMessage(ctx, id)
+	row, err := getThreadOfMessage(ctx, s.db.Queries(), id)
 	if err != nil {
 		return dbsqlc.Thread{}, scope{}, threadLookup(err)
 	}
@@ -745,7 +748,7 @@ func (s *Service) writableThread(ctx context.Context, by auth.Principal, id pgty
 }
 
 func (s *Service) threadAndScope(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Thread, scope, error) {
-	row, err := s.db.Queries().GetThread(ctx, id)
+	row, err := getThread(ctx, s.db.Queries(), id)
 	if err != nil {
 		return dbsqlc.Thread{}, scope{}, threadLookup(err)
 	}
@@ -885,7 +888,7 @@ func markRead(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadI
 }
 
 func (s *Service) MarkRead(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
-	row, err := s.db.Queries().GetThreadOfMessage(ctx, id)
+	row, err := getThreadOfMessage(ctx, s.db.Queries(), id)
 	if err != nil {
 		return threadLookup(err)
 	}
