@@ -6398,7 +6398,7 @@ export interface components {
             /** @description How many switched-on triggers the agent has; 0 for kinds without triggers. */
             trigger_count: number;
             /**
-             * @description The role a service account or an A2A agent acts with; null for the other kinds.
+             * @description The role an A2A agent acts with, or a service account's role shown to an Admin only; null otherwise.
              * @enum {string|null}
              */
             role: "admin" | "editor" | "commenter" | "viewer" | null;

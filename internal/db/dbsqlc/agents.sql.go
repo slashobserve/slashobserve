@@ -361,7 +361,9 @@ WITH listed AS (
 SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
        coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
        lr.id AS last_run_id, coalesce(lr.state, '')::text AS last_run_state, lr.created_at AS last_run_created_at,
-       coalesce(lr.result_kind, '')::text AS last_run_result_kind, coalesce(lr.investigation, false)::boolean AS last_run_investigation,
+       coalesce(rr.result_kind, '')::text AS last_run_result_kind, coalesce(rr.investigation, false)::boolean AS last_run_investigation,
+       rr.observation_id AS last_run_observation_id, rr.committed_kind AS last_run_committed_kind,
+       rr.committed_version AS last_run_committed_version, rr.committed_dashboard_id AS last_run_committed_dashboard_id,
        l.monthly_cap_usd, l.write_mode, l.endpoint_url, l.role,
        l.connected_at,
        coalesce(tr.triggers, '[]'::jsonb)::jsonb AS triggers,
@@ -382,8 +384,7 @@ LEFT JOIN agent_workers w ON w.id = CASE l.kind
   WHEN 'mcp' THEN 'grant:' || l.grant_id::text
   WHEN 'service_account' THEN 'service_account:' || l.service_account_id::text END
 LEFT JOIN LATERAL (
-  SELECT r.id, r.state, r.created_at, rr.result_kind, rr.investigation FROM runs r
-  LEFT JOIN run_rows rr ON rr.id = r.id
+  SELECT r.id, r.state, r.created_at FROM runs r
   WHERE r.origin <> 'system'
       AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
           AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
@@ -391,6 +392,7 @@ LEFT JOIN LATERAL (
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
   ORDER BY r.created_at DESC, r.id DESC LIMIT 1
 ) lr ON true
+LEFT JOIN run_rows rr ON rr.id = lr.id
 LEFT JOIN LATERAL (
   SELECT (SELECT jsonb_agg(jsonb_build_object('kind', f.kind, 'filter', f.filter) ORDER BY f.created_at, f.id)
           FROM (SELECT t.kind, t.filter, t.created_at, t.id FROM agent_triggers t
@@ -427,32 +429,36 @@ type ListAgentsParams struct {
 }
 
 type ListAgentsRow struct {
-	ID                   pgtype.UUID
-	Name                 string
-	Kind                 string
-	State                string
-	UpdatedAt            pgtype.Timestamptz
-	OwnerID              pgtype.UUID
-	OwnerKind            string
-	OwnerName            string
-	LastRunID            pgtype.UUID
-	LastRunState         string
-	LastRunCreatedAt     pgtype.Timestamptz
-	LastRunResultKind    string
-	LastRunInvestigation bool
-	MonthlyCapUsd        float64
-	WriteMode            pgtype.Text
-	EndpointUrl          pgtype.Text
-	Role                 string
-	ConnectedAt          pgtype.Timestamptz
-	Triggers             []byte
-	TriggerCount         int32
-	MonthCostUsd         float64
-	MonthUnpriced        int32
-	MonthPriced          int32
-	WorkerSeenAt         pgtype.Timestamptz
-	WorkerWorking        bool
-	CheckedAt            pgtype.Timestamptz
+	ID                          pgtype.UUID
+	Name                        string
+	Kind                        string
+	State                       string
+	UpdatedAt                   pgtype.Timestamptz
+	OwnerID                     pgtype.UUID
+	OwnerKind                   string
+	OwnerName                   string
+	LastRunID                   pgtype.UUID
+	LastRunState                string
+	LastRunCreatedAt            pgtype.Timestamptz
+	LastRunResultKind           string
+	LastRunInvestigation        bool
+	LastRunObservationID        pgtype.UUID
+	LastRunCommittedKind        pgtype.Text
+	LastRunCommittedVersion     pgtype.Int4
+	LastRunCommittedDashboardID pgtype.UUID
+	MonthlyCapUsd               float64
+	WriteMode                   pgtype.Text
+	EndpointUrl                 pgtype.Text
+	Role                        string
+	ConnectedAt                 pgtype.Timestamptz
+	Triggers                    []byte
+	TriggerCount                int32
+	MonthCostUsd                float64
+	MonthUnpriced               int32
+	MonthPriced                 int32
+	WorkerSeenAt                pgtype.Timestamptz
+	WorkerWorking               bool
+	CheckedAt                   pgtype.Timestamptz
 }
 
 func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListAgentsRow, error) {
@@ -489,6 +495,10 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListA
 			&i.LastRunCreatedAt,
 			&i.LastRunResultKind,
 			&i.LastRunInvestigation,
+			&i.LastRunObservationID,
+			&i.LastRunCommittedKind,
+			&i.LastRunCommittedVersion,
+			&i.LastRunCommittedDashboardID,
 			&i.MonthlyCapUsd,
 			&i.WriteMode,
 			&i.EndpointUrl,

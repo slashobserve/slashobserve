@@ -17,6 +17,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 const (
@@ -130,13 +131,21 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	}
 	out := Listing{Agents: make([]AgentJSON, 0, len(rows)), Page: window.Page(int(total))}
 	for _, row := range rows {
-		agent, err := newAgentJSON(row)
+		agent, err := newAgentJSON(row, count.SeesAll)
 		if err != nil {
 			return Listing{}, err
 		}
 		out.Agents = append(out.Agents, agent)
 	}
 	return out, nil
+}
+
+func lastResultKind(row dbsqlc.ListAgentsRow) string {
+	marker := revisions.CommitMarker{State: revisions.State(row.LastRunState), Kind: row.LastRunCommittedKind, Version: row.LastRunCommittedVersion, DashboardID: row.LastRunCommittedDashboardID}
+	if pending, ok := revisions.PendingResultOf(marker); ok {
+		return string(pending.ResultKind(row.LastRunObservationID))
+	}
+	return cmp.Or(string(revisions.ReportedResultKind(row.LastRunResultKind, row.LastRunObservationID)), "none")
 }
 
 func optionalFilter(v string) pgtype.Text {
@@ -148,7 +157,7 @@ func monthStart(now time.Time) time.Time {
 	return time.Date(utc.Year(), utc.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
-func newAgentJSON(row dbsqlc.ListAgentsRow) (AgentJSON, error) {
+func newAgentJSON(row dbsqlc.ListAgentsRow, seesAll bool) (AgentJSON, error) {
 	out := AgentJSON{
 		ID:                row.ID.String(),
 		Kind:              row.Kind,
@@ -167,7 +176,7 @@ func newAgentJSON(row dbsqlc.ListAgentsRow) (AgentJSON, error) {
 		}
 		out.Triggers = triggers
 	}
-	if (row.Kind == KindServiceAccount || row.Kind == KindA2A) && row.Role != "" {
+	if row.Role != "" && (row.Kind == KindA2A || row.Kind == KindServiceAccount && seesAll) {
 		out.Role = &row.Role
 	}
 	if row.Kind == KindA2A {
@@ -187,7 +196,7 @@ func newAgentJSON(row dbsqlc.ListAgentsRow) (AgentJSON, error) {
 	}
 	if row.LastRunID.Valid {
 		out.LastRun = &LastRunJSON{
-			ID: row.LastRunID.String(), State: row.LastRunState, ResultKind: cmp.Or(row.LastRunResultKind, "none"),
+			ID: row.LastRunID.String(), State: row.LastRunState, ResultKind: lastResultKind(row),
 			Investigation: row.LastRunInvestigation, CreatedAt: httpapi.FormatTime(row.LastRunCreatedAt.Time),
 		}
 	}

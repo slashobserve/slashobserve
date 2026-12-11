@@ -356,6 +356,10 @@ func TestEachRowCarriesWhatItsKindShows(t *testing.T) {
 	if claude := got["Claude"]; claude.ConnectedAt == nil || claude.Role != nil {
 		t.Errorf("a connected agent's connection time and role = %v %v", claude.ConnectedAt, claude.Role)
 	}
+	bo := f.user("bo", auth.RoleEditor)
+	if ci := byName(agentList(t, router(f.d, bo, Observe{}), ""))["ci"]; ci.Role != nil {
+		t.Errorf("a service account's role is shown to an Admin only, an Editor saw %v", *ci.Role)
+	}
 	observer := got["Observer"]
 	if observer.MonthlyCapUSD != nil || observer.Triggers == nil || len(observer.Triggers) != 0 {
 		t.Errorf("Observer has no cap and an empty trigger list: %v %v", observer.MonthlyCapUSD, observer.Triggers)
