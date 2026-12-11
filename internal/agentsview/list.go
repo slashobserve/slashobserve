@@ -114,6 +114,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 		Kind:       optionalFilter(f.Kind),
 		State:      optionalFilter(f.State),
 		Owner:      f.Owner,
+		ModuleOff:  h.observe.ModuleOn != nil && !h.observe.ModuleOn(ctx),
 	}
 	total, err := q.CountAgents(ctx, count)
 	if err != nil {
@@ -121,7 +122,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	}
 	rows, err := q.ListAgents(ctx, dbsqlc.ListAgentsParams{
 		CallerID: count.CallerID, CallerKind: count.CallerKind, SeesAll: count.SeesAll, Folders: count.Folders,
-		Kind: count.Kind, State: count.State, Owner: count.Owner,
+		Kind: count.Kind, State: count.State, Owner: count.Owner, ModuleOff: count.ModuleOff,
 		MonthStart: pgtype.Timestamptz{Time: monthStart(time.Now()), Valid: true},
 		RowLimit:   limit.Int32,
 		RowOffset:  offset,

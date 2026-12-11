@@ -144,8 +144,8 @@ FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructi
         OR (a.owner_kind = $3::text AND a.owner_id = $1::uuid)
         OR o.folder_id = ANY($4::uuid[]))))
     AND ($5::text IS NULL OR a.kind = $5::text)
-    AND ($6::text IS NULL OR a.state = $6::text)
-    AND ($7::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $7::uuid)
+    AND ($6::text IS NULL OR (CASE WHEN $7::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $6::text)
+    AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $8::uuid)
 `
 
 type CountAgentsParams struct {
@@ -155,6 +155,7 @@ type CountAgentsParams struct {
 	Folders    []pgtype.UUID
 	Kind       pgtype.Text
 	State      pgtype.Text
+	ModuleOff  bool
 	Owner      pgtype.UUID
 }
 
@@ -166,6 +167,7 @@ func (q *Queries) CountAgents(ctx context.Context, arg CountAgentsParams) (int32
 		arg.Folders,
 		arg.Kind,
 		arg.State,
+		arg.ModuleOff,
 		arg.Owner,
 	)
 	var column_1 int32
@@ -332,7 +334,7 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 
 const listAgents = `-- name: ListAgents :many
 WITH listed AS (
-  SELECT a.id, a.name, a.kind, a.state, a.updated_at, a.grant_id, a.service_account_id,
+  SELECT a.id, a.name, a.kind, (CASE WHEN $5::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END)::text AS state, a.updated_at, a.grant_id, a.service_account_id,
          a.monthly_cap_usd, a.write_mode, a.endpoint_url, coalesce(sa.role, a.role, '')::text AS role, g.created_at AS connected_at,
          coalesce(a.owner_id, g.user_id) AS owner_id,
          (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL THEN 'user' END)::text AS owner_kind
@@ -351,12 +353,12 @@ WITH listed AS (
       OR (a.kind = 'mcp' AND g.user_id = $3::uuid AND oauth_grant_live(g))
       OR (a.kind IN ('saved', 'a2a') AND ($1::boolean
         OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
-        OR o.folder_id = ANY($5::uuid[]))))
-    AND ($6::text IS NULL OR a.kind = $6::text)
-    AND ($7::text IS NULL OR a.state = $7::text)
-    AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $8::uuid)
+        OR o.folder_id = ANY($6::uuid[]))))
+    AND ($7::text IS NULL OR a.kind = $7::text)
+    AND ($8::text IS NULL OR (CASE WHEN $5::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $8::text)
+    AND ($9::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $9::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
-  LIMIT $10 OFFSET $9
+  LIMIT $11 OFFSET $10
 )
 SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
        coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
@@ -420,6 +422,7 @@ type ListAgentsParams struct {
 	CallerKind string
 	CallerID   pgtype.UUID
 	MonthStart pgtype.Timestamptz
+	ModuleOff  bool
 	Folders    []pgtype.UUID
 	Kind       pgtype.Text
 	State      pgtype.Text
@@ -467,6 +470,7 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListA
 		arg.CallerKind,
 		arg.CallerID,
 		arg.MonthStart,
+		arg.ModuleOff,
 		arg.Folders,
 		arg.Kind,
 		arg.State,

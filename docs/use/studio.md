@@ -157,13 +157,15 @@ A wake starts an ordinary run as the owner, the same as **Run now**.
 The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
-1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
+1. The built-in agent is on for the workspace (`builtin_agent_off`).
+   The trigger job does not evaluate a workspace with it off, and it moves each event cursor and schedule past the time spent off, so a turn back on replays no missed wake.
+2. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
    An event that another agent's run wrote, or the section that a rule wake added to its observation, carries that wake's depth.
-2. The agent is `active`.
+3. The agent is `active`.
    The server refuses a paused, budget-paused, Admin-paused, or stopped agent with its state.
-3. The trigger's cooldown has passed (`cooldown`).
-4. The same cause hasn't already woken the agent in the last 10 minutes (`duplicate`).
-5. The owner can still read the whole scope, the model has a price, and the month's budget has room, as for **Run now** (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
+4. The trigger's cooldown has passed (`cooldown`).
+5. The same cause hasn't already woken the agent in the last 10 minutes (`duplicate`).
+6. The owner can still read the whole scope, the model has a price, and the month's budget has room, as for **Run now** (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
 
 An agent never wakes itself.
 The server doesn't deliver events on the agent or on its own observation, or events that one of its own runs wrote, to its triggers.
@@ -242,6 +244,11 @@ A person can still select **Run now** on a `paused_admin` agent, and its budgets
 Only an Admin, signed in or with an Admin service-account key, can pause or resume every agent.
 There is no MCP tool for it, and no agent or trigger can call it.
 The server writes both actions to the audit trail as `saved_agent.pause_all` and `saved_agent.resume_all` with the number of agents that they moved.
+
+While an Admin has the built-in agent off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`.
+`GET /api/v1/agents` and the `state` filter of both lists, and `observe agents list --state`, use the same reading.
+The server stores nothing for this, so an agent that its owner paused stays `paused`, an Admin's **Pause all** is still there, and turning the built-in agent back on returns each agent to its own state.
+**Run now** answers 409 `builtin_agent_off`, and no trigger wakes an agent.
 
 A run on a paused agent starts nothing and says why.
 The 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin, or stopped.

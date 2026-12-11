@@ -371,8 +371,26 @@ func TestAnAdminTurnsTheBuiltInAgentOffAndOnForTheWorkspaceWhileTheInstallIsOn(t
 	if status, _ := b.do(http.MethodGet, "/api/v1/model-providers", key, ""); status != http.StatusOK || !moduleOffered() || builtinAgent() != true {
 		t.Fatalf("on: providers %d, draft_query offered %v, me %v", status, moduleOffered(), builtinAgent())
 	}
+	status, made := b.do(http.MethodPost, "/api/v1/saved-agents", key, `{"name":"Checkout watcher","instructions":"Watch checkout for errors."}`)
+	agent, _ := made["id"].(string)
+	if status != http.StatusCreated || agent == "" {
+		t.Fatalf("create a saved agent = %d %v", status, made)
+	}
+	savedAgent := func() map[string]any {
+		_, body := b.do(http.MethodGet, "/api/v1/saved-agents/"+agent, key, "")
+		return body
+	}
+	if got := savedAgent(); got["state"] != "active" || got["state_reason"] != nil {
+		t.Fatalf("on: the saved agent reads %v / %v", got["state"], got["state_reason"])
+	}
 	if status, body := b.do(http.MethodPatch, "/api/v1/workspace/settings", key, `{"settings":{"builtin_agent":"off"}}`); status != http.StatusOK {
 		t.Fatalf("turn off = %d %v", status, body)
+	}
+	if got := savedAgent(); got["state"] != "paused_admin" || got["state_reason"] != "builtin_agent_off" {
+		t.Errorf("off: the saved agent reads %v / %v, want paused_admin / builtin_agent_off", got["state"], got["state_reason"])
+	}
+	if status, body := b.do(http.MethodPost, "/api/v1/saved-agents/"+agent+"/run", key, ""); status != http.StatusConflict || body["code"] != "builtin_agent_off" {
+		t.Errorf("off: Run now = %d %v, want 409 builtin_agent_off", status, body)
 	}
 	for _, path := range []string{"/api/v1/model-providers", "/api/v1/models"} {
 		if status, body := b.do(http.MethodGet, path, key, ""); status != http.StatusNotFound || body["code"] != "agent_off" {
@@ -387,6 +405,9 @@ func TestAnAdminTurnsTheBuiltInAgentOffAndOnForTheWorkspaceWhileTheInstallIsOn(t
 	}
 	if status, body := b.do(http.MethodPatch, "/api/v1/workspace/settings", key, `{"settings":{"builtin_agent":"on"}}`); status != http.StatusOK {
 		t.Fatalf("turn on = %d %v", status, body)
+	}
+	if got := savedAgent(); got["state"] != "active" || got["state_reason"] != nil {
+		t.Errorf("on again: the saved agent reads %v / %v", got["state"], got["state_reason"])
 	}
 	if status, _ := b.do(http.MethodGet, "/api/v1/model-providers", key, ""); status != http.StatusOK || !moduleOffered() || builtinAgent() != true {
 		t.Errorf("on again: providers %d, draft_query offered %v, me %v", status, moduleOffered(), builtinAgent())
