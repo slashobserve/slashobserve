@@ -17,7 +17,8 @@ WITH abandoned AS (
   WHERE r.state = ANY($1::text[])
     AND r.input ? 'thread_message_id'
     AND r.finished_at <= clock_timestamp() - make_interval(secs => $2::float8)
-    AND NOT EXISTS (SELECT 1 FROM thread_messages m WHERE m.run_id = r.id)
+    AND NOT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.run_id = r.id AND m.kind = 'run' AND c.visibility = 'shared')
     AND NOT EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'note' AND e.data ->> 'thread_reply' = 'abandoned')
   RETURNING r.workspace_id, r.id, r.last_event_seq
 )
@@ -1076,12 +1077,11 @@ SELECT
   (b.run_id IS NOT NULL)::boolean AS building,
   COALESCE((
     SELECT f.admins_only
-    FROM thread_messages m
-    JOIN threads t ON t.id = m.thread_id
-    LEFT JOIN proposals p ON p.id = t.proposal_id
-    LEFT JOIN annotations n ON n.id = t.annotation_id
-    LEFT JOIN dashboards d ON d.id = COALESCE(t.dashboard_id, p.dashboard_id, n.dashboard_id)
-    LEFT JOIN observations o ON o.id = t.observation_id
+    FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id
+    LEFT JOIN proposals p ON p.id = c.proposal_id
+    LEFT JOIN dashboards d ON d.id = COALESCE(c.dashboard_id, p.dashboard_id)
+    LEFT JOIN observations o ON o.id = c.observation_id
     JOIN folders f ON f.id = COALESCE(d.folder_id, o.folder_id)
     WHERE m.id = r.thread_message_id
   ), false)::boolean AS thread_admins_only,
@@ -1097,12 +1097,11 @@ SELECT
   ), false)::boolean AS build_admins_only,
   (
     SELECT COALESCE(d.folder_id, o.folder_id)
-    FROM thread_messages m
-    JOIN threads t ON t.id = m.thread_id
-    LEFT JOIN proposals p ON p.id = t.proposal_id
-    LEFT JOIN annotations n ON n.id = t.annotation_id
-    LEFT JOIN dashboards d ON d.id = COALESCE(t.dashboard_id, p.dashboard_id, n.dashboard_id)
-    LEFT JOIN observations o ON o.id = t.observation_id
+    FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id
+    LEFT JOIN proposals p ON p.id = c.proposal_id
+    LEFT JOIN dashboards d ON d.id = COALESCE(c.dashboard_id, p.dashboard_id)
+    LEFT JOIN observations o ON o.id = c.observation_id
     WHERE m.id = r.thread_message_id
   )::uuid AS thread_folder_id,
   (SELECT o.folder_id FROM observations o WHERE o.id = r.observation_id)::uuid AS observation_folder_id,
@@ -2676,7 +2675,10 @@ func (q *Queries) RunHasProposal(ctx context.Context, id pgtype.UUID) (bool, err
 }
 
 const runInheritsReadRestricted = `-- name: RunInheritsReadRestricted :one
-SELECT (EXISTS (SELECT 1 FROM thread_messages asked JOIN thread_messages m ON m.thread_id = asked.thread_id WHERE asked.id = r.thread_message_id AND run_answer_kept_with_admins(m.run_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
+SELECT (EXISTS (SELECT 1 FROM messages asked
+    CROSS JOIN LATERAL thread_message_ids(message_thread_id(asked.id, asked.conversation_id, asked.thread_id)) AS tm(id)
+    JOIN messages m ON m.id = tm.id
+    WHERE asked.id = r.thread_message_id AND run_answer_kept_with_admins(m.run_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
   OR EXISTS (SELECT 1 FROM run_answers f WHERE f.id = r.applies_finding_id AND run_answer_kept_with_admins(f.agent_request_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
   OR COALESCE(run_answer_kept_with_admins(r.continues_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]), false))::boolean
 FROM run_rows r WHERE r.id = $1
@@ -2822,12 +2824,11 @@ WITH targets AS (
   SELECT b.ref_id, r.subject_observation_id, NULL
   FROM run_rows r LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec' WHERE r.id = $1
   UNION ALL
-  SELECT COALESCE(t.dashboard_id, p.dashboard_id, n.dashboard_id), t.observation_id, NULL
+  SELECT COALESCE(c.dashboard_id, p.dashboard_id), c.observation_id, NULL
   FROM run_rows r
-  JOIN thread_messages m ON m.id = r.thread_message_id
-  JOIN threads t ON t.id = m.thread_id
-  LEFT JOIN proposals p ON p.id = t.proposal_id
-  LEFT JOIN annotations n ON n.id = t.annotation_id
+  JOIN messages m ON m.id = r.thread_message_id
+  JOIN conversations c ON c.id = m.conversation_id
+  LEFT JOIN proposals p ON p.id = c.proposal_id
   WHERE r.id = $1
 ),
 locked_dashboards AS (

@@ -75,7 +75,7 @@ The following table shows which data belongs to one workspace and which data the
 | --- | --- |
 | Dashboards, folders, and their versions | People: their sign-in, name and email |
 | Datasources added in the app or from a workspace's provisioning folder, and MCP sources | Sessions, so one sign-in reaches every workspace the person belongs to |
-| Connected agents, observations and findings | Install Admins |
+| Connected agents, observations and answers | Install Admins |
 | Service-account keys | The install's audit trail of workspace, membership and person changes |
 | Teams, invites, and roles | The server's settings, such as sign-in and the role rules |
 | Settings, the activity feed, and the audit log | Datasources from the top-level datasources file, which every workspace sees |

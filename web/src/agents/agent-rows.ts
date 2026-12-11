@@ -84,7 +84,7 @@ const resultText: Record<LastRun["result_kind"], string> = {
   partial_version: "Partial version",
   proposal: "Proposal",
   suggestion: "Suggestion",
-  observation: "Finding",
+  observation: "Answer",
   answer: "Answer",
 }
 

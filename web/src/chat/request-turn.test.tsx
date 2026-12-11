@@ -482,7 +482,7 @@ describe("RequestTurn", () => {
     fakeApi({ "GET /observe/r1": { request: none } })
     await renderSignedIn(turn(none))
     expect(
-      await screen.findByText("The run finished without a finding.")
+      await screen.findByText("The run finished without an answer.")
     ).toBeVisible()
   })
 

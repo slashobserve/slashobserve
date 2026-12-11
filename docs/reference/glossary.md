@@ -15,6 +15,7 @@ The following table lists the terms:
 | Activity log | The list of everything that changed in a workspace, in the order it happened, such as dashboard saves, comments and agent runs. See [Activity](../use/activity.md). |
 | Admin | The instance role above Editor, which adds the Admin pages, service accounts and keys, webhooks and the audit pages. See [Roles](../teams/roles.md). |
 | Annotation | A note pinned to a moment or a range of time, such as a deploy or an incident, that charts draw as a marker. See [Annotations](../use/annotations.md). |
+| Answer | What a question or an investigation ends with: a short written conclusion with evidence panels. It belongs to its run, and an observation shows it through the run. It was called a finding before v0.1.8. See [Investigate](../use/investigate.md). |
 | Astronomy Shop | The OpenTelemetry project's demo shop, which the SlashObserve demo runs so there is live telemetry to read. See [The demo](../operate/demo.md). |
 | Audit trail | The server's record of who did what, through what, to what and how it ended. See [Audit trail](../operate/audit.md). |
 | Chat | The conversation on Home or the Ask page that turns a sentence into a saved dashboard or a written answer. See [Chat and follow-ups](../use/chat.md). |
@@ -24,14 +25,13 @@ The following table lists the terms:
 | Datasource | A configured connection to a backend such as Prometheus or Loki, which a dashboard names by `uid`. See [Datasources and variables](../concepts/datasources-and-variables.md). |
 | Dex | The development-only identity provider that the demo uses for browser sign-in. See [The demo](../operate/demo.md). |
 | Editor | The instance role that can build and change dashboards, create folders, comment and ask the agent. See [Roles](../teams/roles.md). |
-| Finding | The answer an investigation ends with: a short written conclusion with evidence panels. See [Investigate](../use/investigate.md). |
 | Folder | A group of dashboards, observations and saved searches that decides who can see or change them. See [Folders and access](../teams/folders.md). |
 | Harness | `slashobserve-harness`, the built-in agent's process, which the server starts and supervises whenever a model provider is configured. See [What is SlashObserve](../get-started/what-is-slashobserve.md#what-you-run). |
 | Home | The page the web app opens on after sign-in, where you ask the agent about a scope. See [Home](../use/home.md). |
 | Hypothesis ledger | The list of candidate causes that the built-in agent writes down during an investigation. See [The hypothesis ledger](../concepts/investigate.md#the-hypothesis-ledger). |
 | Inbox | The list of what asks something of you now, such as a proposal to merge, a mention or a failed run. See [Inbox](../use/inbox.md). |
 | Install Admin | A person who manages the whole install: its workspaces, their members and the people who have signed in. It gives no role inside a workspace. See [Choose install Admins](../operate/workspaces.md#choose-install-admins). |
-| Investigation | A question put to the agent instead of a request for a dashboard, which ends by saving a finding. See [Investigate](../concepts/investigate.md). |
+| Investigation | A question put to the agent instead of a request for a dashboard, which ends by saving an answer. See [Investigate](../concepts/investigate.md). |
 | MCP | The Model Context Protocol, through which an agent such as Claude Code works in a workspace as the person who connected it. See [MCP](../use/mcp.md). |
 | MCP source | An MCP server that an Admin registers so the agent can read from it, such as a documentation index. See [MCP sources](../operate/mcp-sources.md). |
 | Model provider | The service that runs the language model behind the built-in agent, set with the `SLASHOBSERVE_LLM_*` settings or added to a workspace. See [LLM providers](../connect/llm-providers.md). |

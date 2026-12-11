@@ -21,10 +21,10 @@ func TestAFailureMessageNamesWhatTheRunWasMissingAndWhatStillFails(t *testing.T)
 	}{
 		{FailureMessage(FailureNoToolCall, SourceObserve), "the model finished without saving a dashboard"},
 		{FailureMessage(FailureNoToolCall, SourceSuggest), "the model finished without proposing a panel"},
-		{FailureMessage(FailureNoToolCall, SourceInvestigate), "the model finished without saving a finding"},
-		{FailureMessage(FailureNoFinding, SourceObserve), "the model finished without saving a finding"},
+		{FailureMessage(FailureNoToolCall, SourceInvestigate), "the model finished without saving an answer"},
+		{FailureMessage(FailureNoFinding, SourceObserve), "the model finished without saving an answer"},
 		{FailureMessage(FailureOutputLimit, SourceSuggest), "the model finished without proposing a panel after reaching max tokens"},
-		{FailureMessage(FailureValidationExhausted, SourceInvestigate), "the finding was rejected in 3 saves in a row"},
+		{FailureMessage(FailureValidationExhausted, SourceInvestigate), "the answer was rejected in 3 saves in a row"},
 		{FailureMessage(FailureValidationExhausted, SourceSuggest), "the proposed panel still failed validation after 3 rejected saves in a row"},
 		{FailureMessage(FailureRateLimited, SourceObserve), "the model provider is rate limiting requests"},
 		{FailureMessage(FailureProviderAuth, SourceObserve), "the model provider refused the server's API key; it may have expired or been revoked"},
@@ -36,8 +36,8 @@ func TestAFailureMessageNamesWhatTheRunWasMissingAndWhatStillFails(t *testing.T)
 		{ValidationExhaustedMessage(SourcePrompt, Rejection{}), "the dashboard still failed validation after 3 rejected saves in a row"},
 		{FailingPanelsSuffix(nil, 2), "; still failing: 2 more; ask the agent to fix them one panel at a time"},
 		{ValidationExhaustedMessage(SourceObserve, Rejection{Finding: true, Panels: []string{"a", "b", "c", "d", "e", "f"}, Transient: true, Codes: []string{"query_timeout"}}),
-			"the finding was rejected in 3 saves in a row; its evidence that failed: a, b, c, d, e and 1 more (last issues: a query timed out (query_timeout)); a datasource did not answer in time, so ask again when it is healthy"},
-		{ValidationExhaustedMessage(SourceInvestigate, Rejection{}), "the finding was rejected in 3 saves in a row"},
+			"the answer was rejected in 3 saves in a row; its evidence that failed: a, b, c, d, e and 1 more (last issues: a query timed out (query_timeout)); a datasource did not answer in time, so ask again when it is healthy"},
+		{ValidationExhaustedMessage(SourceInvestigate, Rejection{}), "the answer was rejected in 3 saves in a row"},
 		{IssuesSuffix(nil), ""},
 	} {
 		if c.got != c.want {
