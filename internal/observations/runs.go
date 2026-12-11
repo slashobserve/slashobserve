@@ -98,7 +98,7 @@ func (s *Service) insertRunBlock(ctx context.Context, q *dbsqlc.Queries, parent 
 	if err != nil {
 		return fmt.Errorf("encode run block: %w", err)
 	}
-	_, err = s.insertBlock(ctx, q, parent, preparedBlock{kind: KindRun, body: body, width: WidthFull, position: under}, state, who)
+	_, err = s.insertBlock(ctx, q, parent, preparedBlock{kind: KindRun, body: body, width: WidthFull, position: under, run: runID}, state, who)
 	return err
 }
 
@@ -207,61 +207,20 @@ func cutRunes(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-func (s *Service) writeConclusionBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, abilities folders.Abilities, who actor.Actor, in conclusion) error {
-	if in.runID.Valid {
-		written, err := q.RunHasTextBlock(ctx, dbsqlc.RunHasTextBlockParams{ObservationID: parent.ID, RunID: in.runID})
+func checkConclusion(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, abilities folders.Abilities, runID pgtype.UUID) error {
+	if runID.Valid {
+		copied, err := q.RunHasTextBlock(ctx, dbsqlc.RunHasTextBlockParams{ObservationID: parent.ID, RunID: runID})
 		if err != nil {
 			return fmt.Errorf("check run result: %w", err)
 		}
-		if written {
+		if copied {
 			return nil
 		}
 	}
-	state, ok := addedState(abilities)
-	if !ok {
+	if _, ok := addedState(abilities); !ok {
 		return folders.ErrForbidden
 	}
-	if err := placement.Answer(ctx, q, in.runID, parent.FolderID); err != nil {
-		return err
-	}
-	under, err := conclusionPosition(ctx, q, parent.ID, in.runID)
-	if err != nil {
-		return err
-	}
-	added, err := s.insertConclusionBlocks(ctx, q, parent, in, state, who, under)
-	if err != nil || !in.runID.Valid {
-		return err
-	}
-	return citeBlocks(ctx, q, parent, in.runID, added, who)
-}
-
-func (s *Service) insertConclusionBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, in conclusion, state BlockState, who actor.Actor, under *int) ([]string, error) {
-	text, err := json.Marshal(TextBody{Markdown: conclusionText(in)})
-	if err != nil {
-		return nil, fmt.Errorf("encode text block: %w", err)
-	}
-	blocks := []preparedBlock{{kind: KindText, body: text, width: WidthFull}}
-	blocks = append(blocks, s.conclusionPanels(ctx, in)...)
-	var added []string
-	for i, b := range blocks {
-		if under != nil {
-			b.position = new(*under + i)
-		}
-		row, err := s.insertBlock(ctx, q, parent, b, state, who)
-		switch {
-		case errors.Is(err, ErrTooManyPanels), errors.Is(err, ErrTooManyBlocks):
-			if b.kind == KindText {
-				return nil, err
-			}
-			s.logger.WarnContext(ctx, "run evidence not added: the observation is full",
-				slog.String("agent_request_id", in.runID.String()), slog.String("observation_id", parent.ID.String()))
-			return added, nil
-		case err != nil:
-			return nil, err
-		}
-		added = append(added, row.ID.String())
-	}
-	return added, nil
+	return placement.Answer(ctx, q, runID, parent.FolderID)
 }
 
 func positionUnder(ctx context.Context, q *dbsqlc.Queries, observationID, blockID pgtype.UUID) (*int, error) {
@@ -278,30 +237,6 @@ func positionUnder(ctx context.Context, q *dbsqlc.Queries, observationID, blockI
 		return nil, nil
 	}
 	return new(int(block.Position) + 1), nil
-}
-
-func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, runID pgtype.UUID) (*int, error) {
-	if !runID.Valid {
-		return nil, nil
-	}
-	run, err := revisions.RunResult(q.GetRun(ctx, runID))
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("read run: %w", err)
-	}
-	if !run.Input.BlockID.Valid && len(run.Input.Anchor) == 0 {
-		return nil, nil
-	}
-	runBlock, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: observationID, RunID: runID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return positionUnder(ctx, q, observationID, run.Input.BlockID)
-	case err != nil:
-		return nil, fmt.Errorf("read run block: %w", err)
-	}
-	return new(int(runBlock.Position) + 1), nil
 }
 
 func (s *Service) conclusionPanels(ctx context.Context, in conclusion) []preparedBlock {
@@ -323,26 +258,4 @@ func (s *Service) conclusionPanels(ctx context.Context, in conclusion) []prepare
 		out = append(out, preparedBlock{kind: KindPanel, body: raw, width: WidthFull})
 	}
 	return out
-}
-
-func citeBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, runID pgtype.UUID, cited []string, who actor.Actor) error {
-	run, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: parent.ID, RunID: runID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
-		return fmt.Errorf("read run block: %w", err)
-	}
-	body, err := json.Marshal(runBody{RunID: runID.String(), Cites: cited})
-	if err != nil {
-		return fmt.Errorf("encode run block: %w", err)
-	}
-	updated, err := q.UpdateBlock(ctx, dbsqlc.UpdateBlockParams{
-		ID: run.ID, Version: run.Version, FromStates: BlockMachine.From(BlockUpdate),
-		Body: body, Width: run.Width, Position: run.Position, AgentText: true,
-	})
-	if err != nil {
-		return fmt.Errorf("update run block: %w", err)
-	}
-	return appendEvent(ctx, q, activity.TypeObservationBlockUpdated, who, parent.ID, blockEvent(parent, updated))
 }

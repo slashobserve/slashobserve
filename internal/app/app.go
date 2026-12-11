@@ -555,7 +555,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	if err != nil {
 		return described("findings_setup_failed", err)
 	}
-	observationsService.ReadAnswersWith(findingsService.ForRequest)
+	observationsService.ReadAnswersWith(findingsService.OfRun)
 	publicLinks := public.New(database, folderAccess, dashboardsService, registry, linkBase, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
 	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"

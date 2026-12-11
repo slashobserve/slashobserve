@@ -74,7 +74,10 @@ For details, see [MCP](../use/mcp.md#the-run-session-keeps-the-lifecycle).
 
 ## Let an account hand tasks over A2A
 
-An account's keys hand tasks to the built-in agent over A2A only when an Admin turns on **Takes A2A tasks** in the **Create key** panel, or sets `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
+This server doesn't serve A2A tasks yet, so the switch changes nothing today.
+It is stored, shown and audited now, and takes effect once the server's A2A endpoint ships.
+
+Once it does, an account's keys can hand tasks to the built-in agent over A2A only when an Admin turns on **Takes A2A tasks** in the **Create key** panel, or sets `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
 The switch is off for every account until an Admin turns it on, and it applies to every key of the account, like the role.
 A person who signs an A2A client in through OAuth needs no switch.
 
@@ -113,7 +116,7 @@ Each entry takes the fields in the following table.
 | `role` | Required. `viewer`, `editor`, or `admin`. |
 | `description` | Optional, up to 256 characters. |
 | `takesRuns` | Optional, `false` by default. `true` lets the account claim its assigned runs over MCP with `claim_run`. |
-| `takesA2ATasks` | Optional, `false` by default. `true` lets the account's keys hand tasks to the built-in agent over A2A. |
+| `takesA2ATasks` | Optional, `false` by default. `true` sets the switch that lets the account's keys hand tasks to the built-in agent over A2A once the server's A2A endpoint ships. |
 | `keyFile` | Required. Names a file that holds one key. Each account needs its own key. |
 
 The `keyFile` has these rules:

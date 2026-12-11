@@ -3,6 +3,7 @@ package spec_test
 import (
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,9 @@ func TestAnActionThatCannotExpandIsRefused(t *testing.T) {
 		{spec.Action{URL: "https://[::1"}, env, "action url is not a valid address"},
 		{spec.Action{URL: "https://$host/x"}, spec.ActionEnv{Variables: map[string][]string{"host": {"evil.example"}}}, "action url changed its scheme or host after expansion"},
 		{spec.Action{URL: "https://$host/x"}, spec.ActionEnv{Variables: map[string][]string{"host": {"a b"}}}, "action url is not a valid address after expansion"},
+		{spec.Action{URL: "https://x.example/pods/$dot/restart"}, spec.ActionEnv{Variables: map[string][]string{"dot": {".."}}}, "action url expanded into a dot segment"},
+		{spec.Action{URL: "https://x.example/pods/$dot/restart"}, spec.ActionEnv{Variables: map[string][]string{"dot": {"."}}}, "action url expanded into a dot segment"},
+		{spec.Action{URL: "https://x.example/pods/.$dot"}, spec.ActionEnv{Variables: map[string][]string{"dot": {"."}}}, "action url expanded into a dot segment"},
 		{spec.Action{URL: "https://x.example/$missing"}, env, `variable "missing" has no value`},
 		{spec.Action{URL: "https://x.example/$none"}, env, `variable "none" has no value`},
 		{spec.Action{URL: "https://x.example/${pod:bogus}"}, env, `unknown format "bogus" in reference to "pod"`},
@@ -103,6 +107,16 @@ func TestAnActionThatCannotExpandIsRefused(t *testing.T) {
 		if _, err := spec.ExpandAction(c.action, c.env); err == nil || err.Error() != c.want {
 			t.Errorf("ExpandAction(%+v) = %v, want %s", c.action, err, c.want)
 		}
+	}
+	for _, value := range []string{"...", "a..", "..a", ".a", "a/..", "%2e%2e"} {
+		got, err := spec.ExpandAction(spec.Action{URL: "https://x.example/pods/$v/restart"}, spec.ActionEnv{Variables: map[string][]string{"v": {value}}})
+		if err != nil || !strings.HasPrefix(got.URL, "https://x.example/pods/") || strings.Contains(got.URL, "/../") {
+			t.Errorf("value %q = %+v, %v", value, got, err)
+		}
+	}
+	queried, err := spec.ExpandAction(spec.Action{URL: "https://x.example/pods?dir=$v"}, spec.ActionEnv{Variables: map[string][]string{"v": {".."}}})
+	if err != nil || queried.URL != "https://x.example/pods?dir=.." {
+		t.Errorf("a dot value in the query = %+v, %v", queried, err)
 	}
 	got, err := spec.ExpandAction(spec.Action{URL: "https://x.example/$why", Variables: []spec.ActionVariable{{Key: "why"}}}, spec.ActionEnv{Inputs: map[string]string{"why": "ok"}})
 	if err != nil || got.URL != "https://x.example/ok" {

@@ -21,7 +21,7 @@ export type CellFormat = (
 
 const lineEnd = "\r\n"
 const needsQuotes = /[",\r\n]/
-const formulaStart = /^[=+\-@]/
+const formulaStart = /^( *[=+\-@]|[\t\r])/
 const plainNumber = /^([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|[+-]Inf)$/
 
 function timeText(value: unknown): string {

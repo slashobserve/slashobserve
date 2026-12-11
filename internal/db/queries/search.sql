@@ -18,6 +18,17 @@ visible_observations AS NOT MATERIALIZED (
   FROM observations o
   WHERE o.folder_id = ANY(@folders::uuid[])
 ),
+held_answers AS NOT MATERIALIZED (
+  SELECT f.observation_id, b.position, f.title, f.markdown, f.root_cause_component
+  FROM run_answers f
+  JOIN observation_blocks b ON b.observation_id = f.observation_id AND b.run_id = f.run_id
+    AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
+  WHERE f.observation_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM observation_blocks t
+      WHERE t.observation_id = f.observation_id AND t.run_id = f.run_id AND t.kind = 'text'
+    )
+),
 observation_matches AS NOT MATERIALIZED (
   SELECT o.id AS observation_id,
     ts_rank_cd(observation_search_vector(o.title, o.summary), search_query(@words::text, sqlc.narg('prefix')::text), 1) AS rank
@@ -45,6 +56,13 @@ observation_matches AS NOT MATERIALIZED (
       WHERE b.observation_id = f.observation_id AND b.run_id = f.agent_request_id AND b.kind = 'text' AND b.state = 'live'
     )
     AND search_vector(f.root_cause_component, '', '', '') @@ search_query(@words::text, sqlc.narg('prefix')::text)
+  UNION ALL
+  SELECT h.observation_id,
+    ts_rank_cd(search_vector(coalesce(h.root_cause_component, ''), '', h.title || E'\n\n' || h.markdown, ''), search_query(@words::text, sqlc.narg('prefix')::text), 1) AS rank
+  FROM held_answers h
+  JOIN visible_observations vo ON vo.id = h.observation_id
+  WHERE 'observation' = ANY(@kinds::text[])
+    AND search_vector(coalesce(h.root_cause_component, ''), '', h.title || E'\n\n' || h.markdown, '') @@ search_query(@words::text, sqlc.narg('prefix')::text)
 ),
 hits AS (
   (SELECT 'dashboard'::text AS kind, v.dashboard_id AS id, d.updated_at AS changed_at, d.folder_id AS folder_id,
@@ -124,9 +142,16 @@ SELECT p.kind, p.id, p.score::float8 AS score, p.changed_at, p.folder_id, fo.tit
       WHEN 'annotation' THEN sa.text
       WHEN 'comment' THEN message_search_text(m.body)
       WHEN 'observation' THEN concat_ws(E'\n', so.summary, (
-        SELECT string_agg(b.body ->> 'markdown', E'\n' ORDER BY b.position)
-        FROM observation_blocks b
-        WHERE b.observation_id = so.id AND b.kind = 'text' AND b.state = 'live'))
+        SELECT string_agg(x.markdown, E'\n' ORDER BY x.position)
+        FROM (
+          SELECT b.position, b.body ->> 'markdown' AS markdown
+          FROM observation_blocks b
+          WHERE b.observation_id = so.id AND b.kind = 'text' AND b.state = 'live'
+          UNION ALL
+          SELECT h.position, h.title || E'\n\n' || h.markdown
+          FROM held_answers h
+          WHERE h.observation_id = so.id
+        ) x))
       ELSE coalesce(ss.query, '')
     END, chr(2) || chr(3), ''),
     search_query(@words::text, sqlc.narg('prefix')::text),
