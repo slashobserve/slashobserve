@@ -744,7 +744,7 @@ export interface paths {
         };
         /**
          * List workspace activity, newest first.
-         * @description Lists the activity log: one event for every dashboard create, save, restore, move and delete, every annotation, finding and saved search created, changed or moved, every dashboard proposal opened, updated, merged or discarded, every comment thread opened, answered, edited, resolved or reopened and every mention in one, and every agent run that is queued, started or settled. Events are ordered by their position in the log, newest first, and `seq` is the id of an event. A caller sees an event only when it belongs to a folder the caller can view, when it belongs to no folder and the caller acted, or when it belongs to no folder and the caller is an Admin. A global annotation belongs to General, so everyone who can read global annotations sees its events. An event moves with its dashboard: after a dashboard is moved, its earlier events show only to the viewers of the new folder. Events of a deleted dashboard stay in the folder the dashboard was in. `data` holds ids, numbers, enums, titles and the version summary, never prompt, comment, annotation or finding text, query text or Spec JSON; read the object through its own endpoint for more. The fields of `data` by type: `dashboard.created`, `dashboard.version_created` and `dashboard.restored` carry `version`, `title`, `summary`, `parent_version` (not on a create), `restored_from` (only on a restore) and `replaced_version` (only when a file in the provisioning directory replaced a version that the provisioner did not save, or `observe dashboards apply` replaced a version that no apply saved; that version can be restored); `dashboard.moved` carries `title`, `from_folder_id` and `to_folder_id`; `dashboard.deleted` carries `title`; `annotation.created` carries `title` (the first 80 characters of the text on one line, empty when the text has no characters to show), `tags`, `panel_id` and `time_to` when set, and `time_from`; `annotation.updated` carries `tags`; `annotation.deleted` carries the same fields as `annotation.created`, never more of the text than the `title`; `public_link.created` and `public_link.revoked` carry `object` (`kind`, `dashboard` or `observation`, and `id`), `title`, `prefix` and `expires_at` when set, never the token; `access_request.opened` carries `object` (`kind`, `dashboard` or `observation`, and `id`) and `title`, never the note, and its actor is the requester; `access_request.granted` carries `object`, `title` and `requested_by` (`kind`, `id` and `name`), and its actor is whoever changed the access that let the requester comment; `datasource_access.requested` carries the datasource `uid`, never the reason, and its actor is the requester; `datasource_access.granted` and `datasource_access.declined` carry `uid`, the datasource `name` and `requested_by` (`id` and `name`), and their actor is the Admin who decided, or who made the datasource readable by everyone in its settings; these events have no folder, so only their actor and Admins see them; `finding.created` carries `title` and `agent_request_id` when the agent saved it; `finding.pinned` carries `annotation_id`; `finding.moved` carries `title`, `from_folder_id` (null when it was in no folder) and `to_folder_id`; `saved_search.created`, `saved_search.updated` and `saved_search.deleted` carry `title` and `kind`, `saved_search.updated` also `changed`, the parts that changed out of `title`, `query`, `filters` and `range` (absent on an event from before it was recorded, which was always a rename), and `saved_search.moved` also `from_folder_id` and `to_folder_id`; `observation.created`, `observation.resolved`, `observation.reopened` and `observation.deleted` carry `title`; `observation.updated` carries `title` and, when the title changed, `from_title`, the title before; `observation.moved` carries `title`, `from_folder_id` and `to_folder_id`; `observation.published` and `observation.rca_withdrawn` carry `title` and `revision`; `observation.block_added`, `observation.block_updated`, `observation.block_kept`, `observation.block_discarded` and `observation.block_removed` carry `title`, `block_id` and `block_kind`, and `observation.block_added` also carries the block's `state` (`live` or `requested`); `proposal.opened` and `proposal.updated` carry `title`, `revision` and `base_version`; `proposal.merged` carries `title`, `revision` and `version` (null when the change was already in the dashboard and no version was saved); `proposal.discarded` carries `title` and `revision`; `run.queued` carries `intent` and `continues_id` when the run continues another; `run.started` carries `intent` and `attempt`; `run.succeeded` carries `intent` and `result_version` when a version was saved, and, for a health repair that saved a version, also `dashboard_title` and `panels_repaired`, the number of panels the repair prompt named whose queries the saved version changed and no longer lists as unverified; `run.failed` carries `intent` and `failure_code`; `run.canceled` carries `intent`; `run.canceling` carries `intent`; `run.released` carries `intent` and `attempt`; `run.kept` carries `intent` and `result_version`; `run.succeeded`, `run.failed` and `run.canceled` also carry `cost_usd`, the run's estimated cost in USD, when it is known. `thread.opened` carries `object` (`kind` and `id` of the dashboard, finding, annotation, observation or proposal it is on), `title` (the dashboard or observation title at that time, empty when there is none) and, on a dashboard, `version` and `panel_id` when set; `thread.replied`, `thread.edited` and `thread.deleted` carry `object` and `message_id`, and `thread.deleted` names the thread's first message when the whole thread was deleted; `thread.resolved` carries `object` and `resolved_by_version` when set; `thread.reopened` carries `object`; `thread.mentioned` carries `object`, `message_id` and `mentioned` (`kind`, `id` and `name`). Administrative events have no folder and only an Admin reader sees them, in the list, the stream and webhooks, whatever their actor's role is now. `user.role_changed` carries `name`, `from_role`, `to_role`, `manual`, false when an override was cleared, and `source` (`admin_emails`, `first_user`, `group` or `default`) when the sign-in policy changed the role and no Admin did; `user.signed_out_everywhere` and `user.deactivated` carry `name`, `sessions` and `grants`; `user.reactivated` and `user.removed` carry `name`; `user.invited` carries `email` and `role`, `user.invite_updated` carries `email` and `role` as `{from, to}`, and `user.invite_withdrawn` carries `email`, and the target id of these three is the invite; `service_account.created` carries `name`, `role`, `takes_runs` and `takes_a2a_tasks`; `service_account.updated` carries `name` and each of `role`, `takes_runs` and `takes_a2a_tasks` that changed as `{from, to}`; `service_account.deleted` carries `name`; `service_account.key_created` and `service_account.key_revoked` carry `name`, `key_id`, `key_name` and, on create, `expires_at`, never the key; `webhook.created`, `webhook.updated`, `webhook.secret_rotated` and `webhook.deleted` carry `name` and `host`, `webhook.created` also `event_types`, and `webhook.updated` carries `changes`, an object with `{from, to}` for each of `name`, `enabled`, `event_types` and `host` that changed, and `url_changed` when the address changed at all, never the address path or the secret; `mcp_client.connected` carries `client`, `person_id`, `person_name` and `mode`; `mcp_client.disconnected` also carries `reason`, one of `person`, `admin`, `client`, `code_reuse` or `refresh_reuse`; `outbound_domain.added` and `outbound_domain.removed` carry `domain`, and their target id is a UUID derived from the domain; `grafana_connection.created`, `grafana_connection.updated` and `grafana_connection.deleted` carry `name` and `host`, `grafana_connection.updated` carries `changes`, an object with `{from, to}` for each of `name` and `host` that changed, and `token_changed` when the token did, never the token. `datasource.created`, `datasource.updated`, `datasource.audience_changed` and `datasource.deleted` carry `uid`, `type`, `name` and `host` (the address's host and port, never its path), `datasource.updated` carries `changes`, an object with `{from, to}` for each of `name` and `host` that changed, and `address_changed`, `settings_changed` and `credentials_changed` when they did, never a credential, and `datasource.audience_changed` carries the audience before and after as `from` and `to` (`everyone` or `admins`); a change of the audience and of anything else records both events. Suggestions and build progress are not recorded. The server deletes events older than `SLASHOBSERVE_ACTIVITY_RETENTION`, 180 days by default, so the list never reaches further back than that.
+         * @description Lists the activity log: one event for every dashboard create, save, restore, move and delete, every annotation, finding and saved search created, changed or moved, every dashboard proposal opened, updated, merged or discarded, every comment thread opened, answered, edited, resolved or reopened and every mention in one, and every agent run that is queued, started or settled. Events are ordered by their position in the log, newest first, and `seq` is the id of an event. A caller sees an event only when it belongs to a folder the caller can view, when it belongs to no folder and the caller acted, or when it belongs to no folder and the caller is an Admin. A global annotation belongs to General, so everyone who can read global annotations sees its events. An event moves with its dashboard: after a dashboard is moved, its earlier events show only to the viewers of the new folder. Events of a deleted dashboard stay in the folder the dashboard was in. `data` holds ids, numbers, enums, titles and the version summary, never prompt, comment, annotation or finding text, query text or Spec JSON; read the object through its own endpoint for more. The fields of `data` by type: `dashboard.created`, `dashboard.version_created` and `dashboard.restored` carry `version`, `title`, `summary`, `parent_version` (not on a create), `restored_from` (only on a restore) and `replaced_version` (only when a file in the provisioning directory replaced a version that the provisioner did not save, or `observe dashboards apply` replaced a version that no apply saved; that version can be restored); `dashboard.moved` carries `title`, `from_folder_id` and `to_folder_id`; `dashboard.deleted` carries `title`; `annotation.created` carries `title` (the first 80 characters of the text on one line, empty when the text has no characters to show), `tags`, `panel_id` and `time_to` when set, and `time_from`; `annotation.updated` carries `tags`; `annotation.deleted` carries the same fields as `annotation.created`, never more of the text than the `title`; `public_link.created` and `public_link.revoked` carry `object` (`kind`, `dashboard` or `observation`, and `id`), `title`, `prefix` and `expires_at` when set, never the token; `access_request.opened` carries `object` (`kind`, `dashboard` or `observation`, and `id`) and `title`, never the note, and its actor is the requester; `access_request.granted` carries `object`, `title` and `requested_by` (`kind`, `id` and `name`), and its actor is whoever changed the access that let the requester comment; `datasource_access.requested` carries the datasource `uid`, never the reason, and its actor is the requester; `datasource_access.granted` and `datasource_access.declined` carry `uid`, the datasource `name` and `requested_by` (`id` and `name`), and their actor is the Admin who decided, or who made the datasource readable by everyone in its settings; these events have no folder, so only their actor and Admins see them; `finding.created` is about the answer's run (`target.kind` `run`; `finding` on an event from before v0.1.8) and carries `title` and `agent_request_id` when the agent saved it; `finding.pinned` carries `annotation_id`; `finding.moved` carries `title`, `from_folder_id` (null when it was in no folder) and `to_folder_id`; `saved_search.created`, `saved_search.updated` and `saved_search.deleted` carry `title` and `kind`, `saved_search.updated` also `changed`, the parts that changed out of `title`, `query`, `filters` and `range` (absent on an event from before it was recorded, which was always a rename), and `saved_search.moved` also `from_folder_id` and `to_folder_id`; `observation.created`, `observation.resolved`, `observation.reopened` and `observation.deleted` carry `title`; `observation.updated` carries `title` and, when the title changed, `from_title`, the title before; `observation.moved` carries `title`, `from_folder_id` and `to_folder_id`; `observation.published` and `observation.rca_withdrawn` carry `title` and `revision`; `observation.block_added`, `observation.block_updated`, `observation.block_kept`, `observation.block_discarded` and `observation.block_removed` carry `title`, `block_id` and `block_kind`, and `observation.block_added` also carries the block's `state` (`live` or `requested`); `proposal.opened` and `proposal.updated` carry `title`, `revision` and `base_version`; `proposal.merged` carries `title`, `revision` and `version` (null when the change was already in the dashboard and no version was saved); `proposal.discarded` carries `title` and `revision`; `run.queued` carries `intent` and `continues_id` when the run continues another; `run.started` carries `intent` and `attempt`; `run.succeeded` carries `intent` and `result_version` when a version was saved, and, for a health repair that saved a version, also `dashboard_title` and `panels_repaired`, the number of panels the repair prompt named whose queries the saved version changed and no longer lists as unverified; `run.failed` carries `intent` and `failure_code`; `run.canceled` carries `intent`; `run.canceling` carries `intent`; `run.released` carries `intent` and `attempt`; `run.kept` carries `intent` and `result_version`; `run.succeeded`, `run.failed` and `run.canceled` also carry `cost_usd`, the run's estimated cost in USD, when it is known. `thread.opened` carries `object` (`kind` and `id` of the dashboard, finding, annotation, observation or proposal it is on), `title` (the dashboard or observation title at that time, empty when there is none) and, on a dashboard, `version` and `panel_id` when set; `thread.replied`, `thread.edited` and `thread.deleted` carry `object` and `message_id`, and `thread.deleted` names the thread's first message when the whole thread was deleted; `thread.resolved` carries `object` and `resolved_by_version` when set; `thread.reopened` carries `object`; `thread.mentioned` carries `object`, `message_id` and `mentioned` (`kind`, `id` and `name`). Administrative events have no folder and only an Admin reader sees them, in the list, the stream and webhooks, whatever their actor's role is now. `user.role_changed` carries `name`, `from_role`, `to_role`, `manual`, false when an override was cleared, and `source` (`admin_emails`, `first_user`, `group` or `default`) when the sign-in policy changed the role and no Admin did; `user.signed_out_everywhere` and `user.deactivated` carry `name`, `sessions` and `grants`; `user.reactivated` and `user.removed` carry `name`; `user.invited` carries `email` and `role`, `user.invite_updated` carries `email` and `role` as `{from, to}`, and `user.invite_withdrawn` carries `email`, and the target id of these three is the invite; `service_account.created` carries `name`, `role`, `takes_runs` and `takes_a2a_tasks`; `service_account.updated` carries `name` and each of `role`, `takes_runs` and `takes_a2a_tasks` that changed as `{from, to}`; `service_account.deleted` carries `name`; `service_account.key_created` and `service_account.key_revoked` carry `name`, `key_id`, `key_name` and, on create, `expires_at`, never the key; `webhook.created`, `webhook.updated`, `webhook.secret_rotated` and `webhook.deleted` carry `name` and `host`, `webhook.created` also `event_types`, and `webhook.updated` carries `changes`, an object with `{from, to}` for each of `name`, `enabled`, `event_types` and `host` that changed, and `url_changed` when the address changed at all, never the address path or the secret; `mcp_client.connected` carries `client`, `person_id`, `person_name` and `mode`; `mcp_client.disconnected` also carries `reason`, one of `person`, `admin`, `client`, `code_reuse` or `refresh_reuse`; `outbound_domain.added` and `outbound_domain.removed` carry `domain`, and their target id is a UUID derived from the domain; `grafana_connection.created`, `grafana_connection.updated` and `grafana_connection.deleted` carry `name` and `host`, `grafana_connection.updated` carries `changes`, an object with `{from, to}` for each of `name` and `host` that changed, and `token_changed` when the token did, never the token. `datasource.created`, `datasource.updated`, `datasource.audience_changed` and `datasource.deleted` carry `uid`, `type`, `name` and `host` (the address's host and port, never its path), `datasource.updated` carries `changes`, an object with `{from, to}` for each of `name` and `host` that changed, and `address_changed`, `settings_changed` and `credentials_changed` when they did, never a credential, and `datasource.audience_changed` carries the audience before and after as `from` and `to` (`everyone` or `admins`); a change of the audience and of anything else records both events. Suggestions and build progress are not recorded. The server deletes events older than `SLASHOBSERVE_ACTIVITY_RETENTION`, 180 days by default, so the list never reaches further back than that.
          */
         get: operations["listActivity"];
         put?: never;
@@ -1617,7 +1617,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read one thread's messages.
+         * @description The path takes the thread's id or the id of any of its messages, as a chat's messages name a thread by its first message. Pages through the thread's messages oldest first and returns them with the thread, in the shape of `GET /threads`. A page past the last message returns the thread with no messages. `can_comment` says whether the caller may reply. Reading needs View on the thread's target, and a thread the caller cannot see answers 404, never 403.
+         */
+        get: operations["readThread"];
         put?: never;
         /**
          * Add a message to a thread.
@@ -1769,6 +1773,34 @@ export interface paths {
          * @description Only the message's author may edit it, and only while the author can still comment on the thread's target; another caller who can see the thread gets 403 `not_author`. A reply written by an agent run is never editable, not even by the person who requested the run, and answers 403 `not_author` too. The body rules, the mention syntax and the 4000 character limit are those of starting a thread, and the mentions are recorded again from the new body; an edit never starts a run. Sending the body the message already has answers 200 and changes nothing. A real edit sets `edited_at`, is recorded as a `thread.edited` activity event, and on a dashboard thread sends `comment.updated` naming the edited message to the dashboard's event stream. An edit never records a mention event.
          */
         patch: operations["editMessage"];
+        trace?: never;
+    };
+    "/messages/{message_id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, a turn of a chat they own or, as an Admin, can read, or a message of the chat of a saved agent they can view. A person reacts as themselves; a service-account key reacts as its agent, never as a person. Reacting again with the same emoji answers 200 and changes nothing. A message has at most 20 different emojis, and a new one beyond that answers 422 `too_many_reactions`; anything but one emoji answers 422 `invalid_emoji`. A reaction never starts a run, never creates an Inbox item and is not audited; on a dashboard thread it sends `comment.updated` naming the message to the dashboard's event stream. On a thread it needs View on the thread's target.
+         */
+        put: operations["reactToMessage"];
+        post?: never;
+        /**
+         * Remove your reaction from a message.
+         * @description Removes the caller's own reaction with that emoji; nobody can remove another's reaction. Removing a reaction the caller does not have answers 200 and changes nothing. The rules on who may react, and the event sent on a dashboard thread, are those of adding a reaction.
+         */
+        delete: operations["unreactToMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/dashboards/{id}/versions/{version}/panels/{panel_id}/data": {
@@ -2954,6 +2986,32 @@ export interface paths {
          */
         get: operations["listChatMessages"];
         put?: never;
+        /**
+         * Post a message in a chat, at its top level or in one of its threads.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         */
+        post: operations["postChatMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Stream live events for one chat as Server-Sent Events.
+         * @description The caller needs the same access as `GET /chats/{id}`: the chat's owner, or an Admin, who reads only; anyone else, an archived chat and an unknown id answer 404. The stream starts with `retry: 3000` and an `event: ready` whose data is `{"chat_id"}`. After that each frame is `event: <type>` with the event JSON as data, never the message text. `chat.message` is sent when a message is added to the chat, which a turn, a queued question that starts, or a post into a thread does, and carries `type`, `chat_id`, `message_id` and `thread_id` (only for a message in a thread). `thread.digest` is sent when a thread of the chat gets a new message, so its replies, last reply and digest on the chat's message can have changed, and carries `type`, `chat_id` and `thread_id`. A client reads the changed message or thread again with `GET /chats/{id}/messages`; the stream carries no text to show. `event: resync` with data `{"chat_id"}` means events may have been missed. A `: ping` comment arrives every 15 seconds, and the server ends the stream after 30 minutes. Before the server ends the stream it sends one last `event: closed` whose data is `{"reason"}`: `lifetime` after the 30 minutes, `access_lost` when the caller's credential or access to the chat is gone, `check_failed` when the credential or the access could not be checked twice in a row, `slow_subscriber` when the client read too slowly to keep up with the chat's events, and `stopping` when the server stops. A client reconnects at once after `lifetime`, stops after `access_lost`, and reconnects after a delay for every other reason, one it does not know included. Clients refetch the chat's messages on every `ready` and `resync`; events are never replayed, so `Last-Event-ID` is ignored. A caller may hold 20 chat streams and the process 1000.
+         */
+        get: operations["streamChatEvents"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3929,7 +3987,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -7248,7 +7306,7 @@ export interface components {
             } | null;
         };
         /** @enum {string} */
-        ActivityType: "dashboard.created" | "dashboard.version_created" | "dashboard.restored" | "dashboard.moved" | "dashboard.deleted" | "annotation.created" | "annotation.updated" | "annotation.deleted" | "finding.created" | "finding.pinned" | "finding.moved" | "saved_search.created" | "saved_search.updated" | "saved_search.moved" | "saved_search.deleted" | "observation.created" | "observation.updated" | "observation.moved" | "observation.deleted" | "observation.resolved" | "observation.reopened" | "observation.published" | "observation.rca_withdrawn" | "observation.block_added" | "observation.block_updated" | "observation.block_kept" | "observation.block_discarded" | "observation.block_removed" | "proposal.opened" | "proposal.updated" | "proposal.merged" | "proposal.discarded" | "thread.opened" | "thread.replied" | "thread.edited" | "thread.deleted" | "thread.resolved" | "thread.reopened" | "thread.mentioned" | "run.queued" | "run.started" | "run.succeeded" | "run.failed" | "run.canceled" | "run.canceling" | "run.released" | "run.kept" | "public_link.created" | "public_link.revoked" | "access_request.opened" | "access_request.granted" | "datasource_access.requested" | "datasource_access.granted" | "datasource_access.declined" | "saved_agent.woke" | "saved_agent.wake_refused" | "user.role_changed" | "user.signed_out_everywhere" | "user.invited" | "user.invite_updated" | "user.invite_withdrawn" | "user.deactivated" | "user.reactivated" | "user.removed" | "service_account.created" | "service_account.updated" | "service_account.deleted" | "service_account.key_created" | "service_account.key_revoked" | "webhook.created" | "webhook.updated" | "webhook.secret_rotated" | "webhook.deleted" | "mcp_client.connected" | "mcp_client.disconnected" | "outbound_domain.added" | "outbound_domain.removed" | "grafana_connection.created" | "grafana_connection.updated" | "grafana_connection.deleted" | "datasource.created" | "datasource.updated" | "datasource.audience_changed" | "datasource.deleted";
+        ActivityType: "dashboard.created" | "dashboard.version_created" | "dashboard.restored" | "dashboard.moved" | "dashboard.deleted" | "annotation.created" | "annotation.updated" | "annotation.deleted" | "finding.created" | "finding.pinned" | "finding.moved" | "saved_search.created" | "saved_search.updated" | "saved_search.moved" | "saved_search.deleted" | "observation.created" | "observation.updated" | "observation.moved" | "observation.deleted" | "observation.resolved" | "observation.reopened" | "observation.published" | "observation.rca_withdrawn" | "observation.block_added" | "observation.block_updated" | "observation.block_kept" | "observation.block_discarded" | "observation.block_removed" | "proposal.opened" | "proposal.updated" | "proposal.merged" | "proposal.discarded" | "thread.opened" | "thread.replied" | "thread.edited" | "thread.deleted" | "thread.resolved" | "thread.reopened" | "thread.mentioned" | "run.queued" | "run.started" | "run.succeeded" | "run.failed" | "run.canceled" | "run.canceling" | "run.released" | "run.kept" | "public_link.created" | "public_link.revoked" | "access_request.opened" | "access_request.granted" | "datasource_access.requested" | "datasource_access.granted" | "datasource_access.declined" | "saved_agent.woke" | "saved_agent.wake_refused" | "saved_agent.found" | "user.role_changed" | "user.signed_out_everywhere" | "user.invited" | "user.invite_updated" | "user.invite_withdrawn" | "user.deactivated" | "user.reactivated" | "user.removed" | "service_account.created" | "service_account.updated" | "service_account.deleted" | "service_account.key_created" | "service_account.key_revoked" | "webhook.created" | "webhook.updated" | "webhook.secret_rotated" | "webhook.deleted" | "mcp_client.connected" | "mcp_client.disconnected" | "outbound_domain.added" | "outbound_domain.removed" | "grafana_connection.created" | "grafana_connection.updated" | "grafana_connection.deleted" | "datasource.created" | "datasource.updated" | "datasource.audience_changed" | "datasource.deleted";
         /** @description One entry of the activity log. */
         ActivityEvent: {
             /**
@@ -7262,7 +7320,7 @@ export interface components {
                 kind: "dashboard" | "annotation" | "finding" | "saved_search" | "observation" | "proposal" | "thread" | "run" | "user" | "service_account" | "webhook" | "mcp_client" | "outbound_domain" | "grafana_connection" | "datasource" | "public_link" | "access_request" | "datasource_access" | "saved_agent";
                 /**
                  * Format: uuid
-                 * @description The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about.
+                 * @description The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about; a saved answer is named by its run.
                  */
                 id: string;
             };
@@ -7365,7 +7423,7 @@ export interface components {
              * @description The first rule the event matches, or null in the `everything` view when it matches none.
              * @enum {string|null}
              */
-            reason: "proposal" | "requested_block" | "mention" | "reply" | "run_failed" | "repaired" | "proposal_closed" | "access_request" | "datasource_access" | "saved_agent_wake" | null;
+            reason: "proposal" | "requested_block" | "mention" | "reply" | "run_failed" | "repaired" | "proposal_closed" | "access_request" | "datasource_access" | "saved_agent_wake" | "saved_agent_finding" | null;
             unread: boolean;
             /**
              * @description Where the item stands for the caller: `done` once they marked it done, else `unread` while `unread` is true, else `read`. The `open` filter lists `unread` and `read` items, the `unread` filter `unread` ones and the `done` filter `done` ones. See docs/reference/states.md.
@@ -8067,6 +8125,8 @@ export interface components {
                 code: "mention_target_unsupported" | "agent_unavailable" | "forbidden_role" | "too_many_runs";
                 message: string;
             } | null;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadPage: {
             threads: components["schemas"]["Thread"][];
@@ -8096,6 +8156,26 @@ export interface components {
         };
         ThreadEnvelope: {
             thread: components["schemas"]["Thread"];
+        };
+        Reaction: {
+            emoji: string;
+            count: number;
+            /** @description Whether the caller is among those who reacted with this emoji. */
+            mine: boolean;
+            /** @description Who reacted with this emoji, earliest first; an agent's `id` is its agent. */
+            actors: {
+                /** @enum {string} */
+                kind: "person" | "agent";
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+        };
+        MessageReactions: {
+            /** Format: uuid */
+            message_id: string;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadMessageEnvelope: {
             thread: components["schemas"]["Thread"];
@@ -9420,6 +9500,41 @@ export interface components {
             chat: components["schemas"]["Chat"];
             turns: components["schemas"]["AgentRequest"][];
         };
+        ChatPosted: {
+            /** Format: uuid */
+            chat_id: string;
+            /**
+             * Format: uuid
+             * @description The posted message.
+             */
+            message_id: string;
+            /**
+             * Format: uuid
+             * @description The thread the message was posted in; null at the chat's top level.
+             */
+            thread_id: string | null;
+            /**
+             * @description Whom the message went to; `agent` when it started a run or asked one that refused.
+             * @enum {string}
+             */
+            to: "agent" | "everyone";
+            /** @description The run the message started. */
+            run: {
+                /** Format: uuid */
+                id: string;
+                status: string;
+                assigned_kind: string;
+            } | null;
+            /** @description Why the agent the message asked started no run. */
+            run_refusal: {
+                code: string;
+                message: string;
+            } | null;
+            /** @description True when `client_id` named a message already posted. */
+            replayed: boolean;
+            /** @description How many `context` references were left out because they could not be read or no longer exist; absent when none. */
+            context_dropped?: number;
+        };
         ChatMessages: {
             /** Format: uuid */
             chat_id: string;
@@ -10220,7 +10335,7 @@ export interface components {
             datasource_uids: string[];
             /** @description The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation. */
             folder_ids: string[];
-            /** @description The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
+            /** @description The tools a run may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`. A call to any other tool is refused with a plain reason. */
             tools: string[];
             tell: {
                 users: components["schemas"]["SavedAgentPerson"][];
@@ -11352,6 +11467,8 @@ export interface components {
                 webhooks: number;
                 model_providers: number;
                 a2a_agents: number;
+                /** @description Push notification configs of A2A tasks that have not been delivered yet. */
+                a2a_push_configs: number;
                 /** @description Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were. */
                 unreadable: number;
             };
@@ -16827,6 +16944,36 @@ export interface operations {
             500: components["responses"]["Internal"];
         };
     };
+    readThread: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The thread's id, or the id of any of its messages. */
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the thread's messages with the thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
     replyToThread: {
         parameters: {
             query?: never;
@@ -17191,6 +17338,82 @@ export interface operations {
             404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
             422: components["responses"]["ThreadRefused"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    reactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`), or the message already has 20 different emojis (`too_many_reactions`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    unreactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };
@@ -20544,6 +20767,135 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
+        };
+    };
+    postChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    /**
+                     * Format: uuid
+                     * @description The root message of the thread to post in; absent or null posts at the chat's top level.
+                     */
+                    thread_id?: string | null;
+                    /**
+                     * @description In a private chat, the run the message starts; absent means `ask`.
+                     * @enum {string|null}
+                     */
+                    kind?: "ask" | "investigate" | null;
+                    /**
+                     * Format: uuid
+                     * @description In an observation's shared chat, the block the message is about.
+                     */
+                    block_id?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description In a shared chat's thread, a message of that thread the post answers.
+                     */
+                    reply_to_id?: string | null;
+                    /**
+                     * @description In a shared chat, who the message is for; absent decides from the mentions and the thread's agent.
+                     * @enum {string}
+                     */
+                    to?: "agent" | "everyone";
+                    /**
+                     * Format: uuid
+                     * @description A UUID the caller makes for this message, so a resend returns the message already posted.
+                     */
+                    client_id?: string | null;
+                    /** @description The IANA time zone the person reads times in; a run this message starts writes its times in it. */
+                    time_zone?: string;
+                    /** @description The model the built-in agent runs on when this message asks it, one of `GET /models`. */
+                    model?: string;
+                    /** @description The effort the built-in agent runs with when this message asks it. */
+                    effort?: string;
+                    /** @description Typed references the message carries, at most 20, as on `POST /threads/{thread_id}/messages`. */
+                    context?: components["schemas"]["ContextRefInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The message `client_id` names was already posted; it is returned as it was, with `replayed` true. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatPosted"];
+                };
+            };
+            /** @description The message was posted, with the run it started or the reason none was. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatPosted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["ThreadRefused"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    streamChatEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An open `text/event-stream`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The caller already holds the maximum number of open chat streams (`too_many_streams` with `reason` `per_caller`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description The process holds the maximum number of open streams (`too_many_streams` with `reason` `server_capacity`) or is shutting down (`shutting_down`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     queueChatTurn: {

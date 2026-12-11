@@ -231,8 +231,8 @@ See [Sign-in with OIDC](../connect/oidc.md) and [Roles](../teams/roles.md).
 
 #### Secret key
 
-`SLASHOBSERVE_SECRET_KEY` encrypts three kinds of stored value.
-The three kinds are the credentials of datasources added in the app, the tokens of Grafana connections, and the signing secrets of webhooks.
+`SLASHOBSERVE_SECRET_KEY` encrypts six kinds of stored value.
+The six kinds are the credentials of datasources added in the app, the headers of MCP sources, the tokens of Grafana connections, the signing secrets of webhooks, the keys of model providers, and the credentials of A2A agents.
 Keep the key with your backups, because the server can't read those values after a restore without the key.
 Without the key, the server answers a request to save one of them with `409 secret_key_missing`.
 

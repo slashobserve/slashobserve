@@ -59,6 +59,7 @@ export const eventTypeLabels = {
   "datasource_access.declined": "Datasource access declined",
   "saved_agent.woke": "Saved agent woke",
   "saved_agent.wake_refused": "Saved agent not woken",
+  "saved_agent.found": "Saved agent finding",
   "user.role_changed": "Role changed",
   "user.signed_out_everywhere": "Signed out everywhere",
   "user.invited": "Person invited",

@@ -29,6 +29,19 @@ func (q *Queries) DeleteDashboardStars(ctx context.Context, dashboardID pgtype.U
 	return err
 }
 
+const deleteThreadReads = `-- name: DeleteThreadReads :exec
+DELETE FROM person_state p
+USING thread_id_map mp
+WHERE mp.thread_id = $1::uuid AND p.kind = 'read'
+  AND p.target_kind = CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END
+  AND p.target_id = coalesce(mp.message_id, mp.conversation_id)
+`
+
+func (q *Queries) DeleteThreadReads(ctx context.Context, threadID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteThreadReads, threadID)
+	return err
+}
+
 const getHomeDashboard = `-- name: GetHomeDashboard :one
 SELECT h.target_id AS dashboard_id, h.created_at AS set_at, d.title AS dashboard_title
 FROM person_state h
@@ -124,6 +137,27 @@ func (q *Queries) MarkInboxRead(ctx context.Context, arg MarkInboxReadParams) er
 	return err
 }
 
+const markThreadRead = `-- name: MarkThreadRead :execrows
+INSERT INTO person_state (user_id, kind, target_kind, target_id, read_at)
+SELECT u.id, 'read', CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END, coalesce(mp.message_id, mp.conversation_id), clock_timestamp()
+FROM users u, thread_id_map mp
+WHERE u.id = $1::uuid AND mp.thread_id = $2::uuid
+ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO UPDATE SET read_at = EXCLUDED.read_at, updated_at = now()
+`
+
+type MarkThreadReadParams struct {
+	UserID   pgtype.UUID
+	ThreadID pgtype.UUID
+}
+
+func (q *Queries) MarkThreadRead(ctx context.Context, arg MarkThreadReadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markThreadRead, arg.UserID, arg.ThreadID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const reopenInboxItem = `-- name: ReopenInboxItem :exec
 UPDATE person_state SET done = false, updated_at = now()
 WHERE kind = 'inbox_item' AND user_id = $1::uuid AND seq = $2::bigint
@@ -209,6 +243,51 @@ func (q *Queries) StarDashboard(ctx context.Context, arg StarDashboardParams) (b
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const unreadThreads = `-- name: UnreadThreads :many
+SELECT t.id
+FROM threads t
+LEFT JOIN thread_id_map mp ON mp.thread_id = t.id
+WHERE t.id = ANY($1::uuid[])
+  AND EXISTS (
+    SELECT 1 FROM thread_messages m
+    WHERE m.thread_id = t.id
+      AND NOT (m.run_id IS NULL AND m.author_kind = $2::text AND m.author_id = $3::uuid)
+      AND m.created_at > greatest(
+        coalesce((SELECT r.read_at FROM person_state r
+          WHERE r.kind = 'read' AND r.user_id = $3::uuid
+            AND r.target_kind = CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END
+            AND r.target_id = coalesce(mp.message_id, mp.conversation_id)), '-infinity'::timestamptz),
+        (SELECT u.threads_seen_since FROM users u WHERE u.id = $3::uuid)
+      )
+  )
+`
+
+type UnreadThreadsParams struct {
+	ThreadIds  []pgtype.UUID
+	ReaderKind string
+	ReaderID   pgtype.UUID
+}
+
+func (q *Queries) UnreadThreads(ctx context.Context, arg UnreadThreadsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unreadThreads, arg.ThreadIds, arg.ReaderKind, arg.ReaderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unstarDashboard = `-- name: UnstarDashboard :exec

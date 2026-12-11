@@ -369,13 +369,14 @@ The server checks it at startup and never logs it.
 
 ### Details of `SLASHOBSERVE_SECRET_KEY`
 
-The key seals each workspace's own data key, and that data key encrypts five kinds of stored secret, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes:
+The key seals each workspace's own data key, and that data key encrypts six kinds of stored secret, as [How stored secrets are sealed](../operate/security-model.md#how-stored-secrets-are-sealed) describes:
 
 - the credentials of [datasources added in the app](../connect/datasources-in-the-app.md);
 - the headers of [MCP sources](../operate/mcp-sources.md);
 - the tokens of the [Grafana connection](../use/switch-from-grafana.md);
 - the signing secrets of [webhooks](../use/webhooks.md);
-- the keys of [model providers](../operate/models-and-providers.md) an Admin added.
+- the keys of [model providers](../operate/models-and-providers.md) an Admin added;
+- the credentials of [A2A agents](../use/studio.md#add-an-a2a-agent) an Admin added.
 
 Saving one of these without the key answers `409 secret_key_missing`.
 
