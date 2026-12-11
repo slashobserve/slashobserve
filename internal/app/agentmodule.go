@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/slashobserve/slashobserve/internal/a2adispatch"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -66,6 +67,12 @@ func (m agentModule) withBuiltInAgent(cfg config.LLM, models catalogue.Source, o
 func (m agentModule) registerTriggerJob(jobs *scheduler.Scheduler, served workspace.Set, evaluate func(context.Context) error) {
 	if m.on {
 		jobs.Register("saved_agent_triggers", time.Minute, scheduler.PerWorkspace(served, evaluate))
+	}
+}
+
+func (m agentModule) registerA2ADispatch(jobs *scheduler.Scheduler, served workspace.Set, d *a2adispatch.Dispatcher) {
+	if m.on {
+		jobs.Register(a2adispatch.Job, a2adispatch.Every, d.InEveryWorkspace(served))
 	}
 }
 

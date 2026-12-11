@@ -16,7 +16,7 @@
         {"call":{"name":"list_metrics","input":{"n":3}},"expect":{"verdict":"dispatch"},"result":{}},
         {"check":{"window_calls":5}},
         {"code_call":true},
-        {"call":{"name":"list_metrics","input":{"n":4}},"expect":{"verdict":"refuse","code":"invalid_request","step":"Refused list_metrics: 6 model calls passed without a finding","message_has":"only save_answer can run now"}},
+        {"call":{"name":"list_metrics","input":{"n":4}},"expect":{"verdict":"refuse","code":"invalid_request","step":"Refused list_metrics: 6 model calls passed without an answer","message_has":"only save_answer can run now"}},
         {"check":{"window_calls":6,"usage":{"save_now_refusals":1}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":0}},

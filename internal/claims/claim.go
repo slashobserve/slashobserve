@@ -65,6 +65,9 @@ type PromptRef struct {
 }
 
 func (s *Service) Claim(ctx context.Context, c Claimer, wait time.Duration) (Offer, error) {
+	if c.Kind == revisions.AssignA2A {
+		return Offer{}, ErrNotAWorker
+	}
 	if err := s.eligible(ctx, c); err != nil {
 		return Offer{}, err
 	}
@@ -165,6 +168,38 @@ func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claime
 	}, true, nil
 }
 
+type Taken struct {
+	Claimed revisions.Claimed
+	Session RunSession
+}
+
+func (s *Service) Take(ctx context.Context, c Claimer) (Taken, bool, error) {
+	if c.Kind != revisions.AssignA2A {
+		return Taken{}, false, ErrNotAWorker
+	}
+	if err := s.eligible(ctx, c); err != nil {
+		return Taken{}, false, err
+	}
+	claimed, found, err := s.runs.Claim(ctx, c.claimant())
+	if err != nil || !found {
+		return Taken{}, false, err
+	}
+	attrs := []any{slog.String("agent_request_id", claimed.Row.ID.String()), slog.Int("attempt", int(claimed.Row.Attempts))}
+	workspace, err := s.workspaceSettings(ctx)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read the workspace settings; releasing the run", logattrs.Failure("workspace_settings_failed", err, attrs...)...)
+		_ = s.runs.Release(ctx, claimed.Row)
+		return Taken{}, false, err
+	}
+	session, err := s.openSession(ctx, c, claimed.Row, workspace.AgentRunTimeout)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "open run session; releasing the run", logattrs.Failure("run_session_failed", err, attrs...)...)
+		_ = s.runs.Release(ctx, claimed.Row)
+		return Taken{}, false, err
+	}
+	return Taken{Claimed: claimed, Session: session}, true, nil
+}
+
 func (s *Service) openSession(ctx context.Context, c Claimer, row revisions.Run, runTimeout time.Duration) (RunSession, error) {
 	secret, hash, err := opaquetoken.New(tokenPrefix)
 	if err != nil {
@@ -226,7 +261,7 @@ func formatTime(t *time.Time) *string {
 }
 
 func (s *Service) touch(ctx context.Context, c Claimer) time.Time {
-	if c.Kind == revisions.AssignBuiltin {
+	if c.Kind == revisions.AssignBuiltin || c.Kind == revisions.AssignA2A {
 		return time.Now()
 	}
 	id, err := db.ParseUUID(c.ID)

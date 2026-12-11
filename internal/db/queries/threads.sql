@@ -164,7 +164,7 @@ DELETE FROM threads WHERE id = @id;
 -- name: RunsOfMessages :many
 SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
   (CASE r.state WHEN 'canceling' THEN 'running' WHEN 'canceled' THEN 'failed' ELSE r.state END)::text AS status,
-  (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END)::text AS assigned_kind
+  (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' WHEN a.protocol = 'a2a' THEN 'a2a' ELSE 'builtin' END)::text AS assigned_kind
 FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
 WHERE r.input ? 'thread_message_id' AND r.input ->> 'thread_message_id' = ANY(ARRAY(SELECT unnest(@message_ids::uuid[])::text))

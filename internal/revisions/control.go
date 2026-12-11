@@ -388,7 +388,7 @@ func (s *Service) continueBuild(ctx context.Context, row Run, by auth.Principal,
 		if err := checkContinuable(ctx, q, row); err != nil {
 			return err
 		}
-		if err := checkAssignee(ctx, q, assignee, by); err != nil {
+		if err := s.checkAssignee(ctx, q, assignee, by); err != nil {
 			return err
 		}
 		var err error
@@ -468,7 +468,7 @@ func (s *Service) continueInvestigation(ctx context.Context, row Run, by auth.Pr
 	if !slices.Contains(allowedActions(factsOf(row, states[row.ID], by, false, true)), a) {
 		return Run{}, s.refusal(ctx, row, states[row.ID], by, a, "")
 	}
-	if err := checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
+	if err := s.checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
 		return Run{}, err
 	}
 	cont.from = row.ID
@@ -515,7 +515,7 @@ func (s *Service) Retry(ctx context.Context, id pgtype.UUID, by auth.Principal) 
 	if !slices.Contains(allowedActions(factsOf(row, build, by, s.viewOf(ctx, row, by) == viewFull, true)), ActionRetry) {
 		return Run{}, s.refusal(ctx, row, build, by, ActionRetry, "")
 	}
-	if err := checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
+	if err := s.checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
 		return Run{}, err
 	}
 	retries := pgtype.UUID{}

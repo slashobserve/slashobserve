@@ -133,15 +133,15 @@ For `budget_exhausted` and `model_call_limit`, save what the run built or contin
 
 **More:** [When a run fails](../use/chat.md#when-a-run-fails) lists every code with what to do.
 
-### An investigation ends without a finding
+### An investigation ends without an answer
 
 **Symptom:** An investigation fails with `no_finding`, and the turn offers **Try again**.
 
-**Cause:** The agent ended the run without saving a finding, even after one reminder to save it.
+**Cause:** The agent ended the run without saving an answer, even after one reminder to save it.
 
 **Solution:** Ask a narrower question that names the service and the time range, or retry with `observe retry` or `POST /api/v1/observe/{id}/retry`, which starts a fresh run.
 
-**More:** [When there is no finding](../use/investigate.md#when-there-is-no-finding) and [When an investigation fails](../concepts/investigate.md#when-an-investigation-fails).
+**More:** [When there is no answer](../use/investigate.md#when-there-is-no-answer) and [When an investigation fails](../concepts/investigate.md#when-an-investigation-fails).
 
 ### An investigation stops at its limit or on a provider error
 

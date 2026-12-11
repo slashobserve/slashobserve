@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/a2a/inbound"
+	"github.com/slashobserve/slashobserve/internal/a2adispatch"
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/actions"
 	"github.com/slashobserve/slashobserve/internal/activity"
@@ -612,7 +613,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	savedAgentTools := &savedAgentTools{}
 	savedAgentsService := studio.New(studio.Config{
-		DB: database, Access: folderAccess, Observations: observationsService, Tools: savedAgentTools, Principals: authService, Runs: revisionsService,
+		DB: database, Access: folderAccess, Observations: observationsService, Tools: savedAgentTools, Principals: authService, Runs: revisionsService, AgentRuns: revisionsService,
 		DatasourceReadable: func(ctx context.Context, by auth.Principal, uid string) bool {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
@@ -628,6 +629,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Egress:              egressClient,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	revisionsService.A2ARunnersWith(savedAgentsService)
 	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
@@ -740,6 +742,11 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
+	dispatcher := a2adispatch.New(a2adispatch.Config{
+		DB: database, Claims: claimsService, Runs: revisionsService, Agents: savedAgentsService, Finisher: runSessions, Egress: egressClient, Logger: logger,
+	})
+	savedAgentsService.A2ATasks = dispatcher
+	module.registerA2ADispatch(jobs, served, dispatcher)
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
 	a2aTasks := a2aRuns{runs: revisionsService, findings: findingsService, base: linkBase, broker: broker, key: keyring, logger: logger}
 	module.registerA2APushJob(jobs, served, inbound.Deliver(a2aTasks, a2aPoster{client: egressClient}, time.Now, logger))
@@ -882,6 +889,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			dashprovision.NewApplyHandler(dashprovision.NewApplier(database, dashboardsService, folderAccess), logger),
 			healthHandler,
 			module.routes(drafthttp.NewHandler(toolRegistry, logger)),
+			drafthttp.NewApplyHandler(toolRegistry, logger),
 			discoveryhttp.NewHandler(toolRegistry, logger),
 			datasourceadmin.NewHandler(datasourceAdmin, logger),
 			inboundmcp.NewHandler(mcpSourcesService, logger),
