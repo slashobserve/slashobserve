@@ -60,6 +60,7 @@ func stubHarness(t *testing.T) string {
 
 func boot(t *testing.T, d *dbtest.Database) *stack {
 	t.Helper()
+	t.Cleanup(func() { dbtest.RequireMirrorAgrees(t, d) })
 	addr := freeAddr(t)
 	base := "http://" + addr
 	tokenFile := stubHarness(t)

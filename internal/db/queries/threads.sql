@@ -1,6 +1,7 @@
 -- name: CreateThread :one
-INSERT INTO threads (dashboard_id, dashboard_version, panel_id, annotation_id, observation_id, proposal_id, anchor, block_id)
+INSERT INTO threads (id, created_at, updated_at, dashboard_id, dashboard_version, panel_id, annotation_id, observation_id, proposal_id, anchor, block_id)
 VALUES (
+  coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), coalesce(sqlc.narg('created_at')::timestamptz, clock_timestamp()), coalesce(sqlc.narg('created_at')::timestamptz, clock_timestamp()),
   sqlc.narg('dashboard_id')::uuid, sqlc.narg('dashboard_version')::integer, sqlc.narg('panel_id')::text,
   sqlc.narg('annotation_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('proposal_id')::uuid,
   sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid
@@ -63,8 +64,8 @@ SELECT id FROM proposals WHERE id = @id FOR KEY SHARE;
 SELECT id FROM annotations WHERE id = @id FOR KEY SHARE;
 
 -- name: InsertRunReply :one
-INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
-SELECT @thread_id::uuid, @body::text, @author_kind::text, @author_id::uuid, @author_name::text,
+INSERT INTO thread_messages (id, created_at, updated_at, thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
+SELECT @id::uuid, @created_at::timestamptz, @created_at::timestamptz, @thread_id::uuid, @body::text, @author_kind::text, @author_id::uuid, @author_name::text,
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, @run_id::uuid, @run_assigned_kind::text, @run_failed::boolean
 WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid AND thread_id = @thread_id::uuid)
   AND EXISTS (SELECT 1 FROM runs WHERE id = @run_id::uuid)

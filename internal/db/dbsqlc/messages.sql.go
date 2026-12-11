@@ -11,6 +11,75 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteMessagesByID = `-- name: DeleteMessagesByID :exec
+DELETE FROM messages WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) DeleteMessagesByID(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMessagesByID, ids)
+	return err
+}
+
+const deleteThreadMessages = `-- name: DeleteThreadMessages :exec
+WITH mapped AS (DELETE FROM thread_id_map mp WHERE mp.thread_id = $1::uuid)
+DELETE FROM messages WHERE id IN (SELECT tm.id FROM thread_messages tm WHERE tm.thread_id = $1::uuid)
+`
+
+func (q *Queries) DeleteThreadMessages(ctx context.Context, threadID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteThreadMessages, threadID)
+	return err
+}
+
+const editMessageBody = `-- name: EditMessageBody :exec
+UPDATE messages SET body = $1::text, edited_at = clock_timestamp() WHERE id = $2
+`
+
+type EditMessageBodyParams struct {
+	Body string
+	ID   pgtype.UUID
+}
+
+func (q *Queries) EditMessageBody(ctx context.Context, arg EditMessageBodyParams) error {
+	_, err := q.db.Exec(ctx, editMessageBody, arg.Body, arg.ID)
+	return err
+}
+
+const getSharedConversation = `-- name: GetSharedConversation :one
+SELECT id FROM conversations
+WHERE visibility = 'shared' AND subject_kind = $1::text
+  AND COALESCE(dashboard_id, observation_id, proposal_id, agent_id) IS NOT DISTINCT FROM $2::uuid
+ORDER BY created_at, id
+LIMIT 1
+`
+
+type GetSharedConversationParams struct {
+	SubjectKind string
+	SubjectID   pgtype.UUID
+}
+
+func (q *Queries) GetSharedConversation(ctx context.Context, arg GetSharedConversationParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getSharedConversation, arg.SubjectKind, arg.SubjectID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getThreadHome = `-- name: GetThreadHome :one
+SELECT conversation_id, message_id FROM thread_id_map WHERE thread_id = $1
+`
+
+type GetThreadHomeRow struct {
+	ConversationID pgtype.UUID
+	MessageID      pgtype.UUID
+}
+
+func (q *Queries) GetThreadHome(ctx context.Context, threadID pgtype.UUID) (GetThreadHomeRow, error) {
+	row := q.db.QueryRow(ctx, getThreadHome, threadID)
+	var i GetThreadHomeRow
+	err := row.Scan(&i.ConversationID, &i.MessageID)
+	return i, err
+}
+
 const insertChatTurnMessage = `-- name: InsertChatTurnMessage :one
 INSERT INTO messages (id, conversation_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client, body, refs, client_id)
 VALUES ($1, $2, 'message', 'sent', $3::text, $4::uuid, $5::text, $6::text,
@@ -53,4 +122,218 @@ func (q *Queries) InsertChatTurnMessage(ctx context.Context, arg InsertChatTurnM
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertRunReplyMessage = `-- name: InsertRunReplyMessage :one
+INSERT INTO messages (id, conversation_id, thread_id, kind, state, run_id, author_kind, author_id, author_name, origin, origin_client, body, created_at)
+SELECT $1::uuid, $2::uuid, $3::uuid, 'run', 'sent', $4::uuid, $5::text, $6::uuid, $7::text,
+  $8::text, $9::text, $10::text, clock_timestamp()
+WHERE NOT EXISTS (SELECT 1 FROM messages WHERE run_id = $4::uuid AND kind = 'run')
+  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $4::uuid)
+  AND EXISTS (SELECT 1 FROM runs WHERE id = $4::uuid)
+RETURNING created_at
+`
+
+type InsertRunReplyMessageParams struct {
+	ID             pgtype.UUID
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	RunID          pgtype.UUID
+	AuthorKind     string
+	AuthorID       pgtype.UUID
+	AuthorName     string
+	Origin         pgtype.Text
+	OriginClient   pgtype.Text
+	Body           string
+}
+
+func (q *Queries) InsertRunReplyMessage(ctx context.Context, arg InsertRunReplyMessageParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, insertRunReplyMessage,
+		arg.ID,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.RunID,
+		arg.AuthorKind,
+		arg.AuthorID,
+		arg.AuthorName,
+		arg.Origin,
+		arg.OriginClient,
+		arg.Body,
+	)
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const insertSharedConversation = `-- name: InsertSharedConversation :one
+INSERT INTO conversations (subject_kind, dashboard_id, observation_id, proposal_id, visibility)
+VALUES ($1::text,
+  CASE WHEN $1::text = 'dashboard' THEN $2::uuid END,
+  CASE WHEN $1::text = 'observation' THEN $2::uuid END,
+  CASE WHEN $1::text = 'proposal' THEN $2::uuid END,
+  'shared')
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type InsertSharedConversationParams struct {
+	SubjectKind string
+	SubjectID   pgtype.UUID
+}
+
+func (q *Queries) InsertSharedConversation(ctx context.Context, arg InsertSharedConversationParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertSharedConversation, arg.SubjectKind, arg.SubjectID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertThreadHome = `-- name: InsertThreadHome :exec
+INSERT INTO thread_id_map (thread_id, conversation_id, message_id) VALUES ($1, $2, $3::uuid)
+`
+
+type InsertThreadHomeParams struct {
+	ThreadID       pgtype.UUID
+	ConversationID pgtype.UUID
+	MessageID      pgtype.UUID
+}
+
+func (q *Queries) InsertThreadHome(ctx context.Context, arg InsertThreadHomeParams) error {
+	_, err := q.db.Exec(ctx, insertThreadHome, arg.ThreadID, arg.ConversationID, arg.MessageID)
+	return err
+}
+
+const insertThreadMessage = `-- name: InsertThreadMessage :one
+INSERT INTO messages (id, conversation_id, thread_id, reply_to_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client,
+  body, refs, dashboard_id, dashboard_version, client_id, created_at)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'message', 'sent', $5::text, $6::uuid,
+  $7::text, $8::text, $9::text, $10::text, $11::text, $12::jsonb,
+  $13::uuid, $14::integer, $15::text, $16::timestamptz)
+ON CONFLICT ON CONSTRAINT messages_client_key DO NOTHING
+RETURNING created_at
+`
+
+type InsertThreadMessageParams struct {
+	ID               pgtype.UUID
+	ConversationID   pgtype.UUID
+	ThreadID         pgtype.UUID
+	ReplyToID        pgtype.UUID
+	AuthorKind       string
+	AuthorID         pgtype.UUID
+	AuthorName       string
+	AuthorEmail      pgtype.Text
+	Origin           pgtype.Text
+	OriginClient     pgtype.Text
+	Body             string
+	Refs             []byte
+	DashboardID      pgtype.UUID
+	DashboardVersion pgtype.Int4
+	ClientID         pgtype.Text
+	CreatedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) InsertThreadMessage(ctx context.Context, arg InsertThreadMessageParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, insertThreadMessage,
+		arg.ID,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.ReplyToID,
+		arg.AuthorKind,
+		arg.AuthorID,
+		arg.AuthorName,
+		arg.AuthorEmail,
+		arg.Origin,
+		arg.OriginClient,
+		arg.Body,
+		arg.Refs,
+		arg.DashboardID,
+		arg.DashboardVersion,
+		arg.ClientID,
+		arg.CreatedAt,
+	)
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const newMessageStamp = `-- name: NewMessageStamp :one
+SELECT gen_random_uuid()::uuid AS id, clock_timestamp()::timestamptz AS at
+`
+
+type NewMessageStampRow struct {
+	ID pgtype.UUID
+	At pgtype.Timestamptz
+}
+
+func (q *Queries) NewMessageStamp(ctx context.Context) (NewMessageStampRow, error) {
+	row := q.db.QueryRow(ctx, newMessageStamp)
+	var i NewMessageStampRow
+	err := row.Scan(&i.ID, &i.At)
+	return i, err
+}
+
+const setMessageRefusalRef = `-- name: SetMessageRefusalRef :exec
+UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build_object('code', $1::text, 'message', $2::text)) WHERE id = $3
+`
+
+type SetMessageRefusalRefParams struct {
+	Code    string
+	Message string
+	ID      pgtype.UUID
+}
+
+func (q *Queries) SetMessageRefusalRef(ctx context.Context, arg SetMessageRefusalRefParams) error {
+	_, err := q.db.Exec(ctx, setMessageRefusalRef, arg.Code, arg.Message, arg.ID)
+	return err
+}
+
+const syncMessageMentions = `-- name: SyncMessageMentions :exec
+UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(
+    CASE WHEN x.user_id IS NOT NULL THEN jsonb_build_object('kind', 'user', 'id', x.user_id, 'name', x.name)
+    ELSE jsonb_strip_nulls(jsonb_build_object('kind', 'agent', 'name', x.name, 'id', (SELECT a.id FROM agents a WHERE a.workspace_id = x.workspace_id AND (
+        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.agent_grant_id OR a.service_account_id = x.agent_service_account_id))))
+    END ORDER BY x.name, x.user_id))
+  FROM thread_mentions x WHERE x.workspace_id = m.workspace_id AND x.message_id = m.id HAVING count(*) > 0), '{}'::jsonb)
+WHERE m.id = $1
+`
+
+func (q *Queries) SyncMessageMentions(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, syncMessageMentions, id)
+	return err
+}
+
+const syncThreadRoot = `-- name: SyncThreadRoot :exec
+UPDATE messages m SET
+  resolved_by_version = t.resolved_by_version, resolved_at = t.resolved_at, resolved_by_kind = t.resolved_by_kind, resolved_by_id = t.resolved_by_id,
+  resolved_by_name = t.resolved_by_name, resolved_run_id = (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id),
+  agent_id = (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
+      (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
+      OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
+      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))),
+  agent_off = t.agent_off
+FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
+WHERE t.id = $1 AND m.id = mp.message_id
+`
+
+func (q *Queries) SyncThreadRoot(ctx context.Context, threadID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, syncThreadRoot, threadID)
+	return err
+}
+
+const touchThread = `-- name: TouchThread :exec
+WITH touched AS (
+  UPDATE conversations SET last_message_at = $1::timestamptz WHERE id = $3::uuid
+)
+UPDATE messages SET last_reply_at = $1::timestamptz WHERE id = $2::uuid
+`
+
+type TouchThreadParams struct {
+	At             pgtype.Timestamptz
+	RootID         pgtype.UUID
+	ConversationID pgtype.UUID
+}
+
+func (q *Queries) TouchThread(ctx context.Context, arg TouchThreadParams) error {
+	_, err := q.db.Exec(ctx, touchThread, arg.At, arg.RootID, arg.ConversationID)
+	return err
 }

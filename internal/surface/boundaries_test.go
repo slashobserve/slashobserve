@@ -112,16 +112,22 @@ var conversationLocks = []string{
 	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRoot",
 }
 
-func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
-	t.Parallel()
+var oldThreadWrites = []string{
+	"CreateThread", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
+	"DeleteMentions", "InsertMention", "DeleteThread", "DeleteMessage", "DeleteSharedMessages",
+}
+
+func callersOf(t *testing.T, names []string, allowed ...string) []string {
+	t.Helper()
+	var found []string
 	root := filepath.Join("..", "..", "internal")
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
 		rel, _ := filepath.Rel(filepath.Join("..", ".."), path)
-		dir := filepath.ToSlash(filepath.Dir(rel))
-		if underDir(dir, "internal/db/dbsqlc") || underDir(dir, "internal/conversations/subject") {
+		rel = filepath.ToSlash(rel)
+		if underDir(rel, "internal/db/dbsqlc") || slices.ContainsFunc(allowed, func(a string) bool { return underDir(rel, a) }) {
 			return nil
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -129,8 +135,8 @@ func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
 			return err
 		}
 		ast.Inspect(file, func(n ast.Node) bool {
-			if selector, ok := n.(*ast.SelectorExpr); ok && slices.Contains(conversationLocks, selector.Sel.Name) {
-				t.Errorf("%s calls %s, but only internal/conversations/subject takes conversation locks, in one order", rel, selector.Sel.Name)
+			if selector, ok := n.(*ast.SelectorExpr); ok && slices.Contains(names, selector.Sel.Name) {
+				found = append(found, rel+" calls "+selector.Sel.Name)
 			}
 			return true
 		})
@@ -138,5 +144,20 @@ func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	return found
+}
+
+func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
+	t.Parallel()
+	for _, call := range callersOf(t, conversationLocks, "internal/conversations/subject") {
+		t.Errorf("%s, but only internal/conversations/subject takes conversation locks, in one order", call)
+	}
+}
+
+func TestOnlyTheMirrorWritesTheOldTables(t *testing.T) {
+	t.Parallel()
+	for _, call := range callersOf(t, oldThreadWrites, "internal/conversations/mirror.go") {
+		t.Errorf("%s, but only internal/conversations/mirror.go writes threads, thread_messages and thread_mentions", call)
 	}
 }
