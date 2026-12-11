@@ -150,7 +150,7 @@ func TestOnlyThisServersBuiltInAndARunTakingAccountMayClaim(t *testing.T) {
 		}
 	}
 	var client string
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT client FROM agent_workers WHERE principal_id = $1`, runner).Scan(&client); err != nil || client != "runner-cli" {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT client FROM presence WHERE kind = 'worker' AND principal_id = $1`, runner).Scan(&client); err != nil || client != "runner-cli" {
 		t.Errorf("worker presence = %q, %v", client, err)
 	}
 	w.logs.AssertSafeFailure(t, w.logs.Find(t, "record outside agent presence"), "agent_worker_touch_failed")
@@ -496,13 +496,13 @@ func TestPruneDropsExpiredTokensAndGoneWorkers(t *testing.T) {
 	}
 	var tokens, workers int
 	db := w.d.SQLDB(t)
-	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM run_tokens), (SELECT count(*) FROM agent_workers)`).Scan(&tokens, &workers); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM run_tokens), (SELECT count(*) FROM presence WHERE kind = 'worker')`).Scan(&tokens, &workers); err != nil {
 		t.Fatal(err)
 	}
 	if tokens != 0 || workers != 1 {
 		t.Errorf("after prune: %d tokens, %d workers", tokens, workers)
 	}
-	w.d.Exec(t, `ALTER TABLE agent_workers RENAME TO agent_workers_gone`)
+	w.d.Exec(t, `ALTER TABLE presence RENAME TO presence_gone`)
 	if err := PruneWorkersJob(w.d.DB)(t.Context()); err == nil {
 		t.Errorf("prune without its table succeeded")
 	}
@@ -525,12 +525,12 @@ func TestPruneWorkersKeepsTheWorkersOfAnotherWorkspacesGrantsAndAccounts(t *test
 	client := scalar(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', ARRAY['https://a.example/cb']) RETURNING id`)
 	grant := scalar(`INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id::text`, b, client, user.ID)
 	account := scalar(`INSERT INTO service_accounts (name, workspace_id) VALUES ('bot', $1) RETURNING id::text`, b)
-	w.d.Exec(t, `INSERT INTO agent_workers (id, principal_kind, principal_id) VALUES ('grant:' || $1::text, 'grant', $1::uuid), ('service_account:' || $2::text, 'service_account', $2::uuid)`, grant, account)
+	w.d.Exec(t, `INSERT INTO presence (id, kind, principal_kind, principal_id) VALUES ('grant:' || $1::text, 'worker', 'grant', $1::uuid), ('service_account:' || $2::text, 'worker', 'service_account', $2::uuid), ('server-1', 'server', NULL, NULL)`, grant, account)
 
 	if err := PruneWorkersJob(w.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(`SELECT count(*)::text FROM agent_workers`); got != "2" {
+	if got := scalar(`SELECT count(*)::text FROM presence WHERE kind = 'worker'`); got != "2" {
 		t.Errorf("%s workers left after a prune that saw them held by another workspace, want 2", got)
 	}
 	w.d.Exec(t, `DELETE FROM oauth_grants WHERE id = $1`, grant)
@@ -538,8 +538,11 @@ func TestPruneWorkersKeepsTheWorkersOfAnotherWorkspacesGrantsAndAccounts(t *test
 	if err := PruneWorkersJob(w.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(`SELECT count(*)::text FROM agent_workers`); got != "0" {
+	if got := scalar(`SELECT count(*)::text FROM presence WHERE kind = 'worker'`); got != "0" {
 		t.Errorf("%s workers left after their grant and account were gone, want 0", got)
+	}
+	if got := scalar(`SELECT count(*)::text FROM presence WHERE kind = 'server'`); got != "1" {
+		t.Errorf("%s servers left after a worker prune, want 1", got)
 	}
 }
 
