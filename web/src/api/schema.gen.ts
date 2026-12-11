@@ -2444,7 +2444,7 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
@@ -11713,6 +11713,24 @@ export interface components {
             previous?: components["schemas"]["SavedAgentDraft"];
             /** @description Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions. */
             build_new?: boolean;
+            /**
+             * Format: uuid
+             * @description A saved agent the caller may edit; the request then drafts a change to it.
+             */
+            agent_id?: string;
+            /** @description With `agent_id`, the agent's version the change starts from. */
+            base_version?: number;
+        };
+        SavedAgentChange: {
+            /** Format: uuid */
+            agent_id: string;
+            /** @description The agent's version the change was drafted from; applying it to a later version answers `version_conflict`. */
+            base_version: number;
+            /** @description What the change moves on the agent. */
+            fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "budget" | "triggers")[];
+            add_triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
+            /** @description Ids of the agent's triggers the change takes away. */
+            remove_triggers: string[];
         };
         SavedAgentDraft: {
             /** @description True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice. */
@@ -11735,10 +11753,11 @@ export interface components {
                 /** @description The agent's own observation, made when the draft is saved and named after the agent. */
                 observation_title: string;
             };
-            /** @description What this draft changed from `previous`; empty for the first draft. */
+            /** @description What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent. */
             changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "triggers" | "budget")[];
             /** @description Picks the caller cannot use, which were dropped, such as `datasource loki`. */
             left_out: string[];
+            change?: components["schemas"]["SavedAgentChange"];
         };
         ExistingSavedAgent: {
             /** Format: uuid */
@@ -19218,7 +19237,24 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
+            /** @description The built-in agent is switched off (`agent_off`), the workspace is not found, or `agent_id` names no saved agent the caller can see (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The saved agent moved past `base_version` (`version_conflict`), or its state refuses a change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["TooLarge"];
             /** @description The request could not become an agent (`cannot_draft`, with `reason`), or the drafted agent still failed the create checks after one correction. */
             422: {
