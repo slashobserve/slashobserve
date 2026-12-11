@@ -1,4 +1,4 @@
-import type { AgentsOverview, ConnectedRow, ServiceAccountRow } from "./queries"
+import type { ConnectedRow, ObserveAgent, ServiceAccountRow } from "./queries"
 
 export type AgentRef =
   | { kind: "observe" }
@@ -6,7 +6,7 @@ export type AgentRef =
   | { kind: "service_account"; id: string }
 
 export type FoundAgent =
-  | { kind: "observe"; row: AgentsOverview["observe_agent"] }
+  | { kind: "observe"; row: ObserveAgent }
   | { kind: "grant"; row: ConnectedRow }
   | { kind: "service_account"; row: ServiceAccountRow }
 
@@ -46,7 +46,7 @@ export function parseAgentRef(text: string): AgentRef | null {
 }
 
 export type AgentSources = {
-  observe?: AgentsOverview["observe_agent"] | undefined
+  observe?: ObserveAgent | undefined
   connected?: readonly ConnectedRow[] | undefined
   serviceAccounts?: readonly ServiceAccountRow[] | undefined
 }

@@ -9,7 +9,8 @@ import { followCursor } from "@/lib/follow-cursor"
 const everyPageSize = 250
 const everyPageLimit = 100
 
-export type AgentsOverview = components["schemas"]["AgentsOverview"]
+type AgentsOverview = components["schemas"]["AgentsOverview"]
+export type ObserveAgent = NonNullable<AgentsOverview["observe_agent"]>
 export type ConnectedRow =
   components["schemas"]["AgentConnectedList"]["connected"][number]
 export type ServiceAccountRow =
