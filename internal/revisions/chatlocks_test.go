@@ -3,6 +3,7 @@ package revisions
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -29,6 +30,10 @@ func TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat(t *testing.T) {
 	writers := map[string]func(*dbsqlc.Queries) error{
 		"takeChat": func(q *dbsqlc.Queries) error {
 			_, err := takeChat(ctx, w.svc.conversations, q, ada, chatChoice{mode: givenChat, id: id}, chatSubject{})
+			return err
+		},
+		"OpenChat": func(q *dbsqlc.Queries) error {
+			_, err := takeChat(ctx, w.svc.conversations, q, ada, chatChoice{mode: dashboardChat}, chatSubject{dashboard: dashboard})
 			return err
 		},
 		"SetChatScope": func(q *dbsqlc.Queries) error {
@@ -60,6 +65,8 @@ func TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat(t *testing.T) {
 				w.d.Exec(t, `UPDATE chats SET dashboard_id = NULL, archived_at = NULL WHERE id = $1`, id)
 				w.d.Exec(t, `DELETE FROM person_state WHERE kind = 'archive'`)
 				w.d.Exec(t, `UPDATE conversations SET subject_kind = 'home', dashboard_id = NULL WHERE id = $1`, id)
+				w.d.Exec(t, `DELETE FROM chats WHERE id <> $1`, id)
+				w.d.Exec(t, `DELETE FROM conversations WHERE visibility = 'private' AND id <> $1`, id)
 				var wg sync.WaitGroup
 				start := make(chan struct{})
 				var failures sync.Map
@@ -78,9 +85,16 @@ func TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat(t *testing.T) {
 				close(start)
 				wg.Wait()
 				failures.Range(func(_, v any) bool {
+					err := v.(error)
 					var pgErr *pgconn.PgError
-					if errors.As(v.(error), &pgErr) && pgErr.Code == deadlockDetected {
-						t.Errorf("deadlock between a chat turn and %s: %v", name, v)
+					var startErr *StartError
+					switch {
+					case errors.As(err, &pgErr) && pgErr.Code == deadlockDetected:
+						t.Errorf("deadlock between a chat turn and %s: %v", name, err)
+					case name == "ArchiveChat" && errors.Is(err, ErrChatNotFound):
+					case strings.Contains(name, "Dashboard") && errors.As(err, &startErr):
+					default:
+						t.Errorf("unexpected failure beside %s: %v", name, err)
 					}
 					return true
 				})
