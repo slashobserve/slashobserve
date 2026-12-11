@@ -75,8 +75,8 @@ type chatSlot struct {
 	subject    chatSubject
 }
 
-func lockChatSubject(ctx context.Context, q *dbsqlc.Queries, chat chatSubject, conversation pgtype.UUID) error {
-	place, mode := subject.Place{Conversation: conversation}, subject.Shared
+func lockChatSubject(ctx context.Context, q *dbsqlc.Queries, chat chatSubject) error {
+	place, mode := subject.Place{}, subject.Shared
 	switch {
 	case chat.observation.Valid:
 		place.Kind, place.ID, mode = subject.Observation, chat.observation, subject.Run
@@ -97,7 +97,7 @@ func takeChat(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, choice 
 	if err != nil {
 		return chatSlot{}, fmt.Errorf("chat owner id: %w", err)
 	}
-	if err := lockChatSubject(ctx, q, subject, choice.id); err != nil {
+	if err := lockChatSubject(ctx, q, subject); err != nil {
 		return chatSlot{}, err
 	}
 	owner := string(by.Kind)
