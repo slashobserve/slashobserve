@@ -23,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -135,7 +136,7 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 		t.Fatal(err)
 	}
 	models := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude"}, Efforts: []string{"medium"}, Effort: "medium", QuestionEffort: "medium"})
-	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(models))
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithConversations(conversations.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(models))
 	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), Links: links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, nil, false), InstanceID: "server-1", Logger: logger})
 	fake := a2atest.New(t, script)
 	if allow == nil {
@@ -325,8 +326,9 @@ func (w *world) taskOf(run revisions.Run) string {
 
 func (w *world) saveFinding(run revisions.Run) {
 	w.t.Helper()
-	w.d.Exec(w.t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'Slow checkout', 'The cache is cold.', now() - interval '1 hour', now(), 'user', $2, 'Ada')`, run.ID, run.RequestedByID)
+	w.d.Exec(w.t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $1 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, body) SELECT workspace_id, id, last_output_seq, 'answer',
+			jsonb_build_object('finding_id', gen_random_uuid(), 'title', 'Slow checkout', 'markdown', 'The cache is cold.', 'time_from', now() - interval '1 hour', 'time_to', now(), 'created_by_kind', 'user', 'created_by_id', $2::uuid, 'created_by_name', 'Ada') FROM n`, run.ID, run.RequestedByID)
 }
 
 func (w *world) dialFake() a2a.Agent {

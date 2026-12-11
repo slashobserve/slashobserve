@@ -63,7 +63,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 ## Scope
 
-- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat`).
+- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat`, which opens it through `Conversations.OpenChat`).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry, continue and re-run copy all of them (`againScope`).
 - A run's `context` column holds the typed references the sender attached (`askcontext.go`); `WithRequestedContext` is the one check, before anything is written.
@@ -100,10 +100,10 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 ## Ending
 
 - `Service.recordEnded` is the one place a terminal move records its activity and calls `Conversations.RunEnded`, inside a savepoint.
-- A chat holds at most one queued turn (`chat_queued_turns`, keyed by `chat_id`), written only by `queued.go`; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
+- A chat holds at most one queued turn, a `messages` row with state `queued` and no thread (`messages_queued_key`), its prompt in `body`, its kind in `refs.run_kind` and its context in `refs.objects`, written only by `queued.go`; `chat_queued_turns` is no longer written or read; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
   The kick carries the ending run's workspace and starts the turn in it; the loop's periodic pass runs once in each served workspace (`scheduler.PerWorkspace`).
-  Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, so a start retried after a crash replays instead of adding a turn.
-  A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`) in the transaction that deletes the queued row; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
+  Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, which turns the queued message into the sent turn, so a start retried after a crash replays instead of adding a turn.
+  A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`), which turns the queued message, locked by `HasQueuedChatTurn`, into the sent turn and clears its queued-only fields, as a started turn's `InsertChatTurnMessage` does; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
   Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.
 - `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`); a run counts as replied once its reply is a `thread_messages` row with its `run_id`, and an abandoned reply is a `note` event.
 - No run resolves a thread, and without an LLM provider comments do not enqueue, so turning an agent on never replays old comments.

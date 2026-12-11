@@ -26,6 +26,14 @@ type Match struct {
 }
 
 func (s *Service) Check(ctx context.Context, by auth.Principal, in Input) error {
+	return s.check(ctx, by, in, pgtype.UUID{})
+}
+
+func (s *Service) CheckFor(ctx context.Context, by auth.Principal, agentID pgtype.UUID, in Input) error {
+	return s.check(ctx, by, in, agentID)
+}
+
+func (s *Service) check(ctx context.Context, by auth.Principal, in Input, self pgtype.UUID) error {
 	if !by.Role.AtLeast(auth.RoleEditor) {
 		return forbiddenFor(ActionCreate)
 	}
@@ -36,7 +44,7 @@ func (s *Service) Check(ctx context.Context, by auth.Principal, in Input) error 
 	if err := s.checkAll(ctx, by, &checked, true, true, true); err != nil {
 		return err
 	}
-	taken, err := s.store.nameTaken(ctx, checked.name, pgtype.UUID{})
+	taken, err := s.store.nameTaken(ctx, checked.name, self)
 	switch {
 	case err != nil:
 		return err

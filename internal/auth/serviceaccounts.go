@@ -61,6 +61,7 @@ type serviceAccountJSON struct {
 	Role        Role    `json:"role"`
 	Provisioned bool    `json:"provisioned"`
 	TakesRuns   bool    `json:"takes_runs"`
+	TakesA2A    bool    `json:"takes_a2a_tasks"`
 	Presence    string  `json:"presence"`
 	LastSeenAt  *string `json:"last_seen_at"`
 }
@@ -150,7 +151,7 @@ func (s *Service) createServiceAccount(c *gin.Context) {
 	c.JSON(http.StatusCreated, newServiceAccountJSON(account, dbsqlc.ListServiceAccountPresenceRow{}))
 }
 
-func (s *Service) applyServiceAccountUpdate(ctx context.Context, caller Principal, id pgtype.UUID, role *Role, takesRuns *bool) (account dbsqlc.ServiceAccount, err error) {
+func (s *Service) applyServiceAccountUpdate(ctx context.Context, caller Principal, id pgtype.UUID, role *Role, takesRuns, takesA2A *bool) (account dbsqlc.ServiceAccount, err error) {
 	err = s.inTx(ctx, func(q *dbsqlc.Queries) error {
 		before, err := q.GetServiceAccount(ctx, id)
 		if err != nil {
@@ -165,6 +166,9 @@ func (s *Service) applyServiceAccountUpdate(ctx context.Context, caller Principa
 		}
 		if takesRuns != nil {
 			params.TakesRuns = pgtype.Bool{Bool: *takesRuns, Valid: true}
+		}
+		if takesA2A != nil {
+			params.TakesA2aTasks = pgtype.Bool{Bool: *takesA2A, Valid: true}
 		}
 		if account, err = q.UpdateServiceAccount(ctx, params); err != nil {
 			return err
@@ -182,12 +186,13 @@ func (s *Service) updateServiceAccount(c *gin.Context) {
 	var req struct {
 		Role      *string `json:"role"`
 		TakesRuns *bool   `json:"takes_runs"`
+		TakesA2A  *bool   `json:"takes_a2a_tasks"`
 	}
 	if !decodeBody(c, &req) {
 		return
 	}
-	if req.Role == nil && req.TakesRuns == nil {
-		abortError(c, http.StatusBadRequest, "invalid_request", "send role, takes_runs or both")
+	if req.Role == nil && req.TakesRuns == nil && req.TakesA2A == nil {
+		abortError(c, http.StatusBadRequest, "invalid_request", "send at least one of role, takes_runs and takes_a2a_tasks")
 		return
 	}
 	var role *Role
@@ -201,7 +206,7 @@ func (s *Service) updateServiceAccount(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	caller, _ := FromContext(ctx)
-	account, err := s.applyServiceAccountUpdate(ctx, caller, id, role, req.TakesRuns)
+	account, err := s.applyServiceAccountUpdate(ctx, caller, id, role, req.TakesRuns, req.TakesA2A)
 	if errors.Is(err, errProvisioned) {
 		abortError(c, http.StatusConflict, "provisioned", provisionedMessage)
 		return
@@ -218,7 +223,7 @@ func (s *Service) updateServiceAccount(c *gin.Context) {
 	if role != nil {
 		s.logger.InfoContext(ctx, "role changed", append(target, slog.String("role", account.Role))...)
 	}
-	s.logger.InfoContext(ctx, "service account changed", append(target, slog.String("role", account.Role), slog.Bool("takes_runs", account.TakesRuns))...)
+	s.logger.InfoContext(ctx, "service account changed", append(target, slog.String("role", account.Role), slog.Bool("takes_runs", account.TakesRuns), slog.Bool("takes_a2a_tasks", account.TakesA2aTasks))...)
 	rows, err := s.queries.ListServiceAccountPresence(ctx, []pgtype.UUID{account.ID})
 	if err != nil {
 		s.internalError(c, "read service account presence", err)
@@ -518,6 +523,7 @@ func newServiceAccountJSON(a dbsqlc.ServiceAccount, seen dbsqlc.ListServiceAccou
 		Role:        Role(a.Role),
 		Provisioned: a.Provisioned,
 		TakesRuns:   a.TakesRuns,
+		TakesA2A:    a.TakesA2aTasks,
 		Presence:    string(presence.Of(seen.WorkerSeenAt.Time, seen.WorkerSeenAt.Valid, seen.WorkerWorking, seen.CheckedAt.Time)),
 		LastSeenAt:  optionalTime(seen.WorkerSeenAt),
 	}

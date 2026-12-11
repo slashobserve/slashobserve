@@ -105,7 +105,7 @@ describe("author marks", () => {
     ],
     [
       { kind: "service_account" as const, id: "s1", name: "ci-bot" },
-      { kind: "outside-agent", text: "CB", tint: null },
+      { kind: "key-agent", text: "CB", tint: null },
     ],
   ])("marks the author %j", (author, mark) => {
     expect(markOfAuthor(author)).toMatchObject(mark)
@@ -115,15 +115,50 @@ describe("author marks", () => {
     [{ run_id: "r1", origin: "web" as const, client: null }, observeAgentMark],
     [
       { run_id: null, origin: "mcp" as const, client: "Claude Code" },
-      { kind: "outside-agent", text: "CC", tint: personTint("u1") },
+      { kind: "claude-agent", text: "CC", tint: personTint("u1") },
     ],
     [
       { run_id: null, origin: "mcp" as const, client: null },
-      { kind: "outside-agent", text: "MC", tint: personTint("u1") },
+      { kind: "client-agent", text: "MC", tint: personTint("u1") },
     ],
     [
       { run_id: null, origin: "web" as const, client: null },
       { kind: "person", text: "AD" },
+    ],
+    [
+      {
+        run_id: "r1",
+        origin: "web" as const,
+        client: null,
+        agent: {
+          kind: "saved" as const,
+          name: "Checkout watcher",
+          client: null,
+        },
+      },
+      { kind: "saved-agent", tint: null },
+    ],
+    [
+      {
+        run_id: "r1",
+        origin: "api" as const,
+        client: null,
+        agent: { kind: "a2a" as const, name: "Incident bot", client: null },
+      },
+      { kind: "a2a-agent", tint: null },
+    ],
+    [
+      {
+        run_id: "r1",
+        origin: "api" as const,
+        client: null,
+        agent: {
+          kind: "service_account" as const,
+          name: "ci-bot",
+          client: null,
+        },
+      },
+      { kind: "key-agent", tint: null },
     ],
   ])("marks the actor %j", (actor, mark) => {
     expect(

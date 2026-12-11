@@ -260,7 +260,7 @@ describe("Create key panel", () => {
     await user.click(await screen.findByRole("option", { name: "ci-bot" }))
     expect(
       within(panel).getAllByText(/Applies to every key of this service account/)
-    ).toHaveLength(2)
+    ).toHaveLength(3)
     await user.click(within(panel).getByRole("combobox", { name: "Role" }))
     await user.click(await screen.findByRole("option", { name: /^Viewer/ }))
     await user.click(within(panel).getByRole("combobox", { name: "Expires" }))
@@ -288,11 +288,15 @@ describe("Create key panel", () => {
     )
   })
 
-  it("creates a new account that takes runs, then its key", async () => {
+  it("creates a new account that takes runs and A2A tasks, then its key", async () => {
     const created = { ...ci, id: "a-new", name: "agent-1" }
     const { user, calls } = keysPage({
       "POST /service-accounts": created,
-      "PATCH /service-accounts/a-new": { ...created, takes_runs: true },
+      "PATCH /service-accounts/a-new": {
+        ...created,
+        takes_runs: true,
+        takes_a2a_tasks: true,
+      },
       "POST /service-accounts/a-new/keys": issued,
     })
     await user.click(await screen.findByRole("button", { name: "Create key" }))
@@ -315,6 +319,9 @@ describe("Create key panel", () => {
     await user.click(
       within(panel).getByRole("switch", { name: "Takes agent runs" })
     )
+    await user.click(
+      within(panel).getByRole("switch", { name: "Takes A2A tasks" })
+    )
     await user.click(within(panel).getByRole("button", { name: "Create key" }))
     expect(await within(panel).findByText("Your new key")).toBeInTheDocument()
     expect(calls("POST", "/service-accounts")[0]?.body).toEqual({
@@ -323,6 +330,7 @@ describe("Create key panel", () => {
     })
     expect(calls("PATCH", "/service-accounts/a-new")[0]?.body).toEqual({
       takes_runs: true,
+      takes_a2a_tasks: true,
     })
   })
 

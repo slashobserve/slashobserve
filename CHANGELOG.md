@@ -10,6 +10,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ### Added
 
 - The server hands an A2A agent's runs to it: **Run now** and a trigger's wake send the run's input and a run token over A2A, the server follows the agent's task every 15 seconds and ends the run when the task ends, at most 10 runs at once per agent; an agent the server can't reach moves to `unreachable` until its card answers again, a task that asks for credentials fails its run with `a2a_auth_required`, and a task that asks for input fails its run with `agent_failed`, since input is not passed on yet.
+- Service accounts have a **Takes A2A tasks** switch, off by default, which an Admin turns on in the **Create key** panel, with `takes_a2a_tasks` in `PATCH /api/v1/service-accounts/{id}` or with `takesA2ATasks` in the service-accounts file; only such an account's keys may hand tasks to the built-in agent over A2A.
 
 ### Changed
 
@@ -39,6 +40,8 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
 - A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
+- Install audit events are rows of `audit_events` with no workspace and the scope `install`, and retention drops them with their daily partition.
+  Migration 00090 copies the `install_audit_events` rows into `audit_events`; no workspace's trail or the audit export shows them.
 - Servers and outside agent workers record their heartbeats only in the `presence` table, so the query that lists the servers reads `presence` where `kind = 'server'` instead of `server_instances`.
 
 ### Fixed

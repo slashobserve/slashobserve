@@ -229,6 +229,7 @@ func TestACommentIsListedWithinItsBudget(t *testing.T) {
 		{folders.ErrForbidden, codeForbiddenRole, roleDeniedMessage},
 		{conversations.ErrNotAuthor, codeNotAuthor, conversations.ErrNotAuthor.Error()},
 		{conversations.ErrNotStarter, codeNotStarter, conversations.ErrNotStarter.Error()},
+		{conversations.ErrTopLevel, codeTopLevel, conversations.ErrTopLevel.Error()},
 		{conversations.ErrUnknownPanel, codeUnknownPanel, conversations.ErrUnknownPanel.Error()},
 		{conversations.ErrUnknownVersion, codeUnknownVersion, conversations.ErrUnknownVersion.Error()},
 	} {

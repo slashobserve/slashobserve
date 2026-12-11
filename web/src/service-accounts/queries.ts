@@ -115,9 +115,7 @@ export function useUpdateServiceAccount() {
     onSuccess: () =>
       Promise.all([
         invalidateAccounts(queryClient),
-        queryClient.invalidateQueries({
-          queryKey: agentKeys.serviceAccounts(),
-        }),
+        queryClient.invalidateQueries({ queryKey: agentKeys.all }),
       ]),
   })
 }

@@ -101,29 +101,33 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("A2A agents tab", () => {
-  it("lists the A2A agents with their state and links each to its page", async () => {
-    const { calls } = app("/agents?tab=a2a")
-    const grid = await screen.findByRole("grid", { name: "A2A agents" })
+describe("A2A agents in Agent Studio", () => {
+  it("lists an A2A agent with its endpoint and links it to its page", async () => {
+    app("/agents")
+    const grid = await screen.findByRole("grid", { name: "Agents" })
     expect(
       within(grid).getByRole("link", { name: "Incident bot" })
     ).toHaveAttribute("href", `/agents/saved/${agentId}`)
+    expect(within(grid).getByText("A2A")).toBeInTheDocument()
     expect(within(grid).getByText("Sam King")).toBeInTheDocument()
     expect(within(grid).getByText("Unreachable")).toBeInTheDocument()
-    expect(calls("GET", "/agents").at(-1)?.search.get("kind")).toBe("a2a")
+    expect(
+      within(grid).getByText("agent.example · proposes")
+    ).toBeInTheDocument()
   })
 
   it("adds an A2A agent from its card and shows the card it read", async () => {
-    const { user, calls, queryClient } = app("/agents?tab=a2a", {
+    const { user, calls, queryClient } = app("/agents", {
       "GET /agents": overview([]),
       "POST /saved-agents": a2aAgent(),
     })
     await user.click(
-      await screen.findByRole("button", { name: "Add an A2A agent" })
+      await screen.findByRole("button", { name: "Connect an agent" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Connect an agent",
     })
+    await user.click(within(panel).getByRole("tab", { name: "A2A agent" }))
     expect(
       within(panel).getByRole("tab", { name: "A2A agent" })
     ).toHaveAttribute("aria-selected", "true")
@@ -172,7 +176,7 @@ describe("A2A agents tab", () => {
   })
 
   it("says why the server could not use the card", async () => {
-    const { user } = app("/agents?tab=a2a&connect=1", {
+    const { user } = app("/agents?connect=a2a", {
       "POST /saved-agents": problem(422, "a2a_card_unreachable"),
     })
     const panel = await screen.findByRole("complementary", {
@@ -189,7 +193,7 @@ describe("A2A agents tab", () => {
   })
 
   it("tells an Editor that only an Admin adds one", async () => {
-    app("/agents?tab=a2a&connect=1", {}, asRole("editor"))
+    app("/agents?connect=a2a", {}, asRole("editor"))
     const panel = await screen.findByRole("complementary", {
       name: "Connect an agent",
     })
@@ -202,18 +206,7 @@ describe("A2A agents tab", () => {
   })
 })
 
-describe("A2A agent in the saved agents list and on its page", () => {
-  it("names the endpoint and what happens to its changes in the list", async () => {
-    app("/agents", {
-      "GET /saved-agents": pageOf("saved_agents", [a2aAgent()]),
-    })
-    const grid = await screen.findByRole("grid", { name: "Saved agents" })
-    expect(
-      within(grid).getByText("A2A · incidents.acme.internal · proposes")
-    ).toBeInTheDocument()
-    expect(within(grid).getAllByText("Its own")).toHaveLength(2)
-  })
-
+describe("A2A agent page", () => {
   it("shows the connection and rotates the secret alone", async () => {
     const { user, calls } = app(`/agents/saved/${agentId}`, {
       [`GET /saved-agents/${agentId}`]: a2aAgent(),
