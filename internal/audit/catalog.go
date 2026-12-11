@@ -68,7 +68,7 @@ var (
 	linkKeys          = []string{"object", "title", "prefix", "expires_at"}
 	accessKeys        = []string{"object", "title", "general", "requested_by"}
 	dsAccessKeys      = []string{"uid", "name", "requested_by"}
-	accountKeys       = []string{"name", "role", "takes_runs", "key_id", "key_name", "expires_at"}
+	accountKeys       = []string{"name", "role", "takes_runs", "takes_a2a_tasks", "key_id", "key_name", "expires_at"}
 	personKeys        = []string{"name", "email", "role", "from_role", "to_role", "manual", "source", "sessions", "grants"}
 	webhookKeys       = []string{"name", "host", "event_types", "changes", "url_changed"}
 	grantKeys         = []string{"client", "person_id", "person_name", "mode", "reason"}
