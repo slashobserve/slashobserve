@@ -323,14 +323,6 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
     $ref: "./paths/observe.yaml#/observe-id-build-variables-name-values"
-  /findings:
-    $ref: "./paths/findings.yaml#/findings"
-  /findings/{id}:
-    $ref: "./paths/findings.yaml#/findings-id"
-  /findings/{id}/dashboard:
-    $ref: "./paths/findings.yaml#/findings-id-dashboard"
-  /findings/{id}/panels/{panel_id}/data:
-    $ref: "./paths/findings.yaml#/findings-id-panels-panel-id-data"
   /observations:
     $ref: "./paths/observations.yaml#/observations"
   /observations/{id}:
@@ -8344,7 +8336,7 @@ components:
             $ref: "#/components/schemas/FindingEvidenceWindow"
           description: >-
             The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`.
-            `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
+            `GET /observe/{id}/answer/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
         claims:
           type: array
           maxItems: 8
@@ -9574,18 +9566,6 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-    FindingList:
-      type: object
-      additionalProperties: false
-      required: [findings, next_cursor]
-      properties:
-        findings:
-          type: array
-          items:
-            $ref: "#/components/schemas/Finding"
-        next_cursor:
-          type: string
-          nullable: true
     ImportRequest:
       type: object
       additionalProperties: false
