@@ -107,6 +107,9 @@ func (h *Handler) remove(c *gin.Context) {
 	err := h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		name, err := q.RemoveDeactivatedUser(ctx, id)
 		if err == nil {
+			if err := q.DeleteDatasourceAccessRequestsBy(ctx, id); err != nil {
+				return err
+			}
 			return h.recordRemoved(ctx, q, caller, id, name)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {

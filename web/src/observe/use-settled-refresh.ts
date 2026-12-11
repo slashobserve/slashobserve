@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
-import { dashboardKeys, findingKeys, observeKeys } from "@/api/keys"
+import { dashboardKeys, answerKeys, observeKeys } from "@/api/keys"
 
 type Settling = {
   active: boolean
@@ -27,7 +27,7 @@ export function useSettledRefresh({ active, status, dashboardId }: Settling) {
         })
         if (status === "succeeded") {
           void queryClient.invalidateQueries({
-            queryKey: findingKeys.forDashboard(dashboardId),
+            queryKey: answerKeys.savedOnDashboard(dashboardId),
           })
         }
       }

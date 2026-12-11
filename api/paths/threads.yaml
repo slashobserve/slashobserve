@@ -492,7 +492,7 @@ threads-threadid-apply:
               finding_id:
                 type: string
                 format: uuid
-                description: The answer whose suggested change to apply, the `id` of the run's finding.
+                description: The answer whose suggested change to apply, named by the id of its run; the id a finding had before v0.1.8 is accepted until v0.1.9.
     responses:
       "200":
         description: The answer's change is already being applied or was applied; the first message and its run are returned with `replayed` true.

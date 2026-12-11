@@ -140,12 +140,19 @@ func TestAFindingIsSavedFromARunAndKeptAsAnObservation(t *testing.T) {
 	req := w.request(w.editor, "ask", nil)
 	run := tools.Run{Mode: tools.ModeInvestigate, RequestID: req, BuiltIn: true}
 	finding := map[string]any{"title": "Why", "markdown": "OOM in checkout", "evidence": []any{rawJSON(upPanel)}, "from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"}
-	saved := w.okIn(w.editor, run, "save_finding", finding)
+	saved := w.okIn(w.editor, run, "save_answer", finding)
 	if saved.body["evidence"] != 1.0 || saved.str("url") != "https://observe.example.com/c/"+req || saved.body["replayed"] != false {
-		t.Fatalf("save_finding = %s", saved.raw)
+		t.Fatalf("save_answer = %s", saved.raw)
 	}
-	wantCode(t, w.callIn(w.editor, run, "save_finding", map[string]any{"markdown": "x", "evidence": []any{rawJSON(`{"type":"timeseries","title":"N","datasource":"prom","queries":[{"query":"absent_x"}]}`)}}), "invalid_spec")
-	wantCode(t, w.callIn(w.editor, run, "save_finding", map[string]any{"markdown": "x", "ask_on_dashboard_id": unknownID}), "invalid_request")
+	wantCode(t, w.callIn(w.editor, run, "save_answer", map[string]any{"markdown": "x", "evidence": []any{rawJSON(`{"type":"timeseries","title":"N","datasource":"prom","queries":[{"query":"absent_x"}]}`)}}), "invalid_spec")
+	wantCode(t, w.callIn(w.editor, run, "save_answer", map[string]any{"markdown": "x", "ask_on_dashboard_id": unknownID}), "invalid_request")
+	if saved.str("answer_id") != req || saved.body["finding_id"] != nil {
+		t.Errorf("save_answer names the answer by its run %s: %s", req, saved.raw)
+	}
+	again := w.okIn(w.editor, run, "save_finding", finding)
+	if again.str("finding_id") != req || again.body["answer_id"] != nil || again.body["replayed"] != true {
+		t.Errorf("save_finding keeps its v0.1.7 output and carries the run id: %s", again.raw)
+	}
 
 	kept := w.ok(w.editor, "save_run_answer", map[string]any{"run_id": req})
 	if kept.str("outcome") != "created" || w.count(`SELECT count(*) FROM observations WHERE id = $1`, kept.str("observation_id")) != 1 {
@@ -176,13 +183,13 @@ func TestABuiltInFindingKeepsTheAgentsOwnFieldsAndCaveats(t *testing.T) {
 	stored := func(o out) map[string]any {
 		t.Helper()
 		var row map[string]any
-		if err := json.Unmarshal([]byte(w.text(`SELECT row_to_json(f)::text FROM findings f WHERE id = $1`, o.str("finding_id"))), &row); err != nil {
+		if err := json.Unmarshal([]byte(w.text(`SELECT row_to_json(f)::text FROM findings f WHERE agent_request_id = $1`, o.str("answer_id"))), &row); err != nil {
 			t.Fatal(err)
 		}
 		return row
 	}
 
-	builtIn := w.okIn(w.editor, investigation(true), "save_finding", finding)
+	builtIn := w.okIn(w.editor, investigation(true), "save_answer", finding)
 	wantIn(t, builtIn, `"causes":[{"component":"checkout","confidence":0.8,"band":"high","stated":true}]`)
 	row := stored(builtIn)
 	markdown, _ := row["markdown"].(string)
@@ -194,9 +201,9 @@ func TestABuiltInFindingKeepsTheAgentsOwnFieldsAndCaveats(t *testing.T) {
 		t.Errorf("stored = %s, want %s", got, want)
 	}
 
-	connected := stored(w.okIn(w.editor, investigation(false), "save_finding", finding))
+	connected := stored(w.okIn(w.editor, investigation(false), "save_answer", finding))
 	if connected["unverified"] != nil || strings.Contains(connected["markdown"].(string), "reads were refused") {
 		t.Errorf("a connected agent's built-in fields were kept: %v", connected)
 	}
-	wantCode(t, w.callIn(w.editor, tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}, "save_finding", map[string]any{"markdown": "x", "suggested_change": "Do it."}), "invalid_request")
+	wantCode(t, w.callIn(w.editor, tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}, "save_answer", map[string]any{"markdown": "x", "suggested_change": "Do it."}), "invalid_request")
 }

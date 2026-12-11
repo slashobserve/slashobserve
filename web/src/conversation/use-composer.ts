@@ -359,7 +359,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           via: "thread",
           sent: await applyChange.mutateAsync({
             threadId: send.threadId,
-            findingId: send.findingId,
+            answerId: send.answerId,
           }),
         }
       case "chat.turn":

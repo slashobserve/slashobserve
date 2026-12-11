@@ -87,6 +87,9 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	if again := w.want(ada, http.MethodPost, "/observe", apply(nil), http.StatusOK)["request"].(map[string]any); again["id"] != applied["id"] || again["replayed"] != true {
 		t.Errorf("applying twice = %v replayed %v", again["id"], again["replayed"])
 	}
+	if byRun := w.want(ada, http.MethodPost, "/observe", apply(map[string]any{"applies_finding_id": run.ID.String()}), http.StatusOK)["request"].(map[string]any); byRun["id"] != applied["id"] || byRun["replayed"] != true {
+		t.Errorf("applying the answer by its run = %v replayed %v", byRun["id"], byRun["replayed"])
+	}
 	if row, found, err := w.svc.RunApplying(t.Context(), finding); err != nil || !found || row.ID.String() != applied["id"] {
 		t.Errorf("RunApplying = %v, %v, %v", row.ID, found, err)
 	}

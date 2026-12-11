@@ -329,7 +329,7 @@ describe("executeTurn", () => {
       Promise.resolve(reply({ content: "body", meta: meta("saved") }))
     const executed = await executeTurn(
       tools,
-      [call("s", "save_finding")],
+      [call("s", "save_answer")],
       "t",
       usage,
       signal(),

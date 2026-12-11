@@ -267,11 +267,11 @@ export function useReplyToThread(target: string) {
 export function useApplySuggestedChange(target: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { threadId: string; findingId: string }) =>
+    mutationFn: (input: { threadId: string; answerId: string }) =>
       api
         .POST("/threads/{thread_id}/apply", {
           params: { path: { thread_id: input.threadId } },
-          body: { finding_id: input.findingId },
+          body: { finding_id: input.answerId },
         })
         .then(unwrap)
         .then(sentMessage),

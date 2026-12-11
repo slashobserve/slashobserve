@@ -32,8 +32,9 @@ func TestASaveIsClassifiedByItsModeAndBody(t *testing.T) {
 		rejected int
 	}{
 		{"a proposal", tools.ModeRevise, 1, "update_panels", tools.Result{}, `{"code":"proposed","proposal_id":"p9"}`, outcome{Proposal: "p9"}, false, 1, 0},
-		{"a finding", tools.ModeInvestigate, 0, "save_finding", tools.Result{}, `{"finding_id":"f1"}`, outcome{Finding: "f1"}, false, 0, 0},
-		{"a finding without an id", tools.ModeCreate, 0, "save_finding", tools.Result{}, `{}`, outcome{}, true, 0, 0},
+		{"an answer", tools.ModeInvestigate, 0, "save_answer", tools.Result{}, `{"answer_id":"a1"}`, outcome{Finding: "a1"}, false, 0, 0},
+		{"a finding saved under its old name", tools.ModeCreate, 0, "save_finding", tools.Result{}, `{"finding_id":"f1"}`, outcome{Finding: "f1"}, false, 0, 0},
+		{"a finding without an id", tools.ModeCreate, 0, "save_answer", tools.Result{}, `{}`, outcome{}, true, 0, 0},
 		{"a suggestion", tools.ModeSuggest, 1, "update_panels", tools.Result{}, `{"suggested":true,"panel":{"id":"p1"}}`, outcome{Suggestion: json.RawMessage(`{"id":"p1"}`)}, false, 0, 0},
 		{"a suggestion without a panel", tools.ModeSuggest, 1, "update_panels", tools.Result{}, `{"suggested":true}`, outcome{}, true, 0, 0},
 		{"a build save", tools.ModeCreate, 0, "create_dashboard", tools.Result{}, `{"build":{}}`, outcome{Built: true}, false, 1, 0},
@@ -45,8 +46,8 @@ func TestASaveIsClassifiedByItsModeAndBody(t *testing.T) {
 		{"a conflict past the parent", tools.ModeRevise, 1, "update_panels", tools.Result{IsError: true}, `{"code":"version_conflict","latest_version":2}`, outcome{Conflict: true}, false, 0, 0},
 		{"a conflict on the parent", tools.ModeRevise, 2, "update_panels", tools.Result{IsError: true}, `{"code":"version_conflict","latest_version":2}`, outcome{Rejected: true, IssueCodes: []string{"version_conflict"}}, false, 0, 1},
 		{"a revised dashboard gone", tools.ModeRevise, 1, "update_panels", tools.Result{IsError: true}, `{"code":"not_found"}`, outcome{NotFound: true}, false, 0, 0},
-		{"a restricted answer", tools.ModeInvestigate, 0, "save_finding", tools.Result{IsError: true}, `{"code":"restricted_answer"}`, outcome{Rejected: true}, false, 0, 0},
-		{"an unreachable check", tools.ModeInvestigate, 0, "save_finding", tools.Result{IsError: true, Refusal: tools.RefusalOnePanel}, `{"code":"invalid","issues":[{"code":"query_timeout"},{"code":"datasource_unavailable"}]}`,
+		{"a restricted answer", tools.ModeInvestigate, 0, "save_answer", tools.Result{IsError: true}, `{"code":"restricted_answer"}`, outcome{Rejected: true}, false, 0, 0},
+		{"an unreachable check", tools.ModeInvestigate, 0, "save_answer", tools.Result{IsError: true, Refusal: tools.RefusalOnePanel}, `{"code":"invalid","issues":[{"code":"query_timeout"},{"code":"datasource_unavailable"}]}`,
 			outcome{Rejected: true, IssueCodes: []string{"query_timeout", "datasource_unavailable"}, RejectedFinding: true, Transient: true}, false, 0, 1},
 		{"failing panels and codes", tools.ModeCreate, 0, "create_dashboard", tools.Result{IsError: true},
 			`{"code":"invalid_spec","failing_panels":["p1","p1","9bad","p2"],"issues":[{"code":"a"},{"code":"a"},{"code":"bad code"},{"code":"b"},{"code":"c"},{"code":"d"}]}`,

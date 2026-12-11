@@ -14,34 +14,41 @@ import (
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 )
 
-const findingSessionRequiredMessage = "the evidence data of a finding is for signed-in users; MCP clients and scripts use query_range"
+const answerSessionRequiredMessage = "the evidence data of an answer is for signed-in users; MCP clients and scripts use query_range"
 
-type FindingSpecs interface {
+type AnswerSpecs interface {
 	EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (answers.Evidence, error)
 }
 
-type FindingData struct {
-	h        *Handler
-	findings FindingSpecs
+type AnswerData struct {
+	h       *Handler
+	answers AnswerSpecs
 }
 
-func NewFindingData(h *Handler, f FindingSpecs) *FindingData {
-	return &FindingData{h: h, findings: f}
+func NewAnswerData(h *Handler, f AnswerSpecs) *AnswerData {
+	return &AnswerData{h: h, answers: f}
 }
 
-func (d *FindingData) Register(api auth.Routes) {
-	api.GET("/findings/:id/panels/:panel_id/data", auth.RoleViewer, d.data)
+func (d *AnswerData) Register(api auth.Routes) {
+	api.GET("/findings/:id/panels/:panel_id/data", auth.RoleViewer, deprecated(d.data))
+	api.GET("/observe/:id/answer/panels/:panel_id/data", auth.RoleViewer, d.data)
 }
 
-func (d *FindingData) data(c *gin.Context) {
-	answers.MarkDeprecated(c)
+func deprecated(next gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		answers.MarkDeprecated(c)
+		next(c)
+	}
+}
+
+func (d *AnswerData) data(c *gin.Context) {
 	query, ok := d.h.readQuery(c)
 	if !ok {
 		return
 	}
 	principal, _ := auth.FromContext(c.Request.Context())
 	if principal.Kind != auth.KindUser {
-		abortError(c, http.StatusForbidden, "user_session_required", findingSessionRequiredMessage)
+		abortError(c, http.StatusForbidden, "user_session_required", answerSessionRequiredMessage)
 		return
 	}
 	release, ok := d.h.acquire(c)
@@ -65,14 +72,14 @@ func (d *FindingData) data(c *gin.Context) {
 	d.h.serveData(c, p, loadedVersion{dashboard: evidence.Dashboard}, panelID, nil)
 }
 
-func (d *FindingData) load(c *gin.Context, principal auth.Principal) (answers.Evidence, bool) {
+func (d *AnswerData) load(c *gin.Context, principal auth.Principal) (answers.Evidence, bool) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c.Param("id"))
 	if !ok {
 		d.h.fail(c, invalidf("id must be a UUID"))
 		return answers.Evidence{}, false
 	}
-	evidence, err := d.findings.EvidenceDashboard(ctx, principal, id)
+	evidence, err := d.answers.EvidenceDashboard(ctx, principal, id)
 	switch {
 	case err == nil:
 		return evidence, true
@@ -81,7 +88,7 @@ func (d *FindingData) load(c *gin.Context, principal auth.Principal) (answers.Ev
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		d.h.fail(c, err)
 	default:
-		d.h.logger.ErrorContext(ctx, "load finding evidence", failureAttrs(err)...)
+		d.h.logger.ErrorContext(ctx, "load answer evidence", failureAttrs(err)...)
 		d.h.fail(c, errInternal)
 	}
 	return answers.Evidence{}, false

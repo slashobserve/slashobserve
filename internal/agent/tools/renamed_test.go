@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -99,5 +100,22 @@ func TestStoredToolNamesBecomeCurrentOnesAndOtherNamesStay(t *testing.T) {
 	}
 	if currentNames(nil) != nil {
 		t.Error("a nil list became non-nil")
+	}
+}
+
+func TestAnOldSaveFindingNamesItsAnswerAsAFindingAndALeavesAnErrorAlone(t *testing.T) {
+	t.Parallel()
+	saved := Result{Content: answerSavedOut{AnswerID: "run-1", URL: "u", Replayed: true, Evidence: 2, Note: "n", Causes: []causeOut{{Component: "checkout", Stated: true}}}}
+	raw, err := json.Marshal(asSavedFinding(saved).Content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"finding_id":"run-1","url":"u","replayed":true,"evidence":2,"note":"n","causes":[{"component":"checkout","confidence":null,"band":null,"stated":true}]}`
+	if string(raw) != want {
+		t.Errorf("save_finding answered %s, want %s", raw, want)
+	}
+	refused := Result{IsError: true, Content: errorBody{Code: "invalid_request"}}
+	if _, same := asSavedFinding(refused).Content.(errorBody); !same {
+		t.Errorf("an error became %T", asSavedFinding(refused).Content)
 	}
 }

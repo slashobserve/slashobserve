@@ -59,12 +59,12 @@ import {
 } from "@/conversation/answer-card"
 
 import { EvidencePanel } from "./evidence-panel"
-import { MakeDashboardAction, PinAction } from "./finding-actions"
-import { evidencePanels, type Finding } from "./queries"
+import { MakeDashboardAction, PinAction } from "./answer-actions"
+import { evidencePanels, type Answer } from "./queries"
 
-const FindingMarkdown = lazy(() =>
-  import("./finding-markdown").then((module) => ({
-    default: module.FindingMarkdown,
+const AnswerMarkdown = lazy(() =>
+  import("./answer-markdown").then((module) => ({
+    default: module.AnswerMarkdown,
   }))
 )
 
@@ -103,7 +103,7 @@ function FindingTable({
   items,
   onPick,
 }: {
-  finding: Finding
+  finding: Answer
   items: readonly EvidenceItem[]
   onPick: (evidenceId: string) => void
 }) {
@@ -196,7 +196,7 @@ function FindingMenu({
   onWritten,
   actions,
 }: {
-  finding: Finding
+  finding: Answer
   written: boolean
   onWritten: () => void
   actions: ReactNode
@@ -238,7 +238,7 @@ function FindingMenu({
   )
 }
 
-export function FindingCard({
+export function SavedAnswerCard({
   finding,
   showOpenLink,
   chatId,
@@ -247,7 +247,7 @@ export function FindingCard({
   canSave = false,
   onShareIntoThread,
 }: {
-  finding: Finding
+  finding: Answer
   showOpenLink: boolean
   chatId?: string | undefined
   actions?: ReactNode
@@ -299,7 +299,7 @@ export function FindingCard({
     <Suspense
       fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
     >
-      <FindingMarkdown markdown={finding.markdown} agent />
+      <AnswerMarkdown markdown={finding.markdown} agent />
     </Suspense>
   )
   const structured = cause !== null || claims.length > 0
@@ -423,7 +423,7 @@ export function FindingCard({
               const item = items.find((entry) => entry.id === panel.id)
               const chart = (
                 <EvidencePanel
-                  findingId={finding.id}
+                  answerId={finding.id}
                   panel={panel}
                   from={item?.from ?? finding.from}
                   to={item?.to ?? finding.to}

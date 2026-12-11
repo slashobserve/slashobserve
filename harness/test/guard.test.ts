@@ -282,7 +282,7 @@ describe("a requester's conclude request", () => {
     expect(first.nudge).toContain("wants the answer now")
     guard.beginTurn({ saves: 1 })
     expect(
-      guard.admit({ name: "save_finding", input: '{"markdown":"x"}' }).verdict
+      guard.admit({ name: "save_answer", input: '{"markdown":"x"}' }).verdict
     ).toBe("dispatch")
     expect(guard.endTurn().stageStep).toBe("")
   })
