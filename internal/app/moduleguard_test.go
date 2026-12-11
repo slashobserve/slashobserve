@@ -14,6 +14,7 @@ import (
 const modulePath = "github.com/slashobserve/slashobserve/"
 
 var agentModulePackages = []string{
+	"internal/a2adispatch",
 	"internal/draftbudget",
 	"internal/drafthttp",
 	"internal/drafts",
