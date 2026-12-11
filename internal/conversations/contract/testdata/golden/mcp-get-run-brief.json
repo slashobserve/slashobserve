@@ -156,7 +156,7 @@
         "intent": "ask",
         "kind": "ask",
         "place": {
-          "chat_id": "11dd7b79-88c5-4480-a656-fa4b7d0e2172",
+          "chat_id": "\u003cthe run's chat\u003e",
           "message_id": "633da596-86b7-4b2a-8b84-eefff4cf4a92",
           "thread_id": "633da596-86b7-4b2a-8b84-eefff4cf4a92"
         }
