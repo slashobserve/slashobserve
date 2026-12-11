@@ -3,6 +3,7 @@ package transcript
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/objects"
@@ -20,8 +21,22 @@ func cardOf(c objects.Card) Card {
 	return Card{Kind: c.Ref.Kind, ID: c.Ref.ID, Parent: c.Ref.Parent, Title: c.Title, Text: c.Text, Links: links}
 }
 
-func readCard(ctx context.Context, cards Cards, p auth.Principal, ref objects.Ref, reader objects.Reader, budget int) (Card, bool, error) {
-	titles := objects.Titles{Rule: reader.TitleRule(false)}
+// View is who reads a transcript: the run's audience, and what the run is about and writes to, whose titles show
+// whatever the audience.
+type View struct {
+	Reader       objects.Reader
+	About        []string
+	WriteFolders []string
+}
+
+func (v View) titles() objects.Titles {
+	return objects.Titles{Rule: v.Reader.TitleRule(false), Exempt: func(folder string, ref objects.Ref) bool {
+		return slices.Contains(v.WriteFolders, folder) || slices.Contains(v.About, ref.ID) || (ref.Parent != "" && slices.Contains(v.About, ref.Parent))
+	}}
+}
+
+func readCard(ctx context.Context, cards Cards, p auth.Principal, ref objects.Ref, view View, budget int) (Card, bool, error) {
+	titles := view.titles()
 	card, err := cards.Card(objects.WithTitles(ctx, titles), p, ref, budget)
 	switch {
 	case errors.Is(err, objects.ErrNotFound):
@@ -34,11 +49,12 @@ func readCard(ctx context.Context, cards Cards, p auth.Principal, ref objects.Re
 	return cardOf(card), true, nil
 }
 
-func Subject(ctx context.Context, cards Cards, p auth.Principal, ref objects.Ref, reader objects.Reader) (*Card, int, error) {
+func Subject(ctx context.Context, cards Cards, p auth.Principal, ref objects.Ref, view View) (*Card, int, error) {
 	if ref.Kind == "" {
 		return nil, 0, nil
 	}
-	card, ok, err := readCard(ctx, cards, p, ref, reader, budgets[LayerSubject])
+	view.About = append(slices.Clip(view.About), ref.ID)
+	card, ok, err := readCard(ctx, cards, p, ref, view, budgets[LayerSubject])
 	if err != nil || !ok {
 		return nil, leftOutIf(!ok && err == nil), err
 	}

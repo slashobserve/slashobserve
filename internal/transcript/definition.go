@@ -98,6 +98,7 @@ func ReadDefinition(ctx context.Context, q DefinitionReads, agent pgtype.UUID, r
 		return Definition{}, 0, fmt.Errorf("read the agent definition: %w", err)
 	}
 	in := DefinitionInput{Name: row.Name, Instructions: row.Instructions}
+	unread := 0
 	switch row.Kind {
 	case "saved":
 		in.Kind = KindSavedAgent
@@ -107,6 +108,11 @@ func ReadDefinition(ctx context.Context, q DefinitionReads, agent pgtype.UUID, r
 			return Definition{}, 0, fmt.Errorf("read the agent folders: %w", err)
 		}
 		for _, f := range folders {
+			// The agent's folders are not filtered by the reader's access, so a run never sees an admins-only name.
+			if f.AdminsOnly && reader.InRun {
+				unread++
+				continue
+			}
 			in.Folders = append(in.Folders, FolderName{Name: f.Title, AdminsOnly: f.AdminsOnly})
 		}
 	case "builtin":
@@ -123,5 +129,5 @@ func ReadDefinition(ctx context.Context, q DefinitionReads, agent pgtype.UUID, r
 		in.Reads, in.Folders = reads, requesterFolders
 	}
 	def, left := BuildDefinition(in, reader)
-	return def, left, nil
+	return def, left + unread, nil
 }

@@ -10,7 +10,7 @@ import (
 
 const referenceCardBudget = 600
 
-func References(ctx context.Context, cards Cards, p auth.Principal, named []Ref, subject *Card, reader objects.Reader) ([]Card, int, error) {
+func References(ctx context.Context, cards Cards, p auth.Principal, named []Ref, subject *Card, view View) ([]Card, int, error) {
 	seen := map[[2]string]bool{}
 	if subject != nil {
 		seen[[2]string{subject.Kind, subject.ID}] = true
@@ -23,7 +23,7 @@ func References(ctx context.Context, cards Cards, p auth.Principal, named []Ref,
 			continue
 		}
 		seen[key] = true
-		card, ok, err := readCard(ctx, cards, p, objects.Ref{Kind: r.Kind, ID: r.ID, Parent: r.ParentID}, reader, referenceCardBudget)
+		card, ok, err := readCard(ctx, cards, p, objects.Ref{Kind: r.Kind, ID: r.ID, Parent: r.ParentID}, view, referenceCardBudget)
 		switch {
 		case errors.Is(err, objects.ErrUnknownKind):
 			continue

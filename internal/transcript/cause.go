@@ -41,7 +41,10 @@ type storedWake struct {
 
 func ReadCause(ctx context.Context, q CauseReads, in CauseRequest) (Cause, error) {
 	row, err := q.GetCauseMessage(ctx, in.MessageID)
-	if err != nil {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Cause{Refs: []Ref{}, ContinueNote: in.ContinueNote, Pointer: pointerOf(nil, in)}, nil
+	case err != nil:
 		return Cause{}, fmt.Errorf("read the start message: %w", err)
 	}
 	var refs storedRefs
@@ -55,7 +58,7 @@ func ReadCause(ctx context.Context, q CauseReads, in CauseRequest) (Cause, error
 		Message: Message{
 			ID: uuidText(row.ID), Author: row.AuthorName, Kind: row.Kind, CreatedAt: row.CreatedAt.Time, Body: row.Body,
 		},
-		Refs:         nonNil(refs.Objects),
+		Refs:         unnamed(refs.Objects),
 		ContinueNote: in.ContinueNote,
 		Pointer:      pointerOf(refs.Anchor, in),
 	}
@@ -124,6 +127,17 @@ func pointerOf(anchor json.RawMessage, in CauseRequest) Pointer {
 		p.Anchor, _ = json.Marshal(fields)
 	}
 	return p
+}
+
+// unnamed drops the names stored with a message's refs: a name is a title the reader may not see, and the
+// reference cards carry the titles the title rule allows.
+func unnamed(refs []Ref) []Ref {
+	out := make([]Ref, len(refs))
+	for i, r := range refs {
+		r.Name = ""
+		out[i] = r
+	}
+	return out
 }
 
 func uuidText(id pgtype.UUID) string {

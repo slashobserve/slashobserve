@@ -138,7 +138,7 @@ func TestAWakeWhoseFiringIsGoneKeepsWhatItsMessageRecorded(t *testing.T) {
 func TestAStartMessageKeepsItsTypedRefsItsPointerAndTheContinueNote(t *testing.T) {
 	e := newCauseEnv(t)
 	message := e.message(t, "message", "why did it move?",
-		`{"objects":[{"kind":"dashboard","id":"d1"},{"kind":"time_range","from":"2026-12-01T09:00:00Z","to":"2026-12-01T10:00:00Z"}],"anchor":{"block_id":"b1"},"mentions":[]}`)
+		`{"objects":[{"kind":"dashboard","id":"d1","name":"Payroll costs"},{"kind":"time_range","from":"2026-12-01T09:00:00Z","to":"2026-12-01T10:00:00Z"}],"anchor":{"block_id":"b1"},"mentions":[]}`)
 
 	cause, err := ReadCause(t.Context(), e.d.Queries(), CauseRequest{MessageID: message, ObservationID: "obs1", ThreadAsk: true, ContinueNote: "check the deploys"})
 	if err != nil {
@@ -147,7 +147,7 @@ func TestAStartMessageKeepsItsTypedRefsItsPointerAndTheContinueNote(t *testing.T
 	if cause.Kind != "message" || cause.Wake != nil || cause.ContinueNote != "check the deploys" {
 		t.Errorf("cause = %+v", cause)
 	}
-	if len(cause.Refs) != 2 || cause.Refs[0].Kind != "dashboard" || cause.Refs[0].ID != "d1" || cause.Refs[1].From != "2026-12-01T09:00:00Z" {
+	if len(cause.Refs) != 2 || cause.Refs[0].Kind != "dashboard" || cause.Refs[0].ID != "d1" || cause.Refs[0].Name != "" || cause.Refs[1].From != "2026-12-01T09:00:00Z" {
 		t.Errorf("refs = %+v", cause.Refs)
 	}
 	if cause.Pointer.BlockID == nil || *cause.Pointer.BlockID != "b1" || cause.Pointer.ObservationID == nil || !cause.Pointer.ThreadAsk {
@@ -183,9 +183,11 @@ func TestTheDefinitionOfASavedAgentIsReadFromItsRow(t *testing.T) {
 
 	var admins string
 	mustScan(t, e.d, &admins, `UPDATE folders SET admins_only = true WHERE title = 'Payments' RETURNING id::text`)
-	def, left, err = ReadDefinition(t.Context(), e.d.Queries(), id, "", nil, objects.Reader{InRun: true, ReadsAdmins: true})
-	if err != nil || left != 1 || def.Scope != "Reads the datasource prom." {
-		t.Errorf("an admins-only folder: %+v, %d, %v", def, left, err)
+	for _, reader := range []objects.Reader{{InRun: true, ReadsAdmins: true}, {InRun: true}, {InRun: true, Everyone: true}, {InRun: true, Everyone: true, ReadsAdmins: true}} {
+		def, left, err = ReadDefinition(t.Context(), e.d.Queries(), id, "", nil, reader)
+		if err != nil || left != 1 || def.Scope != "Reads the datasource prom." {
+			t.Errorf("an admins-only folder for %+v: %+v, %d, %v", reader, def, left, err)
+		}
 	}
 }
 
@@ -230,10 +232,11 @@ func TestADefinitionOfAnAgentThatIsGoneIsAnError(t *testing.T) {
 	}
 }
 
-func TestACauseOfAMessageThatIsGoneOrHasBrokenRefsIsAnError(t *testing.T) {
+func TestACauseOfAMessageThatIsGoneKeepsItsPointerAndBrokenRefsAreAnError(t *testing.T) {
 	e := newCauseEnv(t)
-	if _, err := ReadCause(t.Context(), e.d.Queries(), CauseRequest{MessageID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}}); err == nil {
-		t.Error("a missing start message was read")
+	gone, err := ReadCause(t.Context(), e.d.Queries(), CauseRequest{MessageID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, ObservationID: "obs1", ContinueNote: "go on"})
+	if err != nil || gone.Message.ID != "" || len(gone.Refs) != 0 || gone.Refs == nil || gone.ContinueNote != "go on" || gone.Pointer.ObservationID == nil {
+		t.Errorf("a cause whose start message is gone = %+v, %v", gone, err)
 	}
 	broken := e.message(t, "message", "hi", `{"objects":"nope"}`)
 	if _, err := ReadCause(t.Context(), e.d.Queries(), CauseRequest{MessageID: broken}); err == nil {
@@ -258,6 +261,7 @@ type fakeReads struct {
 	folders error
 	firing  error
 	message dbsqlc.GetCauseMessageRow
+	read    error
 }
 
 func (f fakeReads) GetDefinitionAgent(context.Context, pgtype.UUID) (dbsqlc.GetDefinitionAgentRow, error) {
@@ -269,7 +273,7 @@ func (f fakeReads) ListFolderNamesByID(context.Context, []pgtype.UUID) ([]dbsqlc
 }
 
 func (f fakeReads) GetCauseMessage(context.Context, pgtype.UUID) (dbsqlc.GetCauseMessageRow, error) {
-	return f.message, nil
+	return f.message, f.read
 }
 
 func (f fakeReads) GetWakeFiring(context.Context, pgtype.UUID) (dbsqlc.GetWakeFiringRow, error) {
@@ -307,5 +311,8 @@ func TestAWakeWithNoFiringKeepsWhatItsMessageRecordedAndAFailingFiringReadFails(
 	message.Refs = []byte(`{"wake":{"firing_id":"00000000-0000-4000-8000-000000000001","trigger_kind":"event"}}`)
 	if _, err := ReadCause(t.Context(), fakeReads{message: message, firing: errors.New("down")}, CauseRequest{}); err == nil {
 		t.Error("a failing firing read was swallowed")
+	}
+	if _, err := ReadCause(t.Context(), fakeReads{read: errors.New("down")}, CauseRequest{}); err == nil {
+		t.Error("a failing start message read was swallowed")
 	}
 }
