@@ -13,7 +13,7 @@ GO_TEST_RACE ?= -race
 GO_TEST_FLAGS := $(GO_TEST_RACE) -timeout 12m $(if $(COVER),-coverprofile=coverage.out -covermode=atomic)
 GO_TEST_PKGS ?= ./...
 WEB_TEST_FLAGS := $(if $(COVER),--coverage)
-# cross-spawn's fixes (7.1.1, 2026-11-28) are younger than the 14 day pin rule; both bugs need Windows and every build and image runs on Linux; remove after 2026-12-12
+# cross-spawn's fix (7.1.1, published 2026-11-28 23:09 UTC) clears the 14 day pin rule at 2026-12-12 23:09 UTC; both bugs need Windows and every build and image runs on Linux; remove after 2026-12-13
 CROSS_SPAWN_ADVISORY := GHSA-ghv9-86vm-4v8m GHSA-m6qr-m48x-3xhh GHSA-w3gc-668g-rf8f
 WEB_AUDIT_IGNORE := $(CROSS_SPAWN_ADVISORY)
 HARNESS_AUDIT_IGNORE := $(CROSS_SPAWN_ADVISORY)
