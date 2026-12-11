@@ -1,7 +1,6 @@
 import { useContext, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { AboutTip } from "@/components/about-tip"
 import { cn } from "@/lib/utils"
 import { useCrumbs } from "@/shell/crumbs"
 import { headingInPhoneBar } from "@/shell/phone-title"
@@ -12,10 +11,9 @@ type Props = {
   title: string
   actions?: ReactNode
   headingId?: string
-  about?: string
 }
 
-export function PageHeader({ title, actions, headingId, about }: Props) {
+export function PageHeader({ title, actions, headingId }: Props) {
   const { crumbs } = useCrumbs()
   const actionsHost = useContext(ActionsHostContext)
   const inBar = headingInPhoneBar(title, crumbs)
@@ -29,7 +27,6 @@ export function PageHeader({ title, actions, headingId, about }: Props) {
         <span aria-current="page" className={topRowTitleClass}>
           {title}
         </span>
-        {about ? <AboutTip label={`About ${title}`}>{about}</AboutTip> : null}
       </TopRowTitle>
       {actionsHost && actionRow ? createPortal(actionRow, actionsHost) : null}
       <div
