@@ -479,7 +479,7 @@ func (q *Queries) InsertRunReply(ctx context.Context, arg InsertRunReplyParams) 
 }
 
 const listAnsweredRuns = `-- name: ListAnsweredRuns :many
-SELECT agent_request_id::uuid FROM findings WHERE agent_request_id = ANY($1::uuid[])
+SELECT agent_request_id::uuid FROM run_answers WHERE run_id = ANY($1::uuid[]) AND agent_request_id IS NOT NULL
 `
 
 func (q *Queries) ListAnsweredRuns(ctx context.Context, runIds []pgtype.UUID) ([]pgtype.UUID, error) {
@@ -588,7 +588,7 @@ const lockSharedRunsInThread = `-- name: LockSharedRunsInThread :many
 SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
 JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
 JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
-LEFT JOIN findings f ON f.agent_request_id = r.id
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
 WHERE m.thread_id = $1
   AND r.requested_by_kind = $2 AND r.requested_by_id = $3
 ORDER BY r.id

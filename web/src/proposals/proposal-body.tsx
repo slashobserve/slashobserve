@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 
 import { AuthorMark } from "@/components/author-mark"
 import { BylineName } from "@/components/byline-name"
+import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
 import {
   dashboardVersionQuery,
@@ -31,7 +32,6 @@ type Props = {
   picks: Picks
   onPick: (key: string, side: Side) => void
   disabled?: boolean
-  headingLevel?: 1 | 2
 }
 
 function Row({
@@ -73,10 +73,7 @@ export function ProposalBody({
   picks,
   onPick,
   disabled = false,
-  headingLevel = 1,
 }: Props) {
-  const Heading = headingLevel === 1 ? "h1" : "h2"
-  const SectionHeading = headingLevel === 1 ? "h2" : "h3"
   const queryClient = useQueryClient()
   const latest = useQuery(
     latestDashboardQuery(queryClient, proposal.dashboard_id)
@@ -103,9 +100,7 @@ export function ProposalBody({
   const preview = previewLinkText(proposal)
   return (
     <div className="flex flex-col gap-4">
-      <Heading className="text-xl font-semibold wrap-anywhere">
-        {proposal.title}
-      </Heading>
+      <PageHeader title={proposal.title} />
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 text-13">
           <AuthorMark mark={markOf(actor)} size={24} />
@@ -129,7 +124,7 @@ export function ProposalBody({
         <p className="text-sm wrap-anywhere">{proposal.summary}</p>
       )}
       <section className="flex flex-col gap-1">
-        <SectionHeading className="text-13 font-medium">Changes</SectionHeading>
+        <h2 className="text-13 font-medium">Changes</h2>
         {rows.length === 0 ? (
           <p className="text-13 text-muted-foreground">
             This proposal changes nothing on the current dashboard.
@@ -150,9 +145,9 @@ export function ProposalBody({
       </section>
       {groups.length === 0 ? null : (
         <section className="flex flex-col gap-2">
-          <SectionHeading className="text-13 font-medium">
+          <h2 className="text-13 font-medium">
             What changes from version {proposal.base_version}
-          </SectionHeading>
+          </h2>
           {base.isPending ? (
             <Skeleton aria-busy="true" className="h-24 w-full" />
           ) : (

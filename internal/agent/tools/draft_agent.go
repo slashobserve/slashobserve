@@ -51,6 +51,7 @@ const (
 		"drops anything the caller cannot use and reports it in left_out, and checks the rest the way create_saved_agent will. " +
 		"Send previous (the draft returned before) with the request as a change to get the next numbered draft. " +
 		"When a saved agent the caller can view already watches the same rule on the same datasources, it returns existing and no draft; send build_new true to draft a new one anyway; the draft then carries build_new, so its revisions skip the check too, and create_saved_agent records the choice when you pass build_new on to it. " +
+		"Send agent_id to draft a change to a saved agent you may edit: the request is the change, the draft starts from the agent, and its change names the fields that move, the triggers to add and the trigger ids to remove, against base_version. " +
 		"It spends at most two of this server's model calls, one more than the check before it, and stops after 60 seconds; a key may have 3 drafts in flight and 60 questions an hour, counted with draft_query. " +
 		"Save a draft with create_saved_agent, passing its fields (build_new included) as they are, and check its rules with backtest_agent_trigger first. Needs an Editor."
 
@@ -59,7 +60,9 @@ const (
 	schemaDraftAgent = `{"type":"object","properties":{` +
 		`"request":{"type":"string","minLength":1,"maxLength":2000,"description":"What to watch and what is worth reporting, in plain language. With previous, the change to make."},` +
 		`"previous":{"type":"object","description":"The draft returned before, to change; its number goes up by one."},` +
-		`"build_new":{"type":"boolean","description":"Draft a new agent even when an existing one watches the same rule. The draft carries it into its revisions."}},` +
+		`"build_new":{"type":"boolean","description":"Draft a new agent even when an existing one watches the same rule. The draft carries it into its revisions."},` +
+		`"agent_id":{"type":"string","format":"uuid","description":"A saved agent to change instead of a new one; the draft starts from it."},` +
+		`"base_version":{"type":"integer","minimum":1,"description":"With agent_id, the version the change starts from; a later version answers version_conflict."}},` +
 		`"required":["request"],"additionalProperties":false}`
 
 	schemaSubmitAgent = `{"type":"object","properties":{` +
@@ -81,9 +84,19 @@ type CannotDraft struct{ Reason string }
 func (e *CannotDraft) Error() string { return e.Reason }
 
 type AgentDraftInput struct {
-	Request  string
-	Previous *AgentDraft
-	BuildNew bool
+	Request     string
+	Previous    *AgentDraft
+	BuildNew    bool
+	AgentID     string
+	BaseVersion *int
+}
+
+type AgentChange struct {
+	AgentID        string                  `json:"agent_id"`
+	BaseVersion    int                     `json:"base_version"`
+	Fields         []string                `json:"fields"`
+	AddTriggers    []studio.TriggerRequest `json:"add_triggers"`
+	RemoveTriggers []string                `json:"remove_triggers"`
 }
 
 type AgentActsAs struct {
@@ -111,6 +124,7 @@ type AgentDraft struct {
 	Changed        []string                `json:"changed"`
 	LeftOut        []string                `json:"left_out"`
 	BuildNew       bool                    `json:"build_new"`
+	Change         *AgentChange            `json:"change,omitempty"`
 }
 
 type ExistingAgent struct {
@@ -135,14 +149,16 @@ func (r *Registry) draftAgentEntries() []entry {
 
 func (r *Registry) draftAgentTool(ctx context.Context, input json.RawMessage) (Result, error) {
 	var in struct {
-		Request  string      `json:"request"`
-		Previous *AgentDraft `json:"previous"`
-		BuildNew bool        `json:"build_new"`
+		Request     string      `json:"request"`
+		Previous    *AgentDraft `json:"previous"`
+		BuildNew    bool        `json:"build_new"`
+		AgentID     string      `json:"agent_id"`
+		BaseVersion *int        `json:"base_version"`
 	}
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	result, err := r.DraftAgent(ctx, AgentDraftInput{Request: in.Request, Previous: in.Previous, BuildNew: in.BuildNew})
+	result, err := r.DraftAgent(ctx, AgentDraftInput{Request: in.Request, Previous: in.Previous, BuildNew: in.BuildNew, AgentID: in.AgentID, BaseVersion: in.BaseVersion})
 	if err != nil {
 		if res, ok := agentDraftFailure(ctx, err); ok {
 			return res, nil
@@ -151,6 +167,9 @@ func (r *Registry) draftAgentTool(ctx context.Context, input json.RawMessage) (R
 	}
 	if result.Draft == nil {
 		return success("Found "+plural(len(result.Existing), "saved agent", "saved agents")+" already watching this", result), nil
+	}
+	if result.Draft.Change != nil {
+		return success(fmt.Sprintf("Wrote draft %d of a change to %s", result.Draft.Number, result.Draft.Name), result), nil
 	}
 	return success(fmt.Sprintf("Wrote draft %d of an agent", result.Draft.Number), result), nil
 }
@@ -179,6 +198,10 @@ func (r *Registry) DraftAgent(ctx context.Context, in AgentDraftInput) (AgentDra
 	if err != nil {
 		return AgentDraftResult{}, err
 	}
+	base, previous, err := r.changeBase(ctx, principal, in, previous)
+	if err != nil {
+		return AgentDraftResult{}, err
+	}
 	release, err := r.acquireDraft(principal)
 	if err != nil {
 		return AgentDraftResult{}, err
@@ -196,7 +219,7 @@ func (r *Registry) DraftAgent(ctx context.Context, in AgentDraftInput) (AgentDra
 	draftCtx, cancel := context.WithTimeout(ctx, DraftDeadline)
 	defer cancel()
 	started := time.Now()
-	result, stats, err := r.draftAgent(draftCtx, principal, request, previous, in.BuildNew)
+	result, stats, err := r.draftAgent(draftCtx, principal, request, previous, in.BuildNew, base)
 	err = timedOut(ctx, draftCtx, err)
 	r.logAgentDraft(ctx, stats, time.Since(started), err)
 	return result, err
@@ -222,12 +245,13 @@ func (r *Registry) agentDraftRequest(ctx context.Context, principal auth.Princip
 	return request, in.Previous, nil
 }
 
-func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, request string, previous *AgentDraft, buildNew bool) (AgentDraftResult, draftStats, error) {
+func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, request string, previous *AgentDraft, buildNew bool, base *studio.Base) (AgentDraftResult, draftStats, error) {
 	var stats draftStats
 	offer, err := r.agentOffer(ctx, principal)
 	if err != nil {
 		return AgentDraftResult{}, stats, err
 	}
+	offer.base = base
 	session, err := r.deps.Drafts.Start(ctx, DraftRequest{System: draftAgentSystem, Tools: agentDraftTools(), Prompt: request, Context: offer.text(previous)})
 	if err != nil {
 		return AgentDraftResult{}, stats, modelFailure(err)
@@ -257,6 +281,10 @@ func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, req
 	}
 	if err != nil {
 		return AgentDraftResult{}, stats, err
+	}
+	if base != nil {
+		result, err := changeDraft(draft, previous, *base)
+		return result, stats, err
 	}
 	result, err := r.gateAgentDraft(ctx, principal, draft, previous, buildNew)
 	return result, stats, err
@@ -363,8 +391,9 @@ func (r *Registry) checkAgent(ctx context.Context, principal auth.Principal, off
 		t.State = nil
 		draft.Triggers = append(draft.Triggers, t)
 	}
-	draft.CostCapUSD, draft.MonthlyCapUSD = clampBudgets(in.CostCapUSD, in.MonthlyCapUSD)
-	if err := r.deps.SavedAgents.Check(ctx, principal, draft.input()); err != nil {
+	perRun, perMonth := offer.budget()
+	draft.CostCapUSD, draft.MonthlyCapUSD = clampBudgets(in.CostCapUSD, in.MonthlyCapUSD, perRun, perMonth)
+	if err := r.checkDraft(ctx, principal, offer.base, draft.input()); err != nil {
 		var invalidInput *studio.InvalidInputError
 		if errors.As(err, &invalidInput) {
 			return AgentDraft{}, &checkFailure{text: invalidInput.Message}
@@ -388,8 +417,14 @@ func keepOffered(picked, offered []string, noun string, leftOut []string) ([]str
 	return kept, leftOut
 }
 
-func clampBudgets(cost, monthly *float64) (float64, float64) {
-	perRun, perMonth := studio.DefaultCostCapUSD, studio.DefaultMonthlyCapUSD
+func (o agentOffer) budget() (float64, float64) {
+	if o.base != nil {
+		return o.base.Agent.CostCapUSD, o.base.Agent.MonthlyCapUSD
+	}
+	return studio.DefaultCostCapUSD, studio.DefaultMonthlyCapUSD
+}
+
+func clampBudgets(cost, monthly *float64, perRun, perMonth float64) (float64, float64) {
 	if cost != nil && *cost > 0 {
 		perRun = min(*cost, studio.MaxCostCapUSD)
 	}
@@ -446,6 +481,7 @@ type agentOffer struct {
 	datasources     []string
 	folders         []offeredFolder
 	tools           []AllowableTool
+	base            *studio.Base
 }
 
 func (o agentOffer) folderIDs() []string {
