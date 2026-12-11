@@ -892,7 +892,9 @@ func Run(ctx context.Context, set extension.Set) error {
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL, Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
-		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
+		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics), a2aMounts(cfg.PublicURL.String(), module,
+			a2aRuns{runs: revisionsService, findings: findingsService, base: linkBase, broker: broker, logger: logger},
+			a2aCallers{keys: authService, oauth: oauthServer}, logger)),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},
 		Metrics:       serverMetrics.HTTP(),
 		Audit:         recorder,

@@ -27,7 +27,18 @@ const (
 	codeUnauthenticated = "unauthenticated"
 	codeNotAllowed      = "a2a_not_allowed"
 	codeInternal        = "internal"
+	codeAgentOff        = "agent_off"
 )
+
+func WhileOn(next http.Handler, on func(context.Context) bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !on(r.Context()) {
+			writeError(w, http.StatusNotFound, codeAgentOff, "the built-in agent is off on this server")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func Guard(next http.Handler, callers Callers, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
