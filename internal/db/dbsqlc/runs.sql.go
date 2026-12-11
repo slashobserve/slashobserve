@@ -2680,7 +2680,7 @@ func (q *Queries) SetRunThreadContext(ctx context.Context, arg SetRunThreadConte
 
 const shareRunTargets = `-- name: ShareRunTargets :exec
 WITH targets AS (
-  SELECT r.dashboard_id, r.observation_id, (b.body ->> 'folder_id')::uuid
+  SELECT r.dashboard_id, r.observation_id, (b.body ->> 'folder_id')::uuid AS folder_id
   FROM run_rows r LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec' WHERE r.id = $1
   UNION ALL
   SELECT b.ref_id, r.subject_observation_id, NULL
