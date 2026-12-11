@@ -196,21 +196,17 @@ function RailPanel({
       >
         <div
           data-slot="dock-header"
-          className="visible flex flex-none items-center justify-between gap-2 border-b pr-3 pl-4"
+          className="visible flex flex-none items-center justify-between gap-2 border-b py-2.5 pr-3 pl-4"
         >
           <h2 id={headingId} className="sr-only">
             What is happening in this scope
           </h2>
-          <TabsList
-            variant="line"
-            aria-label="Scope signals"
-            className="h-11 gap-5"
-          >
-            <TabsTrigger value="changed" className="h-11 pb-0">
+          <TabsList aria-label="Scope signals">
+            <TabsTrigger value="changed">
               Changed
               <Count value={moves.length} />
             </TabsTrigger>
-            <TabsTrigger value="datasources" className="h-11 pb-0">
+            <TabsTrigger value="datasources">
               Datasources
               <Count value={inScope} />
             </TabsTrigger>

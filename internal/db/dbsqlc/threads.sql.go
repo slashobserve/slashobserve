@@ -148,16 +148,19 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (T
 }
 
 const createThread = `-- name: CreateThread :one
-INSERT INTO threads (dashboard_id, dashboard_version, panel_id, annotation_id, observation_id, proposal_id, anchor, block_id)
+INSERT INTO threads (id, created_at, updated_at, dashboard_id, dashboard_version, panel_id, annotation_id, observation_id, proposal_id, anchor, block_id)
 VALUES (
-  $1::uuid, $2::integer, $3::text,
-  $4::uuid, $5::uuid, $6::uuid,
-  $7::jsonb, $8::uuid
+  coalesce($1::uuid, gen_random_uuid()), coalesce($2::timestamptz, clock_timestamp()), coalesce($2::timestamptz, clock_timestamp()),
+  $3::uuid, $4::integer, $5::text,
+  $6::uuid, $7::uuid, $8::uuid,
+  $9::jsonb, $10::uuid
 )
 RETURNING id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id
 `
 
 type CreateThreadParams struct {
+	ID               pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
 	DashboardID      pgtype.UUID
 	DashboardVersion pgtype.Int4
 	PanelID          pgtype.Text
@@ -170,6 +173,8 @@ type CreateThreadParams struct {
 
 func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) (Thread, error) {
 	row := q.db.QueryRow(ctx, createThread,
+		arg.ID,
+		arg.CreatedAt,
 		arg.DashboardID,
 		arg.DashboardVersion,
 		arg.PanelID,
@@ -497,16 +502,18 @@ func (q *Queries) InsertMention(ctx context.Context, arg InsertMentionParams) er
 }
 
 const insertRunReply = `-- name: InsertRunReply :one
-INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
-SELECT $1::uuid, $2::text, $3::text, $4::uuid, $5::text,
-  $6::text, $7::text, $8::uuid, $9::text, $10::boolean
-WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $8::uuid AND thread_id = $1::uuid)
-  AND EXISTS (SELECT 1 FROM runs WHERE id = $8::uuid)
-  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $8::uuid)
+INSERT INTO thread_messages (id, created_at, updated_at, thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
+SELECT $1::uuid, $2::timestamptz, $2::timestamptz, $3::uuid, $4::text, $5::text, $6::uuid, $7::text,
+  $8::text, $9::text, $10::uuid, $11::text, $12::boolean
+WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $10::uuid AND thread_id = $3::uuid)
+  AND EXISTS (SELECT 1 FROM runs WHERE id = $10::uuid)
+  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $10::uuid)
 RETURNING id, thread_id, body, author_kind, author_id, author_name, author_email, origin, origin_client, created_at, updated_at, edited_at, run_id, run_assigned_kind, reply_to_id, observation_block_id, client_id, run_failed, run_refusal_code, run_refusal_message, workspace_id
 `
 
 type InsertRunReplyParams struct {
+	ID              pgtype.UUID
+	CreatedAt       pgtype.Timestamptz
 	ThreadID        pgtype.UUID
 	Body            string
 	AuthorKind      string
@@ -521,6 +528,8 @@ type InsertRunReplyParams struct {
 
 func (q *Queries) InsertRunReply(ctx context.Context, arg InsertRunReplyParams) (ThreadMessage, error) {
 	row := q.db.QueryRow(ctx, insertRunReply,
+		arg.ID,
+		arg.CreatedAt,
 		arg.ThreadID,
 		arg.Body,
 		arg.AuthorKind,

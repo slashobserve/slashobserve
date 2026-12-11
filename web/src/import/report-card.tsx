@@ -69,7 +69,7 @@ export function ReportCard({ report, imported, busy }: Props) {
           <TabsList
             activateOnFocus
             aria-label="Filter panels"
-            className="max-w-full flex-wrap narrow:h-auto"
+            className="max-w-full flex-wrap narrow:h-auto narrow:rounded-card"
           >
             {reportFilters.map((item) => (
               <TabsTrigger

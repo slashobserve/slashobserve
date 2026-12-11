@@ -398,7 +398,6 @@ function RailTabs({
   })
   const wanted = chosenTab ?? (rows.length > 0 ? "ledger" : "evidence")
   const tab = available.includes(wanted) ? wanted : (available[0] ?? "pinned")
-  const trigger = "h-11 pb-0"
   const picker =
     run === null || runs.length < 2 ? null : (
       <RunPicker runs={runs} value={run.id} />
@@ -467,39 +466,40 @@ function RailTabs({
       }}
       className={sheet ? "min-h-0 flex-1 gap-0" : undefined}
     >
-      <TabsList
-        variant="line"
-        activateOnFocus
-        aria-label="Evidence rail"
+      <div
         {...(sheet ? { [sheetGrabAttribute]: "" } : {})}
         className={
           sheet
-            ? "h-11 w-full flex-none touch-none border-b pr-14 pl-4"
-            : "sticky top-0 z-10 -mx-4 h-11 w-auto flex-none border-b bg-background pr-12 pl-4"
+            ? "flex min-h-11 flex-none touch-none items-center border-b py-2 pr-14 pl-4"
+            : "sticky top-0 z-10 -mx-4 flex h-11 flex-none items-center border-b bg-background pr-12 pl-4"
         }
       >
-        {run === null ? null : (
-          <TabsTrigger value="evidence" className={trigger}>
-            Evidence
-            <Count value={count} />
+        <TabsList
+          activateOnFocus
+          aria-label="Evidence rail"
+          className="max-w-full [scrollbar-width:none] overflow-x-auto"
+        >
+          {run === null ? null : (
+            <TabsTrigger value="evidence">
+              Evidence
+              <Count value={count} />
+            </TabsTrigger>
+          )}
+          {rows.length === 0 ? null : (
+            <TabsTrigger value="ledger">
+              Ledger
+              <Count value={rows.length} />
+            </TabsTrigger>
+          )}
+          {diff === null ? null : (
+            <TabsTrigger value="diff">Spec diff</TabsTrigger>
+          )}
+          <TabsTrigger value="pinned">
+            Pinned
+            <Count value={pins.length} />
           </TabsTrigger>
-        )}
-        {rows.length === 0 ? null : (
-          <TabsTrigger value="ledger" className={trigger}>
-            Ledger
-            <Count value={rows.length} />
-          </TabsTrigger>
-        )}
-        {diff === null ? null : (
-          <TabsTrigger value="diff" className={trigger}>
-            Spec diff
-          </TabsTrigger>
-        )}
-        <TabsTrigger value="pinned" className={trigger}>
-          Pinned
-          <Count value={pins.length} />
-        </TabsTrigger>
-      </TabsList>
+        </TabsList>
+      </div>
       {onClose === undefined ? null : (
         <Button
           size="icon-sm"

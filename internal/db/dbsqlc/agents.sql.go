@@ -72,7 +72,7 @@ SELECT g.id, c.name AS client_name, g.mode, g.created_at,
        clock_timestamp()::timestamptz AS checked_at
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text
 WHERE g.user_id = $1
   AND oauth_grant_live(g)
 ORDER BY g.created_at DESC, g.id DESC
@@ -374,7 +374,7 @@ SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner
 FROM listed l
 LEFT JOIN users ou ON ou.id = l.owner_id AND l.owner_kind = 'user'
 LEFT JOIN service_accounts osa ON osa.id = l.owner_id AND l.owner_kind = 'service_account'
-LEFT JOIN agent_workers w ON w.id = CASE l.kind
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = CASE l.kind
   WHEN 'mcp' THEN 'grant:' || l.grant_id::text
   WHEN 'service_account' THEN 'service_account:' || l.service_account_id::text END
 LEFT JOIN LATERAL (
@@ -604,7 +604,7 @@ SELECT s.id, s.name,
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM service_accounts s
-LEFT JOIN agent_workers w ON w.id = 'service_account:' || s.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'service_account:' || s.id::text
 WHERE s.takes_runs
 ORDER BY s.name, s.id
 LIMIT $2::int OFFSET $1::int

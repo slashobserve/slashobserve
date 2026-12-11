@@ -124,7 +124,7 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	}
 
 	next := w.ask(ada, "And the database?")
-	w.d.Exec(t, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, run.ChatID, mustUUID(t, next))
+	w.d.Exec(t, `UPDATE runs SET conversation_id = $1, thread_id = NULL WHERE id = $2`, run.ChatID, mustUUID(t, next))
 	w.want(ada, http.MethodPost, "/observe/"+applied["id"].(string)+"/cancel", nil, http.StatusOK)
 	w.want(grace, http.MethodPost, "/observe/"+started.ID.String()+"/cancel", nil, http.StatusOK)
 	held := w.claim(builtin)
