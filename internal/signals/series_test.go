@@ -74,6 +74,25 @@ func TestSeriesReadsOneServerBuiltQueryPerSignalUnderTheReadLimits(t *testing.T)
 	}
 }
 
+func TestALongSeriesRatesOverItsWholeStep(t *testing.T) {
+	ds := &fakeDS{kind: "prometheus", answer: seriesAnswer("")}
+	svc := seriesService(ds)
+	req := SeriesRequest{DatasourceUID: "prom", Signal: SignalRequestRate, Service: "checkout", From: at(11, 0), To: at(12, 0), Step: time.Minute}
+	if _, err := svc.Series(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ds.queries[1], "[300s]") {
+		t.Errorf("a one minute step read %q, want a 5 minute rate", ds.queries[1])
+	}
+	req.From, req.Step = req.To.Add(-30*24*time.Hour), 21*time.Minute
+	if _, err := svc.Series(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if last := ds.queries[len(ds.queries)-1]; !strings.Contains(last, "[1260s]") {
+		t.Errorf("a 21 minute step read %q, want the rate over the whole step", last)
+	}
+}
+
 func TestSeriesFiltersOneServiceInTheQueryAndRefusesAnyOtherName(t *testing.T) {
 	ds := &fakeDS{kind: "prometheus", answer: seriesAnswer("")}
 	svc := seriesService(ds)

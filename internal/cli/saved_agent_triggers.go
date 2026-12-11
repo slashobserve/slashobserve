@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -13,6 +17,7 @@ type triggerFlags struct {
 	kind             string
 	agentDatasources []string
 	budget           float64
+	window           string
 	eventTypes       []string
 	dashboard        string
 	folder           string
@@ -74,6 +79,7 @@ type wakeListBody struct {
 
 type backtestBody struct {
 	Kind          string   `json:"kind"`
+	From          string   `json:"from"`
 	Matching      int      `json:"matching"`
 	WouldWake     int      `json:"would_wake"`
 	Truncated     bool     `json:"truncated"`
@@ -248,8 +254,8 @@ func (a *app) triggersWriteCommand(verb string) *cobra.Command {
 		long = "update changes only what you give: a filter replaces that whole filter, --cooldown the quiet time and --state active or paused.\nA changed filter or a resume restarts the trigger.\nIt needs the owner or an Admin."
 		example = "  observe agents triggers update <id> <trigger-id> --state active"
 	case "backtest":
-		short = "Replay a draft trigger over the last 7 days"
-		long = "backtest takes the same flags as create and saves nothing.\nIt prints how many times the trigger would have woken the agent and the model spend that would have cost, as an estimate from the agent's past runs and as an upper bound from its per-run budget."
+		short = "Replay a draft trigger over a past window"
+		long = "backtest takes the same flags as create and saves nothing.\nIt replays the last 7 days, or the --window you give, from 1h to 30d.\nIt prints how many times the trigger would have woken the agent and the model spend that would have cost, as an estimate from the agent's past runs and as an upper bound from its per-run budget."
 		example = "  observe agents triggers backtest <id> --kind rule --datasource prom --signal error_rate --service checkout --comparison above --threshold 5"
 	}
 	if verb == "backtest" {
@@ -263,6 +269,7 @@ func (a *app) triggersWriteCommand(verb string) *cobra.Command {
 	if verb == "backtest" {
 		cmd.Flags().StringSliceVar(&a.triggerFlags.agentDatasources, "agent-datasource", nil, "without an id: a datasource uid the unsaved agent would read, comma separated or repeated")
 		cmd.Flags().Float64Var(&a.triggerFlags.budget, "budget", 0, "without an id: the unsaved agent's budget per run in US dollars, default 1")
+		cmd.Flags().StringVar(&a.triggerFlags.window, "window", "", "how far back to replay, such as 24h, 7d or 30d; default 7d")
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error { return a.runTriggersWrite(cmd, args, verb) }
 	return cmd
@@ -288,7 +295,11 @@ func (a *app) runTriggersWrite(cmd *cobra.Command, args []string, verb string) e
 	out := a.output()
 	switch verb {
 	case "backtest":
-		data, err := c.post(cmd.Context(), path+"/backtest", payload)
+		query, err := a.triggerFlags.windowQuery()
+		if err != nil {
+			return err
+		}
+		data, err := c.postWithQuery(cmd.Context(), path+"/backtest", query, payload)
 		if err != nil {
 			return err
 		}
@@ -418,7 +429,7 @@ func printBacktest(out *output) func(backtestBody) error {
 			out.line("the datasource holds no span metrics for this rule")
 			return nil
 		}
-		out.line("matched %d, would have woken the agent %d times in 7 days%s", b.Matching, b.WouldWake, truncatedNote(b.Truncated))
+		out.line("matched %d, would have woken the agent %d times since %s%s", b.Matching, b.WouldWake, when(b.From), truncatedNote(b.Truncated))
 		out.line("estimated model spend: %s  upper bound: $%.2f", money(b.EstimatedUSD), b.UpperBoundUSD)
 		return nil
 	}
@@ -439,10 +450,36 @@ func (a *app) runDraftBacktest(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	data, err := c.post(cmd.Context(), "saved-agents/backtest", body)
+	query, err := a.triggerFlags.windowQuery()
+	if err != nil {
+		return err
+	}
+	data, err := c.postWithQuery(cmd.Context(), "saved-agents/backtest", query, body)
 	if err != nil {
 		return err
 	}
 	out := a.output()
 	return render(out, data, printBacktest(out))
+}
+
+func (f *triggerFlags) windowQuery() (url.Values, error) {
+	if f.window == "" {
+		return nil, nil
+	}
+	window, err := windowOf(f.window)
+	if err != nil || window < time.Hour || window > 30*24*time.Hour {
+		return nil, usagef("--window must be a duration from 1h to 30d, such as 24h, 7d or 30d")
+	}
+	return url.Values{"window_seconds": {strconv.Itoa(int(window.Seconds()))}}, nil
+}
+
+func windowOf(raw string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(raw, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n <= 0 || n > 30 {
+			return 0, errors.New("not a number of days up to 30")
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(raw)
 }

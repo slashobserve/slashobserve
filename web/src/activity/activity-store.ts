@@ -4,18 +4,23 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
 import {
-  activityWidth,
   chatPaneStacked,
-  chatPaneWidth,
   clampWidth,
   dashboardActivityOpens,
   editWidth,
   isStacked,
-  panelWidth,
 } from "@/components/dock/card-width"
+import {
+  dashboardColumnMin,
+  rememberedWidth,
+  rightPanelBounds,
+  rightPanelMin,
+  rightPanelWidth,
+} from "@/components/dock/panel-width"
 import { ApiError } from "@/api/errors"
 import { useChat, type Chat } from "@/chat/chats-queries"
 import { isRecord } from "@/lib/parse"
+import { sidebarCollapsedWidth } from "@/shell/sidebar-width"
 
 const storageKey = "slashobserve-activity"
 const retiredReviseKey = "slashobserve-revise-on-comment"
@@ -26,12 +31,10 @@ try {
   // Storage can be unavailable (private mode); the retired preference then has nothing to remove.
 }
 
+export const dashboardPanelKind = "dashboard"
+
 type Persisted = {
   open: boolean
-  width: number
-  editWidth: number
-  chatWidth: number
-  panelWidth: number
 }
 
 type ActivityState = Persisted & {
@@ -43,46 +46,19 @@ type ActivityState = Persisted & {
   setChat: (dashboardId: string, chatId: string) => void
   forgetChat: (dashboardId: string, chatId: string) => void
   forgetChats: () => void
-  setWidth: (width: number) => void
-  setEditWidth: (width: number) => void
-  setChatWidth: (width: number) => void
-  setPanelWidth: (width: number) => void
   setDraft: (dashboardId: string, text: string) => void
   setTarget: (dashboardId: string, panelId: string | null) => void
 }
 
 function sanitize(saved: unknown, current: ActivityState): ActivityState {
   if (!isRecord(saved)) return current
-  const stored = saved
-  const number = (value: unknown, fallback: number) =>
-    typeof value === "number" ? value : fallback
   return {
     ...current,
     open:
-      typeof stored.open === "boolean" &&
+      typeof saved.open === "boolean" &&
       dashboardActivityOpens(window.innerWidth)
-        ? stored.open
+        ? saved.open
         : current.open,
-    width: clampWidth(
-      number(stored.width, current.width),
-      activityWidth,
-      Number.POSITIVE_INFINITY
-    ),
-    editWidth: clampWidth(
-      number(stored.editWidth, current.editWidth),
-      editWidth,
-      Number.POSITIVE_INFINITY
-    ),
-    chatWidth: clampWidth(
-      number(stored.chatWidth, current.chatWidth),
-      chatPaneWidth,
-      Number.POSITIVE_INFINITY
-    ),
-    panelWidth: clampWidth(
-      number(stored.panelWidth, current.panelWidth),
-      panelWidth,
-      Number.POSITIVE_INFINITY
-    ),
   }
 }
 
@@ -90,10 +66,6 @@ export const useActivityStore = create<ActivityState>()(
   persist(
     (set) => ({
       open: dashboardActivityOpens(window.innerWidth),
-      width: activityWidth.initial,
-      editWidth: editWidth.initial,
-      chatWidth: chatPaneWidth.initial,
-      panelWidth: panelWidth.initial,
       openings: 0,
       chats: {},
       drafts: {},
@@ -121,22 +93,6 @@ export const useActivityStore = create<ActivityState>()(
             : state
         ),
       forgetChats: () => set({ chats: {} }),
-      setWidth: (width) =>
-        set({
-          width: clampWidth(width, activityWidth, Number.POSITIVE_INFINITY),
-        }),
-      setEditWidth: (width) =>
-        set({
-          editWidth: clampWidth(width, editWidth, Number.POSITIVE_INFINITY),
-        }),
-      setChatWidth: (width) =>
-        set({
-          chatWidth: clampWidth(width, chatPaneWidth, Number.POSITIVE_INFINITY),
-        }),
-      setPanelWidth: (width) =>
-        set({
-          panelWidth: clampWidth(width, panelWidth, Number.POSITIVE_INFINITY),
-        }),
       setDraft: (dashboardId, text) =>
         set((state) => ({ drafts: { ...state.drafts, [dashboardId]: text } })),
       setTarget: (dashboardId, panelId) =>
@@ -146,13 +102,7 @@ export const useActivityStore = create<ActivityState>()(
     }),
     {
       name: storageKey,
-      partialize: ({ open, width, editWidth, chatWidth, panelWidth }) => ({
-        open,
-        width,
-        editWidth,
-        chatWidth,
-        panelWidth,
-      }),
+      partialize: ({ open }) => ({ open }),
       merge: sanitize,
     }
   )
@@ -224,38 +174,26 @@ export function useViewportWidth(): number {
   )
 }
 
-export function useActivityLayout(editing: boolean) {
-  const stored = useActivityStore((state) =>
-    editing ? state.editWidth : state.width
+export function useActivityStacked(editing: boolean): boolean {
+  return isStacked(editing ? editWidth.min : rightPanelMin, useViewportWidth())
+}
+
+export function useChatPaneStacked(): boolean {
+  return chatPaneStacked(useViewportWidth())
+}
+
+export function useDashboardPanelWidth(): number {
+  const viewport = useViewportWidth()
+  const bounds = rightPanelBounds(
+    rightPanelWidth,
+    viewport - sidebarCollapsedWidth,
+    dashboardColumnMin
   )
-  const viewport = useViewportWidth()
-  const bounds = editing ? editWidth : activityWidth
-  return {
+  return clampWidth(
+    rememberedWidth(dashboardPanelKind, bounds),
     bounds,
-    viewport,
-    width: clampWidth(stored, bounds, viewport),
-    stacked: isStacked(bounds, viewport),
-  }
-}
-
-export function useChatPaneLayout() {
-  const stored = useActivityStore((state) => state.chatWidth)
-  const viewport = useViewportWidth()
-  return {
-    bounds: chatPaneWidth,
-    width: clampWidth(stored, chatPaneWidth, viewport),
-    stacked: chatPaneStacked(viewport),
-  }
-}
-
-export function usePanelLayout() {
-  const stored = useActivityStore((state) => state.panelWidth)
-  const viewport = useViewportWidth()
-  return {
-    bounds: panelWidth,
-    width: clampWidth(stored, panelWidth, viewport),
-    stacked: "container" as const,
-  }
+    viewport
+  )
 }
 
 export function unusableChat(

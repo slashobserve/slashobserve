@@ -3,7 +3,6 @@ import { createPortal } from "react-dom"
 import { useQueries, useQuery } from "@tanstack/react-query"
 
 import { RequestCommentAccess } from "@/access/request-comment-access"
-import { useActivityLayout, useActivityStore } from "@/activity/activity-store"
 import { EntryAction } from "@/activity/entry-frame"
 import { ShowFilter } from "@/activity/show-filter"
 import { api } from "@/api/client"
@@ -124,8 +123,6 @@ export function DiscussionPane({
   onAdded,
 }: Props) {
   const host = useContext(PanelHostContext)
-  const layout = useActivityLayout(false)
-  const setWidth = useActivityStore((state) => state.setWidth)
   const headingId = useId()
   const datasources = useDatasources()
   const events = useChangeEvents(observation)
@@ -182,9 +179,7 @@ export function DiscussionPane({
     <DockPanel
       panelKey="discussion"
       labelledBy={headingId}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setWidth}
+      size={{ kind: "discussion", name: "the discussion" }}
       stacked="container"
       hidden={hidden}
     >

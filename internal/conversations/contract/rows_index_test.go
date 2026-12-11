@@ -37,6 +37,76 @@ var pinnedBy = map[string][]string{
 	"R24": {"TestTheFixtureAnswersAsRecorded"},
 }
 
+var needsTheBuiltInAgent = map[string]string{
+	"R1":  "a private ask is a run of the built-in agent",
+	"R2":  "the investigation is a run of the built-in agent",
+	"R3":  "the shared answer is the built-in agent's",
+	"R4":  "the steps wake the built-in agent; the shared cases also run without a server in internal/conversations",
+	"R5":  "the mention run is the built-in agent's",
+	"R6":  "a resend repeats an ask to the built-in agent",
+	"R9":  "a dashboard chat opens with an ask to the built-in agent",
+	"R10": "the queued follow-up is a turn of the built-in agent",
+	"R11": "retry and re-run repeat runs of the built-in agent",
+	"R12": "the revision is the built-in agent's",
+	"R14": "saved agents are Agent Studio, which is part of the agent module",
+	"R15": "the monthly budget is a saved agent's, which is part of the agent module",
+	"R20": "the pins are on a chat that an ask to the built-in agent opens",
+}
+
+func TestEveryContractRowRunsInBothModesUnlessItNeedsTheBuiltInAgent(t *testing.T) {
+	_, here, _, _ := runtime.Caller(0)
+	bodies := map[string]*ast.BlockStmt{}
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(here), "*_test.go"))
+	for _, f := range files {
+		parsed, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range parsed.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+				bodies[fn.Name.Name] = fn.Body
+			}
+		}
+	}
+	for i := 1; i <= 22; i++ {
+		row := "R" + itoa(i)
+		if _, ok := needsTheBuiltInAgent[row]; ok {
+			continue
+		}
+		booted, bothModes := false, false
+		for _, name := range pinnedBy[row] {
+			if strings.Contains(name, ":") {
+				continue
+			}
+			booted = true
+			if body := bodies[name]; body != nil && callsInBothModes(body) {
+				bothModes = true
+			}
+		}
+		if booted && !bothModes {
+			t.Errorf("%s: none of its tests here runs with the built-in agent off; run one inBothModes or say in needsTheBuiltInAgent why it cannot", row)
+		}
+	}
+	for row := range needsTheBuiltInAgent {
+		if _, ok := pinnedBy[row]; !ok {
+			t.Errorf("needsTheBuiltInAgent names %s, which is not a contract row", row)
+		}
+	}
+}
+
+func callsInBothModes(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "inBothModes" {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
 func TestEveryContractRowIsPinnedByATestThatExists(t *testing.T) {
 	_, here, _, _ := runtime.Caller(0)
 	dir := filepath.Dir(here)

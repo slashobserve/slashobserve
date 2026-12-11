@@ -83,6 +83,7 @@ func boot(t *testing.T, d *dbtest.Database) *stack { return bootIn(t, d, agentOn
 
 func bootIn(t *testing.T, d *dbtest.Database, mode agentMode) *stack {
 	t.Helper()
+	t.Cleanup(func() { dbtest.RequireMirrorAgrees(t, d) })
 	addr := freeAddr(t)
 	base := "http://" + addr
 	tokenFile := ""
