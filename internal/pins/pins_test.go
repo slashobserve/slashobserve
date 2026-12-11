@@ -214,7 +214,7 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 		status         int
 		want           string
 	}{
-		{"Pat", path, `{"request_id":"x","evidence_id":"e1"}`, 400, `{"error":"request_id, dashboard_id, observation_id and block_id must be UUIDs","code":"invalid_request"}`},
+		{"Pat", path, `{"request_id":"x","evidence_id":"e1"}`, 400, `{"error":"request_id, thread_id, dashboard_id, observation_id and block_id must be UUIDs","code":"invalid_request"}`},
 		{"Pat", path, pin("e1", `"version":2`), 400, `{"error":"invalid pin: name a dashboard or an observation","code":"invalid_request"}`},
 		{"Pat", path, pin("missing", dash), 404, `{"error":"chat, run or evidence not found","code":"not_found"}`},
 		{"Other", path, pin("e1", dash), 404, `{"error":"chat, run or evidence not found","code":"not_found"}`},

@@ -79,8 +79,6 @@ func TestAQueuedTurnOfAChatAndOneOfItsThreadsAreIndependent(t *testing.T) {
 	path := "/chats/" + chat + "/queued-turn"
 
 	w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Chat level"}, http.StatusOK)
-	w.endNext(t)
-	w.start(ada, map[string]any{"prompt": "And payments?", "chat_id": chat, "thread_id": root})
 	w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Thread level", "thread_id": root}, http.StatusOK)
 
 	var kinds int
