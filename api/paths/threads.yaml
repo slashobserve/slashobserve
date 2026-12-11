@@ -201,7 +201,7 @@ threads-threadid-messages:
     operationId: replyToThread
     x-audit: { action: thread.message, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
-      mcp: [reply_to_comment]
+      mcp: [post_message]
       cli: [observe threads reply]
     summary: Add a message to a thread.
     description: >-

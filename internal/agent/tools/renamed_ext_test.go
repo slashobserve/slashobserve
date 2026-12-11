@@ -30,6 +30,9 @@ func TestTheOldNamesOfTheThreadToolsAnswerLikeTheNewOnes(t *testing.T) {
 	w.ok(carl, "reopen_comment", map[string]any{"comment_id": cid})
 	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": target}), cid)
 
+	w.ok(w.editor, "reply_to_comment", map[string]any{"comment_id": cid, "body": "Deploy at 10"})
+	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": target}), `"body":"Deploy at 10"`)
+
 	inv := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}
 	if got := w.callIn(w.editor, inv, "list_comments", map[string]any{"target": target}); got.raw != w.callIn(w.editor, inv, "list_threads", map[string]any{"target": target}).raw {
 		t.Errorf("list_comments in a run = %s", got.raw)

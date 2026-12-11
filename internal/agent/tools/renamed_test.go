@@ -123,6 +123,23 @@ func TestAnOldSaveFindingNamesItsAnswerAsAFindingAndALeavesAnErrorAlone(t *testi
 	}
 }
 
+func TestAnOldReplyNamesItsThreadAsThreadIDAndLeavesOtherInputAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, in, want string }{
+		{"comment_id becomes thread_id", `{"comment_id":"c","body":"hi"}`, `{"body":"hi","thread_id":"c"}`},
+		{"a thread_id already sent wins", `{"comment_id":"c","thread_id":"t","body":"hi"}`, `{"body":"hi","thread_id":"t"}`},
+		{"input without comment_id is kept", `{"thread_id":"t","body":"hi"}`, `{"thread_id":"t","body":"hi"}`},
+		{"input that is not an object is kept", `[1]`, `[1]`},
+	} {
+		if got := string(asCurrentInput("reply_to_comment", json.RawMessage(c.in))); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+		}
+	}
+	if got := string(asCurrentInput("list_comments", json.RawMessage(`{"comment_id":"c"}`))); got != `{"comment_id":"c"}` {
+		t.Errorf("an alias without a translator changed its input to %s", got)
+	}
+}
+
 func TestEveryToolNameOfV017StillAnswers(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("testdata/v0.1.7-tool-names.txt")
