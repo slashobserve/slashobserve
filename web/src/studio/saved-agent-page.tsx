@@ -9,7 +9,6 @@ import { AuthorMark } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
-import { StatusLabel } from "@/components/status-label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -38,7 +37,6 @@ import {
   usePauseSavedAgent,
   useResumeSavedAgent,
   type SavedAgent,
-  type SavedAgentRun,
 } from "./queries"
 import {
   authKindText,
@@ -52,7 +50,8 @@ import { RunNowButton } from "./run-now-button"
 import { AgentHistory } from "./agent-history"
 import { Card, CardRow, Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
-import { TriggersCard, WakeHistory } from "./triggers-section"
+import { RunThreads } from "./run-threads"
+import { TriggersCard } from "./triggers-section"
 
 function Chips({
   items,
@@ -71,48 +70,6 @@ function Chips({
       {item}
     </Badge>
   ))
-}
-
-const runTone = {
-  queued: "running",
-  running: "running",
-  canceling: "running",
-  succeeded: "ok",
-  failed: "critical",
-  canceled: "none",
-} as const
-
-function runLabel(run: SavedAgentRun): string {
-  if (run.state === "failed" && run.failure_code === "saved_agent_refused") {
-    return "Refused: the agent was paused or stopped"
-  }
-  return run.state.charAt(0).toUpperCase() + run.state.slice(1)
-}
-
-function Runs({ runs }: { runs: readonly SavedAgentRun[] }) {
-  if (runs.length === 0) return <Muted>It has not run yet.</Muted>
-  return (
-    <ul className="flex flex-col divide-y rounded-card border">
-      {runs.map((run) => (
-        <li
-          key={run.id}
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-13"
-        >
-          <StatusLabel tone={runTone[run.state]}>{runLabel(run)}</StatusLabel>
-          <span className="flex items-center gap-3 text-muted-foreground">
-            <RelativeTime iso={run.created_at} />
-            <Link
-              to="/c/$requestId"
-              params={{ requestId: run.id }}
-              className="text-foreground underline underline-offset-4"
-            >
-              Open run
-            </Link>
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 function DeleteButton({ agent }: { agent: SavedAgent }) {
@@ -304,13 +261,8 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
           <TabsTrigger value="setup">Setup</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
-        <TabsContent value="runs" className="flex flex-col gap-6">
-          {agent.runs === null ? null : (
-            <Section title="Last runs">
-              <Runs runs={agent.runs} />
-            </Section>
-          )}
-          <WakeHistory agentId={agent.id} />
+        <TabsContent value="runs">
+          {agent.runs === null ? null : <RunThreads agentId={agent.id} />}
         </TabsContent>
         <TabsContent value="setup">
           <Setup agent={agent} />

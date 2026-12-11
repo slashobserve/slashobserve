@@ -130,7 +130,6 @@ function app(routes: Routes = {}, role = asRole("editor"), tab = "setup") {
       [`GET ${path}/triggers`]: {
         triggers: [trigger(), eventTrigger, scheduleTrigger],
       },
-      [`GET ${path}/wakes`]: { wakes: [], next_cursor: null },
       "GET /folders": {
         folders: [
           fixture(componentSchemas.Folder, { id: folderId, title: "Checkout" }),
@@ -430,59 +429,5 @@ describe("Triggers on the saved agent page", () => {
         schedule.getByRole("button", { name: "More for Every 10 minutes" })
       ).toHaveFocus()
     })
-  })
-})
-
-describe("Wake history", () => {
-  it("lists woken and refused wakes and pages through them", async () => {
-    const second = wake({
-      id: "0a1b2c3d-0000-4000-8000-0000000000b9",
-      outcome: "refused",
-      reason: "paused_budget",
-      reason_text: "The agent has used its monthly budget.",
-      summary: "scheduled every 10 minutes",
-      run_id: null,
-      trigger_kind: "schedule",
-      fired_at: "2026-12-03T10:00:00Z",
-    })
-    const { user, calls } = app(
-      {
-        [`GET ${path}/wakes`]: (call: { search: URLSearchParams }) =>
-          call.search.get("cursor") === "c2"
-            ? { wakes: [second], next_cursor: null }
-            : {
-                wakes: [wake({ resolved_at: "2026-12-04T10:30:00Z" })],
-                next_cursor: "c2",
-              },
-      },
-      asRole("editor"),
-      "runs"
-    )
-    const heading = await screen.findByRole("heading", { name: "Wake history" })
-    const section = within(must(heading.closest("section") ?? undefined))
-    expect(
-      await section.findByText("error_rate of checkout was 6.1, above 5")
-    ).toBeInTheDocument()
-    expect(section.getByText(/Back to normal/)).toBeInTheDocument()
-    expect(section.getByRole("link", { name: "Open run" })).toHaveAttribute(
-      "href",
-      `/c/${runId}`
-    )
-    await user.click(section.getByRole("button", { name: "Show more" }))
-    expect(
-      await section.findByText("The agent has used its monthly budget.")
-    ).toBeInTheDocument()
-    expect(section.getByText("Not woken")).toBeInTheDocument()
-    expect(section.queryByRole("button", { name: "Show more" })).toBeNull()
-    expect(
-      calls("GET", `${path}/wakes`).map((call) => call.search.get("cursor"))
-    ).toEqual([null, "c2"])
-  })
-
-  it("says when nothing has woken the agent yet", async () => {
-    app({}, asRole("editor"), "runs")
-    expect(
-      await screen.findByText("No trigger has woken or been refused yet.")
-    ).toBeInTheDocument()
   })
 })

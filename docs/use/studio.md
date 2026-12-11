@@ -48,7 +48,7 @@ Sending the request from its composer opens **New agent** with the draft on its 
 
 A saved agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
 
-- **Runs** lists the agent's last runs and the wake history of its triggers.
+- **Runs** lists each wake and **Run now** as a thread, newest first under a line for each day, with the run's finding and its replies; a filter shows only findings, runs with nothing to report, or wakes the server refused.
 - **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its findings land.
 - **History** lists each version of the agent, who made it, and what changed.
 

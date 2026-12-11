@@ -35,6 +35,29 @@ function savedAgent(patch: Record<string, unknown> = {}) {
   })
 }
 
+function runThread(patch: Record<string, unknown> = {}) {
+  return fixture(componentSchemas.SavedAgentRunThread, {
+    kind: "thread",
+    thread_id: "0a1b2c3d-0000-4000-8000-0000000000a1",
+    firing_id: null,
+    root_kind: "wake",
+    at: "2026-12-04T10:00:00Z",
+    text: "error_rate of checkout was 6.1, above 5",
+    by: "Checkout watcher",
+    trigger_id: "0a1b2c3d-0000-4000-8000-0000000000b1",
+    trigger_kind: "rule",
+    reason: null,
+    reason_text: null,
+    run: { id: runId, state: "succeeded" },
+    finding: {
+      title: "Checkout errors are up after the deploy",
+      no_incident: false,
+    },
+    replies: 2,
+    ...patch,
+  })
+}
+
 const tools = {
   tools: [
     { name: "query_range", description: "Read a metric over time" },
@@ -53,22 +76,129 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe("Saved agent runs", () => {
+  const threadsPath = `/saved-agents/${agentId}/threads`
+
+  it("lists each run as a thread and each refused wake, and pages", async () => {
+    const runNow = runThread({
+      thread_id: "0a1b2c3d-0000-4000-8000-0000000000a2",
+      root_kind: "system",
+      text: "Run now by Priya",
+      by: "Priya",
+      trigger_id: null,
+      trigger_kind: null,
+      at: "2026-12-03T09:00:00Z",
+      run: { id: "0a1b2c3d-0000-4000-8000-0000000000d2", state: "running" },
+      finding: null,
+      replies: 0,
+    })
+    const refused = runThread({
+      kind: "not_woken",
+      thread_id: null,
+      firing_id: "0a1b2c3d-0000-4000-8000-0000000000f1",
+      at: "2026-12-02T08:00:00Z",
+      text: "scheduled every 10 minutes",
+      by: null,
+      reason: "paused_budget",
+      reason_text: "The agent has used its monthly budget.",
+      run: null,
+      finding: null,
+      replies: 0,
+    })
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      [`GET ${threadsPath}`]: (call: { search: URLSearchParams }) =>
+        call.search.get("cursor") === "c2"
+          ? { threads: [refused], next_cursor: null }
+          : { threads: [runThread(), runNow], next_cursor: "c2" },
+    })
+    const list = await screen.findByRole("list", { name: "Runs" })
+    const runs = within(list)
+    expect(await runs.findByText("Woke")).toBeInTheDocument()
+    expect(
+      runs.getByText("error_rate of checkout was 6.1, above 5")
+    ).toBeInTheDocument()
+    const finding = runs.getByRole("link", { name: /Checkout errors are up/ })
+    expect(finding).toHaveTextContent("Finding")
+    expect(finding).toHaveTextContent("2 replies")
+    expect(runs.getByText("Run now by Priya")).toBeInTheDocument()
+    expect(runs.getByRole("link", { name: /Working on it/ })).toHaveAttribute(
+      "href",
+      "/c/0a1b2c3d-0000-4000-8000-0000000000d2"
+    )
+    expect(list.querySelectorAll("[data-day]")).toHaveLength(2)
+    await user.click(screen.getByRole("button", { name: "Show more" }))
+    expect(
+      await runs.findByText("Not woken: scheduled every 10 minutes")
+    ).toBeInTheDocument()
+    expect(
+      runs.getByText("The agent has used its monthly budget.")
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull()
+    expect(
+      calls("GET", threadsPath).map((call) => [
+        call.search.get("show"),
+        call.search.get("cursor"),
+      ])
+    ).toEqual([
+      ["all", null],
+      ["all", "c2"],
+    ])
+  })
+
+  it("filters the runs and says when a filter has none", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      [`GET ${threadsPath}`]: (call: { search: URLSearchParams }) =>
+        call.search.get("show") === "all"
+          ? { threads: [runThread()], next_cursor: null }
+          : { threads: [], next_cursor: null },
+    })
+    await screen.findByRole("link", { name: /Checkout errors are up/ })
+    const filter = screen.getByRole("tablist", { name: "Show" })
+    await user.click(
+      within(filter).getByRole("tab", { name: "Nothing to report" })
+    )
+    expect(
+      await screen.findByText("No run has ended with nothing to report yet.")
+    ).toBeInTheDocument()
+    await user.click(within(filter).getByRole("tab", { name: "Not woken" }))
+    expect(
+      await screen.findByText("No wake has been refused.")
+    ).toBeInTheDocument()
+    expect(
+      calls("GET", threadsPath).map((call) => call.search.get("show"))
+    ).toEqual(["all", "quiet", "not_woken"])
+  })
+
+  it("says it has not run yet and lets the reader retry a failed load", async () => {
+    let fail = true
+    const { user } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      [`GET ${threadsPath}`]: () => {
+        if (fail) {
+          fail = false
+          return problem(500, "internal")
+        }
+        return { threads: [], next_cursor: null }
+      },
+    })
+    expect(
+      await screen.findByText("Could not load the runs")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("It has not run yet.")).toBeInTheDocument()
+  })
+})
+
 describe("Saved agent page", () => {
-  it("shows the agent's facts, its last runs and its actions", async () => {
+  it("shows the agent's facts, its runs and its actions", async () => {
     const { user, calls, router } = app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent({
-        version: 3,
-        runs: [
-          {
-            id: runId,
-            state: "failed",
-            created_at: "2026-12-04T10:00:00Z",
-            finished_at: "2026-12-04T10:01:00Z",
-            failure_code: "saved_agent_refused",
-          },
-        ],
-      }),
-      [`GET /saved-agents/${agentId}/wakes`]: { wakes: [], next_cursor: null },
+      [`GET /saved-agents/${agentId}`]: savedAgent({ version: 3, runs: [] }),
+      [`GET /saved-agents/${agentId}/threads`]: {
+        threads: [runThread()],
+        next_cursor: null,
+      },
       [`POST /saved-agents/${agentId}/pause`]: savedAgent({ state: "paused" }),
     })
     expect(
@@ -81,12 +211,8 @@ describe("Saved agent page", () => {
       "true"
     )
     expect(
-      screen.getByText("Refused: the agent was paused or stopped")
-    ).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute(
-      "href",
-      `/c/${runId}`
-    )
+      await screen.findByRole("link", { name: /Checkout errors are up/ })
+    ).toHaveAttribute("href", `/c/${runId}`)
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
     await user.click(screen.getByRole("button", { name: "Pause" }))
     await waitFor(() => {
@@ -122,7 +248,6 @@ describe("Saved agent page", () => {
   it("opens Runs for an unknown tab", async () => {
     const { router } = app(`/agents/saved/${agentId}?tab=bogus`, {
       [`GET /saved-agents/${agentId}`]: savedAgent(),
-      [`GET /saved-agents/${agentId}/wakes`]: { wakes: [], next_cursor: null },
     })
     await screen.findByRole("heading", { name: "Checkout watcher" })
     await waitFor(() => {

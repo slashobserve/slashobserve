@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
+import { useQuery } from "@tanstack/react-query"
 import {
   CalendarClockIcon,
   EllipsisIcon,
@@ -35,10 +34,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { foldersQuery } from "@/folders/queries"
-import { uniqueById } from "@/lib/unique-by-id"
 
 import type { SavedAgent } from "./queries"
-import { Card, Muted, Section } from "./section"
+import { Card } from "./section"
 import { mayDo } from "./state"
 import { TriggerForm } from "./trigger-form"
 import {
@@ -50,39 +48,12 @@ import {
 } from "./trigger-text"
 import {
   savedAgentTriggersQuery,
-  savedAgentWakesQuery,
   triggerProblems,
   useDeleteTrigger,
   useUpdateTrigger,
   type SavedAgentTrigger,
   type SavedAgentWake,
 } from "./triggers"
-
-function WakeOutcome({ wake }: { wake: SavedAgentWake }) {
-  return wake.outcome === "woke" ? (
-    <StatusLabel tone="ok">Woke</StatusLabel>
-  ) : (
-    <StatusLabel tone="none">Not woken</StatusLabel>
-  )
-}
-
-function WakeDetail({ wake }: { wake: SavedAgentWake }) {
-  return (
-    <>
-      <span className="wrap-anywhere">{wake.summary}</span>
-      {wake.outcome === "refused" && wake.reason_text !== null ? (
-        <span className="wrap-anywhere text-muted-foreground">
-          {wake.reason_text}
-        </span>
-      ) : null}
-      {wake.resolved_at === null ? null : (
-        <span className="text-muted-foreground">
-          Back to normal <RelativeTime iso={wake.resolved_at} />
-        </span>
-      )}
-    </>
-  )
-}
 
 function LastFiring({ wake }: { wake: SavedAgentWake | null }) {
   if (wake === null) return <>Not fired yet</>
@@ -365,74 +336,5 @@ export function TriggersCard({ agent }: { agent: SavedAgent }) {
         </ul>
       )}
     </Card>
-  )
-}
-
-export function WakeHistory({ agentId }: { agentId: string }) {
-  const query = useInfiniteQuery(savedAgentWakesQuery(agentId))
-  const wakes = uniqueById(query.data?.pages, (page) => page.wakes)
-  if (query.isError && query.data === undefined) {
-    return (
-      <Section title="Wake history">
-        <LoadProblem
-          title="Could not load the wake history"
-          detail={loadProblemText(query.error)}
-          retrying={query.isFetching}
-          onRetry={() => void query.refetch()}
-        />
-      </Section>
-    )
-  }
-  if (query.data === undefined) return null
-  return (
-    <Section title="Wake history">
-      {wakes.length === 0 ? (
-        <Muted>No trigger has woken or been refused yet.</Muted>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-card border">
-          {wakes.map((wake) => (
-            <li
-              key={wake.id}
-              className="flex flex-col gap-0.5 px-3 py-2 text-13"
-            >
-              <span className="flex flex-wrap items-center justify-between gap-x-4">
-                <span className="flex items-center gap-3">
-                  <WakeOutcome wake={wake} />
-                  <span className="text-muted-foreground">
-                    {kindText[wake.trigger_kind]}
-                  </span>
-                </span>
-                <span className="flex items-center gap-3 text-muted-foreground">
-                  <RelativeTime iso={wake.fired_at} />
-                  {wake.run_id === null ? null : (
-                    <Link
-                      to="/c/$requestId"
-                      params={{ requestId: wake.run_id }}
-                      className="text-foreground underline underline-offset-4"
-                    >
-                      Open run
-                    </Link>
-                  )}
-                </span>
-              </span>
-              <WakeDetail wake={wake} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {query.hasNextPage ? (
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={query.isFetchingNextPage}
-            focusableWhenDisabled
-            onClick={() => void query.fetchNextPage()}
-          >
-            Show more
-          </Button>
-        </div>
-      ) : null}
-    </Section>
   )
 }
