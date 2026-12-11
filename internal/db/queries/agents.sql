@@ -16,6 +16,7 @@ WHERE r.assigned_kind = @assigned_kind::text AND r.run_origin <> 'system'
 -- name: ListAgents :many
 WITH listed AS (
   SELECT a.id, a.name, a.kind, a.state, a.updated_at, a.grant_id, a.service_account_id,
+         a.monthly_cap_usd, a.write_mode, a.endpoint_url, coalesce(sa.role, a.role, '')::text AS role, g.created_at AS connected_at,
          coalesce(a.owner_id, g.user_id) AS owner_id,
          (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL THEN 'user' END)::text AS owner_kind
   FROM (SELECT x.*, CASE
@@ -43,6 +44,11 @@ WITH listed AS (
 SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
        coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
        lr.id AS last_run_id, coalesce(lr.state, '')::text AS last_run_state, lr.created_at AS last_run_created_at,
+       coalesce(lr.result_kind, '')::text AS last_run_result_kind, coalesce(lr.investigation, false)::boolean AS last_run_investigation,
+       l.monthly_cap_usd, l.write_mode, l.endpoint_url, l.role,
+       l.connected_at,
+       coalesce(tr.triggers, '[]'::jsonb)::jsonb AS triggers,
+       coalesce(tr.trigger_count, 0)::int AS trigger_count,
        coalesce(sp.cost_usd, 0)::float8 AS month_cost_usd,
        coalesce(sp.unpriced, 0)::int AS month_unpriced,
        coalesce(sp.priced, 0)::int AS month_priced,
@@ -59,7 +65,8 @@ LEFT JOIN agent_workers w ON w.id = CASE l.kind
   WHEN 'mcp' THEN 'grant:' || l.grant_id::text
   WHEN 'service_account' THEN 'service_account:' || l.service_account_id::text END
 LEFT JOIN LATERAL (
-  SELECT r.id, r.state, r.created_at FROM runs r
+  SELECT r.id, r.state, r.created_at, rr.result_kind, rr.investigation FROM runs r
+  LEFT JOIN run_rows rr ON rr.id = r.id
   WHERE r.origin <> 'system'
       AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
           AND (@sees_all::boolean OR (r.requested_by_kind = @caller_kind::text AND r.requested_by_id = @caller_id::uuid)))
@@ -67,6 +74,13 @@ LEFT JOIN LATERAL (
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
   ORDER BY r.created_at DESC, r.id DESC LIMIT 1
 ) lr ON true
+LEFT JOIN LATERAL (
+  SELECT (SELECT jsonb_agg(jsonb_build_object('kind', f.kind, 'filter', f.filter) ORDER BY f.created_at, f.id)
+          FROM (SELECT t.kind, t.filter, t.created_at, t.id FROM agent_triggers t
+                WHERE t.agent_id = l.id AND t.state = 'active' ORDER BY t.created_at, t.id LIMIT 3) f) AS triggers,
+         (SELECT count(*) FROM agent_triggers t WHERE t.agent_id = l.id AND t.state = 'active') AS trigger_count
+  WHERE l.kind IN ('saved', 'a2a')
+) tr ON true
 LEFT JOIN LATERAL (
   SELECT sum((r.usage->>'cost_usd')::float8) AS cost_usd,
          (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.usage IS NOT NULL AND (r.usage->>'cost_usd') IS NULL AND coalesce((r.usage->>'model_calls')::int, 0) > 0)) AS unpriced,
