@@ -24,7 +24,7 @@ func TestCommentToolsKeepAThreadOnADashboard(t *testing.T) {
 	}
 	listed := w.ok(w.viewer, "list_threads", map[string]any{"target": target})
 	wantIn(t, listed, cid, "Why is this flat?")
-	reply := w.ok(w.editor, "reply_to_comment", map[string]any{"comment_id": cid, "body": "Deploy at 10"})
+	reply := w.ok(w.editor, "post_message", map[string]any{"thread_id": cid, "body": "Deploy at 10"})
 	wantCode(t, w.call(w.editor, "edit_comment", map[string]any{"comment_id": cid, "body": "not mine"}), "not_author")
 	w.ok(carl, "edit_comment", map[string]any{"comment_id": cid, "body": "Why is this flat now?"})
 	w.ok(carl, "resolve_thread", map[string]any{"comment_id": cid})
