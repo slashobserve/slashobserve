@@ -215,7 +215,6 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	}
 	th := conversations.NewService(d.DB, access, dash, notes, obs, props)
 	props.OnClosed(th)
-	th.ShowAnswersWith(answerSvc.ShowIn, answerSvc.HideFrom)
 	answerSvc.ReadThreadsWith(func(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
 		_, err := th.ReadMessage(ctx, by, id)
 		return err
@@ -305,7 +304,6 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		Home:           homedash.New(d.DB, access),
 		DraftBudget:    draftbudget.New(d.DB),
 		MCPSources:     inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: sealed.Key(strings.Repeat("k", 32)), Logger: logger}),
-		SharePreview:   previewShare(th, answerSvc),
 		PublicLinks:    public.New(d.DB, access, dash, registry, linkBase, logger, public.WithRCAs(obs), public.WithVariableOptions(proxy)),
 		Links:          linkBase,
 		Logger:         logger,
@@ -574,24 +572,6 @@ func eventually(t *testing.T, what string, done func() bool) {
 		case <-deadline:
 			t.Fatalf("%s never happened", what)
 		}
-	}
-}
-
-func previewShare(service *conversations.Service, source *answers.Service) conversations.SharePreviewer {
-	return func(ctx context.Context, by auth.Principal, in conversations.ShareInput) (json.RawMessage, error) {
-		preview, err := service.PreviewShare(ctx, by, in)
-		if err != nil {
-			return nil, err
-		}
-		f, err := source.Get(ctx, by, preview.FindingID)
-		if errors.Is(err, answers.ErrNotFound) {
-			return nil, conversations.ErrNoAnswer
-		}
-		if err != nil {
-			return nil, err
-		}
-		shown := answers.ShareTargetJSON{Kind: string(preview.Target.Kind), ID: preview.Target.ID.String(), NewThread: !preview.ThreadID.Valid, OnThePage: preview.OnThePage}
-		return json.Marshal(answers.SharePreviewJSONOf(f, answers.SharePreview{RunID: in.RunID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shown}))
 	}
 }
 

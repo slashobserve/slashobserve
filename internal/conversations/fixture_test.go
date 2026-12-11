@@ -155,7 +155,6 @@ func newWorld(t *testing.T, builtin bool) *world {
 	}
 	w.svc = conversations.NewService(d.DB, access, w.dash, w.ann, w.obs, w.props)
 	w.props.OnClosed(w.svc)
-	w.svc.ShowAnswersWith(w.answers.ShowIn, w.answers.HideFrom)
 	w.answers.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
 		_, err := w.svc.ReadMessage(ctx, by, messageID)
 		return err
@@ -173,7 +172,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w.svc.ReadAnswersWith(w.queue, threadAnswers{findings: w.answers})
 	w.asks = conversations.NewAsks(w.svc, w.queue)
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
-	w.api = newClient(conversations.NewThreads(w.svc, w.asks, w.sharePreview).Register)
+	w.api = newClient(conversations.NewThreads(w.svc, w.asks).Register)
 	return w
 }
 
@@ -495,12 +494,4 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, status int) {
 	if rec.Code != status {
 		t.Fatalf("got %d %s, want %d", rec.Code, rec.Body, status)
 	}
-}
-
-func (w *world) sharePreview(ctx context.Context, by auth.Principal, in conversations.ShareInput) (json.RawMessage, error) {
-	preview, err := w.svc.PreviewShare(ctx, by, in)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(map[string]string{"question": preview.Question})
 }

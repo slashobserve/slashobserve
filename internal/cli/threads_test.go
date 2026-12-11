@@ -112,7 +112,6 @@ func TestComments(t *testing.T) {
 		{name: "edit reports a failing write", args: []string{"threads", "edit", id3, "a"}, calls: []call{{req: "PATCH messages/" + id3, body: `{"body":"a"}`, status: 403, reply: `{"error":"not yours","code":"forbidden"}`}}, code: 1, err: "not yours (forbidden)\n"},
 		{name: "delete deletes a comment", args: []string{"threads", "delete", id3}, calls: []call{{req: "DELETE messages/" + id3, status: 204}}, out: "Deleted comment " + id3 + "\n"},
 		{name: "delete refuses a bad id", args: []string{"threads", "delete", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
-		{name: "withdraw withdraws a shared answer", args: []string{"threads", "withdraw", id2}, calls: []call{{req: "DELETE threads/" + id2 + "/share", status: 204}}, out: "Withdrew the answer shared in thread " + id2 + "\n"},
 		{name: "withdraw refuses a bad id", args: []string{"threads", "withdraw", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{
 			name:  "apply asks for the suggested change",

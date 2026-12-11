@@ -274,30 +274,6 @@ func TestAConclusionWithNoObservationCreatesOneWhereItBelongs(t *testing.T) {
 	}
 }
 
-func TestCommentTargetsListOnlyObservationsTheCallerMayCommentOn(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	co := w.user(t, "co", auth.RoleCommenter)
-	w.create(t, ed, w.general, "One")
-	w.create(t, ed, w.general, "Two")
-	targets, next, err := w.svc.CommentTargets(ctxAs(t, co), co, answers.TargetQuery{Limit: 1})
-	if err != nil || len(targets) != 1 || targets[0].Title != "Two" || targets[0].FolderTitle != "General" || next == "" {
-		t.Fatalf("targets = %+v %q %v", targets, next, err)
-	}
-	rest, next, err := w.svc.CommentTargets(ctxAs(t, co), co, answers.TargetQuery{Limit: 5, Cursor: next})
-	if err != nil || len(rest) != 1 || rest[0].Title != "One" || next != "" {
-		t.Errorf("rest = %+v %q %v", rest, next, err)
-	}
-	if _, _, err := w.svc.CommentTargets(ctxAs(t, co), co, answers.TargetQuery{Limit: 1, Cursor: "!!"}); !errors.Is(err, answers.ErrInvalidCursor) {
-		t.Errorf("bad cursor = %v", err)
-	}
-	vi := w.user(t, "vi", auth.RoleViewer)
-	if none, _, err := w.svc.CommentTargets(ctxAs(t, vi), vi, answers.TargetQuery{Limit: 5}); err != nil || len(none) != 0 {
-		t.Errorf("a viewer may comment on %+v %v", none, err)
-	}
-}
-
 func TestAChatAndItsObservationShareRenames(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

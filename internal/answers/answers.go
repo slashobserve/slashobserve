@@ -35,9 +35,8 @@ const (
 )
 
 var (
-	ErrNotFound      = errors.New("finding not found")
-	ErrNoEvidence    = errors.New("the finding has no evidence panels")
-	ErrInvalidCursor = errors.New("invalid cursor")
+	ErrNotFound   = errors.New("finding not found")
+	ErrNoEvidence = errors.New("the finding has no evidence panels")
 
 	ErrFolderNotFound = errors.New("folder not found")
 	ErrPlacement      = errors.New("a finding is about a dashboard or filed in a folder, not both")
@@ -59,7 +58,6 @@ type Conclusion struct {
 type Observations interface {
 	WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c Conclusion) (id pgtype.UUID, created bool, err error)
 	Placement(ctx context.Context, by auth.Principal, observationID pgtype.UUID) (folders.Folder, folders.Abilities, error)
-	CommentTargets(ctx context.Context, by auth.Principal, q TargetQuery) ([]ObservationTarget, string, error)
 }
 
 type ThreadReader func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error

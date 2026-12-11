@@ -102,7 +102,6 @@ func TestAHiddenTargetAnswersTheSame404AsAnUnknownOne(t *testing.T) {
 		{"resolve", "POST", "/api/v1/threads/" + thread + "/resolve", "/api/v1/threads/" + unknownID + "/resolve", ""},
 		{"reopen", "POST", "/api/v1/threads/" + thread + "/reopen", "/api/v1/threads/" + unknownID + "/reopen", ""},
 		{"read", "POST", "/api/v1/threads/" + thread + "/read", "/api/v1/threads/" + unknownID + "/read", ""},
-		{"withdraw", "DELETE", "/api/v1/threads/" + thread + "/share", "/api/v1/threads/" + unknownID + "/share", ""},
 		{"apply", "POST", "/api/v1/threads/" + thread + "/apply", "/api/v1/threads/" + unknownID + "/apply", `{"finding_id":"` + unknownID + `"}`},
 		{"edit", "PATCH", "/api/v1/messages/" + thread, "/api/v1/messages/" + unknownID, `{"body":"x"}`},
 		{"delete", "DELETE", "/api/v1/messages/" + thread, "/api/v1/messages/" + unknownID, ""},

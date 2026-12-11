@@ -64,4 +64,5 @@ const (
 	CodeClientIDReused  = "client_id_reused"
 	CodeInvalidTo       = "invalid_to"
 	CodeInvalidClientID = "invalid_client_id"
+	CodeWrongThread     = "invalid_thread"
 )

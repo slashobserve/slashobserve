@@ -198,7 +198,6 @@ type Deps struct {
 	Audit          *trail.Reader
 	Runs           RunDesk
 	RunControls    RunControls
-	SharePreview   conversations.SharePreviewer
 	Claims         ClaimService
 	RunSessions    RunSessions
 	LiveText       LiveText

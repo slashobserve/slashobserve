@@ -224,46 +224,6 @@ func restrictedAnswerFolder(ctx context.Context, q *dbsqlc.Queries, runID pgtype
 	return folder, nil
 }
 
-func (s *Service) ShowIn(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, requestID, observationID pgtype.UUID) error {
-	f, found, err := s.store.forRequestIn(ctx, q, requestID)
-	if err == nil && !found {
-		err = ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	id, err := db.ParseUUID(f.RowID)
-	if err != nil {
-		return err
-	}
-	locked, err := q.LockFinding(ctx, id)
-	if err != nil {
-		return fmt.Errorf("lock finding: %w", err)
-	}
-	current := locked.ObservationID
-	if current == observationID {
-		return nil
-	}
-	conclusion := Conclusion{RunID: requestID, Into: observationID, Title: f.Title, Markdown: f.Markdown, Evidence: f.Evidence, From: f.From, To: f.To, Windows: f.Windows, Causes: f.Structured.Causes}
-	if _, _, err := s.observations.WriteConclusion(ctx, q, by, conclusion); err != nil {
-		return err
-	}
-	if current.Valid {
-		return nil
-	}
-	if _, err := q.SetFindingObservation(ctx, dbsqlc.SetFindingObservationParams{ID: id, ObservationID: observationID}); err != nil {
-		return fmt.Errorf("show finding in observation: %w", err)
-	}
-	return nil
-}
-
-func (s *Service) HideFrom(ctx context.Context, q *dbsqlc.Queries, requestID, observationID pgtype.UUID) error {
-	if err := q.UnsetFindingObservation(ctx, dbsqlc.UnsetFindingObservationParams{AgentRequestID: requestID, ObservationID: observationID}); err != nil {
-		return fmt.Errorf("take the answer back from the observation: %w", err)
-	}
-	return nil
-}
-
 func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error) {
 	f, err := s.load(ctx, by, id)
 	if err != nil {

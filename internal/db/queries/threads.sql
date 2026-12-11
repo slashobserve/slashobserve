@@ -69,28 +69,6 @@ WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid AND
   AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid)
 RETURNING *;
 
--- name: ShareRunInThread :execrows
-UPDATE runs SET input = input || jsonb_build_object('thread_message_id', @thread_message_id::uuid)
-WHERE id = @id AND NOT input ? 'thread_message_id';
-
--- name: LockSharedRunsInThread :many
-SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
-JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
-LEFT JOIN findings f ON f.agent_request_id = r.id
-WHERE m.thread_id = @thread_id
-  AND r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id
-ORDER BY r.id
-FOR UPDATE OF r;
-
--- name: WithdrawRunShares :exec
-UPDATE runs SET input = input - 'thread_message_id' WHERE id = ANY(@ids::uuid[]);
-
--- name: DeleteSharedMessages :many
-DELETE FROM thread_messages
-WHERE thread_id = @thread_id AND (id = ANY(@message_ids::uuid[]) OR run_id = ANY(@run_ids::uuid[]))
-RETURNING id;
-
 -- name: GetRunProposalTitle :one
 SELECT title FROM proposals WHERE run_id = @run_id ORDER BY created_at DESC, id LIMIT 1;
 
@@ -194,4 +172,3 @@ SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oa
 
 -- name: ListAnsweredRuns :many
 SELECT agent_request_id::uuid FROM findings WHERE agent_request_id = ANY(@run_ids::uuid[]);
-

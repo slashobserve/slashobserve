@@ -562,8 +562,6 @@ func Run(ctx context.Context, set extension.Set) error {
 	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, Links: linkBase, Logger: logger, Job: healthJob})
 	threadsService := conversations.NewService(database, folderAccess, dashboardsService, annotationsService, observationsService, proposalsService)
 	proposalsService.OnClosed(threadsService)
-	threadsService.ShowAnswersWith(findingsService.ShowIn, findingsService.HideFrom)
-	sharePreview := previewShareOf(threadsService, findingsService)
 	findingsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
@@ -677,7 +675,6 @@ func Run(ctx context.Context, set extension.Set) error {
 		Audit:          auditReader,
 		Runs:           revisions.NewRunDesk(revisionsService, observeOpts),
 		RunControls:    revisionsService,
-		SharePreview:   sharePreview,
 		Claims:         claimsService,
 		RunSessions:    runSessions,
 		LiveText:       liveText,
@@ -845,7 +842,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			search.NewHandler(searchService, logger),
 			stream.NewActivityHandler(broker, activityStore, authService, logger),
 			stream.NewAuditHandler(broker, auditReader, authService, logger),
-			conversations.NewThreads(threadsService, asks, sharePreview),
+			conversations.NewThreads(threadsService, asks),
 			revisionsService,
 			module.modelListRoute(revisions.NewObserveHandler(revisionsService, observeOpts)),
 			proxyHandler,
@@ -1001,45 +998,6 @@ func saveAnswerError(err error) error {
 		return revisions.ErrNotRequester
 	}
 	return err
-}
-
-func previewShareOf(service *conversations.Service, source *answers.Service) conversations.SharePreviewer {
-	return func(ctx context.Context, by auth.Principal, in conversations.ShareInput) (json.RawMessage, error) {
-		preview, err := service.PreviewShare(ctx, by, in)
-		if err != nil {
-			return nil, err
-		}
-		f, err := source.Get(ctx, by, preview.FindingID)
-		if errors.Is(err, answers.ErrNotFound) {
-			return nil, conversations.ErrNoAnswer
-		}
-		if err != nil {
-			return nil, err
-		}
-		parts := answers.SharePreview{RunID: in.RunID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
-		for _, panel := range f.Evidence {
-			raw, err := json.Marshal(panel)
-			if err != nil {
-				return nil, fmt.Errorf("encode evidence panel: %w", err)
-			}
-			if parts.Datasources[panel.ID], err = placement.PanelRefs(raw, nil); err != nil {
-				return nil, err
-			}
-		}
-		if r := preview.Restricted; r != nil {
-			parts.Restricted = &answers.ShareRestriction{RunRead: r.RunRead, Datasources: r.Datasources, Evidence: r.Evidence, Refused: r.Refused, ReadersWithoutAccess: r.ReadersWithoutAccess}
-		}
-		return json.Marshal(answers.SharePreviewJSONOf(f, parts))
-	}
-}
-
-func shareTargetJSON(p conversations.SharePreview) answers.ShareTargetJSON {
-	out := answers.ShareTargetJSON{Kind: string(p.Target.Kind), ID: p.Target.ID.String(), NewThread: !p.ThreadID.Valid, OnThePage: p.OnThePage}
-	if p.ThreadID.Valid {
-		id := p.ThreadID.String()
-		out.ThreadID = &id
-	}
-	return out
 }
 
 type buildStore struct {

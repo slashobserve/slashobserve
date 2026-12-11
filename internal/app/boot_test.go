@@ -182,8 +182,6 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 		{http.MethodGet, "/api/v1/observe/" + id + "/build", "", http.StatusNotFound, "not_found"},
 		{http.MethodPost, "/api/v1/observe/" + id + "/build/save", "", http.StatusConflict, "build_running"},
 		{http.MethodPost, "/api/v1/observe/" + id + "/observation", "", http.StatusConflict, "no_answer"},
-		{http.MethodPost, "/api/v1/observe/" + id + "/share", `{"note":"see"}`, http.StatusBadRequest, "invalid_thread"},
-		{http.MethodGet, "/api/v1/observe/" + id + "/share-preview", "", http.StatusBadRequest, "invalid_thread"},
 	} {
 		status, body := b.do(tc.method, tc.path, key, tc.body)
 		if status != tc.status || (tc.code != "" && body["code"] != tc.code) {

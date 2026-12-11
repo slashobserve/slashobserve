@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
-	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -21,13 +19,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/pkg/spec"
-)
-
-const (
-	defaultLimit = 20
-	maxLimit     = 100
-
-	maxTargetQueryRunes = 200
 )
 
 type AnswerAuthorJSON struct {
@@ -342,42 +333,6 @@ func NewHandler(service *Service, answerURL func(ctx context.Context, f Answer) 
 func (h *Handler) Register(api auth.Routes) {
 	api.GET("/observe/:id/answer", auth.RoleViewer, h.get)
 	api.POST("/observe/:id/answer/dashboard", auth.RoleViewer, h.saveDashboard)
-	api.GET("/observe/:id/share-targets", auth.RoleViewer, h.shareTargets)
-}
-
-var shareTargetStates = []string{"open", "resolved"}
-
-func (h *Handler) shareTargets(c *gin.Context) {
-	id, ok := httpapi.UUIDParam(c, "id")
-	if !ok {
-		return
-	}
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
-	if !ok {
-		return
-	}
-	q := TargetQuery{State: c.Query("state"), Query: c.Query("q"), Limit: limit, Cursor: c.Query("cursor")}
-	if q.State != "" && !slices.Contains(shareTargetStates, q.State) {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "state must be open or resolved")
-		return
-	}
-	if utf8.RuneCountInString(q.Query) > maxTargetQueryRunes {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "q takes at most 200 characters")
-		return
-	}
-	targets, err := h.service.ShareTargets(c.Request.Context(), httpapi.Caller(c), id, q)
-	switch {
-	case errors.Is(err, ErrAlreadyShared):
-		httpapi.AbortError(c, http.StatusConflict, "already_shared", err.Error())
-	case errors.Is(err, ErrNoAnswerToShare):
-		httpapi.AbortError(c, http.StatusConflict, "no_answer", err.Error())
-	case errors.Is(err, ErrNotShareable), errors.Is(err, ErrSharedOnSubject):
-		httpapi.AbortError(c, http.StatusConflict, "not_shareable", err.Error())
-	case err != nil:
-		h.fail(c, "list share targets", err)
-	default:
-		c.JSON(http.StatusOK, ShareTargetsJSONOf(targets))
-	}
 }
 
 func (h *Handler) render(ctx context.Context, f Answer) AnswerJSON {
@@ -426,8 +381,6 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", ErrFolderNotFound.Error())
 	case errors.Is(err, ErrPlacement):
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", ErrPlacement.Error())
-	case errors.Is(err, ErrInvalidCursor):
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "cursor is not valid")
 	case errors.Is(err, ErrRequesterOnly):
 		httpapi.AbortError(c, http.StatusForbidden, forbidden.Code, forbidden.AccessMessage)
 	case errors.Is(err, ErrNoEvidence):

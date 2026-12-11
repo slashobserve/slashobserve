@@ -442,35 +442,3 @@ func (q *Queries) MarkRunFindingCommitted(ctx context.Context, arg MarkRunFindin
 	}
 	return result.RowsAffected(), nil
 }
-
-const setFindingObservation = `-- name: SetFindingObservation :execrows
-UPDATE findings SET observation_id = $1 WHERE id = $2 AND observation_id IS NULL
-`
-
-type SetFindingObservationParams struct {
-	ObservationID pgtype.UUID
-	ID            pgtype.UUID
-}
-
-func (q *Queries) SetFindingObservation(ctx context.Context, arg SetFindingObservationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setFindingObservation, arg.ObservationID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const unsetFindingObservation = `-- name: UnsetFindingObservation :exec
-UPDATE findings SET observation_id = NULL
-WHERE agent_request_id = $1 AND observation_id = $2 AND kept_at IS NULL
-`
-
-type UnsetFindingObservationParams struct {
-	AgentRequestID pgtype.UUID
-	ObservationID  pgtype.UUID
-}
-
-func (q *Queries) UnsetFindingObservation(ctx context.Context, arg UnsetFindingObservationParams) error {
-	_, err := q.db.Exec(ctx, unsetFindingObservation, arg.AgentRequestID, arg.ObservationID)
-	return err
-}

@@ -11,25 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countThreadPeopleNotAdmins = `-- name: CountThreadPeopleNotAdmins :one
-SELECT count(*)::int FROM users u
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
-WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
-  SELECT m.author_id FROM messages m WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
-  UNION
-  SELECT (e.mention ->> 'id')::uuid FROM messages m
-  CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
-  WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
-)
-`
-
-func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, countThreadPeopleNotAdmins, threadID)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const deleteMapOfDeletedThreads = `-- name: DeleteMapOfDeletedThreads :exec
 DELETE FROM thread_id_map mp
 WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)

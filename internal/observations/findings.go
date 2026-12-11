@@ -16,7 +16,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -57,24 +56,6 @@ func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by aut
 	}
 	id, err := s.createForConclusion(ctx, q, by, who, c, in)
 	return id, err == nil, err
-}
-
-func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q answers.TargetQuery) ([]answers.ObservationTarget, string, error) {
-	listing, err := s.List(ctx, by, ListFilter{State: State(q.State), Query: q.Query, Commentable: true}, httpapi.PageRequest{Limit: q.Limit, Cursor: q.Cursor})
-	if errors.Is(err, ErrInvalidCursor) {
-		return nil, "", answers.ErrInvalidCursor
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	out := make([]answers.ObservationTarget, len(listing.Observations))
-	for i, row := range listing.Observations {
-		out[i] = answers.ObservationTarget{
-			ID: row.ID, Title: row.Title, State: string(row.State), FolderID: row.Folder.ID.String(), FolderTitle: row.Folder.Title,
-			AdminsOnly: row.Folder.AdminsOnly, UpdatedAt: row.UpdatedAt,
-		}
-	}
-	return out, listing.NextCursor, nil
 }
 
 func (s *Service) writeIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, id pgtype.UUID, in conclusion) error {

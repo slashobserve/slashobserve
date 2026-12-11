@@ -35,16 +35,9 @@ WHERE f.agent_request_id = @agent_request_id;
 -- name: LockFinding :one
 SELECT observation_id, kept_at FROM findings WHERE id = @id FOR UPDATE;
 
--- name: UnsetFindingObservation :exec
-UPDATE findings SET observation_id = NULL
-WHERE agent_request_id = @agent_request_id AND observation_id = @observation_id AND kept_at IS NULL;
-
 -- name: KeepFindingInObservation :exec
 UPDATE findings SET observation_id = @observation_id, kept_at = clock_timestamp()
 WHERE id = @id AND (observation_id IS NULL OR observation_id = @observation_id) AND kept_at IS NULL;
-
--- name: SetFindingObservation :execrows
-UPDATE findings SET observation_id = @observation_id WHERE id = @id AND observation_id IS NULL;
 
 -- name: ListObservationFindingFields :many
 SELECT f.* FROM findings f

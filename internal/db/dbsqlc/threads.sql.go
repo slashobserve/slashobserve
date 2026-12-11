@@ -215,38 +215,6 @@ func (q *Queries) DeleteMessage(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
-const deleteSharedMessages = `-- name: DeleteSharedMessages :many
-DELETE FROM thread_messages
-WHERE thread_id = $1 AND (id = ANY($2::uuid[]) OR run_id = ANY($3::uuid[]))
-RETURNING id
-`
-
-type DeleteSharedMessagesParams struct {
-	ThreadID   pgtype.UUID
-	MessageIds []pgtype.UUID
-	RunIds     []pgtype.UUID
-}
-
-func (q *Queries) DeleteSharedMessages(ctx context.Context, arg DeleteSharedMessagesParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, deleteSharedMessages, arg.ThreadID, arg.MessageIds, arg.RunIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteThread = `-- name: DeleteThread :exec
 DELETE FROM threads WHERE id = $1
 `
@@ -584,55 +552,6 @@ func (q *Queries) LockProposalKeyShare(ctx context.Context, id pgtype.UUID) (pgt
 	return id_2, err
 }
 
-const lockSharedRunsInThread = `-- name: LockSharedRunsInThread :many
-SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
-JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
-LEFT JOIN findings f ON f.agent_request_id = r.id
-WHERE m.thread_id = $1
-  AND r.requested_by_kind = $2 AND r.requested_by_id = $3
-ORDER BY r.id
-FOR UPDATE OF r
-`
-
-type LockSharedRunsInThreadParams struct {
-	ThreadID        pgtype.UUID
-	RequestedByKind string
-	RequestedByID   pgtype.UUID
-}
-
-type LockSharedRunsInThreadRow struct {
-	ID              pgtype.UUID
-	ChatID          pgtype.UUID
-	ThreadMessageID pgtype.UUID
-	FindingID       pgtype.UUID
-}
-
-func (q *Queries) LockSharedRunsInThread(ctx context.Context, arg LockSharedRunsInThreadParams) ([]LockSharedRunsInThreadRow, error) {
-	rows, err := q.db.Query(ctx, lockSharedRunsInThread, arg.ThreadID, arg.RequestedByKind, arg.RequestedByID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LockSharedRunsInThreadRow
-	for rows.Next() {
-		var i LockSharedRunsInThreadRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ChatID,
-			&i.ThreadMessageID,
-			&i.FindingID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockThreadRoot = `-- name: LockThreadRoot :one
 SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM threads WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -955,24 +874,6 @@ func (q *Queries) SetThreadStatus(ctx context.Context, arg SetThreadStatusParams
 	return i, err
 }
 
-const shareRunInThread = `-- name: ShareRunInThread :execrows
-UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid)
-WHERE id = $2 AND NOT input ? 'thread_message_id'
-`
-
-type ShareRunInThreadParams struct {
-	ThreadMessageID pgtype.UUID
-	ID              pgtype.UUID
-}
-
-func (q *Queries) ShareRunInThread(ctx context.Context, arg ShareRunInThreadParams) (int64, error) {
-	result, err := q.db.Exec(ctx, shareRunInThread, arg.ThreadMessageID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const unreadThreads = `-- name: UnreadThreads :many
 SELECT t.id
 FROM threads t
@@ -1052,13 +953,4 @@ func (q *Queries) UserMentionNames(ctx context.Context, ids []pgtype.UUID) ([]Us
 		return nil, err
 	}
 	return items, nil
-}
-
-const withdrawRunShares = `-- name: WithdrawRunShares :exec
-UPDATE runs SET input = input - 'thread_message_id' WHERE id = ANY($1::uuid[])
-`
-
-func (q *Queries) WithdrawRunShares(ctx context.Context, ids []pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, withdrawRunShares, ids)
-	return err
 }
