@@ -95,18 +95,24 @@ hits AS (
     LIMIT @row_window::integer)
   UNION ALL
   (SELECT 'comment'::text AS kind, m.id AS id, coalesce(m.edited_at, m.created_at) AS changed_at,
-      coalesce(vd.folder_id, va.folder_id, vo.folder_id) AS folder_id,
-      CASE WHEN t.dashboard_id IS NOT NULL THEN 'dashboard' WHEN t.observation_id IS NOT NULL THEN 'observation' ELSE 'annotation' END AS subject_kind,
-      coalesce(t.dashboard_id, t.annotation_id, t.observation_id) AS subject_id,
+      coalesce(va.folder_id, vd.folder_id, vo.folder_id) AS folder_id,
+      CASE WHEN va.id IS NOT NULL THEN 'annotation' WHEN vd.id IS NOT NULL THEN 'dashboard' ELSE 'observation' END AS subject_kind,
+      coalesce(va.id, vd.id, vo.id) AS subject_id,
       ts_rank_cd(message_search_vector(m.body), search_query(@words::text, sqlc.narg('prefix')::text), 1)
         * search_recency(coalesce(m.edited_at, m.created_at), @as_of::timestamptz) AS score
-    FROM thread_messages m
-    JOIN threads t ON t.id = m.thread_id
-    LEFT JOIN visible_dashboards vd ON vd.id = t.dashboard_id
-    LEFT JOIN visible_annotations va ON va.id = t.annotation_id
-    LEFT JOIN visible_observations vo ON vo.id = t.observation_id
+    FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id AND c.visibility = 'shared'
+    LEFT JOIN messages root ON root.id = m.thread_id
+    CROSS JOIN LATERAL (SELECT
+      (coalesce(root.refs, m.refs) #>> '{anchor,annotation_id}')::uuid AS annotation_id,
+      coalesce(root.refs, m.refs) #>> '{anchor,kind}' AS anchor_kind) anchored
+    LEFT JOIN visible_annotations va ON va.id = anchored.annotation_id
+    LEFT JOIN visible_dashboards vd ON anchored.annotation_id IS NULL AND c.subject_kind = 'dashboard' AND vd.id = c.dashboard_id
+    LEFT JOIN visible_observations vo ON anchored.annotation_id IS NULL AND c.subject_kind = 'observation' AND vo.id = c.observation_id
     WHERE 'comment' = ANY(@kinds::text[])
       AND message_search_vector(m.body) @@ search_query(@words::text, sqlc.narg('prefix')::text)
+      AND m.kind IN ('message', 'run') AND m.state = 'sent'
+      AND anchored.anchor_kind IS DISTINCT FROM 'answer'
       AND (vd.id IS NOT NULL OR va.id IS NOT NULL OR vo.id IS NOT NULL)
     ORDER BY score DESC, changed_at DESC, id
     LIMIT @row_window::integer)
@@ -156,7 +162,7 @@ SELECT p.kind, p.id, p.score::float8 AS score, p.changed_at, p.folder_id, fo.tit
     END, chr(2) || chr(3), ''),
     search_query(@words::text, sqlc.narg('prefix')::text),
     'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=24, MinWords=8, MaxFragments=2, FragmentDelimiter=" ... "')::text AS headline,
-  m.thread_id AS thread_id,
+  message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id,
   ad.id AS annotation_dashboard_id,
   ad.title AS annotation_dashboard_title,
   sa.time_from AS annotation_time_from,
@@ -175,5 +181,5 @@ LEFT JOIN annotations sa ON p.subject_kind = 'annotation' AND sa.id = p.subject_
 LEFT JOIN dashboards ad ON ad.id = sa.dashboard_id
 LEFT JOIN observations so ON p.subject_kind = 'observation' AND so.id = p.subject_id
 LEFT JOIN saved_searches ss ON p.subject_kind = 'saved_search' AND ss.id = p.subject_id
-LEFT JOIN thread_messages m ON p.kind = 'comment' AND m.id = p.id
+LEFT JOIN messages m ON p.kind = 'comment' AND m.id = p.id
 ORDER BY p.score DESC, p.changed_at DESC, p.kind, p.id;
