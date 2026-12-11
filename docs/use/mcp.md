@@ -362,7 +362,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Objects: `describe` reads the card of one dashboard, panel, observation, block, proposal, answer, saved search, datasource, service or saved agent; see [`describe`](#describe).
 - Agents: `list_agents` lists every agent you can see, with its kind, owner, state, last run and this month's spend, and takes `kind`, `owner`, `state` and `q` (text in the name) filters.
-- Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
+- Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `merge_agent_draft`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), `merge_agent_draft` takes a change that `draft_agent` drafted with `agent_id` and saves it as one version, and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
 - Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
 - Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` replays the last 7 days or `window_seconds`, up to 30 days, and also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
 - Agent versions: `list_agent_versions` lists the changes made to a saved agent's definition, newest first, each with who made it, the fields that changed and the whole definition before and after; it takes `id`, `limit` and `cursor`, and answers `next_cursor` and `total_count`. A version too long for one answer keeps only its changed fields in `before` and `after`, and then a clipped `instructions` with `truncated` true; the API route has the full text.
@@ -708,6 +708,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `make_dashboard` | Viewer |
 | `measure_aggregate` | Viewer |
 | `measure_window` | Viewer |
+| `merge_agent_draft` | Viewer |
 | `merge_proposal` | Viewer |
 | `move_dashboard` | Viewer |
 | `move_observation` | Viewer |
@@ -803,7 +804,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `merge_agent_draft`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range`, `query_instant` and `describe` also publish an `outputSchema`, so a client knows the fields of a result before it calls.

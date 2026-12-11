@@ -372,6 +372,7 @@ const schemaDraftQuery = z.strictObject({ query: z.string(), language: z.enum(["
 const schemaSavedAgentChange = z.strictObject({ agent_id: z.string(), base_version: z.number(), fields: z.array(z.enum(["name","instructions","datasources","folders","tools","budget","triggers"])), add_triggers: z.array(schemaCreateSavedAgentTriggerRequest), remove_triggers: z.array(z.string()) })
 const schemaSavedAgentDraft = z.strictObject({ build_new: z.boolean(), number: z.number(), name: z.string(), instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), triggers: z.array(schemaCreateSavedAgentTriggerRequest), cost_cap_usd: z.number(), monthly_cap_usd: z.number(), acts_as: z.strictObject({ kind: z.string(), id: z.string(), name: z.string() }), writes_to: z.strictObject({ observation_title: z.string() }), changed: z.array(z.enum(["name","instructions","datasources","folders","tools","triggers","budget"])), left_out: z.array(z.string()), change: z.exactOptional(schemaSavedAgentChange) })
 const schemaDraftSavedAgentRequest = z.strictObject({ request: z.string(), previous: z.exactOptional(schemaSavedAgentDraft), build_new: z.exactOptional(z.boolean()), agent_id: z.exactOptional(z.string()), base_version: z.exactOptional(z.number()) })
+const schemaApplySavedAgentDraftRequest = z.strictObject({ draft: schemaSavedAgentDraft })
 const schemaExistingSavedAgent = z.strictObject({ id: z.string(), name: z.string(), state: z.enum(["active","paused","paused_budget","paused_admin","stopped_lost_access","unreachable"]), trigger_kind: z.enum(["event","rule"]) })
 const schemaSavedAgentDraftResult = z.strictObject({ draft: z.nullable(schemaSavedAgentDraft), existing: z.array(schemaExistingSavedAgent) })
 const schemaCannotDraft = z.strictObject({ error: z.string(), code: z.literal("cannot_draft"), reason: z.string() })
@@ -803,6 +804,7 @@ export const componentSchemas = {
   SavedAgentChange: schemaSavedAgentChange,
   SavedAgentDraft: schemaSavedAgentDraft,
   DraftSavedAgentRequest: schemaDraftSavedAgentRequest,
+  ApplySavedAgentDraftRequest: schemaApplySavedAgentDraftRequest,
   ExistingSavedAgent: schemaExistingSavedAgent,
   SavedAgentDraftResult: schemaSavedAgentDraftResult,
   CannotDraft: schemaCannotDraft,
@@ -1049,6 +1051,7 @@ export const responseSchemas = {
   "/saved-agents/{id}/resume": { post: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 422: schemaError, 500: schemaError } },
   "/saved-agents/{id}/run": { post: { 202: schemaSavedAgentStarted, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 422: schemaError, 429: schemaError, 500: schemaError, 503: schemaError } },
   "/saved-agents/{id}/versions": { get: { 200: schemaSavedAgentVersionList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
+  "/saved-agents/{id}/apply-draft": { post: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/{id}/triggers": { get: { 200: schemaSavedAgentTriggers, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaSavedAgentTrigger, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/{id}/triggers/backtest": { post: { 200: schemaSavedAgentTriggerBacktest, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/{id}/triggers/{trigger_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedAgentTrigger, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
