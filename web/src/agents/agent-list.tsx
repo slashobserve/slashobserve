@@ -353,7 +353,7 @@ function AgentName({
     <span className="flex min-w-0 flex-col py-1.5">
       <span className="flex items-center gap-2">
         {name}
-        <span className="inline-flex h-5 items-center rounded-chip bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
+        <span className="inline-flex h-6 items-center rounded-chip bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
           {agentKindText[row.kind]}
         </span>
       </span>

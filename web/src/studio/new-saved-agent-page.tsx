@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { savedAgentKeys } from "@/api/keys"
@@ -77,6 +77,18 @@ export function NewSavedAgentPage() {
     offered === null ? "describe" : "manual"
   )
   const [carried, setCarried] = useState<Carried>(() => carriedOf(offered, 0))
+  const [handed] = useState(
+    () =>
+      queryClient.getQueryData<string>(savedAgentKeys.requestHandoff) ?? null
+  )
+  const asked = useRef(false)
+
+  useEffect(() => {
+    if (handed === null || asked.current) return
+    asked.current = true
+    queryClient.removeQueries({ queryKey: savedAgentKeys.requestHandoff })
+    void session.ask(handed)
+  }, [handed, queryClient, session])
 
   function editInManual(draft: SavedAgentDraft) {
     setCarried((current) => carriedOf(draft, current.count + 1))

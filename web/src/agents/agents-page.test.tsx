@@ -427,28 +427,64 @@ describe("Agent Studio list", () => {
     expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull()
   })
 
-  it("invites an Editor to describe the first agent and offers a Viewer no New agent link", async () => {
-    const editor = agentsApp(
+  it("shows an Editor the empty Studio while only Observer is listed", async () => {
+    const { user, calls, router } = agentsApp(
       "/agents",
-      { "GET /saved-agents": pageOf("saved_agents", []) },
+      {
+        "GET /agents": listed([must(rows[0])]),
+        "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
+      },
       asRole("editor")
     )
-    expect(await screen.findByText("No saved agents yet")).toBeInTheDocument()
+    expect(
+      await screen.findByText("What should your first agent watch?")
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("grid", { name: "Agents" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "New agent" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Observer" })).toHaveAttribute(
+      "href",
+      "/agents/observe"
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "Check cart health every night at 02:00",
+      })
+    )
+    const field = await screen.findByLabelText("Describe the agent")
+    expect(field).toHaveValue("Check cart health every night at 02:00")
+    expect(field).toHaveFocus()
+    await user.click(screen.getByRole("button", { name: "Draft the agent" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/agents/new")
+    })
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents/draft")).toHaveLength(1)
+    })
+    expect(calls("POST", "/saved-agents/draft")[0]?.body).toMatchObject({
+      request: "Check cart health every night at 02:00",
+    })
+  })
+
+  it("keeps the list for a Viewer, a filter and a second page", async () => {
+    const viewer = agentsApp(
+      "/agents",
+      { "GET /agents": listed([must(rows[0])]) },
+      asRole("viewer")
+    )
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByText("What should your first agent watch?")).toBeNull()
+    expect(screen.queryByRole("link", { name: "New agent" })).toBeNull()
+    viewer.unmount()
+    agentsApp(
+      "/agents?kind=builtin",
+      { "GET /agents": listed([must(rows[0])]) },
+      asRole("editor")
+    )
+    await screen.findByRole("grid", { name: "Agents" })
     expect(screen.getByRole("link", { name: "New agent" })).toHaveAttribute(
       "href",
       "/agents/new"
     )
-    editor.unmount()
-    agentsApp(
-      "/agents",
-      { "GET /saved-agents": pageOf("saved_agents", []) },
-      asRole("viewer")
-    )
-    await screen.findByRole("grid", { name: "Agents" })
-    expect(screen.queryByText("No saved agents yet")).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole("link", { name: "New agent" })
-    ).not.toBeInTheDocument()
   })
 
   it("keeps a held agent's state while a run of it is still going", async () => {

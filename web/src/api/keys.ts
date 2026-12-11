@@ -615,6 +615,7 @@ export const savedAgentKeys = {
   draftBacktest: (body: object) =>
     ["saved-agents", "draft-backtest", body] as const,
   draftHandoff: ["saved-agents", "draft-handoff"] as const,
+  requestHandoff: ["saved-agents", "request-handoff"] as const,
 }
 
 export type AuditWindowKey = { q: string; since: string; until: string }
