@@ -164,8 +164,10 @@ func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row d
 		return nil
 	}
 	data := map[string]string{"title": row.Title}
+	run := row.ID
 	if row.AgentRequestID.Valid {
-		data["agent_request_id"] = row.AgentRequestID.String()
+		run = row.AgentRequestID
+		data["agent_request_id"] = run.String()
 	}
 	owner, err := createdOwner(ctx, q, row)
 	if err != nil {
@@ -173,7 +175,7 @@ func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row d
 	}
 	_, err = activity.Append(ctx, q, activity.Entry{
 		Type:     activity.TypeFindingCreated,
-		TargetID: row.ID,
+		TargetID: run,
 		Owner:    owner,
 		Actor:    by,
 		Data:     data,

@@ -242,6 +242,7 @@ func (th *Threads) Register(api auth.Routes) {
 	api.GET("/threads", auth.RoleViewer, th.list)
 	api.GET("/threads/mentionable", auth.RoleViewer, th.mentionable)
 	api.POST("/threads", auth.RoleViewer, th.open)
+	api.GET("/threads/:thread_id/messages", auth.RoleViewer, th.threadMessages)
 	api.POST("/threads/:thread_id/messages", auth.RoleViewer, th.reply)
 	api.POST("/threads/:thread_id/resolve", auth.RoleViewer, th.resolve)
 	api.POST("/threads/:thread_id/reopen", auth.RoleViewer, th.reopen)
@@ -283,9 +284,13 @@ func (th *Threads) list(c *gin.Context) {
 		th.fail(c, "list threads", err)
 		return
 	}
+	th.writePage(c, "list threads", page)
+}
+
+func (th *Threads) writePage(c *gin.Context, op string, page Page) {
 	threads, err := th.threadsJSON(c, page.Threads)
 	if err != nil {
-		th.fail(c, "list threads", err)
+		th.fail(c, op, err)
 		return
 	}
 	body := threadPageJSON{

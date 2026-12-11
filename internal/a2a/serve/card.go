@@ -20,6 +20,7 @@ type CardConfig struct {
 	PublicURL string
 	Workspace string
 	Version   string
+	Push      bool
 }
 
 func (c CardConfig) base() string {
@@ -53,7 +54,7 @@ func buildCard(c CardConfig) *wire.AgentCard {
 			wire.NewAgentInterface(base+JSONRPCPath, wire.TransportProtocolJSONRPC),
 			wire.NewAgentInterface(base+RESTPath, wire.TransportProtocolHTTPJSON),
 		},
-		Capabilities:       wire.AgentCapabilities{Streaming: true, PushNotifications: true},
+		Capabilities:       wire.AgentCapabilities{Streaming: true, PushNotifications: c.Push},
 		DefaultInputModes:  []string{textMode, jsonMode},
 		DefaultOutputModes: []string{textMode, jsonMode},
 		Skills:             skills(),
