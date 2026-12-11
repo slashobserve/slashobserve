@@ -10,6 +10,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/ttlcache"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -65,7 +66,7 @@ func valuesCost(values []string) int64 {
 	return cost
 }
 
-func valueKey(uid string, q datasource.Query, rng datasource.TimeRange) [sha256.Size]byte {
+func valueKey(ctx context.Context, uid string, q datasource.Query, rng datasource.TimeRange) [sha256.Size]byte {
 	h := sha256.New()
 	field := func(s string) {
 		var n [8]byte
@@ -76,6 +77,8 @@ func valueKey(uid string, q datasource.Query, rng datasource.TimeRange) [sha256.
 	number := func(n int64) {
 		h.Write(binary.AppendVarint(nil, n))
 	}
+	ws, _ := workspace.From(ctx)
+	field(ws.ID.String())
 	field(uid)
 	field(q.Text)
 	use := scanQueryUse(q.Text)

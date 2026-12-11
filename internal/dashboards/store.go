@@ -309,8 +309,7 @@ func (st store) delete(ctx context.Context, id pgtype.UUID, by actor.Actor) erro
 		if _, err := q.DeleteChatsEmptiedByDashboardDelete(ctx, id); err != nil {
 			return fmt.Errorf("delete the chats the dashboard delete empties: %w", err)
 		}
-		deletion, err := subject.Deleting(ctx, q, subject.Dashboard, id)
-		if err != nil {
+		if err := subject.Deleting(ctx, q, subject.Dashboard, id); err != nil {
 			return err
 		}
 		n, err := q.DeleteDashboard(ctx, id)
@@ -319,9 +318,6 @@ func (st store) delete(ctx context.Context, id pgtype.UUID, by actor.Actor) erro
 		}
 		if n == 0 {
 			return ErrBeingCreated
-		}
-		if err := deletion.Done(ctx, q); err != nil {
-			return err
 		}
 		if err := q.DeleteDashboardStars(ctx, id); err != nil {
 			return fmt.Errorf("delete dashboard stars: %w", err)
