@@ -3,6 +3,8 @@ package transcript
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/slashobserve/slashobserve/internal/activity"
 )
 
 const Version = "run_input.v1"
@@ -20,6 +22,8 @@ type RunInput struct {
 	Layers  Layers  `json:"layers"`
 	LeftOut LeftOut `json:"left_out"`
 	Finish  Finish  `json:"finish"`
+
+	Seen activity.Position `json:"-"`
 }
 
 type Run struct {

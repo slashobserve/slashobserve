@@ -136,7 +136,7 @@ The agent decides the type once, when the run's session starts, and keeps it wit
 The agent doesn't sort a new-dashboard request, a revision, or a suggestion.
 
 A sorted run offers only its type's tools, and only the built-in agent sorts its runs, so a connected agent's run is never narrowed.
-Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
+Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, `react` and `unreact`, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
 The following table lists the tools each type adds:
 
 | Task type | Its own tools |
@@ -617,8 +617,8 @@ A connected agent never gets `run_code`, and the server's tool list and counts d
 
 ## Where the answer goes
 
-The answer lives in an observation: a text block that starts with `## TITLE`, and one panel block for each evidence panel.
-The server writes the blocks and the finding in one transaction, so a failure leaves neither.
+The answer lives in an observation, where the run's block shows it: its title as `## TITLE`, its text, and one panel for each evidence panel.
+The server writes the finding and adds that run block in one transaction, so a failure leaves neither.
 Each answer has the address of its observation in the app, `/o/OBSERVATION_ID`, where its evidence panels run against the stored queries.
 The `url` of a finding is that address.
 In these examples, `TITLE` is the finding's title, and `OBSERVATION_ID` is the ID of the observation.

@@ -633,19 +633,21 @@ func (s *Service) presentPage(ctx context.Context, by auth.Principal, sc scope, 
 		message.ReplyTo = pd.quotes[r.ThreadMessage.ID]
 		message.Run = pd.runs[r.ThreadMessage.ID]
 		message.Answer = answerOf(pd.answers, r.ThreadMessage)
+		message.Reactions = pd.reactions[r.ThreadMessage.ID]
 		page.Messages = append(page.Messages, message)
 	}
 	return page, nil
 }
 
 type pageData struct {
-	mentions map[pgtype.UUID][]Mention
-	quotes   map[pgtype.UUID]*ReplyTo
-	others   map[pgtype.UUID]bool
-	runs     map[pgtype.UUID]*StartedRun
-	started  map[pgtype.UUID]bool
-	unread   map[pgtype.UUID]bool
-	answers  map[pgtype.UUID]Answer
+	mentions  map[pgtype.UUID][]Mention
+	quotes    map[pgtype.UUID]*ReplyTo
+	others    map[pgtype.UUID]bool
+	runs      map[pgtype.UUID]*StartedRun
+	started   map[pgtype.UUID]bool
+	unread    map[pgtype.UUID]bool
+	answers   map[pgtype.UUID]Answer
+	reactions map[pgtype.UUID][]Reaction
 }
 
 func (s *Service) pageDataOf(ctx context.Context, by auth.Principal, sc scope, rows []listedMessage) (pageData, error) {
@@ -673,6 +675,9 @@ func (s *Service) pageDataOf(ctx context.Context, by auth.Principal, sc scope, r
 		return pageData{}, err
 	}
 	if pd.unread, err = s.unreadAmong(ctx, s.db.Queries(), by, threadIDsOf(rows)); err != nil {
+		return pageData{}, err
+	}
+	if pd.reactions, err = s.reactionsFor(ctx, by, ids); err != nil {
 		return pageData{}, err
 	}
 	return pd, nil
@@ -823,6 +828,11 @@ func (s *Service) presentMessage(ctx context.Context, row threadMessage, mention
 	if message.CanDelete, err = s.canDeleteOne(ctx, s.db.Queries(), row, reader, sc); err != nil {
 		return Message{}, err
 	}
+	reactions, err := s.reactionsFor(ctx, reader, []pgtype.UUID{row.ID})
+	if err != nil {
+		return Message{}, err
+	}
+	message.Reactions = reactions[row.ID]
 	return message, nil
 }
 
@@ -889,8 +899,12 @@ func markRead(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadI
 	if err != nil {
 		return fmt.Errorf("reader id: %w", err)
 	}
-	if err := q.MarkThreadRead(ctx, dbsqlc.MarkThreadReadParams{UserID: readerID, ThreadID: threadID}); err != nil {
+	marked, err := q.MarkThreadRead(ctx, dbsqlc.MarkThreadReadParams{UserID: readerID, ThreadID: threadID})
+	if err != nil {
 		return fmt.Errorf("mark thread read: %w", err)
+	}
+	if marked == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

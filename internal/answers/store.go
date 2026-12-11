@@ -25,6 +25,8 @@ type store struct {
 
 type conclude func(q *dbsqlc.Queries) (id pgtype.UUID, created bool, err error)
 
+type hold func(q *dbsqlc.Queries, runID, observationID pgtype.UUID) error
+
 type answerParts struct {
 	claims, windows, coverage, hypotheses, existing []byte
 }
@@ -50,7 +52,7 @@ func encodeParts(in SaveInput) (answerParts, error) {
 	return out, nil
 }
 
-func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude) (Answer, bool, error) {
+func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude, hold hold) (Answer, bool, error) {
 	cols, err := by.Columns()
 	if err != nil {
 		return Answer{}, false, err
@@ -119,6 +121,9 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 		if err != nil {
 			return err
 		}
+		if err := holdSaved(q, hold, row); err != nil {
+			return err
+		}
 		return appendCreated(ctx, q, by, row)
 	}
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
@@ -141,6 +146,17 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 	}
 	f, err := s.get(ctx, row.ID)
 	return f, false, err
+}
+
+func holdSaved(q *dbsqlc.Queries, hold hold, row dbsqlc.InsertFindingRow) error {
+	if !row.ObservationID.Valid {
+		return nil
+	}
+	run := row.AgentRequestID
+	if !run.Valid {
+		run = row.ID
+	}
+	return hold(q, run, row.ObservationID)
 }
 
 func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row dbsqlc.InsertFindingRow) error {
@@ -187,7 +203,7 @@ func (s *store) runObservation(ctx context.Context, requestID pgtype.UUID) (pgty
 	return id, nil
 }
 
-func (s *store) keepInObservation(ctx context.Context, id pgtype.UUID, conclude conclude) (SaveOutcome, error) {
+func (s *store) keepInObservation(ctx context.Context, id, runID pgtype.UUID, conclude conclude, hold hold) (SaveOutcome, error) {
 	var outcome SaveOutcome
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		locked, err := q.LockFinding(ctx, id)
@@ -207,7 +223,13 @@ func (s *store) keepInObservation(ctx context.Context, id pgtype.UUID, conclude 
 			}
 			outcome = SaveCreated
 		}
-		return q.KeepFindingInObservation(ctx, dbsqlc.KeepFindingInObservationParams{ID: id, ObservationID: observationID})
+		if err := q.KeepFindingInObservation(ctx, dbsqlc.KeepFindingInObservationParams{ID: id, ObservationID: observationID}); err != nil {
+			return err
+		}
+		if outcome != SaveCreated {
+			return nil
+		}
+		return hold(q, runID, observationID)
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
