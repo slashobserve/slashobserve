@@ -87,23 +87,11 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 		return Run{}, err
 	}
 	origin := runOrigin(p.trigger, input)
-	conversation := p.chat
-	var message, thread pgtype.UUID
-	if post, ok := postFrom(ctx); ok && !p.chat.Valid {
-		conversation = post.ConversationID
-		if message, thread, err = insertPost(ctx, q, post, p, origin); err != nil {
-			return Run{}, err
-		}
-	} else if !p.chat.Valid && p.thread.conversation.Valid {
-		conversation, message, thread = p.thread.conversation, p.thread.message, p.thread.id
+	at, err := placeRun(ctx, q, p, id, requesterID, origin)
+	if err != nil {
+		return Run{}, err
 	}
 	if p.chat.Valid {
-		if message, err = insertChatTurn(ctx, q, id, p, requesterID); err != nil {
-			return Run{}, err
-		}
-		if thread, err = placeChatTurn(ctx, q, p, origin, message); err != nil {
-			return Run{}, err
-		}
 		input.Prompt = ""
 	}
 	encoded, err := json.Marshal(input)
@@ -116,9 +104,9 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	}
 	if _, err := q.InsertRun(ctx, dbsqlc.InsertRunParams{
 		ID:              id,
-		ConversationID:  conversation,
-		MessageID:       message,
-		ThreadID:        thread,
+		ConversationID:  at.conversation,
+		MessageID:       at.message,
+		ThreadID:        at.thread,
 		Kind:            p.kind,
 		Intent:          string(p.intent),
 		AgentID:         agentID,
