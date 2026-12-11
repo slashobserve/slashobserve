@@ -101,7 +101,7 @@ func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
 
 	b.dispatch(inDefault, `not json`)
 	b.dispatch(inDefault, `{"type":"comment.created"}`)
-	if got := logValues(logs.String(), "reason="); !reflect.DeepEqual(got, []string{"not an event object", "missing type or dashboard_id"}) {
+	if got := logValues(logs.String(), "reason="); !reflect.DeepEqual(got, []string{"not an event object", "missing type or dashboard_id or chat_id"}) {
 		t.Errorf("reasons %q in logs = %s", got, logs)
 	}
 
@@ -115,6 +115,41 @@ func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
 	empty(t, d1.Events())
 	f.Close()
 	<-f.Done()
+}
+
+func TestAChatEventReachesOnlyTheSubscribersOfItsChat(t *testing.T) {
+	t.Parallel()
+	b, _ := newBroker(nil)
+	c1, _ := b.SubscribeChat(inDefault, "c1")
+	c2, _ := b.SubscribeChat(inDefault, "c2")
+	d1, _ := b.Subscribe(inDefault, "c1")
+
+	b.dispatch(inDefault, `{"type":"chat.message","chat_id":"c1","message_id":"m","thread_id":"t"}`)
+	if got := next(t, c1.Events()); got != (Event{Type: TypeChatMessage, ChatID: "c1", MessageID: "m", ThreadID: "t"}) {
+		t.Errorf("chat event = %+v", got)
+	}
+	empty(t, c2.Events())
+	empty(t, d1.Events())
+
+	b.dispatch(inDefault, `{"type":"thread.digest","chat_id":"c2","thread_id":"t"}`)
+	if got := next(t, c2.Events()); got != (Event{Type: TypeThreadDigest, ChatID: "c2", ThreadID: "t"}) {
+		t.Errorf("digest event = %+v", got)
+	}
+	empty(t, c1.Events())
+}
+
+func TestAChatSubscriptionIsResyncedWithItsChatID(t *testing.T) {
+	t.Parallel()
+	b, _ := newBroker(nil)
+	c, _ := b.SubscribeChat(inDefault, "c1")
+	d, _ := b.Subscribe(inDefault, "d1")
+	b.listening()
+	if got := next(t, c.Events()); got != (Event{Type: TypeResync, ChatID: "c1"}) {
+		t.Errorf("chat resync = %+v", got)
+	}
+	if got := next(t, d.Events()); got != (Event{Type: TypeResync, DashboardID: "d1"}) {
+		t.Errorf("dashboard resync = %+v", got)
+	}
 }
 
 func TestASlowSubscriberIsDroppedInsteadOfBlocking(t *testing.T) {
@@ -281,6 +316,7 @@ func TestNotifySendsTheSequenceAndLiveEventOnTheOneChannel(t *testing.T) {
 		{5, nil, `{"seq":5}`},
 		{-1, &Event{Type: TypeDashboardDeleted, DashboardID: "d"}, `{"type":"dashboard.deleted","dashboard_id":"d"}`},
 		{6, &Event{Type: TypeRoleChanged, DashboardID: "d", BuildSaves: 2}, `{"seq":6,"type":"role.changed","dashboard_id":"d","build_saves":2}`},
+		{-1, &Event{Type: TypeChatMessage, ChatID: "c", ThreadID: "t", MessageID: "m"}, `{"type":"chat.message","chat_id":"c","thread_id":"t","message_id":"m"}`},
 	}
 	for _, c := range cases {
 		db := &recordingDB{}

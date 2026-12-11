@@ -153,6 +153,7 @@ func (a *app) threadsCommand() *cobra.Command {
 	}
 	cmd.AddCommand(
 		a.commentsListCommand(),
+		a.threadsShowCommand(),
 		a.threadsOpenCommand(),
 		a.commentsReplyCommand(),
 		a.commentsEditCommand(),
@@ -247,6 +248,10 @@ func (a *app) runCommentsList(cmd *cobra.Command, args []string) error {
 		out.body(data)
 		return nil
 	}
+	return printComments(out, data)
+}
+
+func printComments(out *output, data []byte) error {
 	rows, next, err := commentRows(data)
 	if err != nil {
 		return err
@@ -258,6 +263,40 @@ func (a *app) runCommentsList(cmd *cobra.Command, args []string) error {
 	out.table([]string{"ID", "THREAD", "PANEL", "STATUS", "AUTHOR", "CREATED", "COMMENT"}, cells)
 	pageFooter(out, len(cells), nil, next)
 	return nil
+}
+
+func (a *app) threadsShowCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "show <thread-id>",
+		Short: "Print one thread's comments, oldest first",
+		Long:  "The id is the thread's, any of its comments' from threads list, or its first message's from chats messages.",
+		Args:  exactArgs(1, "a thread id"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := a.threadShow.check(); err != nil {
+				return err
+			}
+			id, err := parseID(args[0])
+			if err != nil {
+				return err
+			}
+			c, err := a.newClient()
+			if err != nil {
+				return err
+			}
+			data, err := c.getPages(cmd.Context(), "threads/"+id+"/messages", a.threadShow.query(), a.threadShow.all)
+			if err != nil {
+				return err
+			}
+			out := a.output()
+			if a.json {
+				out.body(data)
+				return nil
+			}
+			return printComments(out, data)
+		},
+	}
+	addPageFlags(cmd, &a.threadShow, maxThreadPage)
+	return cmd
 }
 
 func commentRows(data []byte) ([]commentRow, *string, error) {

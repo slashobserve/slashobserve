@@ -124,6 +124,7 @@ The server registers these jobs:
 | `run_tokens_prune` | 1 hour | Deletes expired run tokens. |
 | `agent_workers_prune` | 1 hour | Deletes stale agent worker records. |
 | `agent_requests_sweep` | 1 minute | Settles stuck agent requests. |
+| `a2a_push` | 1 minute | Posts the A2A tasks that ended to their [push notification](../use/a2a.md#get-a-push-notification-when-a-task-ends) addresses. |
 | `query_terms_backfill` | 1 minute | Indexes the metrics, services and tables of up to 200 dashboards and 200 observations that have no index yet, so [agents find them](agent.md) before building something new. |
 | `audit_partitions` | 24 hours | Keeps the audit table's partitions. |
 | `run_event_partitions` | 24 hours | Creates the next months of the run events table's partitions. |

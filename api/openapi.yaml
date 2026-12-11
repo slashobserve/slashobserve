@@ -283,6 +283,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats-id"
   /chats/{id}/messages:
     $ref: "./paths/chats.yaml#/chats-id-messages"
+  /chats/{id}/events:
+    $ref: "./paths/events.yaml#/chats-id-events"
   /chats/{id}/queued-turn:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
@@ -3233,7 +3235,7 @@ components:
               description: The MCP client's display name, when the client named itself; else null.
     ActivityType:
       type: string
-      enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, saved_agent.woke, saved_agent.wake_refused, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
+      enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, saved_agent.woke, saved_agent.wake_refused, saved_agent.found, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
     ActivityEvent:
       type: object
       additionalProperties: false
@@ -3258,7 +3260,7 @@ components:
             id:
               type: string
               format: uuid
-              description: The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about.
+              description: The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about; a saved answer is named by its run.
         dashboard_id:
           type: string
           format: uuid
@@ -3426,7 +3428,7 @@ components:
         reason:
           type: string
           nullable: true
-          enum: [proposal, requested_block, mention, reply, run_failed, repaired, proposal_closed, access_request, datasource_access, saved_agent_wake]
+          enum: [proposal, requested_block, mention, reply, run_failed, repaired, proposal_closed, access_request, datasource_access, saved_agent_wake, saved_agent_finding]
           description: The first rule the event matches, or null in the `everything` view when it matches none.
         unread:
           type: boolean
@@ -10896,7 +10898,7 @@ components:
         resealed:
           type: object
           additionalProperties: false
-          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, a2a_agents, unreadable]
+          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, a2a_agents, a2a_push_configs, unreadable]
           properties:
             datasources:
               type: integer
@@ -10916,6 +10918,10 @@ components:
             a2a_agents:
               type: integer
               minimum: 0
+            a2a_push_configs:
+              type: integer
+              minimum: 0
+              description: Push notification configs of A2A tasks that have not been delivered yet.
             unreadable:
               type: integer
               minimum: 0

@@ -127,11 +127,11 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
 
 -- name: CountObservationMessages :many
-SELECT t.observation_id, count(m.id)::int AS messages
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.observation_id = ANY(@observation_ids::uuid[])
-GROUP BY t.observation_id;
+SELECT c.observation_id, count(m.id)::int AS messages
+FROM conversations c
+JOIN messages m ON m.conversation_id = c.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE c.observation_id = ANY(@observation_ids::uuid[]) AND c.visibility = 'shared'
+GROUP BY c.observation_id;
 
 -- name: DeleteMessage :exec
 DELETE FROM thread_messages WHERE id = @id;

@@ -51,7 +51,7 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM findings WHERE folder_id IS NOT NULL`); n != 0 {
 		t.Errorf("findings with their own folder = %d, want 0", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.RowID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_kind = 'run' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.ID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
 	}
 	if got := w.text(t, `SELECT string_agg(kind || ':' || coalesce(run_id::text, '') || ':' || (body->'cites')::text || ':' || created_by_name, '|') FROM observation_blocks WHERE observation_id = $1`, f.ObservationID); got != "run:"+f.ID+":[]:ed" {
@@ -202,8 +202,8 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	if got := w.text(t, `SELECT string_agg(kind || ':' || coalesce(run_id::text, ''), '|') FROM observation_blocks WHERE observation_id = $1`, obs); got != "run:"+run.String() {
 		t.Errorf("the observation's blocks = %q, want only the run block that holds the answer", got)
 	}
-	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1`, f.RowID); n != 1 {
-		t.Errorf("finding.created events = %d, want 1", n)
+	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_kind = 'run' AND target_id = $1`, run); n != 1 {
+		t.Errorf("finding.created events naming the run = %d, want 1", n)
 	}
 	if len(f.Structured.Causes) != 1 || f.Structured.Causes[0].Component.Name != "checkout" {
 		t.Errorf("causes = %+v", f.Structured.Causes)

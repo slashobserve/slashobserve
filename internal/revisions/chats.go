@@ -211,26 +211,39 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
 }
 
-func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (Chat, []Run, error) {
+func (s *Service) readableChat(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.GetChatRow, chatReader, error) {
 	reader, err := readerOf(by)
 	if err != nil {
-		return Chat{}, nil, err
+		return dbsqlc.GetChatRow{}, chatReader{}, err
 	}
 	visible, err := s.visibleFolders(ctx, by)
+	if err != nil {
+		return dbsqlc.GetChatRow{}, chatReader{}, err
+	}
+	ownerKind, ownerID := reader.only(!reader.admin)
+	row, err := s.db.Queries().GetChat(ctx, dbsqlc.GetChatParams{ID: id, OwnerKind: ownerKind, OwnerID: ownerID, Folders: visible})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return dbsqlc.GetChatRow{}, chatReader{}, ErrChatNotFound
+	case err != nil:
+		return dbsqlc.GetChatRow{}, chatReader{}, fmt.Errorf("get chat: %w", err)
+	case row.ArchivedAt.Valid:
+		return dbsqlc.GetChatRow{}, chatReader{}, ErrChatNotFound
+	}
+	return row, reader, nil
+}
+
+func (s *Service) CanReadChat(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
+	_, _, err := s.readableChat(ctx, by, id)
+	return err
+}
+
+func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (Chat, []Run, error) {
+	row, reader, err := s.readableChat(ctx, by, id)
 	if err != nil {
 		return Chat{}, nil, err
 	}
 	q := s.db.Queries()
-	ownerKind, ownerID := reader.only(!reader.admin)
-	row, err := q.GetChat(ctx, dbsqlc.GetChatParams{ID: id, OwnerKind: ownerKind, OwnerID: ownerID, Folders: visible})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return Chat{}, nil, ErrChatNotFound
-	case err != nil:
-		return Chat{}, nil, fmt.Errorf("get chat: %w", err)
-	case row.ArchivedAt.Valid:
-		return Chat{}, nil, ErrChatNotFound
-	}
 	turns, err := RunsResult(q.ListChatRequests(ctx, id))
 	if err != nil {
 		return Chat{}, nil, fmt.Errorf("list chat turns: %w", err)

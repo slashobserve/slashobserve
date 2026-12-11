@@ -433,6 +433,9 @@ The loop of an agent that takes runs:
    The server answers in the thread when the run ends, so do not reply there yourself.
 3. Read the `observe` prompt with that `kind`; it is the system text SlashObserve's own agent works from for that kind of run.
    `get_run_brief` returns the run's request, dashboard version, build and datasources as fields, and is optional.
+   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed lately in the folders it reads.
+   Each layer is cut to fit, `left_out` counts what was cut, and `finish` names the tool that ends the run.
+   `run_input` is `null` for a suggestion, a run that answers in no chat, or a run whose input could not be built, so work from the request fields then.
 4. Open a second MCP connection to the session `url` with the token as the Bearer, and work with the tools it lists.
    The token stops working when the connection the run is assigned to is revoked or expires.
 5. Call `report_run` at least every 30 seconds with the `run_id`, `attempt` and `claim_epoch`.
@@ -722,6 +725,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `query_range` | Viewer |
 | `react` | Viewer |
 | `read_chat` | Viewer |
+| `read_thread` | Viewer |
 | `recheck_datasource` | Viewer |
 | `release_run` | Viewer |
 | `rename_folder` | Viewer |
@@ -1590,6 +1594,14 @@ Open threads are listed by default.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 
+#### `read_thread`
+
+Reads one thread's comments, oldest first, as `GET /api/v1/threads/{thread_id}/messages` does.
+
+- `thread_id` is the thread's id, the id of any of its comments from `list_threads`, or the id of its root message from `read_chat`.
+- Optional arguments are `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`; a page past the last comment holds none.
+- Comments carry the fields in [Comment rules](#comment-rules), and the same people read them as with `list_threads`.
+
 #### `open_thread`
 
 Opens a thread on a `target`.
@@ -2012,7 +2024,8 @@ Posts a message in a chat, at its top level or in one of its threads, as `POST /
 - `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
 - In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
 - In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread` and `reply_to_comment`.
-- `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`, and a saved agent's chat answers `chat_not_postable`.
+- `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`.
+- In a saved agent's chat a message at the top level is a question that Observer answers inline as you, with that agent's instructions and scope; `thread_id`, `kind` and `to` everyone are refused there.
 - The answer has `chat_id`, `message_id`, `thread_id`, `to`, and the `run` the message started or the `run_refusal` that says why none did.
 - `client_id` works as in `open_thread`.
 
@@ -2078,13 +2091,14 @@ Files the answer of a run as an observation.
 
 #### `describe`
 
-Reads the card of one object by its `kind` and `id`: a `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
+Reads the card of one object by its `kind` and `id`: a `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service`, `saved_agent`, `chat` or `thread`.
 A datasource's id is its uid and a service's id is its name.
 A panel also takes its `dashboard_id` and a block its `observation_id`.
 A service may take the `datasource_uid` it is seen through, and is then found only if that datasource lists it in the last hour; without one, any sound service name has a card.
 
 - A card has the object's `title`, a short `text`, `links` to related objects to describe next, and its `state` with the `allowed_actions` the key may take.
 - The card is read with the same access as the object's own page, so an object the key cannot read answers `not_found`, the same as an unknown id.
+- A `chat` is a conversation's id and a `thread` is its root message's id; both are read as their chat is: a private chat only by its owner, and by Admins read only, a shared chat by anyone who can read its subject.
 - In a run limited to some datasources, a datasource outside them, or a service on one, answers `out_of_scope_datasource`.
 - Reading an answer that is not saved records the read, as opening it in the app does.
 - `budget` (200 to 16000, default 2000) caps the bytes of title, text and links; the title is kept first, then the text, and the links fill what is left, at most 20 of each kind.

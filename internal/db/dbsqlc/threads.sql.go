@@ -23,11 +23,11 @@ func (q *Queries) AgentGrantIsLive(ctx context.Context, id pgtype.UUID) (bool, e
 }
 
 const countObservationMessages = `-- name: CountObservationMessages :many
-SELECT t.observation_id, count(m.id)::int AS messages
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.observation_id = ANY($1::uuid[])
-GROUP BY t.observation_id
+SELECT c.observation_id, count(m.id)::int AS messages
+FROM conversations c
+JOIN messages m ON m.conversation_id = c.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE c.observation_id = ANY($1::uuid[]) AND c.visibility = 'shared'
+GROUP BY c.observation_id
 `
 
 type CountObservationMessagesRow struct {

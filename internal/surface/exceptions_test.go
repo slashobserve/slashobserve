@@ -79,6 +79,7 @@ var exceptions = map[string]missing{
 	"GET /auth/login":                                                 {mcp: authOutside, cli: authOutside},
 	"GET /auth/session":                                               {mcp: authOutside, cli: authOutside},
 	"GET /blocks/{id}/data":                                           {mcp: notBuilt, cli: notBuilt},
+	"GET /chats/{id}/events":                                          {mcp: notBuilt, cli: notBuilt},
 	"GET /chats/{id}/pins":                                            {mcp: notBuilt, cli: pinsKeys},
 	"GET /dashboards/tags":                                            {mcp: notBuilt},
 	"GET /dashboards/{id}/events":                                     {mcp: notBuilt, cli: notBuilt},

@@ -133,7 +133,7 @@ These behaviors change when the agent is off:
 - The MCP tools `draft_query`, `draft_agent`, `claim_draft`, `finish_draft`, `claim_model_list`, `finish_model_list` and `list_models` leave `tools/list`, and the server instructions and tool descriptions stop pointing at them.
 - `SLASHOBSERVE_MODEL_PROVIDERS_FILE` stops start-up with `invalid_config`, because the providers it lists need the agent.
   A workspace folder's `model-providers.yaml` is skipped with one warning, so a provision directory that other installs share still starts.
-- The `saved_agent_triggers` job isn't registered, so no saved agent wakes on a trigger.
+- The `saved_agent_triggers` job isn't registered, so no saved agent wakes on a trigger, and neither is the `a2a_push` job.
 
 `agent_off` differs from `503 agent_unavailable`: the first means the install or the workspace switched the agent off, and the second means it is on but has no model.
 

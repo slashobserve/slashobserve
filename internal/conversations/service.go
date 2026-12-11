@@ -48,6 +48,7 @@ type Service struct {
 	panelSets    *panelCache
 	answers      *answerReads
 	chats        ChatGate
+	agentChats   AgentChatReader
 }
 
 func NewService(database *db.DB, access *folders.Access, dashboards *dashboards.Service, annotations *annotations.Service, observations *observations.Service, proposals *proposals.Service) *Service {
@@ -598,6 +599,10 @@ func (s *Service) List(ctx context.Context, by auth.Principal, in ListQuery) (Pa
 		last := rows[in.Limit-1].ThreadMessage
 		page.Next = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	return s.presentPage(ctx, by, sc, rows, in.WithAnswers, page)
+}
+
+func (s *Service) presentPage(ctx context.Context, by auth.Principal, sc scope, rows []listedMessage, withAnswers bool, page Page) (Page, error) {
 	if len(rows) == 0 {
 		return page, nil
 	}
@@ -609,7 +614,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, in ListQuery) (Pa
 	if err != nil {
 		return Page{}, err
 	}
-	if in.WithAnswers {
+	if withAnswers {
 		if pd.answers, err = s.answersOf(ctx, by, messagesOf(rows)); err != nil {
 			return Page{}, fmt.Errorf("read the answers of the page's runs: %w", err)
 		}
