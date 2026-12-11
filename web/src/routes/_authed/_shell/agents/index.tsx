@@ -13,7 +13,12 @@ type AgentsSearch = PagingSearch & {
   tab?: OtherTab | undefined
 }
 
-const otherTabs: readonly OtherTab[] = ["observe", "connected", "accounts"]
+const otherTabs: readonly OtherTab[] = [
+  "observe",
+  "connected",
+  "a2a",
+  "accounts",
+]
 
 function tabOf(value: unknown): OtherTab | undefined {
   return isOneOf(otherTabs, value) ? value : undefined
@@ -40,7 +45,10 @@ function AgentsRoute() {
   const navigate = Route.useNavigate()
   const studio = useServerOffers().studio
   const tab: StudioTab =
-    search.connect === "1" ? "connected" : shownTab(search.tab, studio)
+    search.connect === "1" && search.tab !== "a2a"
+      ? "connected"
+      : shownTab(search.tab, studio)
+  const connectTab = tab === "a2a" ? "a2a" : "connected"
   return (
     <AgentsPage
       tab={tab}
@@ -54,8 +62,8 @@ function AgentsRoute() {
       onConnectingChange={(connecting) =>
         void navigate({
           search: connecting
-            ? { tab: "connected", connect: "1" }
-            : { tab: "connected" },
+            ? { tab: connectTab, connect: "1" }
+            : { tab: connectTab },
           replace: !connecting,
         })
       }

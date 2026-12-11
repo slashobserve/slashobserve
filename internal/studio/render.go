@@ -181,7 +181,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			Version:        int(row.Version),
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
-			AllowedActions: ownActions(Machine.Allowed(State(row.State), capabilities(by, row))),
+			AllowedActions: offeredActions(row, Machine.Allowed(State(row.State), capabilities(by, row))),
 			Protocol:       row.Protocol,
 			A2A:            a2aOf(row),
 		}
@@ -190,8 +190,10 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	return out, nil
 }
 
-func ownActions(all []Action) []Action {
-	return slices.DeleteFunc(all, func(a Action) bool { return a == ActionPauseAll || a == ActionResumeAll })
+func offeredActions(row dbsqlc.Agent, all []Action) []Action {
+	return slices.DeleteFunc(all, func(a Action) bool {
+		return a == ActionPauseAll || a == ActionResumeAll || (a == ActionRun && isA2A(row))
+	})
 }
 
 func people(ids []pgtype.UUID, names map[pgtype.UUID]string) []Person {

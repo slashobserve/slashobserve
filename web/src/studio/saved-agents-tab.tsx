@@ -21,6 +21,7 @@ import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
+import { a2aSummary } from "./a2a"
 import { DescribePanel } from "./describe-panel"
 import {
   everySavedAgentQuery,
@@ -62,7 +63,9 @@ const columns: DataGridColumn<SavedAgent>[] = [
           {row.name}
         </Link>
         <span className="text-xs text-muted-foreground">
-          Acts as {row.owner.name}
+          {row.a2a === null
+            ? `Acts as ${row.owner.name}`
+            : `A2A · ${a2aSummary(row.a2a)}`}
         </span>
       </span>
     ),
@@ -80,7 +83,7 @@ const columns: DataGridColumn<SavedAgent>[] = [
     width: 150,
     cell: (row) => (
       <span className="text-muted-foreground">
-        {budgetText(row.cost_cap_usd)}
+        {row.a2a === null ? budgetText(row.cost_cap_usd) : "Its own"}
       </span>
     ),
   },
@@ -90,7 +93,9 @@ const columns: DataGridColumn<SavedAgent>[] = [
     width: 170,
     cell: (row) => (
       <span className="text-muted-foreground">
-        {monthText(row.spent_this_month_usd, row.monthly_cap_usd)}
+        {row.a2a === null
+          ? monthText(row.spent_this_month_usd, row.monthly_cap_usd)
+          : "Its own"}
       </span>
     ),
   },

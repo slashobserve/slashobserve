@@ -81,7 +81,7 @@ func TestAnAdminAddsAnA2AAgentFromItsCardWithItsSecretSealed(t *testing.T) {
 	if len(got.A2A.Skills) != 1 || got.A2A.Skills[0].ID != "investigate" || got.A2A.CardFetchedAt.IsZero() {
 		t.Errorf("skills %+v fetched %v", got.A2A.Skills, got.A2A.CardFetchedAt)
 	}
-	if want := []Action{ActionUpdate, ActionPause, ActionRun, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
+	if want := []Action{ActionUpdate, ActionPause, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
 		t.Errorf("an Admin may %v, want %v", got.AllowedActions, want)
 	}
 
@@ -316,7 +316,11 @@ func TestAnA2AAgentMovesToAndFromUnreachable(t *testing.T) {
 func TestAnA2AAgentsRunIsRefusedUntilRunsAreHandedToIt(t *testing.T) {
 	e := newEnv(t)
 	fake := e.withA2A(a2atest.Script{})
-	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	agent := e.create("Ada", a2aInput(fake, "", ""))
+	id := e.id(agent)
+	if contains(agent.AllowedActions, ActionRun) {
+		t.Errorf("an Admin is offered Run now on an A2A agent: %v", agent.AllowedActions)
+	}
 	_, err := e.service.RunNow(t.Context(), e.people["Ada"], id)
 	wantInvalid(t, err, CodeA2ANotDispatched)
 	if reason, ok := preparationRefusal(err); !ok || reason != ReasonNotDispatched || ReasonText(reason) == "" {

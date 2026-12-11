@@ -1,22 +1,34 @@
-import { useEffect, useState, type RefObject } from "react"
+import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
 import { LoaderCircleIcon } from "lucide-react"
+import { toast } from "sonner"
 
-import { loadProblemText } from "@/api/errors"
+import { loadProblemText, problemText } from "@/api/errors"
 import { instanceQuery } from "@/api/instance"
 import { agentKeys } from "@/api/keys"
+import { useServerOffers } from "@/api/me"
 import { LoadProblem } from "@/components/load-problem"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { roleAtLeast } from "@/lib/roles"
 import { CodeSnippet } from "@/service-accounts/code-snippet"
 import { SidePanel } from "@/shell/side-panel"
+import { a2aCreateBody, a2aProblems, blankA2AForm } from "@/studio/a2a"
+import { A2ACardSummary } from "@/studio/a2a-card"
+import { A2AFormFields } from "@/studio/a2a-form"
+import { useAddA2AAgent, type SavedAgent } from "@/studio/queries"
 
 import { connectClients, isNewConnection } from "./connect-clients"
 import { connectedQuery, type ConnectedRow } from "./queries"
 
+export type ConnectKind = "mcp" | "a2a"
+
 type Props = {
   onClose: () => void
   trigger?: RefObject<HTMLElement | null>
+  start?: ConnectKind
 }
 
 const pollMs = 5000
@@ -25,18 +37,17 @@ function grantIds(rows: readonly ConnectedRow[] | undefined) {
   return rows?.map((row) => row.grant_id)
 }
 
-export function ConnectPanel({ onClose, trigger }: Props) {
-  const client = connectClients[0]
-  const instance = useQuery(instanceQuery())
+function useNewConnection(polling: boolean) {
   const queryClient = useQueryClient()
   const [baseline, setBaseline] = useState<string[] | null>(null)
   const agents = useQuery({
     ...connectedQuery(),
     refetchInterval: (query) => {
       const ids = grantIds(query.state.data)
-      return baseline !== null &&
-        ids !== undefined &&
-        isNewConnection(baseline, ids) !== null
+      return !polling ||
+        (baseline !== null &&
+          ids !== undefined &&
+          isNewConnection(baseline, ids) !== null)
         ? false
         : pollMs
     },
@@ -52,22 +63,16 @@ export function ConnectPanel({ onClose, trigger }: Props) {
       void queryClient.invalidateQueries({ queryKey: agentKeys.connected() })
     }
   }, [addedId, queryClient])
-  const added =
-    addedId === null
-      ? undefined
-      : agents.data?.find((row) => row.grant_id === addedId)
+  return addedId === null
+    ? undefined
+    : agents.data?.find((row) => row.grant_id === addedId)
+}
 
+function McpConnect({ added }: { added: ConnectedRow | undefined }) {
+  const client = connectClients[0]
+  const instance = useQuery(instanceQuery())
   return (
-    <SidePanel
-      title="Connect an agent"
-      onClose={onClose}
-      trigger={trigger}
-      footer={
-        added === undefined ? undefined : (
-          <Button onClick={onClose}>Done</Button>
-        )
-      }
-    >
+    <>
       <p className="text-13 font-medium">{client.label}</p>
       {instance.isPending ? (
         <Skeleton className="h-20 w-full" />
@@ -105,6 +110,111 @@ export function ConnectPanel({ onClose, trigger }: Props) {
           <>Connected: {added.client_name}</>
         )}
       </p>
+    </>
+  )
+}
+
+function KindTabs({
+  kind,
+  onKindChange,
+}: {
+  kind: ConnectKind
+  onKindChange: (kind: ConnectKind) => void
+}) {
+  return (
+    <Tabs
+      value={kind}
+      onValueChange={(next: ConnectKind) => onKindChange(next)}
+    >
+      <TabsList aria-label="Kind of agent">
+        <TabsTrigger value="mcp">MCP client</TabsTrigger>
+        <TabsTrigger value="a2a">A2A agent</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  )
+}
+
+export function ConnectPanel({ onClose, trigger, start = "mcp" }: Props) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const offersA2A = useServerOffers().studio
+  const [kind, setKind] = useState<ConnectKind>(offersA2A ? start : "mcp")
+  const added = useNewConnection(kind === "mcp")
+  const formId = useId()
+  const firstInput = useRef<HTMLInputElement>(null)
+  const add = useAddA2AAgent()
+  const [addedA2A, setAddedA2A] = useState<SavedAgent | null>(null)
+  const isAdmin = roleAtLeast(principal.role, "admin")
+  const adding = kind === "a2a" && isAdmin && addedA2A === null
+  const pending = add.isPending
+
+  function footer() {
+    if (kind === "mcp") {
+      return added === undefined ? undefined : (
+        <Button onClick={onClose}>Done</Button>
+      )
+    }
+    if (!adding) {
+      return addedA2A === null ? undefined : (
+        <Button onClick={onClose}>Done</Button>
+      )
+    }
+    return (
+      <>
+        <Button
+          type="submit"
+          form={formId}
+          disabled={pending}
+          aria-busy={pending}
+        >
+          {pending ? (
+            <LoaderCircleIcon
+              aria-hidden="true"
+              className="motion-safe:animate-spin"
+            />
+          ) : null}
+          Add agent
+        </Button>
+        <Button variant="outline" onClick={onClose} disabled={pending}>
+          Cancel
+        </Button>
+      </>
+    )
+  }
+
+  return (
+    <SidePanel
+      title="Connect an agent"
+      onClose={onClose}
+      closeDisabled={pending}
+      trigger={trigger}
+      footer={footer()}
+    >
+      {offersA2A ? <KindTabs kind={kind} onKindChange={setKind} /> : null}
+      {kind === "mcp" ? (
+        <McpConnect added={added} />
+      ) : !isAdmin ? (
+        <p className="text-13 text-muted-foreground">
+          Only an Admin adds an A2A agent.
+        </p>
+      ) : addedA2A === null ? (
+        <A2AFormFields
+          formId={formId}
+          initial={blankA2AForm}
+          firstInputRef={firstInput}
+          serverError={add.isError ? problemText(add.error, a2aProblems) : null}
+          onSubmit={(form) => {
+            if (pending) return
+            add.mutate(a2aCreateBody(form), {
+              onSuccess: (agent) => {
+                toast.success(`Added ${agent.name}`)
+                setAddedA2A(agent)
+              },
+            })
+          }}
+        />
+      ) : (
+        <A2ACardSummary agent={addedA2A} />
+      )}
     </SidePanel>
   )
 }
