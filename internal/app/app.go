@@ -630,8 +630,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
-		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
+		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(), threadsService.Objects(),
 	)...)
+	threadsService.ReadAgentChatsWith(agentChatPlace(savedAgentsService, observationsService))
 	revisionsService.ObjectsWith(objectKinds)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadChatsWith(revisionsService)
@@ -1560,4 +1561,25 @@ func shutdown(srv *http.Server, cutRequests context.CancelFunc, drain, cutAfter,
 	defer cut.Stop()
 	time.Sleep(drain)
 	return srv.Shutdown(ctx)
+}
+
+func agentChatPlace(agents *studio.Service, places *observations.Service) conversations.AgentChatReader {
+	return func(ctx context.Context, by auth.Principal, agent pgtype.UUID) (conversations.Place, error) {
+		found, err := agents.Get(ctx, by, agent)
+		if errors.Is(err, studio.ErrNotFound) {
+			return conversations.Place{}, conversations.ErrNotFound
+		}
+		if err != nil {
+			return conversations.Place{}, err
+		}
+		observation, err := db.ParseUUID(found.ObservationID)
+		if err != nil {
+			return conversations.Place{}, nil
+		}
+		placement, err := places.Access(ctx, by, observation)
+		if err != nil {
+			return conversations.Place{}, nil
+		}
+		return conversations.Place{Folder: placement.Folder.String(), AdminsOnly: placement.AdminsOnly}, nil
+	}
 }

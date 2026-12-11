@@ -1353,7 +1353,7 @@ observe describe dashboard 0190a5c0-0000-7000-8000-000000000001
 observe describe panel latency --dashboard 0190a5c0-0000-7000-8000-000000000001 --budget 500
 ```
 
-The kind is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
+The kind is `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service`, `saved_agent`, `chat` or `thread`.
 A datasource's id is its uid and a service's id is its name.
 A panel needs `--dashboard` and a block `--observation`.
 A service may take `--datasource`, and is then found only if that datasource lists it in the last hour.
