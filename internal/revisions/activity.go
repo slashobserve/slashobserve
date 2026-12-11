@@ -44,7 +44,7 @@ func RunActor(row Run) actor.Actor {
 
 func AssigneeActor(row Run, assigneeName string) actor.Actor {
 	switch AssigneeKind(row.AssignedKind) {
-	case AssignGrant:
+	case AssignGrant, AssignA2A:
 		person := actor.FromColumns(requesterColumns(row))
 		person.Origin = origin.Origin{Kind: origin.MCP, Client: origin.CleanClient(assigneeName)}
 		return person

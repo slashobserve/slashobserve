@@ -91,7 +91,7 @@ func (b *Batch) Add(ctx context.Context, id pgtype.UUID) error {
 	})
 	switch {
 	case errors.Is(err, errSkipped):
-	case db.IsForeignKeyViolation(err):
+	case db.IsForeignKeyViolation(err), errors.Is(err, subject.ErrNotFound):
 		reason = ReasonNotFound
 	case err != nil:
 		return err

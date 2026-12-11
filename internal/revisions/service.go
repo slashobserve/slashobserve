@@ -56,6 +56,7 @@ type Service struct {
 
 	datasourceReadable DatasourceReadable
 	savedAgents        SavedAgents
+	a2aRunners         A2ARunners
 	settings           Settings
 	catalogue          catalogue.Source
 	queuedKick         chan queuedStart
@@ -1010,7 +1011,7 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 			}
 		}
 		row, err := q.ClaimRun(ctx, dbsqlc.ClaimRunParams{FromStates: RunMachine.From(ActionClaim), LeaseSeconds: s.leaseTTL.Seconds(), MaxAttempts: MaxAttempts,
-			AssignedKind: string(c.Kind), AssignedID: assignedID, ClaimedBy: c.Key(),
+			AssignedKind: string(c.Kind), AssignedID: assignedID, A2aInFlight: MaxA2AInFlight, ClaimedBy: c.Key(),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

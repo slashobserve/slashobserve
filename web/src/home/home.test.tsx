@@ -316,6 +316,7 @@ describe("home helpers", () => {
     expect(agentMark({ kind: "builtin", name: "Observer" })).not.toEqual(
       agentMark({ kind: "service_account", name: "bot" })
     )
+    expect(agentMark({ kind: "a2a", name: "Planner" }).kind).toBe("a2a-agent")
     const onDashboard = run({
       dashboard: { id: "d1", title: "API" },
       observation: { id: "o1", title: "Outage" },

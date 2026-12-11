@@ -9,6 +9,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Added
 
+- The server hands an A2A agent's runs to it: **Run now** and a trigger's wake send the run's input and a run token over A2A, the server follows the agent's task every 15 seconds and ends the run when the task ends, at most 10 runs at once per agent; an agent the server can't reach moves to `unreachable` until its card answers again, a task that asks for credentials fails its run with `a2a_auth_required`, and a task that asks for input fails its run with `agent_failed`, since input is not passed on yet.
 - Service accounts have a **Takes A2A tasks** switch, off by default, which an Admin turns on in the **Create key** panel, with `takes_a2a_tasks` in `PATCH /api/v1/service-accounts/{id}` or with `takesA2ATasks` in the service-accounts file; only such an account's keys may hand tasks to the built-in agent over A2A.
 - React to a comment or a chat message with an emoji: `PUT` and `DELETE /api/v1/messages/{message_id}/reactions/{emoji}` and `observe react`, and every message carries its reactions with the reader's own marked. A reaction starts no run and is not audited.
 - Connected agents, the built-in agent and saved agents react with the MCP tools `react` and `unreact`, always as their own agent: a run reacts only in its own conversation, at most 10 times, and without `message_id` to the message that asked.
