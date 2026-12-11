@@ -69,3 +69,28 @@ func TestInstallAuditRowsMoveIntoAuditEventsOnceAndDownMovesThemBack(t *testing.
 	})
 	refusedBy(t, raw, "42501", "", `DELETE FROM audit_events WHERE action = 'dashboard.view'`)
 }
+
+func TestInstallAuditRowsOnADayWhosePartitionWasDetachedStayBehind(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	version := installAuditRowsVersion(t)
+	if err := db.MigrateTo(t.Context(), d, version-1); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	old := now.AddDate(0, 0, -30)
+	part := "audit_events_" + old.Format("20060102")
+	raw.Exec(t, `SELECT audit_events_add_partition($1::date)`, old.Format("2006-01-02"))
+	raw.Exec(t, `ALTER TABLE audit_events DETACH PARTITION `+part)
+	raw.Exec(t, installRow, "0190f1a0-0000-7000-8000-000000000011", old, "auth.login", "")
+	raw.Exec(t, installRow, "0190f1a0-0000-7000-8000-000000000012", now, "workspace.create", "pay")
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrating to the head: %v", err)
+	}
+	checkBackfill(t, raw, []backfillCheck{
+		{"the row on a live day moved", `SELECT count(*)::text FROM audit_events WHERE scope = 'install' AND action = 'workspace.create'`, "1"},
+		{"the row on the detached day stayed behind", `SELECT count(*)::text FROM audit_events WHERE scope = 'install' AND action = 'auth.login'`, "0"},
+	})
+}

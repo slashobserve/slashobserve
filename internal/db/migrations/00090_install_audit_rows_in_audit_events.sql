@@ -5,34 +5,38 @@ CREATE POLICY audit_events_install_insert ON audit_events FOR INSERT
 DO $$
 DECLARE
   day date;
-BEGIN
-  FOR day IN SELECT DISTINCT (occurred_at AT TIME ZONE 'UTC')::date FROM install_audit_events ORDER BY 1 LOOP
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-      WHERE i.inhparent = 'audit_events'::regclass
-        AND c.relname IN ('audit_events_' || to_char(day, 'YYYYMMDD'), 'audit_events_' || to_char(day, 'YYYYMM'), 'audit_events_' || to_char(day, 'YYYY'))
-    ) THEN
-      PERFORM audit_events_add_partition(day);
-    END IF;
-  END LOOP;
-END
-$$;
--- +goose StatementEnd
-INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
-  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
-SELECT NULL, 'install', i.id, i.occurred_at, i.category, i.action, i.outcome, i.reason, i.status, i.duration_ms, i.actor_kind, i.actor_id, i.actor_name, i.actor_role, i.initiator, i.agent_id, i.agent_name, i.run_id, i.auth_method, i.credential_id, i.origin,
-  i.origin_client, i.tool, i.client_ip, i.user_agent, i.request_id, i.trace_id, i.http_method, i.route, i.target_kind, i.target_id, i.target_name, i.folder_id, i.dashboard_id, i.observation_id, i.thread_id, i.chat_id, i.datasource_uid, i.data, i.activity_seq, i.server_id, i.server_version
-FROM install_audit_events i
-WHERE NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.occurred_at = i.occurred_at AND a.id = i.id)
-ORDER BY i.seq
-ON CONFLICT DO NOTHING;
--- +goose StatementBegin
-DO $$
-DECLARE
+  names text[];
+  skipped date[] := '{}';
   missing bigint;
 BEGIN
+  FOR day IN SELECT DISTINCT (occurred_at AT TIME ZONE 'UTC')::date FROM install_audit_events ORDER BY 1 LOOP
+    names := ARRAY['audit_events_' || to_char(day, 'YYYYMMDD'), 'audit_events_' || to_char(day, 'YYYYMM'), 'audit_events_' || to_char(day, 'YYYY')];
+    IF EXISTS (
+      SELECT 1 FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+      WHERE i.inhparent = 'audit_events'::regclass AND c.relname = ANY(names) AND NOT i.inhdetachpending
+    ) THEN
+      CONTINUE;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relname = ANY(names) AND c.relkind IN ('r', 'p')) THEN
+      skipped := skipped || day;
+      CONTINUE;
+    END IF;
+    PERFORM audit_events_add_partition(day);
+  END LOOP;
+
+  INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
+    origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
+  SELECT NULL, 'install', i.id, i.occurred_at, i.category, i.action, i.outcome, i.reason, i.status, i.duration_ms, i.actor_kind, i.actor_id, i.actor_name, i.actor_role, i.initiator, i.agent_id, i.agent_name, i.run_id, i.auth_method, i.credential_id, i.origin,
+    i.origin_client, i.tool, i.client_ip, i.user_agent, i.request_id, i.trace_id, i.http_method, i.route, i.target_kind, i.target_id, i.target_name, i.folder_id, i.dashboard_id, i.observation_id, i.thread_id, i.chat_id, i.datasource_uid, i.data, i.activity_seq, i.server_id, i.server_version
+  FROM install_audit_events i
+  WHERE NOT ((i.occurred_at AT TIME ZONE 'UTC')::date = ANY(skipped))
+    AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.occurred_at = i.occurred_at AND a.id = i.id)
+  ORDER BY i.seq
+  ON CONFLICT DO NOTHING;
+
   SELECT count(*) INTO missing FROM install_audit_events i
-  WHERE NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.scope = 'install' AND a.occurred_at = i.occurred_at AND a.id = i.id);
+  WHERE NOT ((i.occurred_at AT TIME ZONE 'UTC')::date = ANY(skipped))
+    AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.scope = 'install' AND a.occurred_at = i.occurred_at AND a.id = i.id);
   IF missing > 0 THEN
     RAISE EXCEPTION '% install audit events were not copied into audit_events, so the upgrade stops', missing;
   END IF;
