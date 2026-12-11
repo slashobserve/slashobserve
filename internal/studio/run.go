@@ -97,19 +97,21 @@ func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc
 		if err := via.still(current); err != nil {
 			return err
 		}
-		remaining, err := s.remainingOf(ctx, current)
-		if isA2A(current) {
-			remaining, err = current.CostCapUsd, nil
+		remaining := current.CostCapUsd
+		if !isA2A(current) {
+			left, err := s.remainingOf(ctx, current)
+			if err != nil {
+				return err
+			}
+			remaining = left
 		}
-		switch {
-		case err != nil:
-			return err
-		case remaining <= 0:
+		if remaining <= 0 {
 			return errOverBudget
 		}
 		scope := scopeOf(current, remaining)
 		scope.TriggerID, scope.Hop = via.triggerID, via.hop
-		run, err = s.Runs.Start(revisions.WithAgent(ctx, scope), owner, requestFor(current, observation, via.cause))
+		started, err := s.Runs.Start(revisions.WithAgent(ctx, scope), owner, requestFor(current, observation, via.cause))
+		run = started
 		return err
 	})
 	if !errors.Is(err, errOverBudget) {
