@@ -180,8 +180,8 @@ func (f findingSummary) saved() bool {
 func (a *app) investigateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "investigate <question...>",
-		Short: "Ask the agent a question about your data and print its finding",
-		Long: "investigate asks the agent a question, follows it while it reads your datasources, then prints the finding: its title, its answer and its address.\n" +
+		Short: "Ask the agent a question about your data and print its answer",
+		Long: "investigate asks the agent a question, follows it while it reads your datasources, then prints the answer: its title, its text and its address.\n" +
 			"With --dashboard the question is about that dashboard, and --panel narrows it to one of its panels.",
 		Example: "  observe investigate why did checkout errors rise after 10:00\n" +
 			"  observe investigate --dashboard <id> --panel <panel-id> --from now-6h --to now what changed\n" +
@@ -194,7 +194,7 @@ func (a *app) investigateCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&a.investigating.dashboard, "dashboard", "", "the dashboard the question is about")
 	flags.StringVar(&a.investigating.panel, "panel", "", "one panel of --dashboard the question is about")
-	flags.StringVar(&a.investigating.observation, "observation", "", "the observation to write into, by id; without it the finding stays private to you until observe save-answer")
+	flags.StringVar(&a.investigating.observation, "observation", "", "the observation to write into, by id; without it the answer stays private to you until observe save-answer")
 	flags.StringVar(&a.investigating.at, "at", "", "the spot the question is about, as the anchor JSON object or a short form such as pos:0.4,0.3; needs --dashboard or --observation")
 	flags.StringVar(&a.investigating.block, "block", "", "a block of --observation the question is about, from observe o show; with --at, the block --at points into")
 	flags.StringVar(&a.investigating.chat, "chat", "", "investigate as the next turn of this chat of yours, from observe chats list")
@@ -207,7 +207,7 @@ func (a *app) investigateCommand() *cobra.Command {
 	flags.BoolVar(&a.investigating.private, "private", false, "answer privately about --dashboard or --observation, writing nothing shared until you save the answer as an observation")
 	flags.BoolVar(&a.investigating.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.investigating.timeout, "timeout", defaultTimeout, "stop waiting after this long; the investigation keeps running on the server")
-	flags.BoolVar(&a.open, "open", false, "open the finding in the browser once it is saved")
+	flags.BoolVar(&a.open, "open", false, "open the answer in the browser once it is saved")
 	return cmd
 }
 

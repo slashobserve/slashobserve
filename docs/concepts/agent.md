@@ -5,7 +5,7 @@ description: The tool loop the built-in agent runs, what a save checks, whose pe
 
 The built-in agent turns a prompt into a saved dashboard version by calling tools against your datasources.
 It writes no dashboard text of its own.
-The only dashboard a run produces is a complete [ObserveSpec](observespec.md) document saved through a tool, and a run that only answers a question ends in a saved finding.
+The only dashboard a run produces is a complete [ObserveSpec](observespec.md) document saved through a tool, and a run that only answers a question ends in a saved answer.
 The agent is on only when an LLM provider is configured; see [LLM providers](../connect/llm-providers.md).
 This page explains how a run works: the tool loop, what a save checks, whose permissions the agent uses, and the limits, guards, and failure codes that bound a run.
 
@@ -259,7 +259,7 @@ The limit differs for these cases:
   The note and the refusal name the first panel for a dashboard request and `save_answer` otherwise.
   After its first accepted save, including an import, six calls apply to each panel.
 - A suggest run, which proposes one panel for the panel editor, gets 12 calls instead of 6, with the note at the 11th.
-- An investigation, which saves a finding, gets the calls of its [task type](investigate.md#task-types) by default, from 12 for `inventory` and `explain` to 30 for `incident` and an unsorted question, with the note one call before.
+- An investigation, which saves an answer, gets the calls of its [task type](investigate.md#task-types) by default, from 12 for `inventory` and `explain` to 30 for `incident` and an unsorted question, with the note one call before.
   `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` sets one number from 6 to 60 for every investigation instead.
 - Reads in the same call as a save always run, and so do the reads of the call right after a rejected save, so the model can look into why the server rejected a save.
 - Two turns in a row in which the server refused every call end the run with `no_progress`.
@@ -301,7 +301,7 @@ Shortening follows these rules:
 A run has no cap on model calls unless `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` is set, and runs one save per turn.
 A run ends when it finishes, when someone cancels it, when it reaches `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, or `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` when that is set, when it loses its claim on the request, or when it stops making progress.
 Three rejected saves in a row end a run.
-A finding that is over the word limit counts apart: five over-length saves in a row end the run, and so do eight rejected saves of any kind without an accepted one.
+An answer that is over the word limit counts apart: five over-length saves in a row end the run, and so do eight rejected saves of any kind without an accepted one.
 Each kind of rejection breaks the other's run, so a schema slip after an overrun starts its count of three at one.
 
 ### Guards
@@ -316,36 +316,36 @@ Repeated calls follow these rules:
 - The server runs a failed read or a query result again, and refuses a third identical call.
 - The server refuses a save identical to an earlier save.
 
-A finding follows these rules:
+An answer follows these rules:
 
-- When the server refused a read because the run reached its window of model calls, the finding that the run then saves ends with a line saying that reading stopped early and how many reads the server refused, so no one takes its counts for complete.
-- The server sends a finding back once when it says a metric is missing and no `list_metrics` call of the run set `scope`.
-- The server sends a finding back once when it says there was no deploy and the run didn't read `list_annotations`.
-- The server sends a finding back once when it gives counts but no evidence panel and the run read data with `query_range` or `query_instant`.
-- The server sends a finding back once, to title the symptom instead, when the title names a cause, such as "caused by" or "tied to", over a sentence that calls that cause likely or unconfirmed.
+- When the server refused a read because the run reached its window of model calls, the answer that the run then saves ends with a line saying that reading stopped early and how many reads the server refused, so no one takes its counts for complete.
+- The server sends an answer back once when it says a metric is missing and no `list_metrics` call of the run set `scope`.
+- The server sends an answer back once when it says there was no deploy and the run didn't read `list_annotations`.
+- The server sends an answer back once when it gives counts but no evidence panel and the run read data with `query_range` or `query_instant`.
+- The server sends an answer back once, to title the symptom instead, when the title names a cause, such as "caused by" or "tied to", over a sentence that calls that cause likely or unconfirmed.
 
 The time zone follows these rules:
 
 - A request can name the person's time zone, as `time_zone` on `POST /api/v1/observe`, which the web app always sends.
 - The brief tells the model to write times in that zone with its label.
-- `save_answer` answers `wrong_time_zone` for a finding that labels times UTC without ever using that label.
+- `save_answer` answers `wrong_time_zone` for an answer that labels times UTC without ever using that label.
 - A retry or continue keeps the zone, and without a zone, times stay UTC.
 
 Reads that the server couldn't check follow these rules:
 
 - The server marks a datasource read that ends in `query_timeout`, `datasource_unavailable`, or `too_many_requests` as could not check.
 - The error carries a `note` that tells the model the read says nothing about whether the data exists, and the step reads "could not check".
-- The run remembers the datasource until the same tool reads it successfully, so the finding ends with a line that names each datasource that the server couldn't check and why.
+- The run remembers the datasource until the same tool reads it successfully, so the answer ends with a line that names each datasource that the server couldn't check and why.
 - An empty `list_metrics` search carries a `note` that a service, job, or pod is usually a label value, to be listed with `scope` before the model says a service has no metrics.
 
 The reasons that stop a run follow these rules:
 
 - A run that stops after three rejected saves names the panels that kept failing in its reason.
-- An investigation or a question answered with a finding says "the finding was rejected in 3 saves in a row" instead.
-  After five over-length saves in a row, it says "the finding was still over the word limit after 5 saves", and after eight rejected saves with none accepted, it says "the finding was rejected in 8 saves without an accepted one".
+- An investigation or a question that ends in an answer says "the answer was rejected in 3 saves in a row" instead.
+  After five over-length saves in a row, it says "the answer was still over the word limit after 5 saves", and after eight rejected saves with none accepted, it says "the answer was rejected in 8 saves without an accepted one".
   The reason names the evidence panels that failed (`evidence-1` is the first panel sent) and the last issue codes.
   It adds that a datasource didn't answer in time when every issue was a timeout, an unavailable datasource, or a busy server.
-- A finding rejected for such evidence tells the model to send the finding again without those panels and to say that their data wasn't read.
+- An answer rejected for such evidence tells the model to send the answer again without those panels and to say that their data wasn't read.
 - A save that changes no panel, changes a panel for the fifth time, or deletes a panel and adds another, gets a note, and the fourth such save in a row ends the run with `no_progress`.
 
 The built-in agent keeps these guards in its own process.
@@ -388,7 +388,7 @@ A run also follows these rules:
 - A run that ends without an accepted save writes no version.
 - A run shows its most recent 1000 steps per attempt.
 - A step of `query_range` or `query_instant` that ran also holds the query: the datasource's `uid` and name, the query text as sent, the number of series, points, and rows it returned, and `empty` when it returned nothing, which is a result like any other.
-  When the run saves a finding, each such step whose datasource and query text (spacing aside) match a query of an evidence panel names that panel in `evidence_id`, such as `evidence-1`, so you can find the reads behind each panel.
+  When the run saves an answer, each such step whose datasource and query text (spacing aside) match a query of an evidence panel names that panel in `evidence_id`, such as `evidence-1`, so you can find the reads behind each panel.
 
 ## What a save checks
 
@@ -481,13 +481,13 @@ The server refuses a folder that the requester can't create in, and never replac
 
 ### Changing a dashboard from Home
 
-The agent answers a request on Home that asks to change a dashboard that already exists with a finding, because a Home run only builds new dashboards.
+The agent answers a request on Home that asks to change a dashboard that already exists with an answer, because a Home run only builds new dashboards.
 The agent works in these steps:
 
 1. The agent finds the dashboard with `list_dashboards` by the ID or exact title in the request.
 2. When exactly one dashboard matches, the agent passes that dashboard's ID as `ask_on_dashboard_id` on `save_answer`, and the server stores it only if the requester can view the dashboard.
-3. The finding then carries `ask_on`, the dashboard's `dashboard_id` and `title`, so the web app can start a revision there with the same prompt.
-4. When none or several dashboards match, the finding lists the candidates and carries no `ask_on`.
+3. The answer then carries `ask_on`, the dashboard's `dashboard_id` and `title`, so the web app can start a revision there with the same prompt.
+4. When none or several dashboards match, the answer lists the candidates and carries no `ask_on`.
 
 A run never changes its own mode, and only a run on Home takes `ask_on_dashboard_id`.
 
@@ -576,7 +576,7 @@ The other 49 tools are left out of every run, each for a reason:
 - `claim_model_list` and `finish_model_list`: only the server's own agent lists a provider's models, over its claim connection.
 - `open_thread`, `post_message`, `reply_to_comment`, `edit_comment`, `resolve_thread`, and `reopen_thread`: the server answers and resolves threads after a run.
 - `start_run`, `retry_run`, `rerun_run`, `continue_run`, and `cancel_run`: a new run would escape the cost and call limits of this one.
-- `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its finding.
+- `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its answer.
 - `set_chat_scope`: a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read.
 - `restore_dashboard_version`, `make_dashboard`, and `duplicate_dashboard`: only the finished build becomes a version, one per request.
 - `merge_proposal`: merging writes a dashboard version outside the build.
@@ -618,7 +618,7 @@ See [LLM providers](../connect/llm-providers.md).
 ## The agent process
 
 The server starts `slashobserve-harness` as a child process, which claims the built-in agent's runs and works them through the same MCP tools as a connected agent does.
-The process keeps the run's guards itself: it routes an investigation, sweeps the datasources, writes the run's text, refuses and sends back calls, and checks the finding against what the run read, with the texts and limits that this page describes.
+The process keeps the run's guards itself: it routes an investigation, sweeps the datasources, writes the run's text, refuses and sends back calls, and checks the answer against what the run read, with the texts and limits that this page describes.
 The server keeps the run's lifecycle, enforces the query limits, the cost limit, and the write scope, and stores the saved result.
 The claim answer to the built-in agent carries the model settings, which no other claimer receives, so the sidecar needs no provider configuration of its own.
 A claim that reaches the sidecar without the model settings is a setup fault.
@@ -683,12 +683,12 @@ The following table lists the failure codes:
 | `output_limit` | The model ran out of output tokens. |
 | `no_tool_call` | The model finished without saving. |
 | `refused` | The model refused. |
-| `validation_exhausted` | Three rejected saves in a row, five findings in a row over the word limit, or eight rejected findings without an accepted one. |
+| `validation_exhausted` | Three rejected saves in a row, five answers in a row over the word limit, or eight rejected answers without an accepted one. |
 | `restricted_answer` | Three saves in a row were refused because the run read data that only Admins can read. They don't count toward `validation_exhausted`. |
 | `no_progress` | The run stopped making progress. |
 | `budget_exhausted` | The run reached the server's cost limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. |
-| `call_ceiling` | An investigation used every model call of its budget, grown to its ceiling, without saving a finding. |
+| `call_ceiling` | An investigation used every model call of its budget, grown to its ceiling, without saving an answer. |
 | `conflict` | The dashboard changed twice while the agent was revising it. |
 | `lease_expired` | The server lost track of the run, such as after a restart, or its save found its build taken over by a newer attempt. |
 
@@ -714,7 +714,7 @@ The request's `usage` reports these fields:
 | `one_panel_refusals` | Saves refused for changing more than one panel. |
 | `hypotheses` | The last hypothesis ledger of an investigation, up to 6 entries, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true` and only for the requester and Admins. |
 | `call_limit` | The model-call limit of an investigation when it ended, after any growth; present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`. |
-| `stage_at_save` | The stage (`orient`, `hypothesize`, `test` or `conclude`) of an investigation when it saved its finding; present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`. |
+| `stage_at_save` | The stage (`orient`, `hypothesize`, `test` or `conclude`) of an investigation when it saved its answer; present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`. |
 | `cost_usd` | The estimated cost in US dollars of the attempt that finished the request, from the server's price table. The field is `null` when the model has no price. |
 
 A run that fails on its first model call has `usage` with `model_calls` 0 and `failed_calls` 1.
@@ -733,7 +733,7 @@ The following settings shape a run:
 | `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` | 256 | Conversation size after which the agent shortens it, from 32 to 4096. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | by task type, 12 to 30 | Model calls an investigation gets before only a save runs, from 6 to 60. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | true | Gives an investigation a hypothesis ledger that the agent writes back into the brief when it shortens the conversation, stages, and a call limit that grows with progress. |
-| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | enforce | Numbers what reads return as facts and checks a run's finding against what the run read, stores what didn't pass, and sends the finding back once; `off` turns it off. |
+| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | enforce | Numbers what reads return as facts and checks a run's answer against what the run read, stores what didn't pass, and sends the answer back once; `off` turns it off. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` | 40, or the investigation calls when higher | Ceiling of the growing call limit, up to 60. |
 | `SLASHOBSERVE_AGENT_CODE_MODE` | false | Gives an investigation or a chat question of the built-in agent `run_code`, which runs a short TypeScript program over the run's read tools. |
 | `SLASHOBSERVE_LLM_IDLE_TIMEOUT` | 180 seconds | Time without output after which the agent retries a call, `0` for none. |
@@ -754,7 +754,7 @@ How-to guides:
 Concepts:
 
 - [ObserveSpec](observespec.md), the document a run saves.
-- [Investigate](investigate.md), the run that ends in a finding.
+- [Investigate](investigate.md), the run that ends in an answer.
 - [Proposals](proposals.md), where a revision ends.
 - [Versions](versions.md), what a save records.
 

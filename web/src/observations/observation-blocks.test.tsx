@@ -465,9 +465,9 @@ describe("a run block", () => {
     const section = await screen.findByRole("region", {
       name: "Observer run",
     })
-    expect(await within(section).findByLabelText("Finding")).toHaveTextContent(
-      "Checkout is slow"
-    )
+    expect(
+      await within(section).findByLabelText("Saved answer")
+    ).toHaveTextContent("Checkout is slow")
   })
 
   it("shows the answer of a run that finishes after the page opened", async () => {
@@ -511,9 +511,9 @@ describe("a run block", () => {
     const section = await screen.findByRole("region", {
       name: "Observer run",
     })
-    expect(await within(section).findByLabelText("Finding")).toHaveTextContent(
-      "Checkout is slow"
-    )
+    expect(
+      await within(section).findByLabelText("Saved answer")
+    ).toHaveTextContent("Checkout is slow")
   })
 
   it("shows no answer for a finished run that saved none", async () => {
@@ -531,7 +531,7 @@ describe("a run block", () => {
     )
     await renderSignedIn(page(), { url: "/o/o1" })
     expect(await screen.findByText("Observer finished")).toBeVisible()
-    expect(screen.queryByLabelText("Finding")).toBeNull()
+    expect(screen.queryByLabelText("Saved answer")).toBeNull()
   })
 
   it("shows the answer it holds when its run cannot be read", async () => {
@@ -553,7 +553,7 @@ describe("a run block", () => {
       })
     )
     await renderSignedIn(page(), { url: "/o/o1" })
-    expect(await screen.findByLabelText("Finding")).toHaveTextContent(
+    expect(await screen.findByLabelText("Saved answer")).toHaveTextContent(
       "Checkout is slow"
     )
     expect(screen.queryByText("This run is no longer available.")).toBeNull()
@@ -585,7 +585,7 @@ describe("a run block", () => {
       })
     )
     await renderSignedIn(page(), { url: "/o/o1" })
-    expect(await screen.findByLabelText("Finding")).toHaveTextContent(
+    expect(await screen.findByLabelText("Saved answer")).toHaveTextContent(
       "Checkout is slow"
     )
     expect(screen.queryByText("Observer finished")).toBeNull()
@@ -605,7 +605,7 @@ describe("a run block", () => {
     )
     await renderSignedIn(page(), { url: "/o/o1" })
     expect(await screen.findByText("Observer finished")).toBeVisible()
-    expect(screen.queryByLabelText("Finding")).toBeNull()
+    expect(screen.queryByLabelText("Saved answer")).toBeNull()
     expect(api.sent("GET", "/observe/r1/answer")).toHaveLength(0)
   })
 

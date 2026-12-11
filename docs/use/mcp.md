@@ -455,7 +455,7 @@ Its prompt list is empty, because the `observe` prompt is read on the first conn
 
 The token stops working when the run is claimed again, when the run is canceled or ends, when the lease lapses, or when the run passes its time limit.
 A report that arrives after the time limit ends the run as failed.
-A run that saved a dashboard version, a [proposal](../concepts/proposals.md) or a finding ends as succeeded whatever `finish_run` says, and one that saved nothing ends as failed.
+A run that saved a dashboard version, a [proposal](../concepts/proposals.md) or an answer ends as succeeded whatever `finish_run` says, and one that saved nothing ends as failed.
 A run that no outside agent took within 10 minutes fails as `agent_unavailable`.
 
 ### The run session keeps the lifecycle
@@ -465,7 +465,7 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 
 - The hypothesis ledger: with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, an investigate run has `note_hypotheses`, which a connected agent gets only in an investigate run with a run token, never outside a run; the run stores the ledger it was last given.
 - Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
-- The finding: in a run of SlashObserve's own agent, `save_answer` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
+- The answer: in a run of SlashObserve's own agent, `save_answer` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
   In a run that builds a new dashboard or creates an observation, `save_answer` also takes `existing`, up to 5 `{kind, id}` items that the run's `find_existing` listed; an item it did not list is refused with `invalid_request`, and the answer returns each one as it is now to readers who can view it.
   Both kinds of agent can send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
   Both can send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
@@ -499,7 +499,7 @@ A result of a call that ran also carries `call`, what the call did that its cont
 - `discovered`: `{"datasource", "of", "names"}` for a read that listed names, such as metrics or labels, or `null`.
 - `ranges`: each time range the call resolved and read, as `{"from", "to"}` in RFC 3339 UTC, in the order it read them; empty when it read none.
 `get_run` and `GET /api/v1/observe/{id}` return the same `settled` value for a running run (never `restarted`, which describes one call), so a reader can tell a run that already has its result from one still working.
-From the moment a run's version, proposal or finding is written, they also return what it succeeds with while its `state` is still `running`: `result_kind`, `result_version`, `dashboard_id` (also of a new dashboard) and a `build_state` of `committed` or `proposed`.
+From the moment a run's version, proposal or answer is written, they also return what it succeeds with while its `state` is still `running`: `result_kind`, `result_version`, `dashboard_id` (also of a new dashboard) and a `build_state` of `committed` or `proposed`.
 They also return `check_failures` and `check_failures_max`: a run going back to the queue with that count rising is waiting on a server check, and it fails with `check_failed` at the limit.
 Some results also carry a note after the content, which an agent reads like any other tool text.
 
@@ -543,12 +543,12 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 - `task`: SlashObserve's own agent only, in an investigate run: `measure`, `logs`, `traces`, `incident`, `inventory` or `explain`, kept from the first report that sends one (above); any other claimer's `task` is ignored.
 
 Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` progress and `server_time`, the server's clock when it renewed the lease.
-`conclude: true` means the requester asked the investigation to conclude: stop reading and save the finding with the evidence already read; the run is not canceled, and the flag stays on every later answer.
+`conclude: true` means the requester asked the investigation to conclude: stop reading and save the answer with the evidence already read; the run is not canceled, and the flag stays on every later answer.
 `lease_until` minus `server_time` is how long the lease has left, so an agent can time it on its own clock from the moment it sent the report, whatever the difference between its clock and the server's.
 
 `finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
-An agent that keeps guards of its own can also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
+An agent that keeps guards of its own can also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without an answer); the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.
 `usage` takes the fields above, and the run shows it as the agent reports it.
 The answer has `restarted`, true when the commit found a newer version and the run restarted from it: the run stays claimed, so call `get_run_brief` and go on.
@@ -611,7 +611,7 @@ This section has every rule that applies to all tools, then one entry for each t
 - A list tool that pages answers `next_cursor`, and `total_count` when its store counts the rows: the number of matches, whatever the page.
 - For a key, `initialize` returns an `Mcp-Session-Id` that only carries the client's self-reported name and holds no state.
   For an OAuth client, the name it registered under is used and `clientInfo` is ignored.
-- Each version, agent request, finding and annotation records its origin (`web`, `cli`, `mcp` or `api`) and, for `mcp`, that client name.
+- Each version, agent request, answer and annotation records its origin (`web`, `cli`, `mcp` or `api`) and, for `mcp`, that client name.
   The web app, the CLI and the API show the author as `<name>`, and the actor's `agent` names the client.
 
 ### Roles by tool
@@ -1392,7 +1392,7 @@ The built-in agent has the same tool.
 - The answer says `source` (`loki`, `elasticsearch` or `server`), `lines_sampled` and `lines_matched`.
 - Each pattern has `count`, `sample` cut to 200 bytes, `first`, `last`, `level` and `trend`.
   `trend` holds the counts of 30 equal buckets over the range, whose width in milliseconds is `trend_step_ms`.
-- With the grounding check on, each pattern's `count` and the answer's `lines_matched` carry fact ids in `facts`; with `source: server` they are sampled facts, which a finding shows as `at least` the count ([Facts](../concepts/investigate.md#facts)).
+- With the grounding check on, each pattern's `count` and the answer's `lines_matched` carry fact ids in `facts`; with `source: server` they are sampled facts, which an answer shows as `at least` the count ([Facts](../concepts/investigate.md#facts)).
 
 #### `log_facets`
 
@@ -1401,7 +1401,7 @@ Counts are exact where the datasource can give them, and come from the newest sa
 The built-in agent has the same tool.
 
 - With the grounding check on, each value's `count` and the answer's `lines_sampled` carry fact ids in `facts`.
-  A count of a field that does not say `exact: true` is a sampled fact, which a finding shows as `at least` the count, and a count with `unit: bytes` shows `bytes` after it ([Facts](../concepts/investigate.md#facts)).
+  A count of a field that does not say `exact: true` is a sampled fact, which an answer shows as `at least` the count, and a count with `unit: bytes` shows `bytes` after it ([Facts](../concepts/investigate.md#facts)).
 
 #### `logs_for_trace`
 
@@ -1882,7 +1882,7 @@ Follow it with `get_run`.
 - `kind: investigate` is refused, because an investigation is a person's decision.
 - An Admin can pass `as_of`, an RFC 3339 time or epoch milliseconds in the past, to run as of that time.
   It works for an `ask` about a dashboard or an observation and not for `revise`.
-  Every relative time in the run, such as `now-1h`, resolves to it, and `get_run` and the finding give it back as `as_of`.
+  Every relative time in the run, such as `now-1h`, resolves to it, and `get_run` and the answer give it back as `as_of`.
   See [Investigate a past incident](investigate.md#investigate-a-past-incident).
 - With `kind: revise`, `applies_finding_id` in place of `prompt` makes the change an answer about that dashboard suggests.
   The answer is named by the id of its run; the id a finding had before v0.1.8 is accepted until v0.1.9.
@@ -1922,10 +1922,10 @@ When the run ended with an answer to a question, the object carries it as `findi
 The `finding` has an `observation_id` and `url`, which are null until the answer is saved as an observation.
 Only the person who asked and an Admin can read such an answer.
 When a request made on Home asked to change one existing dashboard, the `finding` carries `ask_on`, the `dashboard_id` and `title` of that dashboard.
-No `ask_on` means the finding names none or several.
+No `ask_on` means the answer names none or several.
 To make that change, use `update_panels` on that dashboard yourself, or ask the built-in agent with one of these:
 
-- `start_run` with `kind` `revise`, the finding's `ask_on.dashboard_id` as `dashboard_id` and the run's prompt.
+- `start_run` with `kind` `revise`, the answer's `ask_on.dashboard_id` as `dashboard_id` and the run's prompt.
 - `observe --revise --dashboard DASHBOARD_ID`, with the dashboard's id.
 - `POST /api/v1/observe` with `kind` `revise` and `dashboard_id`.
 
@@ -1975,7 +1975,7 @@ Continues a stopped dashboard run you started in a new run that takes over the p
 
 #### `conclude_run`
 
-Asks a running investigation you started to stop exploring and save its finding now, with the evidence it already read.
+Asks a running investigation you started to stop exploring and save its answer now, with the evidence it already read.
 
 - It takes the run's `id` and answers the run, which keeps running and ends as any run does, usually within seconds.
 - Nothing is canceled and nothing the run read is lost; a connected agent that ignores the request runs on until its own end.

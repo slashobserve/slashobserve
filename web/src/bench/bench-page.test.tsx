@@ -272,7 +272,7 @@ describe("an investigation's answer", () => {
         name: /^p95 latency: 1 series/,
       })
     ).toBeInTheDocument()
-    const finding = screen.getByLabelText("Finding")
+    const finding = screen.getByLabelText("Saved answer")
     expect(finding).toHaveTextContent(
       "CauseThe api v2 deploy A slower serializer"
     )
@@ -305,7 +305,7 @@ describe("an investigation's answer", () => {
       within(rail).getByRole("list", { name: "Hypothesis ledger" })
     ).toHaveTextContent("H1ConfirmedThe deploylatency moved")
     await app.user.click(
-      within(screen.getByLabelText("Finding")).getByRole("button", {
+      within(screen.getByLabelText("Saved answer")).getByRole("button", {
         name: "Evidence E2: Error rate",
       })
     )

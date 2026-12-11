@@ -90,7 +90,7 @@ JSON has no NaN or infinity, so a data frame field writes them as `null` in `val
 `entities.nan` lists NaN, `entities.inf` positive infinity and `entities.neg_inf` negative infinity, and `entities` is absent when a field has none.
 For example, a Prometheus `histogram_quantile` over empty buckets returns `"values":[0.25,null],"entities":{"nan":[1]}`.
 A client that ignores `entities` reads those values as gaps.
-Panel data, previews, builds, finding evidence, public links, explore queries and observation snapshots all use this encoding, and a snapshot keeps it when it is stored.
+Panel data, previews, builds, answer evidence, public links, explore queries and observation snapshots all use this encoding, and a snapshot keeps it when it is stored.
 Prometheus and Loki send NaN and infinity as sample values, and ClickHouse returns them from float columns; Elasticsearch, OpenSearch, Tempo and Jaeger never return them.
 An expression keeps infinity and writes NaN as a gap, because it reads a gap as NaN.
 

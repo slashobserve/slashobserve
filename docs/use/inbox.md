@@ -197,7 +197,7 @@ On a `run_failed` item, `target_title` is the dashboard or observation that the 
 - On a `run_failed` item for a health repair, it is "a panel repair", not the generated prompt.
 - It is null on every other item, once that message is deleted or withdrawn, and when you can no longer read the thread.
 
-The rest of an item carries no comment, message, or finding text, as in the log.
+The rest of an item carries no comment, message, or answer text, as in the log.
 
 ### Done and the unread filter
 
