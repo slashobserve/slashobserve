@@ -10,7 +10,7 @@ Use folders to keep a team's work together, and restrict a folder when only some
 Every dashboard lives in one folder.
 A folder also holds the [observations](../use/observations.md) in it, the answers of investigations included, and the logs, trace and metrics searches saved in it.
 The folder's access rule covers all three: whoever can view the folder can read its dashboards, observations, and saved searches, and the levels below decide who can change them.
-A finding is an answer written into an observation, so it follows the folder its observation is in.
+An answer is written into an observation, so it follows the folder its observation is in.
 
 A new install has one folder, General, and every dashboard that existed before folders is in it.
 General is open to everyone by role, and you can't rename, delete, or restrict it.
@@ -57,7 +57,7 @@ The following rules apply:
   A move needs Edit on both folders and saves no version.
 - Anyone with Edit can delete a dashboard from its row menu on the **Dashboards** page or from the dashboard's **More** menu, after a confirmation.
 - Anyone with Edit on a saved search can rename, move, or delete it from its row menu on the folder's page.
-- Anyone with Edit can move an observation, with the finding in it, from the observation's **More actions** menu.
+- Anyone with Edit can move an observation, with the answer in it, from the observation's **More actions** menu.
 - You can delete a folder only when it holds no dashboards, observations, or saved searches.
 
 A folder's page lists its dashboards, and below them its **Observations**, with their state and when they last changed, and its **Saved searches**, which appears only when the folder has some.
@@ -320,7 +320,7 @@ The following items move only to another Admins-only folder, and the folder that
 The server refuses both with `409 restricted_answer`, which names the content to move first.
 
 - A dashboard or observation that holds such an answer.
-  That covers a version that a run saved, the answer that a dashboard was made from, a proposal that a run opened, a pinned finding, a block, and a thread reply.
+  That covers a version that a run saved, the answer that a dashboard was made from, a proposal that a run opened, a pinned answer, a block, and a thread reply.
 - A dashboard or observation that a `restricted` run was about.
 - An answer about another dashboard or observation that is in an Admins-only folder now.
 

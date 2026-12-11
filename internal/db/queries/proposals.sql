@@ -69,13 +69,19 @@ ORDER BY p.created_at DESC, p.id DESC
 LIMIT @row_limit;
 
 -- name: CountPanelComments :many
-SELECT t.panel_id::text AS panel_id, count(m.id)::int AS comments
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.dashboard_id = @dashboard_id
-  AND t.proposal_id IS NULL
-  AND t.panel_id = ANY(@panel_ids::text[])
-GROUP BY t.panel_id;
+WITH roots AS (
+  SELECT r.id, (r.refs #>> '{anchor,panel_id}')::text AS panel_id FROM messages r
+  WHERE r.dashboard_id = @dashboard_id AND r.thread_id IS NULL AND r.kind IN ('message', 'run') AND r.state = 'sent'
+    AND r.refs #>> '{anchor,panel_id}' = ANY(@panel_ids::text[])
+), counted AS (
+  SELECT r.panel_id, r.id AS message_id FROM roots r
+  UNION ALL
+  SELECT r.panel_id, m.id FROM roots r
+  JOIN messages m ON m.thread_id = r.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+)
+SELECT c.panel_id::text AS panel_id, count(*)::int AS comments
+FROM counted c
+GROUP BY c.panel_id;
 
 -- name: ProposalEditorCandidates :many
 SELECT v.author_id

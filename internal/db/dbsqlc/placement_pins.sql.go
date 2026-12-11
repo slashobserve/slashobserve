@@ -91,17 +91,19 @@ LEFT JOIN dashboards d ON o.ref_kind = 'dashboard' AND d.id = o.ref_id AND d.fol
 LEFT JOIN observations ob ON o.ref_kind = 'observation' AND ob.id = o.ref_id AND ob.folder_id = ANY($1::uuid[])
 LEFT JOIN observation_blocks b ON b.id = (o.body ->> 'block_id')::uuid
 WHERE o.kind = 'placement' AND r.conversation_id = $2
+  AND ($3::uuid IS NULL OR r.thread_id = $3::uuid OR r.id = $3::uuid)
   AND (
     d.id IS NOT NULL
-    OR (ob.id IS NOT NULL AND b.id IS NOT NULL AND b.observation_id = ob.id AND (b.state = 'live' OR (b.created_by_kind = 'user' AND b.created_by_id = $3) OR ob.folder_id = ANY($4::uuid[])))
+    OR (ob.id IS NOT NULL AND b.id IS NOT NULL AND b.observation_id = ob.id AND (b.state = 'live' OR (b.created_by_kind = 'user' AND b.created_by_id = $4) OR ob.folder_id = ANY($5::uuid[])))
   )
 ORDER BY o.created_at, o.run_id, o.seq
-LIMIT $5
+LIMIT $6
 `
 
 type ListChatPinsParams struct {
 	Folders  []pgtype.UUID
 	ChatID   pgtype.UUID
+	ThreadID pgtype.UUID
 	UserID   pgtype.UUID
 	Editable []pgtype.UUID
 	RowLimit int32
@@ -125,6 +127,7 @@ func (q *Queries) ListChatPins(ctx context.Context, arg ListChatPinsParams) ([]L
 	rows, err := q.db.Query(ctx, listChatPins,
 		arg.Folders,
 		arg.ChatID,
+		arg.ThreadID,
 		arg.UserID,
 		arg.Editable,
 		arg.RowLimit,
@@ -193,16 +196,19 @@ SELECT EXISTS (
   SELECT 1 FROM run_rows r
   JOIN chat_rows c ON c.id = r.chat_id
   JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
+  JOIN runs t ON t.id = r.id
   WHERE r.id = $1 AND c.id = $2 AND c.archived_at IS NULL
-    AND c.owner_kind = 'user' AND c.owner_id = $3
-    AND r.requested_by_kind = 'user' AND r.requested_by_id = $3
-    AND EXISTS (SELECT 1 FROM jsonb_array_elements(f.evidence) e WHERE e->>'id' = $4::text)
+    AND ($3::uuid IS NULL OR t.thread_id = $3::uuid OR t.id = $3::uuid)
+    AND c.owner_kind = 'user' AND c.owner_id = $4
+    AND r.requested_by_kind = 'user' AND r.requested_by_id = $4
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(f.evidence) e WHERE e->>'id' = $5::text)
 )::bool
 `
 
 type PinnableEvidenceParams struct {
 	AgentRequestID pgtype.UUID
 	ChatID         pgtype.UUID
+	ThreadID       pgtype.UUID
 	UserID         pgtype.UUID
 	EvidenceID     string
 }
@@ -211,6 +217,7 @@ func (q *Queries) PinnableEvidence(ctx context.Context, arg PinnableEvidencePara
 	row := q.db.QueryRow(ctx, pinnableEvidence,
 		arg.AgentRequestID,
 		arg.ChatID,
+		arg.ThreadID,
 		arg.UserID,
 		arg.EvidenceID,
 	)

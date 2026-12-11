@@ -128,6 +128,16 @@ describe("a brief with a run input", () => {
     expect(got.user).toContain("Earlier in this chat (oldest first):")
   })
 
+  test("is the old path when the run input breaks the contract", async () => {
+    const input = await load("home-inline-ask.json")
+    const broken = {
+      ...input,
+      layers: { ...input.layers, cause: { ...input.layers.cause, kind: "" } },
+    }
+    const got = rendered(await briefWith(broken as RunInput))
+    expect(got.user).toContain("OLD PROMPT")
+  })
+
   test("is the old path when there is no run input", async () => {
     const got = rendered(await briefWith(null))
     expect(got.user).toContain("OLD THREAD")

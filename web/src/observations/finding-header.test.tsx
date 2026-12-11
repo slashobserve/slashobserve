@@ -171,7 +171,7 @@ describe("finding headers", () => {
         })}
       />
     )
-    const summary = screen.getByRole("region", { name: "Finding summary" })
+    const summary = screen.getByRole("region", { name: "Answer summary" })
     expect(summary).toHaveTextContent(
       "checkout · Config or flag - a flag doubled retries"
     )
@@ -204,7 +204,7 @@ describe("finding headers", () => {
         })}
       />
     )
-    const summary = screen.getByRole("region", { name: "Finding summary" })
+    const summary = screen.getByRole("region", { name: "Answer summary" })
     expect(summary).toHaveTextContent(
       "api · Deploy · high - api broke (retries = 3)"
     )
@@ -221,7 +221,7 @@ describe("finding headers", () => {
         finding={finding({ unverified: [{ kind: "onset", text: "noon" }] })}
       />
     )
-    expect(screen.queryByRole("region", { name: "Finding summary" })).toBeNull()
+    expect(screen.queryByRole("region", { name: "Answer summary" })).toBeNull()
     expect(
       screen.getByText(
         "The onset time was not found in what the agent read: noon"

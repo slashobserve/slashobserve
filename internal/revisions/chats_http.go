@@ -59,6 +59,10 @@ type queuedTurnJSON struct {
 	UpdatedAt string          `json:"updated_at"`
 }
 
+func newQueuedTurnJSON(q *QueuedTurn) *queuedTurnJSON {
+	return &queuedTurnJSON{Prompt: q.Prompt, Kind: q.Kind, State: q.State, Context: newContextJSON(q.Context), CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
+}
+
 type chatOwnerJSON struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
@@ -89,8 +93,8 @@ func newChatJSON(c Chat) chatJSON {
 		ReadOnly:       c.ReadOnly,
 		Scope:          chatScopeJSON(c.Scope),
 	}
-	if q := c.QueuedTurn; q != nil {
-		out.QueuedTurn = &queuedTurnJSON{Prompt: q.Prompt, Kind: q.Kind, State: q.State, Context: newContextJSON(q.Context), CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
+	if c.QueuedTurn != nil {
+		out.QueuedTurn = newQueuedTurnJSON(c.QueuedTurn)
 	}
 	if c.LastTurn != nil {
 		out.LastTurn = &chatTurnJSON{ID: c.LastTurn.ID.String(), State: c.LastTurn.State, Prompt: c.LastTurn.Prompt, Investigation: c.LastTurn.Investigation, SubjectObservationID: optionalUUID(c.LastTurn.Subject), Anchor: c.LastTurn.Anchor, BlockID: c.LastTurn.BlockID}
@@ -173,11 +177,28 @@ func (r *RunDesk) QueueTurn(ctx context.Context, caller auth.Principal, id pgtyp
 		return nil, err
 	}
 	shown.ContextDropped = dropped
+	if in.ThreadID != nil {
+		if shown.QueuedTurn, err = r.threadQueuedTurn(ctx, id, *in.ThreadID); err != nil {
+			return nil, err
+		}
+	}
 	return marshalChat(shown)
 }
 
-func (r *RunDesk) RemoveQueuedTurn(ctx context.Context, caller auth.Principal, id pgtype.UUID) error {
-	return r.service.RemoveQueuedTurn(ctx, caller, id)
+func (r *RunDesk) threadQueuedTurn(ctx context.Context, chat pgtype.UUID, thread string) (*queuedTurnJSON, error) {
+	id, err := db.ParseUUID(thread)
+	if err != nil {
+		return nil, fmt.Errorf("thread id: %w", err)
+	}
+	queued, err := r.service.queuedTurnIn(ctx, chat, id)
+	if err != nil || queued == nil {
+		return nil, err
+	}
+	return newQueuedTurnJSON(queued), nil
+}
+
+func (r *RunDesk) RemoveQueuedTurn(ctx context.Context, caller auth.Principal, id pgtype.UUID, threadID *string) error {
+	return r.service.RemoveQueuedTurn(ctx, caller, id, threadID)
 }
 
 func (r *RunDesk) ArchiveChat(ctx context.Context, caller auth.Principal, id pgtype.UUID) error {
@@ -305,7 +326,17 @@ func (h *ObserveHandler) removeQueuedChatTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.runs.RemoveQueuedTurn(c.Request.Context(), httpapi.Caller(c), id); err != nil {
+	var thread *string
+	if raw, present := c.GetQuery("thread_id"); present {
+		thread = &raw
+	}
+	err := h.runs.RemoveQueuedTurn(c.Request.Context(), httpapi.Caller(c), id, thread)
+	var invalid *StartError
+	if errors.As(err, &invalid) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
+		return
+	}
+	if err != nil {
 		h.service.fail(c, "remove queued chat turn", err, slog.String("chat_id", id.String()))
 		return
 	}
