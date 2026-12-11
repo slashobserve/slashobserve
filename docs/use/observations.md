@@ -668,7 +668,7 @@ The same rule holds when the agent writes its answer over MCP, when you save an 
 A run block that finished normally shows the outcome and **View the run** on one line, and **Run details** unfolds the steps and the blocks it cites.
 A run that failed or was stopped stays unfolded, so its error and the retry control show without unfolding it.
 A run block that cites no blocks shows the run's answer as its card, read through the run.
-When you can read the observation but not the run, as with a private chat answer someone saved onto the page, the block shows only that answer card.
+When you can read the observation but not the run, the block shows only that answer card.
 A text block written by a run that is longer than 600 characters shows its heading and first paragraph, and **The rest of the answer** shows or hides the remainder.
 Folding is only how the page is drawn, so the stored block, a published revision and a snapshot always hold the whole text.
 
