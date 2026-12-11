@@ -666,6 +666,9 @@ func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
 	run := w.ask(w.owner, "Why is checkout slow?")
 	w.onCall = func() { time.Sleep(600 * time.Millisecond) }
 	w.pass()
+	if w.agentState() != string(studio.StateUnreachable) {
+		t.Errorf("an agent that did not answer in time is %s, want unreachable", w.agentState())
+	}
 	got := w.state(run.ID)
 	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageNoAnswer {
 		t.Errorf("a handoff cut off by its deadline left the run %s %q: %q", got.State, got.FailureCode.String, got.Error.String)
@@ -702,6 +705,26 @@ func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
 	}
 	if got := len(w.fake.Received()); got != 1 {
 		t.Errorf("the agent received %d messages, want no second handoff", got)
+	}
+}
+
+func TestAFollowerLeavesARunWhoseClaimItDoesNotOwn(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found || taken.Claimed.Row.ID != run.ID {
+		t.Fatalf("take = %v, %v", found, err)
+	}
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || got.ClaimEpoch != 1 || len(w.fake.Received()) != 0 {
+		t.Errorf("a run another pass is handing over is %s at epoch %d with %d messages", got.State, got.ClaimEpoch, len(w.fake.Received()))
+	}
+	w.d.Exec(t, `UPDATE runs SET session = jsonb_set(session, '{a2a}', jsonb_build_object('claim_epoch', 0, 'task_id', 'earlier-task')) WHERE id = $1`, run.ID)
+	w.later()
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || got.ClaimEpoch != 1 || len(w.fake.Received()) != 0 {
+		t.Errorf("a run with the task of an earlier claim is %s at epoch %d with %d messages", got.State, got.ClaimEpoch, len(w.fake.Received()))
 	}
 }
 
@@ -773,7 +796,12 @@ func TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten(t *tes
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
 	w.pass()
 	w.d.Exec(t, `UPDATE agents SET card = '{}', updated_at = clock_timestamp() WHERE id = $1`, w.agent)
-	for range 3 {
+	w.later()
+	w.pass()
+	if w.agentState() != string(studio.StateUnreachable) {
+		t.Errorf("an agent that cannot be dialed is %s, want unreachable", w.agentState())
+	}
+	for range 2 {
 		w.later()
 		w.pass()
 	}
@@ -788,6 +816,31 @@ func TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten(t *tes
 	w.pass()
 	if len(k.failing)+len(k.polled)+len(k.dialed)+len(k.probed) != 0 {
 		t.Errorf("a deleted agent is still known: %+v", k)
+	}
+}
+
+func TestOnlyATimeoutOfTheCallItselfCountsAsTheAgentNotAnswering(t *testing.T) {
+	t.Parallel()
+	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stop()
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want bool
+	}{
+		{"a call that timed out under a live pass", t.Context(), context.DeadlineExceeded, true},
+		{"a wrapped timeout", t.Context(), fmt.Errorf("get: %w", context.DeadlineExceeded), true},
+		{"a pass past its deadline", expired, context.DeadlineExceeded, false},
+		{"a canceled pass", canceled, context.DeadlineExceeded, false},
+		{"a canceled call", t.Context(), context.Canceled, false},
+		{"no error", t.Context(), nil, false},
+	} {
+		if got := timedOut(c.ctx, c.err); got != c.want {
+			t.Errorf("%s: timedOut = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

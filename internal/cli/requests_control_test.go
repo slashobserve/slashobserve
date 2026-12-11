@@ -21,7 +21,7 @@ func TestRequestControls(t *testing.T) {
 			args:  []string{"status", id1},
 			calls: []call{{req: getRun, reply: full}},
 			out: tab("ID\t"+id1, "Status\trunning", "State\tRunning", "Intent\tapply", "Investigation\tyes", "Trigger\tperson", "Cost\tunder $0.01", "Dashboard\t"+id2, "Version\t2", "Proposal\t"+id3, "URL\tu", "Error\te", "Title\tT", "Prompt\tP",
-				"Model\tm1", "Effort\thigh", "About observation\t"+id4, "Finding\tF", "Finding URL\t{server}/o/x", "Points at\t"+anchorDescription(), "On block\t"+id4, "Shared in thread\t"+id2) +
+				"Model\tm1", "Effort\thigh", "About observation\t"+id4, "Answer\tF", "Answer URL\t{server}/o/x", "Points at\t"+anchorDescription(), "On block\t"+id4, "Shared in thread\t"+id2) +
 				"Queued, position 3\nContinued by " + id3 + "\nRetried by " + id4 + "\nRun it again: observe retry " + id1 + "\n\n  query  m\n\nLive text\n  line one\n  line two\n",
 		},
 		{

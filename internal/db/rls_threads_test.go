@@ -172,14 +172,18 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d mentions of workspace B", n)
 	}
 
-	refused("a read of workspace A on workspace B's thread", q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}))
-	if err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil {
-		t.Fatal(err)
+	conversationB := rawScalar[string](t, raw, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id::text`, w.bID, w.user)
+	raw.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id) VALUES ($1, $2, $3)`, w.bID, threadB.ID, conversationB)
+	if n, err := q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 0 {
+		t.Errorf("workspace A read workspace B's thread: %d rows, %v", n, err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM thread_reads WHERE thread_id = $1`, threadB.ID); got != w.bID {
+	if n, err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 1 {
+		t.Fatalf("workspace B read its own thread: %d rows, %v", n, err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM person_state WHERE kind = 'read' AND target_id = $1`, conversationB); got != w.bID {
 		t.Errorf("a read made in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM thread_reads`); n != 0 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM person_state WHERE kind = 'read'`); n != 0 {
 		t.Errorf("workspace A sees %d reads of workspace B", n)
 	}
 
@@ -383,9 +387,7 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	if err := q.InsertMention(w.b, dbsqlc.InsertMentionParams{MessageID: messageB.ID, UserID: w.user, Name: "Ada"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil {
-		t.Fatal(err)
-	}
+	raw.Exec(t, `INSERT INTO thread_reads (workspace_id, user_id, thread_id, read_at) VALUES ($1, $2, $3, now())`, w.bID, w.user, threadB.ID)
 	runB, err := runOnDashboardIn(w.b, q, boardB.ID, w.user)
 	if err != nil {
 		t.Fatal(err)

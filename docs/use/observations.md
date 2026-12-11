@@ -328,7 +328,7 @@ A message written on a block that has since been deleted shows nothing extra.
 The reply then shows the quoted message above its text and reads "replied to" and the quoted author.
 
 Each message also has **Add to page** for an editor, or **Suggest for page** for a commenter, which puts the message's text on the page as a text block.
-On an agent's answer the action sits in the answer card, next to **Open chat**, and puts the finding there, its title and text as a text block followed by its evidence panels; a reply of the built-in agent that carries no answer has no such action.
+On an agent's answer the action sits in the answer card, next to **Open chat**, and puts the answer there, its title and text as a text block followed by its evidence panels; a reply of the built-in agent that carries no answer has no such action.
 Only your choice adds anything to the page; no agent adds to it this way.
 The message stays in the discussion as well.
 
@@ -628,7 +628,7 @@ A person who finds a link to a superseded revision can revoke it, or withdraw th
 
 An [investigation](investigate.md) that names an observation writes into it, and its run shows there as a `run` block while the agent works.
 `POST /api/v1/observe` takes that observation as `observation_id` with `kind` `investigate`, and `observe investigate` takes it as `--observation`.
-Without one, an investigation from a chat is private: it opens no observation, and its finding stays on the run until its requester saves it with **Create observation** or `POST /api/v1/observe/{id}/observation`.
+Without one, an investigation from a chat is private: it opens no observation, and its answer stays on the run until its requester saves it with **Create observation** or `POST /api/v1/observe/{id}/observation`.
 The observation must be one you can see, or the answer is 404 `not_found`.
 It must also be one you can comment on, or the answer is 403 `forbidden_role`.
 An investigation that names an observation with 100 blocks already gets no run block and no `observation_id`, because the page has no room.
@@ -643,34 +643,32 @@ When a retry of an investigation cannot write into the original's observation, s
   Otherwise it goes in your My Dashboards when you can create there, and otherwise in General when you can create there.
 - When no such folder exists, the investigation still runs, writes no observation, and its `observation_id` is null.
 
-### What a saved finding writes
+### What a saved answer writes
 
-When the agent saves its finding, the server writes the finding and its conclusion in one transaction, and a failure leaves neither.
-The conclusion becomes a text block that starts with `## <title>` and goes on with the finding's Markdown, cut to the 8,000 characters the server accepts in a text block.
-One panel block follows for each panel of its evidence, showing the finding's own window.
-
-The run block then cites these blocks, and a run adds them once, so saving the finding again adds nothing.
-The page names each cited block by the finding's heading or the panel's title.
-The server leaves out an evidence panel that is not valid or does not fit in the page's limits, and still writes the text block.
-A finding saved by a run that has an observation takes its own id.
+When the agent saves its answer, the server writes the answer and places it in the observation in one transaction, and a failure leaves neither.
+The observation shows the answer in the run's `run` block: its title and text, then one panel for each panel of its evidence in the answer's own window.
+The server copies nothing into text or panel blocks, so editing the page never changes the answer, and saving the answer again adds nothing.
+Saving adds the run block when the page has none for the run, and an answer saved with no run shows in the run block of the run the server makes for it.
+An answer saved before v0.1.8 keeps the text block and panel blocks it was copied into, and its run block still cites them and names each by the answer's heading or the panel's title.
+An answer saved by a run that has an observation takes its own id.
 One saved with no run observation takes the id of the observation it creates.
 Its `observation_id` names the observation either way.
 
-A block is `live` when you can edit the observation's folder at the moment it is written, and `requested` when you can only comment.
-When the run's observation is gone, hidden from you, or in a folder you cannot comment in, saving the finding fails and writes nothing, instead of opening a second observation.
+The run block is `live` when you can edit the observation's folder at the moment it is written, and `requested` when you can only comment.
+It holds the answer only while it is `live` and cites no blocks.
+When the run's observation is gone, hidden from you, or in a folder you cannot comment in, saving the answer fails and writes nothing, instead of opening a second observation.
 A server error while the observation is opened queues nothing and answers the request with that error.
 
 ### Where the answer goes
 
 Where the answer goes depends on what the question was asked on.
 
-- A question asked on one block puts the run block, the text block and the evidence panels directly under that block, in that order.
-  The blocks below move down by that many places.
-- A question on the whole page puts them at the end of the page.
+- A question asked on one block puts the run block directly under that block, and the blocks below move down one place.
+- A question on the whole page puts it at the end of the page.
   So does one asked on a block that has been deleted since.
 
-The new blocks are full width, and the order, widths and heights you arranged for the other blocks stay as they are.
-The same rule holds when the agent writes its answer over MCP, when you save an answer from a chat onto the page, and when a commenter asks, whose blocks arrive as `requested` blocks in the same place.
+The run block is full width, and the order, widths and heights you arranged for the other blocks stay as they are.
+The same rule holds when the agent writes its answer over MCP, when you save an answer from a chat onto the page, and when a commenter asks, whose run block arrives as a `requested` block in the same place.
 
 ### How a run block looks
 
@@ -783,7 +781,7 @@ These codes also appear:
 
 A height for a text block is refused with `invalid_block`.
 A panel must be a valid data panel.
-One that an agent, an MCP client or a service-account key (the [CLI](cli.md) and scripts) adds must also run and return data in its range, the check that the evidence of a [finding](investigate.md) gets.
+One that an agent, an MCP client or a service-account key (the [CLI](cli.md) and scripts) adds must also run and return data in its range, the check that the evidence of a [answer](investigate.md) gets.
 An agent or MCP client never writes HTML into a text block, as everywhere else.
 
 ### Who can do what
@@ -811,7 +809,7 @@ A block someone requested also shows in the inbox of the person who created the 
 
 These pages cover related tasks:
 
-- [Investigate](investigate.md) asks the agent a question and files the finding here.
+- [Investigate](investigate.md) asks the agent a question and files the answer here.
 - [Public links](public-links.md) shares a dashboard the way an RCA is shared.
 - [Inbox](inbox.md) lists the blocks waiting for you to keep or discard.
 - [Ask and comment on a dashboard](ask-and-comment.md) has the same modes as the blocks.

@@ -191,19 +191,6 @@ WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN 
   WHERE m.id IN (SELECT thread_message_ids(@thread_id::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
 );
 
--- name: DeleteMapOfDeletedThreads :exec
-DELETE FROM thread_id_map mp
-WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id);
-
--- name: DeleteMessagesOfDeletedThreads :exec
-WITH gone AS (
-  DELETE FROM thread_id_map mp
-  WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
-)
-DELETE FROM messages m
-WHERE m.conversation_id = @conversation_id::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
-  AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id);
-
 -- name: SetThreadConversationResponder :exec
 UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid
 FROM thread_id_map mp

@@ -23,11 +23,11 @@ func (q *Queries) AgentGrantIsLive(ctx context.Context, id pgtype.UUID) (bool, e
 }
 
 const countObservationMessages = `-- name: CountObservationMessages :many
-SELECT t.observation_id, count(m.id)::int AS messages
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.observation_id = ANY($1::uuid[])
-GROUP BY t.observation_id
+SELECT c.observation_id, count(m.id)::int AS messages
+FROM conversations c
+JOIN messages m ON m.conversation_id = c.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE c.observation_id = ANY($1::uuid[]) AND c.visibility = 'shared'
+GROUP BY c.observation_id
 `
 
 type CountObservationMessagesRow struct {
@@ -587,9 +587,9 @@ func (q *Queries) LockProposalKeyShare(ctx context.Context, id pgtype.UUID) (pgt
 const lockSharedRunsInThread = `-- name: LockSharedRunsInThread :many
 SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
 JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
+JOIN messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
-WHERE m.thread_id = $1
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1::uuid
   AND r.requested_by_kind = $2 AND r.requested_by_id = $3
 ORDER BY r.id
 FOR UPDATE OF r
@@ -668,22 +668,6 @@ func (q *Queries) LockThreadRoot(ctx context.Context, id pgtype.UUID) (Thread, e
 		&i.WorkspaceID,
 	)
 	return i, err
-}
-
-const markThreadRead = `-- name: MarkThreadRead :exec
-INSERT INTO thread_reads (user_id, thread_id, read_at)
-SELECT u.id, $1::uuid, clock_timestamp() FROM users u WHERE u.id = $2::uuid
-ON CONFLICT (user_id, thread_id) DO UPDATE SET read_at = EXCLUDED.read_at
-`
-
-type MarkThreadReadParams struct {
-	ThreadID pgtype.UUID
-	UserID   pgtype.UUID
-}
-
-func (q *Queries) MarkThreadRead(ctx context.Context, arg MarkThreadReadParams) error {
-	_, err := q.db.Exec(ctx, markThreadRead, arg.ThreadID, arg.UserID)
-	return err
 }
 
 const mentionCandidates = `-- name: MentionCandidates :many
@@ -971,47 +955,6 @@ func (q *Queries) ShareRunInThread(ctx context.Context, arg ShareRunInThreadPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const unreadThreads = `-- name: UnreadThreads :many
-SELECT t.id
-FROM threads t
-WHERE t.id = ANY($1::uuid[])
-  AND EXISTS (
-    SELECT 1 FROM thread_messages m
-    WHERE m.thread_id = t.id
-      AND NOT (m.run_id IS NULL AND m.author_kind = $2::text AND m.author_id = $3::uuid)
-      AND m.created_at > greatest(
-        coalesce((SELECT r.read_at FROM thread_reads r WHERE r.user_id = $3::uuid AND r.thread_id = t.id), '-infinity'::timestamptz),
-        (SELECT u.threads_seen_since FROM users u WHERE u.id = $3::uuid)
-      )
-  )
-`
-
-type UnreadThreadsParams struct {
-	ThreadIds  []pgtype.UUID
-	ReaderKind string
-	ReaderID   pgtype.UUID
-}
-
-func (q *Queries) UnreadThreads(ctx context.Context, arg UnreadThreadsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, unreadThreads, arg.ThreadIds, arg.ReaderKind, arg.ReaderID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const userMentionNames = `-- name: UserMentionNames :many

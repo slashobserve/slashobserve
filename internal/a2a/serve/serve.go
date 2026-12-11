@@ -28,6 +28,7 @@ const (
 	KindInvalid RefusalKind = iota + 1
 	KindForbidden
 	KindUnsupportedContent
+	KindUnavailable
 )
 
 type Refusal struct {
@@ -42,6 +43,8 @@ func Invalid(public string) error { return &Refusal{Kind: KindInvalid, Public: p
 func Forbidden(public string) error { return &Refusal{Kind: KindForbidden, Public: public} }
 
 func Unsupported(public string) error { return &Refusal{Kind: KindUnsupportedContent, Public: public} }
+
+func Unavailable(public string) error { return &Refusal{Kind: KindUnavailable, Public: public} }
 
 type Message struct {
 	ContextID string

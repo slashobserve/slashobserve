@@ -140,6 +140,17 @@ func TestThePushRouteIsMountedOnlyWhenTheModuleIsOn(t *testing.T) {
 	}
 }
 
+func TestTheA2APushJobIsRegisteredOnlyWhenTheModuleIsOn(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{true, false} {
+		jobs := scheduler.New(slog.New(slog.DiscardHandler), nil, noMetrics{}, "test")
+		agentModule{on: on}.registerA2APushJob(jobs, workspace.NewServed(), func(context.Context) error { return nil })
+		if got := jobs.Registered(a2aPushJob); got != on {
+			t.Errorf("module on = %v, job registered = %v", on, got)
+		}
+	}
+}
+
 func TestTheModuleIsOnWhenTheConfigSaysSo(t *testing.T) {
 	t.Parallel()
 	if !newAgentModule(config.Config{BuiltinAgent: true}).on || newAgentModule(config.Config{}).on {

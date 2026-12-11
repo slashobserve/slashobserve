@@ -74,9 +74,11 @@ For details, see [MCP](../use/mcp.md#the-run-session-keeps-the-lifecycle).
 
 ## Let an account hand tasks over A2A
 
-An account's keys hand tasks to the built-in agent over A2A only when an Admin turns on **Takes A2A tasks** in the **Create key** panel, or sets `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
+The server serves A2A tasks at its A2A endpoint.
+An account's keys can hand tasks to the built-in agent over A2A only when an Admin turns on **Takes A2A tasks** in the **Create key** panel, or sets `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
 The switch is off for every account until an Admin turns it on, and it applies to every key of the account, like the role.
 A person who signs an A2A client in through OAuth needs no switch.
+[A2A](../use/a2a.md) describes what such a caller can send.
 
 ## Declare service accounts in a file
 
@@ -113,7 +115,7 @@ Each entry takes the fields in the following table.
 | `role` | Required. `viewer`, `editor`, or `admin`. |
 | `description` | Optional, up to 256 characters. |
 | `takesRuns` | Optional, `false` by default. `true` lets the account claim its assigned runs over MCP with `claim_run`. |
-| `takesA2ATasks` | Optional, `false` by default. `true` lets the account's keys hand tasks to the built-in agent over A2A. |
+| `takesA2ATasks` | Optional, `false` by default. `true` sets the switch that lets the account's keys hand tasks to the built-in agent over A2A. |
 | `keyFile` | Required. Names a file that holds one key. Each account needs its own key. |
 
 The `keyFile` has these rules:
@@ -165,7 +167,7 @@ To run such a server, follow these steps:
    - `MODEL`: the model that the built-in agent uses.
 
 4. Wait for `GET /readyz` to answer 200.
-5. Start runs with the key, for example `POST /api/v1/observe` with `kind` `investigate`, and read the finding from the run.
+5. Start runs with the key, for example `POST /api/v1/observe` with `kind` `investigate`, and read the answer from the run.
    For details, see [Investigate](../use/investigate.md).
 
 The server starts without contacting any identity provider and logs that browser sign-in is off.

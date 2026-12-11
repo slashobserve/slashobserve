@@ -175,7 +175,7 @@ To see the agent use the source, with [the agent turned on](#turn-on-the-agent):
 2. Wait a minute for error spans to appear on `payment`.
 3. Ask the agent why payments fail, from a new investigation in the web app or with the `astronomy` key.
    The run shows its calls to `shop-code`.
-   The agent lists a service's directory, searches for the flag's name, and reads the file that uses it, and its finding names that file.
+   The agent lists a service's directory, searches for the flag's name, and reads the file that uses it, and its answer names that file.
 4. Switch the fault off with `make demo-fault FLAG=paymentFailure VARIANT=off`.
 
 The same source works for every other flag in [Faults](#faults).

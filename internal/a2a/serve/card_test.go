@@ -65,7 +65,7 @@ func TestTheMultiWorkspaceCardListsBothInterfacesUnderTheWorkspace(t *testing.T)
 
 func TestTheCardAdvertisesStreamingPushAndTheThreeSkills(t *testing.T) {
 	t.Parallel()
-	card := fetchCard(t, serve.CardConfig{PublicURL: "https://so.example.com"})
+	card := fetchCard(t, serve.CardConfig{PublicURL: "https://so.example.com", Push: true})
 	if !card.Capabilities.Streaming || !card.Capabilities.PushNotifications || card.Capabilities.ExtendedAgentCard {
 		t.Fatalf("capabilities %+v", card.Capabilities)
 	}
@@ -104,7 +104,7 @@ func TestTheCardDeclaresBearerAndTheMcpOAuthIssuerEvenInMultiWorkspaceMode(t *te
 func TestTheClientReadsTheCardAsOneOfItsSupportedBindings(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
-	serve.CardHandler(serve.CardConfig{PublicURL: "https://so.example.com"}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, a2a.CardPath, nil))
+	serve.CardHandler(serve.CardConfig{PublicURL: "https://so.example.com", Push: true}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, a2a.CardPath, nil))
 	card, err := a2a.ParseCard(rec.Body.Bytes(), false)
 	if err != nil {
 		t.Fatal(err)

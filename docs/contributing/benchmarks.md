@@ -63,7 +63,7 @@ All 64 o11y-bench tasks run, including the Grafana API and dashboard tasks.
 Every adapter starts the server with these settings, so a run on an older image behaves the same as far as that image has the settings:
 
 - `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce` unless you give `finding_grounding`.
-  Only with grounding on does the server score a finding's causes and mark the unconfirmed ones, and an older image's default is `off`.
+  Only with grounding on does the server score an answer's causes and mark the unconfirmed ones, and an older image's default is `off`.
 - The investigation loop is `true` unless you give `investigation_loop`.
 - The loop's ceiling is 40 unless you give `investigation_calls_max`.
 - The preflight sweep (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`) is `on` unless you give `investigation_brief`.
@@ -80,7 +80,7 @@ For a real model, a subset of tasks, the options, the spend cap, and how the Gra
 ## Run ORCA-bench tasks
 
 ORCA-bench runs on Harbor 0.20.0 and a snapshot image of about 50 GB, so it has its own environment in `benchmarks/orca/`, and `make test-benchmarks` tests both.
-The adapter runs Observer beside the task's main container, writes `/app/report.md` from the run's finding, and runs a fixed subset of ten tasks.
+The adapter runs Observer beside the task's main container, writes `/app/report.md` from the run's answer, and runs a fixed subset of ten tasks.
 The adapter's scores use a different judge than the leaderboard, so you can't compare them with published scores.
 
 By default, each trial gives the agent the task's source code through the repository's read-only code server (`tools/codeserver`), provisioned as an MCP source.
@@ -101,13 +101,13 @@ This setting needs a 0.1.6 server image or later.
 An older image refuses the field and doesn't start.
 For an older image, pass `--ak span_index=false`, and the server reads the spans as plain documents without the trace tools.
 
-The adapter builds the report from the finding's ranked causes, which a server image sends from 0.1.6 on:
+The adapter builds the report from the answer's ranked causes, which a server image sends from 0.1.6 on:
 
 - Each stated cause that follows no other is a root cause with its component, mechanism, trigger key and value, the queries and trace ids behind it, and its onset in UTC.
 - A knock-on is written as a consequence of its root cause.
 - A cause that the server didn't confirm goes under the report's unexplored branches, never as a root cause.
 
-For an older image, the adapter fills the report from the finding's single root cause or from its text.
+For an older image, the adapter fills the report from the answer's single root cause or from its text.
 The steps, the disk that the snapshot needs, and how to point the judge at a Claude model are in the ORCA-bench section of [`benchmarks/README.md`](https://github.com/slashobserve/slashobserve/blob/main/benchmarks/README.md).
 
 ## Run SREGym problems
@@ -120,7 +120,7 @@ SREGym's kubectl MCP server speaks SSE and marks no tool read-only.
 Only from 0.1.6 on does the server speak SSE and approve such a tool when the provisioning file names it.
 An older image can't approve the kubectl tool, so the run stops before the investigation, or works from telemetry alone if you pass `--without-kubectl`.
 
-The adapter builds the diagnosis from the finding's ranked causes:
+The adapter builds the diagnosis from the answer's ranked causes:
 
 - Each stated cause that follows no other is an origin with its component, mechanism, and changed key and value.
 - The origin's knock-ons and affected components are its scope.

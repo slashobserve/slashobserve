@@ -58,6 +58,8 @@ type Conclusion struct {
 
 type Observations interface {
 	WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c Conclusion) (id pgtype.UUID, created bool, err error)
+	HoldAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, runID, observationID pgtype.UUID) error
+	ReleaseAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, runID, observationID pgtype.UUID) error
 	Placement(ctx context.Context, by auth.Principal, observationID pgtype.UUID) (folders.Folder, folders.Abilities, error)
 	CommentTargets(ctx context.Context, by auth.Principal, q TargetQuery) ([]ObservationTarget, string, error)
 }

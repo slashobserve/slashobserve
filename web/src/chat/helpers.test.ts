@@ -705,7 +705,7 @@ describe("turn timing and findings", () => {
     [
       { kind: "investigate" as const, result_kind: "none" as const },
       true,
-      "The run finished without a finding.",
+      "The run finished without an answer.",
     ],
     [
       { kind: "build" as const, result_kind: "answer" as const },

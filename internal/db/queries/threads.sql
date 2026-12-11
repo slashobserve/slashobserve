@@ -76,9 +76,9 @@ WHERE id = @id AND NOT input ? 'thread_message_id';
 -- name: LockSharedRunsInThread :many
 SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
 JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
+JOIN messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
-WHERE m.thread_id = @thread_id
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id::uuid
   AND r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id
 ORDER BY r.id
 FOR UPDATE OF r;
@@ -149,11 +149,11 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
 
 -- name: CountObservationMessages :many
-SELECT t.observation_id, count(m.id)::int AS messages
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.observation_id = ANY(@observation_ids::uuid[])
-GROUP BY t.observation_id;
+SELECT c.observation_id, count(m.id)::int AS messages
+FROM conversations c
+JOIN messages m ON m.conversation_id = c.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE c.observation_id = ANY(@observation_ids::uuid[]) AND c.visibility = 'shared'
+GROUP BY c.observation_id;
 
 -- name: DeleteMessage :exec
 DELETE FROM thread_messages WHERE id = @id;
@@ -169,25 +169,6 @@ FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
 WHERE r.input ? 'thread_message_id' AND r.input ->> 'thread_message_id' = ANY(ARRAY(SELECT unnest(@message_ids::uuid[])::text))
 ORDER BY r.input ->> 'thread_message_id', r.created_at DESC, r.id DESC;
-
--- name: MarkThreadRead :exec
-INSERT INTO thread_reads (user_id, thread_id, read_at)
-SELECT u.id, @thread_id::uuid, clock_timestamp() FROM users u WHERE u.id = @user_id::uuid
-ON CONFLICT (user_id, thread_id) DO UPDATE SET read_at = EXCLUDED.read_at;
-
--- name: UnreadThreads :many
-SELECT t.id
-FROM threads t
-WHERE t.id = ANY(@thread_ids::uuid[])
-  AND EXISTS (
-    SELECT 1 FROM thread_messages m
-    WHERE m.thread_id = t.id
-      AND NOT (m.run_id IS NULL AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
-      AND m.created_at > greatest(
-        coalesce((SELECT r.read_at FROM thread_reads r WHERE r.user_id = @reader_id::uuid AND r.thread_id = t.id), '-infinity'::timestamptz),
-        (SELECT u.threads_seen_since FROM users u WHERE u.id = @reader_id::uuid)
-      )
-  );
 
 -- name: AgentGrantIsLive :one
 SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oauth_grants))::boolean AS live;

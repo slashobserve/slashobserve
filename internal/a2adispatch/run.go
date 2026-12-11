@@ -108,6 +108,10 @@ func (d *Dispatcher) send(ctx context.Context, agent a2a.Agent, msg a2a.Message)
 
 func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, task a2a.Task, err error) (taking, following bool) {
 	switch {
+	case timedOut(ctx, err):
+		d.reachable(ctx, row, false)
+		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
+		return false
 	case cut(err):
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
 		return false, false
@@ -152,12 +156,6 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 	}
 	switch {
 	case rec.Epoch != run.ClaimEpoch:
-		d.cancelTask(ctx, run, agent, rec.TaskID)
-		if rec.unanswered() {
-			d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-			return
-		}
-		d.release(ctx, row, run)
 		return
 	case rec.unanswered():
 		if d.now().Sub(rec.SentAt) > d.sendFor+cleanupFor {
@@ -174,6 +172,9 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 	}
 	task, err := agent.Get(ctx, rec.TaskID)
 	switch {
+	case timedOut(ctx, err):
+		d.reachable(ctx, row, false)
+		return
 	case cut(err):
 		return
 	case transportFailed(err):

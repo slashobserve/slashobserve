@@ -11,7 +11,7 @@ const (
 
 	messageNoDashboard  = "the model finished without saving a dashboard"
 	messageNoProposal   = "the model finished without proposing a panel"
-	messageNoFindingRun = "the model finished without saving a finding"
+	messageNoFindingRun = "the model finished without saving an answer"
 
 	OutputLimitSuffix = " after reaching max tokens"
 )
@@ -33,7 +33,7 @@ var failureMessages = map[FailureCode]string{
 	FailureDailySpendUnread: "the server could not check today's agent limits, so the run did not start; try again",
 	FailureDailyRunLimit:    "the workspace reached its limit of agent runs for the day, so the run did not start; ask again after midnight UTC",
 	FailureRestrictedAnswer: "the run read data only Admins can read, so what it saved cannot go where people who are not Admins read",
-	FailureCallCeiling:      "the investigation used every model call of its budget without saving a finding",
+	FailureCallCeiling:      "the investigation used every model call of its budget without saving an answer",
 	FailureA2AAuthRequired:  "the A2A agent asked for credentials this server cannot give it",
 }
 
@@ -57,7 +57,7 @@ func FailureMessage(code FailureCode, source Source) string {
 		return noResultMessage(source) + OutputLimitSuffix
 	case FailureValidationExhausted:
 		if source == SourceInvestigate {
-			return fmt.Sprintf("the finding was rejected in %d saves in a row", maxRejectionsInRow)
+			return fmt.Sprintf("the answer was rejected in %d saves in a row", maxRejectionsInRow)
 		}
 		if source == SourceSuggest {
 			return fmt.Sprintf("the proposed panel still failed validation after %d rejected saves in a row", maxRejectionsInRow)
@@ -83,7 +83,7 @@ func ValidationExhaustedMessage(source Source, r Rejection) string {
 }
 
 func findingRejectedMessage(r Rejection) string {
-	message := fmt.Sprintf("the finding was rejected in %d saves in a row", maxRejectionsInRow)
+	message := fmt.Sprintf("the answer was rejected in %d saves in a row", maxRejectionsInRow)
 	if total := len(r.Panels) + r.Other; total > 0 {
 		shown := r.Panels[:min(len(r.Panels), maxFailingPanelsShown)]
 		message += "; its evidence that failed: " + strings.Join(shown, ", ")
