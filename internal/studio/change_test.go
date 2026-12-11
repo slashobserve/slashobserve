@@ -1,0 +1,125 @@
+package studio
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/httpapi"
+)
+
+func TestApplyingAChangeSetsFieldsAndTriggersInOneVersion(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", withTriggers(basic("Checkout"), schedule(300)))
+	old := e.triggersOf(agent)
+	instructions := "Watch payments instead."
+	got, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{
+		BaseVersion:    1,
+		Patch:          Patch{Instructions: &instructions},
+		AddTriggers:    []TriggerInput{schedule(600)},
+		RemoveTriggers: []pgtype.UUID{mustUUID(t, old[0].ID)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 2 || got.Instructions != instructions {
+		t.Errorf("applied %+v, want version 2 with the new instructions", got)
+	}
+	now := e.triggersOf(agent)
+	if len(now) != 1 || now[0].ID == old[0].ID || now[0].Schedule == nil || now[0].Schedule.IntervalSeconds != 600 {
+		t.Errorf("triggers %+v, want only the new schedule", now)
+	}
+	listing := e.versions("Ed", agent, httpapi.PageRequest{Limit: 10})
+	if listing.Total != 1 {
+		t.Fatalf("versions %+v, want one", listing)
+	}
+	v := listing.Versions[0]
+	if v.Version == nil || *v.Version != 2 || len(v.Changed) != 2 || v.Changed[0] != "instructions" || v.Changed[1] != "triggers" {
+		t.Errorf("version %+v", v)
+	}
+	if len(v.Before.Triggers) != 1 || len(v.After.Triggers) != 1 || v.After.Instructions != instructions {
+		t.Errorf("version before %+v after %+v", v.Before, v.After)
+	}
+}
+
+func TestApplyingOnlyTriggersRaisesTheVersionOnce(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	got, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, AddTriggers: []TriggerInput{schedule(60), schedule(120)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 2 || len(e.triggersOf(agent)) != 2 {
+		t.Errorf("applied %+v", got)
+	}
+}
+
+func TestAStaleChangeIsRefusedAndChangesNothing(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	name := "Checkout 2"
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], e.id(agent), Patch{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	instructions := "Watch payments instead."
+	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Instructions: &instructions}, AddTriggers: []TriggerInput{schedule(60)}})
+	wantInvalid(t, err, CodeVersionMoved)
+	if got := e.version(agent); got != 2 {
+		t.Errorf("version %d, want 2", got)
+	}
+	if len(e.triggersOf(agent)) != 0 {
+		t.Error("a stale change added a trigger")
+	}
+}
+
+func TestAChangeThatFailsPartWayLeavesTheAgentAsItWas(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	instructions := "Watch payments instead."
+	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{
+		BaseVersion: 1, Patch: Patch{Instructions: &instructions}, AddTriggers: []TriggerInput{schedule(60)},
+		RemoveTriggers: []pgtype.UUID{mustUUID(t, "00000000-0000-0000-0000-0000000000aa")},
+	})
+	if !errors.Is(err, ErrTriggerNotFound) {
+		t.Fatalf("removing an unknown trigger: %v", err)
+	}
+	got, _ := e.service.Get(t.Context(), e.people["Ed"], e.id(agent))
+	if got.Version != 1 || got.Instructions == instructions || len(e.triggersOf(agent)) != 0 {
+		t.Errorf("after a failed change %+v", got)
+	}
+}
+
+func TestApplyRefusesWhatUpdateRefuses(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	if _, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1}); !errors.Is(err, ErrNothingChanged) {
+		t.Errorf("an empty change: %v", err)
+	}
+	same := agent.Instructions
+	if _, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Instructions: &same}}); !errors.Is(err, ErrNothingChanged) {
+		t.Errorf("a change to the same value: %v", err)
+	}
+	empty := ""
+	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Instructions: &empty}})
+	wantInvalid(t, err, CodeInvalid)
+	if _, err := e.service.Apply(t.Context(), e.people["Eve"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Instructions: &same}}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("someone who cannot see it: %v", err)
+	}
+	e.create("Eve", basic("Payments"))
+	taken := "payments"
+	_, err = e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Name: &taken}})
+	wantInvalid(t, err, CodeNameTaken)
+	if _, err := e.service.Apply(t.Context(), e.people["Ada"], e.id(agent), Change{BaseVersion: 1, AddTriggers: []TriggerInput{schedule(60)}}); err != nil {
+		t.Errorf("an Admin: %v", err)
+	}
+}
+
+func (e *triggerEnv) triggersOf(agent Agent) []Trigger {
+	e.t.Helper()
+	got, err := e.service.ListTriggers(e.t.Context(), e.people["Ed"], e.id(agent))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got
+}
