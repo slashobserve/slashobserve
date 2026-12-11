@@ -355,6 +355,132 @@ describe("Discussion", () => {
     expect(screen.queryByText("Replying to Grace")).not.toBeInTheDocument()
   })
 
+  describe("reactions", () => {
+    const thumbs = "%F0%9F%91%8D"
+    const rocket = "%F0%9F%9A%80"
+    const grace = { kind: "person" as const, id: "u2", name: "Grace" }
+    const ada = { kind: "person" as const, id: "u1", name: "Ada" }
+
+    it("adds the caller's reaction to an emoji others used and takes it back", async () => {
+      const api = serveApi({
+        "GET /threads": {
+          threads: [thread({ id: "m1" })],
+          messages: [
+            message({
+              id: "m1",
+              thread_id: "m1",
+              reactions: [
+                { emoji: "👍", count: 1, mine: false, actors: [grace] },
+              ],
+            }),
+          ],
+          next_cursor: null,
+          can_comment: false,
+        },
+        "GET /mentionables": { people: [], agents: [] },
+        [`PUT /messages/m1/reactions/${thumbs}`]: {
+          message_id: "m1",
+          reactions: [
+            { emoji: "👍", count: 2, mine: true, actors: [grace, ada] },
+          ],
+        },
+        [`DELETE /messages/m1/reactions/${thumbs}`]: {
+          message_id: "m1",
+          reactions: [{ emoji: "👍", count: 1, mine: false, actors: [grace] }],
+        },
+      })
+      const { user } = renderAuthed(
+        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      )
+      const chip = await screen.findByRole("button", {
+        name: "1 reacted 👍, Grace",
+      })
+      expect(chip).toHaveAttribute("aria-pressed", "false")
+      await user.click(chip)
+      const mine = await screen.findByRole("button", {
+        name: "2 reacted 👍, Grace, Ada",
+      })
+      expect(mine).toHaveAttribute("aria-pressed", "true")
+      expect(api.calls("PUT", `/messages/m1/reactions/${thumbs}`)).toHaveLength(
+        1
+      )
+      await user.click(mine)
+      expect(
+        await screen.findByRole("button", { name: "1 reacted 👍, Grace" })
+      ).toHaveAttribute("aria-pressed", "false")
+      expect(
+        api.calls("DELETE", `/messages/m1/reactions/${thumbs}`)
+      ).toHaveLength(1)
+    })
+
+    it("offers a palette for a new reaction, also to someone who cannot comment", async () => {
+      serveApi({
+        "GET /threads": {
+          threads: [thread({ id: "m1" })],
+          messages: [message({ id: "m1", thread_id: "m1" })],
+          next_cursor: null,
+          can_comment: false,
+        },
+        "GET /mentionables": { people: [], agents: [] },
+        [`PUT /messages/m1/reactions/${rocket}`]: {
+          message_id: "m1",
+          reactions: [{ emoji: "🚀", count: 1, mine: true, actors: [ada] }],
+        },
+      })
+      const { user } = renderAuthed(
+        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      )
+      await user.click(
+        await screen.findByRole("button", { name: "Add a reaction" })
+      )
+      await user.click(
+        await screen.findByRole("button", { name: "React with 🚀" })
+      )
+      expect(
+        await screen.findByRole("button", { name: "1 reacted 🚀, Ada" })
+      ).toHaveAttribute("aria-pressed", "true")
+      expect(
+        screen.queryByRole("button", { name: "React with 🚀" })
+      ).not.toBeInTheDocument()
+    })
+
+    it("keeps the count when the reaction is refused", async () => {
+      serveApi({
+        "GET /threads": {
+          threads: [thread({ id: "m1" })],
+          messages: [
+            message({
+              id: "m1",
+              thread_id: "m1",
+              reactions: [
+                { emoji: "👍", count: 1, mine: false, actors: [grace] },
+              ],
+            }),
+          ],
+          next_cursor: null,
+          can_comment: true,
+        },
+        "GET /mentionables": { people: [], agents: [] },
+        [`PUT /messages/m1/reactions/${thumbs}`]: () =>
+          problem(422, "too_many_reactions"),
+      })
+      const { user } = renderAuthed(
+        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      )
+      await user.click(
+        await screen.findByRole("button", { name: "1 reacted 👍, Grace" })
+      )
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "1 reacted 👍, Grace" })
+        ).toBeEnabled()
+      )
+      expect(
+        screen.getByRole("button", { name: "1 reacted 👍, Grace" })
+      ).toHaveAttribute("aria-pressed", "false")
+    })
+  })
+
   it("explains an empty discussion and a filtered one", async () => {
     serveThreads({ threads: [], messages: [], can_comment: true })
     const onClear = vi.fn()

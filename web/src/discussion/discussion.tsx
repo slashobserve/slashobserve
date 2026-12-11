@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { threadParticipants } from "@/comments/mentions"
+import { MessageReactions } from "@/comments/message-reactions"
 import { MessageText } from "@/comments/message-text"
 import { useThreads, type Message } from "@/comments/thread-queries"
 import { Composer } from "@/conversation/composer"
@@ -353,6 +354,11 @@ export function DiscussionFeed({
                     agentName={askedAgentName(message, waitingOn)}
                   />
                 )}
+                <MessageReactions
+                  messageId={message.id}
+                  reactions={message.reactions}
+                  queryKey={threadKeys.list(target)}
+                />
                 {block === undefined ? null : (
                   <EntryMeta>
                     <span>On {block.title}</span>
