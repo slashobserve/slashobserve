@@ -416,3 +416,47 @@ func TestTheOutboundClientDrivesATaskToAnAnswer(t *testing.T) {
 		t.Fatalf("get %+v %v last %s", got, err, last)
 	}
 }
+
+func TestSubscribingToARunningTaskFollowsItToTheEnd(t *testing.T) {
+	eachBinding(t, func(t *testing.T, runs *fakeRuns, c *a2aclient.Client) {
+		task := sent(t, c, message("", "", wire.NewTextPart("Why did payments fail?")))
+		runs.move(string(task.ID), inbound.RunRunning, nil)
+		var got []string
+		for ev, err := range c.SubscribeToTask(t.Context(), &wire.SubscribeToTaskRequest{ID: task.ID}) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch e := ev.(type) {
+			case *wire.Task:
+				got = append(got, "task:"+string(e.Status.State))
+				go func() {
+					runs.move(string(task.ID), inbound.RunCanceling, nil)
+					runs.finish(string(task.ID))
+				}()
+			case *wire.TaskStatusUpdateEvent:
+				got = append(got, "status:"+string(e.Status.State))
+			case *wire.TaskArtifactUpdateEvent:
+				got = append(got, "artifact:"+string(e.Artifact.ID))
+			}
+		}
+		want := []string{"task:" + string(wire.TaskStateWorking), "artifact:answer", "artifact:links", "status:" + string(wire.TaskStateCompleted)}
+		if !slices.Equal(got, want) {
+			t.Fatalf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestPushNotificationsAreNotSupported(t *testing.T) {
+	eachBinding(t, func(t *testing.T, runs *fakeRuns, c *a2aclient.Client) {
+		task := sent(t, c, message("", "", wire.NewTextPart("q")))
+		if _, err := c.GetTaskPushConfig(t.Context(), &wire.GetTaskPushConfigRequest{TaskID: task.ID, ID: "p"}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
+			t.Errorf("get: %v", err)
+		}
+		if _, err := c.ListTaskPushConfigs(t.Context(), &wire.ListTaskPushConfigRequest{TaskID: task.ID}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
+			t.Errorf("list: %v", err)
+		}
+		if err := c.DeleteTaskPushConfig(t.Context(), &wire.DeleteTaskPushConfigRequest{TaskID: task.ID, ID: "p"}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
+			t.Errorf("delete: %v", err)
+		}
+	})
+}

@@ -352,6 +352,7 @@ func TestPortErrorsBecomeA2AErrors(t *testing.T) {
 		{"invalid", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Invalid("subject is not a service")), wire.ErrInvalidParams, "subject is not a service"},
 		{"forbidden", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Forbidden("daily cap reached")), wire.ErrUnauthorized, "daily cap reached"},
 		{"content", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Unsupported("no images")), wire.ErrUnsupportedContentType, "no images"},
+		{"unavailable", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Unavailable("no agent is configured")), wire.ErrUnsupportedOperation, "no agent is configured"},
 		{"other", errors.New("pq: connection refused at 10.0.0.7"), wire.ErrInternalError, ""},
 	}
 	for _, tc := range cases {

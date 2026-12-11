@@ -21,6 +21,7 @@ var refusalErrors = map[RefusalKind]error{
 	KindInvalid:            wire.ErrInvalidParams,
 	KindForbidden:          wire.ErrUnauthorized,
 	KindUnsupportedContent: wire.ErrUnsupportedContentType,
+	KindUnavailable:        wire.ErrUnsupportedOperation,
 }
 
 var portErrors = []struct{ from, to error }{

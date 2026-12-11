@@ -136,3 +136,20 @@ func TestAFailedLookupIsAnInternalError(t *testing.T) {
 func containsCode(rec *httptest.ResponseRecorder, code string) bool {
 	return rec.Header().Get("Content-Type") == "application/json" && strings.Contains(rec.Body.String(), `"code":"`+code+`"`)
 }
+
+func TestWhileTheAgentIsOffEveryRequestIsNotFound(t *testing.T) {
+	on := false
+	called := false
+	h := WhileOn(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	}), func(context.Context) bool { return on })
+	rec := send(t.Context(), h, "")
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"code":"agent_off"`) || called {
+		t.Fatalf("off: %d %s called %v", rec.Code, rec.Body, called)
+	}
+	on = true
+	if rec := send(t.Context(), h, ""); rec.Code != http.StatusNoContent || !called {
+		t.Fatalf("on: %d called %v", rec.Code, called)
+	}
+}

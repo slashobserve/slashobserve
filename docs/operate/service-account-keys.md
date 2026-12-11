@@ -77,6 +77,7 @@ For details, see [MCP](../use/mcp.md#the-run-session-keeps-the-lifecycle).
 An account's keys hand tasks to the built-in agent over A2A only when an Admin turns on **Takes A2A tasks** in the **Create key** panel, or sets `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
 The switch is off for every account until an Admin turns it on, and it applies to every key of the account, like the role.
 A person who signs an A2A client in through OAuth needs no switch.
+[A2A](../use/a2a.md) describes what such a caller can send.
 
 ## Declare service accounts in a file
 

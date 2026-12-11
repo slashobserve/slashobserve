@@ -46,6 +46,10 @@ func (a a2aRuns) Start(ctx context.Context, s inbound.Start) (inbound.Run, error
 		kind = "investigate"
 	}
 	req := revisions.StartRequest{Prompt: &s.Prompt, Kind: &kind}
+	if s.Skill == inbound.SkillBuild {
+		build := true
+		req.BuildNew = &build
+	}
 	if s.DashboardID != "" {
 		req.DashboardID = &s.DashboardID
 	}
@@ -81,6 +85,8 @@ func startRefusal(err error) error {
 	switch {
 	case reply.Status == http.StatusForbidden:
 		return a2aserve.Forbidden(reply.Message)
+	case reply.Status == http.StatusTooManyRequests, reply.Status == http.StatusServiceUnavailable:
+		return a2aserve.Unavailable(reply.Message)
 	case reply.Status < http.StatusInternalServerError:
 		return a2aserve.Invalid(reply.Message)
 	}
