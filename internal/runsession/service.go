@@ -137,6 +137,7 @@ type session struct {
 	endedRow revisions.Run
 	access   datasource.Access
 	writes   tools.RunWrites
+	seen     *transcript.Bookmark
 
 	rebased   *rebaseResult
 	mayRebase bool
@@ -174,6 +175,7 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 	var steps []revisions.Step
 	var evidence []revisions.EvidenceQuery
 	var done *rebaseResult
+	var seen *transcript.Bookmark
 	for rebases := 0; ; rebases++ {
 		err = s.db.InTx(runCtx, func(q *dbsqlc.Queries) error {
 			sess, err := s.open(runCtx, q, req, id)
@@ -186,7 +188,7 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 				return err
 			}
 			sess.noteUnusedRebase()
-			steps, evidence = sess.steps, sess.evidence
+			steps, evidence, seen = sess.steps, sess.evidence, sess.seen
 			return sess.store(runCtx)
 		})
 		if !errors.Is(err, errRebaseOutside) {
@@ -196,6 +198,11 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 	}
 	if err != nil {
 		return err
+	}
+	if seen != nil {
+		if err := transcript.MoveBookmark(context.WithoutCancel(runCtx), s.db.Queries(), *seen); err != nil {
+			s.failure(ctx, "run session could not move the bookmark", "run_bookmark_unmoved", err, req)
+		}
 	}
 	releaseSlot()
 	unlock()

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/slashobserve/slashobserve/internal/a2adispatch"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -67,6 +68,19 @@ func (m agentModule) registerTriggerJob(jobs *scheduler.Scheduler, served worksp
 	if m.on {
 		jobs.Register("saved_agent_triggers", time.Minute, scheduler.PerWorkspace(served, evaluate))
 	}
+}
+
+func (m agentModule) registerA2ADispatch(jobs *scheduler.Scheduler, served workspace.Set, d *a2adispatch.Dispatcher) {
+	if m.on {
+		jobs.Register(a2adispatch.Job, a2adispatch.Every, d.InEveryWorkspace(served))
+	}
+}
+
+func (m agentModule) pushMounts(ctx context.Context, d *a2adispatch.Dispatcher, served workspace.Set) []server.Mount {
+	if !m.on {
+		return nil
+	}
+	return []server.Mount{{Path: a2adispatch.PushRoute, Handler: d.Pushes(ctx, served)}}
 }
 
 func (m agentModule) registerA2APushJob(jobs *scheduler.Scheduler, served workspace.Set, deliver func(context.Context) error) {

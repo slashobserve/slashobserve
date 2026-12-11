@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +16,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -104,40 +102,6 @@ func (s *Service) HoldAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Pri
 	return err
 }
 
-func (s *Service) ReleaseAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, runID, observationID pgtype.UUID) error {
-	parent, err := lockForAnswer(ctx, q, observationID)
-	if errors.Is(err, ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	block, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: parent.ID, RunID: runID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return s.reindexTerms(ctx, q, parent)
-	case err != nil:
-		return fmt.Errorf("read run block: %w", err)
-	}
-	var body runBody
-	if err := json.Unmarshal(block.Body, &body); err != nil {
-		return fmt.Errorf("decode run block: %w", err)
-	}
-	own, err := q.RunObservation(ctx, runID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("read run observation: %w", err)
-	}
-	shown := []string{string(BlockLive), string(BlockRequested)}
-	if len(body.Cites) > 0 || own == parent.ID || !slices.Contains(shown, block.State) {
-		return s.reindexTerms(ctx, q, parent)
-	}
-	event := activity.TypeObservationBlockRemoved
-	if block.State == string(BlockRequested) {
-		event = activity.TypeObservationBlockDiscarded
-	}
-	return s.dropBlock(ctx, q, parent, block, shown, actor.In(ctx, by, ""), event)
-}
-
 func lockForAnswer(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Observation, error) {
 	locked, err := q.LockObservation(ctx, id)
 	switch {
@@ -147,24 +111,6 @@ func lockForAnswer(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsq
 		return dbsqlc.Observation{}, fmt.Errorf("lock observation: %w", err)
 	}
 	return locked, nil
-}
-
-func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q answers.TargetQuery) ([]answers.ObservationTarget, string, error) {
-	listing, err := s.List(ctx, by, ListFilter{State: State(q.State), Query: q.Query, Commentable: true}, httpapi.PageRequest{Limit: q.Limit, Cursor: q.Cursor})
-	if errors.Is(err, ErrInvalidCursor) {
-		return nil, "", answers.ErrInvalidCursor
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	out := make([]answers.ObservationTarget, len(listing.Observations))
-	for i, row := range listing.Observations {
-		out[i] = answers.ObservationTarget{
-			ID: row.ID, Title: row.Title, State: string(row.State), FolderID: row.Folder.ID.String(), FolderTitle: row.Folder.Title,
-			AdminsOnly: row.Folder.AdminsOnly, UpdatedAt: row.UpdatedAt,
-		}
-	}
-	return out, listing.NextCursor, nil
 }
 
 func (s *Service) writeIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, id, runID pgtype.UUID) error {

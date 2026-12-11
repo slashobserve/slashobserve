@@ -27,11 +27,10 @@ const (
 type Threads struct {
 	service *Service
 	asks    *Asks
-	preview SharePreviewer
 }
 
-func NewThreads(service *Service, asks *Asks, preview SharePreviewer) *Threads {
-	return &Threads{service: service, asks: asks, preview: preview}
+func NewThreads(service *Service, asks *Asks) *Threads {
+	return &Threads{service: service, asks: asks}
 }
 
 type commentRevisionJSON struct {
@@ -247,9 +246,6 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/threads/:thread_id/resolve", auth.RoleViewer, th.resolve)
 	api.POST("/threads/:thread_id/reopen", auth.RoleViewer, th.reopen)
 	api.POST("/threads/:thread_id/read", auth.RoleViewer, auth.RequireUser, th.markRead)
-	api.DELETE("/threads/:thread_id/share", auth.RoleViewer, th.withdraw)
-	api.POST("/observe/:id/share", auth.RoleViewer, th.shareAnswer)
-	api.GET("/observe/:id/share-preview", auth.RoleViewer, th.previewShare)
 	api.POST("/threads/:thread_id/apply", auth.RoleViewer, th.apply)
 	api.PATCH("/messages/:message_id", auth.RoleViewer, th.edit)
 	api.DELETE("/messages/:message_id", auth.RoleViewer, th.deleteMessage)
@@ -259,10 +255,34 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/chats/:id/messages", auth.RoleViewer, th.postMessage)
 }
 
-func (th *Threads) list(c *gin.Context) {
-	target, err := ParseTarget(c.Query("target"))
+func (th *Threads) listTarget(c *gin.Context) (Target, bool) {
+	raw, byChat := c.GetQuery("chat_id")
+	if _, byTarget := c.GetQuery("target"); byTarget && byChat {
+		th.fail(c, "list threads", invalidTarget("give target or chat_id, not both"))
+		return Target{}, false
+	}
+	if !byChat {
+		target, err := ParseTarget(c.Query("target"))
+		if err != nil {
+			th.fail(c, "list threads", err)
+		}
+		return target, err == nil
+	}
+	chatID, err := db.ParseUUID(raw)
+	if err != nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "chat_id must be a UUID")
+		return Target{}, false
+	}
+	target, err := th.service.ChatTarget(c.Request.Context(), httpapi.Caller(c), chatID)
 	if err != nil {
 		th.fail(c, "list threads", err)
+	}
+	return target, err == nil
+}
+
+func (th *Threads) list(c *gin.Context) {
+	target, ok := th.listTarget(c)
+	if !ok {
 		return
 	}
 	limit, ok := httpapi.LimitParam(c, defaultCommentLimit, maxCommentLimit)
@@ -505,18 +525,6 @@ func (th *Threads) toggleReaction(c *gin.Context, toggle func(context.Context, a
 	c.JSON(http.StatusOK, reactionsEnvelopeJSON{MessageID: got.MessageID.String(), Reactions: newReactionsJSON(got.Reactions)})
 }
 
-func (th *Threads) withdraw(c *gin.Context) {
-	id, ok := httpapi.UUIDParam(c, "thread_id")
-	if !ok {
-		return
-	}
-	if err := th.service.Withdraw(c.Request.Context(), httpapi.Caller(c), id); err != nil {
-		th.fail(c, "withdraw shared answer", err)
-		return
-	}
-	c.Status(http.StatusNoContent)
-}
-
 func (th *Threads) apply(c *gin.Context) {
 	id, ok := httpapi.UUIDParam(c, "thread_id")
 	if !ok {
@@ -648,10 +656,8 @@ func (th *Threads) fail(c *gin.Context, action string, err error) {
 
 func abortKnown(c *gin.Context, err error) bool {
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrTargetNotFound), errors.Is(err, ErrNothingShared):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrTargetNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", err.Error())
-	case errors.Is(err, ErrOthersWroteHere):
-		httpapi.AbortError(c, http.StatusConflict, CodeOthersWroteHere, err.Error())
 	case errors.Is(err, ErrTopLevel):
 		httpapi.AbortError(c, http.StatusConflict, CodeTopLevel, err.Error())
 	case errors.Is(err, ErrNotStarter):

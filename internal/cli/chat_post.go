@@ -26,7 +26,7 @@ func (a *app) chatsPostCommand() *cobra.Command {
 		Long: "Everything after the id is the message, flag-like words included, so flags such as --json, -q, --thread or --kind must come before the id.\n" +
 			"In one of your private chats the message is a new turn its responder answers; --kind investigate starts an investigation instead of an ask.\n" +
 			"In a dashboard's, observation's or proposal's shared chat it starts a thread, or replies in the one --thread names, and asks an agent when the text mentions one or with --to agent, as threads reply does.\n" +
-			"--thread takes the id of a thread's root message, from chats messages.",
+			"--thread takes the id of a thread's root message, from chats messages, or of any message of the thread.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) < 1 {
@@ -64,7 +64,7 @@ func (a *app) chatsPostCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().SetInterspersed(false)
-	cmd.Flags().StringVar(&f.thread, "thread", "", "the root message of the thread to post in")
+	cmd.Flags().StringVar(&f.thread, "thread", "", "the root message of the thread to post in, or any message of it")
 	cmd.Flags().StringVar(&f.kind, "kind", "", "in a private chat, ask (the default) or investigate")
 	cmd.Flags().StringVar(&f.to, "to", "", "in a shared chat, agent to ask an agent or everyone for a plain message")
 	cmd.Flags().StringVar(&f.block, "block", "", "in an observation's shared chat, the block the message is about")

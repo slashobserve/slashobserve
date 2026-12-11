@@ -197,7 +197,7 @@ claude mcp add --transport http --scope project slashobserve https://observe.exa
 Prefer `.mcp.json`.
 
 The **API keys** page's Claude Code snippet also appends one line to your project's `CLAUDE.md`, only if the file does not already contain `For SlashObserve dashboards`.
-The line tells Claude Code to read open comments with `list_threads`, fix them with `update_dashboard`, reply to each with `reply_to_comment` and resolve it with `resolve_thread`, passing the version that fixed it.
+The line tells Claude Code to read open comments with `list_threads`, fix them with `update_dashboard`, reply to each in its thread with `post_message` and resolve it with `resolve_thread`, passing the version that fixed it.
 
 ### OpenCode with a key
 
@@ -329,7 +329,7 @@ An Editor reviews it:
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
-Open comments on a dashboard can be read with `list_threads`, answered with `reply_to_comment` and resolved with `resolve_thread`, passing the version that fixed the comment.
+Open comments on a dashboard can be read with `list_threads`, answered with `post_message` and resolved with `resolve_thread`, passing the version that fixed the comment.
 A dashboard that Claude Code built can then be reviewed by the team without a model on the server.
 `open_thread` opens a thread, and a comment can ask an agent to answer with `to: agent`; [Comments](#comment-tools) has the rules.
 
@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, `set_chat_state` pins, archives, reads or mutes a chat for you, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, `set_chat_state` pins, archives, reads or mutes a chat for you, and `save_run_answer` keeps an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
@@ -433,7 +433,9 @@ The loop of an agent that takes runs:
    The server answers in the thread when the run ends, so do not reply there yourself.
 3. Read the `observe` prompt with that `kind`; it is the system text SlashObserve's own agent works from for that kind of run.
    `get_run_brief` returns the run's request, dashboard version, build and datasources as fields, and is optional.
-   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed lately in the folders it reads.
+   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed in the folders it reads.
+   Changes start where an earlier brief of the same agent stopped reading, or of the same private chat for SlashObserve's own agent, once that run succeeded or failed through `finish_run`.
+   A run for someone other than the agent's owner, or in a shared chat, reads the last 7 days and moves nothing.
    Each layer is cut to fit, `left_out` counts what was cut, and `finish` names the tool that ends the run.
    `run_input` is `null` for a suggestion, a run that answers in no chat, or a run whose input could not be built, so work from the request fields then.
 4. Open a second MCP connection to the session `url` with the token as the Bearer, and work with the tools it lists.
@@ -722,7 +724,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
 | `post_message` | Viewer |
-| `preview_share_answer` | Viewer |
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
@@ -735,7 +736,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `rename_run` | Viewer |
 | `reopen_observation` | Viewer |
 | `reopen_thread` | Viewer |
-| `reply_to_comment` | Viewer |
 | `report_run` | Viewer |
 | `request_comment_access` | Viewer |
 | `rerun_run` | Viewer |
@@ -755,7 +755,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `set_chat_state` | Viewer |
 | `set_home_dashboard` | Viewer |
 | `set_inbox_item_done` | Viewer |
-| `share_answer` | Viewer |
 | `show_panel` | Viewer |
 | `start_run` | Viewer |
 | `trace_error_origins` | Viewer |
@@ -782,6 +781,7 @@ A save from a Commenter becomes a [proposal](../concepts/proposals.md).
 
 A tool renamed in v0.1.8 still answers to its v0.1.7 name until v0.1.9, with the same arguments and the same result, except `save_finding`, which answers with `finding_id` where `save_answer` answers with `answer_id`; both carry the run id.
 `tools/list` shows the old name with a description that starts "Deprecated" and names the new tool, and the audit log records the name the client called.
+`reply_to_comment` takes `comment_id` as `post_message` takes `thread_id` and answers with the result of `post_message`.
 Run sessions never list an old name, and the roles table above lists only the current names; an old name needs the same role as its new one.
 
 | Old name | Use instead |
@@ -789,6 +789,7 @@ Run sessions never list an old name, and the roles table above lists only the cu
 | `create_comment` | `open_thread` |
 | `list_comments` | `list_threads` |
 | `reopen_comment` | `reopen_thread` |
+| `reply_to_comment` | `post_message` |
 | `resolve_comment` | `resolve_thread` |
 | `save_finding` | `save_answer` |
 
@@ -1594,8 +1595,10 @@ The [comment rules](#comment-rules) above apply to all of these tools.
 Lists the comments on a dashboard, observation, annotation or proposal, oldest first.
 Open threads are listed by default.
 
-- It takes exactly one of `target` and `dashboard_id`.
+- It takes exactly one of `target`, `dashboard_id` and `chat_id`.
   `dashboard_id` means the same as `dashboard:<id>`.
+  `chat_id` is the id of the shared chat of a dashboard, observation or proposal, and means the same as that subject as `target`, which the answer then shows.
+  A private chat has no threads to list here and answers `invalid_request`; `read_chat` reads it.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 
@@ -1623,16 +1626,6 @@ Opens a thread on a `target`.
 - `client_id` is a UUID you make for the message.
   Sending the same call again returns the message already posted with `replayed` true, and starts nothing.
   It carries the same `run` or `run_refusal` as the first answer, so a retry of an ask that was refused still says no run started.
-
-#### `reply_to_comment`
-
-Replies to a thread.
-It works on any thread.
-
-- It takes `comment_id`, `body`, and optionally `to`, `client_id`, `block_id` and `reply_to_id`.
-- `reply_to_id` is a message of the same thread that the reply answers, which the web app shows quoted.
-- On an observation it takes `block_id` as `open_thread` does.
-- `client_id` works as in `open_thread`.
 
 #### `resolve_thread`
 
@@ -2036,9 +2029,9 @@ Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/message
 Posts a message in a chat, at its top level or in one of its threads, as `POST /api/v1/chats/{id}/messages` does.
 
 - It takes `body` and `chat_id`, `thread_id` or both, and optionally `kind`, `to`, `client_id`, `block_id` and `reply_to_id`.
-- `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
+- `thread_id` is the root message of one of the chat's threads, from `read_chat`, or the id of any message of that thread; with it, `chat_id` may be left out.
 - In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
-- In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread` and `reply_to_comment`.
+- In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread`.
 - `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`.
 - In a saved agent's chat a message at the top level is a question that Observer answers inline as you, with that agent's instructions and scope; `thread_id`, `kind` and `to` everyone are refused there.
 - The answer has `chat_id`, `message_id`, `thread_id`, `to`, and the `run` the message started or the `run_refusal` that says why none did.
@@ -2107,42 +2100,12 @@ Files the answer of a run as an observation.
 - It takes `run_id`.
   The observation goes in the folder of the dashboard the chat was about, else in the requester's default folder (a person's My Dashboards, a key's General).
 - It answers `observation_id`, `url`, `outcome` and `replayed`.
-  `outcome` is `created` for a new observation, `kept` when a thread share had only shown the answer on an observation's page and it is now saved there, so withdrawing the share leaves it, and `unchanged` when it was already saved; `replayed` is true only for `unchanged`.
+  `outcome` is `created` for a new observation, `kept` when a thread share made by an earlier version had only shown the answer on an observation's page and it is now saved there, and `unchanged` when it was already saved; `replayed` is true only for `unchanged`.
 - Until then a run's `result_kind` is `answer` and its `observation_id` is null.
   It reads `observation` afterwards, in `get_run`, `list_runs`, `observe requests list --json` and `GET /api/v1/observe`.
 - Only the one who asked can save it.
   An Admin gets `forbidden_role`, and anyone else and a run without an answer get `no_answer`.
 - It is over MCP only: inside a run a later turn of a chat could publish an earlier private ask's answer.
-
-#### `preview_share_answer`
-
-Shows what `share_answer` with the same `thread_id` or `observation_id` would make readable, the object `GET /api/v1/observe/{id}/share-preview` returns, and writes nothing.
-
-- It takes `run_id` and the target `share_answer` would take.
-- It answers the question, the window, the claims, every evidence panel with its datasources, what was checked and not checked, the thread the share would join and what stays private.
-- `restricted` says which evidence reads a datasource only Admins can query, whether the share would be refused, and how many people in the target thread are not Admins.
-- The refusals are those of `share_answer`, and `already_shared` for a run that is already shared.
-
-#### `share_answer`
-
-Shows the answer of a private question (`start_run` with `kind` `ask`) to the people who can read the dashboard or observation it was about.
-A private investigation, started in a chat with no observation, shares its answer the same way; the thread never gets the rest of the chat or the hypothesis ledger.
-
-- It takes `run_id`.
-  It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
-  On an observation it also writes the answer onto the page.
-- With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
-- A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
-  A wrong target is refused with `invalid_thread` and the reason.
-- `note` posts one line of your own, at most 500 characters, before the question in the same comment; a note that makes the comment longer than 4000 characters is refused with `invalid_request`.
-- It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
-  A run is shared once.
-- Only the one who asked can share it, and only when you can comment there.
-  Anyone else gets `not_found`, a run that is not a private question gets `not_shareable` and one without an answer gets `no_answer`.
-- An answer whose evidence reads a datasource only Admins can query is refused with `restricted_answer`, unless the dashboard or observation is in a folder only Admins can read.
-- The run and the rest of the chat stay readable only by you and Admins.
-- Withdrawing a shared answer deletes the shared question and its answer, or the thread the share opened, so no MCP tool does it.
-  The person who asked uses `observe threads withdraw` (observe v0.1.8 or later) or `DELETE /threads/{id}/share`.
 
 ### Workspace tools
 

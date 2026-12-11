@@ -2,7 +2,7 @@ import { base } from "@/lib/workspace-base"
 
 const claudeNoteMarker = "For SlashObserve dashboards"
 
-const claudeNote = `${claudeNoteMarker}: first read open comments with the slashobserve list_threads tool, fix them with update_dashboard, then reply to each comment with reply_to_comment and resolve it with resolve_thread, passing the version that fixed it.`
+const claudeNote = `${claudeNoteMarker}: first read open comments with the slashobserve list_threads tool, fix them with update_dashboard, then reply in its thread with post_message and resolve it with resolve_thread, passing the version that fixed it.`
 
 export function claudeSnippet(mcpUrl: string): string {
   return [

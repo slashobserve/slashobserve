@@ -199,7 +199,6 @@ type Deps struct {
 	Audit          *trail.Reader
 	Runs           RunDesk
 	RunControls    RunControls
-	SharePreview   conversations.SharePreviewer
 	Claims         ClaimService
 	RunSessions    RunSessions
 	LiveText       LiveText
@@ -552,6 +551,7 @@ func (r *Registry) CallClaim(ctx context.Context, name string, input json.RawMes
 func (r *Registry) call(ctx context.Context, name string, input json.RawMessage, claimOnly bool) (Result, error) {
 	asked := name
 	name = currentName(name)
+	input = asCurrentInput(asked, input)
 	e, ok := r.entries[name]
 	if !ok || !r.callable(ctx, e, claimOnly) {
 		res := toolError(codeUnknownTool, fmt.Sprintf("unknown tool %q", clip(name, maxStepNameBytes)))

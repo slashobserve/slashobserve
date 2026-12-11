@@ -225,40 +225,6 @@ func TestHoldingAnAnswerCopiedBeforeAddsNoRunBlock(t *testing.T) {
 	}
 }
 
-func TestReleasingAnAnswerRemovesOnlyTheRunBlockAddedToShowIt(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	shown := w.create(t, ed, w.general, "Shown", textBlock("note"))
-	own := w.create(t, ed, w.general, "Own")
-	run := w.run(t, ed, nil, "why")
-	w.runOn(t, run, own.ID)
-	inTx := func(fn func(q *dbsqlc.Queries) error) {
-		t.Helper()
-		if err := w.db.InTx(t.Context(), fn); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, o := range []string{shown.ID, own.ID} {
-		inTx(func(q *dbsqlc.Queries) error { return w.svc.HoldAnswer(ctxAs(t, ed), q, ed, run, id(t, o)) })
-	}
-	if got := kinds(w.blocks(t, "ed", shown.ID)); got != "note@0,run@1" {
-		t.Fatalf("blocks = %q", got)
-	}
-	for _, o := range []string{shown.ID, own.ID, unknownID} {
-		inTx(func(q *dbsqlc.Queries) error { return w.svc.ReleaseAnswer(ctxAs(t, ed), q, ed, run, id(t, o)) })
-	}
-	if got := kinds(w.blocks(t, "ed", shown.ID)); got != "note@0" {
-		t.Errorf("shown blocks = %q", got)
-	}
-	if got := kinds(w.blocks(t, "ed", own.ID)); got != "run@0" {
-		t.Errorf("the run's own observation lost its run block: %q", got)
-	}
-	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'observation.block_removed' AND target_id = $1`, shown.ID); n != 1 {
-		t.Errorf("block removed events = %d, want 1", n)
-	}
-}
-
 func TestAConclusionWithNoObservationCreatesOneWhereItBelongs(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -303,30 +269,6 @@ func TestAConclusionWithNoObservationCreatesOneWhereItBelongs(t *testing.T) {
 	}
 	if _, _, err := write(answers.Conclusion{FolderID: id(t, unknownID), Title: "t", Markdown: "m"}); !errors.Is(err, answers.ErrFolderNotFound) {
 		t.Errorf("unknown folder = %v", err)
-	}
-}
-
-func TestCommentTargetsListOnlyObservationsTheCallerMayCommentOn(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	co := w.user(t, "co", auth.RoleCommenter)
-	w.create(t, ed, w.general, "One")
-	w.create(t, ed, w.general, "Two")
-	targets, next, err := w.svc.CommentTargets(ctxAs(t, co), co, answers.TargetQuery{Limit: 1})
-	if err != nil || len(targets) != 1 || targets[0].Title != "Two" || targets[0].FolderTitle != "General" || next == "" {
-		t.Fatalf("targets = %+v %q %v", targets, next, err)
-	}
-	rest, next, err := w.svc.CommentTargets(ctxAs(t, co), co, answers.TargetQuery{Limit: 5, Cursor: next})
-	if err != nil || len(rest) != 1 || rest[0].Title != "One" || next != "" {
-		t.Errorf("rest = %+v %q %v", rest, next, err)
-	}
-	if _, _, err := w.svc.CommentTargets(ctxAs(t, co), co, answers.TargetQuery{Limit: 1, Cursor: "!!"}); !errors.Is(err, answers.ErrInvalidCursor) {
-		t.Errorf("bad cursor = %v", err)
-	}
-	vi := w.user(t, "vi", auth.RoleViewer)
-	if none, _, err := w.svc.CommentTargets(ctxAs(t, vi), vi, answers.TargetQuery{Limit: 5}); err != nil || len(none) != 0 {
-		t.Errorf("a viewer may comment on %+v %v", none, err)
 	}
 }
 

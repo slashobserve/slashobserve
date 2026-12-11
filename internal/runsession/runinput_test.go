@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/api"
 	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
@@ -122,5 +124,52 @@ func TestABriefWhoseInputCannotBeBuiltCarriesTheRequestAlone(t *testing.T) {
 	}
 	if !strings.Contains(w.logs.String(), "run_input_unbuilt") {
 		t.Errorf("logged %s", w.logs.String())
+	}
+}
+
+func (w *world) chatBookmark(chat string) string {
+	w.t.Helper()
+	var at string
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT coalesce(seen_xid::text || '/' || seen_seq, '') FROM conversations WHERE id = $1`, chat).Scan(&at); err != nil {
+		w.t.Fatal(err)
+	}
+	return at
+}
+
+func TestARunThatEndsMovesItsChatsBookmarkToWhatItsBriefSaw(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, withInput(nil))
+	ada := w.user("Ada")
+	req := w.claimed(ada, inNewChat("Is checkout slow?"))
+	got, err := w.svc.Brief(t.Context(), req, "")
+	if err != nil || got.Brief.RunInput == nil || got.Brief.RunInput.Seen == nil {
+		t.Fatalf("brief = %+v, %v", got, err)
+	}
+	seen := *got.Brief.RunInput.Seen
+	chat := got.Brief.RunInput.Run.Place.ChatID
+	if state, _ := w.session(req); state.Seen == nil || *state.Seen != seen || seen.Conversation != chat {
+		t.Fatalf("kept %+v, want %+v in chat %s", state.Seen, seen, chat)
+	}
+	if at := w.chatBookmark(chat); at != "" {
+		t.Errorf("a running run moved the bookmark to %s", at)
+	}
+	w.finish(req, tools.RunFinish{Outcome: "failed"})
+	if at, want := w.chatBookmark(chat), fmt.Sprintf("%d/%d", seen.Xid, seen.Seq); at != want {
+		t.Errorf("bookmark %s, want %s", at, want)
+	}
+
+	canceled := w.claimed(ada, inNewChat("Is cart slow?"))
+	got, err = w.svc.Brief(t.Context(), canceled, "")
+	if err != nil || got.Brief.RunInput == nil {
+		t.Fatalf("brief = %+v, %v", got, err)
+	}
+	if _, err := w.runs.Cancel(t.Context(), w.id(canceled), ada); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.finish(canceled, tools.RunFinish{Outcome: "failed"}); out.State != "canceled" {
+		t.Fatalf("finish = %+v", out)
+	}
+	if at := w.chatBookmark(got.Brief.RunInput.Run.Place.ChatID); at != "" {
+		t.Errorf("a canceled run moved the bookmark to %s", at)
 	}
 }

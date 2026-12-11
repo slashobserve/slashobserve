@@ -106,13 +106,14 @@ The server compresses responses by these rules:
 Clients written against v0.1.7 keep working in v0.1.8 through the names below.
 Every one of them is removed in v0.1.9, so move to the name in the right column before you upgrade again.
 
-MCP tools answer to their v0.1.7 names with the same arguments, and `tools/list` describes each old name as deprecated:
+MCP tools answer to their v0.1.7 names with the same arguments, except that `reply_to_comment` takes `comment_id` where `post_message` takes `thread_id`, and `tools/list` describes each old name as deprecated:
 
 | Old name | Use instead |
 | -------- | ----------- |
 | `create_comment` | `open_thread` |
 | `list_comments` | `list_threads` |
 | `reopen_comment` | `reopen_thread` |
+| `reply_to_comment` | `post_message` |
 | `resolve_comment` | `resolve_thread` |
 | `save_finding` | `save_answer` |
 
@@ -124,7 +125,7 @@ The rest of v0.1.7 is kept this way:
 | `observe comments add` | `observe threads open`, likewise. |
 | The id of a finding in `/observe/{id}/answer` and its sub-routes | The id of the run that gave the answer. |
 
-`claim_run` still returns `thread_context`, and `observe share-answer` keeps its name.
+`claim_run` still returns `thread_context`.
 The `/api/v1/findings` routes are gone in v0.1.8 with no alias; read an answer at `/observe/{id}/answer`, as in [Investigate](../use/investigate.md).
 
 ## Call a workspace's API

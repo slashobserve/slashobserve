@@ -115,7 +115,7 @@ func (a *app) runSaveAnswer(cmd *cobra.Command, args []string) error {
 	case saved.Replayed:
 		out.line("Already an observation: %s", text(saved.URL))
 	case saved.Outcome == "kept":
-		out.line("Kept in the observation its thread share showed it in, so a withdraw leaves it there: %s", text(saved.URL))
+		out.line("Kept in the observation an earlier share showed it in: %s", text(saved.URL))
 	default:
 		out.line("Saved as an observation: %s", text(saved.URL))
 	}

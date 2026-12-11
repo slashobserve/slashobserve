@@ -27,7 +27,6 @@ const (
 	reasonChatState   = "a chat's pin, archive, read and mute are its reader's own choice, and a run that set them would reorder or hide chats for the person it works for"
 	reasonVersions    = "only the finished build becomes a version, one per request"
 	reasonDraft       = "a run's cost is computed once by runsession, and draft_query makes model calls outside it"
-	reasonShare       = "only the requester shares a finished answer into a thread, and inside a run the answer is not finished"
 	reasonApply       = "it posts in a thread and starts a run"
 	reasonProposals   = "merging writes a dashboard version outside the build"
 	reasonRunAnswer   = "a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer"
@@ -54,12 +53,10 @@ var leftOutOfRuns = map[string]string{
 	nameClaimModelList:          reasonModelLists,
 	nameFinishModelList:         reasonModelLists,
 	nameOpenThread:              reasonComments,
-	nameReplyToComment:          reasonComments,
 	namePostMessage:             reasonComments,
 	nameEditComment:             reasonComments,
 	nameResolveThread:           reasonComments,
 	nameReopenThread:            reasonComments,
-	nameShareAnswer:             reasonShare,
 	nameApplySuggestedChange:    reasonApply,
 	nameStartRun:                reasonRuns,
 	nameRetryRun:                reasonRuns,
@@ -70,7 +67,6 @@ var leftOutOfRuns = map[string]string{
 	nameSetChatScope:            reasonChatScope,
 	nameOpenChat:                reasonOpenChat,
 	nameSetChatState:            reasonChatState,
-	namePreviewShareAnswer:      reasonShare,
 	nameDraftQuery:              reasonDraft,
 	nameDraftAgent:              reasonDraftAgent,
 	nameRestoreDashboardVersion: reasonVersions,
