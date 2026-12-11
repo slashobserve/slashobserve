@@ -1265,6 +1265,7 @@ type Run struct {
 	RerunOf             pgtype.UUID
 	CreatedAt           pgtype.Timestamptz
 	FinishedAt          pgtype.Timestamptz
+	ThreadID            pgtype.UUID
 }
 
 type RunEvent struct {
@@ -1361,6 +1362,7 @@ type RunRow struct {
 	BaseVersion            pgtype.Int4
 	Anchor                 []byte
 	HasFinding             bool
+	ThreadID               pgtype.UUID
 }
 
 type RunSession struct {

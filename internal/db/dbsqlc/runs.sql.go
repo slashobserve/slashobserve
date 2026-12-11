@@ -604,7 +604,7 @@ func (q *Queries) GetContinuedRunSession(ctx context.Context, id pgtype.UUID) ([
 }
 
 const getDashboardRun = `-- name: GetDashboardRun :one
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows WHERE id = $1 AND dashboard_id = $2 AND intent = 'apply'
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows WHERE id = $1 AND dashboard_id = $2 AND intent = 'apply'
 `
 
 type GetDashboardRunParams struct {
@@ -684,6 +684,7 @@ func (q *Queries) GetDashboardRun(ctx context.Context, arg GetDashboardRunParams
 		&i.BaseVersion,
 		&i.Anchor,
 		&i.HasFinding,
+		&i.ThreadID,
 	)
 	return i, err
 }
@@ -706,7 +707,7 @@ func (q *Queries) GetPriorRunSession(ctx context.Context, arg GetPriorRunSession
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows WHERE id = $1
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows WHERE id = $1
 `
 
 func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (RunRow, error) {
@@ -781,12 +782,13 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (RunRow, error) {
 		&i.BaseVersion,
 		&i.Anchor,
 		&i.HasFinding,
+		&i.ThreadID,
 	)
 	return i, err
 }
 
 const getRunApplyingFinding = `-- name: GetRunApplyingFinding :one
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows
 WHERE applies_run_id = (SELECT coalesce(f.agent_request_id, f.id) FROM findings f WHERE f.id = $1)
   AND state IN ('queued', 'running', 'canceling', 'succeeded')
 `
@@ -863,12 +865,13 @@ func (q *Queries) GetRunApplyingFinding(ctx context.Context, findingID pgtype.UU
 		&i.BaseVersion,
 		&i.Anchor,
 		&i.HasFinding,
+		&i.ThreadID,
 	)
 	return i, err
 }
 
 const getRunByClient = `-- name: GetRunByClient :one
-SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding FROM run_rows r
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, r.thread_id FROM run_rows r
 JOIN messages m ON m.id = r.message_id
 WHERE m.author_kind = $1::text AND m.author_id = $2::uuid AND m.client_id = $3::text
   AND r.requested_by_kind = $1::text AND r.requested_by_id = $2::uuid
@@ -952,6 +955,7 @@ func (q *Queries) GetRunByClient(ctx context.Context, arg GetRunByClientParams) 
 		&i.BaseVersion,
 		&i.Anchor,
 		&i.HasFinding,
+		&i.ThreadID,
 	)
 	return i, err
 }
@@ -1123,7 +1127,7 @@ func (q *Queries) GetRunWrites(ctx context.Context, id pgtype.UUID) (GetRunWrite
 }
 
 const getRuns = `-- name: GetRuns :many
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows r WHERE r.id = ANY($1::uuid[]) ORDER BY r.created_at, r.id
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows r WHERE r.id = ANY($1::uuid[]) ORDER BY r.created_at, r.id
 `
 
 func (q *Queries) GetRuns(ctx context.Context, ids []pgtype.UUID) ([]RunRow, error) {
@@ -1204,6 +1208,7 @@ func (q *Queries) GetRuns(ctx context.Context, ids []pgtype.UUID) ([]RunRow, err
 			&i.BaseVersion,
 			&i.Anchor,
 			&i.HasFinding,
+			&i.ThreadID,
 		); err != nil {
 			return nil, err
 		}
@@ -1216,7 +1221,7 @@ func (q *Queries) GetRuns(ctx context.Context, ids []pgtype.UUID) ([]RunRow, err
 }
 
 const getSuggestRun = `-- name: GetSuggestRun :one
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows WHERE id = $1 AND dashboard_id = $2 AND intent = 'suggest'
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows WHERE id = $1 AND dashboard_id = $2 AND intent = 'suggest'
 `
 
 type GetSuggestRunParams struct {
@@ -1296,6 +1301,7 @@ func (q *Queries) GetSuggestRun(ctx context.Context, arg GetSuggestRunParams) (R
 		&i.BaseVersion,
 		&i.Anchor,
 		&i.HasFinding,
+		&i.ThreadID,
 	)
 	return i, err
 }
@@ -1333,13 +1339,13 @@ func (q *Queries) InsertAgentOfAssignee(ctx context.Context, arg InsertAgentOfAs
 
 const insertRun = `-- name: InsertRun :one
 INSERT INTO runs (
-  id, conversation_id, message_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
+  id, conversation_id, message_id, thread_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
   dashboard_id, applies_run_id, continues_id, rerun_of, model, effort, input, conclude_requested_at
 ) VALUES (
-  coalesce($1::uuid, gen_random_uuid()), $2::uuid, $3::uuid, $4::text, $5::text,
-  coalesce($6::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)), $7::text, $8::uuid, $9::text, $10::text,
-  $11::uuid, $12::uuid, $13::uuid, $14::uuid,
-  $15::text, $16::text, $17::jsonb, CASE WHEN $18::boolean THEN clock_timestamp() END
+  coalesce($1::uuid, gen_random_uuid()), $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text,
+  coalesce($7::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)), $8::text, $9::uuid, $10::text, $11::text,
+  $12::uuid, $13::uuid, $14::uuid, $15::uuid,
+  $16::text, $17::text, $18::jsonb, CASE WHEN $19::boolean THEN clock_timestamp() END
 )
 RETURNING id
 `
@@ -1348,6 +1354,7 @@ type InsertRunParams struct {
 	ID              pgtype.UUID
 	ConversationID  pgtype.UUID
 	MessageID       pgtype.UUID
+	ThreadID        pgtype.UUID
 	Kind            string
 	Intent          string
 	AgentID         pgtype.UUID
@@ -1370,6 +1377,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (pgtype.UU
 		arg.ID,
 		arg.ConversationID,
 		arg.MessageID,
+		arg.ThreadID,
 		arg.Kind,
 		arg.Intent,
 		arg.AgentID,
@@ -1453,7 +1461,7 @@ func (q *Queries) LatestRunsForComments(ctx context.Context, commentIds []pgtype
 }
 
 const listDashboardRuns = `-- name: ListDashboardRuns :many
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows
 WHERE dashboard_id = $1 AND intent = 'apply'
   AND ($2::boolean OR (requested_by_kind = $3 AND requested_by_id = $4::uuid) OR NOT run_answer_kept_with_admins(id, '{}'))
   AND ($5::timestamptz IS NULL
@@ -1558,6 +1566,7 @@ func (q *Queries) ListDashboardRuns(ctx context.Context, arg ListDashboardRunsPa
 			&i.BaseVersion,
 			&i.Anchor,
 			&i.HasFinding,
+			&i.ThreadID,
 		); err != nil {
 			return nil, err
 		}
@@ -1870,7 +1879,7 @@ func (q *Queries) ListRunsAll(ctx context.Context, arg ListRunsAllParams) ([]Lis
 }
 
 const listRunsAwaitingReply = `-- name: ListRunsAwaitingReply :many
-SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding FROM run_rows r
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, r.thread_id FROM run_rows r
 WHERE r.state = ANY($1::text[])
   AND r.thread_message_id IS NOT NULL
   AND r.finished_at > clock_timestamp() - make_interval(secs => $2::float8)
@@ -1975,6 +1984,7 @@ func (q *Queries) ListRunsAwaitingReply(ctx context.Context, arg ListRunsAwaitin
 			&i.BaseVersion,
 			&i.Anchor,
 			&i.HasFinding,
+			&i.ThreadID,
 		); err != nil {
 			return nil, err
 		}
