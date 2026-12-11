@@ -746,3 +746,6 @@ FROM run_rows r WHERE r.id = @id;
 -- name: TurnsKeptWithAdminsFrom :one
 SELECT EXISTS (SELECT 1 FROM unnest(@turn_ids::uuid[]) AS t(id) WHERE run_answer_kept_with_admins(t.id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))::boolean
 FROM run_rows r WHERE r.id = @id;
+
+-- name: PutChatTurnInThread :exec
+UPDATE messages SET thread_id = @thread_id::uuid WHERE id = @id::uuid AND thread_id IS NULL;

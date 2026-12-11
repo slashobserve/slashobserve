@@ -31,6 +31,7 @@ const (
 type newRun struct {
 	id         pgtype.UUID
 	chat       pgtype.UUID
+	thread     pgtype.UUID
 	kind       string
 	intent     Intent
 	by         auth.Principal
@@ -85,9 +86,13 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	if err := input.Validate(); err != nil {
 		return Run{}, err
 	}
-	var message pgtype.UUID
+	origin := runOrigin(p.trigger, input)
+	var message, thread pgtype.UUID
 	if p.chat.Valid {
 		if message, err = insertChatTurn(ctx, q, id, p, requesterID); err != nil {
+			return Run{}, err
+		}
+		if thread, err = placeChatTurn(ctx, q, p, origin, message); err != nil {
 			return Run{}, err
 		}
 		input.Prompt = ""
@@ -104,13 +109,14 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 		ID:              id,
 		ConversationID:  p.chat,
 		MessageID:       message,
+		ThreadID:        thread,
 		Kind:            p.kind,
 		Intent:          string(p.intent),
 		AgentID:         agentID,
 		RequestedByKind: string(p.by.Kind),
 		RequestedByID:   requesterID,
 		RequestedByName: p.by.Name,
-		Origin:          runOrigin(p.trigger, input),
+		Origin:          origin,
 		DashboardID:     p.dashboard,
 		AppliesRunID:    p.appliesRun,
 		ContinuesID:     p.continues,
