@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -50,5 +51,55 @@ func TestASavedAgentRunAnswersInAThreadUnderItsWakeOrRunNowMessage(t *testing.T)
 	}
 	if got := w.one(`SELECT count(*)::text FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.subject_kind = 'agent' AND c.agent_id = $1`, agent); got != "2" {
 		t.Errorf("the agent's chat holds %v messages, want 2: a refused wake posts nothing", got)
+	}
+}
+
+func TestAWokenRunTellsItsListOnlyWhenItEndsWithAFindingThatReportsSomething(t *testing.T) {
+	w := bootScene(t)
+	agent := id(w.want(w.ada, "POST", "/saved-agents", map[string]any{
+		"name": "Checkout watcher", "instructions": "Watch checkout latency.", "folder_ids": []string{w.folder}, "tell_user_ids": []string{w.ada.id},
+	}, 201), "id")
+	w.want(w.ada, "POST", "/saved-agents/"+agent+"/triggers", map[string]any{"kind": "event", "cooldown_seconds": 0, "event": map[string]any{"types": []string{"dashboard.created"}, "folder_id": w.folder}}, 201)
+	wokenRun := func(dashboard string) string {
+		t.Helper()
+		created := w.dashboard(w.bea, dashboard)
+		w.evaluateTriggersNow()
+		for _, wake := range itemsOf(w.want(w.ada, "GET", "/saved-agents/"+agent+"/wakes", nil, 200), "wakes") {
+			if wake["outcome"] == "woke" && strings.HasSuffix(wake["summary"].(string), created) {
+				return wake["run_id"].(string)
+			}
+		}
+		t.Fatalf("no wake woke the agent for %s", dashboard)
+		return ""
+	}
+	told := func() []map[string]any {
+		t.Helper()
+		var out []map[string]any
+		for _, item := range itemsOf(w.inbox(w.ada, ""), "items") {
+			if item["reason"] == "saved_agent_wake" || item["reason"] == "saved_agent_finding" {
+				out = append(out, item)
+			}
+		}
+		return out
+	}
+
+	healthy := wokenRun("First")
+	if got := told(); len(got) != 0 {
+		t.Fatalf("Ada was told %v about a run that has not ended, want nothing", got)
+	}
+	w.answer(w.harness, w.claimBuiltIn(healthy), map[string]any{"title": "Checkout is fine", "markdown": "Latency is within its usual range.", "no_incident": true})
+	if got := told(); len(got) != 0 {
+		t.Fatalf("Ada was told %v about a run that found nothing wrong, want nothing", got)
+	}
+
+	found := wokenRun("Second")
+	w.answer(w.harness, w.claimBuiltIn(found), map[string]any{"title": "Checkout errors doubled", "markdown": "Errors doubled after the deploy."})
+	got := told()
+	if len(got) != 1 || got[0]["type"] != "saved_agent.found" || got[0]["reason"] != "saved_agent_finding" || got[0]["excerpt"] != "Checkout errors doubled" {
+		t.Fatalf("Ada was told %v, want one saved_agent_finding item with the finding's title", got)
+	}
+	data, _ := got[0]["data"].(map[string]any)
+	if want := w.one(`SELECT concat_ws('|', conversation_id, thread_id) FROM runs WHERE id = $1`, found); data["run_id"] != found || data["chat_id"].(string)+"|"+data["thread_id"].(string) != want {
+		t.Errorf("the item's data %v, want the run and the chat and thread it answered in, %v", data, want)
 	}
 }

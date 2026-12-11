@@ -168,7 +168,7 @@ func TestASavedAgentRefusesAWakeItsBrakesForbidAndListsEveryWake(t *testing.T) {
 			told[item["type"].(string)] = true
 		}
 	}
-	if !told["saved_agent.woke"] || !told["saved_agent.wake_refused"] {
-		t.Errorf("the Tell list's inbox holds %v, want a woke and a wake_refused item", told)
+	if told["saved_agent.woke"] || !told["saved_agent.wake_refused"] {
+		t.Errorf("the Tell list's inbox holds %v, want a wake_refused item and no item for the wake that woke the agent", told)
 	}
 }

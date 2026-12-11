@@ -78,6 +78,7 @@ const (
 
 	TypeSavedAgentWoke        = "saved_agent.woke"
 	TypeSavedAgentWakeRefused = "saved_agent.wake_refused"
+	TypeSavedAgentFound       = "saved_agent.found"
 
 	TypeUserRoleChanged           = "user.role_changed"
 	TypeUserSignedOutEverywhere   = "user.signed_out_everywhere"
@@ -128,6 +129,7 @@ var datasourceAccessTypes = []string{
 var savedAgentTypes = []string{
 	TypeSavedAgentWoke,
 	TypeSavedAgentWakeRefused,
+	TypeSavedAgentFound,
 }
 
 var adminTypes = []string{

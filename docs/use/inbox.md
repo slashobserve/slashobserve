@@ -131,7 +131,8 @@ Items are from the last 30 days, in folders that you can see, and never your own
 | `repaired` | A health repair you started that saved a version; a repair now ends in a proposal, which is a `proposal` item until you merge it. |
 | `proposal_closed` | A proposal you opened that someone else merged or discarded. |
 | `access_request` | An open request for [comment access](../teams/folders.md#ask-for-comment-access). |
-| `saved_agent_wake` | A wake of a saved agent whose Tell list you are on and whose observation's folder you can view, or a wake that was refused with the reason. |
+| `saved_agent_wake` | A refused wake of a saved agent whose Tell list you are on and whose observation's folder you can view, with the reason. |
+| `saved_agent_finding` | A finding of a run that a trigger of a saved agent started, when you are on its Tell list, you can view its observation's folder and the finding reports something. |
 | `datasource_access` | An open request for [read access to a datasource](../teams/roles.md#ask-for-read-access-to-a-datasource) only Admins can read, with **Grant** and **Decline**. |
 
 The reasons follow these rules:
@@ -142,7 +143,9 @@ The reasons follow these rules:
 - A `repaired` item comes from a health repair you started from a dashboard or the dashboards list.
 - An `access_request` item is for a dashboard or observation in a folder you manage, or as an instance Admin when nobody manages it.
 - A `datasource_access` item is every Admin's, until an Admin grants or declines it or 30 days pass; **Grant** makes the datasource readable by everyone.
-- A `saved_agent_wake` item is for each person the agent tells, whether or not they can read the agent's observation: it holds only the agent's name, what woke it and, for a refusal, why.
+- A `saved_agent_wake` item is for each person the agent tells, whether or not they can read the agent's observation: it holds only the agent's name, what woke it and why the wake was refused.
+  A wake that woke the agent tells nobody, though wakes from before v0.1.8 keep their items.
+- A `saved_agent_finding` item holds the agent's name and the finding's title; a run that ends with no finding, or with one that says nothing was wrong (`no_incident`), tells nobody, and so does Run now.
 - An item leaves the inbox when its reason stops being true, for example when the proposal is merged or the failed run is continued.
 - A comment that mentions you and also replies in a thread you wrote in is one `mention` item, not two.
 

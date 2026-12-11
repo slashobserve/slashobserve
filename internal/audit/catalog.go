@@ -188,6 +188,7 @@ var catalog = map[Action]Spec{
 	"saved_agent.trigger_delete": change(CategoryContent, agentKeys),
 	"saved_agent.wake":           change(CategoryAgent, agentKeys),
 	"saved_agent.wake_refuse":    change(CategoryAgent, agentKeys),
+	"saved_agent.find":           change(CategoryAgent, agentKeys),
 	"saved_prompt.create":        change(CategoryContent, promptKeys),
 	"saved_prompt.update":        change(CategoryContent, promptKeys),
 	"saved_prompt.share":         change(CategoryContent, promptKeys),

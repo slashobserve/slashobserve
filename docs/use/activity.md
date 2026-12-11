@@ -332,7 +332,7 @@ The following table lists the event types and when the server writes each one.
 | Run | `run.canceling` | The requester canceled a run a worker holds. |
 | Run | `run.succeeded`, `run.failed`, `run.canceled` | A run settles. |
 | Run | `run.kept` | The requester kept the build of a stopped run. |
-| Saved agent | `saved_agent.woke`, `saved_agent.wake_refused` | A [trigger](studio.md#triggers) wakes a saved agent, or a wake is refused with a reason. |
+| Saved agent | `saved_agent.woke`, `saved_agent.wake_refused`, `saved_agent.found` | A [trigger](studio.md#triggers) wakes a saved agent, a wake is refused with a reason, or a woken run ends with a finding that reports something. |
 | Thread | `thread.opened`, `thread.replied`, `thread.edited`, `thread.deleted` | A comment thread is opened, answered, edited or deleted. |
 | Thread | `thread.resolved`, `thread.reopened` | A thread is resolved or opened again. |
 | Thread | `thread.mentioned` | A message mentions a person or `@observer`. |

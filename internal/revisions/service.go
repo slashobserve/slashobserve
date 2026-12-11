@@ -1221,7 +1221,16 @@ func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint 
 }
 
 func (s *Service) runEnded(ctx context.Context, savepoint db.Savepoint, row Run) {
-	if s.conversations == nil || !State(row.State).Terminal() {
+	if !State(row.State).Terminal() {
+		return
+	}
+	if s.savedAgents != nil {
+		err := savepoint(func(q *dbsqlc.Queries) error { return s.savedAgents.RunEnded(ctx, q, row) })
+		if err != nil {
+			s.logger.WarnContext(ctx, "tell a saved agent's list about its finding", logattrs.Failure("saved_agent_finding_not_told", err, slog.String("agent_request_id", row.ID.String()))...)
+		}
+	}
+	if s.conversations == nil {
 		return
 	}
 	err := savepoint(func(q *dbsqlc.Queries) error { return s.conversations.RunEnded(ctx, q, row) })

@@ -168,7 +168,7 @@ func (e *triggerEnv) inbox(as string) []activity.InboxItem {
 	return page.Items
 }
 
-func TestAScheduleTriggerStartsAReplayRunAsTheOwnerAndTellsTheList(t *testing.T) {
+func TestAScheduleTriggerStartsAReplayRunAsTheOwnerAndTellsNobodyYet(t *testing.T) {
 	e := newTriggerEnv(t)
 	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
 	trigger := e.trigger("Ed", agent, schedule(60))
@@ -197,12 +197,8 @@ func TestAScheduleTriggerStartsAReplayRunAsTheOwnerAndTellsTheList(t *testing.T)
 	if n := e.scalar(`SELECT count(*)::text FROM activity WHERE type = 'saved_agent.woke'`); n != "1" {
 		t.Errorf("%s woke rows in the activity log, want 1", n)
 	}
-	items := e.inbox("Eve")
-	if len(items) != 1 || items[0].Reason != activity.ReasonSavedAgentWake {
-		t.Fatalf("Eve's inbox %+v, want one saved_agent_wake item", items)
-	}
-	if items := e.inbox("Vic"); len(items) != 0 {
-		t.Errorf("a person not on the Tell list got %d items", len(items))
+	if items := e.inbox("Eve"); len(items) != 0 {
+		t.Fatalf("Eve's inbox %+v, want nothing until the run ends with a finding", items)
 	}
 
 	e.evaluate()
@@ -220,10 +216,13 @@ func TestATellRecipientWhoCannotViewTheAgentsFolderGetsNoItemAndNoCount(t *testi
 	closed := foldertest.AdminsOnly(e.t, e.d, "Closed")
 	e.d.Exec(e.t, `UPDATE observations SET folder_id = $1 WHERE id = $2::uuid`, closed, agent.ObservationID)
 	e.trigger("Ed", agent, schedule(60))
+	if _, err := e.service.Pause(t.Context(), e.people["Ed"], e.id(agent)); err != nil {
+		t.Fatal(err)
+	}
 	e.after(2 * time.Minute)
 	e.evaluate()
-	if len(e.runs.started) != 1 {
-		t.Fatalf("%d runs, want the wake to go through", len(e.runs.started))
+	if len(e.runs.started) != 0 {
+		t.Fatalf("%d runs, want the paused agent's wake refused", len(e.runs.started))
 	}
 
 	if items := e.inbox("Eve"); len(items) != 0 {
