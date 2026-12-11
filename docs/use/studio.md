@@ -345,7 +345,7 @@ A saved agent has the following fields:
   Empty means everything that the owner can read.
   A scope can hold only what the owner can read, and a run narrows every read to the scope.
   The agent's own observation stays writable so findings land.
-- **Tools**: the tools that a run can call, besides `save_finding`, `note_hypotheses`, and `list_more_tools`.
+- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, and `list_more_tools`.
   You can list only investigation tools that the owner can call, and the MCP source tools need a source that is open to the owner.
   A run that calls a tool outside the list gets a refusal with a plain reason and carries on.
 - **Tell**: the people and teams that the findings are for.

@@ -268,6 +268,8 @@ The CLI sends no time zone, so the agent writes the times in its answer in UTC, 
 A prompt that only asks a question ends with an answer that stays in the chat.
 The CLI prints it the way `observe investigate` does, followed by the hint `observe save-answer <request-id>`.
 `observe save-answer <request-id>` files that answer as an [observation](observations.md) and prints `Saved as an observation: <address>`.
+`observe answer <request-id>` prints an answer again, and `observe answer dashboard <request-id>` saves its evidence panels as a new dashboard in your My Dashboards.
+An answer's id is the id of the request that gave it.
 Only the person who asked can do this.
 Saving twice prints `Already an observation: <address>`.
 
@@ -276,7 +278,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
+The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `answer`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -2692,6 +2694,8 @@ The following table lists the commands that send and manage agent requests.
 | `resume <request-id>` | `--note`, `--no-wait`, `--timeout` (2h) |
 | `retry <request-id>` | `--no-wait`, `--timeout` (2h), `--open` |
 | `save-answer <request-id>` | None. |
+| `answer <request-id>` | None. |
+| `answer dashboard <request-id>` | None. |
 | `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
 | `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--datasource`, `--service`, `--model`, `--effort`, `--open`, `--no-wait`, `--timeout` (2h) |
 | `run [<name>]` | `--model`, `--effort`, `--no-wait`, `--timeout` (2h), `--open` |

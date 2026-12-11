@@ -62,7 +62,7 @@
           "markdown": "Checkout p99 peaked at {{f12}}."
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"{{f12}}\": f12 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"{{f12}}\": f12 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives",
           "sent_back": true,
           "unverified": [
             {
@@ -127,7 +127,7 @@
           ]
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"answers: peak p99 = f1 or f2\": one quantity takes one fact: make the read that settles which value is right and list only that fact\n- cited fact \"answers: peak p99 = f2\": the markdown never gives this answer: cite {{f2}} where it answers \"peak p99\"",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"answers: peak p99 = f1 or f2\": one quantity takes one fact: make the read that settles which value is right and list only that fact\n- cited fact \"answers: peak p99 = f2\": the markdown never gives this answer: cite {{f2}} where it answers \"peak p99\"",
           "sent_back": true,
           "unverified": [
             {
@@ -195,7 +195,7 @@
           "markdown": "Checkout p99 peaked at 0.5 s, and 2,950 orders failed over the last 6 hours on HTTP 503."
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"0.5 s\": more than 1% from f1, 0.5234123: cite {{f1}}, with significant figures that keep it within 1%\n- figure \"2,950\": read it, correct it, or remove it",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"0.5 s\": more than 1% from f1, 0.5234123: cite {{f1}}, with significant figures that keep it within 1%\n- figure \"2,950\": read it, correct it, or remove it",
           "sent_back": true,
           "unverified": [
             {
@@ -263,7 +263,7 @@
           ]
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- component, not a name this run saw, \"cartservice\": read it, correct it, or remove it",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- component, not a name this run saw, \"cartservice\": read it, correct it, or remove it",
           "sent_back": true,
           "unverified": [
             {
@@ -410,7 +410,7 @@
           ]
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- answer \"Checkout p99 rose to 523 ms, up from 287 ms.\": the markdown states a figure but answers is empty: list each quantity the question asks for in answers with the one fact that answers it",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- answer \"Checkout p99 rose to 523 ms, up from 287 ms.\": the markdown states a figure but answers is empty: list each quantity the question asks for in answers with the one fact that answers it",
           "sent_back": true,
           "unverified": [],
           "saved": {
@@ -544,7 +544,7 @@
           }
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"{{f3}}\": f3 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- figure \"4,321\": read it, correct it, or remove it\n- figure \"7,700 ms\": read it, correct it, or remove it\n- figure \"4,821\": read it, correct it, or remove it",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"{{f3}}\": f3 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- figure \"4,321\": read it, correct it, or remove it\n- figure \"7,700 ms\": read it, correct it, or remove it\n- figure \"4,821\": read it, correct it, or remove it",
           "sent_back": true,
           "unverified": [
             {
@@ -633,7 +633,7 @@
           ]
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- component, not a name this run saw, \"paymentFailure\": read it, correct it, or remove it",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- component, not a name this run saw, \"paymentFailure\": read it, correct it, or remove it",
           "sent_back": false,
           "unverified": [
             {
@@ -695,7 +695,7 @@
           "markdown": "GET /cart had 7 slow traces, such as 4bf92f35, which took {{f8}}."
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"{{f8}}\": f8 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- trace id \"4bf92f35\": an id cut short: write the whole id 4bf92f3577b34da6a3ce929d0e0e4736, or cite its fact",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"{{f8}}\": f8 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- trace id \"4bf92f35\": an id cut short: write the whole id 4bf92f3577b34da6a3ce929d0e0e4736, or cite its fact",
           "sent_back": true,
           "unverified": [
             {
@@ -931,7 +931,7 @@
           ]
         },
         "want": {
-          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- component, not a name this run saw, \"payments\": read it, correct it, or remove it",
+          "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- component, not a name this run saw, \"payments\": read it, correct it, or remove it",
           "sent_back": true,
           "unverified": [
             {

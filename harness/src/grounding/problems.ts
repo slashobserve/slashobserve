@@ -18,7 +18,7 @@ const maxItemRunes = 120
 export const itemAction = "read it, correct it, or remove it"
 
 const reviewLead =
-  "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again."
+  "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again."
 
 export type Problem = { kind: string; text: string; fix: string }
 

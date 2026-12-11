@@ -76,7 +76,7 @@ UPDATE runs SET input = input || jsonb_build_object('thread_message_id', @thread
 WHERE id = @id AND NOT input ? 'thread_message_id';
 
 -- name: LockSharedRunsInThread :many
-SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.id AS finding_id FROM runs r
+SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
 JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
 JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN findings f ON f.agent_request_id = r.id

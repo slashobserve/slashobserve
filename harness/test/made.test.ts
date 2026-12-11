@@ -10,7 +10,7 @@ const specs: ToolSpec[] = [
     readOnly: false,
   },
   { name: "add_label", description: "", inputSchema: {}, readOnly: false },
-  { name: "save_finding", description: "", inputSchema: {}, readOnly: false },
+  { name: "save_answer", description: "", inputSchema: {}, readOnly: false },
   { name: "list_metrics", description: "", inputSchema: {}, readOnly: true },
   { name: "unmarked", description: "", inputSchema: {} },
 ]
@@ -29,7 +29,7 @@ describe("madeBy", () => {
       ],
       ["add_label", '{"name":"sev1"}', "not json"],
       ["create_observation", "[]", '{"url":" "}', true],
-      ["save_finding", "{}", "{}"],
+      ["save_answer", "{}", "{}"],
       ["list_metrics", "{}", "{}"],
       ["unmarked", "{}", "{}"],
       ["unknown", "{}", "{}"],

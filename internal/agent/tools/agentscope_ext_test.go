@@ -21,7 +21,7 @@ func TestASavedAgentRunCallsOnlyItsAllowlist(t *testing.T) {
 	w.okIn(w.editor, run, "list_dashboards", nil)
 	o := w.callIn(w.editor, run, "query_instant", map[string]any{"datasource": "prom", "query": "vector(1)"})
 	wantCode(t, o, tools.CodeToolNotAllowed)
-	wantIn(t, o, "query_instant is not on this saved agent's tool list", "list_dashboards", "save_finding")
+	wantIn(t, o, "query_instant is not on this saved agent's tool list", "list_dashboards", "save_answer")
 
 	plain := tools.Run{Mode: tools.ModeInvestigate, RequestID: req}
 	w.okIn(w.editor, plain, "query_instant", map[string]any{"datasource": "prom", "query": "vector(1)"})
@@ -41,7 +41,7 @@ func TestAnAllowlistHidesTheToolsItLeavesOut(t *testing.T) {
 		}
 	}
 	slices.Sort(offered)
-	if want := []string{"list_dashboards", "query_range", "save_finding"}; !slices.Equal(offered, want) {
+	if want := []string{"list_dashboards", "query_range", "save_answer"}; !slices.Equal(offered, want) {
 		t.Errorf("a run offers %v, want %v", offered, want)
 	}
 }
@@ -81,7 +81,7 @@ func TestTheAllowlistIsCheckedAgainstTheOwner(t *testing.T) {
 		names []string
 		want  string
 	}{
-		{"fine", []string{"list_dashboards", "query_range", "save_finding"}, ""},
+		{"fine", []string{"list_dashboards", "query_range", "save_answer"}, ""},
 		{"unknown", []string{"nope"}, `unknown tool "nope"`},
 		{"a write tool", []string{"create_dashboard"}, "not a tool an investigation can use"},
 		{"above the owner's role", []string{"search_audit_events"}, "needs the role admin and its owner's role is editor"},
@@ -119,7 +119,7 @@ func TestAllowableToolsAreTheOnesTheOwnerMayPick(t *testing.T) {
 			t.Errorf("an editor may not pick %s: %v", want, editor)
 		}
 	}
-	for _, not := range []string{"save_finding", "create_dashboard", "search_audit_events", "call_mcp_tool"} {
+	for _, not := range []string{"save_answer", "create_dashboard", "search_audit_events", "call_mcp_tool"} {
 		if slices.Contains(editor, not) {
 			t.Errorf("an editor may pick %s", not)
 		}

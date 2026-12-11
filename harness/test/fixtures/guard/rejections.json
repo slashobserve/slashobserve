@@ -7,7 +7,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"content":{"finding_id":"f0"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"content":{"finding_id":"f0"},"settled":"finding"}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":0}}}
       ]
@@ -18,7 +18,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":0}}}
       ]
@@ -29,10 +29,10 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":0}}}
       ]
@@ -43,10 +43,10 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":1}}}
       ]
@@ -57,13 +57,13 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"content":{"finding_id":"f2"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"content":{"finding_id":"f2"},"settled":"finding"}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":1}}}
       ]
@@ -74,13 +74,13 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"content":{"finding_id":"f2"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"content":{"finding_id":"f2"},"settled":"finding"}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":1}}}
       ]
@@ -91,16 +91,16 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"content":{"finding_id":"f3"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"content":{"finding_id":"f3"},"settled":"finding"}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":2}}}
       ]
@@ -111,10 +111,10 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"content":{},"settled":"ended"}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"content":{},"settled":"ended"}},
         {"end_turn":{}},
         {"check":{"usage":{"repair_rounds":0}}}
       ]
@@ -125,7 +125,7 @@
       "start": {"mode":"investigate","streak":{"kind":"generic","count":2}},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
         {"check":{"streak":null,"usage":{"repair_rounds":1}}}
       ]
     },
@@ -242,20 +242,20 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"check":{"streak":{"kind":"generic","count":2}}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":5}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 3 findings in a row were rejected","message":""}}}
       ]
     },
@@ -265,19 +265,19 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":5}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"check":{"streak":{"kind":"generic","count":2}}}
       ]
@@ -288,19 +288,19 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"restricted_answer","message":"m"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"restricted_answer","message":"m"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"restricted_answer","message":"m"}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"restricted_answer","message":"m"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":5}},"result":{"is_error":true,"content":{"code":"restricted_answer","message":"m"}}},
+        {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"restricted_answer","message":"m"}}},
         {"end_turn":{"stop":null}},
         {"check":{"streak":{"kind":"restricted","count":1}}}
       ]
@@ -311,28 +311,28 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":5}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":6}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":6}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":7}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":7}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":8}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
+        {"call":{"name":"save_answer","input":{"n":8}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
         {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 8 findings were rejected without an accepted one","message":"the finding was rejected in 8 saves without an accepted one"}}}
       ]
     },
@@ -342,19 +342,19 @@
       "start": {"mode":"create"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":5}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 5 findings in a row were over the word limit","message":"the finding was still over the word limit after 5 saves"}}}
       ]
     },
@@ -364,21 +364,21 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":1}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":2}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":3}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":4}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
+        {"call":{"name":"save_answer","input":{"n":4}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
         {"end_turn":{"stop":null}},
-        {"check":{"phase":{"save_finding":"repair","update_panels":"repair","get_panels":"discover"},"streak":{"kind":"length","count":4}}},
+        {"check":{"phase":{"save_answer":"repair","update_panels":"repair","get_panels":"discover"},"streak":{"kind":"length","count":4}}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"n":9}},"expect":{"verdict":"dispatch","phase":"repair"},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
-        {"check":{"streak":null,"usage":{"repair_rounds":1},"phase":{"save_finding":"save"}}}
+        {"call":{"name":"save_answer","input":{"n":9}},"expect":{"verdict":"dispatch","phase":"repair"},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"check":{"streak":null,"usage":{"repair_rounds":1},"phase":{"save_answer":"save"}}}
       ]
     },
     {
