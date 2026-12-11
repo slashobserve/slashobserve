@@ -305,14 +305,8 @@ func (q *Queries) InsertFinding(ctx context.Context, arg InsertFindingParams) (I
 }
 
 const keepFindingInObservation = `-- name: KeepFindingInObservation :exec
-WITH kept AS (
-  UPDATE run_outputs o SET ref_kind = 'observation', ref_id = $1, body = o.body || jsonb_build_object('kept_at', clock_timestamp())
-  WHERE o.kind = 'answer' AND (o.body ->> 'finding_id')::uuid = $2::uuid AND (o.ref_id IS NULL OR o.ref_id = $1) AND NOT o.body ? 'kept_at'
-  RETURNING (o.body ->> 'finding_id')::uuid AS id, (o.body ->> 'kept_at')::timestamptz AS kept_at
-)
-UPDATE findings f SET observation_id = $1, kept_at = k.kept_at
-FROM kept k
-WHERE f.id = k.id
+UPDATE run_outputs o SET ref_kind = 'observation', ref_id = $1, body = o.body || jsonb_build_object('kept_at', clock_timestamp())
+WHERE o.kind = 'answer' AND (o.body ->> 'finding_id')::uuid = $2::uuid AND (o.ref_id IS NULL OR o.ref_id = $1) AND NOT o.body ? 'kept_at'
 `
 
 type KeepFindingInObservationParams struct {
@@ -438,9 +432,6 @@ func (q *Queries) MarkRunFindingCommitted(ctx context.Context, arg MarkRunFindin
 }
 
 const setFindingObservation = `-- name: SetFindingObservation :execrows
-WITH mirror AS (
-  UPDATE findings SET observation_id = $1 WHERE id = $2 AND observation_id IS NULL
-)
 UPDATE run_outputs SET ref_kind = 'observation', ref_id = $1
 WHERE kind = 'answer' AND (body ->> 'finding_id')::uuid = $2::uuid AND ref_id IS NULL
 `
@@ -459,10 +450,6 @@ func (q *Queries) SetFindingObservation(ctx context.Context, arg SetFindingObser
 }
 
 const unsetFindingObservation = `-- name: UnsetFindingObservation :execrows
-WITH mirror AS (
-  UPDATE findings SET observation_id = NULL
-  WHERE agent_request_id = $1 AND observation_id = $2 AND kept_at IS NULL
-)
 UPDATE run_outputs SET ref_kind = NULL, ref_id = NULL
 WHERE run_id = $1 AND kind = 'answer' AND ref_id = $2 AND NOT body ? 'kept_at'
   AND run_id <> (body ->> 'finding_id')::uuid
