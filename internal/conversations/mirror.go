@@ -72,10 +72,6 @@ func mirrorDeleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.
 	return q.DeleteMessage(ctx, message)
 }
 
-func mirrorDeleteShared(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.DeleteSharedMessagesParams) ([]pgtype.UUID, error) {
-	return q.DeleteSharedMessages(ctx, params)
-}
-
 func (r *Runs) OpenChat(ctx context.Context, q *dbsqlc.Queries, chat revisions.ChatOpening) error {
 	if chat.OwnerKind == string(auth.KindServiceAccount) {
 		if _, err := revisions.AgentOf(ctx, q, revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: chat.OwnerID}); err != nil {

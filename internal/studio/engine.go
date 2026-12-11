@@ -82,7 +82,11 @@ func (s *Service) evaluate(ctx context.Context, t *tick, listed dbsqlc.AgentTrig
 	case trigger.State != TriggerActive:
 		return nil
 	}
-	if s.builtInOff(ctx) {
+	skip, err := s.skippedWhileOff(ctx, t, trigger.AgentID)
+	if err != nil {
+		return err
+	}
+	if skip {
 		return s.skipWhileOff(ctx, t, trigger)
 	}
 	row, owner, err := s.agentAndOwner(ctx, t, trigger.AgentID)
@@ -98,6 +102,23 @@ func (s *Service) evaluate(ctx context.Context, t *tick, listed dbsqlc.AgentTrig
 		return s.checkRule(ctx, t, trigger, *row, *owner)
 	}
 	return nil
+}
+
+func (s *Service) skippedWhileOff(ctx context.Context, t *tick, agentID pgtype.UUID) (bool, error) {
+	if !s.builtInOff(ctx) {
+		return false, nil
+	}
+	if row, ok := t.agents[agentID]; ok {
+		return row == nil || !isA2A(*row), nil
+	}
+	row, err := s.store.get(ctx, agentID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	return !isA2A(row), nil
 }
 
 func (s *Service) skipWhileOff(ctx context.Context, t *tick, trigger dbsqlc.AgentTrigger) error {

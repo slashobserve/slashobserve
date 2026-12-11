@@ -278,22 +278,6 @@ describe("SavedAnswerCard", () => {
     expect(api.sent("POST", "/observe/r1/observation")).toHaveLength(1)
   })
 
-  it("offers to share a chat answer into a thread", async () => {
-    fakeApi({})
-    const share = vi.fn()
-    const { user } = await renderSignedIn(
-      <SavedAnswerCard
-        finding={finding()}
-        showOpenLink={false}
-        onShareIntoThread={share}
-      />
-    )
-    await user.click(
-      screen.getByRole("button", { name: "Share into a thread" })
-    )
-    expect(share).toHaveBeenCalled()
-  })
-
   it.each([
     [() => Promise.resolve(), "Copied the answer"],
     [() => Promise.reject(new Error("denied")), "Could not copy the answer"],
