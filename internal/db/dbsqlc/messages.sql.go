@@ -15,11 +15,11 @@ const countThreadPeopleNotAdmins = `-- name: CountThreadPeopleNotAdmins :one
 SELECT count(*)::int FROM users u
 LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
-  SELECT m.author_id FROM messages m WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
+  SELECT m.author_id FROM messages m WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
   UNION
   SELECT (e.mention ->> 'id')::uuid FROM messages m
   CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
-  WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
+  WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
 )
 `
 
@@ -30,12 +30,37 @@ func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtyp
 	return column_1, err
 }
 
+const deleteMapOfDeletedThreads = `-- name: DeleteMapOfDeletedThreads :exec
+DELETE FROM thread_id_map mp
+WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
+`
+
+func (q *Queries) DeleteMapOfDeletedThreads(ctx context.Context, conversationID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMapOfDeletedThreads, conversationID)
+	return err
+}
+
 const deleteMessagesByID = `-- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) DeleteMessagesByID(ctx context.Context, ids []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMessagesByID, ids)
+	return err
+}
+
+const deleteMessagesOfDeletedThreads = `-- name: DeleteMessagesOfDeletedThreads :exec
+WITH gone AS (
+  DELETE FROM thread_id_map mp
+  WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
+)
+DELETE FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)
+`
+
+func (q *Queries) DeleteMessagesOfDeletedThreads(ctx context.Context, conversationID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMessagesOfDeletedThreads, conversationID)
 	return err
 }
 
@@ -147,8 +172,14 @@ const insertRunReplyMessage = `-- name: InsertRunReplyMessage :one
 INSERT INTO messages (id, conversation_id, thread_id, kind, state, run_id, author_kind, author_id, author_name, origin, origin_client, body, created_at)
 SELECT $1::uuid, $2::uuid, $3::uuid, 'run', 'sent', $4::uuid, $5::text, $6::uuid, $7::text,
   $8::text, $9::text, $10::text, clock_timestamp()
-WHERE NOT EXISTS (SELECT 1 FROM messages WHERE run_id = $4::uuid AND kind = 'run')
-  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $4::uuid)
+WHERE NOT EXISTS (
+    SELECT 1 FROM messages WHERE run_id = $4::uuid AND kind = 'run'
+      AND conversation_id = $2::uuid AND thread_id IS NOT DISTINCT FROM $3::uuid
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM thread_messages tm JOIN thread_id_map mp ON mp.thread_id = tm.thread_id
+    WHERE tm.run_id = $4::uuid AND mp.conversation_id = $2::uuid AND mp.message_id IS NOT DISTINCT FROM $3::uuid
+  )
   AND EXISTS (SELECT 1 FROM runs WHERE id = $4::uuid)
 RETURNING created_at
 `
@@ -278,7 +309,7 @@ func (q *Queries) InsertThreadMessage(ctx context.Context, arg InsertThreadMessa
 const listMentions = `-- name: ListMentions :many
 SELECT m.id AS message_id,
   (CASE WHEN e.mention ->> 'kind' = 'user' THEN (e.mention ->> 'id')::uuid END)::uuid AS user_id,
-  (CASE WHEN e.mention ->> 'kind' = 'agent' AND a.grant_id IS NULL AND a.service_account_id IS NULL THEN 'observe' ELSE '' END)::text AS agent,
+  (CASE WHEN e.mention ->> 'kind' = 'agent' AND a.builtin AND a.owner_id IS NULL THEN 'observe' ELSE '' END)::text AS agent,
   (e.mention ->> 'name')::text AS name,
   a.grant_id AS agent_grant_id,
   a.service_account_id AS agent_service_account_id
@@ -286,6 +317,7 @@ FROM messages m
 CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
 LEFT JOIN agents a ON e.mention ->> 'kind' = 'agent' AND a.id = (e.mention ->> 'id')::uuid
 WHERE m.id = ANY($1::uuid[])
+  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL)
 ORDER BY m.id, e.mention ->> 'kind', e.mention ->> 'name', e.mention ->> 'id'
 `
 
@@ -328,7 +360,8 @@ func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([
 const listReplyQuotes = `-- name: ListReplyQuotes :many
 SELECT m.id AS message_id, q.id AS quoted_id, q.author_kind, q.author_id, q.author_name, q.origin, q.origin_client,
   q.run_id,
-  CASE WHEN q.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END::text AS run_assigned_kind,
+  CASE WHEN q.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
+    WHEN r.agent_id IS NULL OR a.builtin OR a.owner_id IS NOT NULL THEN 'builtin' ELSE '' END::text AS run_assigned_kind,
   left(q.body, 200)::text AS excerpt
 FROM messages m
 JOIN messages q ON q.id = m.reply_to_id
@@ -384,7 +417,8 @@ func (q *Queries) ListReplyQuotes(ctx context.Context, messageIds []pgtype.UUID)
 const listThreadMessageIDs = `-- name: ListThreadMessageIDs :many
 SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id, m.id AS message_id, m.created_at AS message_created_at
 FROM threads t
-JOIN messages m ON message_thread_id(m.id, m.conversation_id, m.thread_id) = t.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
+JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
 WHERE (t.dashboard_id = $1::uuid
     OR t.annotation_id = $2::uuid
     OR t.observation_id = $3::uuid
@@ -511,7 +545,8 @@ SELECT m.id,
   m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client,
   m.created_at, COALESCE(m.edited_at, m.created_at)::timestamptz AS updated_at, m.edited_at,
   m.run_id,
-  CASE WHEN m.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END::text AS run_assigned_kind,
+  CASE WHEN m.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
+    WHEN r.agent_id IS NULL OR a.builtin OR a.owner_id IS NOT NULL THEN 'builtin' ELSE '' END::text AS run_assigned_kind,
   m.reply_to_id,
   (m.refs #>> '{anchor,block_id}')::uuid AS observation_block_id,
   m.client_id::uuid AS client_id,
@@ -651,9 +686,11 @@ func (q *Queries) ThreadMessageIDByClient(ctx context.Context, arg ThreadMessage
 }
 
 const threadsWithOtherAuthors = `-- name: ThreadsWithOtherAuthors :many
-SELECT DISTINCT message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id FROM messages m
-WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = ANY($1::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent'
-  AND NOT (author_kind = $2::text AND author_id = $3::uuid)
+SELECT DISTINCT t.id::uuid AS thread_id FROM unnest($1::uuid[]) AS t(id)
+CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
+JOIN messages m ON m.id = tm.id
+WHERE m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND NOT (m.author_kind = $2::text AND m.author_id = $3::uuid)
 `
 
 type ThreadsWithOtherAuthorsParams struct {
@@ -702,7 +739,7 @@ func (q *Queries) TouchThread(ctx context.Context, arg TouchThreadParams) error 
 
 const transcriptMessageIDs = `-- name: TranscriptMessageIDs :many
 SELECT m.id FROM messages m
-WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent'
   AND ($2::uuid IS NULL
     OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM messages b WHERE b.id = $2::uuid))
 ORDER BY m.created_at DESC, m.id DESC

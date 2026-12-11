@@ -248,7 +248,10 @@ The 409 names the state and the reason, whether the agent is paused, over its mo
 ## Add an A2A agent
 
 An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
-Send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
+In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
+After **Add agent**, the panel shows the card the server read: its name, interface and skills.
+The **A2A agents** tab lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
 The server fetches the card through the outbound domain allowlist and keeps the first interface over `JSONRPC` or `HTTP+JSON`.
@@ -272,7 +275,7 @@ When the server can't use a card, the add answers 422 with one of these codes: `
 A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
 When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
 To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
-This server doesn't hand runs to A2A agents yet, so **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
+This server doesn't hand runs to A2A agents yet, so an A2A agent's `allowed_actions` leave out `run`, and **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
 
 ## Agent versions
 
@@ -387,7 +390,7 @@ The [states reference](../reference/states.md) lists every move.
 Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
-Only Admins can add, change, pause, resume, run and delete an A2A agent.
+Only Admins can add, change, pause, resume and delete an A2A agent.
 Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
 
 ## See also
