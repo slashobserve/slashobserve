@@ -844,3 +844,21 @@ func TestARunThatChoseToBuildNewRecordsTheSkipOnceAtItsFirstCreate(t *testing.T)
 		t.Errorf("a run that checked recorded a skip: %s", w.messages(checked))
 	}
 }
+
+func TestARunCountsTheReactionsItAddsAndAReactionIsNoWrite(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	req := w.claimed(w.user("Ada"), investigate("Why is checkout slow?"))
+	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true})
+	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true, IsError: true})
+	w.call(req, "unreact", tools.Result{Content: map[string]any{}})
+	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true})
+	state, ok := w.session(req)
+	if !ok || state.Reactions != 2 || state.Wrote {
+		t.Errorf("session = reactions %d, wrote %v, %v", state.Reactions, state.Wrote, ok)
+	}
+	run, err := w.svc.Scope(t.Context(), req)
+	if err != nil || run.Reactions != 2 {
+		t.Errorf("scope = %+v, %v", run.Reactions, err)
+	}
+}

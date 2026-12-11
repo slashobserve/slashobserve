@@ -187,3 +187,32 @@ func (q *Queries) MessageEmojis(ctx context.Context, messageID pgtype.UUID) ([]s
 	}
 	return items, nil
 }
+
+const reactingAgentOfRun = `-- name: ReactingAgentOfRun :one
+SELECT a.id, a.name,
+  coalesce(r.conversation_id, (SELECT m.conversation_id FROM messages m
+    WHERE m.id = coalesce((r.input ->> 'thread_message_id')::uuid, (r.input ->> 'comment_id')::uuid)))::uuid AS conversation_id,
+  coalesce(r.message_id, (r.input ->> 'thread_message_id')::uuid, (r.input ->> 'comment_id')::uuid)::uuid AS asked_message_id
+FROM runs r
+JOIN agents a ON a.id = coalesce(r.agent_id, (SELECT b.id FROM agents b WHERE b.builtin AND b.owner_id IS NULL))
+WHERE r.id = $1
+`
+
+type ReactingAgentOfRunRow struct {
+	ID             pgtype.UUID
+	Name           string
+	ConversationID pgtype.UUID
+	AskedMessageID pgtype.UUID
+}
+
+func (q *Queries) ReactingAgentOfRun(ctx context.Context, id pgtype.UUID) (ReactingAgentOfRunRow, error) {
+	row := q.db.QueryRow(ctx, reactingAgentOfRun, id)
+	var i ReactingAgentOfRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ConversationID,
+		&i.AskedMessageID,
+	)
+	return i, err
+}

@@ -277,7 +277,10 @@ func (sess *session) settleOutcome(ctx context.Context, name string, d dispatche
 			state.ExistingChecked, state.Existing = true, mergeExisting(state.Existing, d.res.Existing.Matches)
 		}
 		sess.noteLapsedCheck(name, d)
-		if tools.Phase(name) == tools.PhaseWrite && !d.res.IsError {
+		if d.res.Reacted && !d.res.IsError {
+			state.Reactions++
+		}
+		if tools.Phase(name) == tools.PhaseWrite && !d.res.IsError && !tools.IsReaction(name) {
 			state.Wrote = true
 			state.noteCreated(d.res.Created)
 		}

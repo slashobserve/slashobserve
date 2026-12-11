@@ -365,6 +365,7 @@ func (s *Service) Scope(ctx context.Context, req revisions.Request) (tools.Run, 
 		run.ParentVersion = sess.state.ParentVersion
 		run.Task, run.AllTools = sess.state.Task, sess.state.AllTools
 		run.ExistingChecked, run.Existing = sess.state.ExistingChecked, sess.state.Existing
+		run.Reactions = sess.state.Reactions
 		run.Access, run.WriteFolders = sess.access, sess.writes.Folders
 		if run.Mode != tools.ModeSuggest {
 			return nil

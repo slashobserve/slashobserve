@@ -10,6 +10,15 @@ WHERE m.id = @id AND m.state = 'sent';
 -- name: LockReactedMessage :one
 SELECT id FROM messages WHERE id = @id AND state = 'sent' FOR NO KEY UPDATE;
 
+-- name: ReactingAgentOfRun :one
+SELECT a.id, a.name,
+  coalesce(r.conversation_id, (SELECT m.conversation_id FROM messages m
+    WHERE m.id = coalesce((r.input ->> 'thread_message_id')::uuid, (r.input ->> 'comment_id')::uuid)))::uuid AS conversation_id,
+  coalesce(r.message_id, (r.input ->> 'thread_message_id')::uuid, (r.input ->> 'comment_id')::uuid)::uuid AS asked_message_id
+FROM runs r
+JOIN agents a ON a.id = coalesce(r.agent_id, (SELECT b.id FROM agents b WHERE b.builtin AND b.owner_id IS NULL))
+WHERE r.id = @id;
+
 -- name: AgentName :one
 SELECT name FROM agents WHERE id = @id;
 

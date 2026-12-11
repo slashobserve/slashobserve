@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -159,19 +161,19 @@ func TestOnlyTheOwnerAndAnAdminReactInAnOpenChat(t *testing.T) {
 	turn := w.chatAsk(t, ed, nil, nil)
 
 	got, err := w.svc.React(ctxAs(t, ed), ed, conversations.Reactor{}, turn, "👀")
-	if err != nil || summary(outOf(got)) != "[👀 1* person:ed]" {
-		t.Fatalf("owner = %s %v", summary(outOf(got)), err)
+	if err != nil || summary(outOf(got.Reactions)) != "[👀 1* person:ed]" {
+		t.Fatalf("owner = %s %v", summary(outOf(got.Reactions)), err)
 	}
 	if _, err := w.svc.React(ctxAs(t, co), co, conversations.Reactor{}, turn, "👀"); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("another editor = %v", err)
 	}
-	if got, err := w.svc.React(ctxAs(t, ad), ad, conversations.Reactor{}, turn, "👀"); err != nil || summary(outOf(got)) != "[👀 2* person:ed person:ad]" {
-		t.Errorf("admin = %s %v", summary(outOf(got)), err)
+	if got, err := w.svc.React(ctxAs(t, ad), ad, conversations.Reactor{}, turn, "👀"); err != nil || summary(outOf(got.Reactions)) != "[👀 2* person:ed person:ad]" {
+		t.Errorf("admin = %s %v", summary(outOf(got.Reactions)), err)
 	}
 	if _, err := w.svc.Unreact(ctxAs(t, ad), ad, conversations.Reactor{}, turn, "👀"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := w.svc.Unreact(ctxAs(t, ed), ed, conversations.Reactor{}, turn, "👀"); err != nil || got == nil || len(got) != 0 {
+	if got, err := w.svc.Unreact(ctxAs(t, ed), ed, conversations.Reactor{}, turn, "👀"); err != nil || got.Reactions == nil || len(got.Reactions) != 0 {
 		t.Errorf("the last one taken back = %#v %v", got, err)
 	}
 	w.exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id, archived_at) SELECT '00000000-0000-0000-0000-000000000001', owner_id, 'archive', 'conversation', id, now() FROM chats WHERE id = (SELECT conversation_id FROM messages WHERE id = $1)`, turn)
@@ -189,7 +191,7 @@ func TestAConnectedAgentReactsAsItselfOnAnObservationsDiscussion(t *testing.T) {
 	as := conversations.Reactor{Agent: revisions.Assignee{Kind: revisions.AssignGrant, ID: w.grant(t, ed, "claude-code")}}
 
 	got, err := w.svc.React(ctxAs(t, ed), ed, as, root, "👀")
-	if err != nil || len(got) != 1 || got[0].Actors[0].Kind != conversations.ReactorAgent || got[0].Actors[0].Name != "claude-code" || !got[0].Mine {
+	if err != nil || len(got.Reactions) != 1 || got.Reactions[0].Actors[0].Kind != conversations.ReactorAgent || got.Reactions[0].Actors[0].Name != "claude-code" || !got.Reactions[0].Mine {
 		t.Fatalf("react = %+v %v", got, err)
 	}
 	if n := w.count(t, `SELECT count(*) FROM message_reactions WHERE actor_kind = 'person'`); n != 0 {
@@ -211,4 +213,59 @@ func outOf(list []conversations.Reaction) []reactionOut {
 		out = append(out, o)
 	}
 	return out
+}
+
+func TestARunReactsAsItsAgentOnlyInItsOwnConversation(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	turn := w.chatAsk(t, ed, nil, nil)
+	in := conversations.Reactor{RunID: turn}
+
+	got, err := w.svc.React(ctxAs(t, ed), ed, in, pgtype.UUID{}, "👀")
+	if err != nil || got.MessageID != turn || len(got.Reactions) != 1 || got.Reactions[0].Actors[0].Kind != conversations.ReactorAgent || !got.Reactions[0].Mine {
+		t.Fatalf("react to the asking message = %+v %v", got, err)
+	}
+	if got, err := w.svc.Unreact(ctxAs(t, ed), ed, in, turn, "👀"); err != nil || len(got.Reactions) != 0 {
+		t.Errorf("unreact = %+v %v", got, err)
+	}
+
+	obs := w.observation(t, ed, w.general, "Cold cache")
+	root := id(t, w.open(t, "ed", `{"target":"observation:`+obs.String()+`","body":"Look"}`).Message.ID)
+	if _, err := w.svc.React(ctxAs(t, ed), ed, in, root, "👀"); !isCode(err, conversations.CodeOutsideRun) {
+		t.Errorf("another conversation = %v", err)
+	}
+	loose := w.uuid(t, `INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', '{"prompt":"why"}', 'user', $1, 'ed', 'person') RETURNING id`, ed.ID)
+	if _, err := w.svc.React(ctxAs(t, ed), ed, conversations.Reactor{RunID: loose}, turn, "👀"); !isCode(err, conversations.CodeOutsideRun) {
+		t.Errorf("a run with no conversation = %v", err)
+	}
+	if _, err := w.svc.React(ctxAs(t, ed), ed, conversations.Reactor{RunID: loose}, pgtype.UUID{}, "👀"); !errors.Is(err, conversations.ErrNotFound) {
+		t.Errorf("a run that asked in no message = %v", err)
+	}
+	if _, err := w.svc.React(ctxAs(t, ed), ed, conversations.Reactor{}, pgtype.UUID{}, "👀"); !errors.Is(err, conversations.ErrNotFound) {
+		t.Errorf("no message and no run = %v", err)
+	}
+	if _, err := w.svc.React(ctxAs(t, ed), ed, conversations.Reactor{RunID: obs}, turn, "👀"); !errors.Is(err, conversations.ErrNotFound) {
+		t.Errorf("an unknown run = %v", err)
+	}
+}
+
+func TestAServiceAccountKeyReactsAsItsAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	bot := w.key(t, "runner", auth.RoleEditor)
+	obs := w.observation(t, ed, w.general, "Cold cache")
+	root := id(t, w.open(t, "ed", `{"target":"observation:`+obs.String()+`","body":"Look"}`).Message.ID)
+
+	got, err := w.svc.React(ctxAs(t, bot), bot, conversations.Reactor{}, root, "✅")
+	if err != nil || len(got.Reactions) != 1 || got.Reactions[0].Actors[0].Kind != conversations.ReactorAgent || got.Reactions[0].Actors[0].Name != "runner" {
+		t.Fatalf("react = %+v %v", got, err)
+	}
+}
+
+func isCode(err error, code string) bool {
+	var bad *conversations.InvalidInputError
+	return errors.As(err, &bad) && bad.Code == code
 }
